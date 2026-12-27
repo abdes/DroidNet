@@ -22,7 +22,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ScopeGuard.h>
-#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Graphics/Common/DescriptorAllocator.h>
 #include <Oxygen/Graphics/Common/DescriptorHandle.h>
@@ -59,51 +59,46 @@ ResourceRegistry::~ResourceRegistry() noexcept
     LOG_F(ERROR, "ResourceRegistry cleanup failed during destruction");
   }
 }
-auto ResourceRegistry::Register(std::shared_ptr<void> resource, TypeId type_id,
-  NativeResource native_resource) -> void
+auto ResourceRegistry::Register(
+  TypeErased resource, const ResourceIdentity& identity) -> void
 {
-  CHECK_NOTNULL_F(resource, "Resource must not be null");
-
   std::scoped_lock lock(registry_mutex_);
   if (closed_) {
     throw std::logic_error("Resource registry is closed");
   }
 
   LOG_SCOPE_F(2, "Register resource");
-  DLOG_F(2, "resource : {}", fmt::ptr(resource.get()));
-  DLOG_F(2, "type id  : {}", type_id);
+  const auto& key = identity.object;
+  DLOG_F(2, "resource : {}", key);
 
-  const NativeResource key { resource.get(), type_id };
   RequireManualNoLock({ .object = key, .backing = {} });
   if (const auto cache_it = resources_.find(key);
     cache_it != resources_.end()) {
-    DLOG_F(2, "cache hit ({})", fmt::ptr(resource.get()));
+    DLOG_F(2, "cache hit ({})", key);
     ABORT_F("resource `{}` is already registered; use Replace() or explicit "
             "Contains()/ownership discipline instead",
-      fmt::ptr(resource.get()));
+      key);
   }
 
-  InsertManualNoLock(std::move(resource), type_id, native_resource);
+  InsertManualNoLock(std::move(resource), identity);
   DLOG_F(3, "{} resources in registry", resources_.size());
 }
 
-auto ResourceRegistry::AcquireRegistration(std::shared_ptr<void> resource,
-  TypeId type_id, NativeResource native_resource) -> bool
+auto ResourceRegistry::AcquireRegistration(
+  TypeErased resource, const ResourceIdentity& identity) -> bool
 {
-  CHECK_NOTNULL_F(resource, "Resource must not be null");
-
   std::scoped_lock lock(registry_mutex_);
   if (closed_) {
     throw std::logic_error("Resource registry is closed");
   }
 
-  const NativeResource key { resource.get(), type_id };
+  const auto& key = identity.object;
   RequireManualNoLock({ .object = key, .backing = {} });
   if (resources_.contains(key)) {
     return false;
   }
 
-  InsertManualNoLock(std::move(resource), type_id, native_resource);
+  InsertManualNoLock(std::move(resource), identity);
   DLOG_F(3, "{} resources in registry", resources_.size());
   return true;
 }

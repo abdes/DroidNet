@@ -23,6 +23,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
 #include <Oxygen/Scripting/Bindings/Contracts/BindingDescription.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
@@ -159,7 +160,7 @@ namespace {
     return "unknown lua error";
   }
 
-  auto FindRuntime(lua_State* state) -> EventRuntime*
+  auto FindRuntime(lua_State* state) -> observer_ptr<EventRuntime>
   {
     if (state == nullptr) {
       return nullptr;
@@ -172,7 +173,7 @@ namespace {
     }
     auto* runtime = static_cast<EventRuntime*>(lua_touserdata(state, -1));
     lua_pop(state, 1);
-    return runtime;
+    return observer_ptr { runtime };
   }
 
   void LuaEventsRuntimeDtor(lua_State* /*state*/, void* p)
@@ -180,12 +181,12 @@ namespace {
     static_cast<EventRuntime*>(p)->~EventRuntime();
   }
 
-  auto EnsureRuntime(lua_State* state) -> EventRuntime*
+  auto EnsureRuntime(lua_State* state) -> observer_ptr<EventRuntime>
   {
     if (state == nullptr) {
       return nullptr;
     }
-    if (auto* runtime = FindRuntime(state); runtime != nullptr) {
+    if (const auto runtime = FindRuntime(state); runtime != nullptr) {
       return runtime;
     }
 
@@ -198,16 +199,16 @@ namespace {
     (void)luaL_newmetatable(state, kEventsRuntimeMetatableName);
     lua_setmetatable(state, -2);
     lua_setfield(state, LUA_REGISTRYINDEX, kEventsRuntimeFieldName);
-    return runtime;
+    return observer_ptr { runtime };
   }
 
-  auto RequireRuntime(lua_State* state) -> EventRuntime*
+  auto RequireRuntime(lua_State* state) -> EventRuntime&
   {
-    auto* runtime = EnsureRuntime(state);
+    const auto runtime = EnsureRuntime(state);
     if (runtime == nullptr) {
       (void)luaL_error(state, "oxygen.events runtime is unavailable");
     }
-    return runtime;
+    return *runtime;
   }
 
   auto IsEventOwnerLive(lua_State* state, const EventRuntime& runtime,
@@ -256,16 +257,16 @@ namespace {
   }
 
   auto FindListenerLocation(const EventRuntime& runtime,
-    std::uint64_t listener_id) -> const ListenerLocation*
+    std::uint64_t listener_id) -> observer_ptr<const ListenerLocation>
   {
     const auto it = runtime.id_map.find(listener_id);
-    return it == runtime.id_map.end() ? nullptr : &it->second;
+    return it == runtime.id_map.end() ? nullptr : observer_ptr { &it->second };
   }
 
   auto UnbindListenerById(
     lua_State* state, EventRuntime& runtime, std::uint64_t listener_id) -> void
   {
-    const auto* loc = FindListenerLocation(runtime, listener_id);
+    const auto loc = FindListenerLocation(runtime, listener_id);
     if (loc == nullptr) {
       return;
     }
@@ -310,7 +311,7 @@ namespace {
       = static_cast<std::uint64_t>(lua_tointeger(state, -1));
     lua_pop(state, 1);
 
-    auto* runtime = FindRuntime(state);
+    const auto runtime = FindRuntime(state);
     if (runtime == nullptr) {
       return 0;
     }
@@ -334,7 +335,7 @@ namespace {
       = static_cast<std::uint64_t>(lua_tointeger(state, -1));
     lua_pop(state, 1);
 
-    const auto* runtime = FindRuntime(state);
+    const auto runtime = FindRuntime(state);
     bool is_connected = false;
     if (runtime != nullptr) {
       is_connected = runtime->id_map.contains(listener_id);
@@ -405,43 +406,40 @@ namespace {
         state, "oxygen.events.on expects callback function as arg #2");
     }
 
-    auto* runtime = RequireRuntime(state);
-    if (runtime == nullptr) {
-      return 0;
-    }
+    auto& runtime = RequireRuntime(state);
     if (!lua_isnoneornil(state, kLuaArg3) && !lua_istable(state, kLuaArg3)) {
       (void)luaL_error(state,
         "oxygen.events.on expects options table as arg #3 when provided");
     }
-    if (!IsEventOwnerLive(state, *runtime, runtime->active_owner)) {
+    if (!IsEventOwnerLive(state, runtime, runtime.active_owner)) {
       luaL_error(state,
         "oxygen.events.on cannot register a listener for a retired script "
         "instance");
     }
     const std::string phase_name
-      = ParsePhaseName(state, kLuaArg3, runtime->current_phase);
+      = ParsePhaseName(state, kLuaArg3, runtime.current_phase);
     const int priority = ParsePriority(state, kLuaArg3);
 
     lua_pushvalue(state, kLuaArg2);
     const int callback_ref = lua_ref(state, -1);
 
-    const std::uint64_t listener_id = runtime->next_listener_id++;
-    const std::uint64_t seq = runtime->next_sequence++;
+    const std::uint64_t listener_id = runtime.next_listener_id++;
+    const std::uint64_t seq = runtime.next_sequence++;
 
     EventListener listener {
       .id = listener_id,
       .sequence = seq,
-      .owner = runtime->active_owner,
+      .owner = runtime.active_owner,
       .priority = priority,
       .callback_ref = callback_ref,
       .once = once,
       .connected = true,
     };
 
-    auto& bucket = runtime->buckets[std::string(event_name_sv)][phase_name];
+    auto& bucket = runtime.buckets[std::string(event_name_sv)][phase_name];
     InsertListenerSorted(bucket.listeners, listener);
 
-    runtime->id_map[listener_id] = ListenerLocation {
+    runtime.id_map[listener_id] = ListenerLocation {
       .event_name = std::string(event_name_sv),
       .phase_name = phase_name,
     };
@@ -475,11 +473,8 @@ namespace {
         event_name);
     }
 
-    auto* runtime = RequireRuntime(state);
-    if (runtime == nullptr) {
-      return 0;
-    }
-    std::string phase_name = runtime->current_phase;
+    auto& runtime = RequireRuntime(state);
+    std::string phase_name = runtime.current_phase;
     if (phase_name.empty()) {
       phase_name = kDefaultPhaseName;
     }
@@ -500,7 +495,7 @@ namespace {
     }
 
     return QueueEvent(
-      *runtime, event_name_sv, std::move(phase_name), payload_ref);
+      runtime, event_name_sv, std::move(phase_name), payload_ref);
   }
 
   auto LuaEventsListenerCount(lua_State* state) -> int
@@ -514,14 +509,11 @@ namespace {
         state, "oxygen.events.listener_count expects a non-empty event name");
     }
 
-    auto* runtime = RequireRuntime(state);
-    if (runtime == nullptr) {
-      return 0;
-    }
+    auto& runtime = RequireRuntime(state);
 
     lua_Integer count = 0;
-    const auto ev_it = runtime->buckets.find(std::string(event_name_sv));
-    if (ev_it != runtime->buckets.end()) {
+    const auto ev_it = runtime.buckets.find(std::string(event_name_sv));
+    if (ev_it != runtime.buckets.end()) {
       for (const auto& [phase, bucket] : ev_it->second) {
         count
           += static_cast<lua_Integer>(std::ranges::count_if(bucket.listeners,
@@ -544,17 +536,14 @@ namespace {
         state, "oxygen.events.stats expects a non-empty event name");
     }
 
-    auto* runtime = RequireRuntime(state);
-    if (runtime == nullptr) {
-      return 0;
-    }
-    const auto it = runtime->stats_by_event.find(std::string(event_name_sv));
+    auto& runtime = RequireRuntime(state);
+    const auto it = runtime.stats_by_event.find(std::string(event_name_sv));
     const EventStats stats
-      = it == runtime->stats_by_event.end() ? EventStats {} : it->second;
+      = it == runtime.stats_by_event.end() ? EventStats {} : it->second;
 
     lua_Integer listeners = 0;
-    const auto ev_it = runtime->buckets.find(std::string(event_name_sv));
-    if (ev_it != runtime->buckets.end()) {
+    const auto ev_it = runtime.buckets.find(std::string(event_name_sv));
+    if (ev_it != runtime.buckets.end()) {
       for (const auto& [phase, bucket] : ev_it->second) {
         listeners
           += static_cast<lua_Integer>(std::ranges::count_if(bucket.listeners,
@@ -671,7 +660,7 @@ namespace {
 auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
   -> EventOwnerId
 {
-  auto* runtime = EnsureRuntime(state);
+  const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
     throw std::runtime_error(
       "Cannot allocate an event owner without a Lua runtime.");
@@ -690,11 +679,17 @@ auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
   return owner;
 }
 
+auto GetActiveEventListenerOwner(lua_State* state) -> EventOwnerId
+{
+  const auto runtime = FindRuntime(state);
+  return runtime == nullptr ? 0 : runtime->active_owner;
+}
+
 ScopedEventListenerOwner::ScopedEventListenerOwner(
   lua_State* state, const EventOwnerId owner)
   : state_(state)
 {
-  if (auto* runtime = EnsureRuntime(state_); runtime != nullptr) {
+  if (const auto runtime = EnsureRuntime(state_); runtime != nullptr) {
     previous_ = runtime->active_owner;
     runtime->active_owner = owner;
   }
@@ -702,7 +697,7 @@ ScopedEventListenerOwner::ScopedEventListenerOwner(
 
 ScopedEventListenerOwner::~ScopedEventListenerOwner()
 {
-  if (auto* runtime = FindRuntime(state_); runtime != nullptr) {
+  if (const auto runtime = FindRuntime(state_); runtime != nullptr) {
     runtime->active_owner = previous_;
   }
 }
@@ -713,7 +708,7 @@ auto RetireEventListenerOwner(lua_State* state, const EventOwnerId owner)
   if (owner == 0) {
     return;
   }
-  auto* runtime = FindRuntime(state);
+  const auto runtime = FindRuntime(state);
   if (runtime == nullptr) {
     return;
   }
@@ -751,7 +746,7 @@ auto DescribeEventsBindings() -> std::span<const BindingNamespaceDescription>
 auto QueueEngineEvent(lua_State* state, const std::string_view event_name,
   std::string_view phase_name) -> void
 {
-  auto* runtime = EnsureRuntime(state);
+  const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
     return;
   }
@@ -766,7 +761,7 @@ auto QueueEngineEventWithPayload(lua_State* state,
   const std::string_view event_name, const std::string_view phase_name,
   const int payload_index) -> void
 {
-  auto* runtime = EnsureRuntime(state);
+  const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
     return;
   }
@@ -788,7 +783,7 @@ auto QueueEngineEventWithPayload(lua_State* state,
 auto SetActiveEventPhase(lua_State* state, const std::string_view phase_name)
   -> void
 {
-  auto* runtime = EnsureRuntime(state);
+  const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
     return;
   }
@@ -797,7 +792,7 @@ auto SetActiveEventPhase(lua_State* state, const std::string_view phase_name)
 
 auto GetActiveEventPhase(lua_State* state) -> std::string_view
 {
-  auto* runtime = EnsureRuntime(state);
+  const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
     return {};
   }
@@ -807,7 +802,7 @@ auto GetActiveEventPhase(lua_State* state) -> std::string_view
 auto DispatchEventsForPhase(lua_State* state, const std::string_view phase_name)
   -> EventDispatchStatus
 {
-  auto* runtime = EnsureRuntime(state);
+  const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
     return EventDispatchStatus {
       .ok = false,

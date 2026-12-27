@@ -15,6 +15,12 @@ asap_module_declare(
 )
 asap_push_module("${META_MODULE_NAME}")
 
+# ------------------------------------------------------------------------------
+# Dependencies
+# ------------------------------------------------------------------------------
+
+find_package(SPNG REQUIRED)
+
 # ==============================================================================
 # Build instructions
 # ==============================================================================
@@ -54,6 +60,10 @@ set(
   "SceneStage.h"
   "ViewPublisher.h"
   "GpuWorkOverlay.h"
+  "HostViews.h"
+  "InputCommands.h"
+  "PngEncoder.h"
+  "ViewSnapshots.h"
   "ViewportToolbar.h"
 )
 set(
@@ -67,6 +77,9 @@ set(
   "SceneStage.cpp"
   "ViewPublisher.cpp"
   "GpuWorkOverlay.cpp"
+  "InputCommands.cpp"
+  "PngEncoder.cpp"
+  "ViewSnapshots.cpp"
   "ViewportToolbar.cpp"
 )
 
@@ -94,8 +107,8 @@ target_compile_definitions(
 )
 
 # The public headers expose the engine, platform, renderer, ImGui, command
-# line and graphics adapter types a host module and its entry point work with.
-# The input system is used only to start the engine.
+# line, graphics adapter and input context types a host module and its entry
+# point work with.
 target_link_libraries(
   ${META_MODULE_TARGET}
   PUBLIC
@@ -103,6 +116,7 @@ target_link_libraries(
     oxygen::clap
     oxygen::config
     oxygen::console
+    oxygen::content
     oxygen::control
     oxygen::core
     oxygen::engine
@@ -115,7 +129,9 @@ target_link_libraries(
     oxygen::vortex
   PRIVATE
     oxygen::input
+    oxygen::platform-input
     oxygen::serio
+    spng::spng_static
 )
 
 # ------------------------------------------------------------------------------
@@ -135,12 +151,7 @@ set_target_properties(
     FOLDER
       "Libraries"
 )
-target_link_libraries(
-  oxygen-host-main
-  PUBLIC
-    oxygen::base
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
-)
+target_link_libraries(oxygen-host-main PUBLIC oxygen::base)
 
 # ------------------------------------------------------------------------------
 # Tests

@@ -232,34 +232,19 @@
           "execution_order": 0,
           "params": [
             {
-              "key": "forward",
+              "key": "drive",
               "type": "asset",
-              "value": "../PhysicsDomains/physics_domains.input/VehicleForwardAction.oiact"
-            },
-            {
-              "key": "reverse",
-              "type": "asset",
-              "value": "../PhysicsDomains/physics_domains.input/VehicleReverseAction.oiact"
-            },
-            {
-              "key": "steer_left",
-              "type": "asset",
-              "value": "../PhysicsDomains/physics_domains.input/VehicleSteerLeftAction.oiact"
-            },
-            {
-              "key": "steer_right",
-              "type": "asset",
-              "value": "../PhysicsDomains/physics_domains.input/VehicleSteerRightAction.oiact"
+              "value": "../PhysicsDomains/physics_domains.input/Drive.oiact"
             },
             {
               "key": "brake",
               "type": "asset",
-              "value": "../PhysicsDomains/physics_domains.input/VehicleBrakeAction.oiact"
+              "value": "../PhysicsDomains/physics_domains.input/Brake.oiact"
             },
             {
               "key": "hand_brake",
               "type": "asset",
-              "value": "../PhysicsDomains/physics_domains.input/VehicleHandbrakeAction.oiact"
+              "value": "../PhysicsDomains/physics_domains.input/HandBrake.oiact"
             }
           ]
         },
@@ -419,7 +404,7 @@
     {
       "id": "/Showcase/Scenes/PhysicsDomainsVsmBenchmark/PhysicsDomainsVsmBenchmark.oscene#physics-sidecar",
       "type": "physics-sidecar",
-      "source": "/Showcase/Scenes/PhysicsDomains/PhysicsDomains.physics-sidecar.json",
+      "source": "/Showcase/Scenes/PhysicsDomainsVsmBenchmark/PhysicsDomainsVsmBenchmark.physics-sidecar.json",
       "name": "physics_domains_vsm_benchmark_sidecar",
       "target_scene_virtual_path": "/Showcase/Scenes/PhysicsDomainsVsmBenchmark/PhysicsDomainsVsmBenchmark.oscene",
       "depends_on": [

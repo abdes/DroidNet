@@ -32,8 +32,7 @@ template <oxygen::TypeId kTypeId> struct MockPipeline {
   using WorkItem = int;
   using WorkResult = int;
 
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kTextureResource;
-
+  using TypedClass = MockPipeline;
   static auto ClassTypeId() noexcept -> oxygen::TypeId { return kTypeId; }
 
   auto Start(oxygen::co::Nursery& nursery) -> void { (void)nursery; }
@@ -58,13 +57,13 @@ template <oxygen::TypeId kTypeId> struct MockPipeline {
 };
 
 constexpr oxygen::TypeId kMockTexturePipelineTypeId = 0x1101U;
-constexpr oxygen::TypeId kMockBufferPipelineTypeId = 0x1102U;
+constexpr oxygen::TypeId kMockMeshBuildPipelineTypeId = 0x1102U;
 constexpr oxygen::TypeId kMockMaterialPipelineTypeId = 0x1104U;
 constexpr oxygen::TypeId kMockGeometryPipelineTypeId = 0x1105U;
 constexpr oxygen::TypeId kMockScenePipelineTypeId = 0x1106U;
 
 using MockTexturePipeline = MockPipeline<kMockTexturePipelineTypeId>;
-using MockBufferPipeline = MockPipeline<kMockBufferPipelineTypeId>;
+using MockMeshBuildPipeline = MockPipeline<kMockMeshBuildPipelineTypeId>;
 using MockMaterialPipeline = MockPipeline<kMockMaterialPipelineTypeId>;
 using MockGeometryPipeline = MockPipeline<kMockGeometryPipelineTypeId>;
 using MockScenePipeline = MockPipeline<kMockScenePipelineTypeId>;
@@ -81,8 +80,7 @@ protected:
   {
     Planner().RegisterPipeline<MockTexturePipeline>(
       PlanItemKind::kTextureResource);
-    Planner().RegisterPipeline<MockBufferPipeline>(
-      PlanItemKind::kBufferResource);
+    Planner().RegisterPipeline<MockMeshBuildPipeline>(PlanItemKind::kMeshBuild);
     Planner().RegisterPipeline<MockMaterialPipeline>(
       PlanItemKind::kMaterialAsset);
     Planner().RegisterPipeline<MockGeometryPipeline>(
@@ -115,14 +113,14 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanStableOrder)
   RegisterAllPipelines();
 
   const auto texture = Planner().AddTextureResource("texture", {});
-  const auto buffer = Planner().AddBufferResource("buffer", {});
+  const auto mesh = Planner().AddMeshBuild("mesh", {});
   const auto material = Planner().AddMaterialAsset("material", {});
   const auto geometry = Planner().AddGeometryAsset("geometry", {});
   const auto scene = Planner().AddSceneAsset("scene", {});
 
   Planner().AddDependency({ .consumer = material, .producer = texture });
   Planner().AddDependency({ .consumer = geometry, .producer = material });
-  Planner().AddDependency({ .consumer = geometry, .producer = buffer });
+  Planner().AddDependency({ .consumer = geometry, .producer = mesh });
   Planner().AddDependency({ .consumer = scene, .producer = geometry });
 
   const auto plan = Planner().MakePlan();
@@ -134,7 +132,7 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanStableOrder)
   }
 
   const std::vector<PlanItemId> expected
-    = { texture, buffer, material, geometry, scene };
+    = { texture, mesh, material, geometry, scene };
   EXPECT_EQ(order, expected);
 }
 
@@ -143,7 +141,7 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanTieBreaksByOrder)
   RegisterAllPipelines();
 
   const auto texture = Planner().AddTextureResource("texture", {});
-  const auto buffer = Planner().AddBufferResource("buffer", {});
+  const auto mesh = Planner().AddMeshBuild("mesh", {});
   const auto material = Planner().AddMaterialAsset("material", {});
 
   const auto plan = Planner().MakePlan();
@@ -154,7 +152,7 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanTieBreaksByOrder)
     order.push_back(step.item_id);
   }
 
-  const std::vector<PlanItemId> expected = { texture, buffer, material };
+  const std::vector<PlanItemId> expected = { texture, mesh, material };
   EXPECT_EQ(order, expected);
 }
 
@@ -199,11 +197,11 @@ NOLINT_TEST_F(ImportPlannerPlanTest, ReadinessTrackerTransitions)
   RegisterAllPipelines();
 
   const auto texture = Planner().AddTextureResource("texture", {});
-  const auto buffer = Planner().AddBufferResource("buffer", {});
+  const auto mesh = Planner().AddMeshBuild("mesh", {});
   const auto material = Planner().AddMaterialAsset("material", {});
 
   Planner().AddDependency({ .consumer = material, .producer = texture });
-  Planner().AddDependency({ .consumer = material, .producer = buffer });
+  Planner().AddDependency({ .consumer = material, .producer = mesh });
 
   const auto plan = Planner().MakePlan();
   (void)plan;
@@ -211,8 +209,8 @@ NOLINT_TEST_F(ImportPlannerPlanTest, ReadinessTrackerTransitions)
   auto& tracker = Planner().Tracker(material);
 
   const auto first_result = tracker.MarkReady({ texture });
-  const auto second_result = tracker.MarkReady({ buffer });
-  const auto duplicate_result = tracker.MarkReady({ buffer });
+  const auto second_result = tracker.MarkReady({ mesh });
+  const auto duplicate_result = tracker.MarkReady({ mesh });
 
   EXPECT_FALSE(first_result);
   EXPECT_TRUE(second_result);
@@ -288,11 +286,11 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanDisjointOrder)
 
   const auto texture = Planner().AddTextureResource("texture", {});
   const auto material = Planner().AddMaterialAsset("material", {});
-  const auto buffer = Planner().AddBufferResource("buffer", {});
+  const auto mesh = Planner().AddMeshBuild("mesh", {});
   const auto geometry = Planner().AddGeometryAsset("geometry", {});
 
   Planner().AddDependency({ .consumer = material, .producer = texture });
-  Planner().AddDependency({ .consumer = geometry, .producer = buffer });
+  Planner().AddDependency({ .consumer = geometry, .producer = mesh });
 
   const auto plan = Planner().MakePlan();
 
@@ -303,7 +301,7 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanDisjointOrder)
   }
 
   const std::vector<PlanItemId> expected
-    = { texture, buffer, material, geometry };
+    = { texture, mesh, material, geometry };
   EXPECT_EQ(order, expected);
 }
 
@@ -313,7 +311,7 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanOrderDiffersFromId)
   RegisterAllPipelines();
 
   const auto early = Planner().AddTextureResource("early", {});
-  const auto middle = Planner().AddBufferResource("middle", {});
+  const auto middle = Planner().AddMeshBuild("middle", {});
   const auto late = Planner().AddMaterialAsset("late", {});
 
   Planner().AddDependency({ .consumer = early, .producer = late });
@@ -331,7 +329,7 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanOrderDiffersFromId)
   EXPECT_NE(order.front(), early);
 }
 
-//! Validate complex scene dependencies with LODs and buffers.
+//! Validate complex scene dependencies with LODs and meshes.
 NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanComplexScene)
 {
   RegisterAllPipelines();
@@ -365,15 +363,15 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanComplexScene)
   const auto metalness = Planner().AddTextureResource("metalness", {});
   Planner().AddDependency({ .consumer = material_b, .producer = metalness });
 
-  const auto vertex_buffer = Planner().AddBufferResource("vb", {});
-  Planner().AddDependency({ .consumer = lod0, .producer = vertex_buffer });
-  Planner().AddDependency({ .consumer = lod1, .producer = vertex_buffer });
+  const auto hull_mesh = Planner().AddMeshBuild("hull", {});
+  Planner().AddDependency({ .consumer = lod0, .producer = hull_mesh });
+  Planner().AddDependency({ .consumer = lod1, .producer = hull_mesh });
 
-  const auto index_buffer = Planner().AddBufferResource("ib", {});
-  Planner().AddDependency({ .consumer = lod0, .producer = index_buffer });
-  Planner().AddDependency({ .consumer = lod1, .producer = index_buffer });
+  const auto deck_mesh = Planner().AddMeshBuild("deck", {});
+  Planner().AddDependency({ .consumer = lod0, .producer = deck_mesh });
+  Planner().AddDependency({ .consumer = lod1, .producer = deck_mesh });
 
-  const auto data_buffer = Planner().AddBufferResource("custom_data", {});
+  const auto unused_mesh = Planner().AddMeshBuild("unused", {});
 
   const auto plan = Planner().MakePlan();
 
@@ -388,9 +386,9 @@ NOLINT_TEST_F(ImportPlannerPlanTest, MakePlanComplexScene)
     normal,
     roughness,
     metalness,
-    vertex_buffer,
-    index_buffer,
-    data_buffer,
+    hull_mesh,
+    deck_mesh,
+    unused_mesh,
     material_a,
     material_b,
     lod0,
@@ -458,7 +456,7 @@ NOLINT_TEST_F(ImportPlannerDeathTest, AddAfterSealDies)
   (void)Planner().MakePlan();
 
   NOLINT_EXPECT_DEATH(
-    Planner().AddBufferResource("buffer", {}), "sealed and cannot be modified");
+    Planner().AddMeshBuild("mesh", {}), "sealed and cannot be modified");
 }
 
 //! Validate MakePlan cannot be called twice.

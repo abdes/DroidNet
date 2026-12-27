@@ -306,16 +306,21 @@ NOLINT_TEST(PhysicsDomainsParityTest, EveryDrawnBodyMatchesItsCollider)
     const auto node_name = nodes.at(node_index).at("name").get<std::string>();
     SCOPED_TRACE(node_name);
 
-    // The mesh is drawn on the body's node (scaled by it), or on children
-    // that are no bodies of their own (placed and scaled by each child's own
-    // transform); several drawn meshes compare by their union.
+    // The mesh is drawn on the body's node (scaled by it). When it has none, it
+    // is drawn on children that are no bodies of their own (placed and scaled
+    // by each child's own transform); several drawn meshes compare by their
+    // union. A child of a body with a mesh is something that it carries.
+    const auto has_own_mesh = std::ranges::any_of(
+      scene.at("renderables"), [&](const json& renderable) -> bool {
+        return renderable.at("node").get<size_t>() == node_index;
+      });
     auto drawn = std::optional<Box> {};
     for (const auto& renderable : scene.at("renderables")) {
       const auto drawn_index = renderable.at("node").get<size_t>();
       const auto& drawn_node = nodes.at(drawn_index);
       const auto on_node = drawn_index == node_index;
-      const auto on_child
-        = drawn_node.value("parent", -1) == static_cast<int>(node_index)
+      const auto on_child = !has_own_mesh
+        && drawn_node.value("parent", -1) == static_cast<int>(node_index)
         && std::ranges::find(bodies, drawn_index) == bodies.end();
       if (!on_node && !on_child) {
         continue;

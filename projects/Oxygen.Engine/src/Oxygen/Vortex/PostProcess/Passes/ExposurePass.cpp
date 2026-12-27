@@ -2557,7 +2557,8 @@ auto ExposurePass::UpdateAverageConstants(RenderContext& ctx,
       | (inputs.frame_exposure
             && inputs.frame_exposure->current_state.get() == &state
           ? 128U
-          : 0U),
+          : 0U)
+      | (inputs.hold_gain ? 256U : 0U),
     .requested_generation = { static_cast<std::uint32_t>(generation),
       static_cast<std::uint32_t>(generation >> 32U), },
     .transition_policy

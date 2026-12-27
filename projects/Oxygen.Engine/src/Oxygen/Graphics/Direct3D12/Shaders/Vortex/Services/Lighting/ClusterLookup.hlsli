@@ -83,18 +83,23 @@ struct ClusterLightIteration {
     uint indices_srv;
     uint offset;
     uint count;
-    bool complete;
+    bool complete; // the cell has no list of its own, and takes all lights
 };
 
+// `active_lights_srv` has the indices of all `local_count` lights that shine,
+// and `indices_srv` those of the lists of the cells.
 bool TryResolveClusterLightIteration(ClusterLightRange range, uint local_count,
-    uint indices_srv, out ClusterLightIteration iteration)
+    uint active_lights_srv, uint indices_srv,
+    out ClusterLightIteration iteration)
 {
     iteration = (ClusterLightIteration)0;
     iteration.indices_srv = indices_srv;
     if (range.offset == COMPLETE_LIGHT_LIST_OFFSET) {
-        if (range.count != local_count) {
+        if (range.count != local_count
+            || !BX_IN_GLOBAL_SRV(active_lights_srv)) {
             return false;
         }
+        iteration.indices_srv = active_lights_srv;
         iteration.count = local_count;
         iteration.complete = true;
         return true;
@@ -118,9 +123,6 @@ bool TryResolveClusterLightIteration(ClusterLightRange range, uint local_count,
 
 uint LoadClusterLightIndex(ClusterLightIteration iteration, uint ordinal)
 {
-    if (iteration.complete) {
-        return ordinal;
-    }
     StructuredBuffer<uint> indices = ResourceDescriptorHeap[iteration.indices_srv];
     return indices[iteration.offset + ordinal];
 }

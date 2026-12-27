@@ -121,6 +121,7 @@ protected:
   }
 
   [[nodiscard]] auto MakeColorTexture(std::string_view debug_name,
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - as in the desc
     const std::uint32_t width = 64U, const std::uint32_t height = 64U) const
     -> std::shared_ptr<Texture>
   {
@@ -450,15 +451,16 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
     FAIL() << "Expected active_frame to have a value";
   }
 
-  auto scene = std::make_shared<Scene>("Queue.FramedScene", 4U);
+  auto scene = std::make_shared<Scene>("Queue.FramedScene");
   auto camera_node = scene->CreateNode("camera");
-  ASSERT_TRUE(camera_node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  auto lens = camera_node.GetCamera<PerspectiveCamera>();
+  ASSERT_TRUE(lens.Attach());
   auto camera = camera_node.GetCameraAs<PerspectiveCamera>();
   if (!camera.has_value()) {
     FAIL() << "Expected camera to contain a value";
   }
-  camera->get().SetAspectRatio(4.0F / 3.0F);
-  camera->get().SetAspectMode(oxygen::CameraAspectMode::kFixed);
+  lens.SetAspectRatio(4.0F / 3.0F);
+  lens.SetAspectMode(oxygen::CameraAspectMode::kFixed);
 
   constexpr auto kTarget = oxygen::ViewPort {
     .top_left_x = 0.0F,
@@ -583,6 +585,7 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
   EXPECT_TRUE(frame_context_->IsSurfacePresentable(0));
 }
 
+//! The layer is smaller than the window. Around it would be an older frame.
 NOLINT_TEST_F(RendererCompositionQueueTest,
   RegisterRuntimeCompositionBlendsTextureLayerToPresentationTarget)
 {
@@ -643,7 +646,8 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
   });
 
   EXPECT_TRUE(graphics_->texture_copy_log_.copies.empty());
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 1U);
+  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U)
+    << "the clear of what the layer leaves free, and the layer";
   EXPECT_TRUE(frame_context_->IsSurfacePresentable(0));
 }
 

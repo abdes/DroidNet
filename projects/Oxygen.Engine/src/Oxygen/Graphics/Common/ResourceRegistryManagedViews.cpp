@@ -28,9 +28,8 @@ try {
   }
   Bundle result;
   result.views.reserve(requests.size());
-  auto registration = RegisterManaged(std::static_pointer_cast<void>(resource),
-    Resource::ClassTypeId(), GetBackendResource(*resource),
-    ManagedRegistrationMode::kNewOnly);
+  auto registration = RegisterManaged(
+    resource, IdentityOf(*resource), ManagedRegistrationMode::kNewOnly);
   if (!registration) {
     return std::unexpected(registration.error());
   }

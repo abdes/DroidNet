@@ -12,8 +12,7 @@
 // draws, which write no depth but sample directional shadows. Pure helpers:
 // every input comes from the ShadowReceiverFitInputs record.
 
-#include "Vortex/Contracts/Draw/DrawCullRecord.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/Generated.DrawContracts.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowContracts.hlsli"
 #include "Vortex/Contracts/Shadows/ShadowReceiverFit.hlsli"
 
@@ -88,42 +87,33 @@ static inline bool TryLoadReceiverPixel(ShadowReceiverFitInputs inputs,
     return true;
 }
 
-// The world-space corners of translucent draw `draw_index`; false for other
-// draws.
+// The world-space corners of the translucent draw at `position` in the list of
+// the view; false when there is none.
 static inline bool TryLoadTranslucentReceiver(ShadowReceiverFitInputs inputs,
-    uint draw_index, out float3 corners[8])
+    uint position, out float3 corners[8])
 {
     [unroll]
     for (uint i = 0u; i < 8u; ++i) {
         corners[i] = 0.0f.xxx;
     }
-    if (draw_index >= inputs.draw_count
-        || inputs.draw_cull_records_srv == K_INVALID_BINDLESS_INDEX) {
+    if (position >= inputs.transparent_draw_count) {
         return false;
     }
-    StructuredBuffer<DrawCullRecord> records
-        = ResourceDescriptorHeap[inputs.draw_cull_records_srv];
-    const DrawCullRecord record = records[draw_index];
-    if ((record.flags & DRAW_CULL_TRANSPARENT) == 0u) {
+    StructuredBuffer<uint> draws
+        = ResourceDescriptorHeap[inputs.transparent_draws_srv];
+    DrawRow draw;
+    ShapeRow shape;
+    if (!TryLoadDrawRow(inputs.draw_rows_srv, draws[position], draw)
+        || !TryLoadShapeRow(inputs.shape_rows_srv, draw.shape_index, shape)) {
         return false;
-    }
-    float4x4 world = float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    if ((record.flags & DRAW_CULL_WORLD_SPACE_BOX) == 0u
-        && inputs.worlds_srv != K_INVALID_BINDLESS_INDEX
-        && inputs.draw_metadata_srv != K_INVALID_BINDLESS_INDEX) {
-        StructuredBuffer<DrawMetadata> metadata
-            = ResourceDescriptorHeap[inputs.draw_metadata_srv];
-        StructuredBuffer<float4x4> worlds = ResourceDescriptorHeap[inputs.worlds_srv];
-        world = worlds[metadata[draw_index].transform_index];
     }
     [unroll]
     for (uint corner = 0u; corner < 8u; ++corner) {
         const float3 signs = float3((corner & 1u) != 0u ? 1.0f : -1.0f,
             (corner & 2u) != 0u ? 1.0f : -1.0f,
             (corner & 4u) != 0u ? 1.0f : -1.0f);
-        corners[corner] = mul(world,
-            float4(record.box_center + signs * record.box_extent, 1.0f)).xyz;
+        corners[corner] = mul(shape.world,
+            float4(draw.box_center + signs * draw.box_extent, 1.0f)).xyz;
     }
     return true;
 }

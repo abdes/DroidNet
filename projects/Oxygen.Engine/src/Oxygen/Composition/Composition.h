@@ -6,527 +6,513 @@
 
 #pragma once
 
-#include <algorithm>
+#include <array>
+#include <atomic>
 #include <concepts>
+#include <cstddef>
+#include <functional>
+#include <iosfwd>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <shared_mutex>
-#include <span>
-#include <unordered_map>
-#include <utility> // std::as_const
+#include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
-#include <fmt/format.h>
-
 #include <Oxygen/Base/Macros.h>
-#include <Oxygen/Base/NamedType.h>
+#include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Composition/Component.h>
-#include <Oxygen/Composition/ComponentPool.h>
-#include <Oxygen/Composition/ComponentPoolRegistry.h>
+#include <Oxygen/Composition/ComponentHome.h>
+#include <Oxygen/Composition/ComponentStore.h>
+#include <Oxygen/Composition/ComponentTable.h>
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Composition/api_export.h>
 
 namespace oxygen {
 
-//! Manages a collection of components, supporting both pooled and non-pooled
-//! types.
+//! What is to happen to the components of a thing.
+struct ComponentChange {
+  std::optional<TypeId> comes; //!< What is added, or put in for another one.
+  std::optional<TypeId> goes; //!< What is removed, or replaced.
+};
+
+//! A thing that is made of components, at most one of each type.
 /*!
- Composition is the core container for managing components within an object. It
- supports both direct (local) and pooled (shared) components, enforces
- dependency relationships, and provides robust copy, move, and deep clone
- semantics. Thread safety is provided for most operations except for copy/
- move/clone, which require external synchronization.
+ To ask a thing for its components is open to all. To change them is for its
+ class, which can open that too, and which is asked with `Allows` before each
+ change.
 
- ### Key Features
- - **Component Management**: Add, remove, replace, and query components by type.
- - **Dependency Enforcement**: Ensures required dependencies are present and not
-   violated.
- - **Pooled Component Support**: Integrates with type-erased component pools for
-   memory efficiency.
- - **Deep and Shallow Copy**: Supports both shallow and deep copying of
-   component state.
- - **Thread Safety**: Uses shared mutex for safe concurrent access (except
-   copy/move/clone).
+ Three things are always true:
 
- ### Usage Patterns
- - Use `AddComponent<T>()` to add a new component of type T.
- - Use `RemoveComponent<T>()` to remove a component.
- - Use `GetComponent<T>()` to access a component by type.
- - Use `ReplaceComponent<OldT, NewT>()` to swap component types.
+ - A component keeps its address until it is destroyed.
+ - What a component needs is there before it, stays as long as it does, and goes
+   after it.
+ - A component lives as long as a thing has it. A copy of a thing has the same
+   components, and a clone has its own.
 
- ### Architecture Notes
- - Local components are stored as shared pointers for flexible ownership.
- - Pooled components are managed via handles and type-erased pools.
- - Dependency checks are enforced at add/replace/remove time.
+ ### How long a reference is good
 
- @warning Not thread-safe during copy, move, or clone operations; caller must
-          ensure exclusive access.
- @see Component, IComponentPoolUntyped, CloneableMixin
+ `GetComponent` gives a plain reference. It is good until this component is
+ removed or replaced. The thread that changes the thing knows when that is. Any
+ other thread uses `FindComponent` with a scope, `ReadComponent` or
+ `WriteComponent`. Work that goes on over many frames asks the thing again each
+ time.
+
+ ### Threads
+
+ To find a component takes no lock. Threads that change the same thing do so one
+ after the other. Nobody may use a thing while it is moved, assigned to or
+ destroyed, and nobody may change it while it is copied or cloned.
+
+ Constructors and destructors of components run without a lock, so they may ask
+ the thing, or change it.
+
+ If a change is refused or fails, it throws, and the thing is as it was.
+
+ @see Component, ComponentStore
 */
 class Composition : public virtual Object {
   OXYGEN_TYPED(Composition)
 
-  // Storage for non-pooled components - optimal for <8 components
-  std::vector<std::shared_ptr<Component>> local_components_;
-
-  //! Entry in the pooled components map, storing a handle and a type-erased
-  //! pointer to the component pool.
-  struct PooledEntry {
-    ResourceHandle handle { ResourceHandle::kInvalidIndex };
-    //! Type-erased pointer to pool
-    composition::detail::ComponentPoolUntyped* pool_ptr { nullptr };
-
-    PooledEntry() = default;
-    PooledEntry(ResourceHandle _handle,
-      composition::detail::ComponentPoolUntyped* pool_ptr)
-      : handle(std::move(_handle))
-      , pool_ptr(pool_ptr)
-    {
-      DCHECK_F(handle.IsValid());
-      DCHECK_NOTNULL_F(pool_ptr);
-    }
-    OXGN_COM_API ~PooledEntry() noexcept;
-
-    OXYGEN_DEFAULT_COPYABLE(PooledEntry)
-    OXYGEN_DEFAULT_MOVABLE(PooledEntry)
-
-    // Helper to get the component from the pool
-    OXGN_COM_NDAPI auto GetComponent() const -> Component*;
-  };
-
-  // Storage for pooled components, using the type-erased pool interface for a
-  // generic lookup
-  std::unordered_map<TypeId, std::shared_ptr<PooledEntry>> pooled_components_;
-
-  //! Mutex for thread-safe access to components.
-  mutable std::shared_mutex mutex_;
-
-  // Allow access to components from CloneableMixin to make a deep copy.
-  template <typename T> friend class CloneableMixin;
-
 public:
-  //! Destructor. Destroys all components after topological sort, ensuring
-  //! dependencies are destroyed after their dependents.
   OXGN_COM_API ~Composition() noexcept override;
 
-  //! Copy constructor, make a shallow copy of the composition.
-  OXGN_COM_API Composition(const Composition& other);
-
-  //! Copy assignment operator, make a shallow copy of the composition.
-  OXGN_COM_API auto operator=(const Composition& other) -> Composition&;
-
-  //! Moves the composition to the new object and leaves the original in an
-  //! empty state.
-  OXGN_COM_API Composition(Composition&& other) noexcept;
-
-  //! Moves the composition to the new object and leaves the original in an
-  //! empty state.
-  OXGN_COM_API auto operator=(Composition&& other) noexcept -> Composition&;
-
-  //! Checks if a component of type T exists in the composition.
-  template <typename T> [[nodiscard]] auto HasComponent() const -> bool
+  template <IsTyped T> [[nodiscard]] auto HasComponent() const -> bool
   {
-    std::shared_lock lock(mutex_);
-    return IsPooledComponent<T> ? HasPooledComponentImpl(T::ClassTypeId())
-                                : HasLocalComponentImpl(T::ClassTypeId());
+    return ComponentAt(T::ClassTypeId()) != nullptr;
   }
 
-  //! Retrieves a component of type T from the composition.
+  //! For a component that must be there.
   /*!
-   Returns a reference to the component of type T, if present. For pooled
-   components, the reference is obtained from the associated component pool;
-   for non-pooled components, it is returned from local storage. Throws if the
-   component does not exist.
-
-   @tparam T The component type to retrieve.
-   @return Reference to the component of type T.
-
-   @see AddComponent, RemoveComponent, HasComponent
+   @throw ComponentError when it is not there. The error names the type.
   */
-  template <typename T> [[nodiscard]] auto GetComponent() const -> const T&
+  template <IsTyped T> [[nodiscard]] auto GetComponent() const -> const T&
   {
-    std::shared_lock lock(mutex_);
-    if constexpr (IsPooledComponent<T>) {
-      auto& pool = ComponentPoolRegistry::GetComponentPool<T>();
-      return static_cast<const T&>(
-        GetPooledComponentImpl(pool, T::ClassTypeId()));
-    } else {
-      return static_cast<const T&>(GetComponentImpl(T::ClassTypeId()));
-    }
+    return static_cast<const T&>(ExpectComponent(T::ClassTypeId()));
   }
-
   //! @copydoc GetComponent
-  template <typename T> [[nodiscard]] auto GetComponent() -> T&
+  template <IsTyped T> [[nodiscard]] auto GetComponent() -> T&
   {
-    return const_cast<T&>(std::as_const(*this).GetComponent<T>());
+    return static_cast<T&>(ExpectComponent(T::ClassTypeId()));
   }
 
-  //! Prints a summary of all components to the given output stream.
-  OXGN_COM_API auto PrintComponents(std::ostream& out) const -> void;
+  //! The component, or null. It stays for as long as the scope.
+  /*!
+   @param scope One of the readers of the `ComponentStore` of this thing.
+  */
+  template <IsTyped T>
+  [[nodiscard]] auto FindComponent(const ReadingScope& scope) const -> T*
+  {
+    ExpectScopeOfStore(scope);
+    return static_cast<T*>(ComponentAt(T::ClassTypeId()));
+  }
 
-  //! Logs a summary of all components using the logging system (using debug
-  //! logs at INFO verbosity).
+  //! Look at the component while nobody writes into it.
+  /*!
+   @param use Gets the component. It must not ask for this lock again.
+   @return False when there is none. Then `use` is not called.
+  */
+  template <IsTyped T, std::invocable<const T&> Use>
+  auto ReadComponent(Use&& use) const -> bool
+  {
+    return ReadComponentAt(
+      T::ClassTypeId(), [&](const Component& component) -> void {
+        std::forward<Use>(use)(static_cast<const T&>(component));
+      });
+  }
+
+  //! Change the component while nobody else looks at it with a lock.
+  //! @copydetails ReadComponent
+  template <IsTyped T, std::invocable<T&> Use>
+  auto WriteComponent(Use&& use) -> bool
+  {
+    return WriteComponentAt(
+      T::ClassTypeId(), [&](Component& component) -> void {
+        std::forward<Use>(use)(static_cast<T&>(component));
+      });
+  }
+
+  OXGN_COM_NDAPI auto HasComponents() const noexcept -> bool;
+
+  //! It was removed from where others found it, and may live on for a while.
+  /*!
+   It keeps its components, and is in no list of its store any more. A
+   `ResourceTable` of things calls this.
+  */
+  OXGN_COM_API auto OnRemoved() -> void;
+
+  //! The store that has the components of this thing.
+  [[nodiscard]] auto GetComponentStore() const noexcept -> ComponentStore&
+  {
+    return *store_;
+  }
+
+  //! Show the thing with all its components, and what each of them needs.
+  OXGN_COM_API auto PrintComponents(std::ostream& out) const -> void;
+  //! The same, into the log.
   OXGN_COM_API auto LogComponents() const -> void;
 
 protected:
-  //! Named strong type for local component capacity.
-  using LocalCapacity = oxygen::NamedType<std::size_t, struct LocalCapacityTag,
-    oxygen::Arithmetic, oxygen::FunctionCallable>;
-  //! Named strong type for pooled component capacity.
-  using PooledCapacity = oxygen::NamedType<std::size_t,
-    struct PooledCapacityTag, oxygen::Arithmetic, oxygen::FunctionCallable>;
+  //! Says that a constructor makes a clone, and where.
+  struct CloneOf {
+    // It only lives while the constructor runs.
+    // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
+    const Composition& original;
+    ComponentStore& store;
+    // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
+    ThingNumber thing;
+  };
 
-  //! Constructs a new empty composition.
-  /*!
-   @note Compositions can only be constructed from their concrete subclasses.
-  */
-  Composition() = default;
-
-  //! Constructs a new empty composition with an initial capacity for local and
-  //! pooled components.
-  /*!
-   @note Compositions can only be constructed from their concrete subclasses.
-
-   @param local_capacity Initial capacity for local components.
-   @param pooled_capacity Initial capacity for pooled components.
-  */
+  //! @param store Has the components of this thing.
+  //! @param thing Says which one it is, for the lists of the store.
   OXGN_COM_API explicit Composition(
-    LocalCapacity local_capacity, PooledCapacity pooled_capacity);
+    ComponentStore& store = ComponentStore::OfProcess(),
+    ThingNumber thing = kNoThingNumber);
 
+  //! A copy: it has the same components, and no thing number.
+  OXGN_COM_API Composition(const Composition& other);
+  OXGN_COM_API auto operator=(const Composition& other) -> Composition&;
+
+  OXGN_COM_API Composition(Composition&& other) noexcept;
+  OXGN_COM_API auto operator=(Composition&& other) noexcept -> Composition&;
+
+  //! A clone: it has components of its own, which begin alike.
   /*!
-   Adds a new component of type `T` to the composition, constructing it in-place
-   with the provided arguments. Supports both pooled and non-pooled components.
-   Enforces dependency requirements and prevents duplicate components of the
-   same type. For pooled components, allocates from the associated component
-   pool; for non-pooled, stores a shared pointer locally.
+   @throw ComponentError when a component cannot be cloned. The error names it.
+  */
+  OXGN_COM_API explicit Composition(const CloneOf& clone);
 
-   @tparam Args Argument types for the component's constructor.
-   @tparam T    The component type to add. Must satisfy `IsComponent`.
-   @param args  Arguments forwarded to the component's constructor.
-   @return      Reference to the newly added component of type `T`.
+  //! Whether this change may happen. A class says no to what it does not allow.
+  /*!
+   It may ask for components with `HasComponent` and `GetComponent`, and must
+   not change them. It is asked before the change, and once more when a new
+   component goes in. A class below another one also asks the one above.
+  */
+  [[nodiscard]] virtual auto Allows(const ComponentChange& /*change*/) const
+    -> bool
+  {
+    return true;
+  }
 
-   @throw ComponentError if the component already exists or if dependencies are
-   missing.
+  //! Make a component, and give it to this thing.
+  /*!
+   @param args For the constructor of the component, or a `std::unique_ptr` to
+   one that has been made already.
 
-   ### Performance Characteristics
-
-   - Time Complexity: O(1) for both pooled and local components (amortized).
-   - Memory: Allocates memory for the component (from pool or heap).
-   - Optimization: Uses in-place construction and type-erased storage.
-
-   ### Usage Examples
-   ```cpp
-   // Add a local component
-   auto& comp = composition.AddComponent<MyComponent>(42, "init");
-   // Add a pooled component
-   auto& pooled = composition.AddComponent<PooledType>(param1, param2);
-   ```
-
-   @see RemoveComponent, ReplaceComponent, HasComponent, GetComponent
+   @throw ComponentError when there is one of this type, when something that it
+   needs is missing, when the thing does not allow it, or when the pointer has
+   no component of this type.
   */
   template <IsComponent T, typename... Args>
+    requires IsTyped<T>
   auto AddComponent(Args&&... args) -> T&
   {
-    std::unique_lock lock(mutex_);
-
-    EnsureDoesNotExist<T>();
-
-    if constexpr (IsComponentWithDependencies<T>) {
-      EnsureDependencies(T::ClassTypeId(), T::ClassDependencies());
-    }
-
-    Component* component;
-    if constexpr (IsPooledComponent<T>) {
-      auto& pool = ComponentPoolRegistry::GetComponentPool<T>();
-      auto handle
-        = AllocatePooled<decltype(pool), T>(pool, std::forward<Args>(args)...);
-      if (!handle.IsValid()) {
-        throw ComponentError("Failed to allocate pooled component");
-      }
-      pooled_components_[T::ClassTypeId()]
-        = std::make_shared<PooledEntry>(handle, &pool);
-      component = pool.Get(handle);
-    } else {
-      auto component_ptr = MakeComponentPtr<T>(std::forward<Args>(args)...);
-      local_components_.emplace_back(component_ptr);
-      component = component_ptr.get();
-    }
-    DCHECK_NOTNULL_F(component);
-    if constexpr (IsComponentWithDependencies<T>) {
-      UpdateComponentDependencies(*component);
-    }
-    return static_cast<T&>(*component);
+    const auto& type = composition::ComponentTypeOf<T>();
+    ExpectCanAdd(type);
+    return static_cast<T&>(
+      Add(type, MakeComponent<T>(std::forward<Args>(args)...)));
   }
 
+  //! Take a component away from this thing. Does nothing when there is none.
   /*!
-   Removes the component of type `T` from the composition, if present. For
-   pooled components, releases the handle and removes the entry from the pooled
-   components map. For non-pooled components, erases the shared pointer from
-   local storage. If the component is required by another component, throws an
-   exception and does not remove it.
-
-   @tparam T   The component type to remove.
-
-   @throw ComponentError if the component is required by another component.
-
-   ### Performance Characteristics
-   - Time Complexity: O(N).
-   - Memory: Releases memory for the removed component.
-   - Optimization: Uses type-erased lookup for pooled components.
-
-   ### Usage Examples// Remove a local component
-   composition.RemoveComponent<MyComponent>();
-   // Remove a pooled component
-   composition.RemoveComponent<PooledType>();
-   @see AddComponent, ReplaceComponent, HasComponent, GetComponent
+   @throw ComponentError when another component needs it, or when the thing does
+   not allow it.
   */
-  template <typename T> auto RemoveComponent() -> void
+  template <IsComponent T>
+    requires IsTyped<T>
+  auto RemoveComponent() -> void
   {
-    std::unique_lock lock(mutex_);
-    auto type_id = T::ClassTypeId();
-    auto remove_pooled = [&]() -> auto {
-      auto it = pooled_components_.find(type_id);
-      if (it == pooled_components_.end()) {
-        return;
-      }
-      EnsureNotRequired(type_id);
-      pooled_components_.erase(it);
-    };
-    auto remove_local = [&]() -> auto {
-      auto it = std::ranges::find_if(
-        local_components_, [&](const auto& local_comp) -> auto {
-          return local_comp->GetTypeId() == type_id;
-        });
-      if (it == local_components_.end()) {
-        return;
-      }
-      EnsureNotRequired(type_id);
-      local_components_.erase(it);
-    };
-    if constexpr (IsPooledComponent<T>) {
-      remove_pooled();
-    } else {
-      remove_local();
-    }
+    Remove(T::ClassTypeId());
   }
 
+  //! Put a new component in the place of an old one, of the same type or not.
   /*!
-   Replaces an existing component of type `OldT` with a new component of type
-   `NewT`, constructing the new component in-place with the provided arguments.
-   Supports both pooled and non-pooled components, but does not allow replacing
-   a pooled component with a non-pooled one or vice versa. Ensures that the old
-   component exists, the new component does not already exist, and that
-   dependencies are not violated. Throws if the replacement would break
-   dependency requirements or if allocation fails.
+   Components that need the old one are told, if the new one has the same type.
+   This waits until nobody has locked access to them.
 
-   @tparam OldT   The type of the component to be replaced.
-   @tparam NewT   The type of the new component (defaults to OldT).
-   @tparam Args   Argument types for the new component's constructor.
-
-   @param args    Arguments forwarded to the new component's constructor.
-   @return        Reference to the newly added component of type `NewT`.
-
-   @throw ComponentError if replacement is invalid, dependencies are violated,
-   the component to replace does not exist, or allocation fails.
-
-   ### Performance Characteristics
-
-   - Time Complexity: O(N).
-   - Memory: Allocates memory for the new component and releases the old one.
-   - Optimization: Uses in-place construction and type-erased storage.
-
-   ### Usage Examples
-
-   ```cpp
-   // Replace a local component with another type
-   auto& new_comp = composition.ReplaceComponent<OldType, NewType>(arg1, arg2);
-   // Replace a pooled component with a new instance
-   auto& pooled = composition.ReplaceComponent<PooledType>(param1, param2);
-   ```
-
-   @see AddComponent, RemoveComponent, HasComponent, GetComponent
+   @throw ComponentError when there is no old one, for all reasons for which the
+   old one cannot be removed or the new one not be added, and when a component
+   that needs the old one is shared with another thing.
   */
-  template <typename OldT, typename NewT = OldT, typename... Args>
-  auto ReplaceComponent(Args&&... args) -> NewT&
+  template <IsComponent Old, IsComponent New = Old, typename... Args>
+    requires IsTyped<Old> && IsTyped<New>
+  auto ReplaceComponent(Args&&... args) -> New&
   {
-    static_assert(IsPooledComponent<OldT> == IsPooledComponent<NewT>,
-      "Cannot replace pooled with non-pooled or vice versa");
-    std::unique_lock lock(mutex_);
-    EnsureExists<OldT>();
-    auto old_id = OldT::ClassTypeId();
-    if constexpr (!std::is_same_v<OldT, NewT>) {
-      EnsureDoesNotExist<NewT>();
-      EnsureNotRequired(old_id);
-      if constexpr (IsComponentWithDependencies<NewT>) {
-        if (std::ranges::find(NewT::ClassDependencies(), OldT::ClassTypeId())
-          != NewT::ClassDependencies().end()) {
-          throw ComponentError(
-            "Cannot replace component; new component has dependencies on it");
-        }
-      }
-    }
-
-    Component* component;
-    if constexpr (IsPooledComponent<OldT>) {
-      auto& pool = ComponentPoolRegistry::GetComponentPool<NewT>();
-      auto new_handle = AllocatePooled<decltype(pool), NewT>(
-        pool, std::forward<Args>(args)...);
-      if (!new_handle.IsValid()) {
-        throw ComponentError("Failed to allocate pooled component");
-      }
-      pooled_components_.erase(old_id);
-      pooled_components_[NewT::ClassTypeId()]
-        = std::make_shared<PooledEntry>(new_handle, &pool);
-      component = pool.Get(new_handle);
-    } else {
-      auto component_ptr = MakeComponentPtr<NewT>(std::forward<Args>(args)...);
-      std::replace_if(
-        local_components_.begin(), local_components_.end(),
-        [old_id](
-          const auto& comp) -> auto { return comp->GetTypeId() == old_id; },
-        component_ptr);
-      component = component_ptr.get();
-    }
-    DCHECK_NOTNULL_F(component);
-    if constexpr (IsComponentWithDependencies<NewT>) {
-      UpdateComponentDependencies(*component);
-    }
-    return static_cast<NewT&>(*component);
+    const auto old_type = Old::ClassTypeId();
+    const auto& type = composition::ComponentTypeOf<New>();
+    ExpectCanReplaceNow(old_type, type);
+    return static_cast<New&>(
+      Replace(old_type, type, MakeComponent<New>(std::forward<Args>(args)...)));
   }
 
-  OXGN_COM_API auto HasComponents() const noexcept -> bool;
+  //! Have the same component as another thing.
+  /*!
+   What the component needs has to be shared before.
+
+   @throw ComponentError when the other one has no such component, when this one
+   has one already, when both do not have the same of all that it needs, when
+   the thing does not allow it, or when they are in two stores.
+  */
+  template <IsComponent T>
+    requires IsTyped<T>
+  auto ShareComponent(const Composition& from) -> T&
+  {
+    return static_cast<T&>(Share(T::ClassTypeId(), from));
+  }
 
 private:
-  OXGN_COM_API auto DestroyComponents() noexcept -> void;
+  //=== Entries ===-----------------------------------------------------------//
 
-  template <IsComponent T> auto EnsureExistence(const bool state) -> void
-  {
-    auto type_id = T::ClassTypeId();
-    const bool exists = IsPooledComponent<T> ? HasPooledComponentImpl(type_id)
-                                             : HasLocalComponentImpl(type_id);
-    if (exists != state) {
-      throw ComponentError(fmt::format(
-        "expecting component {}to be in the composition", state ? "" : "not "));
+  // An entry keeps its type for as long as the thing lives, and is empty when
+  // the thing has no such component. So whoever finds the entry of a type gets
+  // a component of this type or nothing, and needs no lock.
+  // The share that a thing has in a component.
+  struct EntryShare {
+    const composition::ComponentType* description { nullptr };
+    composition::ComponentPlace place { 0 };
+    ResourceHandle row { ResourceHandle::kInvalidIndex };
+  };
+  struct Entry {
+    std::atomic<TypeId> type { kInvalidTypeId };
+    std::atomic<Component*> component { nullptr };
+    EntryShare part; // under the mutex
+  };
+
+  // What a component needs always comes before it: it had to be there when the
+  // entry was made, and entries never move or go away.
+  class Entries {
+  public:
+    Entries() = default;
+    OXGN_COM_API ~Entries();
+    OXYGEN_MAKE_NON_COPYABLE(Entries)
+    OXYGEN_MAKE_NON_MOVABLE(Entries)
+
+    [[nodiscard]] auto Find(const TypeId type) const noexcept -> Entry*
+    {
+      return FirstOf([type](const Entry& entry) -> bool {
+        return entry.type.load(std::memory_order_acquire) == type;
+      });
     }
-  }
+    //! Makes one when there is none.
+    OXGN_COM_NDAPI auto At(TypeId type) -> Entry&;
+    //! Visits those that have a component, in their order.
+    template <typename Visit> auto ForEach(const Visit& visit) const -> void
+    {
+      static_cast<void>(FirstOf([&](Entry& entry) -> bool {
+        if (entry.component.load() != nullptr) {
+          visit(entry);
+        }
+        return false; // on to the next
+      }));
+    }
+    //! The last one that has a component, or null.
+    [[nodiscard]] auto Last() const noexcept -> Entry*
+    {
+      Entry* last { nullptr };
+      ForEach([&](Entry& entry) -> void { last = &entry; });
+      return last;
+    }
+    OXGN_COM_API auto TakeAllFrom(Entries& other) noexcept -> void;
 
-  template <IsComponent T> auto EnsureExists() -> void
-  {
-    EnsureExistence<T>(true);
-  }
-  template <IsComponent T> auto EnsureDoesNotExist() -> void
-  {
-    EnsureExistence<T>(false);
-  }
+  private:
+    static constexpr std::size_t kInBlock { 6 };
+    struct Block {
+      std::array<Entry, kInBlock> entries;
+      std::atomic<Block*> next { nullptr };
+    };
 
-  // --- DRY Helper: Forward unique_ptr<T> or construct in-place ---
-  template <IsComponent T, typename... Args>
-  static auto MakeComponentPtr(Args&&... args) -> std::shared_ptr<Component>
-  {
-    // Accept std::unique_ptr<T> or std::unique_ptr<Component>
-    constexpr bool is_unique_ptr_derived
-      = (std::is_same_v<std::decay_t<Args>, std::unique_ptr<T>> || ...);
-    constexpr bool is_unique_ptr_base
-      = (std::is_same_v<std::decay_t<Args>, std::unique_ptr<Component>> || ...);
-    constexpr bool is_unique_ptr = is_unique_ptr_derived || is_unique_ptr_base;
+    // Stops at the first that has no type yet: there are no others after it.
+    template <typename Accept>
+    [[nodiscard]] auto FirstOf(const Accept& accept) const -> Entry*
+    {
+      for (auto* block = &first_; block != nullptr;
+        block = block->next.load(std::memory_order_acquire)) {
+        for (auto& entry : block->entries) {
+          if (accept(entry)) {
+            return &entry;
+          }
+          if (entry.type.load(std::memory_order_acquire) == kInvalidTypeId) {
+            return nullptr;
+          }
+        }
+      }
+      return nullptr;
+    }
 
-    if constexpr (sizeof...(Args) == 1 && is_unique_ptr) {
-      // Upcast unique_ptr<T> to shared_ptr<Component>
-      auto&& tup = std::forward_as_tuple(std::forward<Args>(args)...);
-      return std::shared_ptr<Component>(std::move(std::get<0>(tup)));
+    mutable Block first_;
+  };
+
+  //=== Find ===--------------------------------------------------------------//
+
+  [[nodiscard]] auto ComponentAt(const TypeId type) const noexcept -> Component*
+  {
+    const auto* const entry = entries_.Find(type);
+    return entry != nullptr ? entry->component.load() : nullptr;
+  }
+  OXGN_COM_NDAPI auto ExpectComponent(TypeId type) const -> Component&;
+  OXGN_COM_API auto ExpectScopeOfStore(const ReadingScope& scope) const -> void;
+
+  // Where a component lies. There is no home when the thing has none.
+  struct Reached {
+    composition::ComponentHome* home { nullptr };
+    composition::ComponentPlace place { 0 };
+  };
+  [[nodiscard]] auto Reach(TypeId type) const -> Reached;
+  // Goes on until it had the lock of the component that is there.
+  template <typename Use, typename Access>
+  auto VisitComponentAt(TypeId type, const Use& use, const Access& access) const
+    -> bool;
+  OXGN_COM_API auto ReadComponentAt(TypeId type,
+    const std::function<void(const Component&)>& use) const -> bool;
+  OXGN_COM_API auto WriteComponentAt(
+    TypeId type, const std::function<void(Component&)>& use) -> bool;
+
+  //=== Make ===--------------------------------------------------------------//
+
+  template <typename T, typename Arg>
+  static constexpr bool kIsMadeAlready
+    = std::is_same_v<std::remove_cvref_t<Arg>, std::unique_ptr<T>>
+    || std::is_same_v<std::remove_cvref_t<Arg>, std::unique_ptr<Component>>;
+
+  template <typename T, typename... Args>
+  auto MakeComponent(Args&&... args) -> composition::NewComponent
+  {
+    if constexpr (sizeof...(Args) == 1 && (kIsMadeAlready<T, Args> && ...)) {
+      return AdoptComponent(
+        composition::ComponentTypeOf<T>(), std::forward<Args>(args)...);
     } else {
-      // Construct T and upcast to shared_ptr<Component>
-      return std::make_shared<T>(std::forward<Args>(args)...);
+      // NOLINTNEXTLINE(*-array-to-pointer-decay): the component takes a text.
+      const auto make = [&]() -> T { return T(std::forward<Args>(args)...); };
+      if constexpr (IsPooledComponent<T>) {
+        return store_->TableOf<T>().Make(make);
+      } else {
+        return store_->Apart().Make<T>(make);
+      }
     }
   }
+  OXGN_COM_NDAPI auto AdoptComponent(const composition::ComponentType& type,
+    std::unique_ptr<Component> component) const -> composition::NewComponent;
 
-  // --- DRY Helper: Forward unique_ptr<T> or construct in-place for pooled ---
-  template <typename Pool, typename T, typename... Args>
-  static auto AllocatePooled(Pool& pool, Args&&... args) -> ResourceHandle
-  {
-    if constexpr (sizeof...(Args) == 1
-      && (std::is_same_v<std::decay_t<Args>, std::unique_ptr<T>> && ...)) {
-      std::unique_ptr<Component> base_ptr
-        = std::move(std::get<0>(std::forward_as_tuple(args...)));
-      return pool.Allocate(std::move(base_ptr));
-    } else {
-      return pool.Allocate(std::forward<Args>(args)...);
-    }
-  }
+  //=== Change ===------------------------------------------------------------//
 
-  OXGN_COM_API auto EnsureDependencies(
-    TypeId comp_id, std::span<const TypeId> dependencies) const -> void;
-  OXGN_COM_API auto EnsureNotRequired(TypeId type_id) const -> void;
-  OXGN_COM_NDAPI auto HasLocalComponentImpl(TypeId id) const -> bool;
-  OXGN_COM_NDAPI auto HasPooledComponentImpl(TypeId id) const -> bool;
-  OXGN_COM_API auto UpdateComponentDependencies(Component& component) noexcept
+  // All is checked before a component is made, and once more under the mutex,
+  // since its constructor or another thread may have changed the thing.
+  OXGN_COM_API auto ExpectCanAdd(const composition::ComponentType& type) const
     -> void;
-  OXGN_COM_NDAPI auto GetComponentImpl(TypeId type_id) const
-    -> const Component&;
-  OXGN_COM_NDAPI auto GetComponentImpl(TypeId type_id) -> Component&;
-  OXGN_COM_NDAPI auto GetPooledComponentImpl(
-    const composition::detail::ComponentPoolUntyped& pool, TypeId type_id) const
-    -> const Component&;
-  OXGN_COM_NDAPI auto GetPooledComponentImpl(
-    const composition::detail::ComponentPoolUntyped& pool, TypeId type_id)
+  OXGN_COM_API auto ExpectCanReplaceNow(
+    TypeId old_type, const composition::ComponentType& type) const -> void;
+  auto ExpectCanReplace(
+    TypeId old_type, const composition::ComponentType& type) const -> void;
+  auto ExpectCanRemove(TypeId type) const -> void;
+  auto ExpectAllowed(const ComponentChange& change) const -> void;
+  auto ExpectNeedsOf(const composition::ComponentType& type,
+    std::optional<TypeId> leaving) const -> void;
+
+  OXGN_COM_API auto Add(const composition::ComponentType& type,
+    composition::NewComponent component) -> Component&;
+  OXGN_COM_API auto Remove(TypeId type) -> void;
+  OXGN_COM_API auto Replace(TypeId old_type,
+    const composition::ComponentType& type, composition::NewComponent component)
     -> Component&;
-  OXGN_COM_API auto DeepCopyComponentsFrom(const Composition& other) -> void;
-  OXGN_COM_API auto DeepCopyLocalComponentsFrom(const Composition& other)
-    -> void;
-  OXGN_COM_API auto DeepCopyPooledComponentsFrom(const Composition& other)
-    -> void;
+  OXGN_COM_API auto Share(TypeId type, const Composition& from) -> Component&;
 
-  auto GetDebugName() const -> std::string_view;
-  auto PrintComponentInfo(std::ostream& out, TypeId type_id,
-    std::string_view type_name, std::string_view kind,
-    const Component* comp) const -> void;
-  auto LogComponentInfo(TypeId type_id, std::string_view type_name,
-    std::string_view kind, const Component* comp) const -> void;
-  auto TopologicallySortedPooledEntries() -> std::vector<TypeId>;
+  // A change goes in this order, so that it is done or not done. First comes
+  // all that can fail: to have an entry, and to prepare the component.
+  auto Prepare(const composition::ComponentType& type,
+    composition::NewComponent& component) const -> EntryShare;
+  [[nodiscard]] auto AddToList(const composition::ComponentType& type,
+    Component& component) const -> ResourceHandle;
+  // Then the entries change.
+  static auto TakeOut(Entry& entry) -> EntryShare;
+  static auto PutIn(Entry& entry, EntryShare part, Component& component)
+    -> void;
+  // At last, and without the mutex, since destructors run: they may ask the
+  // thing, or change it.
+  auto LetGo(const EntryShare& part) const -> void;
+
+  auto ShareInto(Entry& entry, const Entry& theirs) const -> void;
+  // Whoever has locked access to a component may go on to change this thing. So
+  // whoever needs both locks takes that of the component first.
+  struct ReplaceLocks {
+    // Given back last: until then nobody takes away the components whose locks
+    // the others are.
+    std::unique_lock<std::shared_mutex> entries;
+    std::vector<std::unique_lock<std::shared_mutex>> contents;
+  };
+  [[nodiscard]] auto LockToReplace(TypeId type) const -> ReplaceLocks;
+  [[nodiscard]] auto ContentLocksOfThoseWhoNeed(TypeId type) const
+    -> std::vector<std::shared_mutex*>;
+
+  auto TellOfItsNeeds(Component& component) const -> void;
+  [[nodiscard]] auto WhoNeeds(TypeId type) const -> std::vector<Entry*>;
+
+  auto ShareAll(const Composition& other) -> void;
+  auto CloneAll(const Composition& original) -> void;
+  auto RemoveAll() noexcept -> void;
+
+  //=== Show ===--------------------------------------------------------------//
+
+  [[nodiscard]] auto Describe() const -> std::vector<std::string>;
+
+  ComponentStore* store_;
+  ThingNumber thing_;
+  Entries entries_;
+  mutable std::shared_mutex mutex_; // for whoever changes the entries
 };
 
 //! Specifies the requirements on a type to be considered as a Composition.
 template <typename T>
 concept IsComposition = std::derived_from<T, Composition>;
 
-//! Base class for cloneable objects, providing a virtual Clone method.
-class Cloneable {
-public:
-  Cloneable() = default;
-  virtual ~Cloneable() = default;
+//! Lets things of a class be cloned.
+/*!
+ The class has a constructor that takes a `CloneOf`, and gives it to
+ `Composition`:
 
-  OXYGEN_DEFAULT_COPYABLE(Cloneable)
-  OXYGEN_DEFAULT_MOVABLE(Cloneable)
+ ```cpp
+ class Crane : public Composition, public CloneableMixin<Crane> {
+   OXYGEN_TYPED(Crane)
+   friend class CloneableMixin<Crane>;
+   explicit Crane(const CloneOf& clone) : Composition(clone) { }
+   // ...
+ };
+ ```
 
-  [[nodiscard]] virtual auto Clone() const -> std::unique_ptr<Cloneable> = 0;
-};
-
-//! Mixin class for cloneable compositions using CRTP (Curiously Recurring
-//! Template
+ Each component has to be cloneable too.
+*/
 template <typename Derived> class CloneableMixin {
-  friend Derived;
-  CloneableMixin() = default; // prevent instantiation (CRTP)
-  CloneableMixin(const CloneableMixin&) = default;
-  CloneableMixin(CloneableMixin&&) = default;
-
 public:
-  auto operator=(const CloneableMixin&) -> CloneableMixin& = default;
-  auto operator=(CloneableMixin&&) -> CloneableMixin& = default;
+  //! Make a clone that has its components in this store, under this number.
+  [[nodiscard]] auto CloneInto(ComponentStore& store,
+    const ThingNumber& thing = kNoThingNumber) const -> std::unique_ptr<Derived>
+  {
+    static_assert(IsComposition<Derived>, "only compositions have components");
+    const typename Derived::CloneOf clone {
+      .original = Self(),
+      .store = store,
+      .thing = thing,
+    };
+    // The constructor belongs to the class, and make_unique could not call it.
+    return std::unique_ptr<Derived>(new Derived(clone));
+  }
 
-protected:
-  ~CloneableMixin() = default;
-
-public:
+  //! Make a clone that has its components where the original has them.
   [[nodiscard]] auto Clone() const -> std::unique_ptr<Derived>
   {
-    // We have to delay the type check until the derived class is fully defined.
-    static_assert(
-      IsComposition<Derived>, "Derived must satisfy the IsComposition concept");
+    return CloneInto(Self().GetComponentStore());
+  }
 
-    auto* original = static_cast<const Derived*>(this);
-    // Make a shallow copy of the object
-    auto clone = std::unique_ptr<Derived>(new Derived());
-    // Make a deep copy of the components
-    clone->DeepCopyComponentsFrom(*original);
-    return clone;
+private:
+  friend Derived;
+  CloneableMixin() = default;
+
+  [[nodiscard]] auto Self() const -> const Derived&
+  {
+    return static_cast<const Derived&>(*this);
   }
 };
 

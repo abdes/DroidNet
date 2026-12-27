@@ -5,8 +5,10 @@
 //===----------------------------------------------------------------------===//
 
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -53,8 +55,8 @@ namespace {
   auto Matches(const CommandDefinition& command, const std::string_view pattern)
     -> bool
   {
-    return pattern.empty() || command.name.find(pattern) != std::string::npos
-      || command.label.find(pattern) != std::string::npos;
+    return pattern.empty() || command.name.contains(pattern)
+      || command.label.contains(pattern);
   }
 
 } // namespace
@@ -79,6 +81,20 @@ auto CommandRegistry::Register(CommandDefinition definition) -> CommandHandle
     std::make_shared<Entry>(
       Entry { .handle = handle, .definition = std::move(definition) }));
   return handle;
+}
+
+auto CommandRegistry::TrackRegistrations(
+  const std::function<void()>& register_commands) -> std::vector<CommandHandle>
+{
+  const auto first = next_handle_;
+  register_commands();
+  auto handles = std::vector<CommandHandle> {};
+  for (const auto& entry : commands_ | std::views::values) {
+    if (entry->handle.get() >= first) {
+      handles.push_back(entry->handle);
+    }
+  }
+  return handles;
 }
 
 auto CommandRegistry::Unregister(const CommandHandle handle) -> bool

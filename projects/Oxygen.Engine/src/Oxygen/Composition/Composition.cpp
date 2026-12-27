@@ -5,597 +5,657 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
-#include <cstddef>
-#include <exception>
-#include <iostream>
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
-#include <queue>
+#include <optional>
+#include <ostream>
 #include <ranges>
 #include <shared_mutex>
 #include <span>
 #include <string>
 #include <string_view>
-#include <type_traits>
-#include <unordered_map>
-#include <utility> // std::as_const
+#include <utility>
 #include <vector>
 
+#include <fmt/base.h>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Composition/ComponentHome.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Composition/Typed.h>
 
 using oxygen::Component;
+using oxygen::ComponentError;
 using oxygen::Composition;
+using oxygen::ReadingScope;
+using oxygen::ResourceHandle;
 using oxygen::TypeId;
+using oxygen::composition::ComponentType;
+using oxygen::composition::NewComponent;
 
-// --- Utility: DRY for dependency name resolution ---
 namespace {
-auto TryGetTypeNamePretty(const TypeId type_id) -> std::string_view
+
+auto NameOf(const TypeId type) -> std::string_view
 {
-  try {
-    return oxygen::TypeRegistry::Get().GetTypeNamePretty(type_id);
-  } catch (...) {
-    return "<unknown>";
-  }
-}
+  return oxygen::TypeRegistry::Get().GetTypeNamePretty(type);
 }
 
-// --- PooledEntry ---
-
-Composition::PooledEntry::~PooledEntry() noexcept
+template <typename... Names>
+[[noreturn]] auto Refuse(
+  const fmt::format_string<Names...> why, Names&&... names) -> void
 {
-  if ((pool_ptr == nullptr) || !handle.IsValid()) {
-    return;
-  }
-  try {
-    DLOG_SCOPE_F(2, "Destroy Pooled Component");
-#ifndef NDEBUG
-    if (const auto* comp = pool_ptr->GetUntyped(handle)) {
-      DLOG_F(2, "{}/{}", comp->GetTypeId(), comp->GetTypeNamePretty());
-      DLOG_F(2, "{}", oxygen::to_string_compact(handle));
+  throw ComponentError(fmt::format(why, std::forward<Names>(names)...));
+}
+
+auto Needs(const ComponentType& type, const TypeId other) -> bool
+{
+  return std::ranges::contains(type.needs, other);
+}
+
+using Lock = std::unique_lock<std::shared_mutex>;
+
+//! It never waits for one while it has another, so it cannot be part of a
+//! circle in which everybody waits for the next.
+auto LockAll(const std::vector<std::shared_mutex*>& all) -> std::vector<Lock>
+{
+  std::vector<Lock> locks;
+  locks.reserve(all.size());
+  for (auto wait_for = all.begin(); wait_for != all.end();) {
+    locks.emplace_back(**wait_for);
+    const auto busy = std::ranges::find_if(all, [&](auto* const mutex) -> bool {
+      if (mutex == *wait_for) {
+        return false;
+      }
+      Lock lock(*mutex, std::try_to_lock);
+      if (lock) {
+        locks.push_back(std::move(lock));
+        return false;
+      }
+      return true;
+    });
+    if (busy == all.end()) {
+      break;
     }
-#endif
-    pool_ptr->Deallocate(handle);
-  } catch (const std::exception& ex) {
-    LOG_F(ERROR, "exception caught while freeing pooled component({}): {}",
-      oxygen::to_string_compact(handle).c_str(), ex.what());
+    locks.clear();
+    wait_for = busy;
+  }
+  return locks;
+}
+
+} // namespace
+
+//=== Entries ===-------------------------------------------------------------//
+
+// These are plain pointers, because whoever finds a component goes through the
+// blocks without a lock.
+//
+// NOLINTBEGIN(cppcoreguidelines-owning-memory)
+
+Composition::Entries::~Entries()
+{
+  for (auto* block = first_.next.load(); block != nullptr;) {
+    delete std::exchange(block, block->next.load());
   }
 }
 
-auto Composition::PooledEntry::GetComponent() const -> Component*
+auto Composition::Entries::At(const TypeId type) -> Entry&
 {
-  return (pool_ptr != nullptr) ? pool_ptr->GetUntyped(handle) : nullptr;
-}
-
-// --- Composition ---
-
-Composition::~Composition() noexcept { DestroyComponents(); }
-
-auto Composition::HasComponents() const noexcept -> bool
-{
-  std::shared_lock lock(mutex_);
-  return !local_components_.empty();
-}
-
-// --- Topological Sort (DRY for both local and pooled) ---
-auto Composition::TopologicallySortedPooledEntries() -> std::vector<TypeId>
-{
-  std::unordered_map<TypeId, size_t> in_degree;
-  std::unordered_map<TypeId, std::vector<TypeId>> graph;
-
-  auto add_dependencies = [&](const auto& comp, const TypeId type_id) -> auto {
-    if (comp && comp->HasDependencies()) {
-      for (auto dep : comp->Dependencies()) {
-        graph[type_id].push_back(dep);
-        ++in_degree[dep];
+  for (auto* block = &first_;; block = block->next.load()) {
+    for (auto& entry : block->entries) {
+      const auto its_type = entry.type.load();
+      if (its_type == type || its_type == kInvalidTypeId) {
+        return entry;
       }
     }
-    in_degree.try_emplace(type_id, 0U);
-  };
-
-  for (const auto& local_comp : local_components_) {
-    add_dependencies(local_comp, local_comp->GetTypeId());
-  }
-
-  for (const auto& [type_id, entry] : pooled_components_) {
-    add_dependencies(entry->pool_ptr->GetUntyped(entry->handle), type_id);
-  }
-
-  std::queue<TypeId> q;
-  for (const auto& [type_id, deg] : in_degree) {
-    if (deg == 0) {
-      q.push(type_id);
+    if (block->next.load() == nullptr) {
+      block->next.store(new Block, std::memory_order_release);
     }
   }
-
-  std::vector<TypeId> sorted;
-  while (!q.empty()) {
-    auto type_id = q.front();
-    q.pop();
-    sorted.push_back(type_id);
-    for (auto neighbor : graph[type_id]) {
-      if (--in_degree[neighbor] == 0) {
-        q.push(neighbor);
-      }
-    }
-  }
-
-  DCHECK_EQ_F(
-    sorted.size(), local_components_.size() + pooled_components_.size());
-  return sorted;
 }
 
-auto Composition::DestroyComponents() noexcept -> void
+// NOLINTEND(cppcoreguidelines-owning-memory)
+
+auto Composition::Entries::TakeAllFrom(Entries& other) noexcept -> void
 {
-  std::unique_lock lock(mutex_);
-  std::vector<TypeId> sorted_ids;
-  try {
-    sorted_ids = TopologicallySortedPooledEntries();
-  } catch (const std::exception& ex) {
-    LOG_F(ERROR, "Exception during component dependency sort: {}", ex.what());
-    return;
-  } catch (...) {
-    LOG_F(ERROR, "Unknown exception during component dependency sort");
-    return;
+  for (auto&& [mine, theirs] :
+    std::views::zip(first_.entries, other.first_.entries)) {
+    mine.type.store(theirs.type.exchange(kInvalidTypeId));
+    mine.component.store(theirs.component.exchange(nullptr));
+    mine.part = std::exchange(theirs.part, {});
   }
-
-  for (auto type_id : sorted_ids) {
-    try {
-      if (auto pooled_it = pooled_components_.find(type_id);
-        pooled_it != pooled_components_.end()) {
-        DCHECK_NOTNULL_F(pooled_it->second, "corrupted pooled entry, null");
-        pooled_components_.erase(pooled_it);
-        continue;
-      }
-      auto local_it = std::ranges::find_if(
-        local_components_, [type_id](const auto& comp) -> auto {
-          return comp->GetTypeId() == type_id;
-        });
-      DCHECK_NE_F(local_it, local_components_.end());
-      if (local_it->use_count() == 1) {
-        DLOG_SCOPE_F(2, "Destroy Component");
-        DLOG_F(2, "{}/{}", (*local_it)->GetTypeId(),
-          (*local_it)->GetTypeNamePretty());
-        local_components_.erase(local_it);
-      } else {
-        // No log scope if use_count > 1
-        local_components_.erase(local_it);
-      }
-    } catch (const std::exception& ex) {
-      LOG_F(ERROR, "Exception while destroying component (type_id={}): {}",
-        type_id, ex.what());
-    } catch (...) {
-      LOG_F(ERROR, "Unknown exception while destroying component (type_id={})",
-        type_id);
-    }
-  }
+  DCHECK_F(first_.next.load() == nullptr, "only a new thing can take over");
+  first_.next.store(other.first_.next.exchange(nullptr));
 }
 
-// --- Copy/Move ---
+//=== The thing itself ===----------------------------------------------------//
+
+Composition::Composition(ComponentStore& store, ThingNumber thing)
+  : store_(&store)
+  , thing_(std::move(thing))
+{
+}
+
+Composition::~Composition() noexcept { RemoveAll(); }
 
 Composition::Composition(const Composition& other)
-  : local_components_(other.local_components_)
-  , pooled_components_(other.pooled_components_)
+  : Composition(*other.store_)
 {
+  ShareAll(other);
 }
 
 auto Composition::operator=(const Composition& other) -> Composition&
 {
   if (this != &other) {
-    local_components_ = other.local_components_;
-    pooled_components_ = other.pooled_components_;
+    RemoveAll();
+    store_ = other.store_;
+    thing_ = kNoThingNumber;
+    ShareAll(other);
   }
   return *this;
 }
 
-// NOLINTNEXTLINE(bugprone-exception-escape)
 Composition::Composition(Composition&& other) noexcept
-  : local_components_(std::move(other.local_components_))
-  , pooled_components_(std::move(other.pooled_components_))
+  : store_(other.store_)
+  , thing_(std::move(other.thing_))
 {
-  static_assert(
-    std::is_nothrow_move_constructible_v<decltype(local_components_)>,
-    "local_components_ must be nothrow-move-constructible");
-  // NOTE: The following static_assert fails on some standard libraries
-  // due to conservative noexcept propagation for std::unordered_map,
-  // even with the default allocator. See
-  // https://en.cppreference.com/w/cpp/container/unordered_map/unordered_map
-  // static_assert(
-  //   std::is_nothrow_move_constructible_v<decltype(pooled_components_)>,
-  //   "pooled_components_ must be nothrow-move-constructible");
+  entries_.TakeAllFrom(other.entries_);
 }
 
-// NOLINTNEXTLINE(bugprone-exception-escape)
 auto Composition::operator=(Composition&& other) noexcept -> Composition&
 {
   if (this != &other) {
-    DestroyComponents();
-    local_components_ = std::move(other.local_components_);
-    pooled_components_ = std::move(other.pooled_components_);
+    // The entries of other types stay with this thing: they are empty.
+    RemoveAll();
+    store_ = other.store_;
+    thing_ = std::move(other.thing_);
+    other.entries_.ForEach([&](Entry& theirs) -> void {
+      auto& component = *theirs.component.load();
+      PutIn(entries_.At(theirs.type), TakeOut(theirs), component);
+    });
   }
   return *this;
 }
 
-Composition::Composition(
-  const LocalCapacity local_capacity, const PooledCapacity pooled_capacity)
+Composition::Composition(const CloneOf& clone)
+  : Composition(clone.store, clone.thing)
 {
-  local_components_.reserve(local_capacity);
-  pooled_components_.reserve(pooled_capacity);
+  // The other constructor has finished, so if this throws, the destructor runs.
+  CloneAll(clone.original);
 }
 
-// --- Dependency Validation ---
+//=== Find ===----------------------------------------------------------------//
 
-namespace {
-auto ValidateDependencies(
-  const TypeId comp_id, const std::span<const TypeId> dependencies) -> void
+auto Composition::HasComponents() const noexcept -> bool
 {
-  DCHECK_F(!dependencies.empty(), "Dependencies must not be empty");
-  for (size_t i = 0; i < dependencies.size(); ++i) {
-    const auto dep_id = dependencies[i];
-    if (dep_id == comp_id) {
-      throw oxygen::ComponentError("Component cannot depend on itself");
+  return entries_.Last() != nullptr;
+}
+
+auto Composition::ExpectComponent(const TypeId type) const -> Component&
+{
+  auto* const component = ComponentAt(type);
+  if (component == nullptr) {
+    Refuse("{} has no component {}", GetTypeNamePretty(), NameOf(type));
+  }
+  return *component;
+}
+
+auto Composition::ExpectScopeOfStore(
+  [[maybe_unused]] const ReadingScope& scope) const -> void
+{
+  DCHECK_F(scope.IsOf(store_->Readers()),
+    "the reading scope is not one of the readers of the ComponentStore of {}",
+    GetTypeNamePretty());
+}
+
+auto Composition::Reach(const TypeId type) const -> Reached
+{
+  const std::shared_lock lock(mutex_);
+  if (ComponentAt(type) == nullptr) {
+    return {};
+  }
+  const auto& entry = *entries_.Find(type);
+  return {
+    .home = &store_->HomeOf(*entry.part.description),
+    .place = entry.part.place,
+  };
+}
+
+template <typename Use, typename Access>
+auto Composition::VisitComponentAt(
+  const TypeId type, const Use& use, const Access& access) const -> bool
+{
+  // Whatever happens to the thing meanwhile, the component stays, and so does
+  // all that it needs.
+  const ReadingScope scope(store_->Readers(), "locked access to a component");
+  for (;;) {
+    const auto reached = Reach(type);
+    if (reached.home == nullptr) {
+      return false;
     }
-    for (size_t j = 0; j < i; ++j) {
-      if (dependencies[j] == dep_id) {
-        throw oxygen::ComponentError("Duplicate dependency detected");
+    bool is_there { false };
+    access(reached, [&](Component& component) -> void {
+      // Somebody may have replaced it before the lock was there.
+      is_there = ComponentAt(type) == &component;
+      if (is_there) {
+        use(component);
       }
-    }
-  }
-}
-} // namespace
-
-auto Composition::EnsureDependencies(const TypeId comp_id,
-  const std::span<const TypeId> dependencies) const -> void
-{
-  ValidateDependencies(comp_id, dependencies);
-  for (TypeId dep : dependencies) {
-    const bool found = pooled_components_.contains(dep)
-      || std::ranges::any_of(local_components_,
-        [&](const auto& c) -> auto { return c && c->GetTypeId() == dep; });
-    if (!found) {
-      // Build a helpful diagnostic message with type ids and pretty names
-      std::string dep_name;
-      std::string comp_name;
-      try {
-        dep_name = oxygen::TypeRegistry::Get().GetTypeNamePretty(dep);
-      } catch (...) {
-        dep_name = "<unknown>";
-      }
-      try {
-        comp_name = oxygen::TypeRegistry::Get().GetTypeNamePretty(comp_id);
-      } catch (...) {
-        comp_name = "<unknown>";
-      }
-      throw ComponentError(fmt::format(
-        "Missing dependency component: required {} ({}) for {} ({})", dep,
-        dep_name, comp_id, comp_name));
-    }
-  }
-}
-
-// --- Component Existence ---
-
-auto Composition::HasLocalComponentImpl(TypeId id) const -> bool
-{
-  return std::ranges::any_of(local_components_,
-    [id](const auto& comp) -> auto { return comp->GetTypeId() == id; });
-}
-auto Composition::HasPooledComponentImpl(const TypeId id) const -> bool
-{
-  return pooled_components_.contains(id);
-}
-
-// --- Dependency Update ---
-
-auto Composition::UpdateComponentDependencies(Component& component) noexcept
-  -> void
-{
-  if (component.HasDependencies()) {
-    component.UpdateDependencies(
-      [this](const TypeId id) -> Component& { return GetComponentImpl(id); });
-  }
-}
-
-// --- Component Lookup ---
-
-auto Composition::GetComponentImpl(TypeId type_id) const -> const Component&
-{
-  if (const auto pooled_it = pooled_components_.find(type_id);
-    pooled_it != pooled_components_.end()) {
-    auto* pool = pooled_it->second->pool_ptr;
-    if (pool == nullptr) {
-      throw ComponentError("Pooled component pool pointer is null");
-    }
-    auto* ptr = pool->GetUntyped(pooled_it->second->handle);
-    if (ptr == nullptr) {
-      throw ComponentError("Pooled component handle invalid");
-    }
-    return *ptr;
-  }
-  const auto it = std::ranges::find_if(
-    local_components_, [type_id](const auto& comp) -> auto {
-      return comp->GetTypeId() == type_id;
     });
-  if (it == local_components_.end()) {
-    // Provide richer diagnostics (similar to EnsureDependencies) so callers
-    // can identify which component lookup failed. This is especially helpful
-    // when a migration removes the code that previously created a component.
-    std::string type_name;
-    try {
-      type_name = oxygen::TypeRegistry::Get().GetTypeNamePretty(type_id);
-    } catch (...) {
-      type_name = "<unknown>";
+    if (is_there) {
+      return true;
     }
-    throw ComponentError(fmt::format(
-      "Missing dependency component: requested {} ({})", type_id, type_name));
   }
-  return **it;
 }
 
-//! Non-const overload implemented via const version.
-/*!
- Safe because storage never holds const Component. In this implementation, both
- local and pooled components are stored as mutable objects (e.g.,
- std::shared_ptr<Component> and pointers from pools), so the returned reference
- is to a non-const object unless the Composition itself is const.
-*/
-auto Composition::GetComponentImpl(const TypeId type_id) -> Component&
+auto Composition::ReadComponentAt(const TypeId type,
+  const std::function<void(const Component&)>& use) const -> bool
 {
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-  return const_cast<Component&>(std::as_const(*this).GetComponentImpl(type_id));
+  return VisitComponentAt(
+    type, use, [](const Reached& reached, const auto& visit) -> void {
+      reached.home->Read(reached.place, visit);
+    });
 }
 
-auto Composition::GetPooledComponentImpl(
-  const composition::detail::ComponentPoolUntyped& pool,
-  const TypeId type_id) const -> const Component&
+auto Composition::WriteComponentAt(
+  const TypeId type, const std::function<void(Component&)>& use) -> bool
 {
-  const auto it = pooled_components_.find(type_id);
-  if (it == pooled_components_.end()) {
-    throw ComponentError("Component not found");
+  return VisitComponentAt(
+    type, use, [](const Reached& reached, const auto& visit) -> void {
+      reached.home->Write(reached.place, visit);
+    });
+}
+
+//=== What can be done ===----------------------------------------------------//
+
+auto Composition::ExpectAllowed(const ComponentChange& change) const -> void
+{
+  if (Allows(change)) {
+    return;
   }
-  const auto* ptr = pool.GetUntyped(it->second->handle);
-  DCHECK_NOTNULL_F(ptr, "unexpected invalid pooled component");
-  return *ptr;
+  if (change.comes && change.goes) {
+    Refuse("{} does not allow to replace {} by {}", GetTypeNamePretty(),
+      NameOf(*change.goes), NameOf(*change.comes));
+  }
+  if (change.comes) {
+    Refuse("{} does not allow to add {}", GetTypeNamePretty(),
+      NameOf(*change.comes));
+  }
+  if (change.goes) {
+    Refuse("{} does not allow to remove {}", GetTypeNamePretty(),
+      NameOf(*change.goes));
+  }
 }
 
-//! Non-const overload implemented via const version.
-/*!
- Safe because storage never holds const Component. In this implementation, both
- local and pooled components are stored as mutable objects (e.g.,
- std::shared_ptr<Component> and pointers from pools), so the returned reference
- is to a non-const object unless the Composition itself is const.
-*/
-auto Composition::GetPooledComponentImpl(
-  const composition::detail::ComponentPoolUntyped& pool, const TypeId type_id)
+auto Composition::ExpectNeedsOf(
+  const ComponentType& type, const std::optional<TypeId> leaving) const -> void
+{
+  for (const auto need : type.needs) {
+    if (need == type.id) {
+      throw ComponentError("Component cannot depend on itself");
+    }
+    if (std::ranges::count(type.needs, need) > 1) {
+      throw ComponentError("Duplicate dependency detected");
+    }
+    if (need == leaving || ComponentAt(need) == nullptr) {
+      Refuse("{} cannot have {}: it needs {}, which is missing",
+        GetTypeNamePretty(), NameOf(type.id), NameOf(need));
+    }
+  }
+}
+
+auto Composition::ExpectCanAdd(const ComponentType& type) const -> void
+{
+  if (ComponentAt(type.id) != nullptr) {
+    Refuse(
+      "{} already has a component {}", GetTypeNamePretty(), NameOf(type.id));
+  }
+  ExpectNeedsOf(type, std::nullopt);
+  ExpectAllowed({ .comes = type.id, .goes = std::nullopt });
+}
+
+auto Composition::ExpectCanRemove(const TypeId type) const -> void
+{
+  if (const auto needing = WhoNeeds(type); !needing.empty()) {
+    Refuse("{} cannot lose {}: {} needs it", GetTypeNamePretty(), NameOf(type),
+      NameOf(needing.front()->type));
+  }
+}
+
+auto Composition::ExpectCanReplaceNow(
+  const TypeId old_type, const ComponentType& type) const -> void
+{
+  const std::shared_lock lock(mutex_);
+  ExpectCanReplace(old_type, type);
+}
+
+auto Composition::ExpectCanReplace(
+  const TypeId old_type, const ComponentType& type) const -> void
+{
+  static_cast<void>(ExpectComponent(old_type));
+  if (old_type != type.id) {
+    if (ComponentAt(type.id) != nullptr) {
+      Refuse(
+        "{} already has a component {}", GetTypeNamePretty(), NameOf(type.id));
+    }
+    ExpectCanRemove(old_type);
+  }
+  ExpectNeedsOf(type, old_type);
+  for (const auto* const entry : WhoNeeds(old_type)) {
+    const auto& part = entry->part;
+    if (store_->HomeOf(*part.description).IsShared(part.place)) {
+      Refuse("{} cannot replace {}: {} needs it, and is shared with another "
+             "thing",
+        GetTypeNamePretty(), NameOf(old_type), NameOf(entry->type));
+    }
+  }
+  ExpectAllowed({ .comes = type.id, .goes = old_type });
+}
+
+auto Composition::WhoNeeds(const TypeId type) const -> std::vector<Entry*>
+{
+  std::vector<Entry*> needing;
+  entries_.ForEach([&](Entry& entry) -> void {
+    if (Needs(*entry.part.description, type)) {
+      needing.push_back(&entry);
+    }
+  });
+  return needing;
+}
+
+//=== Change ===--------------------------------------------------------------//
+
+auto Composition::AdoptComponent(const ComponentType& type,
+  std::unique_ptr<Component> component) const -> NewComponent
+{
+  if (component == nullptr) {
+    Refuse("{} expects a component {}, and gets none", GetTypeNamePretty(),
+      NameOf(type.id));
+  }
+  if (component->GetTypeId() != type.id) {
+    Refuse("{} expects a component {}, and gets {}", GetTypeNamePretty(),
+      NameOf(type.id), component->GetTypeNamePretty());
+  }
+  return store_->HomeOf(type).Adopt(std::move(component));
+}
+
+auto Composition::Add(const ComponentType& type, NewComponent component)
   -> Component&
 {
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-  return const_cast<Component&>(
-    std::as_const(*this).GetPooledComponentImpl(pool, type_id));
+  store_->ExpectOwner();
+  const std::unique_lock lock(mutex_);
+  ExpectCanAdd(type);
+  auto& result = component.Get();
+  auto& entry = entries_.At(type.id);
+  PutIn(entry, Prepare(type, component), result);
+  return result;
 }
 
-// --- Deep Copy ---
-
-auto Composition::DeepCopyComponentsFrom(const Composition& other) -> void
+auto Composition::Remove(const TypeId type) -> void
 {
+  store_->ExpectOwner();
   std::unique_lock lock(mutex_);
-  DeepCopyLocalComponentsFrom(other);
-  DeepCopyPooledComponentsFrom(other);
+  if (ComponentAt(type) == nullptr) {
+    return;
+  }
+  ExpectCanRemove(type);
+  ExpectAllowed({ .comes = std::nullopt, .goes = type });
+  const auto leaving = TakeOut(*entries_.Find(type));
+  lock.unlock(); // its destructor may ask this thing
+  LetGo(leaving);
+}
 
-  auto update_dependencies = [this](auto& container, auto get_comp) -> auto {
-    for (const auto& entry : container) {
-      if (auto* comp = get_comp(entry); comp && comp->HasDependencies()) {
-        comp->UpdateDependencies([this](const TypeId id) -> Component& {
-          // Pass the actual component pointer to the dependent
-          return GetComponentImpl(id);
-        });
+auto Composition::Replace(const TypeId old_type, const ComponentType& type,
+  NewComponent component) -> Component&
+{
+  store_->ExpectOwner();
+  auto& result = component.Get();
+  EntryShare leaving;
+  {
+    const auto locks = LockToReplace(old_type);
+    ExpectCanReplace(old_type, type);
+    auto& entry = entries_.At(type.id);
+    auto arriving = Prepare(type, component);
+
+    leaving = TakeOut(*entries_.Find(old_type));
+    PutIn(entry, std::move(arriving), result);
+    entries_.ForEach([&](const Entry& other) -> void {
+      if (Needs(*other.part.description, type.id)) {
+        TellOfItsNeeds(*other.component);
       }
+    });
+  }
+  LetGo(leaving); // without a lock: its destructor may ask this thing
+  return result;
+}
+
+auto Composition::LockToReplace(const TypeId type) const -> ReplaceLocks
+{
+  // While this waits, other threads may take away the components whose locks
+  // these are. They stay in memory until it has the locks.
+  const ReadingScope scope(store_->Readers(), "to replace a component");
+  for (;;) {
+    const auto wanted = [&] -> auto {
+      const std::shared_lock lock(mutex_);
+      return ContentLocksOfThoseWhoNeed(type);
+    }();
+    auto contents = LockAll(wanted);
+    Lock entries(mutex_);
+    if (ContentLocksOfThoseWhoNeed(type) == wanted) {
+      return {
+        .entries = std::move(entries),
+        .contents = std::move(contents),
+      };
     }
+  }
+}
+
+auto Composition::ContentLocksOfThoseWhoNeed(const TypeId type) const
+  -> std::vector<std::shared_mutex*>
+{
+  std::vector<std::shared_mutex*> locks;
+  entries_.ForEach([&](const Entry& entry) -> void {
+    const auto& part = entry.part;
+    if (Needs(*part.description, type)) {
+      locks.push_back(
+        &store_->HomeOf(*part.description).ContentLockOf(part.place));
+    }
+  });
+  std::ranges::sort(locks);
+  const auto repeated = std::ranges::unique(locks);
+  locks.erase(repeated.begin(), repeated.end());
+  return locks;
+}
+
+auto Composition::Share(const TypeId type, const Composition& from)
+  -> Component&
+{
+  store_->ExpectOwner();
+  if (store_ != from.store_) {
+    Refuse("{} cannot share {} with a thing of another ComponentStore",
+      GetTypeNamePretty(), NameOf(type));
+  }
+  if (this == &from) {
+    Refuse("{} cannot share {} with itself", GetTypeNamePretty(), NameOf(type));
+  }
+  const std::scoped_lock lock(mutex_, from.mutex_);
+  static_cast<void>(from.ExpectComponent(type));
+  const auto& theirs = *from.entries_.Find(type);
+  const auto& description = *theirs.part.description;
+  ExpectCanAdd(description);
+  for (const auto need : description.needs) {
+    if (ComponentAt(need) != from.ComponentAt(need)) {
+      Refuse("{} cannot share {}: it needs {}, and both have a different one",
+        GetTypeNamePretty(), NameOf(type), NameOf(need));
+    }
+  }
+  ShareInto(entries_.At(type), theirs);
+  return *theirs.component;
+}
+
+auto Composition::Prepare(
+  const ComponentType& type, NewComponent& component) const -> EntryShare
+{
+  if (!type.needs.empty()) {
+    TellOfItsNeeds(component.Get());
+  }
+  auto row = AddToList(type, component.Get());
+  return {
+    .description = &type,
+    .place = component.Publish(),
+    .row = std::move(row),
   };
-  update_dependencies(local_components_, [](const auto& sp) -> auto {
-    // local components are stored as shared_ptr
-    return sp.get();
-  });
-  update_dependencies(pooled_components_, [](const auto& pe) -> auto {
-    // pooled components are stored as PooledEntry
-    return pe.second->GetComponent();
-  });
 }
 
-auto Composition::DeepCopyLocalComponentsFrom(const Composition& other) -> void
+auto Composition::AddToList(
+  const ComponentType& type, Component& component) const -> ResourceHandle
 {
-  local_components_.clear();
-  local_components_.reserve(other.local_components_.size());
-  for (const auto& entry : other.local_components_) {
-    if (const Component* comp = entry.get(); comp->IsCloneable()) {
-      auto clone = comp->Clone();
-      if (!clone) {
-        throw ComponentError("Failed to clone local component");
-      }
-      local_components_.push_back(std::move(clone));
-    } else {
-      throw ComponentError("Component must be cloneable");
-    }
+  if (!type.is_listed || !thing_.IsValid()) {
+    return ResourceHandle(ResourceHandle::kInvalidIndex);
   }
+  return store_->AddToList(type.id, thing_, component);
 }
 
-auto Composition::DeepCopyPooledComponentsFrom(const Composition& other) -> void
+auto Composition::TakeOut(Entry& entry) -> EntryShare
 {
-  pooled_components_.clear();
-  pooled_components_.reserve(other.pooled_components_.size());
-  for (const auto& [type_id, entry] : other.pooled_components_) {
-    auto* pool = entry->pool_ptr;
-    auto src_handle = entry->handle;
-    if ((pool == nullptr) || !src_handle.IsValid()) {
-      throw ComponentError("Invalid pooled entry in source composition");
-    }
-    const Component* src_comp = pool->GetUntyped(src_handle);
-    DCHECK_NOTNULL_F(src_comp);
-    if (!src_comp->IsCloneable()) {
-      throw ComponentError("Pooled component must be cloneable");
-    }
-    ResourceHandle new_handle = pool->Allocate(src_comp->Clone());
-    if (!new_handle.IsValid()) {
-      throw ComponentError("Failed to allocate pooled component clone");
-    }
-    pooled_components_[type_id]
-      = std::make_shared<PooledEntry>(new_handle, pool);
-  }
+  entry.component.store(nullptr);
+  return std::exchange(entry.part, {});
 }
 
-// --- Dependency Check ---
-
-namespace {
-auto EnsureTypeIsNoInDependenciesOf(const Component& comp, TypeId type_id)
+auto Composition::PutIn(Entry& entry, EntryShare part, Component& component)
   -> void
 {
-  if (std::ranges::find(comp.Dependencies(), type_id)
-    != comp.Dependencies().end()) {
-    const auto& tr = oxygen::TypeRegistry::Get();
-    throw oxygen::ComponentError(
-      fmt::format("component({}/{}) is required by other "
-                  "components, including at least ({}/{})",
-        type_id, tr.GetTypeNamePretty(type_id), comp.GetTypeId(),
-        comp.GetTypeNamePretty()));
-  }
+  const auto type = part.description->id;
+  entry.part = std::move(part);
+  entry.component.store(&component);
+  entry.type.store(type, std::memory_order_release);
 }
-} // namespace
 
-auto Composition::EnsureNotRequired(const TypeId type_id) const -> void
+auto Composition::OnRemoved() -> void
 {
-  for (const auto& comp : local_components_) {
-    EnsureTypeIsNoInDependenciesOf(*comp, type_id);
+  std::vector<EntryShare> listed;
+  {
+    const std::unique_lock lock(mutex_);
+    thing_ = kNoThingNumber; // what is added from now on is not listed either
+    entries_.ForEach([&](Entry& entry) -> void {
+      if (entry.part.row.IsValid()) {
+        listed.push_back(entry.part);
+        entry.part.row.Invalidate();
+      }
+    });
   }
-  for (const auto& entry : pooled_components_ | std::views::values) {
-    const auto& [handle, pool_ptr] = *entry;
-    DCHECK_F(handle.IsValid(), "pooled entry with invalid handle");
-    DCHECK_NOTNULL_F(pool_ptr, "pooled entry with no pool");
-    const auto* comp = pool_ptr->GetUntyped(handle);
-    DCHECK_NOTNULL_F(comp, "pooled entry with no component");
-    EnsureTypeIsNoInDependenciesOf(*comp, type_id);
+  for (const auto& part : listed) { // without a lock: destructors may run
+    store_->RemoveFromList(part.description->id, part.row);
   }
 }
 
-// --- Component Info Printing/Logging ---
-
-auto Composition::PrintComponentInfo(std::ostream& out, const TypeId type_id,
-  const std::string_view type_name, const std::string_view kind,
-  const Component* comp) const -> void
+auto Composition::LetGo(const EntryShare& part) const -> void
 {
-  out << "   [" << type_id << "] " << type_name << " (" << kind << ")";
-  if (comp == nullptr) {
-    out << " [INVALID]\n";
-    return;
+  if (part.row.IsValid()) {
+    store_->RemoveFromList(part.description->id, part.row);
   }
-  if (comp->HasDependencies() && !comp->Dependencies().empty()) {
-    out << " << Requires: ";
-    for (size_t i = 0; i < comp->Dependencies().size(); ++i) {
-      const auto dep_type_id = comp->Dependencies()[i];
-      std::string_view dep_name;
-      try {
-        dep_name = GetComponentImpl(dep_type_id).GetTypeNamePretty();
-      } catch (...) {
-        dep_name = TryGetTypeNamePretty(dep_type_id);
-      }
-      out << dep_name;
-      if (i + 1 < comp->Dependencies().size()) {
-        out << ", ";
-      }
+  store_->HomeOf(*part.description).Release(part.place);
+}
+
+auto Composition::ShareInto(Entry& entry, const Entry& theirs) const -> void
+{
+  const auto& [description, place, their_row] = theirs.part;
+  auto& component = *theirs.component.load();
+  auto row = AddToList(*description, component);
+  store_->HomeOf(*description).Share(place);
+  PutIn(entry,
+    { .description = description, .place = place, .row = std::move(row) },
+    component);
+}
+
+auto Composition::TellOfItsNeeds(Component& component) const -> void
+{
+  component.UpdateDependencies(
+    [this](const TypeId type) -> Component& { return ExpectComponent(type); });
+}
+
+//=== All components ===------------------------------------------------------//
+
+auto Composition::ShareAll(const Composition& other) -> void
+{
+  const std::shared_lock lock(other.mutex_);
+  other.entries_.ForEach([&](const Entry& theirs) -> void {
+    ShareInto(entries_.At(theirs.type), theirs);
+  });
+}
+
+auto Composition::CloneAll(const Composition& original) -> void
+{
+  store_->ExpectOwner();
+  const std::shared_lock lock(original.mutex_);
+  original.entries_.ForEach([&](const Entry& theirs) -> void {
+    const auto& type = *theirs.part.description;
+    const auto& component = *theirs.component.load();
+    if (!component.IsCloneable()) {
+      Refuse("{} cannot be cloned: its component {} cannot",
+        original.GetTypeNamePretty(), NameOf(type.id));
     }
-  }
-  out << "\n";
+    auto& entry = entries_.At(type.id);
+    auto clone = AdoptComponent(type, component.Clone());
+    PutIn(entry, Prepare(type, clone), clone.Get());
+  });
 }
 
-auto Composition::GetDebugName() const -> std::string_view
+// If there is no memory left to note what waits for readers, the program ends.
+// NOLINTNEXTLINE(bugprone-exception-escape)
+auto Composition::RemoveAll() noexcept -> void
 {
-  if (HasComponent<ObjectMetadata>()) {
-    // We do not use RTTI, and thus cannot use dynamic_cast, but our type system
-    // and the guarantees of Composition, ensure that if the Composition has a
-    // component of a certain type, then that component can be safely cast to
-    // that type.
-    return static_cast<const ObjectMetadata&>(
-      GetComponentImpl(ObjectMetadata::ClassTypeId()))
-      .GetName();
+  // Backwards, so that a component goes before what it needs. A destructor may
+  // still ask this thing, and even change it.
+  while (auto* const last = entries_.Last()) {
+    std::unique_lock lock(mutex_);
+    const auto leaving = TakeOut(*last);
+    lock.unlock(); // its destructor may ask this thing
+    LetGo(leaving);
   }
-  return GetTypeNamePretty();
 }
 
-auto Composition::LogComponentInfo(const TypeId type_id,
-  const std::string_view type_name, const std::string_view kind,
-  const Component* comp) const -> void
+//=== Show ===----------------------------------------------------------------//
+
+auto Composition::Describe() const -> std::vector<std::string>
 {
-  if (comp == nullptr) {
-    LOG_F(INFO, "[{}] {} ({}) [INVALID]", type_id, type_name, kind);
-    return;
-  }
-  LOG_F(INFO, "[{}] {} ({})", type_id, type_name, kind);
-  if (comp->HasDependencies() && !comp->Dependencies().empty()) {
-    LOG_SCOPE_F(INFO, "Requires");
-    for (size_t i = 0; i < comp->Dependencies().size(); ++i) {
-      const auto dep_type_id = comp->Dependencies()[i];
-      std::string_view dep_name;
-      try {
-        dep_name = GetComponentImpl(dep_type_id).GetTypeNamePretty();
-      } catch (...) {
-        dep_name = TryGetTypeNamePretty(dep_type_id);
-      }
-      LOG_F(INFO, "{}", dep_name);
-    }
-  }
+  const std::shared_lock lock(mutex_);
+  std::vector<std::string> lines;
+  entries_.ForEach([&](const Entry& entry) -> void {
+    const auto& needs = entry.part.description->needs;
+    lines.push_back(fmt::format("  [{}] {}{}{}", entry.type.load(),
+      NameOf(entry.type), needs.empty() ? "" : ", needs ",
+      fmt::join(needs | std::views::transform(NameOf), ", ")));
+  });
+
+  const auto* const metadata = ComponentAt(ObjectMetadata::ClassTypeId());
+  lines.insert(lines.begin(),
+    fmt::format("{} \"{}\" has {} components:", GetTypeNamePretty(),
+      metadata != nullptr
+        ? static_cast<const ObjectMetadata*>(metadata)->GetName()
+        : std::string_view {},
+      lines.size()));
+  return lines;
 }
 
 auto Composition::PrintComponents(std::ostream& out) const -> void
 {
-  std::shared_lock lock(mutex_);
-  const std::size_t total_count
-    = local_components_.size() + pooled_components_.size();
-  out << "> Object \"" << GetDebugName() << "\" has " << total_count
-      << " components:\n";
-  for (const auto& entry : local_components_) {
-    PrintComponentInfo(out, entry->GetTypeId(), entry->GetTypeNamePretty(),
-      "Direct", entry.get());
+  for (const auto& line : Describe()) {
+    out << line << '\n';
   }
-  for (const auto& [type_id, pooled_entry] : pooled_components_) {
-    const Component* comp = (pooled_entry && (pooled_entry->pool_ptr != nullptr)
-                              && pooled_entry->handle.IsValid())
-      ? pooled_entry->GetComponent()
-      : nullptr;
-    PrintComponentInfo(
-      out, type_id, TryGetTypeNamePretty(type_id), "Pooled", comp);
-  }
-  out << "\n";
 }
 
 auto Composition::LogComponents() const -> void
 {
-  LOG_SCOPE_F(INFO, "Composition");
-  std::shared_lock lock(mutex_);
-  LOG_F(INFO, "name: {}", GetDebugName());
-  {
-    LOG_SCOPE_F(INFO, "Local Components");
-    LOG_F(INFO, "count: {}", local_components_.size());
-    for (const auto& entry : local_components_) {
-      LogComponentInfo(
-        entry->GetTypeId(), entry->GetTypeNamePretty(), "Direct", entry.get());
-    }
-  }
-  {
-    LOG_SCOPE_F(INFO, "Pooled Components");
-    LOG_F(INFO, "count: {}", pooled_components_.size());
-    for (const auto& [type_id, pooled_entry] : pooled_components_) {
-      const Component* comp
-        = (pooled_entry && (pooled_entry->pool_ptr != nullptr)
-            && pooled_entry->handle.IsValid())
-        ? pooled_entry->GetComponent()
-        : nullptr;
-      LogComponentInfo(type_id, TryGetTypeNamePretty(type_id), "Pooled", comp);
-    }
+  for (const auto& line : Describe()) {
+    LOG_F(INFO, "{}", line);
   }
 }

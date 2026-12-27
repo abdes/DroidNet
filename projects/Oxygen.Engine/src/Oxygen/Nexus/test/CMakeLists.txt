@@ -38,10 +38,9 @@ m_gtest_program(
   Reuse
   SOURCES
     "GenerationTracker_test.cpp"
+    "IndexPool_test.cpp"
     "IndexReuse_test.cpp"
     "RetirementState_test.cpp"
     "DomainIndexMapper_test.cpp"
-    "FrameDrivenSlotReuse_test.cpp"
-    "FrameDrivenIndexReuse_test.cpp"
     "TimelineGatedSlotReuse_test.cpp"
 )

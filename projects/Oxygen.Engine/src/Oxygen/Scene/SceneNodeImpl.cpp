@@ -4,16 +4,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstdint>
-#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NoStd.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/GraphData.h>
 #include <Oxygen/Scene/Detail/NodeData.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
@@ -21,6 +24,12 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 
+using oxygen::ComponentChange;
+using oxygen::ComponentStore;
+using oxygen::ThingNumber;
+using oxygen::TypeId;
+using oxygen::scene::OrthographicCamera;
+using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::detail::GraphData;
 using oxygen::scene::detail::NodeData;
@@ -28,18 +37,39 @@ using oxygen::scene::detail::RenderableComponent;
 using oxygen::scene::detail::TransformComponent;
 using GraphNode = SceneNodeImpl::GraphNode;
 
+namespace {
+
+template <typename... Components>
+auto IsOneOf(const std::optional<TypeId> type) -> bool
+{
+  return ((type == Components::ClassTypeId()) || ...);
+}
+
+auto IsCamera(const std::optional<TypeId> type) -> bool
+{
+  return IsOneOf<PerspectiveCamera, OrthographicCamera>(type);
+}
+
+} // namespace
+
 SceneNodeImpl::SceneNodeImpl(const std::string& name, Flags flags)
+  : SceneNodeImpl(
+      ComponentStore::OfProcess(), oxygen::kNoThingNumber, name, flags)
+{
+}
+
+SceneNodeImpl::SceneNodeImpl(ComponentStore& components,
+  const ThingNumber& number, const std::string& name, Flags flags)
+  : Composition(components, number)
 {
   LOG_SCOPE_F(2, "SceneNodeImpl creation");
   DLOG_F(2, "name: '{}'", name);
   AddComponent<ObjectMetadata>(name);
-  AddComponent<NodeData>(flags);
+  Composition::AddComponent<NodeData>(flags);
   AddComponent<GraphData>();
-  AddComponent<TransformComponent>();
+  Composition::AddComponent<TransformComponent>();
 
-  // Initialize the cached GraphNode efficiently, but after components are
-  // added.
-  cached_graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
+  graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 
   // Iterate over the flags and log each one
   for (const auto [flag, flag_values] : flags) {
@@ -48,16 +78,34 @@ SceneNodeImpl::SceneNodeImpl(const std::string& name, Flags flags)
   }
 }
 
-auto SceneNodeImpl::AsGraphNode() noexcept -> GraphNode&
+SceneNodeImpl::SceneNodeImpl(const CloneOf& clone)
+  : Composition(clone)
 {
-  // GraphNode is always initialized, so just return it
-  return *cached_graph_node_;
+  graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 }
+
+auto SceneNodeImpl::Allows(const ComponentChange& change) const -> bool
+{
+  const auto is_removal = !change.comes.has_value();
+  const auto loses_what_it_always_has = is_removal
+    && IsOneOf<ObjectMetadata, NodeData, TransformComponent>(change.goes);
+
+  // Not even for others: the node keeps a pointer to its links.
+  const auto loses_its_links = IsOneOf<GraphData>(change.goes);
+
+  const auto has_camera
+    = HasComponent<PerspectiveCamera>() || HasComponent<OrthographicCamera>();
+  const auto gets_second_camera
+    = has_camera && IsCamera(change.comes) && !IsCamera(change.goes);
+
+  return !loses_what_it_always_has && !loses_its_links && !gets_second_camera;
+}
+
+auto SceneNodeImpl::AsGraphNode() noexcept -> GraphNode& { return graph_node_; }
 
 auto SceneNodeImpl::AsGraphNode() const noexcept -> const GraphNode&
 {
-  // GraphNode is always initialized, so just return it
-  return *cached_graph_node_;
+  return graph_node_;
 }
 
 auto SceneNodeImpl::GetName() const noexcept -> std::string_view
@@ -72,12 +120,7 @@ void SceneNodeImpl::SetName(const std::string_view name) noexcept
 
 auto SceneNodeImpl::GetFlags() const noexcept -> const Flags&
 {
-  return GetComponent<NodeData>().flags_;
-}
-
-auto SceneNodeImpl::GetFlags() noexcept -> Flags&
-{
-  return GetComponent<NodeData>().flags_;
+  return GetComponent<NodeData>().GetFlags();
 }
 
 /*!
@@ -132,23 +175,10 @@ void SceneNodeImpl::ClearTransformDirty() noexcept
 
  @see MarkTransformDirty(), UpdateTransforms(), ClearTransformDirty()
  @see Scene::Update() for automatic dirty state processing
- @see DirtyTransformFilter for efficient traversal of dirty nodes
 */
 auto SceneNodeImpl::IsTransformDirty() const noexcept -> bool
 {
   return GetComponent<TransformComponent>().IsDirty();
-}
-
-auto SceneNodeImpl::GetDirtyTransformSubtreeCount() const noexcept
-  -> std::uint32_t
-{
-  return GetComponent<GraphData>().GetDirtyTransformSubtreeCount();
-}
-
-auto SceneNodeImpl::SetDirtyTransformSubtreeCount(
-  const std::uint32_t count) noexcept -> void
-{
-  GetComponent<GraphData>().SetDirtyTransformSubtreeCount(count);
 }
 
 /*!
@@ -177,7 +207,7 @@ auto SceneNodeImpl::SetDirtyTransformSubtreeCount(
 
  __State Changes__
 
- - Clears the dirty flag after successful computation
+ - Clears the dirty flag
  - Updates the cached world matrix in the TransformComponent
  - Enables access to world-space transformation data
 
@@ -193,23 +223,24 @@ auto SceneNodeImpl::SetDirtyTransformSubtreeCount(
  @see Scene::Update() for automatic hierarchical transform updates
  @see TransformComponent::UpdateWorldTransform() for low-level matrix
  computation
- @see SceneTraversal::UpdateTransforms() for batch transform processing
 */
-void SceneNodeImpl::UpdateTransforms(const Scene& scene)
+auto SceneNodeImpl::UpdateTransforms(const Scene& scene) -> bool
 {
   // Update the transform component. Even if this node's transform wasn't
   // explicitly marked dirty, its parent's transform may have changed. The
   // traversal system visits children when a parent is accepted, so we must
   // compute the child's world matrix here rather than early-returning.
   auto& transform = GetComponent<TransformComponent>();
+  bool is_different = false;
   if (const auto& parent = GetComponent<GraphData>().GetParent();
     parent.IsValid() && !ShouldIgnoreParentTransform()) {
     const auto& parent_impl = scene.GetNodeImplRef(parent);
     const auto& parent_transform
       = parent_impl.GetComponent<TransformComponent>();
-    transform.UpdateWorldTransform(parent_transform.GetWorldMatrix());
+    is_different
+      = transform.UpdateWorldTransform(parent_transform.GetWorldMatrix());
   } else {
-    transform.UpdateWorldTransformAsRoot();
+    is_different = transform.UpdateWorldTransformAsRoot();
   }
 
   // Update the Renderable component
@@ -217,8 +248,7 @@ void SceneNodeImpl::UpdateTransforms(const Scene& scene)
     auto& renderable = GetComponent<RenderableComponent>();
     renderable.OnWorldTransformUpdated(transform.GetWorldMatrix());
   }
-
-  ClearTransformDirty();
+  return is_different;
 }
 
 auto GraphNode::GetParent() const noexcept -> const NodeHandle&
@@ -279,64 +309,14 @@ auto GraphNode::IsRoot() const noexcept -> bool
 SceneNodeImpl::SceneNodeImpl(const SceneNodeImpl& other)
   : Composition(other)
 {
-  // Initialize our own GraphNode after components are copied
-  cached_graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-}
-
-// Copy assignment
-auto SceneNodeImpl::operator=(const SceneNodeImpl& other) -> SceneNodeImpl&
-{
-  if (this != &other) {
-    Composition::operator=(other);
-    // Re-initialize cached GraphNode with new components
-    cached_graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-  }
-  return *this;
+  graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 }
 
 // Move constructor
 SceneNodeImpl::SceneNodeImpl(SceneNodeImpl&& other) noexcept
-  // Use lambda to invalidate `other`'s graph node BEFORE it is moved.
-  : Composition([&]() -> Composition&& {
-    if (other.cached_graph_node_.has_value()) {
-      other.cached_graph_node_->Invalidate();
-    }
-    return std::move(other);
-  }())
+  : Composition(std::move(other))
 {
-  // Initialize our own GraphNode after components are moved
-  cached_graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-}
-
-// Move assignment
-auto SceneNodeImpl::operator=(SceneNodeImpl&& other) noexcept -> SceneNodeImpl&
-{
-  if (this != &other) {
-    // Invalidate `other` cached GraphNode before the move
-    if (other.cached_graph_node_.has_value()) {
-      other.cached_graph_node_->Invalidate();
-    }
-
-    // Perform the composition move
-    Composition::operator=(std::move(
-      other)); // Re-initialize our cached GraphNode with moved components
-    cached_graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
-  }
-  return *this;
-}
-
-auto SceneNodeImpl::Clone() const -> std::unique_ptr<SceneNodeImpl>
-{
-  LOG_SCOPE_F(2, "SceneNodeImpl cloning");
-  DLOG_F(2, "original node name: {}", GetName());
-
-  // Use CloneableMixin to get a properly cloned composition
-  auto clone = CloneableMixin::Clone();
-
-  // Re-initialize the cached GraphNode with the cloned components
-  clone->cached_graph_node_
-    = GraphNode { clone.get(), &clone->GetComponent<GraphData>() };
-
-  DLOG_F(2, "successful");
-  return clone;
+  // NOLINTNEXTLINE(bugprone-use-after-move): only the components have moved.
+  other.graph_node_.Invalidate();
+  graph_node_ = GraphNode { this, &GetComponent<GraphData>() };
 }

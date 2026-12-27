@@ -12,11 +12,13 @@
 #include <stdexcept>
 #include <string>
 
+#include <Commands/EditRefusal.h>
 #include <Commands/IComponentPropertyApplier.h>
 #include <Commands/PropertyKeys.h>
 #include <Commands/SchemaEnums.h>
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/SceneNode.h>
 
 namespace oxygen::interop::module {
@@ -61,11 +63,15 @@ namespace oxygen::interop::module {
         && far_plane > near_plane;
     }
 
-    auto ApplyTo(scene::OrthographicCamera& camera) const -> void
+    auto ApplyTo(scene::OrthographicCameraSettings& camera) const -> void
     {
       const float half_width = orthographic_size * aspect_ratio;
-      camera.SetExtents(-half_width, half_width, -orthographic_size,
-        orthographic_size, near_plane, far_plane);
+      camera.left = -half_width;
+      camera.right = half_width;
+      camera.bottom = -orthographic_size;
+      camera.top = orthographic_size;
+      camera.near_plane = near_plane;
+      camera.far_plane = far_plane;
     }
   };
 
@@ -86,7 +92,7 @@ namespace oxygen::interop::module {
         throw std::invalid_argument("The node has no orthographic camera");
       }
 
-      auto& camera = camera_ref->get();
+      const auto& camera = camera_ref->get();
       auto projection = OrthographicCameraProjection::From(camera);
       auto mode = camera.GetAspectMode();
       auto exposure = camera.Exposure();
@@ -135,9 +141,14 @@ namespace oxygen::interop::module {
       if (!projection.IsValid()) {
         throw std::invalid_argument("Invalid orthographic camera candidate");
       }
-      projection.ApplyTo(camera);
-      camera.SetAspectMode(mode);
-      camera.SetExposure(exposure);
+      auto settings = camera.GetSettings();
+      projection.ApplyTo(settings);
+      settings.aspect_mode = mode;
+      settings.exposure = exposure;
+      scene::EditError error;
+      if (!node.GetCamera<scene::OrthographicCamera>().Set(settings, &error)) {
+        ThrowRefused(error);
+      }
     }
   };
 

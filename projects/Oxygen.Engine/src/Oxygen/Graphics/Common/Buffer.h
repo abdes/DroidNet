@@ -14,6 +14,7 @@
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/Named.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Graphics/Common/AllocationBudgetTag.h>
 #include <Oxygen/Graphics/Common/Concepts.h>
@@ -155,6 +156,7 @@ namespace oxygen::graphics {
   - The API is designed for per-frame resource management.
 */
 class Buffer : public Composition, public Named {
+  OXYGEN_TYPED(Buffer)
 public:
   using ViewDescriptionT = BufferViewDescription;
 

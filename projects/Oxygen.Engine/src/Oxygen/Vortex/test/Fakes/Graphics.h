@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -221,7 +222,8 @@ struct IndirectCommandLog {
 };
 
 //! Logs SRV view creations for bindless indices.
-/*! This is used by higher-level tests (e.g., TextureBinder) to observe when a
+/*! This is used by higher-level tests (e.g., TextureResidency) to observe when
+   a
 
    descriptor slot is first registered and when it is repointed via
 
@@ -1038,7 +1040,6 @@ public:
   {
     //! In-memory texture used by the fake graphics for uploads.
     class FakeTexture final : public Texture {
-      OXYGEN_TYPED(FakeTexture)
     public:
       FakeTexture(const std::string_view name, TextureDesc desc,
         SrvViewCreationLog* srv_view_log, observer_ptr<const bool> view_failure)
@@ -1165,7 +1166,6 @@ public:
     }
     //! In-memory staging buffer used by the fake graphics for uploads.
     class FakeBuffer final : public Buffer {
-      OXYGEN_TYPED(FakeBuffer)
     public:
       FakeBuffer(const std::string_view name, const uint64_t size,
         const BufferUsage usage, const BufferMemory memory,
@@ -1396,6 +1396,7 @@ public:
     std::string_view command_list_name, graphics::SubmissionPolicy policy)
     -> graphics::CommandRecording override
   {
+    command_lists_.emplace_back(command_list_name);
     auto queue = GetCommandQueue(queue_key);
     auto list = std::make_shared<FakeCommandList>(
       command_list_name, queue ? queue->GetQueueRole() : QueueRole::kGraphics);
@@ -1408,6 +1409,8 @@ public:
       std::move(recorder), policy, RetainBackendOwner(), GetBackendLifetime());
   }
 
+  //! The names of all command lists that were opened.
+  std::vector<std::string> command_lists_;
   BufferCommandLog buffer_log_ {};
   mutable BufferViewCreationLog buffer_view_log_ {};
   TextureCommandLog texture_log_ {};

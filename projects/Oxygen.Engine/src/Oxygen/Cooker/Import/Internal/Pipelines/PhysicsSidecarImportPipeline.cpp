@@ -25,9 +25,6 @@
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <type_traits>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -81,6 +78,7 @@
 #include <Oxygen/Cooker/Import/Internal/Pipelines/PhysicsSidecarImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/SidecarSceneResolver.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/CookedMeshSurface.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/MountedCookedSources.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/VirtualPathResolution.h>
 #include <Oxygen/Core/Constants.h>
@@ -89,12 +87,10 @@
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/PakFormat.h>
+#include <Oxygen/Data/PhysicsSceneEncoder.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 namespace {
@@ -604,13 +600,20 @@ namespace {
     return request.options.physics.backend;
   }
 
-  [[nodiscard]] auto JsonFloatOr(
-    const nlohmann::json& obj, const char* key, const float fallback) -> float
+  //! The number `key` of `obj` as a float, or `fallback` when `obj` has none.
+  //! Clears `valid` and returns `fallback` for a number no float holds.
+  [[nodiscard]] auto JsonFloatOr(const nlohmann::json& obj, const char* key,
+    const float fallback, bool& valid) -> float
   {
     if (!obj.contains(key)) {
       return fallback;
     }
-    return obj.at(key).get<float>();
+    const auto cooked = internal::ToCookedFloat(obj.at(key).get<double>());
+    if (!cooked.has_value()) {
+      valid = false;
+      return fallback;
+    }
+    return *cooked;
   }
 
   auto ApplyCurve2DToLinearCurve(
@@ -625,7 +628,12 @@ namespace {
       if (!point.is_array() || point.size() != 2U) {
         return false;
       }
-      out_curve.AddPoint(point.at(0).get<float>(), point.at(1).get<float>());
+      const auto x = internal::ToCookedFloat(point.at(0).get<double>());
+      const auto y = internal::ToCookedFloat(point.at(1).get<double>());
+      if (!x.has_value() || !y.has_value()) {
+        return false;
+      }
+      out_curve.AddPoint(*x, *y);
     }
     out_curve.Sort();
     return true;
@@ -1293,13 +1301,34 @@ namespace {
       return true;
     }
     const auto& engine = authored.at("engine");
-    out.mMaxTorque = JsonFloatOr(engine, "max_torque", out.mMaxTorque);
-    out.mMinRPM = JsonFloatOr(engine, "rpm_min", out.mMinRPM);
-    out.mMaxRPM = JsonFloatOr(engine, "rpm_max", out.mMaxRPM);
-    out.mInertia = JsonFloatOr(engine, "inertia", out.mInertia);
+    auto valid = true;
+    out.mMaxTorque = JsonFloatOr(engine, "max_torque", out.mMaxTorque, valid);
+    out.mMinRPM = JsonFloatOr(engine, "rpm_min", out.mMinRPM, valid);
+    out.mMaxRPM = JsonFloatOr(engine, "rpm_max", out.mMaxRPM, valid);
+    out.mInertia = JsonFloatOr(engine, "inertia", out.mInertia, valid);
+    if (!valid) {
+      return false;
+    }
     if (engine.contains("torque_curve")) {
       return ApplyCurve2DToLinearCurve(
         engine.at("torque_curve"), out.mNormalizedTorque);
+    }
+    return true;
+  }
+
+  //! Reads the gear ratios `key` of `transmission` into `out`; false when one
+  //! is a number no float holds.
+  template <typename Ratios>
+  auto ApplyGearRatios(
+    const nlohmann::json& transmission, const char* key, Ratios& out) -> bool
+  {
+    out.clear();
+    for (const auto& ratio : transmission.at(key)) {
+      const auto cooked = internal::ToCookedFloat(ratio.get<double>());
+      if (!cooked.has_value()) {
+        return false;
+      }
+      out.push_back(*cooked);
     }
     return true;
   }
@@ -1316,27 +1345,26 @@ namespace {
       out.mMode = mode == "manual" ? JPH::ETransmissionMode::Manual
                                    : JPH::ETransmissionMode::Auto;
     }
-    if (transmission.contains("forward_gear_ratios")) {
-      out.mGearRatios.clear();
-      for (const auto& ratio : transmission.at("forward_gear_ratios")) {
-        out.mGearRatios.push_back(ratio.get<float>());
-      }
+    if (transmission.contains("forward_gear_ratios")
+      && !ApplyGearRatios(
+        transmission, "forward_gear_ratios", out.mGearRatios)) {
+      return false;
     }
-    if (transmission.contains("reverse_gear_ratios")) {
-      out.mReverseGearRatios.clear();
-      for (const auto& ratio : transmission.at("reverse_gear_ratios")) {
-        out.mReverseGearRatios.push_back(ratio.get<float>());
-      }
+    if (transmission.contains("reverse_gear_ratios")
+      && !ApplyGearRatios(
+        transmission, "reverse_gear_ratios", out.mReverseGearRatios)) {
+      return false;
     }
-    out.mClutchStrength
-      = JsonFloatOr(transmission, "clutch_strength", out.mClutchStrength);
+    auto valid = true;
+    out.mClutchStrength = JsonFloatOr(
+      transmission, "clutch_strength", out.mClutchStrength, valid);
     out.mShiftUpRPM
-      = JsonFloatOr(transmission, "shift_up_rpm", out.mShiftUpRPM);
+      = JsonFloatOr(transmission, "shift_up_rpm", out.mShiftUpRPM, valid);
     out.mShiftDownRPM
-      = JsonFloatOr(transmission, "shift_down_rpm", out.mShiftDownRPM);
+      = JsonFloatOr(transmission, "shift_down_rpm", out.mShiftDownRPM, valid);
     out.mClutchReleaseTime = JsonFloatOr(
-      transmission, "clutch_engagement_time", out.mClutchReleaseTime);
-    return true;
+      transmission, "clutch_engagement_time", out.mClutchReleaseTime, valid);
+    return valid;
   }
 
   auto CookJoltVehicleBlob(const VehicleBindingSource& source,
@@ -1365,28 +1393,33 @@ namespace {
 
     const auto tracked
       = source.record.controller_type == phys::VehicleControllerType::kTracked;
+    auto valid = true;
     for (size_t i = 0; i < wheel_count; ++i) {
       const auto& authored_wheel = authored_wheels.at(i);
       if (tracked) {
         auto wheel
           = JPH::Ref<JPH::WheelSettingsTV> { new JPH::WheelSettingsTV() };
-        wheel->mRadius = JsonFloatOr(authored_wheel, "radius", wheel->mRadius);
-        wheel->mWidth = JsonFloatOr(authored_wheel, "width", wheel->mWidth);
+        wheel->mRadius
+          = JsonFloatOr(authored_wheel, "radius", wheel->mRadius, valid);
+        wheel->mWidth
+          = JsonFloatOr(authored_wheel, "width", wheel->mWidth, valid);
         settings.mWheels.push_back(
           JPH::Ref<JPH::WheelSettings> { wheel.GetPtr() });
       } else {
         auto wheel
           = JPH::Ref<JPH::WheelSettingsWV> { new JPH::WheelSettingsWV() };
-        wheel->mRadius = JsonFloatOr(authored_wheel, "radius", wheel->mRadius);
-        wheel->mWidth = JsonFloatOr(authored_wheel, "width", wheel->mWidth);
-        wheel->mInertia
-          = JsonFloatOr(authored_wheel, "rotational_inertia", wheel->mInertia);
+        wheel->mRadius
+          = JsonFloatOr(authored_wheel, "radius", wheel->mRadius, valid);
+        wheel->mWidth
+          = JsonFloatOr(authored_wheel, "width", wheel->mWidth, valid);
+        wheel->mInertia = JsonFloatOr(
+          authored_wheel, "rotational_inertia", wheel->mInertia, valid);
         wheel->mMaxSteerAngle = JsonFloatOr(
-          authored_wheel, "max_steering_angle", wheel->mMaxSteerAngle);
+          authored_wheel, "max_steering_angle", wheel->mMaxSteerAngle, valid);
         wheel->mMaxBrakeTorque = JsonFloatOr(
-          authored_wheel, "max_brake_torque", wheel->mMaxBrakeTorque);
-        wheel->mMaxHandBrakeTorque = JsonFloatOr(
-          authored_wheel, "max_hand_brake_torque", wheel->mMaxHandBrakeTorque);
+          authored_wheel, "max_brake_torque", wheel->mMaxBrakeTorque, valid);
+        wheel->mMaxHandBrakeTorque = JsonFloatOr(authored_wheel,
+          "max_hand_brake_torque", wheel->mMaxHandBrakeTorque, valid);
         if (authored_wheel.contains("longitudinal_friction_curve")
           && !ApplyCurve2DToLinearCurve(
             authored_wheel.at("longitudinal_friction_curve"),
@@ -1404,6 +1437,11 @@ namespace {
         settings.mWheels.push_back(
           JPH::Ref<JPH::WheelSettings> { wheel.GetPtr() });
       }
+    }
+
+    if (!valid) {
+      error = "a wheel setting is outside the range of a float";
+      return false;
     }
 
     if (tracked) {
@@ -1467,14 +1505,18 @@ namespace {
           out.mLeftWheel = differential.at("left_wheel_index").get<int>();
           out.mRightWheel = differential.at("right_wheel_index").get<int>();
           out.mDifferentialRatio = JsonFloatOr(
-            differential, "differential_ratio", out.mDifferentialRatio);
-          out.mLeftRightSplit
-            = JsonFloatOr(differential, "torque_split", out.mLeftRightSplit);
+            differential, "differential_ratio", out.mDifferentialRatio, valid);
+          out.mLeftRightSplit = JsonFloatOr(
+            differential, "torque_split", out.mLeftRightSplit, valid);
           out.mLimitedSlipRatio = JsonFloatOr(
-            differential, "limited_slip_ratio", out.mLimitedSlipRatio);
+            differential, "limited_slip_ratio", out.mLimitedSlipRatio, valid);
           out.mEngineTorqueRatio = JsonFloatOr(
-            differential, "engine_torque_ratio", out.mEngineTorqueRatio);
+            differential, "engine_torque_ratio", out.mEngineTorqueRatio, valid);
           controller->mDifferentials.push_back(out);
+        }
+        if (!valid) {
+          error = "a differential setting is outside the range of a float";
+          return false;
         }
       } else if (wheel_count >= 2U) {
         auto differential = JPH::VehicleDifferentialSettings {};
@@ -1493,8 +1535,13 @@ namespace {
         auto out = JPH::VehicleAntiRollBar {};
         out.mLeftWheel = anti_roll.at("left_wheel_index").get<int>();
         out.mRightWheel = anti_roll.at("right_wheel_index").get<int>();
-        out.mStiffness = JsonFloatOr(anti_roll, "stiffness", out.mStiffness);
+        out.mStiffness
+          = JsonFloatOr(anti_roll, "stiffness", out.mStiffness, valid);
         settings.mAntiRollBars.push_back(out);
+      }
+      if (!valid) {
+        error = "an anti-roll bar setting is outside the range of a float";
+        return false;
       }
     }
 
@@ -1684,117 +1731,6 @@ namespace {
     return records;
   }
 
-  struct TableBlob final {
-    phys::PhysicsBindingType binding_type = phys::PhysicsBindingType::kUnknown;
-    uint32_t entry_size = 0;
-    uint32_t record_count = 0;
-    std::vector<std::byte> bytes;
-  };
-
-  template <typename RecordT>
-  auto MakeTableBlob(const phys::PhysicsBindingType binding_type,
-    const std::vector<RecordT>& records) -> std::optional<TableBlob>
-  {
-    static_assert(std::is_trivially_copyable_v<RecordT>);
-    if (records.empty()) {
-      return std::nullopt;
-    }
-    auto blob = TableBlob {
-      .binding_type = binding_type,
-      .entry_size = static_cast<uint32_t>(sizeof(RecordT)),
-      .record_count = static_cast<uint32_t>(records.size()),
-      .bytes = {},
-    };
-    blob.bytes.resize(records.size() * sizeof(RecordT));
-    std::memcpy(blob.bytes.data(), records.data(), blob.bytes.size());
-    return blob;
-  }
-
-  template <typename RecordT, typename LessFn>
-  auto SortAndAppendTable(std::vector<TableBlob>& tables,
-    const phys::PhysicsBindingType binding_type, std::vector<RecordT>& records,
-    LessFn&& less) -> void
-  {
-    std::ranges::sort(records, std::forward<LessFn>(less));
-    if (const auto table = MakeTableBlob(binding_type, records);
-      table.has_value()) {
-      tables.push_back(*table);
-    }
-  }
-
-  auto MakeSoftBodyTableBlob(const std::vector<SoftBodyBindingSource>& records)
-    -> std::optional<TableBlob>
-  {
-    if (records.empty()) {
-      return std::nullopt;
-    }
-
-    auto blob = TableBlob {
-      .binding_type = phys::PhysicsBindingType::kSoftBody,
-      .entry_size = static_cast<uint32_t>(sizeof(phys::SoftBodyBindingRecord)),
-      .record_count = static_cast<uint32_t>(records.size()),
-      .bytes = {},
-    };
-
-    for (const auto& source : records) {
-      auto record = source.record;
-      auto trailing_cursor = static_cast<uint64_t>(sizeof(record));
-
-      const auto pinned_size_bytes
-        = static_cast<uint64_t>(source.pinned_vertices.size())
-        * sizeof(uint32_t);
-      const auto kinematic_size_bytes
-        = static_cast<uint64_t>(source.kinematic_vertices.size())
-        * sizeof(uint32_t);
-      if (source.pinned_vertices.empty()) {
-        record.pinned_vertex_byte_offset = 0U;
-      } else if (trailing_cursor > std::numeric_limits<uint32_t>::max()) {
-        return std::nullopt;
-      } else {
-        record.pinned_vertex_byte_offset
-          = static_cast<uint32_t>(trailing_cursor);
-        trailing_cursor += pinned_size_bytes;
-      }
-
-      if (source.kinematic_vertices.empty()) {
-        record.kinematic_vertex_byte_offset = 0U;
-      } else if (trailing_cursor > std::numeric_limits<uint32_t>::max()) {
-        return std::nullopt;
-      } else {
-        record.kinematic_vertex_byte_offset
-          = static_cast<uint32_t>(trailing_cursor);
-        trailing_cursor += kinematic_size_bytes;
-      }
-
-      const auto fixed_size = sizeof(record);
-      const auto previous_size = blob.bytes.size();
-      blob.bytes.resize(
-        previous_size + fixed_size + pinned_size_bytes + kinematic_size_bytes);
-
-      const auto dest = std::span { blob.bytes };
-      std::memcpy(
-        dest.subspan(previous_size, fixed_size).data(), &record, fixed_size);
-      auto write_cursor = previous_size + fixed_size;
-      if (pinned_size_bytes > 0U) {
-        std::memcpy(
-          dest.subspan(write_cursor, static_cast<size_t>(pinned_size_bytes))
-            .data(),
-          source.pinned_vertices.data(),
-          static_cast<size_t>(pinned_size_bytes));
-        write_cursor += static_cast<size_t>(pinned_size_bytes);
-      }
-      if (kinematic_size_bytes > 0U) {
-        std::memcpy(
-          dest.subspan(write_cursor, static_cast<size_t>(kinematic_size_bytes))
-            .data(),
-          source.kinematic_vertices.data(),
-          static_cast<size_t>(kinematic_size_bytes));
-      }
-    }
-
-    return blob;
-  }
-
   //! The backend a physics scene records for the import backend `backend`.
   [[nodiscard]] constexpr auto PakBackendOf(
     const PhysicsBackend backend) noexcept -> phys::PhysicsBackend
@@ -1808,106 +1744,6 @@ namespace {
       break;
     }
     return phys::PhysicsBackend::kNone;
-  }
-
-  auto SerializePhysicsSceneAsset(const SidecarResolvedSceneState& scene_state,
-    std::string_view sidecar_name, const std::vector<TableBlob>& input_tables,
-    const PhysicsBackend backend, std::string& error)
-    -> std::optional<std::vector<std::byte>>
-  {
-    auto tables = input_tables;
-    std::ranges::sort(
-      tables, [](const TableBlob& lhs, const TableBlob& rhs) -> bool {
-        return static_cast<uint32_t>(lhs.binding_type)
-          < static_cast<uint32_t>(rhs.binding_type);
-      });
-
-    auto desc = phys::PhysicsSceneAssetDesc {};
-    desc.header.asset_type
-      = static_cast<uint8_t>(data::AssetType::kPhysicsScene);
-    desc.header.version = phys::kPhysicsSceneAssetVersion;
-    auto strings = data::DescriptorStringsBuilder {};
-    desc.header.name_offset = strings.Add(sidecar_name);
-    desc.target_scene_key = scene_state.scene_key;
-    desc.target_node_count = scene_state.node_count;
-    // Every binding was resolved for this backend, so its arm of each
-    // backend-scalar union is the one written.
-    desc.backend = PakBackendOf(backend);
-    std::ranges::copy(
-      scene_state.node_layout_hash, std::begin(desc.target_scene_layout_hash));
-    desc.component_table_count = static_cast<uint32_t>(tables.size());
-    desc.component_table_directory_offset = tables.empty()
-      ? 0U
-      : static_cast<data::pak::core::OffsetT>(sizeof(desc));
-
-    auto directory_entries = std::vector<phys::PhysicsComponentTableDesc> {};
-    directory_entries.reserve(tables.size());
-
-    uint64_t cursor = tables.empty() ? 0U
-                                     : static_cast<uint64_t>(sizeof(desc))
-        + (static_cast<uint64_t>(tables.size())
-          * sizeof(phys::PhysicsComponentTableDesc));
-
-    for (const auto& table : tables) {
-      if (table.record_count == 0U) {
-        error = "Physics table has zero records";
-        return std::nullopt;
-      }
-      const auto min_table_size = static_cast<uint64_t>(table.record_count)
-        * static_cast<uint64_t>(table.entry_size);
-      if (table.binding_type != phys::PhysicsBindingType::kSoftBody) {
-        if (table.bytes.size() != min_table_size) {
-          error = "Physics table payload size mismatch";
-          return std::nullopt;
-        }
-      } else if (static_cast<uint64_t>(table.bytes.size()) < min_table_size) {
-        error = "Soft-body table payload is truncated";
-        return std::nullopt;
-      }
-      if (cursor > std::numeric_limits<data::pak::core::OffsetT>::max()) {
-        error = "Physics table offset exceeds OffsetT range";
-        return std::nullopt;
-      }
-      directory_entries.push_back({
-        .binding_type = table.binding_type,
-        .table = data::pak::core::ResourceTable {
-          .offset = static_cast<data::pak::core::OffsetT>(cursor),
-          .count = table.record_count,
-          .entry_size = table.entry_size,
-        },
-      });
-      cursor += table.bytes.size();
-    }
-
-    auto stream = serio::MemoryStream {};
-    auto writer = serio::Writer(stream);
-    auto packed = writer.ScopedAlignment(1);
-    if (!writer
-          .WriteBlob(std::as_bytes(
-            std::span<const phys::PhysicsSceneAssetDesc, 1>(&desc, 1)))
-          .has_value()) {
-      error = "Failed writing PhysicsSceneAssetDesc";
-      return std::nullopt;
-    }
-    if (!directory_entries.empty()) {
-      if (!writer.WriteBlob(std::as_bytes(std::span(directory_entries)))
-            .has_value()) {
-        error = "Failed writing physics component table directory";
-        return std::nullopt;
-      }
-      for (const auto& table : tables) {
-        if (!writer.WriteBlob(std::span<const std::byte>(table.bytes))
-              .has_value()) {
-          error = "Failed writing physics component table payload";
-          return std::nullopt;
-        }
-      }
-    }
-
-    const auto stream_data = stream.Data();
-    auto bytes = std::vector<std::byte>(stream_data.begin(), stream_data.end());
-    data::AppendDescriptorStrings(bytes, strings);
-    return bytes;
   }
 
   auto ValidatePhysicsSidecarRequest(
@@ -1983,137 +1819,101 @@ namespace {
     return !session.HasErrors();
   }
 
-  auto BuildPhysicsSidecarTables(const PhysicsSidecarDocument& parsed,
-    AssetReferenceBuilder& references) -> std::vector<TableBlob>
+  //! The vehicle `source` binds, with its wheels.
+  auto VehicleBindingOf(const VehicleBindingSource& source)
+    -> data::VehicleBinding
   {
-    auto rigid_records = ExtractRecordVector(
-      parsed.rigid_bodies, &RigidBodyBindingSource::record);
-    auto collider_records
-      = ExtractRecordVector(parsed.colliders, &ColliderBindingSource::record);
-    auto character_records
-      = ExtractRecordVector(parsed.characters, &CharacterBindingSource::record);
-    auto soft_body_records = parsed.soft_bodies;
-    auto joint_records
-      = ExtractRecordVector(parsed.joints, &JointBindingSource::record);
-    auto vehicle_sources = parsed.vehicles;
-    std::ranges::sort(
-      vehicle_sources, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.record.node_index < rhs.record.node_index;
+    auto vehicle
+      = data::VehicleBinding { .record = source.record, .wheels = {} };
+    vehicle.wheels.reserve(source.wheels.size());
+    for (const auto& wheel : source.wheels) {
+      vehicle.wheels.push_back({
+        .vehicle_node_index = source.record.node_index,
+        .wheel_node_index = wheel.node_index,
+        .axle_index = wheel.axle_index,
+        .side = wheel.side,
+        .backend_scalars = wheel.backend_scalars,
       });
-    auto vehicle_records = std::vector<phys::VehicleBindingRecord> {};
-    auto wheel_records = std::vector<phys::VehicleWheelBindingRecord> {};
-    vehicle_records.reserve(vehicle_sources.size());
-    for (const auto& source : vehicle_sources) {
-      auto record = source.record;
-      if (wheel_records.size()
-        > static_cast<size_t>(std::numeric_limits<uint32_t>::max())) {
-        continue;
-      }
-
-      auto sorted_wheels = source.wheels;
-      std::ranges::sort(
-        sorted_wheels, [](const auto& lhs, const auto& rhs) -> auto {
-          if (lhs.axle_index != rhs.axle_index) {
-            return lhs.axle_index < rhs.axle_index;
-          }
-          if (lhs.side != rhs.side) {
-            return static_cast<uint32_t>(lhs.side)
-              < static_cast<uint32_t>(rhs.side);
-          }
-          return lhs.node_index < rhs.node_index;
-        });
-
-      record.wheel_slice_offset = static_cast<uint32_t>(wheel_records.size());
-      record.wheel_slice_count = static_cast<uint32_t>(sorted_wheels.size());
-      for (const auto& wheel : sorted_wheels) {
-        wheel_records.push_back(phys::VehicleWheelBindingRecord {
-          .vehicle_node_index = record.node_index,
-          .wheel_node_index = wheel.node_index,
-          .axle_index = wheel.axle_index,
-          .side = wheel.side,
-          .backend_scalars = wheel.backend_scalars,
-        });
-      }
-      vehicle_records.push_back(record);
     }
-    auto aggregate_records = parsed.aggregates;
-    for (const auto& record : rigid_records) {
+    return vehicle;
+  }
+
+  //! What the sidecar of the scene `scene_state` holds: the bindings of
+  //! `parsed`, resolved for `backend`, whose arm of each backend-scalar union
+  //! is the one written.
+  auto SidecarContentOf(const PhysicsSidecarDocument& parsed,
+    const SidecarResolvedSceneState& scene_state, const PhysicsBackend backend)
+    -> data::PhysicsSceneContent
+  {
+    auto content = data::PhysicsSceneContent {
+      .name = {},
+      .target_scene_key = scene_state.scene_key,
+      .target_node_count = scene_state.node_count,
+      .target_node_layout_hash = scene_state.node_layout_hash,
+      .backend = PakBackendOf(backend),
+      .rigid_bodies = ExtractRecordVector(
+        parsed.rigid_bodies, &RigidBodyBindingSource::record),
+      .colliders
+      = ExtractRecordVector(parsed.colliders, &ColliderBindingSource::record),
+      .characters
+      = ExtractRecordVector(parsed.characters, &CharacterBindingSource::record),
+      .soft_bodies = {},
+      .joints = ExtractRecordVector(parsed.joints, &JointBindingSource::record),
+      .vehicles = {},
+      .aggregates = parsed.aggregates,
+    };
+    for (const auto& source : parsed.soft_bodies) {
+      content.soft_bodies.push_back({
+        .record = source.record,
+        .vertices = {
+          .pinned = source.pinned_vertices,
+          .kinematic = source.kinematic_vertices,
+        },
+      });
+    }
+    for (const auto& source : parsed.vehicles) {
+      content.vehicles.push_back(VehicleBindingOf(source));
+    }
+    return content;
+  }
+
+  //! What the sidecar `content` references: its scene, and the shapes,
+  //! materials and cooked payloads its bindings name.
+  auto ReferencesOf(const data::PhysicsSceneContent& content)
+    -> data::AssetReferences
+  {
+    auto references = AssetReferenceBuilder {};
+    references.AddLogical(content.target_scene_key, data::AssetType::kScene);
+    const auto add_shape_and_material
+      = [&references](const auto& record) -> void {
       references.AddAsset(
         record.shape_asset_key, data::AssetType::kCollisionShape);
       references.AddAsset(
         record.material_asset_key, data::AssetType::kPhysicsMaterial);
-    }
-    for (const auto& record : collider_records) {
-      references.AddAsset(
-        record.shape_asset_key, data::AssetType::kCollisionShape);
-      references.AddAsset(
-        record.material_asset_key, data::AssetType::kPhysicsMaterial);
-    }
-    for (const auto& record : character_records) {
+    };
+    std::ranges::for_each(content.rigid_bodies, add_shape_and_material);
+    std::ranges::for_each(content.colliders, add_shape_and_material);
+    for (const auto& record : content.characters) {
       references.AddAsset(
         record.shape_asset_key, data::AssetType::kCollisionShape);
       references.AddAsset(
         record.inner_shape_asset_key, data::AssetType::kCollisionShape);
     }
-    for (const auto& source : soft_body_records) {
-      references.AddPhysicsResource(source.record.topology_asset_key);
+    for (const auto& body : content.soft_bodies) {
+      references.AddPhysicsResource(body.record.topology_asset_key);
     }
-    for (const auto& record : joint_records) {
+    for (const auto& record : content.joints) {
       references.AddPhysicsResource(record.constraint_asset_key);
     }
-    for (const auto& record : vehicle_records) {
-      references.AddPhysicsResource(record.constraint_asset_key);
+    for (const auto& vehicle : content.vehicles) {
+      references.AddPhysicsResource(vehicle.record.constraint_asset_key);
     }
-
-    auto tables = std::vector<TableBlob> {};
-    SortAndAppendTable(tables, phys::PhysicsBindingType::kRigidBody,
-      rigid_records, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.node_index < rhs.node_index;
-      });
-    SortAndAppendTable(tables, phys::PhysicsBindingType::kCollider,
-      collider_records, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.node_index < rhs.node_index;
-      });
-    SortAndAppendTable(tables, phys::PhysicsBindingType::kCharacter,
-      character_records, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.node_index < rhs.node_index;
-      });
-    std::ranges::sort(
-      soft_body_records, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.record.node_index < rhs.record.node_index;
-      });
-    if (const auto soft_body_table = MakeSoftBodyTableBlob(soft_body_records);
-      soft_body_table.has_value()) {
-      tables.push_back(*soft_body_table);
-    }
-    SortAndAppendTable(tables, phys::PhysicsBindingType::kJoint, joint_records,
-      [](const auto& lhs, const auto& rhs) -> auto {
-        if (lhs.node_index_a != rhs.node_index_a) {
-          return lhs.node_index_a < rhs.node_index_a;
-        }
-        return lhs.node_index_b < rhs.node_index_b;
-      });
-    SortAndAppendTable(tables, phys::PhysicsBindingType::kVehicle,
-      vehicle_records, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.node_index < rhs.node_index;
-      });
-    if (const auto wheel_table
-      = MakeTableBlob(phys::PhysicsBindingType::kVehicleWheel, wheel_records);
-      wheel_table.has_value()) {
-      tables.push_back(*wheel_table);
-    }
-    SortAndAppendTable(tables, phys::PhysicsBindingType::kAggregate,
-      aggregate_records, [](const auto& lhs, const auto& rhs) -> auto {
-        return lhs.node_index < rhs.node_index;
-      });
-
-    return tables;
+    return std::move(references).Build();
   }
 
   auto SerializeAndEmitPhysicsSidecar(
     const SidecarResolvedSceneState& scene_state, const ImportRequest& request,
-    const std::vector<TableBlob>& tables, ImportSession& session,
-    data::AssetReferences references) -> bool
+    data::PhysicsSceneContent content, ImportSession& session) -> bool
   {
     auto sidecar_relpath
       = ReplaceSceneExtensionWithPhysics(scene_state.scene_descriptor_relpath);
@@ -2124,14 +1924,15 @@ namespace {
       sidecar_name = "PhysicsScene";
     }
 
-    auto serialize_error = std::string {};
-    const auto descriptor_bytes
-      = SerializePhysicsSceneAsset(scene_state, sidecar_name, tables,
-        ResolveRequestedPhysicsBackend(request), serialize_error);
-    if (!descriptor_bytes.has_value()) {
+    auto references = ReferencesOf(content);
+    auto descriptor_bytes = std::vector<std::byte> {};
+    try {
+      content.name = sidecar_name;
+      descriptor_bytes = data::EncodePhysicsScene(std::move(content));
+    } catch (const std::exception& ex) {
       AddDiagnostic(session, request, ImportSeverity::kError,
         std::string(import_codes::kPhysicsSidecarDescriptorSerializeFailed),
-        std::move(serialize_error));
+        "Failed to encode the physics sidecar: " + std::string(ex.what()));
       return false;
     }
 
@@ -2139,8 +1940,8 @@ namespace {
       = oxygen::data::AssetKey::FromVirtualPath(sidecar_virtual_path);
     try {
       session.AssetEmitter().Emit(sidecar_key, data::AssetType::kPhysicsScene,
-        sidecar_virtual_path, sidecar_relpath,
-        std::span<const std::byte>(*descriptor_bytes), std::move(references));
+        sidecar_virtual_path, sidecar_relpath, descriptor_bytes,
+        std::move(references));
     } catch (const std::exception& ex) {
       AddDiagnostic(session, request, ImportSeverity::kError,
         std::string(import_codes::kPhysicsSidecarDescriptorEmitFailed),
@@ -2338,14 +2139,12 @@ auto PhysicsSidecarImportPipeline::Process(WorkItem& item) -> co::Co<bool>
     co_return false;
   }
 
-  AssetReferenceBuilder references;
-  references.AddLogical(
-    resolved_scene_state->scene_key, data::AssetType::kScene);
-  const auto tables = BuildPhysicsSidecarTables(*parsed, references);
+  auto content = SidecarContentOf(
+    *parsed, *resolved_scene_state, ResolveRequestedPhysicsBackend(request));
   // The mounts keep files of the cooked root open; the emission writes it.
   mounts.clear();
-  if (!SerializeAndEmitPhysicsSidecar(*resolved_scene_state, request, tables,
-        *session, std::move(references).Build())) {
+  if (!SerializeAndEmitPhysicsSidecar(
+        *resolved_scene_state, request, std::move(content), *session)) {
     co_return false;
   }
 

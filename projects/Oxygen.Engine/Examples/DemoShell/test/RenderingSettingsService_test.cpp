@@ -100,15 +100,15 @@ NOLINT_TEST_F(RenderingSettingsServiceTest, LeavesRendererViewModeAlone)
   graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
   auto renderer = MakeRenderer(graphics);
   renderer->SetRenderMode(vortex::RenderMode::kWireframe);
-  renderer->SetShaderDebugMode(vortex::ShaderDebugMode::kDirectLightingOnly);
+  renderer->SetShaderDebugMode(vortex::ShaderDebugMode::kDirectLighting);
 
   service_.BindVortexRenderer(observer_ptr { renderer.get() });
   service_.SetGpuDebugPassEnabled(true);
   service_.OnFrameStart(engine::FrameContext {});
 
   EXPECT_EQ(renderer->GetRenderMode(), vortex::RenderMode::kWireframe);
-  EXPECT_EQ(renderer->GetShaderDebugMode(),
-    vortex::ShaderDebugMode::kDirectLightingOnly);
+  EXPECT_EQ(
+    renderer->GetShaderDebugMode(), vortex::ShaderDebugMode::kDirectLighting);
 }
 
 NOLINT_TEST_F(RenderingSettingsServiceTest, GpuDebugPassPersists)

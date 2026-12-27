@@ -101,13 +101,10 @@ public static class InputSourceReader
             foreach (var (trigger, triggerIndex) in Items(mapping, "triggers").Select(static (trigger, index) => (trigger, index)))
             {
                 var triggerPointer = $"{mappingPointer}/triggers/{triggerIndex}";
-                Add(references, trigger, "chord_action", triggerPointer, positions);
-                foreach (var list in (string[])["combo_actions", "aux"])
+                Add(references, trigger, "linked_action", triggerPointer, positions);
+                foreach (var (step, stepIndex) in Items(trigger, "combo_actions").Select(static (step, index) => (step, index)))
                 {
-                    foreach (var (step, stepIndex) in Items(trigger, list).Select(static (step, index) => (step, index)))
-                    {
-                        Add(references, step, "action", $"{triggerPointer}/{list}/{stepIndex}", positions);
-                    }
+                    Add(references, step, "action", $"{triggerPointer}/combo_actions/{stepIndex}", positions);
                 }
             }
         }

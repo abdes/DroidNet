@@ -4,14 +4,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
+#include <bit>
+#include <cstdint>
+
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/fwd.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/vector_relational.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 
 using oxygen::scene::detail::TransformComponent;
 
@@ -24,59 +30,49 @@ using oxygen::scene::detail::TransformComponent;
  @param rotation New local rotation quaternion (must be normalized).
  @param scale New local scale vector (positive for normal scaling).
  */
-void TransformComponent::SetLocalTransform(
+auto TransformComponent::SetLocalTransform(WriteKey /*key*/,
   const Vec3& position, const Quat& rotation, const Vec3& scale) noexcept
+  -> WriteResult<PlaceChange>
 {
-  local_position_ = position;
-  local_rotation_ = rotation;
-  local_scale_ = scale;
-  MarkDirty();
+  return Take<PlaceChange>(position, rotation, scale);
 }
 
 /*!
- Updates the object's position in local space. Only marks dirty and updates if
- the new position differs from the current one.
+ Updates the object's position in local space. For physics a place is an order,
+ so it also counts as a change when it is the same place again.
 
  @param position New local position vector in local coordinate space.
  */
-void TransformComponent::SetLocalPosition(const Vec3& position) noexcept
+auto TransformComponent::SetLocalPosition(
+  WriteKey /*key*/, const Vec3& position) noexcept -> WriteResult<PlaceChange>
 {
-  if (local_position_ != position) {
-    local_position_ = position;
-    MarkDirty();
-  }
+  return Take<PlaceChange>(position, local_rotation_, local_scale_);
 }
 
 /*!
- Updates the object's orientation in local space using a quaternion. Only marks
- dirty and updates if the new rotation differs from current.
+ Updates the object's orientation in local space using a quaternion.
 
  @param rotation New local rotation quaternion (should be normalized).
  @warning Non-normalized quaternions may cause unexpected behavior.
  */
-void TransformComponent::SetLocalRotation(const Quat& rotation) noexcept
+auto TransformComponent::SetLocalRotation(
+  WriteKey /*key*/, const Quat& rotation) noexcept -> WriteResult<PlaceChange>
 {
-  if (local_rotation_ != rotation) {
-    local_rotation_ = rotation;
-    MarkDirty();
-  }
+  return Take<PlaceChange>(local_position_, rotation, local_scale_);
 }
 
 /*!
- Updates the object's scale in local space. Only marks dirty and updates if the
- new scale differs from the current one.
+ Updates the object's scale in local space.
 
  @param scale New local scale vector. Negative components reflect the geometry;
   mesh rendering compensates world-transform handedness to preserve its
  exterior.
  @warning Zero scale values will cause degenerate transformations.
  */
-void TransformComponent::SetLocalScale(const Vec3& scale) noexcept
+auto TransformComponent::SetLocalScale(
+  WriteKey /*key*/, const Vec3& scale) noexcept -> WriteResult<PlaceChange>
 {
-  if (local_scale_ != scale) {
-    local_scale_ = scale;
-    MarkDirty();
-  }
+  return Take<PlaceChange>(local_position_, local_rotation_, scale);
 }
 
 /*!
@@ -87,18 +83,13 @@ void TransformComponent::SetLocalScale(const Vec3& scale) noexcept
  @param local If true, offset is rotated by current orientation before applying;
  if false, offset is applied directly in world space.
  */
-void TransformComponent::Translate(
-  const Vec3& offset, const bool local) noexcept
+auto TransformComponent::Translate(WriteKey /*key*/, const Vec3& offset,
+  const bool local) noexcept -> WriteResult<PlaceChange>
 {
-  if (local) {
-    // Transform offset by current rotation for local-space translation
-    const Vec3 world_offset = local_rotation_ * offset;
-    local_position_ += world_offset;
-  } else {
-    // World-space translation
-    local_position_ += offset;
-  }
-  MarkDirty();
+  // A local offset is turned as the object is.
+  const auto moved = local ? local_rotation_ * offset : offset;
+  return Take<PlaceChange>(
+    local_position_ + moved, local_rotation_, local_scale_);
 }
 
 /*!
@@ -109,16 +100,13 @@ void TransformComponent::Translate(
  @param local If true, applies rotation after current rotation (local space); if
  false, applies rotation before current rotation (world space).
  */
-void TransformComponent::Rotate(const Quat& rotation, const bool local) noexcept
+auto TransformComponent::Rotate(WriteKey /*key*/, const Quat& rotation,
+  const bool local) noexcept -> WriteResult<PlaceChange>
 {
-  if (local) {
-    // Local rotation: apply after current rotation
-    local_rotation_ = local_rotation_ * rotation;
-  } else {
-    // World rotation: apply before current rotation
-    local_rotation_ = rotation * local_rotation_;
-  }
-  MarkDirty();
+  // A local rotation comes after the one that it has, another one before.
+  const auto turned
+    = local ? local_rotation_ * rotation : rotation * local_rotation_;
+  return Take<PlaceChange>(local_position_, turned, local_scale_);
 }
 
 /*!
@@ -129,10 +117,48 @@ void TransformComponent::Rotate(const Quat& rotation, const bool local) noexcept
  @warning Values of 0 will cause degenerate transformations.
  @warning Negative values will cause mesh inversion.
  */
-void TransformComponent::Scale(const Vec3& scale_factor) noexcept
+auto TransformComponent::Scale(WriteKey /*key*/,
+  const Vec3& scale_factor) noexcept -> WriteResult<PlaceChange>
 {
-  local_scale_ *= scale_factor;
+  return Take<PlaceChange>(
+    local_position_, local_rotation_, local_scale_ * scale_factor);
+}
+
+/*!
+ The way in between does not exist: nothing is pushed on it, and nobody may take
+ it for a movement. All that is noted for a place holds here too.
+*/
+auto TransformComponent::Teleport(WriteKey /*key*/, const Vec3& position,
+  const Quat& rotation) noexcept -> WriteResult<TeleportChange>
+{
+  return Take<TeleportChange>(position, rotation, local_scale_);
+}
+
+template <typename NotedChange>
+auto TransformComponent::Take(const Vec3& position, const Quat& rotation,
+  const Vec3& scale) noexcept -> WriteResult<NotedChange>
+{
+  const auto is_finite = [](const auto& value) -> bool {
+    return !glm::any(glm::isnan(value)) && !glm::any(glm::isinf(value));
+  };
+  const auto refuse = [](const char* const field) -> WriteResult<NotedChange> {
+    return WriteResult<NotedChange>::Refused(
+      { .field = field, .message = "The value is not finite" });
+  };
+  if (!is_finite(position)) {
+    return refuse("position");
+  }
+  if (!is_finite(rotation)) {
+    return refuse("rotation");
+  }
+  if (!is_finite(scale)) {
+    return refuse("scale");
+  }
+  local_position_ = position;
+  local_rotation_ = rotation;
+  local_scale_ = scale;
   MarkDirty();
+  return WriteResult<NotedChange>::Changed();
 }
 
 /*!
@@ -201,10 +227,10 @@ auto TransformComponent::GetWorldMatrix() const -> const Mat4&
  @param parent_world_matrix The parent object's world transformation matrix.
  @note Clears the dirty flag after computation.
  */
-void TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
+auto TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
+  -> bool
 {
-  world_matrix_ = parent_world_matrix * GetLocalMatrix();
-  is_dirty_ = false;
+  return TakeWorldMatrix(parent_world_matrix * GetLocalMatrix());
 }
 
 /*!
@@ -214,11 +240,23 @@ void TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
 
  @note This should only be called for root nodes in the scene hierarchy.
  */
-void TransformComponent::UpdateWorldTransformAsRoot()
+auto TransformComponent::UpdateWorldTransformAsRoot() -> bool
 {
   // For root nodes, world matrix equals local matrix (identity parent)
-  world_matrix_ = GetLocalMatrix();
+  return TakeWorldMatrix(GetLocalMatrix());
+}
+
+/*!
+ The matrices are compared bit by bit, so that the slowest movement counts.
+*/
+auto TransformComponent::TakeWorldMatrix(const Mat4& world_matrix) -> bool
+{
+  using Bits = std::array<std::uint32_t, sizeof(Mat4) / sizeof(std::uint32_t)>;
+  const bool is_different
+    = std::bit_cast<Bits>(world_matrix) != std::bit_cast<Bits>(world_matrix_);
+  world_matrix_ = world_matrix;
   is_dirty_ = false;
+  return is_different;
 }
 
 /*!

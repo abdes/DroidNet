@@ -54,7 +54,7 @@ namespace fs = std::filesystem;
 namespace codes = oxygen::content::import::mount_codes;
 using nlohmann::json;
 using oxygen::make_observer;
-using oxygen::content::import::CheckMountNameConflicts;
+using oxygen::content::import::CheckMountConflicts;
 using oxygen::content::import::CommittedPath;
 using oxygen::content::import::ImportManifest;
 using oxygen::content::import::kMountsFileName;
@@ -1079,14 +1079,43 @@ NOLINT_TEST_F(SourceMountsTest, BatchNameConflictIsRefused)
   const auto other = resolve("c.manifest.json", "../Other");
 
   const auto agreeing = std::array { first, same };
-  EXPECT_TRUE(CheckMountNameConflicts(agreeing).empty());
+  EXPECT_TRUE(CheckMountConflicts(agreeing).empty());
 
   const auto conflicting = std::array { first, other };
-  const auto diagnostics = CheckMountNameConflicts(conflicting);
+  const auto diagnostics = CheckMountConflicts(conflicting);
   ASSERT_EQ(diagnostics.size(), 1U) << DiagnosticSummary(diagnostics);
   EXPECT_EQ(diagnostics.front().code, codes::kNameConflict.id);
   EXPECT_EQ(diagnostics.front().source_path, "c.manifest.json");
   EXPECT_EQ(diagnostics.front().object_name, "Content");
+}
+
+//! The mounts of a batch may not overlap, whichever manifests declare them: a
+//! file would have two mount paths. Two names are reported once, however many
+//! manifests declare them.
+NOLINT_TEST_F(SourceMountsTest, BatchFolderOverlapIsRefused)
+{
+  MakeFolder(Project() / "Content" / "Free");
+  MakeFolder(Workspace() / "Other");
+  const auto resolve = [&](const std::string& manifest, const std::string& name,
+                         const std::string& path) -> MountTable {
+    auto request = Request({ Declared(name, path) });
+    request.declared_in = manifest;
+    return ResolveMountTable(request);
+  };
+  const auto outer = resolve("a.manifest.json", "Content", "Content");
+  const auto apart = resolve("b.manifest.json", "Other", "../Other");
+  const auto inner = resolve("c.manifest.json", "Free", "Content/Free");
+  const auto again = resolve("d.manifest.json", "Free", "Content/Free");
+
+  const auto agreeing = std::array { outer, apart };
+  EXPECT_TRUE(CheckMountConflicts(agreeing).empty());
+
+  const auto overlapping = std::array { outer, apart, inner, again };
+  const auto diagnostics = CheckMountConflicts(overlapping);
+  ASSERT_EQ(diagnostics.size(), 1U) << DiagnosticSummary(diagnostics);
+  EXPECT_EQ(diagnostics.front().code, codes::kFolderOverlap.id);
+  EXPECT_EQ(diagnostics.front().source_path, "c.manifest.json");
+  EXPECT_EQ(diagnostics.front().object_name, "Free");
 }
 
 // -- Shared cases ------------------------------------------------------------

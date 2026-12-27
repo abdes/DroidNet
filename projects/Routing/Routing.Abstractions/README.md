@@ -1,6 +1,11 @@
 # Routing Abstractions
 
-DroidNet.Routing is an Angular-inspired URL-based routing and navigation system for WinUI applications built on .NET. The `Routing.Abstractions` library provides the core interfaces, models, and abstractions that define the routing system architecture, enabling sophisticated navigation between views with full support for multiple navigation contexts, dynamic state management, and advanced URL pattern matching.
+DroidNet.Routing is an Angular-inspired URL-based routing and navigation system
+for WinUI applications built on .NET. The `Routing.Abstractions` library
+provides the core interfaces, models, and abstractions that define the routing
+system architecture, enabling sophisticated navigation between views with full
+support for multiple navigation contexts, dynamic state management, and advanced
+URL pattern matching.
 
 ## Table of Contents
 
@@ -19,19 +24,27 @@ DroidNet.Routing is an Angular-inspired URL-based routing and navigation system 
 
 ## Project Description
 
-The `Routing.Abstractions` package defines the contract and abstraction layer for the DroidNet routing system. It contains interfaces for routers, routes, navigation contexts, and related components that enable developers to build sophisticated navigation systems in WinUI applications. This abstractions library ensures consistency across different routing implementations and provides a clear contract for extensibility.
+The `Routing.Abstractions` package defines the contract and abstraction layer
+for the DroidNet routing system. It contains interfaces for routers, routes,
+navigation contexts, and related components that enable developers to build
+sophisticated navigation systems in WinUI applications. This abstractions
+library ensures consistency across different routing implementations and
+provides a clear contract for extensibility.
 
 ## Technology Stack
 
 - **Language**: C# 13 (with nullable reference types enabled)
 - **.NET Target Frameworks**:
-  - .NET 9.0
-  - .NET 9.0-Windows 10.0.26100.0 (Windows-specific APIs)
+  - .NET 10.0
+  - .NET 10.0-Windows 10.0.26100.0 (Windows-specific APIs)
 - **Platform**: WinUI 3 / Windows App SDK 1.8+
 - **Key Dependencies**:
-  - `Destructurama.Attributed` (v5.1.0): Attribute-driven destructuring for structured logging
-  - `System.Reactive` (v6.1.0): Reactive extensions for asynchronous event handling
-  - `Microsoft.Extensions.DependencyInjection.Abstractions`: DI container integration
+  - `Destructurama.Attributed` (v5.1.0): Attribute-driven destructuring for
+    structured logging
+  - `System.Reactive` (v6.1.0): Reactive extensions for asynchronous event
+    handling
+  - `Microsoft.Extensions.DependencyInjection.Abstractions`: DI container
+    integration
 
 ## Architecture
 
@@ -41,16 +54,20 @@ The Routing.Abstractions library follows a layered architecture pattern:
 
 Defines the contracts for the routing system:
 
-- **Router Interface** (`IRouter`): Entry point for navigation operations and state management
+- **Router Interface** (`IRouter`): Entry point for navigation operations and
+  state management
 - **Route Configuration** (`IRoute`, `IRoutes`): Hierarchical route definitions
-- **Navigation Context** (`INavigationContext`): Manages navigation targets and state persistence
-- **Route Activation** (`IRouteActivator`, `IRouteActivationObserver`): Pluggable ViewModel instantiation and lifecycle management
+- **Navigation Context** (`INavigationContext`): Manages navigation targets and
+  state persistence
+- **Route Activation** (`IRouteActivator`, `IRouteActivationObserver`):
+  Pluggable ViewModel instantiation and lifecycle management
 
 ### URL Processing Layer
 
 Handles complex URL parsing and serialization:
 
-- **URL Segment Groups** (`IUrlSegmentGroup`, `IUrlSegment`): Parsed URL components
+- **URL Segment Groups** (`IUrlSegmentGroup`, `IUrlSegment`): Parsed URL
+  components
 - **URL Tree** (`IUrlTree`): Complete URL structure representation
 - **Route Matching** (`IMatchResult`): Pattern matching results and validation
 
@@ -58,7 +75,8 @@ Handles complex URL parsing and serialization:
 
 Manages the current navigation state:
 
-- **Active Routes** (`IActiveRoute`, `IActiveRouteTreeNode`): Current route activation state
+- **Active Routes** (`IActiveRoute`, `IActiveRouteTreeNode`): Current route
+  activation state
 - **Router State** (`IRouterState`): Complete snapshot of router state
 - **Parameters** (`IParameters`, `Parameter`): Route parameters and their values
 
@@ -93,7 +111,8 @@ The version is centrally managed in `Directory.Packages.props`.
 
 ### Basic Setup
 
-The abstractions library is typically used through the concrete implementation in `Routing.Router` or `Routing.WinUI`. Here's a typical usage pattern:
+The abstractions library is typically used through the concrete implementation
+in `Routing.Router` or `Routing.WinUI`. Here's a typical usage pattern:
 
 ```csharp
 // Define routes using the abstraction contracts
@@ -119,9 +138,10 @@ await router.NavigateByUrl("/home");
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
-- WinUI 3 capable Windows development environment (Windows 10 Build 26100 or later)
-- Visual Studio 2022 17.12 or later (recommended)
+- The .NET SDK that `global.json` selects
+- WinUI 3 capable Windows development environment (Windows 10 Build 26100 or
+  later)
+- Visual Studio 2026 (recommended)
 
 ## Project Structure
 
@@ -159,22 +179,32 @@ Properties/
 
 ## Core Features
 
-- **URL-Based Navigation**: Navigate between views using URL patterns with support for complex path structures
-- **Multiple Outlet Support**: Place views in named outlets (primary, modal, popup, etc.) for advanced layout control
-- **Matrix Parameters**: Support for URL matrix parameters (e.g., `/documentation/page;lang=en;format=pdf`)
+- **URL-Based Navigation**: Navigate between views using URL patterns with
+  support for complex path structures
+- **Multiple Outlet Support**: Place views in named outlets (primary, modal,
+  popup, etc.) for advanced layout control
+- **Matrix Parameters**: Support for URL matrix parameters (e.g.,
+  `/documentation/page;lang=en;format=pdf`)
 - **Query Parameters**: Full query parameter handling with multi-value support
-- **Hierarchical Routes**: Define nested route structures mirroring application hierarchy
-- **Dynamic State Management**: Manipulate router state programmatically for complex navigation scenarios
-- **Route Pattern Matching**: Flexible path matching with prefix and exact match support
-- **Navigation Lifecycle Events**: Rich event system with detailed navigation phase tracking
-- **Pluggable Route Activation**: Extensible ViewModel/view instantiation through `IRouteActivator`
-- **Parameter Handling**: Comprehensive parameter binding and retrieval from routes
+- **Hierarchical Routes**: Define nested route structures mirroring application
+  hierarchy
+- **Dynamic State Management**: Manipulate router state programmatically for
+  complex navigation scenarios
+- **Route Pattern Matching**: Flexible path matching with prefix and exact match
+  support
+- **Navigation Lifecycle Events**: Rich event system with detailed navigation
+  phase tracking
+- **Pluggable Route Activation**: Extensible ViewModel/view instantiation
+  through `IRouteActivator`
+- **Parameter Handling**: Comprehensive parameter binding and retrieval from
+  routes
 
 ## Key Concepts
 
 ### Routes
 
-Hierarchical route definitions that map URL paths to ViewModels. Routes form a tree structure that mirrors your application's navigation hierarchy.
+Hierarchical route definitions that map URL paths to ViewModels. Routes form a
+tree structure that mirrors your application's navigation hierarchy.
 
 ```csharp
 var routes = new Routes(new[]
@@ -204,7 +234,9 @@ var routes = new Routes(new[]
 
 ### Router State
 
-Represents the current application state as a tree of activated routes and their associated ViewModels. Enables inspection of the current navigation state and provides context for components.
+Represents the current application state as a tree of activated routes and their
+associated ViewModels. Enables inspection of the current navigation state and
+provides context for components.
 
 ```csharp
 IRouterState state = router.RouterState;
@@ -213,11 +245,14 @@ IActiveRoute activeRoute = state.Root;
 
 ### Navigation Context
 
-Manages where views are rendered (windows, panels, etc.) and maintains router state for that context. Enables multiple independent navigation contexts within an application.
+Manages where views are rendered (windows, panels, etc.) and maintains router
+state for that context. Enables multiple independent navigation contexts within
+an application.
 
 ### Route Activation
 
-Pluggable system for instantiating and initializing ViewModels when routes are activated. Implement `IRouteActivator` to customize this behavior.
+Pluggable system for instantiating and initializing ViewModels when routes are
+activated. Implement `IRouteActivator` to customize this behavior.
 
 ### Navigation Events
 
@@ -245,8 +280,8 @@ the view model unless it is retained.
 
 A view model whose owner keeps it, such as a panel whose state must survive the
 panel being closed and shown again, carries `[RetainedViewModel]`. Routing then
-only lets go of it, the next route that shows it gets the same instance from
-its container, and its owner (usually the container that registers it as a
+only lets go of it, the next route that shows it gets the same instance from its
+container, and its owner (usually the container that registers it as a
 singleton) disposes it. It is an attribute, not a marker interface, because an
 empty interface is a design smell (CA1040).
 
@@ -327,16 +362,21 @@ This project follows the DroidNet repository C# coding standards:
 - **C# Version**: C# 13 (with preview features enabled)
 - **Nullable Reference Types**: Enabled (`<nullable>enable</nullable>`)
 - **Implicit Usings**: Enabled (`<ImplicitUsings>enable</ImplicitUsings>`)
-- **Access Modifiers**: Always explicit (`public`, `private`, `protected`, `internal`)
+- **Access Modifiers**: Always explicit (`public`, `private`, `protected`,
+  `internal`)
 - **Instance Member References**: Explicit `this.` qualifier for member access
 - **Naming Conventions**: PascalCase for public members, camelCase for locals
-- **Code Analysis**: Strict code analysis enabled with StyleCop.Analyzers and Roslynator
+- **Code Analysis**: Strict code analysis enabled with StyleCop.Analyzers and
+  Roslynator
 
-See `.github/instructions/csharp_coding_style.instructions.md` for detailed style requirements.
+See [C# style](../../../AGENTS.md#design-and-code) for detailed style
+requirements.
 
 ## Testing
 
-The abstractions library defines contracts that are tested through integration tests in the concrete implementations (`Routing.Router.Tests`, `Routing.WinUI.Tests`).
+The abstractions library defines contracts that are tested through integration
+tests in the concrete implementations (`Routing.Router.Tests`,
+`Routing.WinUI.Tests`).
 
 ### Test Framework
 
@@ -347,29 +387,33 @@ The abstractions library defines contracts that are tested through integration t
 
 ### Running Tests
 
-```bash
-# Run all routing-related tests
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests/Routing.Router.Tests.csproj
-
-# Run with coverage
-dotnet test projects/Routing/Routing.Router/tests/Routing.Router.Tests/Routing.Router.Tests.csproj `
-    /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
+```powershell
+traverse Invoke-Tests --start projects/Routing
 ```
 
-See `.github/prompts/csharp-mstest.prompt.md` for MSTest conventions.
+For coverage, see [coverage](../../../tooling/doc/build.md#coverage).
+
+See [rules/csharp-tests.md](../../../rules/csharp-tests.md) for MSTest
+conventions.
 
 ## Contributing
 
 When working with this library:
 
-1. **Maintain Abstraction Purity**: Ensure interfaces remain implementation-agnostic
-2. **Document Contracts**: All interface members should have clear XML documentation
+1. **Maintain Abstraction Purity**: Ensure interfaces remain
+   implementation-agnostic
+2. **Document Contracts**: All interface members should have clear XML
+   documentation
 3. **Follow Conventions**: Use existing patterns and naming conventions
-4. **Test Coverage**: Add tests for new abstractions in appropriate test projects
-5. **Backward Compatibility**: Be cautious when modifying existing interfaces as they're consumed by other packages
+4. **Test Coverage**: Add tests for new abstractions in appropriate test
+   projects
+5. **Backward Compatibility**: Be cautious when modifying existing interfaces as
+   they're consumed by other packages
 
-For general contribution guidelines, see the main repository's contributing documentation and the `.github/copilot-instructions.md` file.
+For general contribution guidelines, see the main repository's contributing
+documentation and the [AGENTS.md](../../../AGENTS.md) file.
 
 ## License
 
-This project is part of the DroidNet repository. See the LICENSE file in the repository root for details.
+This project is part of the DroidNet repository. See the LICENSE file in the
+repository root for details.

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <Oxygen/Cooker/testing/DescriptorDefects.h>
+#include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/CookedFormatError.h>
@@ -24,6 +25,7 @@
 namespace {
 namespace data = oxygen::data;
 using data::CookedDefect;
+using oxygen::cooker::testing::ContentHashRefusal;
 using oxygen::cooker::testing::DescriptorDefects;
 using oxygen::cooker::testing::SceneBuilder;
 
@@ -34,18 +36,6 @@ auto SceneBytes() -> std::vector<std::byte>
   return scene.Bytes();
 }
 
-//! The rule `CheckDescriptorHash` refuses `bytes` for; empty when it passes.
-auto HashDefect(const std::span<const std::byte> bytes)
-  -> std::optional<CookedDefect>
-{
-  try {
-    data::CheckDescriptorHash(bytes);
-  } catch (const data::CookedFormatError& error) {
-    return error.Defect();
-  }
-  return std::nullopt;
-}
-
 //! A stamped descriptor records its hash, which its asset reports.
 NOLINT_TEST(DescriptorHashTest, StampedDescriptorRecordsItsHash)
 {
@@ -53,7 +43,7 @@ NOLINT_TEST(DescriptorHashTest, StampedDescriptorRecordsItsHash)
   const auto scene = data::SceneAsset(
     data::AssetKey::FromVirtualPath("/test/Hash.oscene"), bytes);
 
-  EXPECT_EQ(HashDefect(bytes), std::nullopt);
+  EXPECT_EQ(ContentHashRefusal(bytes), std::nullopt);
   EXPECT_EQ(scene.GetContentHash(), data::ComputeDescriptorHash(bytes));
 }
 
@@ -71,10 +61,10 @@ NOLINT_TEST(DescriptorHashTest, RefusesADescriptorThatDoesNotRecordItsHash)
   auto restamped = corrupted;
   data::StampDescriptorHash(restamped);
 
-  EXPECT_EQ(HashDefect(cleared), CookedDefect::kMissingDigest);
-  EXPECT_EQ(HashDefect(corrupted), CookedDefect::kDigestMismatch);
-  EXPECT_EQ(HashDefect(truncated), CookedDefect::kTooSmall);
-  EXPECT_EQ(HashDefect(restamped), std::nullopt);
+  EXPECT_EQ(ContentHashRefusal(cleared), CookedDefect::kMissingDigest);
+  EXPECT_EQ(ContentHashRefusal(corrupted), CookedDefect::kDigestMismatch);
+  EXPECT_EQ(ContentHashRefusal(truncated), CookedDefect::kTooSmall);
+  EXPECT_EQ(ContentHashRefusal(restamped), std::nullopt);
 }
 
 } // namespace

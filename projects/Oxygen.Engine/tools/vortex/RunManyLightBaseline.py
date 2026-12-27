@@ -157,8 +157,6 @@ def freeze(executable: Path, output: Path) -> dict:
         ROOT
         / "src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Services/Shadows/DirectionalShadowCommon.hlsli",
         ROOT / "src/Oxygen/Vortex/Upload/RingBufferStaging.cpp",
-        ROOT
-        / "src/Oxygen/Vortex/Lighting/Internal/DeferredLightConstantsPublisher.cpp",
         ROOT / "src/Oxygen/Graphics/Common/ResourceRegistry.cpp",
         Path(__file__).with_name("CheckBenchmarkLoad.ps1"),
         Path(__file__).resolve(),

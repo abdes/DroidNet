@@ -21,6 +21,7 @@
 #include <Commands/ObserveEnvironmentCommand.h>
 #include <Commands/SetEnvironmentCommand.h>
 #include <EditorModule/EditorCommand.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Vortex/Environment/SceneBackground.h>
 
 using namespace oxygen::interop::module;
@@ -178,7 +179,7 @@ auto BuildContext(oxygen::scene::Scene& scene) -> CommandContext
 
 auto CreateTestScene(const char* name) -> std::shared_ptr<oxygen::scene::Scene>
 {
-  return std::make_shared<oxygen::scene::Scene>(name, 8U);
+  return std::make_shared<oxygen::scene::Scene>(name);
 }
 
 auto ReadEnvironmentSnapshot(oxygen::scene::Scene& scene) -> EnvironmentSnapshot
@@ -358,11 +359,7 @@ auto RunEnabledAtmosphereCreatesRuntimeEnvironmentWithAuthoredValues(
     post_process.display_gamma = 2.4F;
 
     SetEnvironmentCommand command(atmosphere, post_process);
-    const auto authoring_before = scene->GetEnvironmentAuthoringRevision();
     command.Execute(context);
-    if (scene->GetEnvironmentAuthoringRevision() != authoring_before + 1U) {
-      throw std::runtime_error("Environment command did not publish authoring intent");
-    }
 
     result = ReadEnvironmentSnapshot(*scene);
   });
@@ -393,11 +390,12 @@ auto RunExistingAtmosphereCanBeDisabledAndReEnabled(
 
   CaptureNative(result, [&result] {
     auto scene = CreateTestScene("EnvironmentCommandTest");
-    scene->SetEnvironment(
-      std::make_unique<oxygen::scene::SceneEnvironment>());
     auto context = BuildContext(*scene);
-    auto environment = scene->GetEnvironment();
-    auto& authored_atmosphere = environment->AddSystem<env::SkyAtmosphere>();
+    if (!scene->GetSkyAtmosphere().Attach()) {
+      throw std::runtime_error("The scene took no atmosphere");
+    }
+    const auto authored_atmosphere
+      = scene->GetEnvironment()->TryGetSystem<env::SkyAtmosphere>();
 
     SkyAtmosphereParams disabled {};
     disabled.enabled = false;
@@ -405,9 +403,9 @@ auto RunExistingAtmosphereCanBeDisabledAndReEnabled(
     SetEnvironmentCommand disable_command(disabled, post_process);
     disable_command.Execute(context);
 
-    result.disabled_enabled_value = authored_atmosphere.IsEnabled();
+    result.disabled_enabled_value = authored_atmosphere->IsEnabled();
     result.disabled_planet_radius_m
-      = authored_atmosphere.GetPlanetRadiusMeters();
+      = authored_atmosphere->GetPlanetRadiusMeters();
 
     SkyAtmosphereParams enabled {};
     enabled.enabled = true;
@@ -416,15 +414,15 @@ auto RunExistingAtmosphereCanBeDisabledAndReEnabled(
     SetEnvironmentCommand enable_command(enabled, post_process);
     enable_command.Execute(context);
 
-    result.reenabled_value = authored_atmosphere.IsEnabled();
+    result.reenabled_value = authored_atmosphere->IsEnabled();
     result.reenabled_atmosphere_height_m
-      = authored_atmosphere.GetAtmosphereHeightMeters();
+      = authored_atmosphere->GetAtmosphereHeightMeters();
     result.reenabled_aerial_start_depth_m
-      = authored_atmosphere.GetAerialPerspectiveStartDepthMeters();
+      = authored_atmosphere->GetAerialPerspectiveStartDepthMeters();
     result.reenabled_transform_mode
-      = static_cast<int>(authored_atmosphere.GetTransformMode());
+      = static_cast<int>(authored_atmosphere->GetTransformMode());
     result.reenabled_render_in_main_pass
-      = authored_atmosphere.GetRenderInMainPass();
+      = authored_atmosphere->GetRenderInMainPass();
   });
 }
 
@@ -436,14 +434,15 @@ auto RunAttachDirectionalSunConfiguresAtmosphereLightRole(
     auto node = scene->CreateNode("Sun");
     auto context = BuildContext(*scene);
 
-    auto candidate = std::make_unique<oxygen::scene::DirectionalLight>();
-    candidate->Common().casts_shadows = true;
-    candidate->SetIntensityLux(100000.0F);
-    candidate->SetAngularSizeRadians(0.0095F);
-    candidate->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-    candidate->SetUsePerPixelAtmosphereTransmittance(true);
-    candidate->SetAtmosphereDiskLuminanceScale({ 1.0F, 0.95F, 0.9F });
-    AttachLightCommand command(node.GetHandle(), std::move(candidate));
+    auto candidate = oxygen::scene::DirectionalLightSettings {};
+    candidate.common.casts_shadows = true;
+    candidate.intensity_lux = 100000.0F;
+    candidate.angular_size_radians = 0.0095F;
+    candidate.atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary;
+    candidate.use_per_pixel_atmosphere_transmittance = true;
+    candidate.atmosphere_disk_luminance_scale = { 1.0F, 0.95F, 0.9F };
+    AttachLightCommand<oxygen::scene::DirectionalLight> command(
+      node.GetHandle(), candidate);
 
     command.Execute(context);
 
@@ -468,10 +467,11 @@ auto RunAttachDirectionalNonSunClearsAtmosphereLightRole(
     auto node = scene->CreateNode("Fill");
     auto context = BuildContext(*scene);
 
-    auto candidate = std::make_unique<oxygen::scene::DirectionalLight>();
-    candidate->SetIntensityLux(5000.0F);
-    candidate->SetAngularSizeRadians(0.0095F);
-    AttachLightCommand command(node.GetHandle(), std::move(candidate));
+    auto candidate = oxygen::scene::DirectionalLightSettings {};
+    candidate.intensity_lux = 5000.0F;
+    candidate.angular_size_radians = 0.0095F;
+    AttachLightCommand<oxygen::scene::DirectionalLight> command(
+      node.GetHandle(), candidate);
 
     command.Execute(context);
 
@@ -500,7 +500,7 @@ auto RunSetPropertiesNodeFlagsApplyLocalValues(NodeFlagsSnapshot& result)
 
     (void)parent.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F });
     (void)child.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F });
-    scene->Update(false);
+    scene->Update();
     result.composed_world_x
       = child.GetTransform().GetWorldPosition().value_or(oxygen::Vec3 {}).x;
 
@@ -514,9 +514,9 @@ auto RunSetPropertiesNodeFlagsApplyLocalValues(NodeFlagsSnapshot& result)
         { ComponentId::kNode, field(NodeField::kIgnoreParentTransform), true },
       })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
 
-    const auto& flags = child.GetFlags()->get();
+    const auto flags = child.GetFlags().Get().value();
     result.is_static
       = flags.GetEffectiveValue(oxygen::scene::SceneNodeFlags::kStatic);
     result.ray_casting_selectable = flags.GetEffectiveValue(
@@ -545,7 +545,7 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
     };
     const auto effective = [](oxygen::scene::SceneNode& node,
                              const oxygen::scene::SceneNodeFlags flag) {
-      return node.GetFlags()->get().GetEffectiveValue(flag);
+      return node.GetFlags().Get()->GetEffectiveValue(flag);
     };
     using oxygen::scene::SceneNodeFlags;
 
@@ -558,20 +558,20 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
       { entry(NodeField::kVisible, VisibilitySource::kInherit),
         entry(NodeField::kCastsShadows, ShadowSource::kInherit) })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
     result.inherit_root_visible
       = effective(parent, SceneNodeFlags::kVisible);
     result.inherit_root_casts
       = effective(parent, SceneNodeFlags::kCastsShadows);
     result.inherit_child_inherits
-      = child.GetFlags()->get().IsInherited(SceneNodeFlags::kVisible);
+      = child.GetFlags().Get()->IsInherited(SceneNodeFlags::kVisible);
 
     // Inherit copies the parent's resolved value.
     SetPropertiesCommand(parent.GetHandle(),
       { entry(NodeField::kVisible, VisibilitySource::kHidden),
         entry(NodeField::kCastsShadows, ShadowSource::kOff) })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
     result.inherit_child_of_hidden_visible
       = effective(child, SceneNodeFlags::kVisible);
     result.inherit_child_of_off_casts
@@ -581,7 +581,7 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
     SetPropertiesCommand(child.GetHandle(),
       { entry(NodeField::kVisible, VisibilitySource::kShown) })
       .Execute(context);
-    scene->Update(false);
+    scene->Update();
     result.local_child_of_hidden_visible
       = effective(child, SceneNodeFlags::kVisible);
 
@@ -593,9 +593,9 @@ auto RunSetPropertiesNodeFlagSourceModes(NodeFlagSourcesSnapshot& result)
     } catch (const std::invalid_argument&) {
       result.invalid_mode_rejected = true;
     }
-    scene->Update(false);
+    scene->Update();
     result.invalid_mode_preserved = effective(child, SceneNodeFlags::kVisible)
-      && !child.GetFlags()->get().IsInherited(SceneNodeFlags::kVisible);
+      && !child.GetFlags().Get()->IsInherited(SceneNodeFlags::kVisible);
   });
 }
 
@@ -607,14 +607,14 @@ auto RunSetPropertiesDirectionalLightEditInvalidatesResolvedSun(
     auto node = scene->CreateNode("Sun");
     auto context = BuildContext(*scene);
 
-    auto candidate = std::make_unique<oxygen::scene::DirectionalLight>();
-    candidate->SetIntensityLux(5000.0F);
-    candidate->SetAngularSizeRadians(0.0095F);
-    AttachLightCommand attach_command(node.GetHandle(), std::move(candidate));
+    auto candidate = oxygen::scene::DirectionalLightSettings {};
+    candidate.intensity_lux = 5000.0F;
+    candidate.angular_size_radians = 0.0095F;
+    AttachLightCommand<oxygen::scene::DirectionalLight> attach_command(
+      node.GetHandle(), candidate);
 
     attach_command.Execute(context);
     PropertyApplierRegistry::Bootstrap();
-    const auto visibility_revision = scene->GetEnvironmentAuthoringRevision();
     const auto set_visible = [&](const bool visible) -> void {
       SetPropertiesCommand(node.GetHandle(),
         { { ComponentId::kNode, static_cast<std::uint16_t>(NodeField::kVisible),
@@ -624,11 +624,8 @@ auto RunSetPropertiesDirectionalLightEditInvalidatesResolvedSun(
     };
     set_visible(false);
     set_visible(true);
-    if (scene->GetEnvironmentAuthoringRevision() != visibility_revision + 2U) {
-      throw std::runtime_error("Visibility edits did not publish authoring intent");
-    }
 
-    scene->Update(false);
+    scene->Update();
     scene->SyncObservers();
     result.primary_sun_resolved_before
       = scene->GetDirectionalLightResolver().ResolvePrimarySun().has_value();
@@ -894,7 +891,7 @@ auto RunExposureEditContracts() -> NativeStatus
     }
 
     auto camera_node = scene->CreateNode("Camera");
-    if (!camera_node.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>())) {
+    if (!camera_node.GetCamera<oxygen::scene::PerspectiveCamera>().Attach()) {
       throw std::runtime_error("Failed to attach test camera");
     }
     const auto camera = camera_node.GetCameraAs<oxygen::scene::PerspectiveCamera>();
@@ -1079,8 +1076,7 @@ auto RunAttachAndCrossFieldContracts() -> NativeStatus
     // The perspective applier refuses a candidate whose far plane is not
     // beyond its near plane, and leaves the camera unchanged.
     auto camera_node = scene->CreateNode("Perspective");
-    if (!camera_node.AttachCamera(
-          std::make_unique<oxygen::scene::PerspectiveCamera>())) {
+    if (!camera_node.GetCamera<oxygen::scene::PerspectiveCamera>().Attach()) {
       throw std::runtime_error("Failed to attach test camera");
     }
     const auto camera
@@ -1223,8 +1219,7 @@ auto RunGeneratedRangeContracts() -> NativeStatus
         };
 
     auto sun = scene->CreateNode("Sun");
-    AttachLightCommand(
-      sun.GetHandle(), std::make_unique<oxygen::scene::DirectionalLight>())
+    AttachLightCommand<oxygen::scene::DirectionalLight>(sun.GetHandle(), {})
       .Execute(context);
     const auto light_entry = [](DirectionalLightField field, FieldValue value) {
       return PropertyEntry { .component = ComponentId::kDirectionalLight,
@@ -1251,7 +1246,7 @@ auto RunGeneratedRangeContracts() -> NativeStatus
     }
 
     auto camera_node = scene->CreateNode("Camera");
-    if (!camera_node.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>())) {
+    if (!camera_node.GetCamera<oxygen::scene::PerspectiveCamera>().Attach()) {
       throw std::runtime_error("Failed to attach test camera");
     }
     const auto camera_entry = [](PerspectiveCameraField field, FieldValue value) {
@@ -1289,7 +1284,7 @@ auto RunGeneratedRangeContracts() -> NativeStatus
     // clamp.
     LocalFogVolumeValues values {};
     values.fog_phase_g = 0.999F;
-    if (MakeLocalFogVolume(values).GetFogPhaseG() != 0.999F) {
+    if (MakeLocalFogVolume(values).fog_phase_g != 0.999F) {
       throw std::runtime_error("The fog phase boundary was not built");
     }
     using Mutation = void (*)(LocalFogVolumeValues&);
@@ -1335,10 +1330,10 @@ auto RunLocalFogVolumeContracts() -> NativeStatus
     auto scene = CreateTestScene("Local fog volumes");
     auto context = BuildContext(*scene);
     auto node = scene->CreateNode("Fog");
-    LocalFogVolume authored;
-    authored.SetRadialFogExtinction(2.0F);
-    authored.SetFogAlbedo({ 0.5F, 0.6F, 0.7F });
-    authored.SetSortPriority(3);
+    oxygen::scene::environment::LocalFogVolumeSettings authored;
+    authored.radial_fog_extinction = 2.0F;
+    authored.fog_albedo = { 0.5F, 0.6F, 0.7F };
+    authored.sort_priority = 3;
     AttachLocalFogVolumeCommand(node.GetHandle(), authored).Execute(context);
     const auto read = [&node]() -> const LocalFogVolume* {
       auto impl = node.GetImpl();
@@ -1351,7 +1346,7 @@ auto RunLocalFogVolumeContracts() -> NativeStatus
       throw std::runtime_error("Attached local fog volume lost authored values");
     }
 
-    authored.SetHeightFogOffset(4.0F);
+    authored.height_fog_offset = 4.0F;
     AttachLocalFogVolumeCommand(node.GetHandle(), authored).Execute(context);
     if (read()->GetHeightFogOffset() != 4.0F) {
       throw std::runtime_error("Re-attaching did not replace the local fog volume");

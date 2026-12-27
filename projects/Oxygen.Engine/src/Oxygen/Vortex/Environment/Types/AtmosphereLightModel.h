@@ -15,7 +15,6 @@
 namespace oxygen::vortex::environment {
 
 inline constexpr std::uint32_t kAtmosphereLightSlotCount = 2U;
-inline constexpr std::uint32_t kInvalidAtmosphereLightSlot = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kAtmosphereDirectLightFlagPerPixelTransmittance
   = 1U << 0U;
 inline constexpr std::uint32_t

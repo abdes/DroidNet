@@ -6,11 +6,8 @@
 
 #pragma once
 
-#include <cstdint>
-#include <span>
-
 #include <Oxygen/Graphics/Common/PipelineState.h>
-#include <Oxygen/Vortex/Types/DrawMetadata.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace oxygen::vortex::internal {
 
@@ -34,18 +31,13 @@ struct MeshRasterState {
   }
 };
 
-[[nodiscard]] inline auto ResolveMeshRasterState(
-  const std::span<const DrawMetadata> metadata, const std::uint32_t draw_index)
+[[nodiscard]] inline auto RasterStateOf(const PassMask passes)
   -> MeshRasterState
 {
-  if (draw_index >= metadata.size()) {
-    return {};
-  }
-  const auto flags = metadata[draw_index].flags;
   return {
-    .alpha_test = flags.IsSet(PassMaskBit::kMasked),
-    .double_sided = flags.IsSet(PassMaskBit::kDoubleSided),
-    .reverse_winding = flags.IsSet(PassMaskBit::kReverseWinding),
+    .alpha_test = passes.IsSet(PassMaskBit::kMasked),
+    .double_sided = passes.IsSet(PassMaskBit::kDoubleSided),
+    .reverse_winding = passes.IsSet(PassMaskBit::kReverseWinding),
   };
 }
 

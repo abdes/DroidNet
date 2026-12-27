@@ -9,15 +9,11 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
-#include <vector>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Vortex/Internal/StructuredGpuBuffer.h>
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/HistorySlotAllocator.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen {
@@ -28,19 +24,14 @@ namespace oxygen::graphics {
 class CommandRecorder;
 } // namespace oxygen::graphics
 
-namespace oxygen::vortex::upload {
-class TransientStructuredBuffer;
-} // namespace oxygen::vortex::upload
-
 namespace oxygen::vortex::occlusion::internal {
 
 //! The visibility history of one culling view, camera or shadow.
 /*!
- Owns the view's history slots and its GPU history, one `uint` per slot.
- Each frame, `Prepare` assigns the draws' slots, uploads their slot words and
- grows the history, copying it so it survives. The history is valid for the
- next frame only when that frame's phase 2 wrote it and its recording was
- submitted (`SetWrittenOnSubmission`).
+ It is on the GPU, one `uint` at the index of each draw, and `Prepare` lets it
+ grow without losing what it has. It is valid for the next frame only when that
+ frame's phase 2 wrote it and its recording was submitted
+ (`SetWrittenOnSubmission`).
 */
 class CullingViewHistory {
 public:
@@ -50,18 +41,15 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(CullingViewHistory)
   OXYGEN_DEFAULT_MOVABLE(CullingViewHistory)
 
-  //! Binds this frame's history for `draws`; nothing when an upload or an
-  //! allocation fails, and the view then culls by frustum only.
+  //! Binds this frame's history for draws whose index is below `index_count`;
+  //! nothing when there is no memory, and the view then culls by frustum only.
   /*!
    `reset` discards the history: phase 1 then draws every draw in the
-   frustum. `slot_words` is the caller's per-frame upload buffer, already
-   started for this frame.
+   frustum.
   */
   OXGN_VRTX_API auto Prepare(graphics::CommandRecorder& recorder,
-    const std::shared_ptr<Graphics>& gfx,
-    upload::TransientStructuredBuffer& slot_words,
-    std::span<const PreparedSceneFrame::DrawSource> draws,
-    std::uint32_t draw_count, bool reset) -> std::optional<DrawCullHistory>;
+    const std::shared_ptr<Graphics>& gfx, std::uint32_t index_count, bool reset)
+    -> std::optional<DrawCullHistory>;
 
   //! The history is valid next frame only if `recorder`, whose phase 2
   //! wrote it, is submitted.
@@ -72,13 +60,11 @@ public:
 
 private:
   auto EnsureCapacity(graphics::CommandRecorder& recorder,
-    const std::shared_ptr<Graphics>& gfx) -> bool;
+    const std::shared_ptr<Graphics>& gfx, std::uint32_t capacity) -> bool;
 
   std::string debug_name_;
-  HistorySlotAllocator slots_;
-  //! Replaced, with its contents copied, when the slot capacity grows.
+  //! Replaced, with its contents copied, when there are more draws.
   std::unique_ptr<vortex::internal::StructuredGpuBuffer> history_;
-  std::vector<std::uint32_t> slot_words_;
   //! Shared with pending submission callbacks, which may outlive a move.
   std::shared_ptr<bool> written_ { std::make_shared<bool>(false) };
 };

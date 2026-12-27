@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -14,6 +15,7 @@
 #include <fmt/format.h>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextureLeasePool.h>
@@ -28,6 +30,8 @@ struct SceneTextureLeaseStorage {
   std::unique_ptr<SceneTextures> scene_textures;
   std::uint64_t lease_id;
   bool retired { true };
+  //! The frame of the last lease.
+  frame::SequenceNumber last_used { 0U };
 };
 
 auto SceneTextureLeaseKey::FromConfig(const SceneTexturesConfig& config)
@@ -106,12 +110,12 @@ void SceneTextureLease::Retire(Graphics& gfx)
 }
 
 SceneTextureLeasePool::SceneTextureLeasePool(Graphics& gfx,
-  SceneTexturesConfig base_config, const std::size_t max_live_leases_per_key)
+  SceneTexturesConfig base_config, const std::size_t min_lease_limit)
   : gfx_(gfx)
   , base_config_(base_config)
-  , max_live_leases_per_key_(max_live_leases_per_key)
+  , min_lease_limit_(min_lease_limit)
 {
-  if (max_live_leases_per_key_ == 0U) {
+  if (min_lease_limit_ == 0U) {
     throw std::invalid_argument(
       "SceneTextureLeasePool requires at least one live lease per key");
   }
@@ -119,6 +123,24 @@ SceneTextureLeasePool::SceneTextureLeasePool(Graphics& gfx,
 }
 
 SceneTextureLeasePool::~SceneTextureLeasePool() = default;
+
+auto SceneTextureLeasePool::OnFrameStart(const frame::SequenceNumber sequence)
+  -> void
+{
+  sequence_ = sequence;
+  std::ranges::shift_right(expected_leases_, 1);
+  expected_leases_.front() = 0U;
+  std::erase_if(entries_, [sequence](const auto& entry) -> bool {
+    return entry.use_count() == 1 && entry->retired
+      && sequence.get() > entry->last_used.get() + kMaxIdleFrames;
+  });
+}
+
+auto SceneTextureLeasePool::ExpectLeases(const std::size_t count) noexcept
+  -> void
+{
+  expected_leases_.front() += count;
+}
 
 auto SceneTextureLeasePool::Acquire(const SceneTextureLeaseKey& key,
   std::shared_ptr<graphics::Texture> leased_color) -> SceneTextureLease
@@ -134,10 +156,11 @@ auto SceneTextureLeasePool::Acquire(const SceneTextureLeaseKey& key,
       (*reusable)->scene_textures->SetLeasedSceneColor(std::move(leased_color));
     }
     (*reusable)->lease_id = next_lease_id_++;
+    (*reusable)->last_used = sequence_;
     return SceneTextureLease { *reusable };
   }
 
-  if (CountLiveLeasesForKey(key) >= max_live_leases_per_key_) {
+  if (CountLiveLeasesForKey(key) >= GetLeaseLimit()) {
     throw std::runtime_error(fmt::format(
       "SceneTextureLeasePool exhausted for key extent={}x{} msaa={} "
       "velocity={} custom_depth={} queue={}",
@@ -151,6 +174,7 @@ auto SceneTextureLeasePool::Acquire(const SceneTextureLeaseKey& key,
       .scene_textures = std::make_unique<SceneTextures>(
         gfx_, BuildConfig(key), std::move(leased_color)),
       .lease_id = next_lease_id_++,
+      .last_used = sequence_,
     });
   entries_.push_back(entry);
   ++allocation_count_;
@@ -177,10 +201,18 @@ auto SceneTextureLeasePool::GetLeaseCountForKey(
     entries_, [&key](const auto& entry) -> auto { return entry->key == key; }));
 }
 
-auto SceneTextureLeasePool::GetMaxLiveLeasesPerKey() const noexcept
-  -> std::size_t
+auto SceneTextureLeasePool::GetLeaseLimit() const noexcept -> std::size_t
 {
-  return max_live_leases_per_key_;
+  return (std::max)(min_lease_limit_,
+    std::ranges::fold_left(expected_leases_, std::size_t { 0U }, std::plus {}));
+}
+
+auto SceneTextureLeasePool::Holds(const SceneTextures& textures) const noexcept
+  -> bool
+{
+  return std::ranges::any_of(entries_, [&textures](const auto& entry) -> bool {
+    return entry->scene_textures.get() == &textures;
+  });
 }
 
 auto SceneTextureLeasePool::BuildConfig(const SceneTextureLeaseKey& key) const

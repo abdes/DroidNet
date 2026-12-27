@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <span>
 #include <utility>
@@ -24,6 +23,7 @@
 #include <Oxygen/Graphics/Common/Shaders.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
@@ -36,8 +36,8 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Translucency/TranslucencyMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Translucency/TranslucencyModule.h>
 
 namespace oxygen::vortex {
@@ -264,7 +264,6 @@ TranslucencyPipelineCache::TranslucencyPipelineCache()
 
 TranslucencyModule::TranslucencyModule(Renderer& renderer)
   : renderer_(renderer)
-  , mesh_processor_(std::make_unique<TranslucencyMeshProcessor>(renderer))
   , list_builder_(std::make_unique<occlusion::internal::IndirectListBuilder>(
       renderer, "Vortex.Stage18.Translucency.Lists"))
   , pipeline_cache_(std::make_unique<TranslucencyPipelineCache>())
@@ -277,9 +276,10 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures)
   -> TranslucencyExecutionResult
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.Translucency.Execute", profiling::ProfileCategory::kPass);
   auto result = TranslucencyExecutionResult {
-    .requested = mesh_processor_ != nullptr
-      && ctx.current_view.prepared_frame != nullptr
+    .requested = ctx.current_view.prepared_frame != nullptr
       && ctx.current_view.prepared_frame->IsValid(),
   };
   if (!result.requested) {
@@ -288,10 +288,8 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
   }
   result.skip_reason = TranslucencySkipReason::kNone;
 
-  mesh_processor_->BuildDrawCommands(
-    *ctx.current_view.prepared_frame, ctx.current_view.resolved_view.get());
-  result.draw_count
-    = static_cast<std::uint32_t>(mesh_processor_->GetDrawCommands().size());
+  const auto& frame = *ctx.current_view.prepared_frame;
+  result.draw_count = occlusion::internal::DrawCountOf(frame.transparent_runs);
   if (result.draw_count == 0U) {
     result.skip_reason = TranslucencySkipReason::kNoDraws;
     return result;
@@ -325,8 +323,8 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
     scene_textures.GetSceneColor(), graphics::ResourceStates::kRenderTarget);
   recorder.RequireResourceState(
     scene_textures.GetSceneDepth(), graphics::ResourceStates::kDepthRead);
-  if (const auto& frame = ctx.current_view.frame_exposure) {
-    const auto& status = *frame->current_state->status_buffer;
+  if (const auto& exposure = ctx.current_view.frame_exposure) {
+    const auto& status = *exposure->current_state->status_buffer;
     if (!recorder.IsResourceTracked(status)
       && !recorder.AdoptKnownResourceState(status)) {
       recorder.BeginTrackingResourceState(
@@ -337,13 +335,11 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
   }
   // The list keeps the translucent draws in the frustum that the occlusion
   // test found visible, in back-to-front order.
-  const auto draw_list
-    = list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-      occlusion::internal::MakeIndirectDrawCandidates(
-        ctx.current_view.prepared_frame->GetDrawMetadata(),
-        mesh_processor_->GetDrawCommands()),
-      ctx.current_view.draw_visibility,
-      DrawVisibilityPredicate { DrawVisibilityBit::kVisible });
+  const auto draw_list = list_builder_->Build(recorder, ctx.frame_sequence,
+    ctx.frame_slot,
+    occlusion::internal::IndirectDrawSource::Of(frame, frame.transparent_runs),
+    ctx.current_view.draw_visibility,
+    DrawVisibilityPredicate { DrawVisibilityBit::kVisible });
   recorder.FlushBarriers();
   recorder.BindFrameBuffer(*framebuffer_);
   SetViewportAndScissor(recorder, ctx, scene_textures);
@@ -364,17 +360,8 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
       recorder.SetGraphicsRoot32BitConstant(
         root_constants_param, kInvalidShaderVisibleIndex.get(), 1U);
     });
-  // Counts the submitted candidates; the GPU may draw fewer.
-  for (const auto& draw_command : mesh_processor_->GetDrawCommands()) {
-    const auto vertices = draw_command.is_indexed ? draw_command.index_count
-                                                  : draw_command.vertex_count;
-    const auto triangles
-      = static_cast<std::uint64_t>(vertices / 3U) * draw_command.instance_count;
-    result.triangle_count = triangles
-        > std::numeric_limits<std::uint64_t>::max() - result.triangle_count
-      ? std::numeric_limits<std::uint64_t>::max()
-      : result.triangle_count + triangles;
-  }
+  // The GPU may draw fewer.
+  result.triangle_count = frame.transparent_triangle_count;
 
   recorder.RequireResourceState(
     scene_textures.GetSceneColor(), graphics::ResourceStates::kRenderTarget);

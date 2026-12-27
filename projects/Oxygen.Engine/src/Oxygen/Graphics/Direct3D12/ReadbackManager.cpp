@@ -112,9 +112,6 @@ auto D3D12ReadbackManager::PrepareTextureReadbackCopy(
   const TextureSlice& slice, graphics::TextureReadbackResolveTarget& resolve)
   -> std::expected<graphics::TextureReadbackCopy, ReadbackError>
 {
-  if (source.GetTypeId() != Texture::ClassTypeId()) {
-    return std::unexpected(ReadbackError::kUnsupportedResource);
-  }
   const auto& source_texture = static_cast<const Texture&>(source);
   auto& d3d12_recorder = static_cast<CommandRecorder&>(recorder);
   if (source_texture.IsReadbackSurface()) {
@@ -189,12 +186,6 @@ auto D3D12ReadbackManager::MapReadbackSurfaceBytes(
   graphics::Texture& surface, const TextureSlice& slice)
   -> std::expected<graphics::ReadbackSurfaceBytes, ReadbackError>
 {
-  if (surface.GetTypeId() != Texture::ClassTypeId()) {
-    LOG_F(ERROR,
-      "MapReadbackTextureSurface rejected unexpected texture type `{}` ({})",
-      surface.GetName(), surface.GetTypeId());
-    return std::unexpected(ReadbackError::kUnsupportedResource);
-  }
   const auto& d3d12_surface = static_cast<const Texture&>(surface);
   if (d3d12_surface.GetPlaneCount() != 1) {
     return std::unexpected(ReadbackError::kUnsupportedResource);
@@ -244,12 +235,6 @@ auto D3D12ReadbackManager::MapReadbackSurfaceBytes(
 auto D3D12ReadbackManager::UnmapReadbackSurfaceBytes(graphics::Texture& surface)
   -> void
 {
-  if (surface.GetTypeId() != Texture::ClassTypeId()) {
-    LOG_F(ERROR,
-      "UnmapReadbackTextureSurface rejected unexpected texture type `{}` ({})",
-      surface.GetName(), surface.GetTypeId());
-    return;
-  }
   auto* resource = static_cast<const Texture&>(surface)
                      .GetNativeResource()
                      ->AsPointer<ID3D12Resource>();

@@ -2,13 +2,14 @@
 
 The engine's examples as an editor project: one `Showcase` mount on the
 `Content` folder, raw media in `Content/SourceMedia`, one folder and one
-manifest per example, and a catalog
-of examples. No tool writes into it: RenderScene's tools cook, package and play
-it into RenderScene's own folders, and the editor opens it like any project.
-See the [RenderScene user guide](../RenderScene/README.md) for scene selection
-and controls, and for
+manifest per example, and a catalog of examples. No tool writes into it:
+RenderScene's tools cook, package and play it into RenderScene's own folders,
+and the editor opens it like any project. See the
+[RenderScene user guide](../RenderScene/README.md) for scene selection and
+controls, and for
 [the tools that cook, package and play the examples](../RenderScene/README.md#cook-package-and-play-the-examples).
-Asset attribution is in [ASSET_CREDITS.md](Content/SourceMedia/ASSET_CREDITS.md).
+Asset attribution is in
+[asset-credits.md](Content/SourceMedia/asset-credits.md).
 
 [Layout](#layout) · [Cook, package and play](#cook-package-and-play) ·
 [Models](#models) · [Media](#media) · [Add an example](#add-an-example) ·
@@ -26,7 +27,7 @@ Examples/Showcase/                # project root
     SourceMedia/                  # raw media, never cooked as is
       DCC/ Images/
       showcase-assets.json        # pinned downloads: URL, size, SHA-256
-      ASSET_CREDITS.md
+      asset-credits.md
   Manifests/<Example>.import-manifest.json
   Tools/                          # fetch; Generators/ and the schemas
   .cooked/ .build/ .mounts.json   # the editor's outputs, ignored
@@ -41,11 +42,11 @@ Examples/Showcase/                # project root
 
 A cooked identity is its source's mount path with the cooked extension:
 `/Showcase/Scenes/BottleOnBox/BottleOnBox.scene.json` cooks to
-`/Showcase/Scenes/BottleOnBox/BottleOnBox.oscene`. Descriptors name the files
-of this mount by a path relative to themselves
+`/Showcase/Scenes/BottleOnBox/BottleOnBox.oscene`. Descriptors name the files of
+this mount by a path relative to themselves
 (`../../SourceMedia/Images/Showcase/Sky.hdr`), and the files of another mount by
-its mount path (`/Engine/Materials/Default.omat`). A manifest names no
-`output`: the tool that runs it chooses the cooked root.
+its mount path (`/Engine/Materials/Default.omat`). A manifest names no `output`:
+the tool that runs it chooses the cooked root.
 
 ## Cook, package and play
 
@@ -71,11 +72,11 @@ A model import record holds a model's source and settings, and what earlier
 imports established. It is the model's authored file and lives at the model's
 identity in its mount: the model `/Showcase/Models/Showcase/chair.fbx` has the
 record `Content/Models/Showcase/chair.fbx.import.json`, committed with the
-content. The identity is where the record lives, so the record never repeats
-it. Its `source` names the source file relative to the record when they share
-a mount (`../../SourceMedia/DCC/Showcase/chair.fbx`), and by mount path
-otherwise. A manifest's `model` job names the model by `virtual_path`, so
-cooking an example cooks the models it uses.
+content. The identity is where the record lives, so the record never repeats it.
+Its `source` names the source file relative to the record when they share a
+mount (`../../SourceMedia/DCC/Showcase/chair.fbx`), and by mount path otherwise.
+A manifest's `model` job names the model by `virtual_path`, so cooking an
+example cooks the models it uses.
 
 A model of one's own stays local: its record is never committed here. The
 [RenderScene guide](../RenderScene/README.md#cook-package-and-play-the-examples)
@@ -91,7 +92,7 @@ Tools/fetch -Check   # only check
 ```
 
 `Content/SourceMedia/showcase-assets.json` pins each downloaded file: its path,
-URL or archive, size and SHA-256. Credits are in `ASSET_CREDITS.md` beside it.
+URL or archive, size and SHA-256. Credits are in `asset-credits.md` beside it.
 
 ## Add an example
 
@@ -110,12 +111,13 @@ No CMake list, tool or test changes. The SDK ships the examples tagged
   examples; anything they need, every project gets. Nothing writes into it but
   the editor and its authors.
 - **Shared parts.** A file two examples use lives in `Content/Geometry` or
-  `Content/Materials`, and each example's manifest names its job. A shared
-  file is never edited for one example; a variation is a copy in the example's
+  `Content/Materials`, and each example's manifest names its job. A shared file
+  is never edited for one example; a variation is a copy in the example's
   folder.
 - **Generators are tools.** `Tools/Generators/generate_city.py` rewrites
-  `CityEnvironmentValidation`; `UvProbe.py`, `PrecisionRamp.py`, `SurfaceCar.py`
-  and `Vehicle.py` (Blender) write raw media.
+  `CityEnvironmentValidation`, `generate_lamp_quay.py` `LampQuay`; `UvProbe.py`,
+  `PrecisionRamp.py`, `SurfaceCar.py` and `Vehicle.py` (Blender) write raw
+  media.
 - **Model naming.** A model's products are named under its identity
   (`/Showcase/Models/chest.glb/chest.oscene`) with their authored names; only
   characters a path segment refuses are replaced, and names that collide after

@@ -28,6 +28,7 @@
 #include <Oxygen/Cooker/Import/Internal/ImportManifest_schema.h>
 #include <Oxygen/Cooker/Import/Internal/NodeReferenceJson.h>
 #include <Oxygen/Cooker/Import/Internal/ScriptingSidecarSource.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/JsonSchemaValidation.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SceneIds.h>
@@ -104,13 +105,26 @@ namespace {
     return true;
   }
 
+  //! Reads a number the schema accepted as a float, refusing one a float
+  //! cannot hold.
+  auto ReadFloat(const nlohmann::json& value, float& out, std::string& error)
+    -> bool
+  {
+    const auto cooked = internal::ToCookedFloat(value.get<double>());
+    if (!cooked.has_value()) {
+      error = "value " + value.dump() + " is outside the range of a float";
+      return false;
+    }
+    out = *cooked;
+    return true;
+  }
+
   auto ParseFloatParamValue(const nlohmann::json& value, SidecarParam& param,
-    std::string& /*error*/) -> bool
+    std::string& error) -> bool
   {
     auto& out = param.record;
     out.type = script::ScriptParamType::kFloat;
-    out.value.as_float = value.get<float>();
-    return true;
+    return ReadFloat(value, out.value.as_float, error);
   }
 
   auto ParseStringParamValue(const nlohmann::json& value, SidecarParam& param,
@@ -123,12 +137,14 @@ namespace {
 
   template <size_t N>
   auto ParseVectorParamValue(const nlohmann::json& value,
-    script::ScriptParamRecord& out, const script::ScriptParamType param_type)
-    -> bool
+    script::ScriptParamRecord& out, const script::ScriptParamType param_type,
+    std::string& error) -> bool
   {
     auto components = std::array<float, N> {};
     for (size_t i = 0; i < N; ++i) {
-      components.at(i) = value.at(i).get<float>();
+      if (!ReadFloat(value.at(i), components.at(i), error)) {
+        return false;
+      }
     }
     std::ranges::copy(components, std::begin(out.value.as_vec));
     out.type = param_type;
@@ -136,24 +152,24 @@ namespace {
   }
 
   auto ParseVec2ParamValue(const nlohmann::json& value, SidecarParam& param,
-    std::string& /*error*/) -> bool
+    std::string& error) -> bool
   {
     return ParseVectorParamValue<2>(
-      value, param.record, script::ScriptParamType::kVec2);
+      value, param.record, script::ScriptParamType::kVec2, error);
   }
 
   auto ParseVec3ParamValue(const nlohmann::json& value, SidecarParam& param,
-    std::string& /*error*/) -> bool
+    std::string& error) -> bool
   {
     return ParseVectorParamValue<3>(
-      value, param.record, script::ScriptParamType::kVec3);
+      value, param.record, script::ScriptParamType::kVec3, error);
   }
 
   auto ParseVec4ParamValue(const nlohmann::json& value, SidecarParam& param,
-    std::string& /*error*/) -> bool
+    std::string& error) -> bool
   {
     return ParseVectorParamValue<4>(
-      value, param.record, script::ScriptParamType::kVec4);
+      value, param.record, script::ScriptParamType::kVec4, error);
   }
 
   auto ParseAssetParamValue(const nlohmann::json& value, SidecarParam& param,

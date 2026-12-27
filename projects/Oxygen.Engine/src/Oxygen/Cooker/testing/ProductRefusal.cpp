@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <span>
@@ -17,17 +18,27 @@
 #include <Oxygen/Content/LoaderContext.h>
 #include <Oxygen/Content/Loaders/BufferLoader.h>
 #include <Oxygen/Content/Loaders/GeometryLoader.h>
+#include <Oxygen/Content/Loaders/InputActionLoader.h>
+#include <Oxygen/Content/Loaders/InputMappingContextLoader.h>
 #include <Oxygen/Content/Loaders/MaterialLoader.h>
+#include <Oxygen/Content/Loaders/PhysicsAssetLoader.h>
 #include <Oxygen/Content/Loaders/PhysicsSceneLoader.h>
 #include <Oxygen/Content/Loaders/SceneLoader.h>
+#include <Oxygen/Content/Loaders/ScriptLoader.h>
 #include <Oxygen/Content/Loaders/TextureLoader.h>
+#include <Oxygen/Content/LooseCookedIndex.h>
+#include <Oxygen/Content/PakFile.h>
 #include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/CookedFormatError.h>
+#include <Oxygen/Data/DescriptorHash.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PhysicsSceneAsset.h>
 #include <Oxygen/Data/SceneAsset.h>
+#include <Oxygen/Serio/AnyDevice.h>
 #include <Oxygen/Serio/ByteBuffer.h>
+#include <Oxygen/Serio/MemoryFile.h>
 #include <Oxygen/Serio/MemoryStream.h>
 #include <Oxygen/Serio/Reader.h>
 
@@ -71,17 +82,19 @@ namespace {
     return std::nullopt;
   }
 
-  //! Reads the geometry descriptor `bytes` as a mount's geometry loader does.
-  auto ReadGeometry(const std::span<const std::byte> bytes) -> void
+  //! Reads the descriptor `bytes` with the loader `load`, as a mount does.
+  template <typename Load>
+  auto ReadWith(const std::span<const std::byte> bytes, const Load& load,
+    const observer_ptr<const data::AssetReferences> references = {}) -> void
   {
     auto stream = serio::ReadOnlyMemoryStream { bytes };
     auto reader = serio::Reader<serio::ReadOnlyMemoryStream> { stream };
-    static_cast<void>(
-      content::loaders::LoadGeometryAsset(content::LoaderContext {
-        .desc_reader = &reader,
-        .work_offline = true,
-        .parse_only = true,
-      }));
+    static_cast<void>(load(content::LoaderContext {
+      .desc_reader = &reader,
+      .asset_references = references,
+      .work_offline = true,
+      .parse_only = true,
+    }));
   }
 
   //! The defect `load` refuses the resource row `desc` and its `payload`
@@ -107,7 +120,23 @@ namespace {
     });
   }
 
+  //! Opens the pak `bytes` hold, from memory, without checking its CRC.
+  auto OpenPak(const std::span<const std::byte> bytes) -> content::PakFile
+  {
+    return {
+      serio::AnyDevice(serio::MemoryFile::FromBytes(bytes).value()),
+      "memory.pak",
+    };
+  }
+
 } // namespace
+
+auto ContentHashRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the content hash check",
+    [bytes] -> void { data::CheckDescriptorHash(bytes); });
+}
 
 auto SceneRefusal(const std::span<const std::byte> bytes)
   -> std::optional<data::CookedDefect>
@@ -115,15 +144,8 @@ auto SceneRefusal(const std::span<const std::byte> bytes)
   const auto by_reader = RefusalOf("the scene reader", [bytes] -> void {
     static_cast<void>(data::SceneAsset(data::AssetKey {}, bytes));
   });
-  const auto by_loader = RefusalOf("the scene loader", [bytes] -> void {
-    auto stream = serio::ReadOnlyMemoryStream { bytes };
-    auto reader = serio::Reader<serio::ReadOnlyMemoryStream> { stream };
-    static_cast<void>(content::loaders::LoadSceneAsset(content::LoaderContext {
-      .desc_reader = &reader,
-      .work_offline = true,
-      .parse_only = true,
-    }));
-  });
+  const auto by_loader = RefusalOf("the scene loader",
+    [bytes] -> void { ReadWith(bytes, content::loaders::LoadSceneAsset); });
   if (by_reader != by_loader) {
     throw std::logic_error(
       "the scene reader and the scene loader refuse the scene differently");
@@ -138,14 +160,7 @@ auto SidecarRefusal(const std::span<const std::byte> bytes)
     static_cast<void>(data::PhysicsSceneAsset(data::AssetKey {}, bytes));
   });
   const auto by_loader = RefusalOf("the sidecar loader", [bytes] -> void {
-    auto stream = serio::ReadOnlyMemoryStream { bytes };
-    auto reader = serio::Reader<serio::ReadOnlyMemoryStream> { stream };
-    static_cast<void>(
-      content::loaders::LoadPhysicsSceneAsset(content::LoaderContext {
-        .desc_reader = &reader,
-        .work_offline = true,
-        .parse_only = true,
-      }));
+    ReadWith(bytes, content::loaders::LoadPhysicsSceneAsset);
   });
   if (by_reader != by_loader) {
     throw std::logic_error("the sidecar reader and the sidecar loader refuse "
@@ -154,32 +169,100 @@ auto SidecarRefusal(const std::span<const std::byte> bytes)
   return by_reader;
 }
 
-auto GeometryRefusal(const std::span<const std::byte> bytes)
+auto SidecarTargetRefusal(const data::SceneAsset& scene,
+  const std::span<const std::byte> sidecar) -> std::optional<data::CookedDefect>
+{
+  if (SidecarRefusal(sidecar).has_value()) {
+    throw std::logic_error("the sidecar reader refuses the sidecar itself");
+  }
+  const auto asset = data::PhysicsSceneAsset(data::AssetKey {}, sidecar);
+  return RefusalOf("the sidecar's target check",
+    [&asset, &scene] -> void { asset.CheckTarget(scene); });
+}
+
+auto GeometryRefusal(const std::span<const std::byte> bytes,
+  const observer_ptr<const data::AssetReferences> references)
   -> std::optional<data::CookedDefect>
 {
-  return RefusalOf(
-    "the geometry loader", [bytes] -> void { ReadGeometry(bytes); });
+  return RefusalOf("the geometry loader", [bytes, references] -> void {
+    ReadWith(bytes, content::loaders::LoadGeometryAsset, references);
+  });
 }
 
 auto GeometryRuleRefusal(const std::span<const std::byte> bytes)
   -> std::optional<content::ContentLoadFailure>
 {
-  return RuleRefusalOf(
-    "the geometry loader", [bytes] -> void { ReadGeometry(bytes); });
+  return RuleRefusalOf("the geometry loader",
+    [bytes] -> void { ReadWith(bytes, content::loaders::LoadGeometryAsset); });
 }
 
 auto MaterialRefusal(const std::span<const std::byte> bytes)
   -> std::optional<data::CookedDefect>
 {
-  return RefusalOf("the material loader", [bytes] -> void {
-    auto stream = serio::ReadOnlyMemoryStream { bytes };
-    auto reader = serio::Reader<serio::ReadOnlyMemoryStream> { stream };
-    static_cast<void>(
-      content::loaders::LoadMaterialAsset(content::LoaderContext {
-        .desc_reader = &reader,
-        .work_offline = true,
-        .parse_only = true,
-      }));
+  return RefusalOf("the material loader",
+    [bytes] -> void { ReadWith(bytes, content::loaders::LoadMaterialAsset); });
+}
+
+auto ScriptRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the script loader",
+    [bytes] -> void { ReadWith(bytes, content::loaders::LoadScriptAsset); });
+}
+
+auto PhysicsMaterialRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the physics material loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadPhysicsMaterialDescriptor);
+  });
+}
+
+auto CollisionShapeRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the collision shape loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadCollisionShapeDescriptor);
+  });
+}
+
+auto CollisionShapeRuleRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<content::ContentLoadFailure>
+{
+  return RuleRefusalOf("the collision shape loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadCollisionShapeDescriptor);
+  });
+}
+
+auto InputActionRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the input action loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadInputActionAsset);
+  });
+}
+
+auto InputActionRuleRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<content::ContentLoadFailure>
+{
+  return RuleRefusalOf("the input action loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadInputActionAsset);
+  });
+}
+
+auto InputContextRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the input mapping context loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadInputMappingContextAsset);
+  });
+}
+
+auto InputContextRuleRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<content::ContentLoadFailure>
+{
+  return RuleRefusalOf("the input mapping context loader", [bytes] -> void {
+    ReadWith(bytes, content::loaders::LoadInputMappingContextAsset);
   });
 }
 
@@ -215,6 +298,38 @@ auto BufferRowRefusal(const std::span<const std::byte> row)
         .work_offline = true,
         .parse_only = true,
       }));
+  });
+}
+
+auto PakRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf(
+    "the pak reader", [bytes] -> void { static_cast<void>(OpenPak(bytes)); });
+}
+
+auto PakCrcRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  const auto pak = OpenPak(bytes);
+  return RefusalOf(
+    "the pak's CRC check", [&pak] -> void { pak.ValidateCrc32Integrity(); });
+}
+
+auto BrowseIndexRefusal(const std::span<const std::byte> bytes,
+  const uint32_t texture_count) -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the browse index decoder", [bytes, texture_count] -> void {
+    static_cast<void>(
+      content::PakFile::DecodeBrowseIndex(bytes, texture_count));
+  });
+}
+
+auto LooseIndexRefusal(const std::span<const std::byte> bytes)
+  -> std::optional<data::CookedDefect>
+{
+  return RefusalOf("the loose cooked index reader", [bytes] -> void {
+    static_cast<void>(content::lc::LooseCookedIndex::LoadFromBytes(bytes));
   });
 }
 

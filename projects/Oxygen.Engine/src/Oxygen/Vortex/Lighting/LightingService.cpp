@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <cstdint>
 #include <exception>
 #include <expected>
 #include <memory>
@@ -17,32 +18,35 @@
 #include <Oxygen/Graphics/Common/AllocationBudget.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
-#include <Oxygen/Vortex/Lighting/Internal/DeferredLightPacketBuilder.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
+#include <Oxygen/Vortex/Lighting/Internal/SceneLocalLights.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
 #include <Oxygen/Vortex/Lighting/Passes/DeferredLightPass.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
+#include <Oxygen/Vortex/Lighting/Types/LocalLightTables.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex {
 
 LightingService::LightingService(Renderer& renderer)
-  : allocation_budget_(renderer.GetLightingAllocationBudget())
+  : renderer_(renderer)
+  , allocation_budget_(renderer.GetLightingAllocationBudget())
   , light_grid_builder_(
       std::make_unique<lighting::internal::LightGridBuilder>())
   , publisher_(
       std::make_unique<lighting::internal::ForwardLightPublisher>(renderer))
-  , deferred_packets_(
-      std::make_unique<lighting::internal::DeferredLightPacketBuilder>())
   , deferred_pass_(std::make_unique<lighting::DeferredLightPass>(renderer))
 {
 }
@@ -60,6 +64,12 @@ auto LightingService::OnFrameStart(
   };
   last_deferred_lighting_state_ = {};
   prepared_lighting_.reset();
+  std::erase_if(scene_local_lights_, [](const auto& entry) -> bool {
+    return entry.second->GetScene() == nullptr;
+  });
+  for (const auto& [_, lights] : scene_local_lights_) {
+    lights->OnFrameStart(slot);
+  }
   light_grid_builder_->OnFrameStart(sequence, slot);
   publisher_->OnFrameStart(sequence, slot);
   deferred_pass_->OnFrameStart(sequence, slot);
@@ -83,6 +93,54 @@ auto LightingService::AttachResources(
   return publisher_->AttachResources(view_id, recorder);
 }
 
+auto LightingService::PrepareLocalLights(const scene::Scene& scene)
+  -> LocalLights
+{
+  static const auto kProfile = profiling::CpuProfileScopeDesc {
+    .label = "Vortex.Lighting.PrepareLocalLights",
+    .category = profiling::ProfileCategory::kPass,
+  };
+  const auto profile = profiling::CpuProfileScope(kProfile);
+  auto& kept = scene_local_lights_[scene.GetLifetimeId().get()];
+  if (kept == nullptr) {
+    kept = std::make_unique<lighting::internal::SceneLocalLights>(
+      observer_ptr { renderer_.GetGraphics().get() }, scene.weak_from_this());
+    kept->OnFrameStart(current_slot_);
+  }
+  kept->Prepare();
+  return kept->Lights();
+}
+
+auto LightingService::SendLocalLights(const std::uint64_t scene_generation)
+  -> std::expected<LocalLightTables, LightingPreparationFailure>
+{
+  const auto found = scene_local_lights_.find(scene_generation);
+  if (found == scene_local_lights_.end()) {
+    return LocalLightTables {};
+  }
+  auto& lights = *found->second;
+  if (auto failure = lights.FindFailure()) {
+    return std::unexpected(std::move(*failure));
+  }
+  const auto row_write_pass = renderer_.GetRowWritePass();
+  if (row_write_pass == nullptr || !lights.SendChanges(*row_write_pass)) {
+    return std::unexpected(LightingPreparationFailure {
+      .error = LightingPreparationError::kAllocationFailed,
+      .family = LightingSelectionFamily::kLocal,
+    });
+  }
+  return lights.Tables();
+}
+
+auto LightingService::GetLocalLightStats() const -> resources::ResidencyStats
+{
+  auto all = resources::ResidencyStats {};
+  for (const auto& [_, lights] : scene_local_lights_) {
+    all += lights->GetStats();
+  }
+  return all;
+}
+
 auto LightingService::BuildLightGrid(const FrameLightingInputs& inputs)
   -> std::expected<void, LightingPreparationFailure>
 {
@@ -91,7 +149,13 @@ auto LightingService::BuildLightGrid(const FrameLightingInputs& inputs)
     publisher_->InvalidateViews();
     last_grid_build_state_
       = { .frame_sequence = current_sequence_, .frame_slot = current_slot_ };
-    auto built = light_grid_builder_->Build(inputs);
+    const auto lights = SendLocalLights(inputs.frame_light_set != nullptr
+        ? inputs.frame_light_set->scene_generation
+        : 0U);
+    if (!lights) {
+      return std::unexpected(lights.error());
+    }
+    auto built = light_grid_builder_->Build(inputs, *lights);
     if (!built) {
       return std::unexpected(built.error());
     }
@@ -161,59 +225,18 @@ auto LightingService::RenderDeferredLighting(RenderContext& ctx,
     last_deferred_lighting_state_ = {};
     return false;
   }
-  const auto packets
-    = deferred_packets_->Build(frame_light_set, prepared_lighting_->evaluation);
-  auto pass_state = lighting::DeferredLightPass::ExecutionState {};
   try {
-    pass_state
-      = deferred_pass_->Record(ctx, recorder, scene_textures, packets, shadows);
+    auto lit = deferred_pass_->Record(
+      ctx, recorder, scene_textures, *prepared_lighting_, shadows);
+    if (!lit) {
+      last_deferred_lighting_state_ = {};
+      return false;
+    }
+    last_deferred_lighting_state_ = std::move(*lit);
   } catch (const std::exception&) {
     last_deferred_lighting_state_ = {};
     return false;
   }
-  if (!pass_state.recording_succeeded) {
-    last_deferred_lighting_state_ = {};
-    return false;
-  }
-  last_deferred_lighting_state_ = {
-    .consumed_packets = pass_state.consumed_packets,
-    .accumulated_into_scene_color = pass_state.accumulated_into_scene_color,
-    .used_service_owned_geometry = pass_state.used_service_owned_geometry,
-    .used_outside_volume_local_lights
-    = pass_state.used_outside_volume_local_lights,
-    .used_camera_inside_local_lights
-    = pass_state.used_camera_inside_local_lights,
-    .used_non_perspective_local_lights
-    = pass_state.used_non_perspective_local_lights,
-    .directional_draw_count = pass_state.directional_draw_count,
-    .point_light_count = pass_state.point_light_count,
-    .spot_light_count = pass_state.spot_light_count,
-    .local_light_count = pass_state.local_light_count,
-    .outside_volume_local_light_count
-    = pass_state.outside_volume_local_light_count,
-    .camera_inside_local_light_count
-    = pass_state.camera_inside_local_light_count,
-    .local_light_draw_count = pass_state.local_light_draw_count,
-    .punctual_point_light_draw_count
-    = pass_state.punctual_point_light_draw_count,
-    .pipeline_bind_count = pass_state.pipeline_bind_count,
-    .non_perspective_local_light_count
-    = pass_state.non_perspective_local_light_count,
-    .consumed_directional_shadow_product
-    = pass_state.consumed_directional_shadow_product,
-    .directional_shadow_vsm_active = pass_state.directional_shadow_vsm_active,
-    .directional_shadow_cascade_count
-    = pass_state.directional_shadow_cascade_count,
-    .directional_shadow_surface_srvs
-    = pass_state.directional_shadow_surface_srvs,
-    .consumed_spot_shadow_product = pass_state.consumed_spot_shadow_product,
-    .spot_shadow_count = pass_state.spot_shadow_count,
-    .spot_shadow_surface_srv = pass_state.spot_shadow_surface_srv,
-    .consumed_point_shadow_product = pass_state.consumed_point_shadow_product,
-    .point_shadow_count = pass_state.point_shadow_count,
-    .point_shadow_surface_srv = pass_state.point_shadow_surface_srv,
-    .selection_epoch = packets.selection_epoch,
-  };
   return true;
 }
 

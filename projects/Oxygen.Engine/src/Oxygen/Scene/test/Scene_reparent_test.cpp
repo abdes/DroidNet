@@ -17,11 +17,14 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::Present;
 
 namespace {
 
@@ -33,7 +36,7 @@ class SceneReparentTest : public testing::Test {
 protected:
   auto SetUp() -> void override
   {
-    scene_ = std::make_shared<Scene>("ReparentTestScene", 1024);
+    scene_ = std::make_shared<Scene>("ReparentTestScene");
   }
 
   auto TearDown() -> void override { scene_.reset(); }
@@ -79,9 +82,10 @@ protected:
   [[nodiscard]] auto CreateSimpleParentChild() const -> SimpleParentChild
   {
     auto parent = CreateNode("Parent");
-    auto child_opt = CreateChildNode(parent, "Child");
-    EXPECT_TRUE(child_opt.has_value());
-    return { parent, *child_opt };
+    return {
+      .parent = parent,
+      .child = Present(CreateChildNode(parent, "Child")),
+    };
   }
 
   // Pattern: Parent -> Child1, Child2
@@ -95,10 +99,11 @@ protected:
     -> ParentWithTwoChildren
   {
     auto parent = CreateNode("Parent");
-    auto child1_opt = CreateChildNode(parent, "Child1");
-    auto child2_opt = CreateChildNode(parent, "Child2");
-    EXPECT_TRUE(child1_opt.has_value() && child2_opt.has_value());
-    return { parent, *child1_opt, *child2_opt };
+    return {
+      .parent = parent,
+      .child1 = Present(CreateChildNode(parent, "Child1")),
+      .child2 = Present(CreateChildNode(parent, "Child2")),
+    };
   }
 
   // Pattern: Root -> Child -> Grandchild (3 generations)
@@ -112,12 +117,12 @@ protected:
     -> ThreeGenerationHierarchy
   {
     auto root = CreateNode("Root");
-    auto child_opt = CreateChildNode(root, "Child");
-    EXPECT_TRUE(child_opt.has_value());
-    auto child = *child_opt;
-    auto grandchild_opt = CreateChildNode(child, "Grandchild");
-    EXPECT_TRUE(grandchild_opt.has_value());
-    return { root, child, *grandchild_opt };
+    auto child = Present(CreateChildNode(root, "Child"));
+    return {
+      .root = root,
+      .child = child,
+      .grandchild = Present(CreateChildNode(child, "Grandchild")),
+    };
   }
 
   // Pattern: Root -> ParentA, ParentB (dual parent structure)
@@ -130,10 +135,11 @@ protected:
   [[nodiscard]] auto CreateDualParentStructure() const -> DualParentStructure
   {
     auto root = CreateNode("Root");
-    auto parentA_opt = CreateChildNode(root, "ParentA");
-    auto parentB_opt = CreateChildNode(root, "ParentB");
-    EXPECT_TRUE(parentA_opt.has_value() && parentB_opt.has_value());
-    return { root, *parentA_opt, *parentB_opt };
+    return {
+      .root = root,
+      .parentA = Present(CreateChildNode(root, "ParentA")),
+      .parentB = Present(CreateChildNode(root, "ParentB")),
+    };
   }
 
   // Pattern: Root -> ParentA -> Child, Root -> ParentB (with child under
@@ -148,9 +154,12 @@ protected:
   [[nodiscard]] auto CreateDualParentWithChild() const -> DualParentWithChild
   {
     auto dual = CreateDualParentStructure();
-    auto child_opt = CreateChildNode(dual.parentA, "Child");
-    EXPECT_TRUE(child_opt.has_value());
-    return { dual.root, dual.parentA, dual.parentB, *child_opt };
+    return {
+      .root = dual.root,
+      .parentA = dual.parentA,
+      .parentB = dual.parentB,
+      .child = Present(CreateChildNode(dual.parentA, "Child")),
+    };
   }
 
   // Pattern: NodeA -> NodeB -> NodeC -> NodeD -> NodeE (linear chain)
@@ -176,9 +185,7 @@ protected:
       "NodeJ",
     };
     for (int i = 1; i < depth && i < static_cast<int>(names.size()) + 1; ++i) {
-      auto child_opt = CreateChildNode(current, names[i - 1]);
-      EXPECT_TRUE(child_opt.has_value());
-      current = *child_opt;
+      current = Present(CreateChildNode(current, names[i - 1]));
       nodes.push_back(current);
     }
 
@@ -191,27 +198,18 @@ protected:
     const TransformComponent::Quat& rotation,
     const TransformComponent::Vec3& scale) const -> void
   {
-    auto node_impl_opt = node.GetImpl();
-    ASSERT_TRUE(node_impl_opt.has_value());
-
-    auto& transform = node_impl_opt->get().GetComponent<TransformComponent>();
-    transform.SetLocalTransform(position, rotation, scale);
+    ASSERT_TRUE(
+      node.GetTransform().SetLocalTransform(position, rotation, scale));
   }
 
   // Helper: Get transform component from node
-  auto GetTransformComponent(SceneNode& node) const -> TransformComponent&
+  auto GetTransformComponent(SceneNode& node) const -> const TransformComponent&
   {
-    auto node_impl_opt = node.GetImpl();
-    EXPECT_TRUE(node_impl_opt.has_value())
-      << "Node should have valid implementation";
-    return node_impl_opt->get().GetComponent<TransformComponent>();
+    return Present(node.GetImpl()).get().GetComponent<TransformComponent>();
   }
 
   // Helper: Update scene transforms to ensure cached world values are valid
-  auto UpdateSceneTransforms() const -> void
-  {
-    scene_->Update(false); // Update transforms without skipping dirty flags
-  }
+  auto UpdateSceneTransforms() const -> void { scene_->Update(); }
 
   // Helper: Create test vectors and quaternions
   static constexpr auto MakeVec3(const float x, const float y, const float z)
@@ -238,7 +236,7 @@ protected:
   {
     ASSERT_TRUE(node.IsValid()) << "Node should be valid";
     const auto obj_opt = node.GetImpl();
-    ASSERT_TRUE(obj_opt.has_value()) << "Node object should be present";
+    ASSERT_HAS_VALUE(obj_opt) << "Node object should be present";
     EXPECT_EQ(obj_opt->get().GetName(), name)
       << "Node name mismatch: expected '" << name << "', got '"
       << obj_opt->get().GetName();
@@ -263,7 +261,7 @@ protected:
     EXPECT_TRUE(node.HasParent()) << "Node should have a parent";
 
     const auto parent_opt = node.GetParent();
-    ASSERT_TRUE(parent_opt.has_value()) << "Node should have a valid parent";
+    ASSERT_HAS_VALUE(parent_opt) << "Node should have a valid parent";
 
     EXPECT_EQ(parent_opt->GetHandle(), expected_parent.GetHandle())
       << "Node has wrong parent (handle mismatch)";
@@ -335,15 +333,15 @@ NOLINT_TEST_F(SceneReparentTest, MakeNodeRoot_DeepHierarchy_EntireSubtreeMoved)
   // Arrange: Create deep hierarchy: Root -> A -> B -> C
   auto root = CreateNode("Root");
   auto nodeA_opt = CreateChildNode(root, "NodeA");
-  ASSERT_TRUE(nodeA_opt.has_value());
+  ASSERT_HAS_VALUE(nodeA_opt);
   auto nodeA = *nodeA_opt;
 
   auto nodeB_opt = CreateChildNode(nodeA, "NodeB");
-  ASSERT_TRUE(nodeB_opt.has_value());
+  ASSERT_HAS_VALUE(nodeB_opt);
   auto nodeB = *nodeB_opt;
 
   auto nodeC_opt = CreateChildNode(nodeB, "NodeC");
-  ASSERT_TRUE(nodeC_opt.has_value());
+  ASSERT_HAS_VALUE(nodeC_opt);
   auto nodeC = *nodeC_opt;
 
   // Act: Make NodeA a root (moving A -> B -> C subtree)
@@ -362,8 +360,8 @@ NOLINT_TEST_F(SceneReparentTest, MakeNodeRoot_DeepHierarchy_EntireSubtreeMoved)
   EXPECT_TRUE(nodeC.HasParent());
 }
 
-NOLINT_TEST_F(SceneReparentTest,
-  MakeNodeRoot_WithoutTransformPreservation_MarksSubtreeDirty)
+NOLINT_TEST_F(
+  SceneReparentTest, MakeNodeRoot_WithoutTransformPreservation_MarksNodeDirty)
 {
   // Arrange: Create parent-child with transforms
   auto hierarchy = CreateSimpleParentChild();
@@ -379,7 +377,7 @@ NOLINT_TEST_F(SceneReparentTest,
 
   // Assert: Transform should be marked dirty for recalculation
   EXPECT_TRUE(result);
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   EXPECT_TRUE(child_transform.IsDirty());
 }
 
@@ -400,7 +398,7 @@ NOLINT_TEST_F(SceneReparentTest,
   UpdateSceneTransforms(); // Update cached world transforms
 
   // Capture world transform before reparenting
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   const auto original_world_pos = child_transform.GetWorldPosition();
   const auto original_world_rot = child_transform.GetWorldRotation();
   const auto original_world_scale = child_transform.GetWorldScale();
@@ -572,7 +570,7 @@ class SceneReparentDeathTest : public SceneReparentTest { };
 NOLINT_TEST_F(SceneReparentDeathTest, MakeNodeRoot_NodeFromDifferentScene_Dies)
 {
   // Arrange: Create node from different scene
-  auto other_scene = std::make_shared<Scene>("OtherScene", 64);
+  auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
   EXPECT_TRUE(foreign_node.IsValid());
 
@@ -585,7 +583,7 @@ NOLINT_TEST_F(SceneReparentDeathTest, MakeNodeRoot_NodeFromDifferentScene_Dies)
 NOLINT_TEST_F(SceneReparentDeathTest, ReparentNode_NodeFromDifferentScene_Dies)
 {
   // Arrange: Create node from different scene
-  auto other_scene = std::make_shared<Scene>("OtherScene", 64);
+  auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
   auto local_parent = CreateNode("LocalParent");
 
@@ -605,7 +603,7 @@ NOLINT_TEST_F(
   SceneReparentDeathTest, ReparentNode_ParentFromDifferentScene_Dies)
 {
   // Arrange: Create parent from different scene
-  auto other_scene = std::make_shared<Scene>("OtherScene", 64);
+  auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
   auto local_node = CreateNode("LocalNode");
 
@@ -636,7 +634,7 @@ NOLINT_TEST_F(
 
   for (int i = 0; i < 10; ++i) {
     auto child_opt = CreateChildNode(parent, "Child" + std::to_string(i));
-    ASSERT_TRUE(child_opt.has_value());
+    ASSERT_HAS_VALUE(child_opt);
     children.push_back(*child_opt);
   }
 
@@ -659,7 +657,7 @@ NOLINT_TEST_F(SceneReparentEdgeTest, MakeNodeRoot_EmptyNameNode_WorksCorrectly)
   // Arrange: Create nodes with empty and unusual names (one-off test)
   auto parent = CreateNode(""); // Empty name
   auto child_opt = CreateChildNode(parent, "   "); // Whitespace name
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
 
   // Act: Make child with whitespace name a root
@@ -735,12 +733,13 @@ NOLINT_TEST_F(
 
   for (int i = 0; i < 5; ++i) {
     auto child_opt = CreateChildNode(parent, "Child" + std::to_string(i));
-    ASSERT_TRUE(child_opt.has_value());
+    ASSERT_HAS_VALUE(child_opt);
     children.push_back(*child_opt);
   }
 
   // Act: Make all children roots in sequence
   std::vector<bool> results;
+  results.reserve(children.size());
   for (auto& child : children) {
     results.push_back(scene_->MakeNodeRoot(child, false));
   }
@@ -808,11 +807,11 @@ NOLINT_TEST_F(
   // Grandchild, Root -> ParentB
   auto dual = CreateDualParentStructure();
   auto child_opt = CreateChildNode(dual.parentA, "Child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
 
   auto grandchild_opt = CreateChildNode(child, "Grandchild");
-  ASSERT_TRUE(grandchild_opt.has_value());
+  ASSERT_HAS_VALUE(grandchild_opt);
   auto grandchild = *grandchild_opt;
 
   // Act: Reparent entire child subtree from ParentA to ParentB
@@ -843,7 +842,7 @@ NOLINT_TEST_F(SceneReparentTest,
   UpdateSceneTransforms();
 
   // Capture world transform before reparenting
-  auto& child_transform = GetTransformComponent(hierarchy.child);
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
   const auto original_world_pos = child_transform.GetWorldPosition();
   const auto original_world_rot = child_transform.GetWorldRotation();
   const auto original_world_scale = child_transform.GetWorldScale();
@@ -862,6 +861,58 @@ NOLINT_TEST_F(SceneReparentTest,
     ExpectQuatNear(child_transform.GetWorldRotation(), original_world_rot));
   GCHECK_F(
     ExpectVec3Near(child_transform.GetWorldScale(), original_world_scale));
+}
+
+//! The node keeps the place that it has now, also when it, its old parent or
+//! its new parent was moved since the last update.
+NOLINT_TEST_F(
+  SceneReparentTest, ReparentNode_KeepsThePlaceOfThisFrameNotOfTheLastUpdate)
+{
+  constexpr auto kNear = 1.0e-4F;
+  auto hierarchy = CreateDualParentWithChild();
+  UpdateSceneTransforms();
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
+
+  ASSERT_TRUE(
+    hierarchy.parentA.GetTransform().SetLocalPosition(MakeVec3(10, 0, 0)));
+  ASSERT_TRUE(hierarchy.parentB.GetTransform().SetLocalTransform(
+    MakeVec3(0, 4, 0), QuatFromEuler(0, 90, 0), MakeVec3(2, 2, 2)));
+  ASSERT_TRUE(
+    hierarchy.child.GetTransform().SetLocalPosition(MakeVec3(1, 2, 3)));
+  ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentB, true));
+  UpdateSceneTransforms();
+  GCHECK_F(ExpectVec3Near(
+    child_transform.GetWorldPosition(), MakeVec3(11, 2, 3), kNear));
+  GCHECK_F(
+    ExpectVec3Near(child_transform.GetWorldScale(), MakeVec3(1, 1, 1), kNear));
+
+  // Twice in one frame, and in the end without a parent.
+  ASSERT_TRUE(
+    hierarchy.child.GetTransform().SetLocalPosition(MakeVec3(0, 0, 0)));
+  ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentA, true));
+  ASSERT_TRUE(scene_->MakeNodeRoot(hierarchy.child, true));
+  UpdateSceneTransforms();
+  GCHECK_F(ExpectVec3Near(
+    child_transform.GetWorldPosition(), MakeVec3(0, 4, 0), kNear));
+}
+
+//! A node that ignores its parent stands where its local transform says.
+NOLINT_TEST_F(SceneReparentTest, ReparentNode_KeepsThePlaceOfANodeThatIgnoresIt)
+{
+  auto hierarchy = CreateDualParentWithChild();
+  ASSERT_TRUE(
+    hierarchy.parentB.GetTransform().SetLocalPosition(MakeVec3(7, 0, 0)));
+  ASSERT_TRUE(
+    hierarchy.child.GetTransform().SetLocalPosition(MakeVec3(1, 2, 3)));
+  hierarchy.child.GetFlags().SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kIgnoreParentTransform, true);
+
+  ASSERT_TRUE(scene_->ReparentNode(hierarchy.child, hierarchy.parentB, true));
+  UpdateSceneTransforms();
+
+  const auto& child_transform = GetTransformComponent(hierarchy.child);
+  GCHECK_F(
+    ExpectVec3Near(child_transform.GetWorldPosition(), MakeVec3(1, 2, 3)));
 }
 
 // -----------------------------------------------------------------------------
@@ -942,11 +993,11 @@ NOLINT_TEST_F(SceneReparentEdgeTest,
   // Arrange: Create A -> B -> C hierarchy and separate D
   auto nodeA = CreateNode("NodeA");
   auto nodeB_opt = CreateChildNode(nodeA, "NodeB");
-  ASSERT_TRUE(nodeB_opt.has_value());
+  ASSERT_HAS_VALUE(nodeB_opt);
   auto nodeB = *nodeB_opt;
 
   auto nodeC_opt = CreateChildNode(nodeB, "NodeC");
-  ASSERT_TRUE(nodeC_opt.has_value());
+  ASSERT_HAS_VALUE(nodeC_opt);
   auto nodeC = *nodeC_opt;
 
   auto nodeD = CreateNode("NodeD");

@@ -57,6 +57,7 @@ set(
   "Detail/NamedType_impl.h"
   "Detail/NamedType_skills.h"
   "Detail/signal.hpp"
+  "Detail/TableChecks.h"
   "Endian.h"
   "EnumIndexedArray.h"
   "Finally.h"
@@ -70,6 +71,7 @@ set(
   "NoStd.h"
   "ObserverPtr.h"
   "Platforms.h"
+  "ReadingDomain.h"
   "Resource.h"
   "ResourceHandle.h"
   "ResourceTable.h"
@@ -84,6 +86,7 @@ set(
   "StringTypes.h"
   "StringUtils.h"
   "SystemError.h"
+  "TrulyGlobal.h"
   "TypeList.h"
   "Types/Geometry.h"
   "Types/Overload.h"
@@ -97,10 +100,13 @@ set(
   OXYGEN_BASE_PRIVATE_SOURCES
   "Crc32.cpp"
   "Detail/loguru.cpp"
+  "Detail/TableChecks.cpp"
   "Filesystem.cpp"
   "Hex.cpp"
+  "ReadingDomain.cpp"
   "Sha256.cpp"
   "SystemError.cpp"
+  "TrulyGlobal.cpp"
   "Uuid.cpp"
 )
 set(
@@ -170,7 +176,13 @@ target_compile_definitions(
     $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>
 )
 
-target_link_libraries(${META_MODULE_TARGET} PUBLIC fmt::fmt-header-only)
+target_link_libraries(
+  ${META_MODULE_TARGET}
+  PUBLIC
+    fmt::fmt-header-only
+  PRIVATE
+    ${CMAKE_DL_LIBS}
+)
 
 # ------------------------------------------------------------------------------
 # Tests

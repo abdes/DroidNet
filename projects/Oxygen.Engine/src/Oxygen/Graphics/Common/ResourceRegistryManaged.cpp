@@ -14,7 +14,7 @@
 #include <utility>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Graphics/Common/BackendLifetime.h>
 #include <Oxygen/Graphics/Common/NativeObject.h>
@@ -47,7 +47,7 @@ auto ResourceRegistry::InstallManagedContext(std::weak_ptr<Graphics> owner,
 }
 
 auto ResourceRegistry::RequireManualNoLock(
-  const ManualResourceIdentity& identity) const -> void
+  const ResourceIdentity& identity) const -> void
 {
   if (closed_) {
     throw std::logic_error("Resource registry is closed");
@@ -66,11 +66,11 @@ auto ResourceRegistry::RequireManualNoLock(
   }
 }
 
-auto ResourceRegistry::InsertManualNoLock(std::shared_ptr<void> resource,
-  TypeId type, NativeResource native_resource) -> void
+auto ResourceRegistry::InsertManualNoLock(
+  TypeErased resource, const ResourceIdentity& identity) -> void
 {
-  const NativeResource key { resource.get(), type };
-  RequireManualNoLock({ .object = key, .backing = native_resource });
+  const auto& [key, native_resource] = identity;
+  RequireManualNoLock(identity);
   bool native_inserted = false;
   if (native_resource->IsValid()) {
     native_inserted
@@ -138,9 +138,8 @@ auto ResourceRegistry::MakeManagedLeaseNoLock(
   return { std::move(backend), RegistrationOwner(std::move(owner)) };
 }
 
-auto ResourceRegistry::RegisterManaged(std::shared_ptr<void> resource,
-  TypeId type, NativeResource native_resource,
-  const ManagedRegistrationMode mode)
+auto ResourceRegistry::RegisterManaged(TypeErased resource,
+  const ResourceIdentity& identity, const ManagedRegistrationMode mode)
   -> std::expected<RegistrationLease, RegistrationError>
 {
   if (!state_->lifetime) {
@@ -156,7 +155,7 @@ auto ResourceRegistry::RegisterManaged(std::shared_ptr<void> resource,
     if (closed_) {
       return std::unexpected(RegistrationError::kClosed);
     }
-    const NativeResource key { resource.get(), type };
+    const auto& [key, native_resource] = identity;
     if (const auto found = resources_.find(key); found != resources_.end()) {
       if (mode == ManagedRegistrationMode::kNewOnly || !found->second.managed) {
         return std::unexpected(RegistrationError::kOwnershipConflict);
@@ -364,8 +363,8 @@ auto ResourceRegistry::AcquireManagedView(
     if (!descriptor.IsValid()) {
       return std::unexpected(RegistrationError::kAllocationFailed);
     }
-    const auto view = request.create(
-      core->resource.get(), descriptor, request.query.description);
+    const auto view
+      = request.create(core->resource, descriptor, request.query.description);
     if (!view->IsValid()) {
       return std::unexpected(RegistrationError::kAllocationFailed);
     }

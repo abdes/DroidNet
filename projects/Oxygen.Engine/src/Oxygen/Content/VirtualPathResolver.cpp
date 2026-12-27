@@ -66,8 +66,11 @@ auto VirtualPathResolver::AddLooseCookedRoot(
 {
   std::filesystem::path normalized = base::ToLogicalPath(
     std::filesystem::weakly_canonical(base::ToNativePath(cooked_root)));
-  auto source = std::make_shared<internal::LooseCookedSource>(
-    normalized, internal::LooseCookedSource::OpenMode::kIndexOnly);
+  auto generation_lease
+    = internal::LooseCookedSource::LeaseGeneration(normalized);
+  auto source = std::make_shared<internal::LooseCookedSource>(normalized,
+    internal::LooseCookedSource::OpenMode::kIndexOnly,
+    std::move(generation_lease));
   static_cast<void>(impl_->sources.MountLoose(source->DebugName(), source,
     internal::ContentSourceRegistry::MountMode::kAppend));
 }

@@ -23,7 +23,7 @@
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
 #include <Oxygen/Vortex/PostProcess/Types/PostProcessConfig.h>
 #include <Oxygen/Vortex/PostProcess/Types/PostProcessFrameBindings.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -110,7 +110,10 @@ public:
     std::optional<bool> metering_input_failed;
     std::uint64_t observed_frame { 0U };
     std::uint64_t observed_control_revision { 0U };
-    std::shared_ptr<const resources::TextureBinder::ReadyTexture> mask;
+    //! Set only when it is ready and fit to meter with.
+    resources::TextureHold mask;
+    //! The one that was asked for last, also while it is on its way.
+    resources::TextureHold mask_request;
   };
 
   //! Snapshot accepted authoring and bounded diagnostics on the engine frame
@@ -123,8 +126,7 @@ public:
   [[nodiscard]] OXGN_VRTX_API auto IsExposureAdapting(
     CompositionView::ViewStateHandle handle) const -> bool;
 
-  OXGN_VRTX_API explicit PostProcessService(
-    Renderer& renderer, observer_ptr<content::IAssetLoader> asset_loader = {});
+  OXGN_VRTX_API explicit PostProcessService(Renderer& renderer);
   OXGN_VRTX_API ~PostProcessService();
 
   PostProcessService(const PostProcessService&) = delete;
@@ -134,9 +136,6 @@ public:
 
   OXGN_VRTX_API auto OnFrameStart(
     frame::SequenceNumber sequence, frame::Slot slot) -> void;
-  //! Revision of resident exposure metering mask textures.
-  [[nodiscard]] OXGN_VRTX_API auto
-  GetExposureMaskContentRevision() const noexcept -> std::uint64_t;
   //! Validate and atomically apply authored settings. Missing camera context
   //! reuses the accepted camera EV only when remaining in ManualCamera mode.
   OXGN_VRTX_API auto SetConfig(const PostProcessConfig& config,
@@ -237,7 +236,7 @@ public:
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle) -> void;
   OXGN_VRTX_API auto PreserveRemovedExposureSource(
-    std::shared_ptr<const ExposureSourceLoss> loss,
+    const std::shared_ptr<const ExposureSourceLoss>& loss,
     CompositionView::ViewStateHandle only_consumer
     = CompositionView::kInvalidViewStateHandle) -> void;
 
@@ -260,6 +259,9 @@ private:
   friend struct testing::RendererPublicationProbe;
   auto ValidatePreparedExposure(ViewId view_id, const RenderContext& ctx,
     const PreparedExposure& prepared) const -> void;
+  //! Whether the view shows values rather than light, which exposure would
+  //! only distort.
+  [[nodiscard]] auto UsesUnitExposure(const RenderContext& ctx) const -> bool;
   auto CaptureConfiguredExposure(ViewId view_id, RenderContext& ctx)
     -> const ExposureSettingsState&;
   struct CapturedExposureSettings {
@@ -382,14 +384,9 @@ private:
     std::uint64_t settings_revision);
 
   auto EnsurePublishResources() -> bool;
-  auto EnsureMaskBinder() -> resources::TextureBinder*;
 
   Renderer& renderer_;
-  observer_ptr<content::IAssetLoader> asset_loader_;
-  std::unique_ptr<resources::TextureBinder> mask_binder_;
-  std::array<
-    std::vector<std::shared_ptr<const resources::TextureBinder::ReadyTexture>>,
-    frame::kFramesInFlight.get()>
+  std::array<std::vector<resources::TextureHold>, frame::kFramesInFlight.get()>
     frame_masks_;
 
   ResolvedPostProcessConfig resolved_config_;

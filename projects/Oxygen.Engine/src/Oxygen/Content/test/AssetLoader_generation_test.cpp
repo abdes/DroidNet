@@ -25,6 +25,7 @@
 
 #include "AssetLoader_test.h"
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Content/AssetLoader.h>
@@ -74,6 +75,7 @@
 #include <Oxygen/Data/SourceOrigin.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/SurfaceInventory.h>
+#include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/OxCo/Nursery.h>
@@ -82,6 +84,7 @@
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Serio/FileLock.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedLogCapture.h>
 
 namespace oxygen::content::testing {
 namespace {
@@ -415,11 +418,18 @@ namespace {
         serio::FileLockMode::kExclusive));
       EXPECT_TRUE(loader.RetireLooseCookedGeneration(new_source));
       EXPECT_FALSE(loader.GetAsset<data::SceneAsset>(SceneKey()));
-      // Reference-free scenes retain their physical cache identity.
-      const auto retained_new_scene
+      // A scene binds through the mounts, so a load after they changed gives
+      // another object, still read from the retired generation.
+      const auto reloaded_scene
         = co_await loader.LoadAssetAsync<data::SceneAsset>(
           SceneKey(), new_source);
-      EXPECT_EQ(retained_new_scene, new_scene);
+      if (!reloaded_scene) {
+        ADD_FAILURE() << "A retired generation must remain readable";
+        loader.Stop();
+        co_return co::kJoin;
+      }
+      EXPECT_NE(reloaded_scene, new_scene);
+      EXPECT_EQ(reloaded_scene->GetSourceKey(), new_source);
       EXPECT_FALSE(loader.GetMaterialAsset(material_key, *new_scene));
       ExpectLeased(new_root);
       loader.Stop();
@@ -1324,6 +1334,49 @@ namespace {
       DependencyRequirementError);
   }
 
+  //! A committed mount set names what a loose root requires and no layer below
+  //! it provides, as mounting the root alone does.
+  NOLINT_TEST_F(AssetLoaderBasicTest, PreparedMountSetReportsUnmetRequirements)
+  {
+    // Arrange
+    const auto root = TempDir() / "project";
+    const auto missing = data::AssetKey::FromVirtualPath("/Props/Wood.omat");
+    const auto material = cooker::testing::MaterialBuilder { "Wall" };
+    auto project = LooseCookedRoot { "Project", kFirstSeed };
+    project.Add({
+      .type = data::AssetType::kMaterial,
+      .leaf = "Wall.omat",
+      .descriptor = material.Bytes(),
+      .references = material.References(),
+      .requirements = { {
+        .mount = "Props",
+        .kind = data::KeyReferenceKind::kAsset,
+        .key = missing,
+        .type = data::AssetType::kMaterial,
+      }, },
+    });
+    cooker::testing::Materialize(project.Files(), root);
+    TestEventLoop loop;
+    co::ThreadPool pool(loop, 2);
+    AssetLoaderConfig config {};
+    config.thread_pool = observer_ptr { &pool };
+    AssetLoader loader(engine::internal::EngineTagFactory::Get(), config);
+    auto prepared
+      = co::Run(loop, loader.PrepareMountsAsync(LooseRoots({ root })));
+    const oxygen::testing::ScopedLogCapture capture {
+      "UnmetRequirements",
+      loguru::Verbosity_WARNING,
+    };
+
+    // Act
+    auto retirement = loader.CommitPreparedMounts(std::move(prepared));
+    retirement.Finish();
+
+    // Assert
+    EXPECT_EQ(loader.UnmetRequirements(project.SourceKey()).size(), 1U);
+    EXPECT_EQ(capture.Count(data::to_string(missing)), 1);
+  }
+
   //! A verified mount set checks each pak's CRC32 while it opens it: an intact
   //! pak mounts, and one whose bytes changed after the cook is refused before
   //! anything is mounted.
@@ -1831,6 +1884,51 @@ namespace {
         }));
   }
 
+  //! Loads `scene_key`, mounts `sidecar_root` over it while the scene is still
+  //! held, and loads it again; returns the sidecar each of the two bound.
+  auto SidecarsAroundAMount(AssetLoader* loader, const data::AssetKey scene_key,
+    const std::filesystem::path sidecar_root)
+    -> co::Co<std::vector<std::optional<data::AssetKey>>>
+  {
+    const auto before
+      = co_await loader->LoadAssetAsync<data::SceneAsset>(scene_key);
+    loader->AddLooseCookedRoot(sidecar_root);
+    const auto after
+      = co_await loader->LoadAssetAsync<data::SceneAsset>(scene_key);
+    if (!before || !after) {
+      co_return std::vector<std::optional<data::AssetKey>> {};
+    }
+    co_return std::vector {
+      loader->FindPhysicsSidecarAssetKeyForScene(*before),
+      loader->FindPhysicsSidecarAssetKeyForScene(*after),
+    };
+  }
+
+  //! A scene that references nothing still binds through the mounts: a load
+  //! after a mount that brings its sidecar binds it, though the scene loaded
+  //! before is still cached.
+  NOLINT_TEST_F(AssetLoaderPoolTest, SceneLoadedAfterAMountBindsItsNewSidecar)
+  {
+    auto content = LooseCookedRoot { "test", kFirstSeed };
+    const auto scene_key = content.Scene("generation.oscene");
+    const auto base = TempDir() / "base";
+    const auto sidecar_root = TempDir() / "sidecar";
+    cooker::testing::Materialize(content.Files(), base);
+    cooker::testing::Materialize(
+      SidecarRoot(scene_key, kSecondSeed).Files(), sidecar_root);
+    loader_.AddLooseCookedRoot(base);
+
+    const auto sidecars_run
+      = WhileActive(SidecarsAroundAMount(&loader_, scene_key, sidecar_root));
+    ASSERT_HAS_VALUE(sidecars_run);
+    const auto& sidecars = *sidecars_run;
+
+    ASSERT_EQ(sidecars.size(), 2U);
+    EXPECT_FALSE(sidecars[0].has_value());
+    EXPECT_EQ(
+      sidecars[1], data::AssetKey::FromVirtualPath("/test/scene.opscene"));
+  }
+
   //! A scene binds one sidecar, so two in its mounts that target it fail its
   //! load.
   NOLINT_TEST_F(AssetLoaderPoolTest, TwoSidecarsForOneSceneFailItsLoad)
@@ -1897,6 +1995,130 @@ namespace {
   {
     TestEventLoop loop;
     co::Run(loop, ExerciseRetainedGeneration(&loop, TempDir()));
+  }
+
+  //! How a load whose folder was mounted again meanwhile ended.
+  struct RemountedLoad final {
+    bool loaded = false;
+    std::exception_ptr error;
+  };
+
+  //! Awaits `load` and, once a decoder has signalled `pause`, mounts `folder`
+  //! again, which revokes the read access of its first mount.
+  template <typename T>
+  auto RemountDuring(AssetLoader& loader, co::Co<std::shared_ptr<T>> load,
+    const std::filesystem::path folder, std::shared_ptr<DecodePause> pause)
+    -> co::Co<RemountedLoad>
+  {
+    auto outcome = RemountedLoad {};
+    OXCO_WITH_NURSERY(nursery)
+    {
+      const auto release_guard
+        = ScopeGuard([pause] noexcept -> void { pause->Release(); });
+      nursery.Start([&outcome, &load] -> co::Co<> {
+        try {
+          outcome.loaded = co_await std::move(load) != nullptr;
+        } catch (...) {
+          outcome.error = std::current_exception();
+        }
+      });
+      co_await pause->entered;
+      loader.AddLooseCookedRoot(folder);
+      co_return co::kJoin;
+    };
+    co_return outcome;
+  }
+
+  //! A decoder of `T` that waits for `pause->Release()`, then refuses the
+  //! bytes, as one that reads a file being overwritten can.
+  template <typename T>
+  auto RefusingDecoder(TestEventLoop* loop, std::shared_ptr<DecodePause> pause)
+    -> auto
+  {
+    return [loop, pause = std::move(pause)](
+             const LoaderContext&) -> std::unique_ptr<T> {
+      loop->Schedule(std::chrono::milliseconds::zero(),
+        [pause] -> void { pause->entered.Trigger(); });
+      pause->resumed.wait();
+      throw data::CookedFormatError(
+        data::CookedDefect::kTruncated, "the file changed while it was read");
+    };
+  }
+
+  //! A folder mounted again while a dependency from it loads ends the load of
+  //! the asset with nothing, as it does while the asset itself is read: the
+  //! caller asks again.
+  NOLINT_TEST_F(
+    AssetLoaderPoolTest, RemountDuringADependencyOfTheSameFolderGivesNothing)
+  {
+    auto content = LooseCookedRoot { "test", kFirstSeed };
+    const auto material = content.Material("Surface.omat");
+    auto scene = cooker::testing::SceneBuilder { "Level" };
+    scene.ScriptSlot(scene.Node("Root"), content.Script("Logic.oscript"),
+      { {
+        .key = "surface",
+        .value = cooker::testing::ScriptAssetValue {
+          .key = material,
+          .type = data::AssetType::kMaterial,
+        },
+      }, });
+    const auto scene_key = content.Scene("Level.oscene", scene);
+    const auto folder = TempDir() / "folder";
+    cooker::testing::Materialize(content.Files(), folder);
+    loader_.AddLooseCookedRoot(folder);
+    const auto pause = std::make_shared<DecodePause>();
+    loader_.RegisterLoader(PausingMaterialDecoder(&loop_, pause));
+
+    const auto outcome = WhileActive(RemountDuring<data::SceneAsset>(loader_,
+      loader_.LoadAssetAsync<data::SceneAsset>(scene_key), folder, pause));
+
+    ASSERT_HAS_VALUE(outcome);
+    EXPECT_TRUE(outcome->error == nullptr);
+    EXPECT_FALSE(outcome->loaded);
+  }
+
+  //! What a decoder finds wrong in an asset whose folder was mounted again is
+  //! no defect of the content: the load ends with nothing.
+  NOLINT_TEST_F(AssetLoaderPoolTest, RefusalAfterARemountGivesNothing)
+  {
+    auto content = LooseCookedRoot { "test", kFirstSeed };
+    const auto material = content.Material("Surface.omat");
+    const auto folder = TempDir() / "folder";
+    cooker::testing::Materialize(content.Files(), folder);
+    loader_.AddLooseCookedRoot(folder);
+    const auto pause = std::make_shared<DecodePause>();
+    loader_.RegisterLoader(RefusingDecoder<data::MaterialAsset>(&loop_, pause));
+
+    const auto outcome = WhileActive(RemountDuring<data::MaterialAsset>(loader_,
+      loader_.LoadAssetAsync<data::MaterialAsset>(material), folder, pause));
+
+    ASSERT_HAS_VALUE(outcome);
+    EXPECT_TRUE(outcome->error == nullptr);
+    EXPECT_FALSE(outcome->loaded);
+  }
+
+  //! The same holds for a resource asked for by its key.
+  NOLINT_TEST_F(AssetLoaderPoolTest, ResourceRefusalAfterARemountGivesNothing)
+  {
+    auto content = LooseCookedRoot { "test", kFirstSeed };
+    const auto row = content.AddTexture(cooker::testing::TextureBuilder {});
+    const auto folder = TempDir() / "folder";
+    cooker::testing::Materialize(content.Files(), folder);
+    loader_.AddLooseCookedRoot(folder);
+    const auto texture
+      = loader_.MakeTextureResourceKey(content.SourceKey(), row);
+    ASSERT_HAS_VALUE(texture);
+    const auto pause = std::make_shared<DecodePause>();
+    loader_.RegisterLoader(
+      RefusingDecoder<data::TextureResource>(&loop_, pause));
+
+    const auto outcome = WhileActive(RemountDuring<data::TextureResource>(
+      loader_, loader_.LoadResourceAsync<data::TextureResource>(*texture),
+      folder, pause));
+
+    ASSERT_HAS_VALUE(outcome);
+    EXPECT_TRUE(outcome->error == nullptr);
+    EXPECT_FALSE(outcome->loaded);
   }
 
 } // namespace

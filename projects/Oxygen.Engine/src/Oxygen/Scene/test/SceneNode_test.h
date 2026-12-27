@@ -17,9 +17,7 @@ class SceneNodeTestBase : public ::testing::Test {
 protected:
   auto SetUp() -> void override
   {
-    static constexpr size_t kTestSceneCapacity = 1024;
-    scene_
-      = std::make_shared<oxygen::scene::Scene>("TestScene", kTestSceneCapacity);
+    scene_ = std::make_shared<oxygen::scene::Scene>("TestScene");
   }
   auto TearDown() -> void override { scene_.reset(); }
 

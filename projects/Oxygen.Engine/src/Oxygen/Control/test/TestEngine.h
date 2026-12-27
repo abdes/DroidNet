@@ -49,7 +49,7 @@ public:
     return false;
   }
 
-  auto GetAssetLoader() const noexcept
+  [[nodiscard]] auto GetAssetLoader() const noexcept
     -> observer_ptr<content::IAssetLoader> override
   {
     return {};
@@ -61,35 +61,40 @@ public:
     ABORT_F("TestEngine has no script compilation service");
   }
 
-  auto GetScriptCompilationService() const noexcept
+  [[nodiscard]] auto GetScriptCompilationService() const noexcept
     -> const scripting::IScriptCompilationService& override
   {
     ABORT_F("TestEngine has no script compilation service");
   }
 
-  auto GetPathFinder() const noexcept -> const PathFinder& override
+  [[nodiscard]] auto GetPathFinder() const noexcept
+    -> const PathFinder& override
   {
     ABORT_F("TestEngine has no path finder");
   }
 
-  auto GetGraphics() const noexcept -> std::weak_ptr<Graphics> override
+  [[nodiscard]] auto GetGraphics() const noexcept
+    -> std::weak_ptr<Graphics> override
   {
     return {};
   }
 
-  auto GetPlatformShared() const noexcept -> std::shared_ptr<Platform> override
+  [[nodiscard]] auto GetPlatformShared() const noexcept
+    -> std::shared_ptr<Platform> override
   {
     return {};
   }
 
-  auto GetEngineConfig() const noexcept -> const EngineConfig& override
+  [[nodiscard]] auto GetEngineConfig() const noexcept
+    -> const EngineConfig& override
   {
     return config_;
   }
 
   auto GetConsole() noexcept -> console::Console& override { return console_; }
 
-  auto GetConsole() const noexcept -> const console::Console& override
+  [[nodiscard]] auto GetConsole() const noexcept
+    -> const console::Console& override
   {
     return console_;
   }
@@ -99,7 +104,7 @@ public:
     return commands_;
   }
 
-  auto IsRunning() const -> bool override { return !stopped; }
+  [[nodiscard]] auto IsRunning() const -> bool override { return !stopped; }
 
   auto Stop() -> void override { stopped = true; }
 
@@ -111,7 +116,7 @@ public:
     pending_steps = 0U;
   }
 
-  auto IsPaused() const -> bool override { return paused; }
+  [[nodiscard]] auto IsPaused() const -> bool override { return paused; }
 
   auto Step(const std::uint32_t frames) -> void override
   {
@@ -119,7 +124,7 @@ public:
     pending_steps += frames;
   }
 
-  auto GetPendingSteps() const -> std::uint32_t override
+  [[nodiscard]] auto GetPendingSteps() const -> std::uint32_t override
   {
     return pending_steps;
   }
@@ -135,7 +140,15 @@ public:
 
   auto EndSession() -> void override { session = SessionState::kNone; }
 
-  auto GetSessionState() const -> SessionState override { return session; }
+  [[nodiscard]] auto IsSessionRequested() const -> bool override
+  {
+    return false;
+  }
+
+  [[nodiscard]] auto GetSessionState() const -> SessionState override
+  {
+    return session;
+  }
 
   auto SubscribeModuleAttached(engine::ModuleAttachedCallback /*cb*/,
     bool /*replay_existing*/) -> ModuleSubscription override
@@ -148,7 +161,7 @@ public:
   {
   }
 
-  auto GetModuleByType(TypeId /*type_id*/) const noexcept
+  [[nodiscard]] auto GetModuleByType(TypeId /*type_id*/) const noexcept
     -> std::optional<std::reference_wrapper<engine::EngineModule>> override
   {
     return std::nullopt;

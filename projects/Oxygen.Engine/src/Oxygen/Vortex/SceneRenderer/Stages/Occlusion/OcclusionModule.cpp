@@ -45,7 +45,6 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/OcclusionStats.h>
-#include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
 namespace oxygen::vortex {
 
@@ -117,23 +116,7 @@ struct OcclusionModule::Impl {
 
   observer_ptr<Renderer> renderer;
   DrawCullPass cull;
-  std::optional<upload::TransientStructuredBuffer> slot_words;
   std::unordered_map<ViewId, ViewState> views;
-
-  //! Starts this frame's slot upload buffer.
-  auto BeginSlotWords(const RenderContext& ctx)
-    -> upload::TransientStructuredBuffer&
-  {
-    if (!slot_words.has_value()) {
-      auto gfx = renderer->GetGraphics();
-      slot_words.emplace(observer_ptr { gfx.get() },
-        renderer->GetStagingProvider(), kSlotStride,
-        observer_ptr { &renderer->GetInlineTransfersCoordinator() },
-        std::string { kDebugName } + ".HistorySlots");
-    }
-    slot_words->OnFrameStart(ctx.frame_sequence, ctx.frame_slot);
-    return *slot_words;
-  }
 
   //! Takes the counters of an earlier frame when their readback is done.
   static auto CollectCounters(ViewState& view) -> void
@@ -243,12 +226,11 @@ void OcclusionModule::BuildPhase1(RenderContext& ctx,
     resolved_view->Viewport(), resolved_view->Scissor(), extent.x, extent.y);
   const auto view_projection
     = resolved_view->ProjectionMatrix() * resolved_view->ViewMatrix();
-  const auto draw_count
-    = static_cast<std::uint32_t>(prepared_frame->GetDrawMetadata().size());
   view.inputs = DrawCullInputs {
     .frame_sequence = ctx.frame_sequence,
     .frame_slot = ctx.frame_slot,
     .prepared_frame = ctx.current_view.prepared_frame,
+    .runs = prepared_frame->draw_runs,
     .view_projection = view_projection,
     .depth = occlusion::internal::DrawCullDepth::ForProjection(view_projection),
     .viewport = clamped.viewport,
@@ -256,7 +238,7 @@ void OcclusionModule::BuildPhase1(RenderContext& ctx,
     // The box test assumes reversed-Z depth. A view without draws, such as
     // one rendered before its scene loads, has nothing to cull.
     .occlusion_enabled = config_.enabled && resolved_view->ReverseZ()
-      && !stateless && draw_count != 0U,
+      && !stateless && !prepared_frame->draw_runs.empty(),
     .depth_bias = config_.depth_bias,
   };
   const auto debug_sources
@@ -274,8 +256,7 @@ void OcclusionModule::BuildPhase1(RenderContext& ctx,
 
   if (view.inputs.occlusion_enabled) {
     const auto history = view.history.Prepare(recorder,
-      impl_->renderer->GetGraphics(), impl_->BeginSlotWords(ctx),
-      prepared_frame->draw_sources, draw_count, reset);
+      impl_->renderer->GetGraphics(), prepared_frame->draw_row_count, reset);
     if (history.has_value()) {
       view.inputs.history = *history;
     } else {

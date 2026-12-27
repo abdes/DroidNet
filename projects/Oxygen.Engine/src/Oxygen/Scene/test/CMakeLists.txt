@@ -37,6 +37,7 @@ include(GTestHelpers)
 m_gtest_program(TransformComponent SOURCES "TransformComponent_test.cpp")
 m_gtest_program(ExposureSettings SOURCES "ExposureSettings_test.cpp")
 m_gtest_program(Surface SOURCES "Surface_test.cpp")
+m_gtest_program(LodBorders SOURCES "LodBorders_test.cpp")
 m_gtest_program(
   SceneFlags
   SOURCES
@@ -55,6 +56,7 @@ m_gtest_program(
     "SceneNode_geometry_test.cpp"
     "SceneNode_graph_test.cpp"
     "SceneNode_light_test.cpp"
+    "SceneNode_local_fog_test.cpp"
     "SceneNode_test.cpp"
     "SceneNode_test.h"
     "SceneNode_Transform_test.cpp"
@@ -123,12 +125,16 @@ m_gtest_program(
     "Scene_active_camera_test.cpp"
     "Scene_basic_test.cpp"
     "Scene_cloning_test.cpp"
+    "Scene_components_test.cpp"
     "Scene_table_growth_test.cpp"
     "Scene_environment_test.cpp"
     "Scene_graph_test.cpp"
+    "Scene_listeners_test.cpp"
     "Scene_nodes_test.cpp"
     "Scene_reparent_test.cpp"
+    "Scene_revisions_test.cpp"
     "Scene_traversal_basic_test.cpp"
+    "Scene_update_test.cpp"
 )
 add_test_scene_factory_dependencies(${META_MODULE_NAME}.SceneBasic.Tests)
 
@@ -177,12 +183,7 @@ set_target_properties(
     FOLDER
       "Testing"
 )
-target_link_libraries(
-  "Oxygen.Scene.Example"
-  PRIVATE
-    oxygen::scene
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
-)
+target_link_libraries("Oxygen.Scene.Example" PRIVATE oxygen::scene)
 
 # -- Scene Graph Pretty Printer ------------------------------------------------
 
@@ -193,12 +194,7 @@ set_target_properties(
     FOLDER
       "Testing"
 )
-target_link_libraries(
-  "Oxygen.Scene.PrettyPrinter"
-  PRIVATE
-    oxygen::scene
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
-)
+target_link_libraries("Oxygen.Scene.PrettyPrinter" PRIVATE oxygen::scene)
 add_test_scene_factory_dependencies(Oxygen.Scene.PrettyPrinter)
 
 # -- Scene Environment Tests ---------------------------------------------------

@@ -416,37 +416,21 @@ files:
     cpp_includes:
       - <Oxygen/Vortex/Types/BindlessSlots.h>
       - <Oxygen/Vortex/Types/PassMask.h>
+      - <Oxygen/Vortex/Types/ShapeIndex.h>
     structs:
       - name: DrawFrameBindings
         doc: Bindless draw-system routing record of one view.
         layout: structured
-        size: 64
+        size: 48
         align: 16
         loader: { domain: srv_global }
         fields:
           - {
-              name: draw_metadata_slot,
-              type: uint,
-              slot: materials,
-              cpp: BindlessDrawMetadataSlot,
-            }
-          - {
-              name: current_worlds_slot,
+              name: shape_rows_slot,
               type: uint,
               slot: srv_global,
-              cpp: BindlessWorldsSlot,
-            }
-          - {
-              name: previous_worlds_slot,
-              type: uint,
-              slot: srv_global,
-              cpp: BindlessWorldsSlot,
-            }
-          - {
-              name: normal_matrices_slot,
-              type: uint,
-              slot: srv_global,
-              cpp: BindlessNormalsSlot,
+              cpp: BindlessShapeRowsSlot,
+              doc: "One ShapeRow for each shape of the scene.",
             }
           - {
               name: material_shading_constants_slot,
@@ -459,12 +443,6 @@ files:
               type: uint,
               slot: materials,
               cpp: BindlessProceduralGridMaterialConstantsSlot,
-            }
-          - {
-              name: instance_data_slot,
-              type: uint,
-              slot: srv_global,
-              cpp: BindlessInstanceDataSlot,
             }
           - {
               name: current_material_wpo_slot,
@@ -491,64 +469,73 @@ files:
               cpp: BindlessMotionVectorStatusPublicationsSlot,
             }
           - {
-              name: velocity_draw_metadata_slot,
+              name: draw_rows_slot,
+              type: uint,
+              slot: srv_global,
+              cpp: BindlessDrawRowsSlot,
+              doc: "One DrawRow for each draw of the scene. Views and shadows draw from them.",
+            }
+          - {
+              name: draw_motion_slot,
               type: uint,
               slot: srv_global,
               cpp: BindlessVelocityDrawMetadataSlot,
-            }
-          - {
-              name: cull_records_slot,
-              type: uint,
-              slot: materials,
-              cpp: BindlessDrawCullRecordsSlot,
-              doc: "One DrawCullRecord per draw, in draw-metadata order.",
+              doc: "What moves the vertices of each draw of draw_rows_slot. Invalid when no material of the scene does.",
             }
           - { name: _pad0, type: uint }
           - { name: _pad1, type: uint }
           - { name: _pad2, type: uint }
 
-      - name: DrawMetadata
+      - name: ShapeRow
         doc: |-
-          Per-draw metadata: geometry buffers, draw configuration and the
-          transform, instance and material indirections of one draw.
-          Populated on the CPU; shaders read it through
-          DrawFrameBindings::draw_metadata_slot. 64 bytes, so a 16-byte aligned
-          staging offset is always a multiple of the stride.
+          Where a shape is. Its scene has one row for it, which all views share
+          and which is only written when something of it changes.
         layout: structured
-        size: 64
-        loader: { domain: materials, array: true }
+        size: 208
+        loader: { domain: srv_global, array: true }
         fields:
+          - { name: world, type: float4x4 }
           - {
-              name: vertex_buffer_index,
-              type: uint,
-              slot: srv_global,
-              doc: "Vertex buffer of the mesh.",
+              name: last_world,
+              type: float4x4,
+              doc: "Where it was in the last frame. The same as `world` when it has no motion.",
             }
+          - {
+              name: normals,
+              type: float4x4,
+              doc: "Turns normals into the world: the inverse transpose of the upper 3x3.",
+            }
+          - {
+              name: has_moved,
+              type: uint,
+              doc: "1 from its first move on, or when something moves its vertices, and for good.",
+            }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
+
+      - name: DrawRow
+        doc: |-
+          One draw of the GPU scene: a part of a shape at one LOD. Its scene has
+          one row for it, which all views share. Nothing in it depends on a
+          camera or on where the shape is.
+        layout: structured
+        size: 80
+        loader: { domain: srv_global, array: true }
+        fields:
+          - { name: vertex_buffer_index, type: uint, slot: srv_global }
           - {
               name: index_buffer_index,
               type: uint,
               slot: srv_global,
-              doc: "Index buffer of the mesh.",
+              doc: "Invalid when the mesh has no indices.",
             }
-          - {
-              name: first_index,
-              type: uint,
-              doc: "Start index within the mesh index buffer.",
-            }
-          - {
-              name: base_vertex,
-              type: int,
-              doc: "Base vertex offset (can be negative).",
-            }
+          - { name: first_index, type: uint }
+          - { name: base_vertex, type: int }
           - {
               name: is_indexed,
               type: uint,
               doc: "0 = non-indexed, 1 = indexed.",
-            }
-          - {
-              name: instance_count,
-              type: uint,
-              doc: "Number of instances (at least 1).",
             }
           - {
               name: index_count,
@@ -561,54 +548,43 @@ files:
               doc: "Number of vertices of a non-indexed draw.",
             }
           - {
-              name: material_handle,
+              name: material_index,
               type: uint,
-              doc: "Stable MaterialRegistry handle (0 sentinel).",
+              doc: "The row of its material.",
             }
           - {
-              name: transform_index,
+              name: shape_index,
               type: uint,
-              doc: "Index into the world and normal transform arrays.",
+              cpp: ShapeIndex,
+              doc: "The ShapeRow of its shape.",
             }
           - {
-              name: instance_metadata_buffer_index,
+              name: lod,
               type: uint,
-              doc: "Bindless index of the instance metadata buffer.",
-            }
-          - {
-              name: instance_metadata_offset,
-              type: uint,
-              doc: "Offset into the instance metadata buffer.",
-            }
-          - { name: flags, type: uint, cpp: PassMask, doc: "Pass mask." }
-          - {
-              name: transform_generation,
-              type: uint,
-              doc: "Transform-handle generation, for stable primitive identity.",
+              doc: "A view draws it only when it shows this LOD of the shape.",
             }
           - {
               name: submesh_index,
               type: uint,
               doc: "Stable submesh id within the geometry asset.",
             }
+          - { name: passes, type: uint, cpp: PassMask, doc: "Pass mask." }
+          - {
+              name: box_center,
+              type: float3,
+              doc: "The middle of its box, relative to the shape.",
+            }
           - { name: primitive_flags, type: uint, doc: "DrawPrimitiveFlagBits." }
-
-      - name: DrawCullRecord
-        doc: |-
-          Per-draw culling record, one per draw in draw-metadata order. A
-          single draw stores its mesh view's local box; the cull kernels
-          transform it by the draw's world matrix into an oriented box. An
-          instanced batch stores the world AABB union of its instances and
-          sets kWorldSpaceBox. History slots are per culling view, so they live
-          in each view's own slot buffer.
-        layout: structured
-        size: 32
-        loader: { domain: materials, array: true }
-        fields:
-          - { name: box_center, type: float3 }
-          - { name: _pad0, type: uint }
-          - { name: box_extent, type: float3 }
-          - { name: flags, type: uint, doc: "DrawCullFlagBits." }
+          - {
+              name: box_extent,
+              type: float3,
+              doc: "Half of the size of its box.",
+            }
+          - {
+              name: always_visible,
+              type: uint,
+              doc: "1 when it has no usable box, so it is never culled.",
+            }
 
   # --- Scene textures ---------------------------------------------------------
   - id: scene
@@ -777,7 +753,7 @@ files:
           - { name: reserved, type: uint }
 
       - name: LightShadowReference
-        doc: Per-view association from an immutable light selection to its shadow record.
+        doc: Which shadow record of a view a light has. At the index of the light.
         layout: structured
         size: 16
         align: 16
@@ -832,10 +808,10 @@ files:
               default: kInvalidShadowArrayLayer,
             }
           - {
-              name: selection_index,
+              name: light_index,
               type: uint,
-              cpp: LightSelectionIndex,
-              default: kInvalidLightSelectionIndex,
+              cpp: LocalLightIndex,
+              default: kInvalidLocalLightIndex,
             }
           - { name: shadow_strength, type: float, default: "1.0F" }
           - { name: inverse_resolution, type: float2 }
@@ -876,10 +852,10 @@ files:
               default: kInvalidShadowArrayLayer,
             }
           - {
-              name: selection_index,
+              name: light_index,
               type: uint,
-              cpp: LightSelectionIndex,
-              default: kInvalidLightSelectionIndex,
+              cpp: LocalLightIndex,
+              default: kInvalidLocalLightIndex,
             }
           - { name: shadow_strength, type: float, default: "1.0F" }
           - { name: inverse_resolution, type: float2 }
@@ -986,11 +962,24 @@ files:
           type: uint,
           value: 8256,
         }
+      - {
+          cpp: kShadowCastersStill,
+          hlsl: SHADOW_CASTERS_STILL,
+          type: uint,
+          value: 1,
+          doc: "Bits of ShadowSide::casters.",
+        }
+      - {
+          cpp: kShadowCastersMoving,
+          hlsl: SHADOW_CASTERS_MOVING,
+          type: uint,
+          value: 2,
+        }
     structs:
       - name: ShadowPassConstants
-        doc: Inputs of one directional or local shadow-depth pass.
+        doc: Inputs of the depth of one directional cascade.
         layout: structured
-        size: 128
+        size: 112
         align: 16
         loader: { domain: srv_global }
         fields:
@@ -1001,7 +990,6 @@ files:
               type: float4,
               default: "0.0F, -1.0F, 0.0F, 0.0F",
             }
-          - { name: light_position_and_inv_range, type: float4 }
           - {
               name: draw_frame_slot,
               type: uint,
@@ -1016,6 +1004,104 @@ files:
             }
           - { name: cascade_index, type: uint }
           - { name: _pad0, type: uint }
+
+      - name: ShadowSide
+        doc: "One picture of the shadow map of a local light: a face of a cube, or that of a spot."
+        layout: structured
+        size: 128
+        align: 16
+        fields:
+          - { name: light_view_projection, type: float4x4 }
+          - { name: shadow_bias_parameters, type: float4 }
+          - { name: light_direction_to_source, type: float4 }
+          - { name: light_position_and_inv_range, type: float4 }
+          - { name: layer, type: uint, doc: "In the texture that has the map." }
+          - {
+              name: casters,
+              type: uint,
+              doc: "Which ones are drawn into it: SHADOW_CASTERS_STILL, SHADOW_CASTERS_MOVING or both.",
+            }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+
+      - name: ShadowSideLight
+        doc: "The sides of one map, and what its local light reaches."
+        layout: structured
+        size: 32
+        align: 16
+        fields:
+          - { name: reach, type: float4, doc: "Middle and range." }
+          - { name: first_side, type: uint }
+          - { name: side_count, type: uint }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+
+      - name: ShadowSidePair
+        doc: A draw and a side on which it can be seen.
+        layout: structured
+        size: 8
+        align: 4
+        fields:
+          - { name: draw_index, type: uint }
+          - { name: side, type: uint }
+
+      - name: ShadowSideBatch
+        doc: "Casters of one pipeline, against local lights whose maps are in one texture."
+        layout: structured
+        size: 32
+        align: 4
+        fields:
+          - {
+              name: list_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The DrawIndex entries of the casters. Some of them cast no shadow, or are not at the LOD that is shown.",
+            }
+          - { name: first_in_list, type: uint }
+          - { name: draw_count, type: uint }
+          - { name: first_light, type: uint }
+          - {
+              name: first_pair,
+              type: uint,
+              doc: "Of the pairs and of the commands. There is room for all that can be.",
+            }
+          - {
+              name: count_index,
+              type: uint,
+              doc: "Of the count of pairs that were found.",
+            }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+
+      - name: ShadowSidesPassConstants
+        doc: Inputs of the job that draws all sides of the maps of local lights.
+        layout: structured
+        size: 48
+        align: 4
+        loader: { domain: srv_global }
+        fields:
+          - {
+              name: draw_frame_slot,
+              type: uint,
+              slot: srv_global,
+              doc: "The view's published DrawFrameBindings, as the camera passes see it.",
+            }
+          - {
+              name: shown_lods_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The LOD of each caster, one byte each: that which the view shows.",
+            }
+          - { name: lights_srv, type: uint, slot: srv_global }
+          - { name: sides_srv, type: uint, slot: srv_global }
+          - { name: batches_srv, type: uint, slot: srv_global }
+          - { name: pairs_srv, type: uint, slot: srv_global }
+          - { name: pairs_uav, type: uint, slot: any }
+          - { name: commands_uav, type: uint, slot: any }
+          - { name: counts_uav, type: uint, slot: any }
+          - { name: count_total, type: uint }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
 
       - name: ContactShadowCasterDepthPassConstants
         doc: Inputs of the contact-shadow caster depth pass.
@@ -1060,10 +1146,15 @@ files:
           - { name: cascade_count, type: uint }
           - { name: bounds_uav, type: uint, slot: any }
           - { name: mask_uav, type: uint, slot: any }
-          - { name: draw_cull_records_srv, type: uint, slot: materials }
-          - { name: draw_metadata_srv, type: uint, slot: materials }
-          - { name: worlds_srv, type: uint, slot: srv_global }
-          - { name: draw_count, type: uint }
+          - {
+              name: transparent_draws_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The DrawIndex of each transparent draw of the view.",
+            }
+          - { name: draw_rows_srv, type: uint, slot: srv_global }
+          - { name: shape_rows_srv, type: uint, slot: srv_global }
+          - { name: transparent_draw_count, type: uint }
           - {
               name: near_plane,
               type: float,
@@ -1085,11 +1176,50 @@ files:
           - { name: _pad1, type: uint }
           - { name: _pad2, type: uint }
 
+  # --- Rows that changed ------------------------------------------------------
+  - id: row_write
+    cpp: Oxygen/Vortex/Passes/Generated.RowWriteContracts.h
+    hlsl: Vortex/RendererCore/Generated.RowWriteContracts.hlsli
+    namespace: oxygen::vortex
+    constants:
+      - { cpp: kPlaceReset, hlsl: PLACE_RESET, type: uint, value: 0 }
+      - { cpp: kPlaceMove, hlsl: PLACE_MOVE, type: uint, value: 1 }
+      - { cpp: kPlaceCorrect, hlsl: PLACE_CORRECT, type: uint, value: 2 }
+      - { cpp: kPlaceRest, hlsl: PLACE_REST, type: uint, value: 3 }
+      - { cpp: kPlaceKeep, hlsl: PLACE_KEEP, type: uint, value: 4 }
+      - {
+          cpp: kPlaceWriteWords,
+          hlsl: PLACE_WRITE_WORDS,
+          type: uint,
+          value: 19,
+        }
+    structs:
+      - name: RowWriteBatch
+        doc: |-
+          Rows that go to one buffer. For each of them, the entries have its
+          index, and then its words, or for a place a PlaceWrite.
+        layout: structured
+        size: 16
+        align: 4
+        loader: { domain: srv_global, array: true }
+        fields:
+          - { name: entries_srv, type: uint, slot: srv_global }
+          - {
+              name: rows_uav,
+              type: uint,
+              slot: any,
+              doc: "The buffer that the rows are in, as single words.",
+            }
+          - { name: row_words, type: uint, doc: "Words of 32 bits in a row." }
+          - { name: row_count, type: uint }
+
   # --- Occlusion --------------------------------------------------------------
   - id: occlusion
     cpp: Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/Generated.OcclusionContracts.h
     hlsl: Vortex/Stages/Occlusion/Generated.OcclusionContracts.hlsli
     namespace: oxygen::vortex::occlusion::internal
+    cpp_includes:
+      - <Oxygen/Vortex/Types/PassMask.h>
     constants:
       - {
           cpp: kHzbBuildMaxMips,
@@ -1121,26 +1251,23 @@ files:
               doc: "Rasterized pixel rect: min x, min y, max x, max y (exclusive).",
             }
           - {
-              name: depth_encoding,
-              type: float4,
-              doc: "How the view's depth target encodes a clip-space point: x * z / w + y * w + z.",
-            }
-          - {
               name: depth_linearize,
               type: float4,
-              doc: "Turns an encoded depth e into a linear depth: |(x + y * e) / (z + w * e)|.",
+              doc: "Turns a device depth e into a linear depth: |(x + y * e) / (z + w * e)|.",
             }
           - {
               name: pyramid_source,
               type: uint4,
               doc: "The pyramid's source rect: origin x, origin y, width, height.",
             }
-          - { name: draw_metadata_srv, type: uint, slot: materials }
-          - { name: cull_records_srv, type: uint, slot: materials }
-          - { name: worlds_srv, type: uint, slot: srv_global }
+          - { name: shape_rows_srv, type: uint, slot: srv_global }
           - { name: visibility_uav, type: uint, slot: any }
-          - { name: history_slots_srv, type: uint, slot: srv_global }
-          - { name: history_uav, type: uint, slot: any }
+          - {
+              name: history_uav,
+              type: uint,
+              slot: any,
+              doc: "One uint at the index of each draw: whether it was visible in the last frame.",
+            }
           - { name: stats_uav, type: uint, slot: any }
           - { name: pyramid_srv, type: uint, slot: textures }
           - { name: draw_count, type: uint }
@@ -1165,19 +1292,79 @@ files:
               slot: srv_global,
               doc: "The cascade's receiver mask: casters whose shadow lands on no receiver are outside the frustum.",
             }
+          - { name: draw_rows_srv, type: uint, slot: srv_global }
+          - {
+              name: runs_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The ListedRun entries that have the draws to cull.",
+            }
+          - { name: run_count, type: uint }
+          - {
+              name: shown_lods_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The LOD that the view shows of each shape, one byte each. Draws at other LODs are left out.",
+            }
+          - {
+              name: needed_passes,
+              type: uint,
+              cpp: PassMask,
+              doc: "Draws with none of these passes are left out. 0 leaves out none.",
+            }
           - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
+
+      - name: ListedRun
+        doc: |-
+          Draws that need the same pipeline, one after the other in a list of
+          DrawIndex.
+        layout: structured
+        size: 16
+        fields:
+          - { name: list_srv, type: uint, slot: srv_global }
+          - {
+              name: first_in_list,
+              type: uint,
+              doc: "Where the run starts in its list.",
+            }
+          - { name: draw_count, type: uint }
+          - {
+              name: first_draw,
+              type: uint,
+              doc: "How many draws the runs before it have.",
+            }
 
       - name: ListCompactionPassConstants
         doc: Inputs of the indirect draw-list compaction.
         layout: structured
-        size: 48
+        size: 64
         loader: { domain: srv_global }
         fields:
-          - { name: candidates_srv, type: uint, slot: srv_global }
-          - { name: segments_srv, type: uint, slot: srv_global }
+          - { name: runs_srv, type: uint, slot: srv_global }
+          - { name: run_count, type: uint }
+          - {
+              name: draw_rows_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The DrawRow of each draw, for its count of vertices.",
+            }
+          - {
+              name: shown_lods_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "As in OcclusionCullPassConstants. Only read without a visibility, which has left out the same draws.",
+            }
+          - {
+              name: needed_passes,
+              type: uint,
+              cpp: PassMask,
+              doc: "Draws with none of these passes are left out. 0 leaves out none.",
+            }
           - { name: visibility_srv, type: uint, slot: srv_global }
           - { name: predicate_mask, type: uint }
-          - { name: candidate_count, type: uint }
+          - { name: draw_count, type: uint }
           - { name: group_count, type: uint }
           - { name: scan_uav, type: uint, slot: any }
           - { name: arguments_uav, type: uint, slot: any }
@@ -1185,26 +1372,7 @@ files:
           - { name: group_prefix_base, type: uint }
           - { name: _pad0, type: uint }
           - { name: _pad1, type: uint }
-
-      - name: IndirectCandidate
-        doc: One draw that may enter an indirect list.
-        layout: structured
-        size: 16
-        fields:
-          - { name: draw_index, type: uint }
-          - { name: vertex_count, type: uint }
-          - { name: instance_count, type: uint }
-          - { name: segment, type: uint }
-
-      - name: IndirectSegment
-        doc: A contiguous run of candidates that compacts into one list.
-        layout: structured
-        size: 16
-        fields:
-          - { name: first_candidate, type: uint }
-          - { name: candidate_count, type: uint }
-          - { name: _pad0, type: uint }
-          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
 
       - name: HzbBuildPassConstants
         doc: Inputs of one screen HZB pyramid build.

@@ -101,7 +101,8 @@ void FlyCameraController::Update(
             kMinHeight / height);
         const float centre_x = 0.5F * (ext.at(0) + ext.at(1));
         const float centre_y = 0.5F * (ext.at(2) + ext.at(3));
-        ortho->get().SetExtents(centre_x + ((ext.at(0) - centre_x) * scale),
+        node.GetCamera<scene::OrthographicCamera>().SetExtents(
+          centre_x + ((ext.at(0) - centre_x) * scale),
           centre_x + ((ext.at(1) - centre_x) * scale),
           centre_y + ((ext.at(2) - centre_y) * scale),
           centre_y + ((ext.at(3) - centre_y) * scale), ext.at(kOrthoNearIndex),

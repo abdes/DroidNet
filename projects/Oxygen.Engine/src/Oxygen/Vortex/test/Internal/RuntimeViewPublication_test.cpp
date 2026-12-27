@@ -31,8 +31,7 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -158,8 +157,8 @@ protected:
 
     auto result = renderer_->ForSinglePassHarness()
                     .SetFrameSession(Renderer::FrameSessionInput {
-                      .frame_slot = oxygen::frame::Slot { 0U, },
-                      .frame_sequence = oxygen::frame::SequenceNumber { 1U, },
+                      .frame_slot = oxygen::frame::Slot { 0U },
+                      .frame_sequence = oxygen::frame::SequenceNumber { 1U },
                       .delta_time_seconds
                       = oxygen::time::SimulationClock::kMinDeltaTimeSeconds,
                     })
@@ -427,14 +426,15 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
   namespace internal = oxygen::vortex::internal;
   auto frame = FrameContext {};
   PrepareFrameContext(frame, 1U);
-  auto scene
-    = std::make_shared<oxygen::scene::Scene>("ExposurePublication", 8U);
-  scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<oxygen::scene::environment::PostProcessVolume>();
-  post.SetExposureMode(oxygen::engine::ExposureMode::kManual);
-  post.SetExposureKey(12.5F);
-  post.SetManualExposureEv(10.0F);
+  auto scene = std::make_shared<oxygen::scene::Scene>("ExposurePublication");
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach({
+    .exposure = {
+      .mode = oxygen::engine::ExposureMode::kManual,
+      .manual_ev = 10.0F,
+      .key = 12.5F,
+    },
+  }));
   auto target = MakeFramebuffer();
   auto scene_renderer = SceneRenderer(*renderer_, *graphics_,
     SceneTexturesConfig { .extent = { 64U, 64U } }, ShadingMode::kDeferred);
@@ -447,7 +447,9 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
   first.view_state_handle = CompositionView::ViewStateHandle {
     101U,
   };
-  first.render_settings.exposure = post.GetExposureSettings();
+  const auto authored = post.GetSettings();
+  ASSERT_HAS_VALUE(authored);
+  first.render_settings.exposure = authored->exposure;
   first.render_settings.exposure->manual_ev = 14.0F;
   auto second = first;
   second.id = ViewId {
@@ -466,8 +468,8 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
       return renderer_->PublishRuntimeCompositionView(frame,
         Renderer::RuntimeViewPublishInput {
           .composition_view = view,
-          .render_target = oxygen::observer_ptr { target.get(), },
-          .composite_source = oxygen::observer_ptr { target.get(), },
+          .render_target = oxygen::observer_ptr { target.get() },
+          .composite_source = oxygen::observer_ptr { target.get() },
         });
     };
     const auto first_id = publish(first);
@@ -506,7 +508,7 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
     EXPECT_EQ(first_bindings->fixed_exposure, first_gain);
     EXPECT_EQ(second_bindings->fixed_exposure, 0x1p-16F);
     EXPECT_TRUE(service->GetLastExecutionState().tonemap_executed);
-    EXPECT_EQ(post.GetManualExposureEv(), 10.0F);
+    EXPECT_EQ(post.GetSettings(), authored);
   };
   run(1U, 0x1p-14F);
   first.render_settings.exposure->manual_ev = 15.0F;
@@ -727,13 +729,15 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
   namespace internal = oxygen::vortex::internal;
   auto frame = FrameContext {};
   PrepareFrameContext(frame, 1U);
-  auto scene = std::make_shared<oxygen::scene::Scene>("PinnedExposure", 8U);
-  scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<oxygen::scene::environment::PostProcessVolume>();
-  post.SetExposureMode(oxygen::engine::ExposureMode::kManual);
-  post.SetExposureKey(12.5F);
-  post.SetManualExposureEv(4.0F);
+  auto scene = std::make_shared<oxygen::scene::Scene>("PinnedExposure");
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach({
+    .exposure = {
+      .mode = oxygen::engine::ExposureMode::kManual,
+      .manual_ev = 4.0F,
+      .key = 12.5F,
+    },
+  }));
   const auto first = PublishExposureView(frame,
     ViewId {
       1U,
@@ -787,7 +791,11 @@ NOLINT_TEST_F(RuntimeViewPublicationTest,
       64U,
     });
   scene_renderer.PrimePreparedViews(context);
-  post.SetManualExposureEv(8.0F);
+  EXPECT_TRUE(post.SetExposureSettings({
+    .mode = oxygen::engine::ExposureMode::kManual,
+    .manual_ev = 8.0F,
+    .key = 12.5F,
+  }));
   render(0x1p-4F);
   context.frame_sequence = oxygen::frame::SequenceNumber {
     2U,

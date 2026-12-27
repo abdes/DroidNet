@@ -15,13 +15,20 @@ with dependency injection.
 
 ## Features
 
-- **Type Safety**: Generic spatial points prevent mixing coordinates from different spaces at compile time
-- **Multi-Space Support**: Seamlessly convert between element, window, and screen coordinate systems
-- **Multi-Monitor Aware**: Correctly handles coordinate transformations across monitors with different DPI scaling factors
-- **Per-Monitor DPI**: Automatically detects and applies the correct DPI for each monitor when converting to screen coordinates
-- **Fluent API**: Chain coordinate transformations and operations with an intuitive fluent interface
-- **Dependency Injection**: First-class support for DI with factory delegates and context services
-- **Zero Runtime Overhead**: Type parameters are erased at runtime - no performance penalty
+- **Type Safety**: Generic spatial points prevent mixing coordinates from
+  different spaces at compile time
+- **Multi-Space Support**: Seamlessly convert between element, window, and
+  screen coordinate systems
+- **Multi-Monitor Aware**: Correctly handles coordinate transformations across
+  monitors with different DPI scaling factors
+- **Per-Monitor DPI**: Automatically detects and applies the correct DPI for
+  each monitor when converting to screen coordinates
+- **Fluent API**: Chain coordinate transformations and operations with an
+  intuitive fluent interface
+- **Dependency Injection**: First-class support for DI with factory delegates
+  and context services
+- **Zero Runtime Overhead**: Type parameters are erased at runtime - no
+  performance penalty
 
 ## Installation
 
@@ -129,7 +136,8 @@ var container = new Container().WithSpatialMapping();
 container.Register<MyViewModel>();
 ```
 
-Inject the `SpatialMapperFactory` delegate wherever you need to produce mappers at runtime:
+Inject the `SpatialMapperFactory` delegate wherever you need to produce mappers
+at runtime:
 
 ```csharp
 /// <summary>Strongly typed factory delegate for creating ISpatialMapper instances.</summary>
@@ -163,10 +171,14 @@ caching semantics explicitly.
 
 DroidNet.Coordinates defines four coordinate spaces:
 
-- **`ElementSpace`**: Coordinates relative to a UI element's top-left corner (logical DIPs)
-- **`WindowSpace`**: Coordinates relative to the application window's client area (logical DIPs)
-- **`ScreenSpace`**: Absolute desktop-global screen coordinates in logical pixels (DIPs), with per-monitor DPI awareness
-- **`PhysicalScreenSpace`**: Absolute screen coordinates in physical device pixels (hardware pixels) for Win32 interop only
+- **`ElementSpace`**: Coordinates relative to a UI element's top-left corner
+  (logical DIPs)
+- **`WindowSpace`**: Coordinates relative to the application window's client
+  area (logical DIPs)
+- **`ScreenSpace`**: Absolute desktop-global screen coordinates in logical
+  pixels (DIPs), with per-monitor DPI awareness
+- **`PhysicalScreenSpace`**: Absolute screen coordinates in physical device
+  pixels (hardware pixels) for Win32 interop only
 
 Each space is represented by a marker type that tags spatial points at compile
 time, preventing accidental mixing of coordinate systems.
@@ -175,11 +187,13 @@ time, preventing accidental mixing of coordinate systems.
 
 - Logical spaces (Element, Window, Screen) use logical pixels (DIPs, 1 DIP =
   1/96 inch), desktop-virtualized with per-monitor DPI awareness
-- `PhysicalScreenSpace` uses physical pixels (px) for direct Win32 API interoperability
+- `PhysicalScreenSpace` uses physical pixels (px) for direct Win32 API
+  interoperability
 
 ### Spatial Points
 
-`SpatialPoint<TSpace>` wraps a `Windows.Foundation.Point` with a type parameter indicating its coordinate space:
+`SpatialPoint<TSpace>` wraps a `Windows.Foundation.Point` with a type parameter
+indicating its coordinate space:
 
 ```csharp
 public readonly record struct SpatialPoint<TSpace>(Point Point)
@@ -192,7 +206,8 @@ public readonly record struct SpatialPoint<TSpace>(Point Point)
 
 ### Spatial Mapper
 
-The `SpatialMapper` class handles all coordinate transformations, accounting for:
+The `SpatialMapper` class handles all coordinate transformations, accounting
+for:
 
 - Element positions within the window
 - Window decorations and title bar
@@ -225,7 +240,8 @@ succeeded.
 
 ### Spatial Flow
 
-`SpatialFlow<TSpace>` provides a fluent interface for chaining transformations and offsets:
+`SpatialFlow<TSpace>` provides a fluent interface for chaining transformations
+and offsets:
 
 ```csharp
 public class SpatialFlow<TSpace>
@@ -243,19 +259,27 @@ public class SpatialFlow<TSpace>
 }
 ```
 
-Access the current `Point` property to get the underlying `SpatialPoint<TSpace>` at any stage in the flow chain.
+Access the current `Point` property to get the underlying `SpatialPoint<TSpace>`
+at any stage in the flow chain.
 
 ## Use Cases
 
 DroidNet.Coordinates is designed for precision-critical scenarios:
 
-- **Input Simulation**: Convert UI element coordinates to screen coordinates for automated input
-- **Layout Validation**: Verify element positions across different coordinate systems in tests
-- **UI Automation**: Precisely locate and interact with UI elements in testing frameworks
-- **Custom Controls**: Build controls that need to work with multiple coordinate systems
-- **Multi-Monitor Apps**: Handle coordinate transformations across monitors with different DPI settings
-- **Drag and Drop**: Calculate precise drop positions when dragging across windows and monitors
-- **Win32 Interop**: Convert logical WinUI coordinates to physical screen pixels for Win32 APIs
+- **Input Simulation**: Convert UI element coordinates to screen coordinates for
+  automated input
+- **Layout Validation**: Verify element positions across different coordinate
+  systems in tests
+- **UI Automation**: Precisely locate and interact with UI elements in testing
+  frameworks
+- **Custom Controls**: Build controls that need to work with multiple coordinate
+  systems
+- **Multi-Monitor Apps**: Handle coordinate transformations across monitors with
+  different DPI settings
+- **Drag and Drop**: Calculate precise drop positions when dragging across
+  windows and monitors
+- **Win32 Interop**: Convert logical WinUI coordinates to physical screen pixels
+  for Win32 APIs
 
 ## Example: UI Testing
 
@@ -310,7 +334,7 @@ PInvoke.SetCursorPos(physicalX, physicalY);
 
 ## Requirements
 
-- .NET 9.0 or later
+- The .NET SDK that `global.json` selects
 - Windows 10.0.26100.0 or later (Windows App SDK)
 - WinUI 3
 
@@ -322,7 +346,8 @@ appropriate tests and follow the existing code style.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](../../LICENSE) file for details.
+This project is licensed under the MIT License - see the
+[LICENSE](../../LICENSE) file for details.
 
 ## Resources
 

@@ -9,7 +9,7 @@
 
 #include "Vortex/Services/Environment/AerialPerspective.hlsli"
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Environment/EnvironmentHelpers.hlsli"
 #include "Vortex/Services/IndirectLighting/IblEvaluation.hlsli"
 #include "Vortex/Contracts/Lighting/LightingHelpers.hlsli"
@@ -29,7 +29,7 @@
 #include "Vortex/Services/Lighting/ForwardDirectLighting.hlsli"
 
 // Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli); they read only the pass constants
+// Vortex/Shared/MeshVertex.hlsli); they read only the pass constants
 // root constant.
 cbuffer RootConstants : register(b2, space0)
 {
@@ -46,8 +46,6 @@ struct ForwardLightingTerms {
   float3 directional_direct;
   float3 positional_direct;
   float3 ibl;
-  float3 direct_gates;
-  float3 direct_brdf_core;
 };
 
 struct VSOutput {
@@ -114,18 +112,19 @@ static ForwardLightingTerms ComputeForwardLightingTerms(VSOutput input,
     = AccumulateDirectionalLights(input.world_pos, input.position.xy,
       env_state.atmosphere,
       shadow_normal, N, V, NdotV, F0, base_rgb, surf.metalness, surf.roughness, surf.receives_shadows);
-  terms.positional_direct
-    = AccumulateLocalLightsClustered(input.world_pos, input.position.xy,
-      -mul(view_matrix, float4(input.world_pos, 1.0)).z, shadow_normal, N, V, NdotV,
-      F0, base_rgb, surf.metalness, surf.roughness, surf.receives_shadows);
-  terms.direct_gates = AccumulateDirectionalLightGatesDebug(input.world_pos,
-    input.position.xy, env_state.atmosphere, shadow_normal, N, V, NdotV, F0,
-    base_rgb,
-    surf.metalness, surf.roughness, surf.receives_shadows);
-  terms.direct_brdf_core
-    = AccumulateDirectionalLightsBrdfCore(input.world_pos, input.position.xy,
-      env_state.atmosphere, shadow_normal, N, V, NdotV, F0, base_rgb,
-      surf.metalness, surf.roughness, surf.receives_shadows);
+
+  LightReceiver receiver;
+  receiver.world_position = input.world_pos;
+  receiver.normal = N;
+  receiver.geometric_normal = shadow_normal;
+  receiver.view_direction = V;
+  receiver.receives_shadows = surf.receives_shadows;
+  const LightingFrameBindings lighting = LoadResolvedLightingFrameBindings();
+  terms.positional_direct = AccumulateLocalLights(lighting, receiver,
+    input.position.xy, -mul(view_matrix, float4(input.world_pos, 1.0)).z,
+    PrepareGgxDirect(N, V, F0, base_rgb * (1.0 - surf.metalness),
+      surf.roughness, lighting));
+  RecordForwardHdrSource(terms.positional_direct);
 
   terms.ibl = ComputeForwardIblTerm(
     env_state, surf, base_rgb, NdotV, F0, linear_sampler);
@@ -171,8 +170,6 @@ float4 PS(VSOutput input)
     EvaluateMaskedAlphaTest(input.uv, input.draw_index));
 #endif
 
-#if 1
-  //=== Normal PBR Path ===
   const MaterialSurface surf = EvaluateMaterialSurface(input.world_pos,
     input.world_normal, input.world_tangent, input.world_bitangent, input.uv,
     input.draw_index, input.is_front_face);
@@ -192,14 +189,14 @@ float4 PS(VSOutput input)
   if ((surf.flags & MATERIAL_FLAG_UNLIT) != 0u) {
     RecordForwardHdrSource(surf.base_rgb * input.color);
     const float3 unlit_color = surf.base_rgb * input.color + surf.emissive;
-#  if !defined(OXYGEN_OPAQUE_OUTPUT)
+#if !defined(OXYGEN_OPAQUE_OUTPUT)
     RecordHdrConsumerInput(unlit_color, HDR_INPUT_TRANSLUCENCY);
-#  endif
-#  ifdef OXYGEN_HDR_OUTPUT
+#endif
+#ifdef OXYGEN_HDR_OUTPUT
     return float4(unlit_color * GetPreExposure(), ResolveOutputCoverage(surf.base_a));
-#  else
+#else
     return float4(LinearToSrgb(unlit_color * GetPreExposure()), ResolveOutputCoverage(surf.base_a));
-#  endif
+#endif
   }
 
   const float3 shadow_normal = ComputeShadowSurfaceNormal(
@@ -210,47 +207,27 @@ float4 PS(VSOutput input)
   const float3 full_direct
     = lighting.directional_direct + lighting.positional_direct;
 
-  float3 final_color = 0.0f;
-#  if defined(DEBUG_DIRECT_LIGHTING_ONLY)
-  final_color = AccumulateDirectionalLightsRawLambert(
-    surf.N, surf.base_rgb * input.color);
-#  elif defined(DEBUG_DIRECT_LIGHTING_FULL)
-  final_color = full_direct;
-#  elif defined(DEBUG_DIRECT_LIGHT_GATES)
-  final_color = lighting.direct_gates;
-#  elif defined(DEBUG_DIRECT_BRDF_CORE)
-  final_color = lighting.direct_brdf_core;
-#  elif defined(DEBUG_IBL_ONLY)
-  final_color = lighting.ibl;
-#  elif defined(DEBUG_DIRECT_PLUS_IBL)
-  final_color = full_direct + lighting.ibl;
-#  else
-  final_color = full_direct + lighting.ibl + surf.emissive;
-#  endif
+  float3 final_color = full_direct + lighting.ibl + surf.emissive;
 
-#  if !defined(OXYGEN_OPAQUE_OUTPUT)
+#if !defined(OXYGEN_OPAQUE_OUTPUT)
   RecordHdrConsumerInput(final_color, HDR_INPUT_TRANSLUCENCY);
-#  endif
+#endif
   final_color *= GetPreExposure();
 
   // Opaque/masked base passes receive AP once in Stage 15. Translucency runs
   // afterward and composes AP here instead.
-#  if !defined(OXYGEN_OPAQUE_OUTPUT) && !defined(DEBUG_DIRECT_LIGHTING_ONLY)   \
-    && !defined(DEBUG_DIRECT_LIGHTING_FULL)                                    \
-    && !defined(DEBUG_DIRECT_LIGHT_GATES) && !defined(DEBUG_DIRECT_BRDF_CORE)  \
-    && !defined(DEBUG_IBL_ONLY) && !defined(DEBUG_DIRECT_PLUS_IBL)
+#if !defined(OXYGEN_OPAQUE_OUTPUT)
   if (env_state.has_data != 0u) {
     RecordHdrConsumerUsage(HDR_CONSUMER_TRANSLUCENT_AP);
     const AerialPerspectiveResult ap = ComputeAerialPerspective(
       env_state.data, input.world_pos, camera_position);
     final_color = ApplyAerialPerspective(final_color, ap);
   }
-#  endif
+#endif
 
-#  ifdef OXYGEN_HDR_OUTPUT
+#ifdef OXYGEN_HDR_OUTPUT
   return float4(final_color, ResolveOutputCoverage(surf.base_a));
-#  else
+#else
   return float4(LinearToSrgb(final_color), ResolveOutputCoverage(surf.base_a));
-#  endif
 #endif
 }

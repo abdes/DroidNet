@@ -25,16 +25,57 @@ asap_push_module("${META_MODULE_NAME}")
 # Build instructions
 # ==============================================================================
 
-# -- Input System Example ------------------------------------------------------
+# -- MultiView Example ---------------------------------------------------------
 
 add_executable(
   ${META_MODULE_TARGET}
   "main_impl.cpp"
-  "CompositingMode.h"
+  "Cameras.h"
+  "Cameras.cpp"
+  "Exposures.h"
+  "Exposures.cpp"
   "MainModule.h"
   "MainModule.cpp"
-  "SceneBootstrapper.h"
-  "SceneBootstrapper.cpp"
+  "Panes.h"
+  "Panes.cpp"
+  "SampleScene.h"
+  "SampleScene.cpp"
+  "Scenario.h"
+  "Scenario.cpp"
+  "ScenarioCatalog.h"
+  "ScenarioCatalog.cpp"
+  "ScenarioPanel.h"
+  "ScenarioPanel.cpp"
+  "Shapes.h"
+  "Shapes.cpp"
+  "Story.h"
+  "Story.cpp"
+  "ViewSelection.h"
+  "ViewSelection.cpp"
+  "Weather.h"
+  "Weather.cpp"
+  "Scenarios/FogOnEachPath.h"
+  "Scenarios/FogOnEachPath.cpp"
+  "Scenarios/LocalShadows.h"
+  "Scenarios/LocalShadows.cpp"
+  "Scenarios/Offscreen.h"
+  "Scenarios/Offscreen.cpp"
+  "Scenarios/OwnExposure.h"
+  "Scenarios/OwnExposure.cpp"
+  "Scenarios/PictureInPicture.h"
+  "Scenarios/PictureInPicture.cpp"
+  "Scenarios/SharedExposure.h"
+  "Scenarios/SharedExposure.cpp"
+  "Scenarios/SkyAndFog.h"
+  "Scenarios/SkyAndFog.cpp"
+  "Scenarios/ViewFeatures.h"
+  "Scenarios/ViewFeatures.cpp"
+  "Scenarios/ViewFromView.h"
+  "Scenarios/ViewFromView.cpp"
+  "Scenarios/ViewLifetime.h"
+  "Scenarios/ViewLifetime.cpp"
+  "Scenarios/ViewModes.h"
+  "Scenarios/ViewModes.cpp"
 )
 set_target_properties(
   ${META_MODULE_TARGET}
@@ -60,6 +101,7 @@ target_link_libraries(
     oxygen::clap
     oxygen::engine
     oxygen::graphics-direct3d12
+    oxygen::scenesync
     oxygen::vortex
     oxygen::loader
 )

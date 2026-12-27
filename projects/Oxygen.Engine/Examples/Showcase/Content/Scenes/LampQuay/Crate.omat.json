@@ -1,0 +1,10 @@
+{
+  "name": "Crate",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "base_color": [0.42, 0.29, 0.16, 1.0],
+    "roughness": 0.8,
+    "metalness": 0.0
+  }
+}

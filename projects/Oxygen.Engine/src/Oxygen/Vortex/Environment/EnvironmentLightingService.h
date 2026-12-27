@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Content/ResourceKey.h>
@@ -24,6 +25,7 @@
 #include <Oxygen/Vortex/Environment/Types/EnvironmentViewProducts.h>
 #include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/Internal/ChangedLogLine.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Types/EnvironmentFrameBindings.h>
 #include <Oxygen/Vortex/Types/EnvironmentStaticData.h>
 #include <Oxygen/Vortex/Types/EnvironmentViewData.h>
@@ -74,10 +76,6 @@ namespace environment {
     class LocalFogVolumeState;
   }
 } // namespace environment
-
-namespace resources {
-  class TextureBinder;
-} // namespace resources
 
 class EnvironmentLightingService {
 public:
@@ -377,7 +375,9 @@ private:
       + sizeof(std::shared_ptr<const environment::internal::IblGpuProducts>));
 
   auto EnsurePublishResources() -> bool;
-  auto EnsureSkyTextureBinder() -> resources::TextureBinder*;
+  //! The cube of the Sky Sphere, held for this frame; none until it is ready,
+  //! and for a texture that is not a cube.
+  auto HoldSkyCube(content::ResourceKey cubemap) -> resources::TextureHold;
   auto PrepareLocalFogForStage14(RenderContext& ctx,
     graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
     -> const environment::internal::LocalFogVolumeState::ViewProducts&;
@@ -437,7 +437,7 @@ private:
   std::unique_ptr<environment::AtmosphereCameraAerialPerspectivePass>
     camera_aerial_perspective_pass_;
   std::unique_ptr<environment::VolumetricFogPass> volumetric_fog_pass_;
-  std::shared_ptr<resources::TextureBinder> sky_texture_binder_;
+  std::vector<resources::TextureHold> sky_cubes_;
   content::ResourceKey logged_uncalibrated_sky_cubemap_ {};
   environment::VolumetricFogPass::RecordState pending_volumetric_fog_state_ {};
   environment::LocalFogVolumeTiledCullingPass::RecordState

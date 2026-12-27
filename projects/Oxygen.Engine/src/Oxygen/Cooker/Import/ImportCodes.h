@@ -35,7 +35,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kOutputMissing = "import.output_missing";
   inline constexpr std::string_view kOutputMountMixed = "import.output_mount_mixed";
   inline constexpr std::string_view kPhysicsResourceEmitterFinalizeFailed = "import.physics_resource_emitter_finalize_failed";
-  inline constexpr std::string_view kPlanBufferUnmapped = "import.plan.buffer_unmapped";
   inline constexpr std::string_view kPlanCapacityBlocked = "import.plan.capacity_blocked";
   inline constexpr std::string_view kPlanDeadlock = "import.plan.deadlock";
   inline constexpr std::string_view kPlanGeometryUnmapped = "import.plan.geometry_unmapped";
@@ -163,13 +162,11 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kGeometryDescriptorRequestInvalidJson = "geometry.descriptor.request_invalid_json";
   inline constexpr std::string_view kGeometryDescriptorSchemaValidationFailed = "geometry.descriptor.schema_validation_failed";
   inline constexpr std::string_view kGeometryDescriptorSchemaValidatorFailure = "geometry.descriptor.schema_validator_failure";
-  inline constexpr std::string_view kGeometryDescriptorSerializeFailed = "geometry.descriptor.serialize_failed";
   inline constexpr std::string_view kGeometryDescriptorSubmeshBoundsInvalid = "geometry.descriptor.submesh_bounds_invalid";
   inline constexpr std::string_view kGeometryDescriptorSurfaceDuplicate = "geometry.descriptor.surface_duplicate";
   inline constexpr std::string_view kGeometryDescriptorSurfaceIdInvalid = "geometry.descriptor.surface_id_invalid";
   inline constexpr std::string_view kGeometryDescriptorSurfaceUnknown = "geometry.descriptor.surface_unknown";
   inline constexpr std::string_view kGeometryDescriptorViewBoundsInvalid = "geometry.descriptor.view_bounds_invalid";
-  inline constexpr std::string_view kGeometryDescriptorViewCountOverflow = "geometry.descriptor.view_count_overflow";
   inline constexpr std::string_view kGeometryMaterialMissing = "geometry.material.missing";
   inline constexpr std::string_view kGeometryMaterialTypeMismatch = "geometry.material.type_mismatch";
   inline constexpr std::string_view kGeometryProceduralGenerationFailed = "geometry.procedural.generation_failed";
@@ -201,7 +198,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kInputContextNameDuplicate = "input.context.name_duplicate";
   inline constexpr std::string_view kInputContextSerializeFailed = "input.context.serialize_failed";
   inline constexpr std::string_view kInputContextStringTableOverflow = "input.context.string_table_overflow";
-  inline constexpr std::string_view kInputContextTriggerAuxIgnored = "input.context.trigger_aux_ignored";
   inline constexpr std::string_view kInputContextTriggerCountOverflow = "input.context.trigger_count_overflow";
   inline constexpr std::string_view kInputContextTriggerInvalid = "input.context.trigger_invalid";
   inline constexpr std::string_view kInputImportParseFailed = "input.import.parse_failed";
@@ -272,7 +268,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kMeshNoRanges = "mesh.no_ranges";
   inline constexpr std::string_view kMeshNormalsMismatch = "mesh.normals.mismatch";
   inline constexpr std::string_view kMeshProceduralUnsupported = "mesh.procedural_unsupported";
-  inline constexpr std::string_view kMeshSerializeFailed = "mesh.serialize_failed";
   inline constexpr std::string_view kMeshSkinningBuffers = "mesh.skinning_buffers";
   inline constexpr std::string_view kMeshSkinningBuffersMismatch = "mesh.skinning_buffers_mismatch";
   inline constexpr std::string_view kMeshSkinningMismatch = "mesh.skinning.mismatch";
@@ -483,6 +478,7 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kScriptSidecarInstanceOverrideInvalid = "script.sidecar.instance_override_invalid";
   inline constexpr std::string_view kScriptSidecarInstanceOverrideUnresolved = "script.sidecar.instance_override_unresolved";
   inline constexpr std::string_view kScriptSidecarInstanceRootInvalid = "script.sidecar.instance_root_invalid";
+  inline constexpr std::string_view kScriptSidecarInstanceSceneUnavailable = "script.sidecar.instance_scene_unavailable";
   inline constexpr std::string_view kScriptSidecarInstanceScriptUnavailable = "script.sidecar.instance_script_unavailable";
   inline constexpr std::string_view kScriptSidecarIoUnavailable = "script.sidecar.io_unavailable";
   inline constexpr std::string_view kScriptSidecarNodePathInvalid = "script.sidecar.node_path_invalid";
@@ -493,7 +489,6 @@ namespace oxygen::content::import::import_codes {
   inline constexpr std::string_view kScriptSidecarParamDuplicate = "script.sidecar.param_duplicate";
   inline constexpr std::string_view kScriptSidecarParamInvalid = "script.sidecar.param_invalid";
   inline constexpr std::string_view kScriptSidecarParamNodeOutOfRange = "script.sidecar.param_node_out_of_range";
-  inline constexpr std::string_view kScriptSidecarParamOffsetOverflow = "script.sidecar.param_offset_overflow";
   inline constexpr std::string_view kScriptSidecarParamTypeMismatch = "script.sidecar.param_type_mismatch";
   inline constexpr std::string_view kScriptSidecarParamUndeclared = "script.sidecar.param_undeclared";
   inline constexpr std::string_view kScriptSidecarParseFailed = "script.sidecar.parse_failed";

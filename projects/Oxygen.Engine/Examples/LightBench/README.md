@@ -42,8 +42,9 @@ parameters for the active preset.
 
 ## Photometric Reference Values
 
-The calibration scene features three rough dielectric cards (**Gray**, **White**,
-**Black** from left to right) with linear reflectances of 0.18, 0.90, and 0.02.
+The calibration scene features three rough dielectric cards (**Gray**,
+**White**, **Black** from left to right) with linear reflectances of 0.18, 0.90,
+and 0.02.
 
 Under 1000-lux white directional light, theoretical surface luminance values
 are:
@@ -77,7 +78,8 @@ account for material packing, sampling and output encoding.
 - **Post Process Panel**: Adjust exposure mode, key, compensation, tone mapping
   curve, and gamma.
 - **Camera Panel**: Navigation and orthographic framing controls.
-- **Console**: [Validated post-process and preset commands](../DemoShell/Console.md)
+- **Console**:
+  [Validated post-process and preset commands](../DemoShell/Docs/console-commands.md)
   are available in ordinary Debug and Release builds.
 - **Save / Load Settings**:
   - Scene settings can be serialized to JSON.
@@ -133,6 +135,7 @@ When visually inspecting LightBench:
 
 The Test Engine suite runs the actual app's controls in Debug and Release:
 numeric entry/cancel/focus/drag, modes/curves/masks, complete Save/Reset/Load,
-panel return without camera changes, and typed console workflows. Instrumentation
-is enabled by default by `build-tree generate`. Use `-UiTests:$false` for
-final-release builds. See [test setup and commands](Test/README.md).
+panel return without camera changes, and typed console workflows.
+Instrumentation is enabled by default by `build-tree generate`. Use
+`-UiTests:$false` for final-release builds. See
+[test setup and commands](test/README.md).

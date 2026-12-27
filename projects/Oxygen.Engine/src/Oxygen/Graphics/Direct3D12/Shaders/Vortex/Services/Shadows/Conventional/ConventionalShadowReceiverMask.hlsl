@@ -65,7 +65,8 @@ void VortexShadowReceiverMaskDepthCS(uint3 dispatch_id : SV_DispatchThreadID)
     }
 }
 
-// One thread per draw; a translucent draw marks every tile its box covers.
+// One thread for each translucent draw of the view, which marks every tile its
+// box covers.
 [shader("compute")]
 [numthreads(SHADOW_RECEIVER_LINEAR_GROUP_SIZE, 1, 1)]
 void VortexShadowReceiverMaskTranslucentCS(uint3 dispatch_id : SV_DispatchThreadID)

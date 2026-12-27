@@ -13,33 +13,34 @@
 #include <cstdint>
 #include <type_traits>
 
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Vortex/Types/BindlessSlots.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex {
 
 //! Bindless draw-system routing record of one view.
 struct alignas(16) DrawFrameBindings {
-  BindlessDrawMetadataSlot draw_metadata_slot {};
-  BindlessWorldsSlot current_worlds_slot {};
-  BindlessWorldsSlot previous_worlds_slot {};
-  BindlessNormalsSlot normal_matrices_slot {};
+  //! One ShapeRow for each shape of the scene.
+  BindlessShapeRowsSlot shape_rows_slot {};
   BindlessMaterialShadingConstantsSlot material_shading_constants_slot {};
   BindlessProceduralGridMaterialConstantsSlot
     procedural_grid_material_constants_slot {};
-  BindlessInstanceDataSlot instance_data_slot {};
   BindlessMaterialWpoPublicationsSlot current_material_wpo_slot {};
   BindlessMaterialWpoPublicationsSlot previous_material_wpo_slot {};
   BindlessMotionVectorStatusPublicationsSlot
     current_motion_vector_status_slot {};
   BindlessMotionVectorStatusPublicationsSlot
     previous_motion_vector_status_slot {};
-  BindlessVelocityDrawMetadataSlot velocity_draw_metadata_slot {};
-  //! One DrawCullRecord per draw, in draw-metadata order.
-  BindlessDrawCullRecordsSlot cull_records_slot {};
+  //! One DrawRow for each draw of the scene. Views and shadows draw from them.
+  BindlessDrawRowsSlot draw_rows_slot {};
+  //! What moves the vertices of each draw of draw_rows_slot. Invalid when no
+  //! material of the scene does.
+  BindlessVelocityDrawMetadataSlot draw_motion_slot {};
   std::uint32_t _pad0 { 0U };
   std::uint32_t _pad1 { 0U };
   std::uint32_t _pad2 { 0U };
@@ -47,109 +48,105 @@ struct alignas(16) DrawFrameBindings {
 
 static_assert(std::is_standard_layout_v<DrawFrameBindings>);
 static_assert(std::is_trivially_copyable_v<DrawFrameBindings>);
-static_assert(sizeof(DrawFrameBindings) == 64U);
+static_assert(sizeof(DrawFrameBindings) == 48U);
 static_assert(alignof(DrawFrameBindings) == 16U);
-static_assert(offsetof(DrawFrameBindings, draw_metadata_slot) == 0U);
-static_assert(offsetof(DrawFrameBindings, current_worlds_slot) == 4U);
-static_assert(offsetof(DrawFrameBindings, previous_worlds_slot) == 8U);
-static_assert(offsetof(DrawFrameBindings, normal_matrices_slot) == 12U);
+static_assert(offsetof(DrawFrameBindings, shape_rows_slot) == 0U);
 static_assert(
-  offsetof(DrawFrameBindings, material_shading_constants_slot) == 16U);
+  offsetof(DrawFrameBindings, material_shading_constants_slot) == 4U);
 static_assert(
-  offsetof(DrawFrameBindings, procedural_grid_material_constants_slot) == 20U);
-static_assert(offsetof(DrawFrameBindings, instance_data_slot) == 24U);
-static_assert(offsetof(DrawFrameBindings, current_material_wpo_slot) == 28U);
-static_assert(offsetof(DrawFrameBindings, previous_material_wpo_slot) == 32U);
+  offsetof(DrawFrameBindings, procedural_grid_material_constants_slot) == 8U);
+static_assert(offsetof(DrawFrameBindings, current_material_wpo_slot) == 12U);
+static_assert(offsetof(DrawFrameBindings, previous_material_wpo_slot) == 16U);
 static_assert(
-  offsetof(DrawFrameBindings, current_motion_vector_status_slot) == 36U);
+  offsetof(DrawFrameBindings, current_motion_vector_status_slot) == 20U);
 static_assert(
-  offsetof(DrawFrameBindings, previous_motion_vector_status_slot) == 40U);
-static_assert(offsetof(DrawFrameBindings, velocity_draw_metadata_slot) == 44U);
-static_assert(offsetof(DrawFrameBindings, cull_records_slot) == 48U);
-static_assert(offsetof(DrawFrameBindings, _pad0) == 52U);
-static_assert(offsetof(DrawFrameBindings, _pad1) == 56U);
-static_assert(offsetof(DrawFrameBindings, _pad2) == 60U);
+  offsetof(DrawFrameBindings, previous_motion_vector_status_slot) == 24U);
+static_assert(offsetof(DrawFrameBindings, draw_rows_slot) == 28U);
+static_assert(offsetof(DrawFrameBindings, draw_motion_slot) == 32U);
+static_assert(offsetof(DrawFrameBindings, _pad0) == 36U);
+static_assert(offsetof(DrawFrameBindings, _pad1) == 40U);
+static_assert(offsetof(DrawFrameBindings, _pad2) == 44U);
 
-//! Per-draw metadata: geometry buffers, draw configuration and the
-//! transform, instance and material indirections of one draw.
-//! Populated on the CPU; shaders read it through
-//! DrawFrameBindings::draw_metadata_slot. 64 bytes, so a 16-byte aligned
-//! staging offset is always a multiple of the stride.
-struct DrawMetadata {
-  //! Vertex buffer of the mesh.
+//! Where a shape is. Its scene has one row for it, which all views share
+//! and which is only written when something of it changes.
+struct ShapeRow {
+  glm::mat4 world { 1.0F };
+  //! Where it was in the last frame. The same as `world` when it has no motion.
+  glm::mat4 last_world { 1.0F };
+  //! Turns normals into the world: the inverse transpose of the upper 3x3.
+  glm::mat4 normals { 1.0F };
+  //! 1 from its first move on, or when something moves its vertices, and for
+  //! good.
+  std::uint32_t has_moved { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShapeRow>);
+static_assert(std::is_trivially_copyable_v<ShapeRow>);
+static_assert(sizeof(ShapeRow) == 208U);
+static_assert(offsetof(ShapeRow, world) == 0U);
+static_assert(offsetof(ShapeRow, last_world) == 64U);
+static_assert(offsetof(ShapeRow, normals) == 128U);
+static_assert(offsetof(ShapeRow, has_moved) == 192U);
+static_assert(offsetof(ShapeRow, _pad0) == 196U);
+static_assert(offsetof(ShapeRow, _pad1) == 200U);
+static_assert(offsetof(ShapeRow, _pad2) == 204U);
+
+//! One draw of the GPU scene: a part of a shape at one LOD. Its scene has
+//! one row for it, which all views share. Nothing in it depends on a
+//! camera or on where the shape is.
+struct DrawRow {
   ShaderVisibleIndex vertex_buffer_index { kInvalidShaderVisibleIndex };
-  //! Index buffer of the mesh.
+  //! Invalid when the mesh has no indices.
   ShaderVisibleIndex index_buffer_index { kInvalidShaderVisibleIndex };
-  //! Start index within the mesh index buffer.
   std::uint32_t first_index { 0U };
-  //! Base vertex offset (can be negative).
   std::int32_t base_vertex { 0 };
   //! 0 = non-indexed, 1 = indexed.
   std::uint32_t is_indexed { 0U };
-  //! Number of instances (at least 1).
-  std::uint32_t instance_count { 0U };
   //! Number of indices of an indexed draw.
   std::uint32_t index_count { 0U };
   //! Number of vertices of a non-indexed draw.
   std::uint32_t vertex_count { 0U };
-  //! Stable MaterialRegistry handle (0 sentinel).
-  std::uint32_t material_handle { 0U };
-  //! Index into the world and normal transform arrays.
-  std::uint32_t transform_index { 0U };
-  //! Bindless index of the instance metadata buffer.
-  std::uint32_t instance_metadata_buffer_index { 0U };
-  //! Offset into the instance metadata buffer.
-  std::uint32_t instance_metadata_offset { 0U };
-  //! Pass mask.
-  PassMask flags {};
-  //! Transform-handle generation, for stable primitive identity.
-  std::uint32_t transform_generation { 0U };
+  //! The row of its material.
+  std::uint32_t material_index { 0U };
+  //! The ShapeRow of its shape.
+  ShapeIndex shape_index {};
+  //! A view draws it only when it shows this LOD of the shape.
+  std::uint32_t lod { 0U };
   //! Stable submesh id within the geometry asset.
   std::uint32_t submesh_index { 0U };
+  //! Pass mask.
+  PassMask passes {};
+  //! The middle of its box, relative to the shape.
+  glm::vec3 box_center { 0.0F };
   //! DrawPrimitiveFlagBits.
   std::uint32_t primitive_flags { 0U };
-};
-
-static_assert(std::is_standard_layout_v<DrawMetadata>);
-static_assert(std::is_trivially_copyable_v<DrawMetadata>);
-static_assert(sizeof(DrawMetadata) == 64U);
-static_assert(offsetof(DrawMetadata, vertex_buffer_index) == 0U);
-static_assert(offsetof(DrawMetadata, index_buffer_index) == 4U);
-static_assert(offsetof(DrawMetadata, first_index) == 8U);
-static_assert(offsetof(DrawMetadata, base_vertex) == 12U);
-static_assert(offsetof(DrawMetadata, is_indexed) == 16U);
-static_assert(offsetof(DrawMetadata, instance_count) == 20U);
-static_assert(offsetof(DrawMetadata, index_count) == 24U);
-static_assert(offsetof(DrawMetadata, vertex_count) == 28U);
-static_assert(offsetof(DrawMetadata, material_handle) == 32U);
-static_assert(offsetof(DrawMetadata, transform_index) == 36U);
-static_assert(offsetof(DrawMetadata, instance_metadata_buffer_index) == 40U);
-static_assert(offsetof(DrawMetadata, instance_metadata_offset) == 44U);
-static_assert(offsetof(DrawMetadata, flags) == 48U);
-static_assert(offsetof(DrawMetadata, transform_generation) == 52U);
-static_assert(offsetof(DrawMetadata, submesh_index) == 56U);
-static_assert(offsetof(DrawMetadata, primitive_flags) == 60U);
-
-//! Per-draw culling record, one per draw in draw-metadata order. A
-//! single draw stores its mesh view's local box; the cull kernels
-//! transform it by the draw's world matrix into an oriented box. An
-//! instanced batch stores the world AABB union of its instances and
-//! sets kWorldSpaceBox. History slots are per culling view, so they live
-//! in each view's own slot buffer.
-struct DrawCullRecord {
-  glm::vec3 box_center { 0.0F };
-  std::uint32_t _pad0 { 0U };
+  //! Half of the size of its box.
   glm::vec3 box_extent { 0.0F };
-  //! DrawCullFlagBits.
-  std::uint32_t flags { 0U };
+  //! 1 when it has no usable box, so it is never culled.
+  std::uint32_t always_visible { 0U };
 };
 
-static_assert(std::is_standard_layout_v<DrawCullRecord>);
-static_assert(std::is_trivially_copyable_v<DrawCullRecord>);
-static_assert(sizeof(DrawCullRecord) == 32U);
-static_assert(offsetof(DrawCullRecord, box_center) == 0U);
-static_assert(offsetof(DrawCullRecord, _pad0) == 12U);
-static_assert(offsetof(DrawCullRecord, box_extent) == 16U);
-static_assert(offsetof(DrawCullRecord, flags) == 28U);
+static_assert(std::is_standard_layout_v<DrawRow>);
+static_assert(std::is_trivially_copyable_v<DrawRow>);
+static_assert(sizeof(DrawRow) == 80U);
+static_assert(offsetof(DrawRow, vertex_buffer_index) == 0U);
+static_assert(offsetof(DrawRow, index_buffer_index) == 4U);
+static_assert(offsetof(DrawRow, first_index) == 8U);
+static_assert(offsetof(DrawRow, base_vertex) == 12U);
+static_assert(offsetof(DrawRow, is_indexed) == 16U);
+static_assert(offsetof(DrawRow, index_count) == 20U);
+static_assert(offsetof(DrawRow, vertex_count) == 24U);
+static_assert(offsetof(DrawRow, material_index) == 28U);
+static_assert(offsetof(DrawRow, shape_index) == 32U);
+static_assert(offsetof(DrawRow, lod) == 36U);
+static_assert(offsetof(DrawRow, submesh_index) == 40U);
+static_assert(offsetof(DrawRow, passes) == 44U);
+static_assert(offsetof(DrawRow, box_center) == 48U);
+static_assert(offsetof(DrawRow, primitive_flags) == 60U);
+static_assert(offsetof(DrawRow, box_extent) == 64U);
+static_assert(offsetof(DrawRow, always_visible) == 76U);
 
 } // namespace oxygen::vortex

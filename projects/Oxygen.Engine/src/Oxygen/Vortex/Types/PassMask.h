@@ -17,27 +17,19 @@
 
 namespace oxygen::vortex {
 
-//! Render pass classification flags for DrawMetadata records.
+//! Render pass classification flags of a draw.
 /*!
- Each DrawMetadata carries a bit mask describing which high-level rendering
+ Each `DrawRow` carries a bit mask describing which high-level rendering
  bucket(s) it belongs to. Current taxonomy is conservative; future bits are
  reserved and documented for design continuity.
 
  Active bits:
   - kDoubleSided  : Disable backface culling for this draw.
-  -
- kOpaque       : Depth-writing opaque surfaces.
-  - kMasked       :
- Depth-writing alpha-tested (cutout) surfaces.
- - kTransparent  : Alpha blended
+  - kOpaque       : Depth-writing opaque surfaces.
+  - kMasked       : Depth-writing alpha-tested (cutout) surfaces.
+  - kTransparent  : Alpha blended surfaces (depth read, no depth write).
+  - kShadowCaster : Casts shadows.
 
- surfaces (depth read, no depth write).
-  - kMainViewVisible :
-
- Main-view-visible draw participation.
-  - kShadowCaster : Participates in
-
- shadow-caster submission.
  Reserved (not yet produced):
   - kAdditive     : Additive/emissive order-dependent.
   - kTransmission : Refraction / glass / subsurface.
@@ -55,7 +47,6 @@ enum class PassMaskBit : uint32_t {
   kDecal = OXYGEN_FLAG(7),
   kUi = OXYGEN_FLAG(8),
   kShadowCaster = OXYGEN_FLAG(9),
-  kMainViewVisible = OXYGEN_FLAG(10),
   //! Negative world determinant: reverse raster front-face winding.
   kReverseWinding = OXYGEN_FLAG(11),
 };
@@ -81,8 +72,7 @@ using PassMaskBase = oxygen::NamedType<uint32_t,
  methods to manipulate PassMask bits.
 */
 class PassMask : public PassMaskBase {
-  static_assert(
-    std::is_same_v<typename PassMaskBase::UnderlyingType, uint32_t>);
+  static_assert(std::is_same_v<PassMaskBase::UnderlyingType, uint32_t>);
 
 public:
   PassMask()
@@ -150,7 +140,7 @@ inline auto to_string(PassMask mask) -> std::string
     PassMaskBit flag;
     std::string_view name;
   };
-  static constexpr std::array<Entry, 11> kTable = {
+  static constexpr std::array<Entry, 10> kTable = {
     {
       { .flag = PassMaskBit::kDoubleSided, .name = "DoubleSided" },
       { .flag = PassMaskBit::kOpaque, .name = "Opaque" },
@@ -161,7 +151,6 @@ inline auto to_string(PassMask mask) -> std::string
       { .flag = PassMaskBit::kDecal, .name = "Decal" },
       { .flag = PassMaskBit::kUi, .name = "UI" },
       { .flag = PassMaskBit::kShadowCaster, .name = "ShadowCaster" },
-      { .flag = PassMaskBit::kMainViewVisible, .name = "MainViewVisible" },
       { .flag = PassMaskBit::kReverseWinding, .name = "ReverseWinding" },
     },
   };

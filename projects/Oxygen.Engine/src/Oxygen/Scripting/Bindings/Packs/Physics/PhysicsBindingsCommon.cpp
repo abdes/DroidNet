@@ -19,6 +19,7 @@
 #include <lua.h>
 #include <lualib.h>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
@@ -239,20 +240,20 @@ namespace {
 
   auto BodyHandleIsValid(lua_State* state) -> int
   {
-    const auto* handle = CheckBodyHandle(state, 1);
-    lua_pushboolean(state, physics::IsValid(handle->body_id) ? 1 : 0);
+    const auto& handle = CheckBodyHandle(state, 1);
+    lua_pushboolean(state, physics::IsValid(handle.body_id) ? 1 : 0);
     return 1;
   }
 
   auto BodyHandleToString(lua_State* state) -> int
   {
-    const auto* handle = CheckBodyHandle(state, 1);
+    const auto& handle = CheckBodyHandle(state, 1);
     const auto text = std::string("BodyHandle{world=")
-                        .append(physics::to_string(handle->world_id))
+                        .append(physics::to_string(handle.world_id))
                         .append(", body=")
-                        .append(physics::to_string(handle->body_id))
+                        .append(physics::to_string(handle.body_id))
                         .append(", type=")
-                        .append(physics::body::to_string(handle->body_type))
+                        .append(physics::body::to_string(handle.body_type))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -260,28 +261,28 @@ namespace {
 
   auto BodyHandleEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckBodyHandle(state, 1);
-    const auto* rhs = CheckBodyHandle(state, 2);
+    const auto& lhs = CheckBodyHandle(state, 1);
+    const auto& rhs = CheckBodyHandle(state, 2);
     const auto equal
-      = lhs->world_id == rhs->world_id && lhs->body_id == rhs->body_id;
+      = lhs.world_id == rhs.world_id && lhs.body_id == rhs.body_id;
     lua_pushboolean(state, equal ? 1 : 0);
     return 1;
   }
 
   auto CharacterHandleIsValid(lua_State* state) -> int
   {
-    const auto* handle = CheckCharacterHandle(state, 1);
-    lua_pushboolean(state, physics::IsValid(handle->character_id) ? 1 : 0);
+    const auto& handle = CheckCharacterHandle(state, 1);
+    lua_pushboolean(state, physics::IsValid(handle.character_id) ? 1 : 0);
     return 1;
   }
 
   auto CharacterHandleToString(lua_State* state) -> int
   {
-    const auto* handle = CheckCharacterHandle(state, 1);
+    const auto& handle = CheckCharacterHandle(state, 1);
     const auto text = std::string("CharacterHandle{world=")
-                        .append(physics::to_string(handle->world_id))
+                        .append(physics::to_string(handle.world_id))
                         .append(", character=")
-                        .append(physics::to_string(handle->character_id))
+                        .append(physics::to_string(handle.character_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -289,26 +290,26 @@ namespace {
 
   auto CharacterHandleEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckCharacterHandle(state, 1);
-    const auto* rhs = CheckCharacterHandle(state, 2);
-    const auto equal = lhs->world_id == rhs->world_id
-      && lhs->character_id == rhs->character_id;
+    const auto& lhs = CheckCharacterHandle(state, 1);
+    const auto& rhs = CheckCharacterHandle(state, 2);
+    const auto equal
+      = lhs.world_id == rhs.world_id && lhs.character_id == rhs.character_id;
     lua_pushboolean(state, equal ? 1 : 0);
     return 1;
   }
 
   auto BodyIdIsValid(lua_State* state) -> int
   {
-    const auto* id = CheckBodyId(state, 1);
-    lua_pushboolean(state, physics::IsValid(id->body_id) ? 1 : 0);
+    const auto& id = CheckBodyId(state, 1);
+    lua_pushboolean(state, physics::IsValid(id.body_id) ? 1 : 0);
     return 1;
   }
 
   auto BodyIdToString(lua_State* state) -> int
   {
-    const auto* id = CheckBodyId(state, 1);
+    const auto& id = CheckBodyId(state, 1);
     const auto text = std::string("BodyId{")
-                        .append(physics::to_string(id->body_id))
+                        .append(physics::to_string(id.body_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -316,24 +317,24 @@ namespace {
 
   auto BodyIdEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckBodyId(state, 1);
-    const auto* rhs = CheckBodyId(state, 2);
-    lua_pushboolean(state, lhs->body_id == rhs->body_id ? 1 : 0);
+    const auto& lhs = CheckBodyId(state, 1);
+    const auto& rhs = CheckBodyId(state, 2);
+    lua_pushboolean(state, lhs.body_id == rhs.body_id ? 1 : 0);
     return 1;
   }
 
   auto CharacterIdIsValid(lua_State* state) -> int
   {
-    const auto* id = CheckCharacterId(state, 1);
-    lua_pushboolean(state, physics::IsValid(id->character_id) ? 1 : 0);
+    const auto& id = CheckCharacterId(state, 1);
+    lua_pushboolean(state, physics::IsValid(id.character_id) ? 1 : 0);
     return 1;
   }
 
   auto CharacterIdToString(lua_State* state) -> int
   {
-    const auto* id = CheckCharacterId(state, 1);
+    const auto& id = CheckCharacterId(state, 1);
     const auto text = std::string("CharacterId{")
-                        .append(physics::to_string(id->character_id))
+                        .append(physics::to_string(id.character_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -341,26 +342,26 @@ namespace {
 
   auto CharacterIdEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckCharacterId(state, 1);
-    const auto* rhs = CheckCharacterId(state, 2);
-    lua_pushboolean(state, lhs->character_id == rhs->character_id ? 1 : 0);
+    const auto& lhs = CheckCharacterId(state, 1);
+    const auto& rhs = CheckCharacterId(state, 2);
+    lua_pushboolean(state, lhs.character_id == rhs.character_id ? 1 : 0);
     return 1;
   }
 
   auto AggregateHandleIsValid(lua_State* state) -> int
   {
-    const auto* handle = CheckAggregateHandle(state, 1);
-    lua_pushboolean(state, physics::IsValid(handle->aggregate_id) ? 1 : 0);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    lua_pushboolean(state, physics::IsValid(handle.aggregate_id) ? 1 : 0);
     return 1;
   }
 
   auto AggregateHandleToString(lua_State* state) -> int
   {
-    const auto* handle = CheckAggregateHandle(state, 1);
+    const auto& handle = CheckAggregateHandle(state, 1);
     const auto text = std::string("AggregateHandle{world=")
-                        .append(physics::to_string(handle->world_id))
+                        .append(physics::to_string(handle.world_id))
                         .append(", aggregate=")
-                        .append(physics::to_string(handle->aggregate_id))
+                        .append(physics::to_string(handle.aggregate_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -368,26 +369,26 @@ namespace {
 
   auto AggregateHandleEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckAggregateHandle(state, 1);
-    const auto* rhs = CheckAggregateHandle(state, 2);
-    const auto equal = lhs->world_id == rhs->world_id
-      && lhs->aggregate_id == rhs->aggregate_id;
+    const auto& lhs = CheckAggregateHandle(state, 1);
+    const auto& rhs = CheckAggregateHandle(state, 2);
+    const auto equal
+      = lhs.world_id == rhs.world_id && lhs.aggregate_id == rhs.aggregate_id;
     lua_pushboolean(state, equal ? 1 : 0);
     return 1;
   }
 
   auto AggregateIdIsValid(lua_State* state) -> int
   {
-    const auto* id = CheckAggregateId(state, 1);
-    lua_pushboolean(state, physics::IsValid(id->aggregate_id) ? 1 : 0);
+    const auto& id = CheckAggregateId(state, 1);
+    lua_pushboolean(state, physics::IsValid(id.aggregate_id) ? 1 : 0);
     return 1;
   }
 
   auto AggregateIdToString(lua_State* state) -> int
   {
-    const auto* id = CheckAggregateId(state, 1);
+    const auto& id = CheckAggregateId(state, 1);
     const auto text = std::string("AggregateId{")
-                        .append(physics::to_string(id->aggregate_id))
+                        .append(physics::to_string(id.aggregate_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -395,24 +396,24 @@ namespace {
 
   auto AggregateIdEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckAggregateId(state, 1);
-    const auto* rhs = CheckAggregateId(state, 2);
-    lua_pushboolean(state, lhs->aggregate_id == rhs->aggregate_id ? 1 : 0);
+    const auto& lhs = CheckAggregateId(state, 1);
+    const auto& rhs = CheckAggregateId(state, 2);
+    lua_pushboolean(state, lhs.aggregate_id == rhs.aggregate_id ? 1 : 0);
     return 1;
   }
 
   auto JointIdIsValid(lua_State* state) -> int
   {
-    const auto* id = CheckJointId(state, 1);
-    lua_pushboolean(state, physics::IsValid(id->joint_id) ? 1 : 0);
+    const auto& id = CheckJointId(state, 1);
+    lua_pushboolean(state, physics::IsValid(id.joint_id) ? 1 : 0);
     return 1;
   }
 
   auto JointIdToString(lua_State* state) -> int
   {
-    const auto* id = CheckJointId(state, 1);
+    const auto& id = CheckJointId(state, 1);
     const auto text = std::string("JointId{")
-                        .append(physics::to_string(id->joint_id))
+                        .append(physics::to_string(id.joint_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -420,26 +421,26 @@ namespace {
 
   auto JointIdEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckJointId(state, 1);
-    const auto* rhs = CheckJointId(state, 2);
-    lua_pushboolean(state, lhs->joint_id == rhs->joint_id ? 1 : 0);
+    const auto& lhs = CheckJointId(state, 1);
+    const auto& rhs = CheckJointId(state, 2);
+    lua_pushboolean(state, lhs.joint_id == rhs.joint_id ? 1 : 0);
     return 1;
   }
 
   auto JointHandleIsValid(lua_State* state) -> int
   {
-    const auto* handle = CheckJointHandle(state, 1);
-    lua_pushboolean(state, physics::IsValid(handle->joint_id) ? 1 : 0);
+    const auto& handle = CheckJointHandle(state, 1);
+    lua_pushboolean(state, physics::IsValid(handle.joint_id) ? 1 : 0);
     return 1;
   }
 
   auto JointHandleToString(lua_State* state) -> int
   {
-    const auto* handle = CheckJointHandle(state, 1);
+    const auto& handle = CheckJointHandle(state, 1);
     const auto text = std::string("JointHandle{world=")
-                        .append(physics::to_string(handle->world_id))
+                        .append(physics::to_string(handle.world_id))
                         .append(", joint=")
-                        .append(physics::to_string(handle->joint_id))
+                        .append(physics::to_string(handle.joint_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -447,26 +448,26 @@ namespace {
 
   auto JointHandleEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckJointHandle(state, 1);
-    const auto* rhs = CheckJointHandle(state, 2);
+    const auto& lhs = CheckJointHandle(state, 1);
+    const auto& rhs = CheckJointHandle(state, 2);
     const auto equal
-      = lhs->world_id == rhs->world_id && lhs->joint_id == rhs->joint_id;
+      = lhs.world_id == rhs.world_id && lhs.joint_id == rhs.joint_id;
     lua_pushboolean(state, equal ? 1 : 0);
     return 1;
   }
 
   auto ShapeIdIsValid(lua_State* state) -> int
   {
-    const auto* id = CheckShapeId(state, 1);
-    lua_pushboolean(state, physics::IsValid(id->shape_id) ? 1 : 0);
+    const auto& id = CheckShapeId(state, 1);
+    lua_pushboolean(state, physics::IsValid(id.shape_id) ? 1 : 0);
     return 1;
   }
 
   auto ShapeIdToString(lua_State* state) -> int
   {
-    const auto* id = CheckShapeId(state, 1);
+    const auto& id = CheckShapeId(state, 1);
     const auto text = std::string("ShapeId{")
-                        .append(physics::to_string(id->shape_id))
+                        .append(physics::to_string(id.shape_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -474,24 +475,24 @@ namespace {
 
   auto ShapeIdEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckShapeId(state, 1);
-    const auto* rhs = CheckShapeId(state, 2);
-    lua_pushboolean(state, lhs->shape_id == rhs->shape_id ? 1 : 0);
+    const auto& lhs = CheckShapeId(state, 1);
+    const auto& rhs = CheckShapeId(state, 2);
+    lua_pushboolean(state, lhs.shape_id == rhs.shape_id ? 1 : 0);
     return 1;
   }
 
   auto ShapeInstanceIdIsValid(lua_State* state) -> int
   {
-    const auto* id = CheckShapeInstanceId(state, 1);
-    lua_pushboolean(state, physics::IsValid(id->shape_instance_id) ? 1 : 0);
+    const auto& id = CheckShapeInstanceId(state, 1);
+    lua_pushboolean(state, physics::IsValid(id.shape_instance_id) ? 1 : 0);
     return 1;
   }
 
   auto ShapeInstanceIdToString(lua_State* state) -> int
   {
-    const auto* id = CheckShapeInstanceId(state, 1);
+    const auto& id = CheckShapeInstanceId(state, 1);
     const auto text = std::string("ShapeInstanceId{")
-                        .append(physics::to_string(id->shape_instance_id))
+                        .append(physics::to_string(id.shape_instance_id))
                         .append("}");
     lua_pushstring(state, text.c_str());
     return 1;
@@ -499,10 +500,10 @@ namespace {
 
   auto ShapeInstanceIdEq(lua_State* state) -> int
   {
-    const auto* lhs = CheckShapeInstanceId(state, 1);
-    const auto* rhs = CheckShapeInstanceId(state, 2);
+    const auto& lhs = CheckShapeInstanceId(state, 1);
+    const auto& rhs = CheckShapeInstanceId(state, 2);
     lua_pushboolean(
-      state, lhs->shape_instance_id == rhs->shape_instance_id ? 1 : 0);
+      state, lhs.shape_instance_id == rhs.shape_instance_id ? 1 : 0);
     return 1;
   }
 
@@ -562,7 +563,7 @@ namespace {
     lua_pop(state, 1);
     lua_getfield(state, abs_index, "local_rotation");
     if (lua_isnil(state, -1) == 0) {
-      const auto* q = TryCheckQuat(state, -1);
+      const auto q = TryCheckQuat(state, -1);
       if (q == nullptr) {
         luaL_error(state, "shape.children local_rotation must be a quaternion");
       }
@@ -679,9 +680,9 @@ auto PushBodyHandle(lua_State* state, const physics::WorldId world_id,
 }
 
 auto CheckBodyHandle(lua_State* state, const int index)
-  -> PhysicsBodyHandleUserdata*
+  -> PhysicsBodyHandleUserdata&
 {
-  return static_cast<PhysicsBodyHandleUserdata*>(
+  return *static_cast<PhysicsBodyHandleUserdata*>(
     luaL_checkudata(state, index, kPhysicsBodyHandleMetatable));
 }
 
@@ -699,9 +700,9 @@ auto PushCharacterHandle(lua_State* state, const physics::WorldId world_id,
 }
 
 auto CheckCharacterHandle(lua_State* state, const int index)
-  -> PhysicsCharacterHandleUserdata*
+  -> PhysicsCharacterHandleUserdata&
 {
-  return static_cast<PhysicsCharacterHandleUserdata*>(
+  return *static_cast<PhysicsCharacterHandleUserdata*>(
     luaL_checkudata(state, index, kPhysicsCharacterHandleMetatable));
 }
 
@@ -714,9 +715,9 @@ auto PushBodyId(lua_State* state, const physics::BodyId body_id) -> int
   return 1;
 }
 
-auto CheckBodyId(lua_State* state, const int index) -> PhysicsBodyIdUserdata*
+auto CheckBodyId(lua_State* state, const int index) -> PhysicsBodyIdUserdata&
 {
-  return static_cast<PhysicsBodyIdUserdata*>(
+  return *static_cast<PhysicsBodyIdUserdata*>(
     luaL_checkudata(state, index, kPhysicsBodyIdMetatable));
 }
 
@@ -731,9 +732,9 @@ auto PushCharacterId(lua_State* state, const physics::CharacterId character_id)
 }
 
 auto CheckCharacterId(lua_State* state, const int index)
-  -> PhysicsCharacterIdUserdata*
+  -> PhysicsCharacterIdUserdata&
 {
-  return static_cast<PhysicsCharacterIdUserdata*>(
+  return *static_cast<PhysicsCharacterIdUserdata*>(
     luaL_checkudata(state, index, kPhysicsCharacterIdMetatable));
 }
 
@@ -751,9 +752,9 @@ auto PushAggregateHandle(lua_State* state, const physics::WorldId world_id,
 }
 
 auto CheckAggregateHandle(lua_State* state, const int index)
-  -> PhysicsAggregateHandleUserdata*
+  -> PhysicsAggregateHandleUserdata&
 {
-  return static_cast<PhysicsAggregateHandleUserdata*>(
+  return *static_cast<PhysicsAggregateHandleUserdata*>(
     luaL_checkudata(state, index, kPhysicsAggregateHandleMetatable));
 }
 
@@ -768,9 +769,9 @@ auto PushAggregateId(lua_State* state, const physics::AggregateId aggregate_id)
 }
 
 auto CheckAggregateId(lua_State* state, const int index)
-  -> PhysicsAggregateIdUserdata*
+  -> PhysicsAggregateIdUserdata&
 {
-  return static_cast<PhysicsAggregateIdUserdata*>(
+  return *static_cast<PhysicsAggregateIdUserdata*>(
     luaL_checkudata(state, index, kPhysicsAggregateIdMetatable));
 }
 
@@ -788,9 +789,9 @@ auto PushJointHandle(lua_State* state, const physics::WorldId world_id,
 }
 
 auto CheckJointHandle(lua_State* state, const int index)
-  -> PhysicsJointHandleUserdata*
+  -> PhysicsJointHandleUserdata&
 {
-  return static_cast<PhysicsJointHandleUserdata*>(
+  return *static_cast<PhysicsJointHandleUserdata*>(
     luaL_checkudata(state, index, kPhysicsJointHandleMetatable));
 }
 
@@ -803,9 +804,9 @@ auto PushJointId(lua_State* state, const physics::JointId joint_id) -> int
   return 1;
 }
 
-auto CheckJointId(lua_State* state, const int index) -> PhysicsJointIdUserdata*
+auto CheckJointId(lua_State* state, const int index) -> PhysicsJointIdUserdata&
 {
-  return static_cast<PhysicsJointIdUserdata*>(
+  return *static_cast<PhysicsJointIdUserdata*>(
     luaL_checkudata(state, index, kPhysicsJointIdMetatable));
 }
 
@@ -818,9 +819,9 @@ auto PushShapeId(lua_State* state, const physics::ShapeId shape_id) -> int
   return 1;
 }
 
-auto CheckShapeId(lua_State* state, const int index) -> PhysicsShapeIdUserdata*
+auto CheckShapeId(lua_State* state, const int index) -> PhysicsShapeIdUserdata&
 {
-  return static_cast<PhysicsShapeIdUserdata*>(
+  return *static_cast<PhysicsShapeIdUserdata*>(
     luaL_checkudata(state, index, kPhysicsShapeIdMetatable));
 }
 
@@ -835,13 +836,13 @@ auto PushShapeInstanceId(
 }
 
 auto CheckShapeInstanceId(lua_State* state, const int index)
-  -> PhysicsShapeInstanceIdUserdata*
+  -> PhysicsShapeInstanceIdUserdata&
 {
-  return static_cast<PhysicsShapeInstanceIdUserdata*>(
+  return *static_cast<PhysicsShapeInstanceIdUserdata*>(
     luaL_checkudata(state, index, kPhysicsShapeInstanceIdMetatable));
 }
 
-auto GetPhysicsModule(lua_State* state) -> physics::PhysicsModule*
+auto GetPhysicsModule(lua_State* state) -> observer_ptr<physics::PhysicsModule>
 {
   const auto engine = GetActiveEngine(state);
   if (engine == nullptr) {
@@ -851,12 +852,12 @@ auto GetPhysicsModule(lua_State* state) -> physics::PhysicsModule*
   if (!physics_opt.has_value()) {
     return nullptr;
   }
-  return &physics_opt->get();
+  return observer_ptr { &physics_opt->get() };
 }
 
 auto GetPhysicsWorldId(lua_State* state) -> std::optional<physics::WorldId>
 {
-  auto* physics_module = GetPhysicsModule(state);
+  const auto physics_module = GetPhysicsModule(state);
   if (physics_module == nullptr) {
     return std::nullopt;
   }
@@ -1050,8 +1051,8 @@ auto ParseBodyIdArray(lua_State* state, const int table_index)
   body_ids.reserve(len);
   for (int i = 1; i <= len; ++i) {
     lua_rawgeti(state, abs_index, i);
-    const auto* body_id_userdata = CheckBodyId(state, -1);
-    body_ids.push_back(body_id_userdata->body_id);
+    const auto& body_id_userdata = CheckBodyId(state, -1);
+    body_ids.push_back(body_id_userdata.body_id);
     lua_pop(state, 1);
   }
   return body_ids;
@@ -1081,18 +1082,18 @@ auto ParseBodyIdOrHandle(lua_State* state, const int index) -> physics::BodyId
   const bool is_body_id = lua_rawequal(state, mt_index, -1) != 0;
   lua_pop(state, 1);
   if (is_body_id) {
-    const auto* id = CheckBodyId(state, abs_index);
+    const auto& id = CheckBodyId(state, abs_index);
     lua_pop(state, 1);
-    return id->body_id;
+    return id.body_id;
   }
 
   luaL_getmetatable(state, kPhysicsBodyHandleMetatable);
   const bool is_body_handle = lua_rawequal(state, mt_index, -1) != 0;
   lua_pop(state, 1);
   if (is_body_handle) {
-    const auto* handle = CheckBodyHandle(state, abs_index);
+    const auto& handle = CheckBodyHandle(state, abs_index);
     lua_pop(state, 1);
-    return handle->body_id;
+    return handle.body_id;
   }
 
   lua_pop(state, 1);

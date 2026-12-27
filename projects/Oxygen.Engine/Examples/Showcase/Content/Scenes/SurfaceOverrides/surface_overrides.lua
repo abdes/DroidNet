@@ -97,7 +97,6 @@ local PLAY_POLICIES = {
   { name = "fixed LOD 3", policy = { kind = "fixed", index = 3 } },
   { name = "screen-space error", policy = SSE_POLICY },
 }
-local LOD_CHECK_FRAME = 30
 
 local passed = 0
 local failed = 0
@@ -248,18 +247,6 @@ local function validate_scene_authored(p)
     "Lod_SceneScreenSpaceError policy is the scene's")
 end
 
-local function validate_lod_selection(p)
-  check(p.lod_fixed:renderable_get_active_lod_index() == 3,
-    "Lod_Fixed2 draws LOD 3")
-  check(p.lod_scene_fixed:renderable_get_active_lod_index() == 3,
-    "Lod_SceneFixed draws LOD 3")
-  check(p.lod_asset:renderable_get_active_lod_index() ~= nil,
-    "Lod_Asset selected a LOD by distance")
-  check(p.lod_sse:renderable_get_active_lod_index() ~= nil,
-    "Lod_ScreenSpaceError selected a LOD by screen-space error")
-  log.info(string.format(TAG .. "%d checks passed, %d failed", passed, failed))
-end
-
 -- Playground -----------------------------------------------------------------
 
 local function apply_playground(self)
@@ -325,7 +312,6 @@ end
 
 function script.on_start(self)
   self.started = false
-  self.frames = 0
   self.play = {
     shade_hidden = false,
     metal_no_shadow = false,
@@ -344,19 +330,11 @@ function script.on_scene_mutation(self, _dt_seconds)
     validate_scene_authored(self.params)
     apply_static_overrides(self.params)
     validate_static(self.params)
+    log.info(string.format(TAG .. "%d checks passed, %d failed", passed, failed))
   end
   if self.play_dirty then
     self.play_dirty = false
     apply_playground(self)
-  end
-end
-
-function script.on_gameplay(self, _dt_seconds)
-  if self.frames < LOD_CHECK_FRAME then
-    self.frames = self.frames + 1
-    if self.frames == LOD_CHECK_FRAME then
-      validate_lod_selection(self.params)
-    end
   end
 end
 

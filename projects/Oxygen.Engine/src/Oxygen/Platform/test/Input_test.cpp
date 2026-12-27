@@ -29,6 +29,20 @@ TEST(InputSlots, KeySlotProperties)
   EXPECT_THAT(slot.GetInputCategoryName(), Eq(InputSlots::kKeyCategoryName));
 }
 
+// A slot leads back to its key; a slot of the mouse has none.
+// NOLINTNEXTLINE
+TEST(InputSlots, KeyForSlotIsTheKeyOfTheSlot)
+{
+  using oxygen::platform::Key;
+
+  const auto slot = InputSlots::FindByName("Space");
+
+  EXPECT_EQ(
+    InputSlots::GetKeyForSlot(slot.value_or(InputSlots::None)), Key::kSpace);
+  EXPECT_FALSE(
+    InputSlots::GetKeyForSlot(InputSlots::LeftMouseButton).has_value());
+}
+
 // NOLINTNEXTLINE
 TEST(InputSlots, ModifierKeySlotProperties)
 {

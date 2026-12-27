@@ -25,16 +25,16 @@ namespace oxygen::platform::detail {
 
 class InputSlotDetails {
 public:
-  enum class Flags {
-    kNone = 0,
+  enum class Flags : std::uint32_t {
+    kNone = 0U,
 
-    kMouseButton = 1 << 0,
-    kKeyboardKey = 1 << 1,
-    kModifierKey = 1 << 2,
+    kMouseButton = 1U << 0U,
+    kKeyboardKey = 1U << 1U,
+    kModifierKey = 1U << 2U,
 
-    kAxis1D = 1 << 16,
-    kAxis2D = 1 << 17,
-    kAxis3D = 1 << 18,
+    kAxis1D = 1U << 16U,
+    kAxis2D = 1U << 17U,
+    kAxis3D = 1U << 18U,
   };
 
   InputSlotDetails(const InputSlot& slot, std::string_view display_string,
@@ -590,6 +590,17 @@ auto InputSlots::GetInputSlotForKey(const Key key) -> InputSlot
       static_cast<std::underlying_type_t<Key>>(key));
   }
   return found->second;
+}
+
+auto InputSlots::GetKeyForSlot(const InputSlot& slot) -> std::optional<Key>
+{
+  Initialize();
+  for (const auto& [key, key_slot] : key_slots_) {
+    if (key_slot == slot) {
+      return key;
+    }
+  }
+  return std::nullopt;
 }
 
 auto InputSlots::FindByName(const std::string_view name)

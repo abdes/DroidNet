@@ -7,14 +7,10 @@
 #pragma once
 
 #if defined(_WIN32) || defined(_WIN64)
-#  ifdef OXGN_COM_STATIC
-#    define OXGN_COM_API
+#  ifdef OXGN_COM_EXPORTS
+#    define OXGN_COM_API __declspec(dllexport)
 #  else
-#    ifdef OXGN_COM_EXPORTS
-#      define OXGN_COM_API __declspec(dllexport)
-#    else
-#      define OXGN_COM_API __declspec(dllimport)
-#    endif
+#    define OXGN_COM_API __declspec(dllimport)
 #  endif
 #elif defined(__APPLE__) || defined(__linux__)
 #  ifdef OXGN_COM_EXPORTS

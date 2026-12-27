@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <optional>
 #include <span>
 #include <string>
@@ -19,7 +20,6 @@
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/Result.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
@@ -33,35 +33,26 @@
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/ComponentType.h>
 #include <Oxygen/Data/LightValidation.h>
 #include <Oxygen/Data/PakFormat.h>
-#include <Oxygen/Data/PakFormatSerioWriters.h> // IWYU pragma: keep
+#include <Oxygen/Data/SceneEncoder.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Serio/ByteReader.h>
-#include <Oxygen/Serio/MemoryStream.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
 namespace {
 
   using data::AssetKey;
-  using data::AssetType;
-  using data::ComponentType;
   using data::pak::world::DirectionalLightRecord;
   using data::pak::world::LocalFogVolumeRecord;
-  using data::pak::world::NodeRecord;
   using data::pak::world::OrthographicCameraRecord;
   using data::pak::world::PerspectiveCameraRecord;
   using data::pak::world::PointLightRecord;
   using data::pak::world::RenderableRecord;
-  using data::pak::world::SceneAssetDesc;
-  using data::pak::world::SceneComponentTableDesc;
-  using data::pak::world::SceneEnvironmentBlockHeader;
   using data::pak::world::SceneEnvironmentSystemRecordHeader;
   using data::pak::world::SpotLightRecord;
 
@@ -186,22 +177,33 @@ namespace {
       });
   }
 
-  template <typename Record>
-  [[nodiscard]] auto SerializeComponentRecords(std::span<const Record> records)
-    -> Result<std::vector<std::byte>>
+  //! The component tables of `build`, in the order a cooked scene lists them.
+  [[nodiscard]] auto ComponentTablesOf(const SceneBuild& build)
+    -> std::vector<data::SceneTable>
   {
-    serio::MemoryStream stream;
-    serio::Writer writer(stream);
-    const auto packed = writer.ScopedAlignment(1);
-    for (const auto& record : records) {
-      CHECK_RESULT(writer.Write(record));
-    }
-    const auto bytes = stream.Data();
-    return ::oxygen::Ok(std::vector<std::byte>(bytes.begin(), bytes.end()));
+    namespace world = data::pak::world;
+    using data::SceneTable;
+    return {
+      SceneTable::Of<RenderableRecord>(build.renderables),
+      SceneTable::Of<world::OverrideRecord>(build.overrides),
+      SceneTable::Of<data::pak::geometry::LodPolicyRecord>(
+        build.override_lod_policies),
+      SceneTable::Of<LocalFogVolumeRecord>(build.local_fog_volumes),
+      SceneTable::Of<PerspectiveCameraRecord>(build.perspective_cameras),
+      SceneTable::Of<OrthographicCameraRecord>(build.orthographic_cameras),
+      SceneTable::Of<DirectionalLightRecord>(build.directional_lights),
+      SceneTable::Of<PointLightRecord>(build.point_lights),
+      SceneTable::Of<SpotLightRecord>(build.spot_lights),
+      SceneTable::Of<world::SceneInstanceRecord>(build.instances),
+      SceneTable::Of<world::StartingInputContextRecord>(
+        build.starting_input_contexts),
+      SceneTable::Of<world::NodePathRecord>(build.node_paths.Records()),
+      SceneTable::Of<world::NodePathElement>(build.node_paths.Elements()),
+    };
   }
 
   [[nodiscard]] auto SerializeScene(const std::string_view scene_name,
-    const AssetKey scene_key, const SceneBuild& build,
+    const SceneBuild& build,
     std::span<const SceneEnvironmentSystem> environment_systems,
     const data::AssetReferences& environment_references,
     std::vector<ImportDiagnostic>& diagnostics, std::string_view source_id)
@@ -238,21 +240,6 @@ namespace {
         return outcome;
       }
     }
-
-    serio::MemoryStream stream;
-    serio::Writer writer(stream);
-    const auto packed = writer.ScopedAlignment(1);
-
-    SceneAssetDesc desc {};
-    desc.header.asset_type = static_cast<uint8_t>(AssetType::kScene);
-    auto strings = build.strings;
-    desc.header.name_offset = strings.Add(scene_name);
-    desc.header.version = data::pak::world::kSceneAssetVersion;
-    desc.nodes.offset = sizeof(SceneAssetDesc);
-    desc.nodes.count = static_cast<uint32_t>(build.nodes.size());
-    desc.nodes.entry_size = sizeof(NodeRecord);
-    desc.flags = build.flags;
-    desc.starting_camera = build.starting_camera;
 
     std::unordered_set<std::uint32_t> light_nodes;
     std::unordered_set<std::uint32_t> camera_nodes;
@@ -343,161 +330,31 @@ namespace {
         "Local fog volume values are invalid", source_id, "local_fog_volumes"));
       return outcome;
     }
-    const auto nodes_bytes = std::as_bytes(std::span(build.nodes));
-
-    desc.header.strings.offset
-      = static_cast<data::pak::core::StringTableOffsetT>(
-        sizeof(SceneAssetDesc) + nodes_bytes.size());
-    desc.header.strings.size = strings.Size();
-
-    struct ComponentTablePayload {
-      SceneComponentTableDesc desc {};
-      std::span<const std::byte> bytes;
-    };
-
-    std::vector<ComponentTablePayload> component_tables;
-
-    auto add_component_table
-      = [&](const ComponentType type, const size_t entry_size,
-          std::span<const std::byte> bytes) -> void {
-      if (bytes.empty()) {
-        return;
-      }
-
-      SceneComponentTableDesc table_desc {};
-      table_desc.component_type = static_cast<uint32_t>(type);
-      table_desc.table.entry_size = static_cast<uint32_t>(entry_size);
-      table_desc.table.count = static_cast<uint32_t>(bytes.size() / entry_size);
-
-      component_tables.push_back({ .desc = table_desc, .bytes = bytes });
-    };
-
-    add_component_table(ComponentType::kRenderable, sizeof(RenderableRecord),
-      std::as_bytes(std::span(build.renderables)));
-    add_component_table(ComponentType::kOverride,
-      sizeof(data::pak::world::OverrideRecord),
-      std::as_bytes(std::span(build.overrides)));
-    add_component_table(ComponentType::kOverrideLodPolicy,
-      sizeof(data::pak::geometry::LodPolicyRecord),
-      std::as_bytes(std::span(build.override_lod_policies)));
-    add_component_table(ComponentType::kLocalFogVolume,
-      sizeof(LocalFogVolumeRecord),
-      std::as_bytes(std::span(build.local_fog_volumes)));
-    const auto perspective_bytes
-      = SerializeComponentRecords<PerspectiveCameraRecord>(
-        build.perspective_cameras);
-    const auto orthographic_bytes
-      = SerializeComponentRecords<OrthographicCameraRecord>(
-        build.orthographic_cameras);
-    if (!perspective_bytes || !orthographic_bytes) {
+    const auto valid_perspective
+      = std::ranges::all_of(build.perspective_cameras,
+        [](const PerspectiveCameraRecord& record) -> bool {
+          return data::pak::world::HasValidPerspectiveCameraValues(record);
+        });
+    const auto valid_orthographic
+      = std::ranges::all_of(build.orthographic_cameras,
+        [](const OrthographicCameraRecord& record) -> bool {
+          return data::pak::world::HasValidOrthographicCameraValues(record);
+        });
+    if (!valid_perspective || !valid_orthographic) {
       diagnostics.push_back(MakeErrorDiagnostic(
         std::string(import_codes::kSceneCameraSerializeFailed),
         "Camera projection, aspect policy or physical exposure is invalid",
         source_id,
-        !perspective_bytes ? "cameras.perspective" : "cameras.orthographic"));
-      return outcome;
-    }
-    add_component_table(ComponentType::kPerspectiveCamera,
-      sizeof(PerspectiveCameraRecord), *perspective_bytes);
-    add_component_table(ComponentType::kOrthographicCamera,
-      sizeof(OrthographicCameraRecord), *orthographic_bytes);
-    add_component_table(ComponentType::kDirectionalLight,
-      sizeof(DirectionalLightRecord),
-      std::as_bytes(std::span(build.directional_lights)));
-    add_component_table(ComponentType::kPointLight, sizeof(PointLightRecord),
-      std::as_bytes(std::span(build.point_lights)));
-    add_component_table(ComponentType::kSpotLight, sizeof(SpotLightRecord),
-      std::as_bytes(std::span(build.spot_lights)));
-    add_component_table(ComponentType::kSceneInstance,
-      sizeof(data::pak::world::SceneInstanceRecord),
-      std::as_bytes(std::span(build.instances)));
-    add_component_table(ComponentType::kStartingInputContext,
-      sizeof(data::pak::world::StartingInputContextRecord),
-      std::as_bytes(std::span(build.starting_input_contexts)));
-    add_component_table(ComponentType::kNodePath,
-      sizeof(data::pak::world::NodePathRecord),
-      std::as_bytes(build.node_paths.Records()));
-    add_component_table(ComponentType::kNodePathElement,
-      sizeof(data::pak::world::NodePathElement),
-      std::as_bytes(build.node_paths.Elements()));
-
-    std::vector<SceneComponentTableDesc> component_directory;
-
-    if (!component_tables.empty()) {
-      size_t payload_cursor = static_cast<size_t>(desc.header.strings.offset)
-        + desc.header.strings.size;
-      desc.component_table_directory_offset = payload_cursor;
-      desc.component_table_count
-        = static_cast<uint32_t>(component_tables.size());
-
-      payload_cursor
-        += component_tables.size() * sizeof(SceneComponentTableDesc);
-
-      component_directory.reserve(component_tables.size());
-      for (auto& table : component_tables) {
-        table.desc.table.offset = payload_cursor;
-        payload_cursor += table.bytes.size();
-        component_directory.push_back(table.desc);
-      }
-    } else {
-      desc.component_table_directory_offset = 0;
-      desc.component_table_count = 0;
-    }
-
-    static_cast<void>(scene_key);
-
-    if (auto result = writer.WriteBlob(
-          std::as_bytes(std::span<const SceneAssetDesc, 1>(&desc, 1)));
-      !result.has_value()) {
-      diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-          "Failed to write scene header", source_id, {}));
+        !valid_perspective ? "cameras.perspective" : "cameras.orthographic"));
       return outcome;
     }
 
-    if (auto result = writer.WriteBlob(nodes_bytes); !result.has_value()) {
-      diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-          "Failed to write nodes", source_id, {}));
-      return outcome;
-    }
-
-    if (auto result = writer.WriteBlob(strings.Bytes()); !result.has_value()) {
-      diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-          "Failed to write string table", source_id, {}));
-      return outcome;
-    }
-
-    if (!component_tables.empty()) {
-      const auto directory_span = std::span<const SceneComponentTableDesc>(
-        component_directory.data(), component_directory.size());
-      if (auto result = writer.WriteBlob(std::as_bytes(directory_span));
-        !result.has_value()) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-            "Failed to write component table directory", source_id, {}));
-        return outcome;
-      }
-
-      for (const auto& table : component_tables) {
-        if (auto result = writer.WriteBlob(table.bytes); !result.has_value()) {
-          diagnostics.push_back(MakeErrorDiagnostic(
-            std::string(import_codes::kSceneSerializeFailed),
-            "Failed to write component table", source_id, {}));
-          return outcome;
-        }
-      }
-    }
-
-    SceneEnvironmentBlockHeader env_header {};
-    env_header.byte_size = sizeof(SceneEnvironmentBlockHeader);
-    env_header.systems_count = 0;
-
+    std::vector<std::span<const std::byte>> environment;
+    environment.reserve(environment_systems.size());
     for (const auto& system : environment_systems) {
+      const auto record = std::span<const std::byte> { system.record_bytes };
       const auto header_read
-        = serio::CopyAt<SceneEnvironmentSystemRecordHeader>(
-          std::as_bytes(std::span { system.record_bytes }));
+        = serio::CopyAt<SceneEnvironmentSystemRecordHeader>(record);
       if (!header_read) {
         diagnostics.push_back(MakeErrorDiagnostic(
           std::string(import_codes::kSceneEnvironmentRecordTooSmall),
@@ -511,16 +368,13 @@ namespace {
           "Environment system record size is invalid", source_id, {}));
         return outcome;
       }
-
-      if (system.record_bytes.size()
-        < static_cast<size_t>(header.record_size)) {
+      if (record.size() < static_cast<size_t>(header.record_size)) {
         diagnostics.push_back(MakeErrorDiagnostic(
           std::string(import_codes::kSceneEnvironmentRecordSizeMismatch),
           "Environment system record size does not match payload", source_id,
           {}));
         return outcome;
       }
-
       if (!data::pak::world::IsValidEnvironmentRecordSize(header)) {
         diagnostics.push_back(MakeErrorDiagnostic(
           std::string(import_codes::kSceneEnvironmentRecordSizeMismatch),
@@ -528,42 +382,28 @@ namespace {
           {}));
         return outcome;
       }
-      env_header.byte_size += header.record_size;
-      ++env_header.systems_count;
+      environment.push_back(record.first(header.record_size));
     }
 
-    if (auto result = writer.WriteBlob(std::as_bytes(
-          std::span<const SceneEnvironmentBlockHeader, 1>(&env_header, 1)));
-      !result.has_value()) {
+    try {
+      outcome.bytes = data::EncodeScene({
+        .name = scene_name,
+        .flags = build.flags,
+        .starting_camera = build.starting_camera,
+        .nodes = build.nodes,
+        .strings = build.strings,
+        .tables = ComponentTablesOf(build),
+        .script_slots = {},
+        .script_params = {},
+        .environment = std::move(environment),
+      });
+    } catch (const std::exception& error) {
       diagnostics.push_back(
         MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-          "Failed to write environment header", source_id, {}));
+          "Failed to encode the scene: " + std::string(error.what()), source_id,
+          {}));
       return outcome;
     }
-
-    for (const auto& system : environment_systems) {
-      const auto header_read
-        = serio::CopyAt<SceneEnvironmentSystemRecordHeader>(
-          std::as_bytes(std::span { system.record_bytes }));
-      if (!header_read) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-            "Failed to write environment record", source_id, {}));
-        return outcome;
-      }
-      const auto record_size = static_cast<size_t>(header_read->record_size);
-      if (auto result
-        = writer.WriteBlob(std::span(system.record_bytes.data(), record_size));
-        !result.has_value()) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kSceneSerializeFailed),
-            "Failed to write environment record", source_id, {}));
-        return outcome;
-      }
-    }
-
-    const auto bytes = stream.Data();
-    outcome.bytes.assign(bytes.begin(), bytes.end());
     outcome.references = std::move(references).Build();
     outcome.success = true;
     return outcome;
@@ -721,12 +561,9 @@ auto ScenePipeline::Worker() -> co::Co<>
         model_nodes = std::move(stage_outcome.result.build.model_nodes);
 
         const auto scene_name = item.request.GetSceneName();
-        const auto scene_key
-          = BuildSceneAssetKey(ScenePlacement(item, scene_name).virtual_path);
-
-        outcome = SerializeScene(scene_name, scene_key,
-          stage_outcome.result.build, item.environment_systems,
-          item.environment_references, diagnostics, item.source_id);
+        outcome = SerializeScene(scene_name, stage_outcome.result.build,
+          item.environment_systems, item.environment_references, diagnostics,
+          item.source_id);
       } else if (diagnostics.empty()) {
         diagnostics.push_back(
           MakeErrorDiagnostic(std::string(import_codes::kSceneStageFailed),

@@ -23,7 +23,8 @@ namespace oxygen::content::toolkit {
  the tool prints, including the parser's help and errors, goes to the streams
  given to `Run`.
 
- - A command line error is reported by the parser and yields `ExitCode::kUsage`,
+ - A command line error, or a command line without a command, is reported and
+   yields `ExitCode::kUsage`,
    or what `ToolInfo::on_parse_error` returns after adding its own report.
  - A command that fails, by error or exception, is reported once on the error
    stream and yields its code.
@@ -50,6 +51,11 @@ public:
     -> int;
 
 private:
+  //! Lets the tool add its own report of a command line that was refused;
+  //! returns the exit code.
+  [[nodiscard]] auto RefuseCommandLine(
+    const clap::CmdLineArgumentsError& error, ToolStreams streams) const -> int;
+
   ToolInfo info_;
   std::unique_ptr<ToolCommand> versions_;
   std::vector<ToolCommand*> commands_;

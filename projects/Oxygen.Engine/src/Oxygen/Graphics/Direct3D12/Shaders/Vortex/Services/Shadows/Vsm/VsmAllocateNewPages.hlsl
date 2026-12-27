@@ -11,7 +11,7 @@
 // validation, but stage 8 applies the planned physical-page mapping directly.
 
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 #include "Vortex/Services/Shadows/Vsm/VsmPageManagementDecisions.hlsli"
 #include "Vortex/Services/Shadows/Vsm/VsmPageTable.hlsli"

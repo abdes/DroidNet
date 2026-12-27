@@ -12,9 +12,13 @@
 #include <deque>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <tuple>
 #include <vector>
 
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Vortex/Environment/EnvironmentLightingService.h>
 #include <Oxygen/Vortex/Environment/Passes/AtmosphereCameraAerialPerspectivePass.h>
@@ -27,11 +31,13 @@
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassModule.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
+#include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex::testing {
 
@@ -62,11 +68,6 @@ struct RendererPublicationProbe {
     };
   }
 
-  static auto BasePassDrawCommands(const SceneRenderer& renderer)
-    -> std::span<const BasePassDrawCommand>
-  {
-    return renderer.base_pass_->mesh_processor_->GetDrawCommands();
-  }
   using FogPassConstants = environment::VolumetricFogPass::PassConstants;
   static auto EnvironmentTextures(SceneRenderer& renderer, ViewId view)
     -> std::vector<std::shared_ptr<graphics::Texture>>
@@ -148,11 +149,6 @@ struct RendererPublicationProbe {
     const auto found = views.find(view);
     return found == views.end() ? nullptr : found->second.ibl;
   }
-  static auto SkyTextureBinder(SceneRenderer& renderer)
-    -> std::shared_ptr<resources::TextureBinder>
-  {
-    return renderer.environment_->sky_texture_binder_;
-  }
   static auto IblOwner(SceneRenderer& renderer)
     -> environment::internal::IblProcessor&
   {
@@ -218,12 +214,16 @@ struct RendererPublicationProbe {
   {
     return service.exposure_pass_->exposure_states_.contains(handle);
   }
-  static auto SetExposureAssetLoader(PostProcessService& service,
-    observer_ptr<content::IAssetLoader> loader) -> void
+  //! Lets `renderer`, which has no engine, load its textures with `loader`.
+  static auto SetTextureLoader(Renderer& renderer,
+    const observer_ptr<content::IAssetLoader> loader) -> void
   {
-    CHECK_F(
-      !service.mask_binder_, "Set the test loader before mask binding starts");
-    service.asset_loader_ = loader;
+    renderer.texture_residency_ = loader
+      ? std::make_unique<resources::TextureResidency>(
+          observer_ptr { renderer.GetGraphics().get() },
+          observer_ptr { &renderer.GetStagingProvider() },
+          observer_ptr { &renderer.GetUploadCoordinator() }, loader)
+      : nullptr;
   }
   static auto ExposureStateForView(
     const PostProcessService& service, CompositionView::ViewStateHandle handle)
@@ -390,6 +390,19 @@ struct RendererPublicationProbe {
     return scene_renderer.lighting_.get();
   }
 
+  //! The views that shadows were rendered for last.
+  static auto ShadowViews(const SceneRenderer& scene_renderer)
+    -> std::span<const PreparedViewShadowInput>
+  {
+    return scene_renderer.frame_shadow_views_;
+  }
+
+  //! The point and spot lights that the views were drawn with last.
+  static auto GetLocalLights(const SceneRenderer& scene_renderer) -> LocalLights
+  {
+    return scene_renderer.frame_local_lights_;
+  }
+
   static auto GetShadowService(SceneRenderer& scene_renderer) -> ShadowService*
   {
     return scene_renderer.shadows_.get();
@@ -435,6 +448,33 @@ struct RendererPublicationProbe {
     renderer.PopulateRenderContextViewState(
       render_context, context, prefer_composite_source);
   }
+};
+
+//! The textures of a renderer without an engine, as long as the loader lives.
+class RendererTextures {
+public:
+  RendererTextures(Renderer& renderer, content::IAssetLoader& loader)
+    : renderer_(&renderer)
+  {
+    RendererPublicationProbe::SetTextureLoader(
+      renderer, observer_ptr { &loader });
+  }
+
+  ~RendererTextures()
+  {
+    RendererPublicationProbe::SetTextureLoader(*renderer_, {});
+  }
+
+  OXYGEN_MAKE_NON_COPYABLE(RendererTextures)
+  OXYGEN_MAKE_NON_MOVABLE(RendererTextures)
+
+  auto operator->() const -> resources::TextureResidency*
+  {
+    return renderer_->GetTextureResidency().get();
+  }
+
+private:
+  observer_ptr<Renderer> renderer_;
 };
 
 } // namespace oxygen::vortex::testing

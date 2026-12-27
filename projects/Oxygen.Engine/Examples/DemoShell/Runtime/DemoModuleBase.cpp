@@ -17,6 +17,7 @@
 #include "DemoShell/DemoShell.h"
 #include "DemoShell/Runtime/DemoModuleBase.h"
 #include "DemoShell/Services/SettingsService.h"
+#include "DemoShell/UI/CameraRigController.h"
 #include <imgui.h>
 
 #include <Oxygen/Base/Logging.h>
@@ -181,6 +182,16 @@ auto DemoModuleBase::OnFrameStart(
   HostModule::OnFrameStart(context);
   if (shell_) {
     shell_->OnFrameStart(*context);
+  }
+}
+
+auto DemoModuleBase::InstallInput(engine::InputSystem& input) -> void
+{
+  if (!shell_) {
+    return;
+  }
+  if (const auto rig = shell_->GetCameraRig()) {
+    rig->InstallInput(input);
   }
 }
 

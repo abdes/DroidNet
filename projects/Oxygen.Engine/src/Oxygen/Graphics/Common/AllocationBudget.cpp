@@ -127,7 +127,9 @@ auto AllocationBudget::Admit(SizeBytes actual_bytes,
   AllocationCategory category) -> Result<AllocationReservation, SizeBytes>
 {
   const auto lock = std::scoped_lock(state_->mutex);
-  auto available = state_->limits.total.get() - state_->allocated;
+  // The limit can have become lower than what is there.
+  const auto limit = state_->limits.total.get();
+  auto available = limit - std::min(limit, state_->allocated);
   if (category == AllocationCategory::kCompactIndices) {
     available = std::min(available,
       state_->limits.compact_indices.get() - state_->compact_indices);
@@ -158,6 +160,12 @@ auto AllocationBudget::Snapshot() const -> AllocationBudgetSnapshot
     .last_requested = state_->last_requested,
     .last_available = state_->last_available,
   };
+}
+
+auto AllocationBudget::SetTotalLimit(const SizeBytes total) -> void
+{
+  const auto lock = std::scoped_lock(state_->mutex);
+  state_->limits.total = total;
 }
 
 auto AllocationBudget::RecordRejection(SizeBytes requested, SizeBytes available)

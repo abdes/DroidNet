@@ -13,11 +13,15 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
 
+#include <combaseapi.h>
+#include <d3d12.h>
 #include <fmt/format.h>
+#include <wrl/client.h>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NoStd.h>
@@ -38,6 +42,9 @@
 #include <Oxygen/Graphics/Direct3D12/Graphics.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
+#ifdef OXYGEN_WITH_TRACY
+#  include <Oxygen/Tracy/D3D12.h>
+#endif
 
 using oxygen::graphics::d3d12::CommandQueue;
 using oxygen::windows::ThrowOnFailed;
@@ -81,12 +88,12 @@ struct CommandQueue::PreparedSubmission final
           owner->QueueWaitImmediate(action.value);
         }
       }
-      owner->command_queue_->ExecuteCommandLists(
-        static_cast<UINT>(group.count), lists.data() + group.first);
+      owner->command_queue_->ExecuteCommandLists(static_cast<UINT>(group.count),
+        std::span { lists }.subspan(group.first, group.count).data());
       progress.issued_lists += group.count;
       if (fail_after_first_list) {
         throw graphics::SubmissionException(
-          { graphics::SubmissionOutcome::kExecutionUncertain, {} });
+          { .outcome = graphics::SubmissionOutcome::kExecutionUncertain });
       }
       for (const auto& action : group.actions) {
         if (action.kind
@@ -102,7 +109,7 @@ struct CommandQueue::PreparedSubmission final
     }
     if (fail_before_private_marker) {
       throw graphics::SubmissionException(
-        { graphics::SubmissionOutcome::kExecutionUncertain, {} });
+        { .outcome = graphics::SubmissionOutcome::kExecutionUncertain });
     }
     if (private_marker) {
       ThrowOnFailed(owner->command_queue_->Signal(
@@ -137,8 +144,10 @@ auto CommandQueue::PrepareNativeSubmission(
     // Backend identity was validated before native preparation.
     const auto& producer
       = static_cast<const CommandQueue&>(*dependency.producer);
-    prepared->dependencies.push_back(
-      { producer.private_fence_, dependency.receipt.Value() });
+    prepared->dependencies.push_back({
+      .fence = producer.private_fence_,
+      .value = dependency.receipt.Value(),
+    });
   }
   for (const auto& list : request.lists) {
     auto* native = static_cast<CommandList*>(list.get());
@@ -149,8 +158,11 @@ auto CommandQueue::PrepareNativeSubmission(
       && !prepared->groups.empty() && prepared->groups.back().actions.empty()) {
       ++prepared->groups.back().count;
     } else {
-      prepared->groups.push_back(
-        { first, 1, { actions.begin(), actions.end() } });
+      prepared->groups.push_back({
+        .first = first,
+        .count = 1,
+        .actions = { actions.begin(), actions.end() },
+      });
     }
   }
   return prepared;
@@ -162,7 +174,7 @@ auto CommandQueue::QueryPrivateCompletion() const noexcept -> uint64_t
 auto CommandQueue::WaitPrivateCompletion(uint64_t value) const -> void
 {
   const auto completed = private_fence_->GetCompletedValue();
-  if (completed == (std::numeric_limits<uint64_t>::max)()) {
+  if (completed == std::numeric_limits<uint64_t>::max()) {
     throw std::runtime_error(
       "Device lost while waiting for submission completion");
   }
@@ -171,7 +183,7 @@ auto CommandQueue::WaitPrivateCompletion(uint64_t value) const -> void
       "wait for private completion fence");
     if (WaitForSingleObject(private_event_, INFINITE) != WAIT_OBJECT_0
       || private_fence_->GetCompletedValue()
-        == (std::numeric_limits<uint64_t>::max)()) {
+        == std::numeric_limits<uint64_t>::max()) {
       throw std::runtime_error("Private completion wait failed");
     }
   }
@@ -186,7 +198,6 @@ auto CommandQueue::TearDownUncertainDevice() noexcept -> void
 
 namespace {
 
-using oxygen::graphics::d3d12::CommandList;
 auto ReportDeviceRemovalIfPresent(
   oxygen::graphics::d3d12::dx::IDevice* device) noexcept -> void
 {
@@ -388,24 +399,24 @@ void CommandQueue::ReleaseFence() noexcept
 
 void CommandQueue::Signal(const uint64_t value) const
 {
-  std::lock_guard lock(timeline_mutex_);
+  std::scoped_lock lock(timeline_mutex_);
   if (value <= current_value_
-    || value == (std::numeric_limits<uint64_t>::max)()) {
+    || value == std::numeric_limits<uint64_t>::max()) {
     throw std::invalid_argument("Invalid queue signal reservation");
   }
   current_value_ = value;
 }
 auto CommandQueue::Signal() const -> uint64_t
 {
-  std::lock_guard lock(timeline_mutex_);
-  if (current_value_ >= (std::numeric_limits<uint64_t>::max)() - 1) {
+  std::scoped_lock lock(timeline_mutex_);
+  if (current_value_ >= std::numeric_limits<uint64_t>::max() - 1) {
     throw std::overflow_error("Queue timeline exhausted");
   }
   return ++current_value_;
 }
 void CommandQueue::SignalImmediate(const uint64_t value) const
 {
-  std::lock_guard lock(timeline_mutex_);
+  std::scoped_lock lock(timeline_mutex_);
   if (value <= last_signaled_value_) {
     throw std::invalid_argument("Queue signal went backwards");
   }
@@ -424,7 +435,7 @@ void CommandQueue::Wait(
 {
   oxygen::profiling::CpuProfileScope cpu_scope(
     "D3D12.FenceWait", oxygen::profiling::ProfileCategory::kSynchronization);
-  DCHECK_F(timeout.count() <= (std::numeric_limits<DWORD>::max)(),
+  DCHECK_F(timeout.count() <= std::numeric_limits<DWORD>::max(),
     "timeout value must fit in a DWORD");
   auto completed_value = fence_->GetCompletedValue();
   DLOG_F(2, "CommandQueue[{}]::Wait({} / current={})", GetName(), value,
@@ -449,7 +460,7 @@ void CommandQueue::Wait(
     }
     DLOG_F(2, "CommandQueue[{}] reached {}", GetName(), value);
   }
-  if (completed_value == (std::numeric_limits<uint64_t>::max)()) {
+  if (completed_value == std::numeric_limits<uint64_t>::max()) {
     ReportDeviceRemovalIfPresent(CurrentDevice());
   }
   DLOG_F(2, "CommandQueue[{}] at completed value: {} (current={})", GetName(),
@@ -458,7 +469,7 @@ void CommandQueue::Wait(
 
 void CommandQueue::Wait(const uint64_t value) const
 {
-  Wait(value, std::chrono::milliseconds((std::numeric_limits<DWORD>::max)()));
+  Wait(value, std::chrono::milliseconds(std::numeric_limits<DWORD>::max()));
 }
 
 auto CommandQueue::GetCompletedValue() const -> uint64_t
@@ -483,7 +494,7 @@ auto CommandQueue::TryGetTimestampFrequency(uint64_t& out_hz) const -> bool
 auto CommandQueue::Flush() const -> void
 {
   Base::Flush();
-  if (GetCompletedValue() == (std::numeric_limits<uint64_t>::max)()) {
+  if (GetCompletedValue() == std::numeric_limits<uint64_t>::max()) {
     ReportDeviceRemovalIfPresent(CurrentDevice());
   }
 #ifdef OXYGEN_WITH_TRACY

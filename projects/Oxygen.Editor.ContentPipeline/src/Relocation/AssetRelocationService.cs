@@ -479,12 +479,16 @@ public sealed partial class AssetRelocationService(IContentCookCoordinator coord
     private static List<FileSystemPath> GetDeletedModelFiles(ProjectContext project, AuthoredReferenceIndex index, AuthoredReferenceIndex.ImportSource model)
     {
         var fileSystem = project.FileSystem;
-        var named = index.Imports.Where(other => other.RecordPath != model.RecordPath).SelectMany(static other => other.Files)
-            .Concat(index.Descriptors.Where(static descriptor => descriptor.Location.Name.EndsWith(AssetFileTypes.TextureDescriptor, StringComparison.Ordinal))
-                .SelectMany(descriptor => AuthoredReferenceFormat.ReadTextureSources(project, descriptor.Location, fileSystem.File.ReadAllBytes(descriptor.Location.FullPath))))
-            .ToHashSet();
+        var named = GetFilesNamedByOthers(project, index, model.RecordPath);
         return [model.RecordPath, .. new[] { model.Preview }.Concat(model.Companions).Where(file => !named.Contains(file) && fileSystem.File.Exists(file.FullPath)).Distinct()];
     }
+
+    // The files that the models and textures of the loaded mounts read, except the asset whose record or descriptor is `asset`.
+    private static HashSet<FileSystemPath> GetFilesNamedByOthers(ProjectContext project, AuthoredReferenceIndex index, FileSystemPath asset)
+        => index.Imports.Where(other => other.RecordPath != asset).SelectMany(static other => other.Files)
+            .Concat(index.Descriptors.Where(descriptor => descriptor.Location.Name.EndsWith(AssetFileTypes.TextureDescriptor, StringComparison.Ordinal) && descriptor.Location != asset)
+                .SelectMany(descriptor => AuthoredReferenceFormat.ReadTextureSources(project, descriptor.Location, project.FileSystem.File.ReadAllBytes(descriptor.Location.FullPath))))
+            .ToHashSet();
 
     private static List<FileSystemPath> GetDeletedFiles(ProjectContext project, AuthoredReferenceIndex index, FileSystemPath path, bool isDirectory)
     {
@@ -539,14 +543,9 @@ public sealed partial class AssetRelocationService(IContentCookCoordinator coord
     {
         var fileSystem = project.FileSystem;
 
-        // An image another texture still uses stays; only this texture's own images go with it.
+        // An image another asset still uses stays, wherever that asset is; only this texture's own images go with it.
         var folder = path.Parent;
-        var shared = index.Descriptors
-            .Where(descriptor => descriptor.Location.Name.EndsWith(AssetFileTypes.TextureDescriptor, StringComparison.Ordinal)
-                && descriptor.Location != path
-                && descriptor.Location.Parent == folder)
-            .SelectMany(descriptor => AuthoredReferenceFormat.ReadTextureSources(project, descriptor.Location, fileSystem.File.ReadAllBytes(descriptor.Location.FullPath)))
-            .ToHashSet();
+        var shared = GetFilesNamedByOthers(project, index, path);
         var images = AuthoredReferenceFormat.ReadTextureSources(project, path, fileSystem.File.ReadAllBytes(path.FullPath))
             .Where(image => image.Parent == folder && fileSystem.File.Exists(image.FullPath) && !shared.Contains(image));
         return [path, .. images];

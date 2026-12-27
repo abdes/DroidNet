@@ -8,11 +8,10 @@
 
 #include <filesystem>
 #include <sstream>
+#include <string>
 #include <vector>
 
-#include "PakToolOptions.h"
 #include "PakToolTestSupport.h"
-#include "RequestPreparation.h"
 
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Tools/PakTool/CommandExecution.h>
@@ -84,6 +83,40 @@ NOLINT_TEST_F(
   EXPECT_TRUE(out.str().empty());
   EXPECT_THAT(err.str(), ::testing::HasSubstr("paktool.cli.parse_failed"));
   EXPECT_THAT(err.str(), ::testing::Not(::testing::HasSubstr("\x1b[")));
+}
+
+//! The help is the reference of the command line: it must explain each command,
+//! say what is required, and show an example.
+NOLINT_TEST_F(PakToolAppTest, HelpExplainsEachCommand)
+{
+  for (const auto* const command : { "build", "patch" }) {
+    SCOPED_TRACE(command);
+    auto argv = MakeArgv({ "Oxygen.Cooker.PakTool", command, "--help" });
+    auto out = std::ostringstream {};
+    auto err = std::ostringstream {};
+
+    const auto exit_code = RunPakToolApp(argv, out, err, RealCookerStorage());
+
+    EXPECT_EQ(exit_code, static_cast<int>(PakToolExitCode::kSuccess));
+    EXPECT_TRUE(err.str().empty());
+    for (const auto* const text :
+      { "--source-key", "(required)", "EXIT CODES", "EXAMPLES" }) {
+      EXPECT_THAT(out.str(), ::testing::HasSubstr(text));
+    }
+  }
+}
+
+//! Without a command there is nothing to do, which is a refused command line.
+NOLINT_TEST_F(PakToolAppTest, MissingCommandReturnsUsageExitCode)
+{
+  auto argv = MakeArgv({ "Oxygen.Cooker.PakTool" });
+  auto out = std::ostringstream {};
+  auto err = std::ostringstream {};
+
+  const auto exit_code = RunPakToolApp(argv, out, err, RealCookerStorage());
+
+  EXPECT_EQ(exit_code, static_cast<int>(PakToolExitCode::kUsageError));
+  EXPECT_THAT(err.str(), ::testing::HasSubstr("paktool.cli.parse_failed"));
 }
 
 NOLINT_TEST_F(PakToolAppTest,

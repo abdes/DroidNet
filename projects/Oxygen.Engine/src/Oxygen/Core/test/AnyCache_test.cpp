@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/AnyCache.h>
@@ -290,8 +291,8 @@ NOLINT_TEST_F(
   auto scope = cache_.OnEviction([&](const auto& retired) -> auto {
     ++calls;
     EXPECT_EQ(retired.entry, stamp);
-    EXPECT_EQ(std::static_pointer_cast<CachedNumber>(retired.value)->value, 1);
-    EXPECT_EQ(retired.type, CachedNumber::ClassTypeId());
+    EXPECT_EQ(oxygen::As<CachedNumber>(retired.value)->value, 1);
+    EXPECT_EQ(retired.value.GetTypeId(), CachedNumber::ClassTypeId());
     EXPECT_EQ(cache_.Peek<CachedNumber>(1)->value, 2);
   });
   EXPECT_TRUE(cache_.Store(1, std::make_shared<CachedNumber>(2)));

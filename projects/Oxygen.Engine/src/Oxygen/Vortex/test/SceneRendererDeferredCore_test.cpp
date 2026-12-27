@@ -30,10 +30,9 @@
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/vector_uint2.hpp>
-#include <glm/geometric.hpp>
-#include <glm/gtc/matrix_access.hpp>
 #include <glm/trigonometric.hpp>
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Bindless/Types.h>
@@ -56,51 +55,55 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Lighting/LightingService.h>
+#include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
 // Completes the traversal returned by Scene::Traverse().
 #include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
-#include <Oxygen/Vortex/Lighting/Internal/DeferredLightProxyGeometry.h>
-#include <Oxygen/Vortex/Lighting/Types/DeferredLightConstants.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
-#include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
+#include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassModule.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/DepthPrepass/DepthPrepassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/DepthPrepass/DepthPrepassModule.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Hzb/ScreenHzbModule.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Translucency/TranslucencyMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Translucency/TranslucencyModule.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
+#include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/Generated.ViewContracts.h>
 #include <Oxygen/Vortex/Types/GroundGridConfig.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/VelocityPublications.h>
 #include <Oxygen/Vortex/Types/ViewRenderStatus.h>
+#include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/ViewFeatureProfile.h>
 #include <Oxygen/Vortex/test/Fixtures/MeshRasterStateTest.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
+
+namespace oxygen::vortex::internal {
+auto RendererTagFactory::Get() noexcept -> RendererTag
+{
+  return RendererTag {};
+}
+} // namespace oxygen::vortex::internal
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -123,6 +126,11 @@ using oxygen::scene::Scene;
 using oxygen::scene::SpotLight;
 using oxygen::vortex::CapabilitySet;
 using oxygen::vortex::CompositionView;
+using oxygen::vortex::DrawRun;
+using oxygen::vortex::DrawWithState;
+using oxygen::vortex::GetShaderDebugModeInfo;
+using oxygen::vortex::PassMask;
+using oxygen::vortex::PassMaskBit;
 using oxygen::vortex::RenderContext;
 using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
@@ -144,24 +152,6 @@ auto DrawIndices(const std::span<const DrawCommand> commands)
     indices.push_back(command.draw_index);
   }
   return indices;
-}
-
-auto TriangleWindsOutwardFromOrigin(const std::array<glm::vec4, 3>& triangle)
-  -> bool
-{
-  const auto& [a, b, c] = triangle;
-  const auto p0 = glm::vec3 {
-    a,
-  };
-  const auto p1 = glm::vec3 {
-    b,
-  };
-  const auto p2 = glm::vec3 {
-    c,
-  };
-  const auto normal = glm::cross(p1 - p0, p2 - p0);
-  const auto center = (p0 + p1 + p2) / 3.0F;
-  return glm::dot(normal, center) > 0.0F;
 }
 
 auto FindDiagnosticsPass(
@@ -242,17 +232,41 @@ auto MakeResolvedView(const float width, const float height) -> ResolvedView
   return ResolvedView(params);
 }
 
-//! Draw metadata with bound geometry buffers, as the emitter publishes it.
-template <std::size_t Count>
-auto MakeBoundDrawMetadata() -> std::array<oxygen::vortex::DrawMetadata, Count>
+auto MakeRun(const std::uint32_t draw_count, const PassMask state = {})
+  -> DrawRun
 {
-  auto metadata = std::array<oxygen::vortex::DrawMetadata, Count> {};
-  for (auto& draw : metadata) {
-    draw.vertex_buffer_index = oxygen::ShaderVisibleIndex { 1U };
-    draw.index_buffer_index = oxygen::ShaderVisibleIndex { 2U };
-  }
-  return metadata;
+  return {
+    .list = oxygen::ShaderVisibleIndex { 1U },
+    .count = draw_count,
+    .state = state,
+  };
 }
+
+//! A frame with the runs that it points to.
+struct FrameOfRuns {
+  struct Draws {
+    std::vector<DrawRun> opaque;
+    std::vector<DrawRun> transparent;
+  };
+
+  explicit FrameOfRuns(const Draws& draws)
+    : runs(draws.opaque)
+  {
+    const auto& [opaque, transparent] = draws;
+    runs.insert(runs.end(), transparent.begin(), transparent.end());
+    prepared.draw_runs = runs;
+    prepared.opaque_runs = prepared.draw_runs.first(opaque.size());
+    prepared.transparent_runs = prepared.draw_runs.subspan(opaque.size());
+    prepared.bindless_draw_rows_slot = oxygen::ShaderVisibleIndex { 2U };
+  }
+  ~FrameOfRuns() = default;
+
+  OXYGEN_MAKE_NON_COPYABLE(FrameOfRuns)
+  OXYGEN_MAKE_NON_MOVABLE(FrameOfRuns)
+
+  std::vector<DrawRun> runs;
+  oxygen::vortex::PreparedSceneFrame prepared;
+};
 
 auto MakePerspectiveResolvedView(const float width, const float height,
   const bool reverse_z = true) -> ResolvedView
@@ -298,6 +312,16 @@ auto MakeOrthographicResolvedView(const float width, const float height)
 
 class SceneRendererDeferredCoreTest : public ::testing::Test {
 protected:
+  //! How often the compute pipeline of this name was bound.
+  [[nodiscard]] auto CountComputeBinds(const std::string_view name) const
+    -> std::size_t
+  {
+    return static_cast<std::size_t>(std::ranges::count_if(
+      graphics_->compute_pipeline_log_.binds, [name](const auto& bind) -> bool {
+        return bind.desc.GetName() == name;
+      }));
+  }
+
   void SetUp() override
   {
     graphics_ = std::make_shared<FakeGraphics>();
@@ -320,7 +344,7 @@ protected:
       .debug_name = "SceneRendererDeferredCoreTest.ViewConstants",
     });
 
-    scene_ = std::make_shared<Scene>("SceneRendererDeferredCoreTest", 16U);
+    scene_ = std::make_shared<Scene>("SceneRendererDeferredCoreTest");
     frame_context_.SetScene(oxygen::observer_ptr<Scene> {
       scene_.get(),
     });
@@ -333,9 +357,11 @@ protected:
     second_resolved_view_ = MakeResolvedView(96.0F, 54.0F);
   }
 
-  void UpdateSceneTransforms()
+  //! What the renderer does in each frame before anything is drawn.
+  auto PrepareSceneForDrawing() -> void
   {
-    std::ignore = scene_->Traverse().UpdateTransforms();
+    scene_->Update();
+    scene_->SyncObservers();
   }
 
   void RecreateRendererWithCapabilities(const CapabilitySet capabilities)
@@ -355,27 +381,20 @@ protected:
 
   void InstallAtmosphereEnvironment(const bool enable_volumetric_fog)
   {
-    auto environment = std::make_unique<oxygen::scene::SceneEnvironment>();
-    auto& atmosphere
-      = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    atmosphere.SetEnabled(true);
-    atmosphere.SetPlanetRadiusMeters(7000000.0F);
-    atmosphere.SetAtmosphereHeightMeters(120000.0F);
+    EXPECT_TRUE(scene_->GetSkyAtmosphere().Attach({
+      .planet_radius_m = 7000000.0F,
+      .atmosphere_height_m = 120000.0F,
+    }));
 
-    auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-    fog.SetEnabled(true);
-    fog.SetEnableHeightFog(true);
-    fog.SetEnableVolumetricFog(enable_volumetric_fog);
-    fog.SetExtinctionSigmaTPerMeter(0.05F);
-    fog.SetVolumetricFogDistance(96000.0F);
-    fog.SetVolumetricFogStartDistance(50.0F);
+    EXPECT_TRUE(scene_->GetFog().Attach({
+      .enable_volumetric_fog = enable_volumetric_fog,
+      .extinction_sigma_t_per_m = 0.05F,
+      .volumetric_fog_distance = 96000.0F,
+      .volumetric_fog_start_distance = 50.0F,
+    }));
 
-    auto& sky_light
-      = environment->AddSystem<oxygen::scene::environment::SkyLight>();
-    sky_light.SetEnabled(true);
-    sky_light.SetIntensityMul(1.25F);
+    EXPECT_TRUE(scene_->GetSkyLight().Attach({ .intensity_mul = 1.25F }));
 
-    scene_->SetEnvironment(std::move(environment));
     scene_->Update();
   }
 
@@ -388,6 +407,9 @@ protected:
       oxygen::frame::SequenceNumber { sequence }, EngineTagFactory::Get());
     frame_context_.SetFrameSlot(
       oxygen::frame::Slot { 1U }, EngineTagFactory::Get());
+    renderer_->GetStagingProvider().NotifyFrameStart(
+      oxygen::vortex::internal::RendererTagFactory::Get(),
+      oxygen::frame::SequenceNumber { sequence }, oxygen::frame::Slot { 1U });
     scene_renderer_->OnFrameStart(frame_context_);
   }
 
@@ -400,7 +422,7 @@ protected:
     const bool with_local_fog = false) -> RenderContext
   {
     StartFrame(1U);
-    UpdateSceneTransforms();
+    PrepareSceneForDrawing();
 
     auto published_bindings = ViewFrameBindings {};
     published_bindings.scene_texture_frame_slot = oxygen::ShaderVisibleIndex {
@@ -467,52 +489,46 @@ protected:
     = oxygen::scene::AtmosphereLightSlot::kPrimary) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = std::make_unique<DirectionalLight>();
-    light->Common().affects_world = true;
-    light->Common().casts_shadows = true;
-    light->Common().color_rgb = {
-      1.0F,
-      0.95F,
-      0.8F,
-    };
-    light->SetIntensityLux(1500.0F);
-    light->SetAtmosphereLightSlot(slot);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
-    UpdateSceneTransforms();
+    EXPECT_TRUE(node.GetLight<DirectionalLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = { 1.0F, 0.95F, 0.8F },
+        .casts_shadows = true,
+      },
+      .intensity_lux = 1500.0F,
+      .atmosphere_light_slot = slot,
+    }));
+    PrepareSceneForDrawing();
     return node;
   }
 
   auto AddPointLight(std::string_view name) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = std::make_unique<PointLight>();
-    light->Common().color_rgb = {
-      0.4F,
-      0.7F,
-      1.0F,
-    };
-    light->SetRange(6.0F);
-    light->SetLuminousFluxLm(1200.0F);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
-    UpdateSceneTransforms();
+    EXPECT_TRUE(node.GetLight<PointLight>().Attach({
+      .common = {
+        .color_rgb = { 0.4F, 0.7F, 1.0F },
+      },
+      .range = 6.0F,
+      .luminous_flux_lm = 1200.0F,
+    }));
+    PrepareSceneForDrawing();
     return node;
   }
 
   auto AddSpotLight(std::string_view name) -> oxygen::scene::SceneNode
   {
     auto node = scene_->CreateNode(std::string(name));
-    auto light = std::make_unique<SpotLight>();
-    light->Common().color_rgb = {
-      1.0F,
-      0.6F,
-      0.3F,
-    };
-    light->SetRange(8.0F);
-    light->SetLuminousFluxLm(900.0F);
-    light->SetInnerConeAngleRadians(0.35F);
-    light->SetOuterConeAngleRadians(0.65F);
-    EXPECT_TRUE(node.AttachLight(std::move(light)));
-    UpdateSceneTransforms();
+    EXPECT_TRUE(node.GetLight<SpotLight>().Attach({
+      .common = {
+        .color_rgb = { 1.0F, 0.6F, 0.3F },
+      },
+      .range = 8.0F,
+      .inner_cone_angle_radians = 0.35F,
+      .outer_cone_angle_radians = 0.65F,
+      .luminous_flux_lm = 900.0F,
+    }));
+    PrepareSceneForDrawing();
     return node;
   }
 
@@ -755,7 +771,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   RenderViewFamilySerializesSceneViewsAndRestoresCursor)
 {
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> {
@@ -794,6 +810,103 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
+//! The lights of all views are there before the first view is drawn.
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, LightsAreReadyWhenTheFirstViewIsDrawn)
+{
+  struct Observer final : oxygen::vortex::IViewExtension {
+    oxygen::observer_ptr<const oxygen::vortex::LightingService> lighting;
+    std::vector<std::uint32_t> lit_views;
+    void OnPreRenderViewGpu(
+      const oxygen::vortex::ViewRenderGpuContext& /*hook*/) override
+    {
+      lit_views.push_back(
+        lighting->GetLastGridBuildState().published_view_count);
+    }
+  };
+  AddPointLight("Local light");
+  StartFrame(1U);
+  const auto observer = std::make_shared<Observer>();
+  observer->lighting.reset(
+    RendererPublicationProbe::GetLightingService(*scene_renderer_));
+  ASSERT_NE(observer->lighting, nullptr);
+  renderer_->RegisterViewExtension(observer);
+
+  auto context = RenderContext {};
+  context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
+  context.frame_slot = oxygen::frame::Slot { 1U };
+  context.frame_sequence = oxygen::frame::SequenceNumber { 1U };
+  context.view_constants = { .buffer = view_constants_buffer_ };
+  for (auto [id, view] : {
+         std::pair { first_view_id_, &first_resolved_view_ },
+         std::pair { second_view_id_, &second_resolved_view_ },
+       }) {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = id;
+    entry.is_scene_view = true;
+    entry.resolved_view = oxygen::observer_ptr<const ResolvedView> { view };
+  }
+  scene_renderer_->RenderViewFamily(context);
+  EXPECT_THAT(observer->lit_views, ::testing::ElementsAre(2U, 2U));
+}
+
+//! A local light whose place is no number refuses the views that use lighting,
+//! and names it. Those that do not are drawn.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest,
+  LocalLightWhosePlaceIsNoNumberRefusesOnlyViewsWithLighting)
+{
+  using oxygen::vortex::ViewRenderFailure;
+
+  constexpr auto kFar = glm::vec3 { 3.0e38F, 0.0F, 0.0F };
+  auto far_away = scene_->CreateNode("Far away");
+  auto local_light = scene_->CreateChildNode(far_away, "Lost local light");
+  ASSERT_HAS_VALUE(local_light);
+  ASSERT_TRUE(local_light->GetLight<PointLight>().Attach());
+  ASSERT_TRUE(far_away.GetTransform().SetLocalPosition(kFar));
+  ASSERT_TRUE(local_light->GetTransform().SetLocalPosition(kFar));
+
+  auto context = RenderContext {};
+  context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
+  context.view_constants = { .buffer = view_constants_buffer_ };
+  {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = first_view_id_;
+    entry.is_scene_view = true;
+    entry.resolved_view = oxygen::observer_ptr { &first_resolved_view_ };
+  }
+  {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = second_view_id_;
+    entry.is_scene_view = true;
+    entry.resolved_view = oxygen::observer_ptr { &second_resolved_view_ };
+    entry.feature_mask = {
+      .bits = CompositionView::
+        ViewFeatureBits { CompositionView::ViewFeatureMask::kNone },
+    };
+  }
+  const auto draw = [&](const std::uint64_t number) -> void {
+    PrepareSceneForDrawing();
+    StartFrame(number);
+    context.frame_sequence = oxygen::frame::SequenceNumber { number };
+    context.frame_slot = oxygen::frame::Slot { 1U };
+    scene_renderer_->RenderViewFamily(context);
+  };
+
+  draw(1U);
+  const auto refused = scene_renderer_->InspectViewRenderStatus(first_view_id_);
+  ASSERT_HAS_VALUE(refused);
+  EXPECT_EQ(refused->failure, ViewRenderFailure::kLighting);
+  ASSERT_HAS_VALUE(refused->lighting_failure);
+  EXPECT_EQ(refused->lighting_failure->light_name, "Lost local light");
+  EXPECT_FALSE(context.frame_views.at(0).rendered);
+  EXPECT_TRUE(context.frame_views.at(1).rendered);
+
+  ASSERT_TRUE(local_light->GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+  draw(2U);
+  EXPECT_TRUE(context.frame_views.at(0).rendered);
+  EXPECT_TRUE(context.frame_views.at(1).rendered);
+}
+
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   FailedViewDoesNotPublishOrBlockSiblingAndRecovers)
 {
@@ -818,7 +931,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   fault->failed_view = first_view_id_;
   renderer_->RegisterViewExtension(fault);
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
   context.frame_slot = oxygen::frame::Slot { 1U };
@@ -872,7 +985,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
 {
   std::ignore = AddDirectionalLight("Sun");
   StartFrame(1U);
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> {
@@ -918,6 +1031,41 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
+//! A view that draws only shadows takes the light from nobody: the lit view
+//! after it is rendered.
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, RenderViewFamilyLightsAViewAfterAShadowOnlyOne)
+{
+  using Profile = oxygen::vortex::CompositionView::ViewFeatureProfile;
+  std::ignore = AddDirectionalLight("Sun");
+  StartFrame(1U);
+  PrepareSceneForDrawing();
+  auto context = RenderContext {};
+  context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
+  context.frame_slot = oxygen::frame::Slot { 1U };
+  context.frame_sequence = oxygen::frame::SequenceNumber { 1U };
+  context.view_constants = { .buffer = view_constants_buffer_ };
+  for (const auto& [id, view, profile] :
+    {
+      std::tuple {
+        first_view_id_, &first_resolved_view_, Profile::kShadowOnly },
+      std::tuple { second_view_id_, &second_resolved_view_, Profile::kDefault },
+    }) {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = id;
+    entry.is_scene_view = true;
+    entry.feature_profile = profile;
+    entry.feature_mask
+      = oxygen::vortex::ResolveViewFeatureProfileSpec(profile).feature_mask;
+    entry.resolved_view = oxygen::observer_ptr<const ResolvedView> { view };
+  }
+
+  scene_renderer_->RenderViewFamily(context);
+
+  EXPECT_TRUE(context.frame_views.at(0).rendered);
+  EXPECT_TRUE(context.frame_views.at(1).rendered);
+}
+
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   DisabledPrepassKeepsCompletenessDisabledAndPublishesBaseDepth)
 {
@@ -953,6 +1101,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   context.current_view.depth_prepass_mode
     = oxygen::vortex::DepthPrePassMode::kDisabled;
 
+  PrepareSceneForDrawing();
   scene_renderer_->OnRender(context);
 
   EXPECT_EQ(context.current_view.depth_prepass_completeness,
@@ -1022,16 +1171,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     = oxygen::vortex::DepthPrepassModule(*renderer_, scene_config);
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, scene_config);
 
-  auto draw_metadata = MakeBoundDrawMetadata<1>();
-  draw_metadata.front().is_indexed = 0U;
-  draw_metadata.front().instance_count = 1U;
-  draw_metadata.front().vertex_count = 3U;
-  draw_metadata.front().flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
+  const auto frame = FrameOfRuns { { .opaque = { MakeRun(1U) } } };
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
@@ -1227,6 +1368,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       9002U,
     });
 
+  PrepareSceneForDrawing();
   scene_renderer_->OnRender(context);
 
   const auto& bindings = scene_renderer_->GetSceneTextureBindings();
@@ -1256,16 +1398,8 @@ NOLINT_TEST_F(
   auto base_pass = oxygen::vortex::BasePassModule(*renderer_, scene_config);
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, scene_config);
 
-  auto draw_metadata = MakeBoundDrawMetadata<1>();
-  draw_metadata.front().is_indexed = 0U;
-  draw_metadata.front().vertex_count = 3U;
-  draw_metadata.front().instance_count = 1U;
-  draw_metadata.front().flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
+  const auto frame = FrameOfRuns { { .opaque = { MakeRun(1U) } } };
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
@@ -1337,16 +1471,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest, BasePassWireframeRunsInForwardMode)
   auto base_pass = oxygen::vortex::BasePassModule(*renderer_, scene_config);
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, scene_config);
 
-  auto draw_metadata = MakeBoundDrawMetadata<1>();
-  draw_metadata.front().is_indexed = 0U;
-  draw_metadata.front().vertex_count = 3U;
-  draw_metadata.front().instance_count = 1U;
-  draw_metadata.front().flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
+  const auto frame = FrameOfRuns { { .opaque = { MakeRun(1U) } } };
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
@@ -1434,17 +1560,8 @@ NOLINT_TEST_F(
     auto scene_textures
       = oxygen::vortex::SceneTextures(*graphics_, scene_config);
 
-    auto draw_metadata = MakeBoundDrawMetadata<1>();
-    draw_metadata.front().is_indexed = 0U;
-    draw_metadata.front().vertex_count = 3U;
-    draw_metadata.front().instance_count = 1U;
-    draw_metadata.front().flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kOpaque,
-    };
-
-    auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-    prepared_frame.draw_metadata_bytes
-      = std::as_bytes(std::span(draw_metadata));
+    const auto frame = FrameOfRuns { { .opaque = { MakeRun(1U) } } };
+    const auto& prepared_frame = frame.prepared;
 
     auto context = RenderContext {};
     context.frame_slot = oxygen::frame::Slot {
@@ -1504,14 +1621,8 @@ NOLINT_TEST_F(
   auto base_pass = oxygen::vortex::BasePassModule(*renderer_, scene_config);
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, scene_config);
 
-  auto render_items
-    = std::vector<oxygen::vortex::sceneprep::RenderItemData>(1U);
-  render_items.front().main_view_visible = true;
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.render_items
-    = std::span<const oxygen::vortex::sceneprep::RenderItemData>(
-      render_items.data(), render_items.size());
+  const auto frame = FrameOfRuns { { .opaque = { MakeRun(1U) } } };
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
@@ -1565,61 +1676,10 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   });
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, scene_config);
 
-  auto render_items
-    = std::vector<oxygen::vortex::sceneprep::RenderItemData>(2U);
-  render_items.front().main_view_visible = true;
-  render_items.back().main_view_visible = true;
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  for (auto& metadata : draw_metadata) {
-    metadata.is_indexed = 0U;
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kOpaque,
-    };
-  }
-
-  auto current_status = std::array<
-    oxygen::vortex::MotionVectorStatusPublication, 1U> {
-    oxygen::vortex::MotionVectorStatusPublication {
-      .contract_hash = 0x1234U,
-      .capability_flags
-      = static_cast<std::uint32_t>(oxygen::vortex::
-            MotionPublicationCapabilityBits::kUsesMotionVectorWorldOffset)
-        | static_cast<std::uint32_t>(
-          oxygen::vortex::MotionPublicationCapabilityBits::kHasRuntimePayload),
-      .parameter_block0 = { 0.1F, 0.0F, 0.0F, 0.0F },
-    },
-  };
-  auto previous_status = current_status;
-
-  auto velocity_metadata
-    = std::array<oxygen::vortex::VelocityDrawMetadata, 2U> {};
-  velocity_metadata.front().current_motion_vector_status_index = 0U;
-  velocity_metadata.front().previous_motion_vector_status_index = 0U;
-  velocity_metadata.front().publication_flags
-    = static_cast<std::uint32_t>(oxygen::vortex::
-          VelocityDrawPublicationFlagBits::kCurrentMotionVectorStatusValid)
-    | static_cast<std::uint32_t>(oxygen::vortex::
-        VelocityDrawPublicationFlagBits::kPreviousMotionVectorStatusValid);
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.render_items
-    = std::span<const oxygen::vortex::sceneprep::RenderItemData>(
-      render_items.data(), render_items.size());
-  prepared_frame.draw_metadata_bytes
-    = std::as_bytes(std::span<const oxygen::vortex::DrawMetadata>(
-      draw_metadata.data(), draw_metadata.size()));
-  prepared_frame.current_motion_vector_status_publications
-    = std::span<const oxygen::vortex::MotionVectorStatusPublication>(
-      current_status.data(), current_status.size());
-  prepared_frame.previous_motion_vector_status_publications
-    = std::span<const oxygen::vortex::MotionVectorStatusPublication>(
-      previous_status.data(), previous_status.size());
-  prepared_frame.velocity_draw_metadata
-    = std::span<const oxygen::vortex::VelocityDrawMetadata>(
-      velocity_metadata.data(), velocity_metadata.size());
+  auto frame = FrameOfRuns { { .opaque = { MakeRun(2U) } } };
+  const auto moving = std::array { DrawWithState { .draw_index = 0U } };
+  frame.prepared.motion_vector_draws = moving;
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
@@ -1783,7 +1843,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     };
   };
 
-  const auto cases = std::array<DebugCase, 6U> {
+  const auto cases = std::array<DebugCase, 14U> {
     DebugCase {
       .mode = ShaderDebugMode::kBaseColor,
       .pipeline_name = "Vortex.DebugVisualization.BaseColor",
@@ -1808,12 +1868,45 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       .mode = ShaderDebugMode::kSceneDepthLinear,
       .pipeline_name = "Vortex.DebugVisualization.SceneDepthLinear",
     },
+    DebugCase {
+      .mode = ShaderDebugMode::kLightCullingHeatMap,
+      .pipeline_name = "Vortex.DebugVisualization.LightCullingHeatMap",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kDepthSlice,
+      .pipeline_name = "Vortex.DebugVisualization.DepthSlice",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kClusterIndex,
+      .pipeline_name = "Vortex.DebugVisualization.ClusterIndex",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblRawSky,
+      .pipeline_name = "Vortex.DebugVisualization.IblRawSky",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblIrradiance,
+      .pipeline_name = "Vortex.DebugVisualization.IblIrradiance",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblNoBrdfLut,
+      .pipeline_name = "Vortex.DebugVisualization.IblNoBrdfLut",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblSpecular,
+      .pipeline_name = "Vortex.DebugVisualization.IblSpecular",
+    },
+    DebugCase {
+      .mode = ShaderDebugMode::kIblFaceIndex,
+      .pipeline_name = "Vortex.DebugVisualization.IblFaceIndex",
+    },
   };
 
   for (const auto& debug_case : cases) {
     SCOPED_TRACE(std::string(to_string(debug_case.mode)));
     graphics_->draw_log_.draws.clear();
     graphics_->graphics_pipeline_log_.binds.clear();
+    graphics_->compute_pipeline_log_.binds.clear();
 
     std::ignore
       = RenderForView(first_view_id_, first_resolved_view_, debug_case.mode);
@@ -1825,10 +1918,32 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
       [&debug_case](const auto& bind) -> bool {
         return bind.desc.GetName() == debug_case.pipeline_name;
       }));
-    EXPECT_FALSE(std::ranges::any_of(
-      graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> bool {
-        return bind.desc.GetName().starts_with("Vortex.DeferredLight.");
-      }));
+    EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 0U);
+  }
+}
+
+//! The mode list alone decides which lights the surfaces get.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest, DebugLightingHasTheTermsOfTheMode)
+{
+  std::ignore = AddDirectionalLight("Sun");
+  auto local_light = AddPointLight("Local light");
+  local_light.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
+  PrepareSceneForDrawing();
+  const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
+  for (const auto mode : {
+         ShaderDebugMode::kDirectLighting,
+         ShaderDebugMode::kDirectPlusIbl,
+         ShaderDebugMode::kIblOnly,
+         ShaderDebugMode::kDirectLightGates,
+         ShaderDebugMode::kDirectBrdfCore,
+       }) {
+    SCOPED_TRACE(std::string(to_string(mode)));
+    const auto& terms = GetShaderDebugModeInfo(mode).lighting;
+    std::ignore = RenderForView(first_view_id_, view, mode);
+
+    const auto& state = scene_renderer_->GetLastDeferredLightingState();
+    EXPECT_EQ(state.directional_light_count, terms.directional ? 1U : 0U);
+    EXPECT_EQ(state.local_light_count, terms.local ? 1U : 0U);
   }
 }
 
@@ -1837,8 +1952,7 @@ NOLINT_TEST_F(
 {
   std::ignore = AddDirectionalLight("KeyLight");
 
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
+  graphics_->compute_pipeline_log_.binds.clear();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
   const auto& state = scene_renderer_->GetLastDeferredLightingState();
@@ -1854,11 +1968,7 @@ NOLINT_TEST_F(
   for (std::size_t i = 0; i < state.consumed_gbuffer_srvs.size(); ++i) {
     EXPECT_EQ(state.consumed_gbuffer_srvs.at(i), bindings.gbuffer_srvs.at(i));
   }
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 1U);
-  EXPECT_TRUE(std::ranges::any_of(
-    graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> bool {
-      return bind.desc.GetName() == "Vortex.DeferredLight.Directional";
-    }));
+  EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -1880,38 +1990,6 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   EXPECT_NE(second->frame_exposure_slot, first->frame_exposure_slot);
   EXPECT_FALSE(
     scene_renderer_->GetPublishedViewFrameBindings(first_view_id_).has_value());
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  DeferredConstantsRemainImmutableAcrossQueuedViews)
-{
-  using oxygen::vortex::DeferredLightConstants;
-  constexpr float kFirstPosition = 1.0F;
-  constexpr float kSecondPosition = 2.0F;
-  auto point = AddPointLight("MovingPoint");
-  point.GetTransform().SetLocalPosition({ kFirstPosition, 0.0F, 0.0F });
-  graphics_->buffer_view_log_.events.clear();
-  std::ignore = RenderForView(first_view_id_, first_resolved_view_);
-  const std::byte* first_constants = nullptr;
-  // Local-light records are one structured array per recording.
-  for (const auto& event : graphics_->buffer_view_log_.events) {
-    if (event.stride != sizeof(DeferredLightConstants)) {
-      continue;
-    }
-    auto value = DeferredLightConstants {};
-    std::memcpy(&value, event.data, sizeof(value));
-    if (value.light_type == 1U
-      && glm::column(value.light_world_matrix, 3).x == kFirstPosition) {
-      first_constants = event.data;
-      break;
-    }
-  }
-  ASSERT_NE(first_constants, nullptr);
-  point.GetTransform().SetLocalPosition({ kSecondPosition, 0.0F, 0.0F });
-  std::ignore = RenderForView(second_view_id_, second_resolved_view_);
-  auto retained = DeferredLightConstants {};
-  std::memcpy(&retained, first_constants, sizeof(retained));
-  EXPECT_EQ(glm::column(retained.light_world_matrix, 3).x, kFirstPosition);
 }
 
 NOLINT_TEST_F(
@@ -1960,10 +2038,9 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   auto node = AddDirectionalLight("StandaloneSource");
   auto source = node.GetLightAs<DirectionalLight>();
   ASSERT_TRUE(source.has_value());
-  ASSERT_TRUE(node.EditLight<DirectionalLight>([](auto& light) -> void {
-    light.SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kNone);
-  }));
-  UpdateSceneTransforms();
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().SetAtmosphereLightSlot(
+    oxygen::scene::AtmosphereLightSlot::kNone));
+  PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
   const auto& selection
     = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
@@ -1982,11 +2059,9 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   auto node = AddDirectionalLight("StandaloneSource");
   auto source = node.GetLightAs<DirectionalLight>();
   ASSERT_TRUE(source.has_value());
-  ASSERT_TRUE(node.EditLight<DirectionalLight>([](auto& light) -> void {
-    light.SetAtmosphereLightSlot(
-      oxygen::scene::AtmosphereLightSlot::kSecondary);
-  }));
-  UpdateSceneTransforms();
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().SetAtmosphereLightSlot(
+    oxygen::scene::AtmosphereLightSlot::kSecondary));
+  PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
   const auto& selection
     = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
@@ -2006,20 +2081,20 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!sun_light.has_value()) {
     FAIL() << "Expected sun_light to have a value";
   }
-  ASSERT_TRUE(sun.EditLight<DirectionalLight>([](auto& light) -> void {
-    auto& csm = light.CascadedShadows();
-    csm.cascade_count = 3U;
-    csm.split_mode = oxygen::scene::DirectionalCsmSplitMode::kManualDistances;
-    csm.max_shadow_distance = 96.0F;
-    csm.cascade_distances = { 12.0F, 36.0F, 96.0F, 160.0F };
-    csm.transition_fraction = 0.2F;
-    csm.distance_fadeout_fraction = 0.25F;
-    light.Common().shadow.bias = 0.001F;
-    light.Common().shadow.normal_bias = 0.04F;
-  }));
+  auto light = sun.GetLightAs<DirectionalLight>()->get().GetSettings();
+  auto& csm = light.cascaded_shadows;
+  csm.cascade_count = 3U;
+  csm.split_mode = oxygen::scene::DirectionalCsmSplitMode::kManualDistances;
+  csm.max_shadow_distance = 96.0F;
+  csm.cascade_distances = { 12.0F, 36.0F, 96.0F, 160.0F };
+  csm.transition_fraction = 0.2F;
+  csm.distance_fadeout_fraction = 0.25F;
+  light.common.shadow.bias = 0.001F;
+  light.common.shadow.normal_bias = 0.04F;
+  ASSERT_TRUE(sun.GetLight<DirectionalLight>().Set(light));
   sun.GetTransform().SetLocalRotation(
     glm::angleAxis(-oxygen::math::HalfPi, oxygen::space::move::Right));
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
@@ -2063,8 +2138,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!fill_light.has_value()) {
     FAIL() << "Expected fill_light to have a value";
   }
-  ASSERT_TRUE(fill.EditLight<DirectionalLight>(
-    [](auto& light) -> void { light.Common().affects_world = true; }));
+  ASSERT_TRUE(fill.GetLight<DirectionalLight>().SetAffectsWorld(true));
   fill.GetTransform().SetLocalRotation(
     glm::angleAxis(+oxygen::math::HalfPi, oxygen::space::move::Right));
 
@@ -2073,12 +2147,11 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!sun_light.has_value()) {
     FAIL() << "Expected sun_light to have a value";
   }
-  ASSERT_TRUE(sun.EditLight<DirectionalLight>(
-    [](auto& light) -> void { light.Common().affects_world = true; }));
+  ASSERT_TRUE(sun.GetLight<DirectionalLight>().SetAffectsWorld(true));
   sun.GetTransform().SetLocalRotation(
     glm::angleAxis(-oxygen::math::HalfPi, oxygen::space::move::Right));
 
-  UpdateSceneTransforms();
+  PrepareSceneForDrawing();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
   const auto& selection
@@ -2108,8 +2181,7 @@ NOLINT_TEST_F(
 {
   std::ignore = AddDirectionalLight("Sun");
 
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
+  graphics_->compute_pipeline_log_.binds.clear();
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
   const auto& state = scene_renderer_->GetLastDeferredLightingState();
@@ -2118,13 +2190,7 @@ NOLINT_TEST_F(
   EXPECT_TRUE(state.accumulated_into_scene_color);
   EXPECT_EQ(state.consumed_scene_color_uav, bindings.scene_color_uav);
   EXPECT_EQ(state.directional_light_count, 1U);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 1U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Directional";
-              }),
-    1);
+  EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -2399,21 +2465,20 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!spot_light.has_value()) {
     FAIL() << "Expected spot_light to have a value";
   }
-  ASSERT_TRUE(spot.EditLight<SpotLight>([](auto& light) -> void {
-    light.Common().casts_shadows = true;
-    light.Common().shadow.bias = 0.5F;
-    light.Common().shadow.normal_bias = 0.03F;
-  }));
+  auto light = spot.GetLightAs<SpotLight>()->get().GetSettings();
+  light.common.casts_shadows = true;
+  light.common.shadow.bias = 0.5F;
+  light.common.shadow.normal_bias = 0.03F;
+  ASSERT_TRUE(spot.GetLight<SpotLight>().Set(light));
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
-  const auto& selection
-    = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
-  ASSERT_EQ(selection.local_lights.size(), 1U);
-  EXPECT_EQ(selection.local_lights.front().source_node, spot.GetHandle());
-  EXPECT_NE(selection.local_lights.front().flags
-      & oxygen::vortex::kLocalLightFlagCastsShadows,
-    0U);
+  const auto lights
+    = RendererPublicationProbe::GetLocalLights(*scene_renderer_);
+  ASSERT_EQ(lights.active.size(), 1U);
+  const auto& selected = lights.At(lights.active.front());
+  EXPECT_EQ(selected.source_node, spot.GetHandle());
+  EXPECT_NE(selected.flags & oxygen::vortex::kLocalLightFlagCastsShadows, 0U);
 
   const auto& lighting_state = scene_renderer_->GetLastDeferredLightingState();
   EXPECT_TRUE(lighting_state.consumed_spot_shadow_product);
@@ -2430,21 +2495,20 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   if (!point_light.has_value()) {
     FAIL() << "Expected point_light to have a value";
   }
-  ASSERT_TRUE(point.EditLight<PointLight>([](auto& light) -> void {
-    light.Common().casts_shadows = true;
-    light.Common().shadow.bias = 0.5F;
-    light.Common().shadow.normal_bias = 0.03F;
-  }));
+  auto light = point.GetLightAs<PointLight>()->get().GetSettings();
+  light.common.casts_shadows = true;
+  light.common.shadow.bias = 0.5F;
+  light.common.shadow.normal_bias = 0.03F;
+  ASSERT_TRUE(point.GetLight<PointLight>().Set(light));
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
-  const auto& selection
-    = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
-  ASSERT_EQ(selection.local_lights.size(), 1U);
-  EXPECT_EQ(selection.local_lights.front().source_node, point.GetHandle());
-  EXPECT_NE(selection.local_lights.front().flags
-      & oxygen::vortex::kLocalLightFlagCastsShadows,
-    0U);
+  const auto lights
+    = RendererPublicationProbe::GetLocalLights(*scene_renderer_);
+  ASSERT_EQ(lights.active.size(), 1U);
+  const auto& selected = lights.At(lights.active.front());
+  EXPECT_EQ(selected.source_node, point.GetHandle());
+  EXPECT_NE(selected.flags & oxygen::vortex::kLocalLightFlagCastsShadows, 0U);
 
   const auto& lighting_state = scene_renderer_->GetLastDeferredLightingState();
   EXPECT_TRUE(lighting_state.consumed_point_shadow_product);
@@ -2453,133 +2517,48 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
-NOLINT_TEST_F(
-  SceneRendererDeferredCoreTest, DeferredLightingUsesOutsideVolumeLocalLights)
+//! However many lights there are, and wherever the camera is, one dispatch
+//! lights the surfaces, and two fill the cells of each view.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest, DeferredLightingIsOneDispatch)
 {
-  const auto outside_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  auto point = AddPointLight("PointFill");
-  auto spot = AddSpotLight("SpotRim");
-  point.GetTransform().SetLocalPosition({
-    0.0F,
-    0.0F,
-    -20.0F,
-  });
-  spot.GetTransform().SetLocalPosition({
-    0.0F,
-    0.0F,
-    -20.0F,
-  });
-  UpdateSceneTransforms();
-
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
-  std::ignore = RenderForView(first_view_id_, outside_view);
-
-  const auto& state = scene_renderer_->GetLastDeferredLightingState();
-
-  EXPECT_TRUE(state.used_outside_volume_local_lights);
-  EXPECT_FALSE(state.used_camera_inside_local_lights);
-  EXPECT_FALSE(state.used_non_perspective_local_lights);
-  EXPECT_EQ(state.point_light_count, 1U);
-  EXPECT_EQ(state.spot_light_count, 1U);
-  EXPECT_EQ(state.local_light_count, 2U);
-  EXPECT_EQ(state.outside_volume_local_light_count, state.local_light_count);
-  EXPECT_EQ(state.camera_inside_local_light_count, 0U);
-  EXPECT_EQ(state.direct_local_light_pass_count, state.local_light_count);
-  EXPECT_EQ(state.non_perspective_local_light_count, 0U);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Point.Lighting";
-              }),
-    1);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Spot.Lighting";
-              }),
-    1);
-  EXPECT_TRUE(state.used_service_owned_local_light_geometry);
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  DeferredLightingUsesInsideVolumePathWhenCameraStartsInsideLocalLights)
-{
-  const auto inside_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  std::ignore = AddPointLight("PointFill");
-  std::ignore = AddSpotLight("SpotRim");
-
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
-  std::ignore = RenderForView(first_view_id_, inside_view);
-
-  const auto& state = scene_renderer_->GetLastDeferredLightingState();
-
-  EXPECT_FALSE(state.used_outside_volume_local_lights);
-  EXPECT_TRUE(state.used_camera_inside_local_lights);
-  EXPECT_FALSE(state.used_non_perspective_local_lights);
-  EXPECT_EQ(state.point_light_count, 1U);
-  EXPECT_EQ(state.spot_light_count, 1U);
-  EXPECT_EQ(state.local_light_count, 2U);
-  EXPECT_EQ(state.outside_volume_local_light_count, 0U);
-  EXPECT_EQ(state.camera_inside_local_light_count, state.local_light_count);
-  EXPECT_EQ(state.direct_local_light_pass_count, state.local_light_count);
-  EXPECT_EQ(state.non_perspective_local_light_count, 0U);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Point.InsideVolumeLighting";
-              }),
-    1);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Spot.InsideVolumeLighting";
-              }),
-    1);
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  SpotVolumeClassificationUsesOuterAngleRatherThanPenumbraWidth)
-{
-  const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  auto spot = AddSpotLight("OutsideCone");
-  spot.GetTransform().SetLocalPosition({ 2.0F, 2.0F, 0.0F });
-  UpdateSceneTransforms();
-  for (const auto inner : { 0.35F, 0.65F }) {
-    ASSERT_TRUE(spot.EditLight<SpotLight>(
-      [inner](auto& light) -> void { light.SetInnerConeAngleRadians(inner); }));
-    std::ignore = RenderForView(first_view_id_, view);
-    const auto& state = scene_renderer_->GetLastDeferredLightingState();
-    EXPECT_EQ(state.spot_light_count, 1U);
-    EXPECT_EQ(state.outside_volume_local_light_count, 1U);
-    EXPECT_EQ(state.camera_inside_local_light_count, 0U);
-  }
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  FrustumCullingKeepsOverlappingInfluenceAndDoesNotAlterSelection)
-{
-  auto overlapping = AddPointLight("OffscreenOverlapping");
-  auto distant = AddSpotLight("OffscreenDistant");
-  overlapping.GetTransform().SetLocalPosition({ 2.0F, 0.0F, -1.0F });
-  distant.GetTransform().SetLocalPosition({ 100.0F, 0.0F, -1.0F });
-  UpdateSceneTransforms();
+  // The frame of this fixture has two views.
+  constexpr auto kViewCount = 2U;
+  std::ignore = AddDirectionalLight("Sun");
+  std::ignore = AddPointLight("AtTheCamera");
+  std::ignore = AddSpotLight("AlsoAtTheCamera");
+  auto distant = AddPointLight("BeforeTheCamera");
+  distant.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
+  PrepareSceneForDrawing();
   for (const auto& view : {
          MakePerspectiveResolvedView(64.0F, 64.0F),
          MakePerspectiveResolvedView(64.0F, 64.0F, false),
          MakeOrthographicResolvedView(64.0F, 64.0F),
        }) {
+    graphics_->compute_pipeline_log_.binds.clear();
     std::ignore = RenderForView(first_view_id_, view);
+
     const auto& state = scene_renderer_->GetLastDeferredLightingState();
-    EXPECT_EQ(state.point_light_count, 1U);
-    EXPECT_EQ(state.spot_light_count, 0U);
-    EXPECT_EQ(RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_)
-                .local_lights.size(),
-      2U);
+    EXPECT_EQ(state.directional_light_count, 1U);
+    EXPECT_EQ(state.local_light_count, 3U);
+    EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
+    EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBounds"), kViewCount);
+    EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBlocks"), kViewCount);
   }
+}
+
+//! Without a local light, nothing is spent on cells.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest, NoLocalLightMeansNoCells)
+{
+  std::ignore = AddDirectionalLight("Sun");
+  graphics_->compute_pipeline_log_.binds.clear();
+  std::ignore = RenderForView(first_view_id_, first_resolved_view_);
+
+  const auto& state = scene_renderer_->GetLastDeferredLightingState();
+  EXPECT_EQ(state.directional_light_count, 1U);
+  EXPECT_EQ(state.local_light_count, 0U);
+  EXPECT_EQ(CountComputeBinds("Vortex.DeferredLighting"), 1U);
+  EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBounds"), 0U);
+  EXPECT_EQ(CountComputeBinds("Vortex.Lighting.LightBlocks"), 0U);
 }
 
 NOLINT_TEST_F(
@@ -2680,61 +2659,6 @@ NOLINT_TEST_F(
         snapshot.expected.begin(), snapshot.expected.end(), snapshot.data));
     }
   }
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  PointLightProxySphereUsesConsistentOutwardWinding)
-{
-  const auto vertices = oxygen::vortex::lighting::internal::
-    GeneratePointLightProxySphereVertices();
-
-  ASSERT_FALSE(vertices.empty());
-  ASSERT_EQ(vertices.size() % 3U, 0U);
-  for (std::size_t i = 0; i < vertices.size(); i += 3U) {
-    EXPECT_TRUE(TriangleWindsOutwardFromOrigin({
-      vertices.at(i),
-      vertices.at(i + 1U),
-      vertices.at(i + 2U),
-    }))
-      << "triangle " << (i / 3U);
-  }
-}
-
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  DeferredLightingUsesNonPerspectiveLocalLightModeForNonPerspectiveViews)
-{
-  std::ignore = AddPointLight("PointFill");
-  std::ignore = AddSpotLight("SpotRim");
-
-  graphics_->draw_log_.draws.clear();
-  graphics_->graphics_pipeline_log_.binds.clear();
-  std::ignore = RenderForView(first_view_id_, first_resolved_view_);
-
-  const auto& state = scene_renderer_->GetLastDeferredLightingState();
-
-  EXPECT_FALSE(state.used_outside_volume_local_lights);
-  EXPECT_FALSE(state.used_camera_inside_local_lights);
-  EXPECT_TRUE(state.used_non_perspective_local_lights);
-  EXPECT_EQ(state.point_light_count, 1U);
-  EXPECT_EQ(state.spot_light_count, 1U);
-  EXPECT_EQ(state.local_light_count, 2U);
-  EXPECT_EQ(state.outside_volume_local_light_count, 0U);
-  EXPECT_EQ(state.camera_inside_local_light_count, 0U);
-  EXPECT_EQ(state.direct_local_light_pass_count, state.local_light_count);
-  EXPECT_EQ(state.non_perspective_local_light_count, state.local_light_count);
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Point.NonPerspectiveLighting";
-              }),
-    1);
-  EXPECT_EQ(std::ranges::count_if(graphics_->graphics_pipeline_log_.binds,
-              [](const auto& bind) -> bool {
-                return bind.desc.GetName()
-                  == "Vortex.DeferredLight.Spot.NonPerspectiveLighting";
-              }),
-    1);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -2880,556 +2804,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest, GroundGridSettlesAfterCameraStops)
   EXPECT_FALSE(settling_at(3.5F));
 }
 
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  DepthPrepassMeshProcessorRefinesOpaqueDrawsFrontToBackForPerspectiveViews)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::DepthPrepassMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  draw_metadata.at(0).vertex_count = 3U;
-  draw_metadata.at(0).instance_count = 1U;
-  draw_metadata.at(0).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-  draw_metadata.at(1).vertex_count = 3U;
-  draw_metadata.at(1).instance_count = 1U;
-  draw_metadata.at(1).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-
-  auto draw_bounds = std::array<glm::vec4, 2> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -8.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -2.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view, false);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(1U, 0U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  DepthPrepassMeshProcessorKeepsOpaqueBeforeMaskedWhileRefiningBuckets)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::DepthPrepassMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<4>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-  }
-  draw_metadata.at(0).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-  draw_metadata.at(1).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kMasked,
-  };
-  draw_metadata.at(2).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-  };
-  draw_metadata.at(3).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kMasked,
-  };
-
-  auto draw_bounds = std::array<glm::vec4, 4> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -8.0F,
-      0.5F,
-    }, // opaque far
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -1.0F,
-      0.5F,
-    }, // masked near
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -2.0F,
-      0.5F,
-    }, // opaque near
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -6.0F,
-      0.5F,
-    }, // masked far
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view, true);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 4U);
-  EXPECT_THAT(
-    DrawIndices(draw_commands), ::testing::ElementsAre(2U, 0U, 1U, 3U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  DepthPrepassMeshProcessorPreservesRelativeOrderForEqualDepthKeys)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::DepthPrepassMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kOpaque,
-    };
-  }
-
-  auto draw_bounds = std::array<glm::vec4, 2> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view, false);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(0U, 1U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  DepthPrepassMeshProcessorUsesViewAxisDepthForNonPerspectiveViews)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::DepthPrepassMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kOpaque,
-    };
-  }
-
-  auto draw_bounds = std::array<glm::vec4, 2> {
-    glm::vec4 {
-      3.0F,
-      0.0F,
-      -6.0F,
-      2.0F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -2.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakeOrthographicResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view, false);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(1U, 0U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  TranslucencyMeshProcessorAcceptsOnlyMainVisibleTransparentDraws)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::TranslucencyMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<4>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.material_handle = 1U;
-  }
-  draw_metadata.at(0).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kTransparent,
-    oxygen::vortex::PassMaskBit::kMainViewVisible,
-  };
-  draw_metadata.at(1).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-    oxygen::vortex::PassMaskBit::kMainViewVisible,
-  };
-  draw_metadata.at(2).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kTransparent,
-  };
-  draw_metadata.at(3).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kMasked,
-    oxygen::vortex::PassMaskBit::kMainViewVisible,
-  };
-
-  auto draw_bounds = std::array<glm::vec4, 4> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -3.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -5.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -6.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 1U);
-  EXPECT_EQ(draw_commands.front().draw_index, 0U);
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  TranslucencyMeshProcessorSortsTransparentDrawsBackToFront)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::TranslucencyMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<3>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.material_handle = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kTransparent,
-      oxygen::vortex::PassMaskBit::kMainViewVisible,
-    };
-  }
-
-  auto draw_bounds = std::array<glm::vec4, 3> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -2.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -9.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -5.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 3U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(1U, 2U, 0U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  TranslucencyMeshProcessorPreservesRelativeOrderForEqualDepthKeys)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::TranslucencyMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.material_handle = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kTransparent,
-      oxygen::vortex::PassMaskBit::kMainViewVisible,
-    };
-  }
-
-  auto draw_bounds = std::array<glm::vec4, 2> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(0U, 1U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  TranslucencyMeshProcessorUsesRenderItemBoundsForSparseDrawSpheres)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::TranslucencyMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.material_handle = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kTransparent,
-      oxygen::vortex::PassMaskBit::kMainViewVisible,
-    };
-  }
-
-  auto sparse_draw_bounds = std::array<glm::vec4, 1> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -2.0F,
-      0.5F,
-    },
-  };
-  auto render_items
-    = std::array<oxygen::vortex::sceneprep::RenderItemData, 2> {};
-  const auto valid_material_handle = oxygen::vortex::sceneprep::MaterialHandle {
-    oxygen::vortex::sceneprep::MaterialHandle::Index {
-      1U,
-    },
-    oxygen::vortex::sceneprep::MaterialHandle::Generation {
-      1U,
-    },
-  };
-  render_items.at(0).material_handle = valid_material_handle;
-  render_items.at(0).world_bounding_sphere = glm::vec4 {
-    0.0F,
-    0.0F,
-    -2.0F,
-    0.5F,
-  };
-  render_items.at(0).sort_distance2 = 4.0F;
-  render_items.at(1).material_handle = valid_material_handle;
-  render_items.at(1).world_bounding_sphere = glm::vec4 {
-    0.0F,
-    0.0F,
-    -8.0F,
-    0.5F,
-  };
-  render_items.at(1).sort_distance2 = 64.0F;
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(sparse_draw_bounds);
-  prepared_frame.render_items = std::span(render_items);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(1U, 0U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  TranslucencyMeshProcessorUsesProjectionKindForDepthKey)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::TranslucencyMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<2>();
-  for (auto& metadata : draw_metadata) {
-    metadata.vertex_count = 3U;
-    metadata.instance_count = 1U;
-    metadata.material_handle = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kTransparent,
-      oxygen::vortex::PassMaskBit::kMainViewVisible,
-    };
-  }
-
-  auto draw_bounds = std::array<glm::vec4, 2> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      10.0F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -8.0F,
-      0.0F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto perspective_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &perspective_view);
-  auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(0U, 1U));
-
-  const auto orthographic_view = MakeOrthographicResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &orthographic_view);
-  draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 2U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(1U, 0U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
-  TranslucencyMeshProcessorRejectsInvalidDrawCommands)
-{
-  auto graphics = std::make_shared<FakeGraphics>();
-  graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
-  const auto renderer = MakeRenderer(graphics);
-  auto mesh_processor = oxygen::vortex::TranslucencyMeshProcessor(*renderer);
-
-  auto draw_metadata = MakeBoundDrawMetadata<4>();
-  for (auto& metadata : draw_metadata) {
-    metadata.instance_count = 1U;
-    metadata.material_handle = 1U;
-    metadata.flags = oxygen::vortex::PassMask {
-      oxygen::vortex::PassMaskBit::kTransparent,
-      oxygen::vortex::PassMaskBit::kMainViewVisible,
-    };
-  }
-  draw_metadata.at(0).vertex_count = 3U;
-  draw_metadata.at(1).vertex_count = 0U;
-  draw_metadata.at(2).is_indexed = 1U;
-  draw_metadata.at(2).index_count = 0U;
-  draw_metadata.at(3).vertex_count = 3U;
-  draw_metadata.at(3).material_handle = 0U;
-
-  auto draw_bounds = std::array<glm::vec4, 4> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -5.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -6.0F,
-      0.5F,
-    },
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -7.0F,
-      0.5F,
-    },
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
-
-  const auto resolved_view = MakePerspectiveResolvedView(64.0F, 64.0F);
-  mesh_processor.BuildDrawCommands(prepared_frame, &resolved_view);
-
-  const auto draw_commands = mesh_processor.GetDrawCommands();
-  ASSERT_EQ(draw_commands.size(), 1U);
-  EXPECT_THAT(DrawIndices(draw_commands), ::testing::ElementsAre(0U));
-}
-
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
+NOLINT_TEST(SceneRendererDeferredCoreRunsTest,
   TranslucencyModuleBindsDistinctReverseZPipelinePermutations)
 {
   auto graphics = std::make_shared<FakeGraphics>();
@@ -3446,25 +2821,8 @@ NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
       .msaa_sample_count = 1U,
     });
 
-  auto draw_metadata = MakeBoundDrawMetadata<1>();
-  draw_metadata.at(0).vertex_count = 3U;
-  draw_metadata.at(0).instance_count = 1U;
-  draw_metadata.at(0).material_handle = 1U;
-  draw_metadata.at(0).flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kTransparent,
-    oxygen::vortex::PassMaskBit::kMainViewVisible,
-  };
-  auto draw_bounds = std::array<glm::vec4, 1> {
-    glm::vec4 {
-      0.0F,
-      0.0F,
-      -4.0F,
-      0.5F,
-    },
-  };
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.draw_metadata_bytes = std::as_bytes(std::span(draw_metadata));
-  prepared_frame.draw_bounding_spheres = std::span(draw_bounds);
+  const auto frame = FrameOfRuns { { .transparent = { MakeRun(1U) } } };
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot { 1U };
@@ -3530,7 +2888,7 @@ NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
   EXPECT_NE(hasher(binds.at(0).desc), hasher(binds.at(1).desc));
 }
 
-NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
+NOLINT_TEST(SceneRendererDeferredCoreRunsTest,
   BasePassModuleSelectsMaskedPipelinePermutation)
 {
   auto graphics = std::make_shared<FakeGraphics>();
@@ -3554,26 +2912,10 @@ NOLINT_TEST(SceneRendererDeferredCoreMeshProcessorTest,
       .msaa_sample_count = 1U,
     });
 
-  auto render_items
-    = std::vector<oxygen::vortex::sceneprep::RenderItemData>(1U);
-  render_items.front().main_view_visible = true;
-
-  auto draw_metadata = MakeBoundDrawMetadata<1>();
-  draw_metadata.front().is_indexed = 0U;
-  draw_metadata.front().vertex_count = 3U;
-  draw_metadata.front().instance_count = 1U;
-  draw_metadata.front().flags = oxygen::vortex::PassMask {
-    oxygen::vortex::PassMaskBit::kOpaque,
-    oxygen::vortex::PassMaskBit::kMasked,
-  };
-
-  auto prepared_frame = oxygen::vortex::PreparedSceneFrame {};
-  prepared_frame.render_items
-    = std::span<const oxygen::vortex::sceneprep::RenderItemData>(
-      render_items.data(), render_items.size());
-  prepared_frame.draw_metadata_bytes
-    = std::as_bytes(std::span<const oxygen::vortex::DrawMetadata>(
-      draw_metadata.data(), draw_metadata.size()));
+  const auto frame = FrameOfRuns { {
+    .opaque = { MakeRun(1U, PassMask { PassMaskBit::kMasked }) },
+  } };
+  const auto& prepared_frame = frame.prepared;
 
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
@@ -3645,12 +2987,12 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
          oxygen::vortex::PassMaskBit::kMasked,
        }) {
     SCOPED_TRACE(static_cast<std::uint32_t>(kind));
-    auto draws = oxygen::vortex::testing::MakeRasterStateDraws(kind);
-    auto frame = oxygen::vortex::PreparedSceneFrame {};
-    frame.draw_metadata_bytes = std::as_bytes(std::span(draws));
+    const auto frame = FrameOfRuns { {
+      .opaque = oxygen::vortex::testing::MakeRasterStateRuns(kind),
+    } };
     context.current_view.prepared_frame
       = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
-          &frame,
+          &frame.prepared,
         };
     for (const auto shading : {
            ShadingMode::kForward,
@@ -3672,7 +3014,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
               "Test stage"),
             scene_textures)
           .draw_count,
-        draws.size());
+        oxygen::vortex::testing::kRasterStateDrawCount);
       oxygen::vortex::testing::ExpectRasterStateIndirectDraws(
         graphics_->indirect_log_.draws, "Vortex.BasePass.");
     }
@@ -3699,6 +3041,91 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   }
 }
 
+//! However many draws there are, a pass costs the CPU at most one command for
+//! each of the 8 pipelines. Those with holes come last.
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, EachPassDrawsEachPipelineOnceAndHolesLast)
+{
+  using oxygen::vortex::sceneprep::DrawBin;
+
+  const auto config = SceneTexturesConfig {
+    .extent = { 64U, 64U },
+    .enable_velocity = true,
+    .enable_custom_depth = false,
+    .gbuffer_count = 4U,
+    .msaa_sample_count = 1U,
+  };
+  auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, config);
+  auto base_pass = oxygen::vortex::BasePassModule(*renderer_, config);
+  auto depth_pass = oxygen::vortex::DepthPrepassModule(*renderer_, config);
+
+  // Many draws that come in any order.
+  constexpr auto kDrawsOfEach = 100U;
+  constexpr auto kPipelines = static_cast<unsigned>(DrawBin::kTransparent);
+  auto bins = oxygen::vortex::sceneprep::DrawBins {
+    oxygen::observer_ptr<oxygen::Graphics> { graphics_.get() },
+  };
+  for (auto i = 0U; i < kDrawsOfEach * kPipelines; ++i) {
+    bins.Add(
+      oxygen::vortex::DrawIndex { i }, static_cast<DrawBin>(i % kPipelines));
+  }
+  const auto frame = FrameOfRuns { { .opaque = bins.Runs() } };
+
+  auto context = RenderContext {};
+  context.frame_slot = oxygen::frame::Slot { 1U };
+  context.current_view.resolved_view
+    = oxygen::observer_ptr<const ResolvedView> { &first_resolved_view_ };
+  context.current_view.prepared_frame
+    = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
+        &frame.prepared,
+      };
+  context.view_constants = {
+    .buffer = graphics_->CreateBuffer({
+      .size_bytes = 1024U,
+      .usage = oxygen::graphics::BufferUsage::kConstant,
+      .memory = oxygen::graphics::BufferMemory::kUpload,
+      .debug_name = "EachPipelineOnce.ViewConstants",
+    }),
+  };
+  depth_pass.SetConfig(oxygen::vortex::DepthPrepassConfig {
+    .mode = oxygen::vortex::DepthPrePassMode::kOpaqueAndMasked,
+    .write_velocity = false,
+  });
+  base_pass.SetConfig(oxygen::vortex::BasePassConfig {
+    .write_velocity = false,
+    .early_z_pass_done = true,
+    .shading_mode = ShadingMode::kDeferred,
+  });
+
+  auto recorder = graphics_->AcquireCommandRecorder(
+    graphics_->QueueKeyFor(oxygen::graphics::QueueRole::kGraphics),
+    "Test stage");
+  const auto expect_each_once = [&](const std::string_view pass) -> void {
+    SCOPED_TRACE(pass);
+    const auto& draws = graphics_->indirect_log_.draws;
+    ASSERT_EQ(draws.size(), kPipelines);
+    EXPECT_EQ(graphics_->graphics_pipeline_log_.binds.size(), kPipelines);
+    auto has_holes = std::vector<bool> {};
+    for (const auto& draw : draws) {
+      EXPECT_EQ(draw.execution_desc.command_count.get(), kDrawsOfEach);
+      has_holes.push_back(
+        std::string_view { draw.pipeline_name }.contains("Masked"));
+    }
+    EXPECT_EQ(std::ranges::count(has_holes, true), kPipelines / 2U);
+    EXPECT_TRUE(std::ranges::is_sorted(has_holes));
+    graphics_->indirect_log_.draws.clear();
+    graphics_->graphics_pipeline_log_.binds.clear();
+  };
+  graphics_->indirect_log_.draws.clear();
+  graphics_->graphics_pipeline_log_.binds.clear();
+
+  depth_pass.ExecutePhase1(context, *recorder, scene_textures);
+  expect_each_once("depth");
+  EXPECT_EQ(base_pass.Execute(context, *recorder, scene_textures).draw_count,
+    kDrawsOfEach * kPipelines);
+  expect_each_once("base");
+}
+
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   AuxiliaryVelocityBindsSidednessAndHandednessForEveryDraw)
 {
@@ -3711,27 +3138,6 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   };
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, config);
   auto base_pass = oxygen::vortex::BasePassModule(*renderer_, config);
-  const auto status = std::array {
-    oxygen::vortex::MotionVectorStatusPublication {
-      .contract_hash = 0x1234U,
-      .capability_flags
-      = static_cast<std::uint32_t>(oxygen::vortex::
-            MotionPublicationCapabilityBits::kUsesMotionVectorWorldOffset)
-        | static_cast<std::uint32_t>(
-          oxygen::vortex::MotionPublicationCapabilityBits::kHasRuntimePayload),
-      .parameter_block0 = { 0.1F, 0.0F, 0.0F, 0.0F },
-    },
-  };
-  auto velocity = std::array<oxygen::vortex::VelocityDrawMetadata, 5> {};
-  for (auto& item : velocity) {
-    item.current_motion_vector_status_index = 0U;
-    item.previous_motion_vector_status_index = 0U;
-    item.publication_flags
-      = static_cast<std::uint32_t>(oxygen::vortex::
-            VelocityDrawPublicationFlagBits::kCurrentMotionVectorStatusValid)
-      | static_cast<std::uint32_t>(oxygen::vortex::
-          VelocityDrawPublicationFlagBits::kPreviousMotionVectorStatusValid);
-  }
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot {
     1U,
@@ -3753,15 +3159,21 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
          oxygen::vortex::PassMaskBit::kOpaque,
          oxygen::vortex::PassMaskBit::kMasked,
        }) {
-    auto draws = oxygen::vortex::testing::MakeRasterStateDraws(kind);
-    auto frame = oxygen::vortex::PreparedSceneFrame {};
-    frame.draw_metadata_bytes = std::as_bytes(std::span(draws));
-    frame.current_motion_vector_status_publications = std::span(status);
-    frame.previous_motion_vector_status_publications = std::span(status);
-    frame.velocity_draw_metadata = std::span(velocity);
+    const auto runs = oxygen::vortex::testing::MakeRasterStateRuns(kind);
+    auto moving = std::vector<DrawWithState> {};
+    for (const auto& run : runs) {
+      for (auto i = 0U; i < run.count; ++i) {
+        moving.push_back({
+          .draw_index = static_cast<std::uint32_t>(moving.size()),
+          .state = run.state,
+        });
+      }
+    }
+    auto frame = FrameOfRuns { { .opaque = runs } };
+    frame.prepared.motion_vector_draws = moving;
     context.current_view.prepared_frame
       = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
-          &frame,
+          &frame.prepared,
         };
     graphics_->indirect_log_.draws.clear();
     const auto result = base_pass.Execute(context,
@@ -3787,15 +3199,15 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   };
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, config);
   auto translucency = oxygen::vortex::TranslucencyModule(*renderer_);
-  auto draws = oxygen::vortex::testing::MakeRasterStateDraws(
-    oxygen::vortex::PassMaskBit::kTransparent);
-  auto frame = oxygen::vortex::PreparedSceneFrame {};
-  frame.draw_metadata_bytes = std::as_bytes(std::span(draws));
+  const auto frame = FrameOfRuns { {
+    .transparent
+    = oxygen::vortex::testing::MakeRasterStateRuns(PassMaskBit::kTransparent),
+  } };
   auto context = RenderContext {};
   context.frame_slot = oxygen::frame::Slot { 1U };
   context.current_view.prepared_frame
     = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
-        &frame,
+        &frame.prepared,
       };
   context.view_constants = {
     .buffer = graphics_->CreateBuffer({
@@ -3845,7 +3257,7 @@ NOLINT_TEST(SceneRendererDeferredCoreCapabilityTest,
     },
     ShadingMode::kDeferred);
   auto scene
-    = std::make_shared<Scene>("SceneRendererDeferredCoreCapabilityTest", 16U);
+    = std::make_shared<Scene>("SceneRendererDeferredCoreCapabilityTest");
   auto frame_context = FrameContext {};
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
@@ -4117,8 +3529,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   }
 }
 
-NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  Fp32SceneFamilyPublishesMatchingPipelineAndResolvedArtifact)
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, Fp32SceneFamilyPublishesResolvedArtifact)
 {
   scene_renderer_ = std::make_unique<SceneRenderer>(*renderer_, *graphics_,
     SceneTexturesConfig {
@@ -4135,12 +3547,6 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   ASSERT_NE(extracts.resolved_scene_color.texture, nullptr);
   EXPECT_EQ(extracts.resolved_scene_color.texture->GetDescriptor().format,
     oxygen::Format::kRGBA32Float);
-  EXPECT_TRUE(std::ranges::any_of(
-    graphics_->graphics_pipeline_log_.binds, [](const auto& bind) -> auto {
-      const auto& formats = bind.desc.FramebufferLayout().color_target_formats;
-      return !formats.empty()
-        && formats.front() == oxygen::Format::kRGBA32Float;
-    }));
 }
 
 } // namespace

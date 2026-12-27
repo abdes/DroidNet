@@ -71,60 +71,56 @@ using ScriptingSessionId
   = NamedType<uint64_t, struct ScriptingSessionIdTag, Comparable>;
 constexpr ScriptingSessionId kInvalidScriptingSessionId { 0 };
 
-using Task = std::function<void(lua_State*)>;
+//! The function that a script gave with a request to load something.
+struct ScriptLoadCallback {
+  //! The event owner of the instance that asked; zero outside of instances.
+  uint64_t owner { 0 };
+  int function_ref { -1 };
+  //! The binding that took the request, for diagnostics.
+  std::string binding_name;
+  //! Pushes what was loaded, or nil.
+  std::function<void(lua_State*)> push_result;
+};
 
 //! Receives the script diagnostics published by the scripting module.
 using ScriptDiagnosticHandler = std::function<void(const ScriptDiagnostic&)>;
 using ScriptDiagnosticHandlerId
   = NamedType<uint64_t, struct ScriptDiagnosticHandlerIdTag, Comparable>;
 
-//! Main-thread task queue fed from any thread.
+//! Finished loads that wait for the gameplay phase; fed from any thread.
 /*!
- Tasks submitted for a session that is no longer current are dropped, both at
- submission and when processed.
+ Loads of a session that is no longer current are dropped: their functions
+ went with its Lua state.
 */
-class ScriptTaskQueue {
+class ScriptLoadQueue {
 public:
-  ScriptTaskQueue() = default;
-  ~ScriptTaskQueue() = default;
+  ScriptLoadQueue() = default;
+  ~ScriptLoadQueue() = default;
 
-  OXYGEN_MAKE_NON_COPYABLE(ScriptTaskQueue)
-  OXYGEN_MAKE_NON_MOVABLE(ScriptTaskQueue)
+  OXYGEN_MAKE_NON_COPYABLE(ScriptLoadQueue)
+  OXYGEN_MAKE_NON_MOVABLE(ScriptLoadQueue)
 
   auto StartSession() -> void
   {
     current_session_id_.fetch_add(1, std::memory_order_acq_rel);
-    DrainPendingTasks();
+    Clear();
   }
 
-  //! Runs nothing; drops every pending task.
-  auto Drain() -> void { DrainPendingTasks(); }
+  auto Clear() -> void { static_cast<void>(Take()); }
 
-  auto Submit(Task task, ScriptingSessionId session_id) -> void
+  auto Submit(ScriptLoadCallback load, ScriptingSessionId session_id) -> void
   {
-    if (!task || session_id != GetSessionId()) {
-      return;
-    }
     const std::scoped_lock lock(mutex_);
-    pending_.push_back(PendingTask {
-      .task = std::move(task),
-      .session_id = session_id,
-    });
+    if (session_id == GetSessionId()) {
+      finished_.push_back(std::move(load));
+    }
   }
 
-  auto Process(lua_State* state) -> void
+  //! The loads that finished since the last call, in order.
+  [[nodiscard]] auto Take() -> std::vector<ScriptLoadCallback>
   {
-    std::vector<PendingTask> pending;
-    {
-      const std::scoped_lock lock(mutex_);
-      pending.swap(pending_);
-    }
-    const auto active_session_id = GetSessionId();
-    for (auto& entry : pending) {
-      if (entry.session_id == active_session_id) {
-        entry.task(state);
-      }
-    }
+    const std::scoped_lock lock(mutex_);
+    return std::exchange(finished_, {});
   }
 
   [[nodiscard]] auto GetSessionId() const -> ScriptingSessionId
@@ -134,23 +130,11 @@ public:
   }
 
 private:
-  struct PendingTask {
-    Task task;
-    ScriptingSessionId session_id;
-  };
-
-  auto DrainPendingTasks() -> void
-  {
-    std::vector<PendingTask> pending;
-    const std::scoped_lock lock(mutex_);
-    pending.swap(pending_);
-  }
-
   std::atomic<uint64_t> current_session_id_ {
     kInvalidScriptingSessionId.get()
   };
   std::mutex mutex_;
-  std::vector<PendingTask> pending_;
+  std::vector<ScriptLoadCallback> finished_;
 };
 
 /*!
@@ -185,8 +169,7 @@ private:
   ### Design Contracts
   - **Thread-Safety**: All Lua execution occurs on the
   main engine thread.
-    Cross-thread tasks must be submitted via
-  `SubmitMainThreadTask`.
+    Finished loads may come from any thread, through `SubmitLoad`.
   - **Instance Isolation**: Each script instance
   (Slot) has its own private
     global table, preventing side-effects between
@@ -262,14 +245,14 @@ public:
     -> void override;
 
   OXGN_SCRP_API auto OnScriptSlotActivated(const scene::NodeHandle& node_handle,
-    scene::ScriptSlotIndex slot_index,
+    scene::RuntimeScriptSlotId slot_id,
     const scene::ScriptingComponent::Slot& slot) noexcept -> void override;
   OXGN_SCRP_API auto OnScriptSlotChanged(const scene::NodeHandle& node_handle,
-    scene::ScriptSlotIndex slot_index,
+    scene::RuntimeScriptSlotId slot_id,
     const scene::ScriptingComponent::Slot& slot) noexcept -> void override;
   OXGN_SCRP_API auto OnScriptSlotDeactivated(
     const scene::NodeHandle& node_handle,
-    scene::ScriptSlotIndex slot_index) noexcept -> void override;
+    scene::RuntimeScriptSlotId slot_id) noexcept -> void override;
 
   //! For testing only. Should never be used for engine runtime.
   OXGN_SCRP_NDAPI auto ExecuteScript(const ScriptExecutionRequest& request)
@@ -279,12 +262,15 @@ public:
   OXGN_SCRP_NDAPI auto UnregisterBindingPack(std::string_view pack_name)
     -> bool;
 
-  //! Submits a task to be executed on the main thread during the next frame
-  //! start. This method is thread-safe and can be called from any thread.
-  //! The task will only be executed if the session_id matches the current
-  //! session.
-  OXGN_SCRP_API auto SubmitMainThreadTask(
-    Task task, ScriptingSessionId session_id) -> void;
+  //! Hands a finished load to the script that asked for it, in the gameplay
+  //! phase after the hooks. Safe from any thread.
+  /*!
+   Its function runs as part of the instance that asked: listeners that it
+   makes belong to the instance, and an error in it stops the instance. It is
+   not called when the instance or the session has ended.
+  */
+  OXGN_SCRP_API auto SubmitLoad(
+    ScriptLoadCallback load, ScriptingSessionId session_id) -> void;
 
   [[nodiscard]] OXGN_SCRP_API auto GetSessionId() const -> ScriptingSessionId;
 
@@ -309,7 +295,7 @@ public:
 private:
   struct SlotRuntimeKey {
     scene::NodeHandle node_handle;
-    scene::ScriptSlotIndex slot_index;
+    scene::RuntimeScriptSlotId slot_id;
 
     [[nodiscard]] auto operator==(const SlotRuntimeKey&) const noexcept -> bool
       = default;
@@ -320,7 +306,7 @@ private:
       -> std::size_t
     {
       std::size_t seed = std::hash<scene::NodeHandle> {}(key.node_handle);
-      HashCombine(seed, key.slot_index);
+      HashCombine(seed, key.slot_id);
       return seed;
     }
   };
@@ -338,6 +324,8 @@ private:
     std::string source_name;
     //! Slot context of the instance's diagnostics.
     std::string node_name;
+    //! Where the slot is on its node now; it moves up when one before it is
+    //! removed.
     uint32_t slot_index { 0 };
     base::Sha256Digest last_known_fingerprint {};
     int instance_env_ref { -1 };
@@ -350,7 +338,8 @@ private:
     bool faulted { false };
     uint64_t event_owner_id { 0 };
     Uuid component_incarnation;
-    std::optional<scene::ScriptingComponent::Slot> slot_identity;
+    //! The slot of the instance, for diagnostics. It has the present values.
+    std::optional<scene::ScriptingComponent::Slot> slot;
   };
 
   //! Per-frame instance hooks, each run in instance order.
@@ -371,13 +360,13 @@ private:
     observer_ptr<engine::FrameContext> context) -> ScriptExecutionResult;
   auto RunInstances(
     observer_ptr<engine::FrameContext> context, InstanceHook hook) -> void;
-  auto PrepareInstance(const SlotRuntimeKey& key,
-    observer_ptr<engine::FrameContext> context) -> SlotRuntimeState*;
+  auto PrepareInstance(
+    const SlotRuntimeKey& key, observer_ptr<engine::FrameContext> context)
+    -> observer_ptr<SlotRuntimeState>;
   //! Loads the slot's chunk and creates `self`; returns why it failed.
   auto CreateInstance(const SlotRuntimeKey& key, SlotRuntimeState& state,
     scene::SceneNode& node, const scene::ScriptingComponent::Slot& slot)
     -> std::optional<ScriptDiagnostic>;
-  auto PushInstanceParams(const scene::ScriptingComponent::Slot& slot) -> void;
   //! Calls an optional hook; returns the diagnostic of an error it raised.
   auto CallInstanceHook(SlotRuntimeState& state, std::string_view hook_name,
     std::optional<float> dt_seconds) -> std::optional<ScriptDiagnostic>;
@@ -403,7 +392,13 @@ private:
     const scene::ScriptingComponent::Slot& slot) -> void;
   auto SortActiveSlots() -> void;
   auto EndAllInstances() -> void;
-  auto ProcessPendingTasks() -> void;
+  //! Calls the functions of the loads that have finished.
+  auto DeliverLoads(observer_ptr<engine::FrameContext> context) -> void;
+  auto CallLoadFunction(const SlotRuntimeState& state,
+    const ScriptLoadCallback& load) -> std::optional<ScriptDiagnostic>;
+  //! The running instance with this event owner, or null.
+  [[nodiscard]] auto FindInstance(uint64_t event_owner_id)
+    -> observer_ptr<SlotRuntimeState>;
   auto RegisterDefaultBindingPacks() -> bool;
   auto ReportHookError(observer_ptr<engine::FrameContext> context,
     std::string_view hook_name, const ScriptExecutionResult& result) const
@@ -439,7 +434,7 @@ private:
     diagnostic_handlers_;
   uint64_t next_diagnostic_handler_id_ { 1 };
 
-  ScriptTaskQueue task_queue_;
+  ScriptLoadQueue load_queue_;
 };
 
 } // namespace oxygen::scripting

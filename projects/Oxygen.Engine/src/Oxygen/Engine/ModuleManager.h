@@ -17,7 +17,10 @@
 #include <vector>
 
 #include <Oxygen/Base/EnumIndexedArray.h>
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/EngineModule.h>
@@ -50,7 +53,7 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(ModuleManager)
   OXYGEN_MAKE_NON_MOVABLE(ModuleManager)
 
-  OXGN_NGIN_API ~ModuleManager();
+  OXGN_NGIN_API ~ModuleManager() override;
 
   // Register a module (takes ownership). 'modules_' preserves attach order;
   // per-phase execution order is computed from priorities in the phase cache.
@@ -68,16 +71,14 @@ public:
   OXGN_NGIN_NDAPI auto GetModule(std::string_view name) const noexcept
     -> std::optional<std::reference_wrapper<EngineModule>>;
 
-  // Typed lookup by module class T (must provide ClassTypeId())
+  // Typed lookup by module class T
   template <IsTyped ModuleT>
   [[nodiscard]] auto GetModule() const noexcept
     -> std::optional<std::reference_wrapper<ModuleT>>
   {
     for (const auto& m : modules_) {
-      if (m && m->GetTypeId() == ModuleT::ClassTypeId()) {
-        // Cast the stored EngineModule reference to the requested ModuleT
-        // and return a reference_wrapper to the derived type.
-        return std::make_optional(std::ref(static_cast<ModuleT&>(*m)));
+      if (const auto typed = As<ModuleT>(observer_ptr { m.get() })) {
+        return std::ref(*typed);
       }
     }
     return std::nullopt;
@@ -125,6 +126,7 @@ public:
   class Subscription {
   public:
     Subscription() noexcept = default;
+    OXYGEN_MAKE_NON_COPYABLE(Subscription)
     OXGN_NGIN_API Subscription(Subscription&& other) noexcept;
     OXGN_NGIN_API auto operator=(Subscription&& other) noexcept
       -> Subscription&;
@@ -137,7 +139,7 @@ public:
     friend class ModuleManager;
     uint64_t id_ { 0 };
     observer_ptr<ModuleManager> owner_ { nullptr };
-    std::weak_ptr<int> alive_token_ {};
+    std::weak_ptr<int> alive_token_;
   };
 
   // Subscribe to module attach events. Default replay_existing=false.
@@ -149,6 +151,11 @@ private:
 
   std::vector<std::unique_ptr<EngineModule>> modules_;
 
+  // The commands each module registered when it was attached. Their handlers
+  // reach into the module, so they go before it does.
+  std::unordered_map<const EngineModule*, std::vector<commands::CommandHandle>>
+    module_commands_;
+
   // Precomputed non-owning pointers for each phase to speed up per-frame
   // dispatch and to avoid repeated bitmask checks.
   EnumIndexedArray<core::PhaseId, std::vector<EngineModule*>> phase_cache_ {};
@@ -159,8 +166,12 @@ private:
   // Rebuild the phase cache. Called after registration changes.
   auto RebuildPhaseCache() noexcept -> void;
 
+  // Take the module's commands out of the engine's registry.
+  auto WithdrawCommands(const EngineModule& module) noexcept -> void;
+
   // Find module by TypeId for error handling
-  auto FindModuleByTypeId(TypeId type_id) const noexcept -> EngineModule*;
+  [[nodiscard]] auto FindModuleByTypeId(TypeId type_id) const noexcept
+    -> EngineModule*;
 
   // Handle module errors - remove non-critical failed modules, report critical
   // failures
@@ -172,9 +183,9 @@ private:
 
   // Subscriber storage (thread-safety: minimal mutex guarding)
   std::mutex subscribers_mutex_;
-  std::unordered_map<uint64_t, ModuleAttachedCallback> attached_subscribers_ {};
+  std::unordered_map<uint64_t, ModuleAttachedCallback> attached_subscribers_;
   uint64_t next_subscriber_id_ { 1 };
-  std::shared_ptr<int> alive_token_ {};
+  std::shared_ptr<int> alive_token_;
 };
 
 } // namespace oxygen::engine

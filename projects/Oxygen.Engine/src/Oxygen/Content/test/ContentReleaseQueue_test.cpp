@@ -21,6 +21,7 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Content/Internal/ContentBindingBundle.h>
 #include <Oxygen/Content/Internal/ContentIdentity.h>
@@ -338,7 +339,7 @@ NOLINT_TEST(
   auto second = result.publication.Acquire<TrackedValue>(
     cache, *queue, CheckoutOwner::kExternal);
   EXPECT_EQ(first.get(), second.get());
-  EXPECT_NE(second.get(), replacement.publication.value.get());
+  EXPECT_NE(second, oxygen::As<TrackedValue>(replacement.publication.value));
   EXPECT_EQ(cache.GetCheckoutCount(1), 2U);
   result = {};
   first.reset();

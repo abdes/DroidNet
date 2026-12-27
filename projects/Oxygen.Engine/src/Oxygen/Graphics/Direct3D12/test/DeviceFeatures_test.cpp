@@ -24,6 +24,8 @@ namespace {
     .shader_model = D3D_SHADER_MODEL_6_8,
     .resource_binding_tier = D3D12_RESOURCE_BINDING_TIER_3,
     .wave_ops = true,
+    .typed_uav_loads = true,
+    .layer_from_vertex_shader = true,
     .memory_architecture = MemoryArchitecture::kDedicated,
   };
 
@@ -40,10 +42,14 @@ namespace {
     features.shader_model = D3D_SHADER_MODEL_6_6;
     features.resource_binding_tier = D3D12_RESOURCE_BINDING_TIER_2;
     features.wave_ops = false;
+    features.typed_uav_loads = false;
+    features.layer_from_vertex_shader = false;
 
     EXPECT_THAT(MissingRequirements(features, {}),
       ElementsAre(DeviceRequirement::kShaderModel,
-        DeviceRequirement::kResourceBindingTier, DeviceRequirement::kWaveOps));
+        DeviceRequirement::kResourceBindingTier, DeviceRequirement::kWaveOps,
+        DeviceRequirement::kTypedUavLoads,
+        DeviceRequirement::kLayerFromVertexShader));
   }
 
   //! A feature level below the minimum is a shortfall.
@@ -83,6 +89,12 @@ namespace {
       "resource binding tier 3 (device has 2)");
     EXPECT_EQ(DescribeShortfall(DeviceRequirement::kWaveOps, features, {}),
       "wave operations");
+    EXPECT_EQ(
+      DescribeShortfall(DeviceRequirement::kTypedUavLoads, features, {}),
+      "typed UAV loads of additional formats");
+    EXPECT_EQ(DescribeShortfall(
+                DeviceRequirement::kLayerFromVertexShader, features, {}),
+      "a render target layer from the vertex shader");
   }
 
   //! The summary lists the required features and only the optional
@@ -94,6 +106,8 @@ namespace {
       .shader_model = D3D_SHADER_MODEL_6_9,
       .resource_binding_tier = D3D12_RESOURCE_BINDING_TIER_3,
       .wave_ops = true,
+      .typed_uav_loads = true,
+      .layer_from_vertex_shader = true,
       .memory_architecture = MemoryArchitecture::kDedicated,
       .raytracing_tier = D3D12_RAYTRACING_TIER_1_1,
       .variable_shading_rate_tier = D3D12_VARIABLE_SHADING_RATE_TIER_2,
@@ -102,11 +116,13 @@ namespace {
     };
     auto minimal = kQualifying;
     minimal.wave_ops = false;
+    minimal.typed_uav_loads = false;
+    minimal.layer_from_vertex_shader = false;
     minimal.memory_architecture = MemoryArchitecture::kUnified;
 
     EXPECT_EQ(nostd::to_string(full),
-      "FL 12_2, SM 6.9, tier 3, wave ops, dedicated, RT 1.1, VRS 2, mesh "
-      "1, sampler 1.0");
+      "FL 12_2, SM 6.9, tier 3, wave ops, typed UAV loads, VS layer, "
+      "dedicated, RT 1.1, VRS 2, mesh 1, sampler 1.0");
     EXPECT_EQ(nostd::to_string(minimal), "FL 12_0, SM 6.8, tier 3, unified");
   }
 

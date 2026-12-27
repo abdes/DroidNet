@@ -45,12 +45,15 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Data/DescriptorHash.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/ScriptAsset.h>
+#include <Oxygen/Data/ScriptEncoder.h>
 #include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Serio/Types.h>
 
@@ -438,41 +441,40 @@ namespace {
    @return The bytes, or nullopt when the declarations or strings are invalid.
   */
   [[nodiscard]] auto BuildSealedDescriptor(
-    const ScriptAssetPatchContext& context, ScriptAssetDesc descriptor)
+    const ScriptAssetPatchContext& context, const ScriptAssetDesc& descriptor)
     -> std::optional<std::vector<std::byte>>
   {
-    using data::pak::scripting::ScriptParamRecord;
     using data::pak::scripting::ScriptParamType;
 
-    const auto& table = descriptor.params;
-    const auto& bytes = context.descriptor_bytes;
-    const auto records_size
-      = size_t { table.count } * sizeof(ScriptParamRecord);
-    if (table.count != 0U
-      && (table.offset != sizeof(ScriptAssetDesc)
-        || records_size > bytes.size() - sizeof(ScriptAssetDesc))) {
+    // The string table location was checked when the context was read.
+    const auto descriptor_records = std::span(context.descriptor_bytes)
+                                      .first(descriptor.header.strings.offset);
+    auto sealed = data::ScriptContent {
+      .record = descriptor,
+      .strings = {},
+      .parameters = {},
+    };
+    try {
+      sealed.parameters = data::ReadScriptParamDeclarations(
+        descriptor_records, descriptor.params);
+    } catch (const data::CookedFormatError&) {
       return std::nullopt;
     }
-    auto records = std::vector<ScriptParamRecord>(table.count);
-    std::memcpy(records.data(),
-      std::span(bytes).subspan(sizeof(ScriptAssetDesc), records_size).data(),
-      records_size);
 
-    auto strings = data::DescriptorStringsBuilder {};
     const auto copy = [&](const data::pak::core::StringTableOffsetT offset)
       -> std::optional<data::pak::core::StringTableOffsetT> {
       const auto text = context.strings.TryGet(offset);
       if (!text) {
         return std::nullopt;
       }
-      return strings.Add(*text);
+      return sealed.strings.Add(*text);
     };
     const auto name = copy(descriptor.header.name_offset);
     if (!name) {
       return std::nullopt;
     }
-    descriptor.header.name_offset = *name;
-    for (auto& record : records) {
+    sealed.record.header.name_offset = *name;
+    for (auto& record : sealed.parameters) {
       const auto key = copy(record.key_offset);
       if (!key) {
         return std::nullopt;
@@ -487,14 +489,9 @@ namespace {
       }
     }
 
-    const auto descriptor_bytes = std::as_bytes(std::span { &descriptor, 1U });
-    auto sealed = std::vector<std::byte>(
-      descriptor_bytes.begin(), descriptor_bytes.end());
-    const auto record_bytes = std::as_bytes(std::span(records));
-    sealed.insert(sealed.end(), record_bytes.begin(), record_bytes.end());
-    data::AppendDescriptorStrings(sealed, strings);
-    data::StampDescriptorHash(sealed);
-    return sealed;
+    auto bytes = data::EncodeScript(sealed);
+    data::StampDescriptorHash(bytes);
+    return bytes;
   }
 
   [[nodiscard]] auto RewriteStagedScriptDescriptor(const SealingStorage& io,

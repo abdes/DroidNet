@@ -17,13 +17,12 @@ Vortex-owned shader families live under `Vortex/`:
   compositing
 - `Vortex/Contracts/` for published GPU contracts and typed binding accessors
 - `Vortex/Shared/` for renderer-wide helpers
-- `Vortex/Materials/` for material template adapters and shared material
-  helpers
+- `Vortex/Materials/` for material template adapters and shared material helpers
 - `Vortex/Stages/` for stage-module-owned shader entrypoints
 - `Vortex/Services/` for subsystem-service-owned shader entrypoints
 
-Shader entrypoints are `*.hlsl` files. Shared includes are `*.hlsli` files.
-The [shared utility contracts](../../../../../design/vortex/lld/shader-contracts.md#11-shared-compute-and-geometry-utilities)
+Shader entrypoints are `*.hlsl` files. Shared includes are `*.hlsli` files. The
+[shared utility contracts](../../../../../design/vortex/shader-contracts.md#11-shared-compute-and-geometry-utilities)
 own renderer-wide group reductions and cubemap geometry.
 
 ## Build Outputs
@@ -52,9 +51,9 @@ Using CMake presets:
 cmake --build --preset windows-debug --target oxygen-graphics-direct3d12
 ```
 
-This updates the ShaderBake cache, publishes
-`bin/Oxygen/Debug/dev/shaders.bin`, and emits loose DXIL/PDB sidecars beside it
-under `bin/Oxygen/Debug/dev/dxil/` and `bin/Oxygen/Debug/dev/pdb/`.
+This updates the ShaderBake cache, publishes `bin/Oxygen/Debug/dev/shaders.bin`,
+and emits loose DXIL/PDB sidecars beside it under `bin/Oxygen/Debug/dev/dxil/`
+and `bin/Oxygen/Debug/dev/pdb/`.
 
 ## Troubleshooting
 

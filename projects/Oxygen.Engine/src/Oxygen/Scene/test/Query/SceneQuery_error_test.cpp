@@ -20,7 +20,6 @@
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::ConstVisitedNode;
-using oxygen::scene::QueryResult;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::testing::SceneQueryTestBase;
@@ -241,8 +240,7 @@ NOLINT_TEST_F(
   SceneQueryErrorTest, Query_AfterSceneInvalidated_ThrowsOrFailsGracefully)
 {
   // Arrange: Create and destroy scene
-  constexpr std::size_t kTestSceneCapacity = 10;
-  auto temp_scene = std::make_shared<Scene>("TempScene", kTestSceneCapacity);
+  auto temp_scene = std::make_shared<Scene>("TempScene");
   auto query = temp_scene->Query();
   temp_scene.reset(); // Invalidate scene
 

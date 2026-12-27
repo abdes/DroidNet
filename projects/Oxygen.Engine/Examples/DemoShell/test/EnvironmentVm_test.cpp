@@ -125,7 +125,7 @@ namespace {
 NOLINT_TEST_F(
   EnvironmentVmTest, CapturedSkyFeedbackTracksReadinessAndRetainedUpdates)
 {
-  auto scene = std::make_shared<scene::Scene>("Sky-light feedback", 8U);
+  auto scene = std::make_shared<scene::Scene>("Sky-light feedback");
   service_.SetRuntimeConfig({ .scene = observer_ptr { scene.get() } });
   vm_.SetSkyLightEnabled(true);
   vm_.SetSkyLightSource(0);
@@ -162,7 +162,7 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(EnvironmentVmTest,
   CapturedSkyFeedbackRejectsAnotherSourceAndExplainsEmptyCapture)
 {
-  auto scene = std::make_shared<scene::Scene>("Sky-light source feedback", 8U);
+  auto scene = std::make_shared<scene::Scene>("Sky-light source feedback");
   service_.SetRuntimeConfig({ .scene = observer_ptr { scene.get() } });
   vm_.SetSkyLightEnabled(true);
   vm_.SetSkyLightSource(0);
@@ -188,7 +188,7 @@ NOLINT_TEST_F(EnvironmentVmTest,
 
 NOLINT_TEST_F(EnvironmentVmTest, GpuFailureDoesNotClaimRetainedLighting)
 {
-  auto scene = std::make_shared<scene::Scene>("GPU failure feedback", 8U);
+  auto scene = std::make_shared<scene::Scene>("GPU failure feedback");
   service_.SetRuntimeConfig({ .scene = observer_ptr { scene.get() } });
   vm_.SetSkyLightEnabled(true);
   vm_.SetSkyLightSource(0);
@@ -364,7 +364,7 @@ NOLINT_TEST_F(EnvironmentVmTest,
   settings->Save();
   const auto saved_bytes = ReadSettingsBytes();
   ASSERT_TRUE(saved_bytes.has_value());
-  auto scene = std::make_shared<scene::Scene>("Transient Profile", 16);
+  auto scene = std::make_shared<scene::Scene>("Transient Profile");
   EnvironmentSettingsService environment;
   ui::PostProcessSettingsService post_process;
   post_process.BindScene(observer_ptr { scene.get() });
@@ -393,7 +393,7 @@ NOLINT_TEST_F(EnvironmentVmTest,
   settings->Save();
   EXPECT_EQ(ReadSettingsBytes(), saved_bytes);
 
-  auto next_scene = std::make_shared<scene::Scene>("Next Scene", 16);
+  auto next_scene = std::make_shared<scene::Scene>("Next Scene");
   post_process.BindScene(observer_ptr { next_scene.get() });
   const auto next_volume
     = next_scene->GetEnvironment()
@@ -415,7 +415,7 @@ NOLINT_TEST_F(EnvironmentVmTest,
   settings->SetFloat("post_process.exposure.mode", 0.0F);
   settings->SetFloat("post_process.exposure.manual_ev", 4.5F);
   settings->SetBool("post_process.exposure.enabled", false);
-  auto scene = std::make_shared<scene::Scene>("Transient Then Edited", 16);
+  auto scene = std::make_shared<scene::Scene>("Transient Then Edited");
   EnvironmentSettingsService environment;
   ui::PostProcessSettingsService post_process;
   post_process.BindScene(observer_ptr { scene.get() });

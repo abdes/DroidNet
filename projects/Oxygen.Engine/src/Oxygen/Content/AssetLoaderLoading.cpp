@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -29,6 +30,8 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/TypeList.h>
+#include <Oxygen/Composition/TypeErased.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Content/AssetLoader.h>
 #include <Oxygen/Content/CollisionShapeData.h>
@@ -83,10 +86,10 @@
 namespace oxygen::content {
 namespace {
   template <typename Fn>
-  auto WithContentType(const TypeId type, const Fn& fn) -> std::shared_ptr<void>
+  auto WithContentType(const TypeId type, const Fn& fn) -> TypeErased
   {
     return internal::VisitContentType(
-      type, fn, [] -> std::shared_ptr<void> { return {}; });
+      type, fn, [] -> TypeErased { return {}; });
   }
 
   template <typename T> constexpr auto AssetKind() -> data::AssetType
@@ -271,55 +274,51 @@ namespace {
 auto AssetLoader::PeekCachedAsset(const uint64_t key) const
   -> std::shared_ptr<const data::Asset>
 {
-  auto erased = WithContentType(
-    content_cache_.GetTypeId(key), [&]<typename T> -> std::shared_ptr<void> {
+  using Result = std::shared_ptr<const data::Asset>;
+  return internal::VisitContentType(
+    content_cache_.GetTypeId(key),
+    [&]<typename T> -> Result {
       if constexpr (std::derived_from<T, data::Asset>) {
-        return std::static_pointer_cast<data::Asset>(
-          content_cache_.Peek<T>(key));
+        return content_cache_.Peek<T>(key);
       } else {
         return {};
       }
-    });
-  return std::static_pointer_cast<const data::Asset>(erased);
+    },
+    [] -> Result { return {}; });
 }
 #endif
 
 auto AssetLoader::AcquireCached(const TypeId type, const ContentId key)
-  -> std::shared_ptr<void>
+  -> TypeErased
 {
   AssertOwningThread();
   if (releases_->IsClosed()) {
     return {};
   }
-  return WithContentType(type, [&]<typename T> -> std::shared_ptr<void> {
+  return WithContentType(type, [&]<typename T> -> TypeErased {
     auto acquired = internal::ContentAcquisition::FromCache<T>(
       content_cache_, *releases_, key.get(), CheckoutOwner::kExternal);
     return std::move(acquired.owner);
   });
 }
 
-auto AssetLoader::AcquireBoundAsset(
-  const TypeId type, const data::AssetKey& key, const data::Asset& context)
-  -> std::shared_ptr<void>
+auto AssetLoader::AcquireBoundAsset(const TypeId type,
+  const data::AssetKey& key, const data::Asset& context) -> TypeErased
 {
   AssertOwningThread();
   if (releases_->IsClosed()) {
     return {};
   }
-  const auto& retained = context.GetRuntimeBindings();
-  if (retained
-    && retained->GetTypeId() == internal::ContentBindingBundle::ClassTypeId()) {
-    const auto bundle
-      = std::static_pointer_cast<const internal::ContentBindingBundle>(
-        retained);
+  if (const auto bundle
+    = As<internal::ContentBindingBundle>(context.GetRuntimeBindings())) {
     if (const auto* bound = bundle->FindAssetBinding(key)) {
-      return WithContentType(type, [&]<typename T> -> std::shared_ptr<void> {
+      return WithContentType(type, [&]<typename T> -> TypeErased {
         return bound->publication.Acquire<T>(
           content_cache_, *releases_, CheckoutOwner::kExternal);
       });
     }
   }
-  return nullptr;
+  return {};
 }
 
 template <typename T>
@@ -332,6 +331,11 @@ auto AssetLoader::LoadAssetPublicationAsync(const data::AssetKey& key,
     = Finally([this] noexcept -> void { EndAcceptedLoad(); });
   AssertOwningThread();
   request = AdmitAssetRequest(NormalizeLoadRequest(std::move(request)));
+  if (!nursery_) {
+    throw std::runtime_error(
+      "AssetLoader must be activated before async loads (LoadAssetAsync)");
+  }
+  RequireThreadPool("async loads (LoadAssetAsync)");
   constexpr auto kind = AssetKind<T>();
   RecordAssetTelemetry(kind, LoadTelemetryEvent::kRequest);
   const auto target = PrepareAssetLoadRequest(key, source, request.scope);
@@ -406,12 +410,11 @@ auto AssetLoader::DecodeAndPublishAssetAsync(data::AssetKey key,
     releases->RequireOpen();
     // The decoder registered for `T` decodes a `T`, or nothing when the source
     // left the mounts or no longer lists the asset.
-    const auto typed = std::static_pointer_cast<T>(decoded.asset);
+    const auto typed = As<T>(decoded.asset);
     if (!typed) {
       RecordAssetTelemetry(kind, LoadTelemetryEvent::kDecodeFailure);
       co_return internal::SharedContentResult {};
     }
-    DCHECK_F(typed->GetTypeId() == T::ClassTypeId());
     DCHECK_NOTNULL_F(decoded.dependency_collector);
     typed->SetReferences(std::move(decoded.references));
     const auto& view = request.scope.state_->view;
@@ -443,7 +446,7 @@ auto AssetLoader::DecodeAndPublishAssetAsync(data::AssetKey key,
         *typed, typed->GetSourceOrigin().instance, builder);
     }
     releases->RequireOpen();
-    const auto token = !typed->GetReferences().Keys().empty() && view
+    const auto token = target.source->BindsThroughLayers(key) && view
       ? view->IdentityOwner()
       : std::shared_ptr<const internal::BindingViewId> {};
     const auto bindings = std::move(builder).Freeze(
@@ -475,6 +478,18 @@ auto AssetLoader::DecodeAndPublishAssetAsync(data::AssetKey key,
   } catch (const co::TaskCancelledException& error) {
     RecordAssetTelemetry(kind, LoadTelemetryEvent::kCancellation);
     throw OperationCancelledException(error.what());
+  } catch (const std::exception& error) {
+    if (releases->IsClosed() || ResolveSourceForId(target.source_id)) {
+      throw;
+    }
+    // The source left the mounts, so its bytes may have changed while they
+    // were read: the failure says nothing about the content.
+    LOG_F(INFO,
+      "Load of asset {} ends with nothing: its source left the "
+      "mounts ({})",
+      key, error.what());
+    RecordAssetTelemetry(kind, LoadTelemetryEvent::kDecodeFailure);
+    co_return internal::SharedContentResult {};
   }
 }
 
@@ -493,6 +508,11 @@ auto AssetLoader::BindAssetAsync(const data::AssetKey& key,
   if (!source) {
     throw ContentLoadError(
       ContentLoadFailure::kDependencyMissing, dependency + " is missing");
+  }
+  if (const auto content = ResolveSourceForId(*source);
+    content && content->GetAssetType(key) != AssetKind<T>()) {
+    throw ContentLoadError(ContentLoadFailure::kReferenceInvalid,
+      dependency + " is another kind of asset");
   }
   auto acquired
     = co_await AwaitDependency(LoadAssetPublicationAsync<T>(key, source,
@@ -680,6 +700,18 @@ auto AssetLoader::BindDependenciesAsync(data::SceneAsset& asset,
           }
         }
       }
+    }
+    // A changed parameter of an instanced slot names its asset in this scene.
+    for (const auto& change :
+      asset.GetComponents<data::pak::scripting::ScriptParamOverrideRecord>()) {
+      if (change.param.type != data::pak::scripting::ScriptParamType::kAsset) {
+        continue;
+      }
+      const auto& value = change.param.value.as_asset;
+      nursery.Start([this, key = value.key, type = value.asset_type, &asset,
+                      &bindings, request] -> co::Co<> {
+        co_await BindSceneAssetValueAsync(key, type, asset, bindings, request);
+      });
     }
     co_return co::kJoin;
   };
@@ -886,8 +918,7 @@ auto AssetLoader::LoadMaterialAssetAsyncImpl(const data::AssetKey& key,
 {
   auto acquired = co_await LoadAssetPublicationAsync<data::MaterialAsset>(
     key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::MaterialAsset>(
-    std::move(acquired.owner));
+  co_return As<data::MaterialAsset>(acquired.owner);
 }
 
 auto AssetLoader::LoadGeometryAssetAsyncImpl(const data::AssetKey& key,
@@ -896,8 +927,7 @@ auto AssetLoader::LoadGeometryAssetAsyncImpl(const data::AssetKey& key,
 {
   auto acquired = co_await LoadAssetPublicationAsync<data::GeometryAsset>(
     key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::GeometryAsset>(
-    std::move(acquired.owner));
+  co_return As<data::GeometryAsset>(acquired.owner);
 }
 
 auto AssetLoader::LoadSceneAssetAsyncImpl(const data::AssetKey& key,
@@ -906,8 +936,7 @@ auto AssetLoader::LoadSceneAssetAsyncImpl(const data::AssetKey& key,
 {
   auto acquired = co_await LoadAssetPublicationAsync<data::SceneAsset>(
     key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::SceneAsset>(
-    std::move(acquired.owner));
+  co_return As<data::SceneAsset>(acquired.owner);
 }
 
 auto AssetLoader::LoadPhysicsSceneAssetAsyncImpl(const data::AssetKey& key,
@@ -916,8 +945,7 @@ auto AssetLoader::LoadPhysicsSceneAssetAsyncImpl(const data::AssetKey& key,
 {
   auto acquired = co_await LoadAssetPublicationAsync<data::PhysicsSceneAsset>(
     key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::PhysicsSceneAsset>(
-    std::move(acquired.owner));
+  co_return As<data::PhysicsSceneAsset>(acquired.owner);
 }
 
 auto AssetLoader::LoadScriptAssetAsyncImpl(const data::AssetKey& key,
@@ -926,8 +954,7 @@ auto AssetLoader::LoadScriptAssetAsyncImpl(const data::AssetKey& key,
 {
   auto acquired = co_await LoadAssetPublicationAsync<data::ScriptAsset>(
     key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::ScriptAsset>(
-    std::move(acquired.owner));
+  co_return As<data::ScriptAsset>(acquired.owner);
 }
 
 auto AssetLoader::LoadInputActionAssetAsyncImpl(const data::AssetKey& key,
@@ -936,8 +963,7 @@ auto AssetLoader::LoadInputActionAssetAsyncImpl(const data::AssetKey& key,
 {
   auto acquired = co_await LoadAssetPublicationAsync<data::InputActionAsset>(
     key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::InputActionAsset>(
-    std::move(acquired.owner));
+  co_return As<data::InputActionAsset>(acquired.owner);
 }
 
 auto AssetLoader::LoadInputMappingContextAssetAsyncImpl(
@@ -949,8 +975,7 @@ auto AssetLoader::LoadInputMappingContextAssetAsyncImpl(
   auto acquired
     = co_await LoadAssetPublicationAsync<data::InputMappingContextAsset>(
       key, preferred_source_id, request, CheckoutOwner::kExternal);
-  co_return std::static_pointer_cast<data::InputMappingContextAsset>(
-    std::move(acquired.owner));
+  co_return As<data::InputMappingContextAsset>(acquired.owner);
 }
 
 } // namespace oxygen::content

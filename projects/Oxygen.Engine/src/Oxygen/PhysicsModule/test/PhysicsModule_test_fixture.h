@@ -7,6 +7,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -34,7 +35,7 @@ class PhysicsModuleSyncTest : public ::testing::Test {
 protected:
   void SetUp() override
   {
-    scene_ = std::make_shared<scene::Scene>("PhysicsModuleSyncTest", 128);
+    scene_ = std::make_shared<scene::Scene>("PhysicsModuleSyncTest");
     frame_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
 
     engine::ModuleTimingData timing {};
@@ -69,9 +70,19 @@ protected:
     });
   }
 
-  auto RunGameplay() -> void
+  auto SetStepsOfFrame(const std::uint32_t steps) -> void
   {
-    RunPhase(core::PhaseId::kGameplay, &PhysicsModule::OnGameplay);
+    auto timing = frame_.GetModuleTimingData();
+    timing.fixed_steps_this_frame = steps;
+    frame_.SetModuleTimingData(
+      timing, engine::internal::EngineTagFactory::Get());
+  }
+
+  auto RunFrameStart() -> void
+  {
+    frame_.SetCurrentPhase(
+      core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
+    module_->OnFrameStart(observer_ptr<engine::FrameContext> { &frame_ });
   }
 
   auto RunSceneMutation() -> void
@@ -88,7 +99,7 @@ protected:
   [[nodiscard]] auto AttachBody(
     scene::SceneNode& node, const body::BodyType type) -> std::optional<BodyId>
   {
-    RunGameplay();
+    RunFrameStart();
     scene_->Update();
 
     body::BodyDesc desc {};

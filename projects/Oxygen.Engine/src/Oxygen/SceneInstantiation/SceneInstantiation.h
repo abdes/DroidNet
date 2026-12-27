@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/SceneChangeValues.h>
@@ -34,10 +35,6 @@ class IAssetLoader;
 namespace oxygen::data {
 class SceneAsset;
 } // namespace oxygen::data
-
-namespace oxygen::engine {
-class InputSystem;
-} // namespace oxygen::engine
 
 namespace oxygen::scene {
 class Scene;
@@ -74,8 +71,6 @@ namespace issue_codes {
   //! The environment cannot be applied.
   inline constexpr std::string_view kEnvironmentInvalid
     = "scene.environment.invalid";
-  //! The directional lights do not resolve.
-  inline constexpr std::string_view kLightsInvalid = "scene.lights.invalid";
   //! The authored starting camera does not resolve to a node with a camera;
   //! the first camera applies.
   inline constexpr std::string_view kStartingCameraUnresolved
@@ -85,7 +80,7 @@ namespace issue_codes {
     = "scene.starting_camera.missing";
   //! The scene has no camera.
   inline constexpr std::string_view kNoCamera = "scene.camera.none";
-  //! A starting input context is missing or cannot be hydrated.
+  //! A starting input context is missing.
   inline constexpr std::string_view kInputContextInvalid
     = "scene.input_context.invalid";
 } // namespace issue_codes
@@ -109,8 +104,6 @@ struct SceneInstantiationRequest {
   observer_ptr<scene::Scene> target;
   //! Attaches the scripts of every instantiated scene; null: no scripts.
   observer_ptr<const scripting::SceneScriptAttachment> scripts;
-  //! Receives the scene's starting input contexts; null: none are started.
-  observer_ptr<engine::InputSystem> input;
 };
 
 struct InstantiationResult {
@@ -119,6 +112,10 @@ struct InstantiationResult {
   //! through `SceneNode::GetInstance()` of their instance roots.
   std::vector<scene::SceneNode> nodes;
   std::vector<SceneInstantiationIssue> issues;
+  //! The contexts the requested scene starts with, loaded, in its order. They
+  //! belong to the input once the scene is the one that runs: the host starts
+  //! them then (`content::StartInputContext`).
+  std::vector<content::StartingInputContext> input_contexts;
   //! Outcomes of every attached script slot, instanced scenes included.
   std::vector<scripting::SceneScriptSlotOutcome> scripts;
 };
@@ -178,15 +175,15 @@ struct InstanceRequest {
  hierarchy, every change applied; renderables with their overrides, cameras,
  lights and local fog volumes. Each instance root gets a
  `SceneInstanceComponent`. Then the requested scene's start state applies and
- its input contexts start, and last the scripts of every scene attach with
+ its input contexts load, and last the scripts of every scene attach with
  their effective parameters. Only authored values are applied: no camera is
  created and no camera value is changed.
 
  Start state: the active camera is the authored starting camera, which may be
  a camera an instance brings in, or, when none is authored or it does not
- resolve, the first camera in composed order, with an issue. Each starting
- input context is hydrated, added with its priority and activated; a context
- that fails to load is an issue and the others still start.
+ resolve, the first camera in composed order, with an issue. The starting
+ input contexts are returned; one that fails to load is an issue and the others
+ are still returned.
 
  Records that cannot be applied, changes that do not resolve, missing
  instanced scenes and cycles become issues; the rest of the scene loads. The

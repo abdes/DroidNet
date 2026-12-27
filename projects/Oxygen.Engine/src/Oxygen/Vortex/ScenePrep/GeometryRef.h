@@ -22,7 +22,7 @@ namespace oxygen::vortex::sceneprep {
 /*!
  GeometryRef packages the stable identity `(AssetKey, lod_index)` together with
  the resolved LOD mesh pointer. This allows renderer subsystems (e.g.
- GeometryUploader) to intern and validate resources based on stable identity,
+ GeometryResidency) to intern and validate resources based on stable identity,
  while still accessing the mesh data for upload.
 
  Ownership:

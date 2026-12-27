@@ -10,6 +10,7 @@
 #include <deque>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/api_export.h>
@@ -26,7 +27,7 @@ enum class FilterResult : uint8_t {
   kReject, //!< Skip node, but traverse children
   kRejectSubTree, //!< Skip node and skip its entire subtree
 };
-OXGN_SCN_API const char* to_string(FilterResult value);
+OXGN_SCN_API auto to_string(FilterResult value) -> const char*;
 
 //! Visitor result controlling traversal continuation
 enum class VisitResult : uint8_t {
@@ -34,7 +35,7 @@ enum class VisitResult : uint8_t {
   kSkipSubtree, //!< Do not traverse this node's children
   kStop, //!< Stop traversal entirely
 };
-OXGN_SCN_API const char* to_string(VisitResult value);
+OXGN_SCN_API auto to_string(VisitResult value) -> const char*;
 
 //! Enumeration of supported traversal orders
 enum class TraversalOrder : uint8_t {
@@ -42,13 +43,9 @@ enum class TraversalOrder : uint8_t {
   kPreOrder, //!< Visit nodes before their children (depth-first pre-order)
   kPostOrder, //!< Visit nodes after their children (depth-first post-order)
 };
-OXGN_SCN_API const char* to_string(TraversalOrder value);
+OXGN_SCN_API auto to_string(TraversalOrder value) -> const char*;
 
 //=== Traversal Data Structure ===--------------------------------------------//
-
-//! Helper for conditional constness. Adds const qualifier to T if B is true.
-template <typename T, bool B>
-using add_const_if_t = std::conditional_t<B, const T, T>;
 
 //! Context structure providing both handle and implementation for traversal
 //! visitors.
@@ -64,16 +61,14 @@ using add_const_if_t = std::conditional_t<B, const T, T>;
  - Debugging and logging that benefits from handle identification
  - Custom operations that need both handle identity and node data
  */
-template <bool IsConst> struct VisitedNodeT {
+struct ConstVisitedNode {
   //! Handle to the node being visited
   NodeHandle handle;
   //! Reference to the node implementation
-  add_const_if_t<SceneNodeImpl, IsConst>* node_impl { nullptr };
+  observer_ptr<const SceneNodeImpl> node_impl;
   //! Hierarchical depth of this node (0 = root level)
   std::size_t depth { 0 };
 };
-using MutableVisitedNode = VisitedNodeT<false>;
-using ConstVisitedNode = VisitedNodeT<true>;
 
 //! Result of a traversal operation
 struct TraversalResult {
@@ -84,98 +79,39 @@ struct TraversalResult {
 
 //=== Concept for Traversal Filters ===---------------------------------------//
 
-//! Concept for a filter that can be used in scene traversal. Automatically
-//! deduces the constness of the VisitedNode based on the Scene type.
-template <typename Filter, typename SceneT>
-concept SceneFilterT = requires(Filter f,
-  const VisitedNodeT<std::is_const_v<SceneT>>& visited_node, // const-correct
+//! Concept for a filter that can be used in scene traversal.
+template <typename Filter>
+concept SceneFilter = requires(Filter f, const ConstVisitedNode& visited_node,
   FilterResult parent_result) /* filter result from parent node */ {
   { f(visited_node, parent_result) } -> std::convertible_to<FilterResult>;
 };
-template <typename Filter>
-concept MutatingSceneFilter = SceneFilterT<Filter, Scene>;
-template <typename Filter>
-concept NonMutatingSceneFilter = SceneFilterT<Filter, const Scene>;
 
 //=== Common Filters ===------------------------------------------------------//
 
-//! Non-mutating filter that accepts all nodes.
+//! Filter that accepts all nodes.
 struct AcceptAllFilter {
-  constexpr FilterResult operator()(const auto& /*visited_node*/,
-    FilterResult /*parent_filter_result*/) const noexcept
+  constexpr auto operator()(const auto& /*visited_node*/,
+    FilterResult /*parent_filter_result*/) const noexcept -> FilterResult
   {
     return FilterResult::kAccept;
   }
 };
-static_assert(NonMutatingSceneFilter<AcceptAllFilter>);
+static_assert(SceneFilter<AcceptAllFilter>);
 
-//! Non-mutating filter that accepts nodes based on the state of their
-//! transforms.
-/*!
- This filter enables efficient traversal for transform updates in a scene graph.
-
- - Traversal proceeds as deep as possible, visiting all nodes that require
-   transform updates.
- - If a parent node is accepted for visitation, its children must also accept,
-   unless they have the kIgnoreParentTransform flag set.
- - This ensures that world transforms remain consistent throughout the
-   hierarchy.
- - A node that ignores its parent transform blocks inherited dirtiness, but its
-   own dirty transform and dirty descendants are still visited.
- - When a node is visited, it is expected that its parent transform is
-   up-to-date, allowing it to compute its own world transform.
-*/
-struct DirtyTransformFilter {
-  [[nodiscard]] FilterResult operator()(
-    const auto& visited_node, FilterResult parent_filter_result) const noexcept
-  {
-    using enum FilterResult;
-
-    const auto& node = *visited_node.node_impl;
-
-    // Independent transform roots block incoming parent dirtiness, not their
-    // own updates or dirty descendants. They still use subtree counts below.
-    const auto ignore_parent = node.GetFlags().GetEffectiveValue(
-      SceneNodeFlags::kIgnoreParentTransform);
-    const auto parent_accepted = !node.AsGraphNode().IsRoot() && !ignore_parent
-      && parent_filter_result == kAccept;
-    if (parent_accepted) {
-      DLOG_F(2, "Node {} accepted due to accepted parent", node.GetName());
-      return kAccept;
-    }
-    // Otherwise, use subtree dirtiness to prune clean branches early.
-    if (node.GetDirtyTransformSubtreeCount() == 0) {
-      DLOG_F(2, "Rejecting subtree for node {} due to clean subtree",
-        node.GetName());
-      return kRejectSubTree;
-    }
-    // Node/subtree is dirty, but parent was not accepted. Accept only if this
-    // node itself is dirty; otherwise reject node but keep traversing.
-    const auto should_accept = node.IsTransformDirty();
-    const auto verdict = should_accept ? kAccept : kReject;
-    DLOG_F(2, "Node {} is {}", node.GetName(),
-      verdict == kAccept ? "accepted" : "rejected");
-    return verdict;
-  }
-};
-static_assert(NonMutatingSceneFilter<DirtyTransformFilter>);
-
-//! Non-mutating filter that accepts only visible SceneNodeImpl objects.
+//! Filter that accepts only visible SceneNodeImpl objects.
 /*!
  This filter accepts only nodes that are marked as visible, and will block the
  entire sub-tree below a node if it's not visible.
 */
 struct VisibleFilter {
-  [[nodiscard]] FilterResult operator()(const auto& visited_node,
-    FilterResult /*parent_filter_result*/) const noexcept
+  [[nodiscard]] auto operator()(const auto& visited_node,
+    FilterResult /*parent_filter_result*/) const noexcept -> FilterResult
   {
-    const auto& flags = visited_node.node_impl->GetFlags();
-    return flags.GetEffectiveValue(SceneNodeFlags::kVisible)
-      ? FilterResult::kAccept
-      : FilterResult::kReject;
+    return visited_node.node_impl->IsVisible() ? FilterResult::kAccept
+                                               : FilterResult::kReject;
   }
 };
-static_assert(NonMutatingSceneFilter<VisibleFilter>);
+static_assert(SceneFilter<VisibleFilter>);
 
 //=== Visited Nodes Container Template & Specializations //===----------------//
 
@@ -189,13 +125,13 @@ template <> struct ContainerTraits<TraversalOrder::kBreadthFirst> {
 
   template <typename Container>
   static constexpr void push(
-    Container& container, const typename Container::value_type& value)
+    Container& container, const Container::value_type& value)
   {
     container.push_back(value);
   }
 
   template <typename Container>
-  static constexpr typename Container::value_type pop(Container& container)
+  static constexpr auto pop(Container& container) -> Container::value_type
   {
     auto item = container.front();
     container.pop_front();
@@ -203,13 +139,13 @@ template <> struct ContainerTraits<TraversalOrder::kBreadthFirst> {
   }
 
   template <typename Container>
-  static constexpr typename Container::value_type& peek(Container& container)
+  static constexpr auto peek(Container& container) -> Container::value_type&
   {
     return container.front();
   }
 
   template <typename Container>
-  static constexpr bool empty(const Container& container)
+  static constexpr auto empty(const Container& container) -> bool
   {
     return container.empty();
   }
@@ -221,13 +157,13 @@ template <> struct ContainerTraits<TraversalOrder::kPreOrder> {
 
   template <typename Container>
   static constexpr void push(
-    Container& container, const typename Container::value_type& value)
+    Container& container, const Container::value_type& value)
   {
     container.push_back(value);
   }
 
   template <typename Container>
-  static constexpr typename Container::value_type pop(Container& container)
+  static constexpr auto pop(Container& container) -> Container::value_type
   {
     auto item = container.back();
     container.pop_back();
@@ -235,13 +171,13 @@ template <> struct ContainerTraits<TraversalOrder::kPreOrder> {
   }
 
   template <typename Container>
-  static constexpr typename Container::value_type& peek(Container& container)
+  static constexpr auto peek(Container& container) -> Container::value_type&
   {
     return container.back();
   }
 
   template <typename Container>
-  static constexpr bool empty(const Container& container)
+  static constexpr auto empty(const Container& container) -> bool
   {
     return container.empty();
   }

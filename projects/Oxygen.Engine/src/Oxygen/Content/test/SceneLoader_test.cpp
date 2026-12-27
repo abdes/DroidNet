@@ -235,20 +235,24 @@ NOLINT_TEST(SceneExposureRecordTest, RejectsObsoleteAndMalformedLayouts)
     }) {
     SCOPED_TRACE(offset);
     auto bytes = MakeExposureScene().bytes;
-    const auto record = DescriptorDefects::EnvironmentRecord(
-      bytes, world::EnvironmentComponentType::kPostProcessVolume);
-    std::memcpy(record.subspan(offset).data(), &value, sizeof(value));
+    DescriptorDefects::EditEnvironmentRecord(bytes,
+      world::EnvironmentComponentType::kPostProcessVolume,
+      [offset = offset, value = value](
+        const std::span<std::byte> record) -> void {
+        std::memcpy(record.subspan(offset).data(), &value, sizeof(value));
+      });
     EXPECT_EQ(SceneRefusal(bytes), defect);
   }
   auto bytes = MakeExposureScene().bytes;
-  const auto record = DescriptorDefects::EnvironmentRecord(
-    bytes, world::EnvironmentComponentType::kPostProcessVolume);
-  constexpr auto kBadValue = -4.0F;
-  std::memcpy(
-    record
-      .subspan(sizeof(Record) + sizeof(world::ExposureCompensationKeyRecord))
-      .data(),
-    &kBadValue, sizeof(kBadValue));
+  DescriptorDefects::EditEnvironmentRecord(bytes,
+    world::EnvironmentComponentType::kPostProcessVolume,
+    [](const std::span<std::byte> record) -> void {
+      constexpr auto kBadValue = -4.0F;
+      constexpr auto kSecondKey
+        = sizeof(Record) + sizeof(world::ExposureCompensationKeyRecord);
+      std::memcpy(
+        record.subspan(kSecondKey).data(), &kBadValue, sizeof(kBadValue));
+    });
   EXPECT_EQ(SceneRefusal(bytes), CookedDefect::kNotCanonical);
 }
 

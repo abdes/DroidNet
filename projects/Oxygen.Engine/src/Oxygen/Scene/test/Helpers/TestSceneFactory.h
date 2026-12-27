@@ -258,14 +258,8 @@ public:
   //! Gets the current name generator for read-only access.
   [[nodiscard]] auto GetNameGenerator() const -> const NameGenerator&;
 
-  //! Sets the default capacity for scenes created by shortcut methods.
-  auto SetDefaultCapacity(std::size_t capacity) -> TestSceneFactory&;
-
-  //! Gets the current default capacity (nullopt if not set).
-  [[nodiscard]] auto GetDefaultCapacity() const -> std::optional<std::size_t>;
-
   //! Resets the factory to default state (clears templates, resets name
-  //! generator, clears capacity).
+  //! generator).
   auto Reset() -> TestSceneFactory&;
 
   //=== JSON-based Scene Creation ===----------------------------------------//
@@ -273,8 +267,7 @@ public:
   //! Creates a scene graph from a JSON template string.
   //! Throws std::invalid_argument if JSON is malformed or doesn't match schema.
   [[nodiscard]] auto CreateFromJson(const std::string& json_template,
-    std::string_view scene_name = "TestScene",
-    std::size_t capacity = 1024) const -> std::shared_ptr<Scene>;
+    std::string_view scene_name = "TestScene") const -> std::shared_ptr<Scene>;
 
   //=== Common Pattern Shortcuts ===------------------------------------------//
 
@@ -320,8 +313,7 @@ public:
   //! Creates a scene from a registered template.
   //! Returns nullptr if template doesn't exist.
   [[nodiscard]] auto CreateFromTemplate(const std::string& template_name,
-    std::string_view scene_name = "TestScene",
-    std::size_t capacity = 1024) const -> std::shared_ptr<Scene>;
+    std::string_view scene_name = "TestScene") const -> std::shared_ptr<Scene>;
 
   //=== Schema Validation ===-------------------------------------------------//
 
@@ -340,7 +332,7 @@ private:
 
   //=== Internal Implementation ===-------------------------------------------//
 
-  //! Creates a scene with appropriate capacity based on default setting.
+  //! Creates an empty scene.
   [[nodiscard]] auto CreateScene(std::string_view scene_name) const
     -> std::shared_ptr<Scene>;
 
@@ -359,9 +351,6 @@ private:
 
   //! Context update function (type-erased for RTTI-free operation).
   std::function<void(NameGenerator*, int, bool)> context_updater_;
-
-  //! Default capacity for shortcut scene creation methods.
-  std::optional<std::size_t> default_capacity_;
   //! Default name generator instance.
   static auto CreateDefaultNameGenerator() -> std::unique_ptr<NameGenerator>;
 

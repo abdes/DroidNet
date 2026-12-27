@@ -1,8 +1,8 @@
 # UnicodeCodeGen
 
 Generates the Unicode tables of the virtual path rules
-([virtual paths](../../Docs/virtual_paths.md)) from the pinned Unicode Character
-Database in [Unicode/15.1.0](../../Unicode/15.1.0):
+([virtual paths](../../../../../design/content/virtual-paths.md)) from the
+pinned Unicode Character Database in [Unicode/15.1.0](../../Unicode/15.1.0):
 
 - the assigned code points (`DerivedAge.txt`): a segment refuses any other;
 - the simple case folding (`CaseFolding.txt`, status C and S): two paths that

@@ -1,7 +1,7 @@
 # Signing Certificates
 
 All Windows app packages must be digitally signed before they can be deployed.
-While using Visual Studio 2022, it's easy to package and publish an app, but
+While using Visual Studio 2026, it's easy to package and publish an app, but
 that process does not go well with automation.
 
 The scripts in this folder help to generate a signing certificate and create the
@@ -20,4 +20,5 @@ workflow as explained [below](#github-secret)
 ## GitHub Secret
 
 Use this script creates a BASE64 string of the certificate. This is utilized by
-the workflow action for [github](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions).
+the workflow action for
+[github](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions).

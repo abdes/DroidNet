@@ -182,7 +182,8 @@ public:
     -> graphics::GraphicsCapabilities = 0;
   OXGN_GFX_API auto RegisterConsoleBindings(
     observer_ptr<console::Console> console) const noexcept -> void;
-  OXGN_GFX_API auto RegisterCommands(
+  //! A backend that has commands of its own registers these too.
+  OXGN_GFX_API virtual auto RegisterCommands(
     observer_ptr<commands::CommandRegistry> registry) noexcept -> void;
   OXGN_GFX_API auto ApplyConsoleCVars(const console::Console& console) -> void;
 

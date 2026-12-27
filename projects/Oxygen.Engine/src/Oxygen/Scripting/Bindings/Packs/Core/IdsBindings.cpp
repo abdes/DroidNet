@@ -16,6 +16,7 @@
 #include <lualib.h>
 
 #include <Oxygen/Base/Hash.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Uuid.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
 #include <Oxygen/Scripting/Bindings/Contracts/BindingDescription.h>
@@ -40,14 +41,14 @@ namespace {
 
   // --- Helper Functions ---
 
-  auto ToUuid(lua_State* state, int index) -> UuidUserdata*
+  auto ToUuid(lua_State* state, int index) -> observer_ptr<UuidUserdata>
   {
     void* data = lua_touserdata(state, index);
     if ((data != nullptr) && (lua_getmetatable(state, index) != 0)) {
       lua_getfield(state, LUA_REGISTRYINDEX, kUuidMetatableName);
       if (lua_rawequal(state, -1, -2) != 0) {
         lua_pop(state, 2);
-        return static_cast<UuidUserdata*>(data);
+        return observer_ptr { static_cast<UuidUserdata*>(data) };
       }
       lua_pop(state, 2);
     }
@@ -97,7 +98,7 @@ namespace {
 
   auto LuaUuidToString(lua_State* state) -> int
   {
-    if (auto* u = ToUuid(state, kLuaArg1); u != nullptr) {
+    if (const auto u = ToUuid(state, kLuaArg1); u != nullptr) {
       std::string s = UuidToString(u->value);
       lua_pushlstring(state, s.c_str(), s.size());
       return 1;
@@ -145,8 +146,8 @@ namespace {
 
   auto LuaUuidEq(lua_State* state) -> int
   {
-    auto* a = ToUuid(state, 1);
-    auto* b = ToUuid(state, 2);
+    const auto a = ToUuid(state, 1);
+    const auto b = ToUuid(state, 2);
     if (a != nullptr && b != nullptr) {
       lua_pushboolean(state, (a->value == b->value) ? 1 : 0);
     } else {

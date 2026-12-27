@@ -29,11 +29,7 @@ protected:
   auto SetUp() -> void override
   {
     // Reset factory to clean state and configure for our tests
-    TestSceneFactory::Instance()
-      .Reset()
-      .SetDefaultCapacity(128)
-      .GetNameGenerator()
-      .SetPrefix("Test");
+    TestSceneFactory::Instance().Reset().GetNameGenerator().SetPrefix("Test");
   }
 
   auto TearDown() -> void override
@@ -155,7 +151,6 @@ NOLINT_TEST_F(TestSceneFactoryExample, ChainableConfiguration)
   // Test fluent interface
   auto scene = TestSceneFactory::Instance()
                  .Reset()
-                 .SetDefaultCapacity(64)
                  .SetNameGenerator(std::make_unique<PositionalNameGenerator>())
                  .CreateSingleNodeScene("ChainTest");
 

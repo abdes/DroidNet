@@ -114,7 +114,7 @@ auto CountSceneAssets(const data::AssetKey& key,
 
 auto ContentSceneCatalog::Rebuild(
   const std::vector<content::IAssetLoader::MountedSceneEntry>& scenes,
-  const Precedence& precedence) -> void
+  const FindSource& find_source) -> void
 {
   constexpr auto kOutside = std::numeric_limits<std::size_t>::max();
   struct Candidate {
@@ -123,13 +123,15 @@ auto ContentSceneCatalog::Rebuild(
   };
   auto top = std::unordered_map<data::AssetKey, Candidate> {};
   for (const auto& scene : scenes) {
-    const auto rank = precedence
-      ? precedence(scene.source_path).value_or(kOutside)
-      : kOutside;
+    const auto source = find_source ? find_source(scene.source_path)
+                                    : std::optional<MountedSource> {};
+    const auto rank = source ? source->row : kOutside;
     const auto found = top.find(scene.scene_key);
     if (found == top.end() || rank < found->second.rank) {
+      auto entry = ToEntry(scene);
+      entry.from_import_record = source && source->is_import_record;
       top.insert_or_assign(
-        scene.scene_key, Candidate { .entry = ToEntry(scene), .rank = rank });
+        scene.scene_key, Candidate { .entry = std::move(entry), .rank = rank });
     }
   }
 

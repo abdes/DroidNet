@@ -79,6 +79,12 @@ public:
     AllocationCategory category = AllocationCategory::kGeneral)
     -> AllocationReservation;
   [[nodiscard]] OXGN_GFX_API auto Snapshot() const -> AllocationBudgetSnapshot;
+  //! Another limit for all allocations from now on.
+  /*!
+   What is there already stays. When it is more than the new limit, nothing is
+   admitted until enough of it is gone.
+  */
+  OXGN_GFX_API auto SetTotalLimit(SizeBytes total) -> void;
   //! Backend rejection uses the same bounded, caller-readable failure record.
   OXGN_GFX_API auto RecordRejection(SizeBytes requested, SizeBytes available)
     -> void;

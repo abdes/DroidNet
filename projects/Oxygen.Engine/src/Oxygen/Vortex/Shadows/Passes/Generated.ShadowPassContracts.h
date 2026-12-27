@@ -31,13 +31,15 @@ inline constexpr std::uint32_t kShadowReceiverMaskMarkedOffset = 0U;
 inline constexpr std::uint32_t kShadowReceiverMaskDilatedOffset = 4096U;
 inline constexpr std::uint32_t kShadowReceiverMaskCoarseOffset = 8192U;
 inline constexpr std::uint32_t kShadowReceiverMaskBlock = 8256U;
+//! Bits of ShadowSide::casters.
+inline constexpr std::uint32_t kShadowCastersStill = 1U;
+inline constexpr std::uint32_t kShadowCastersMoving = 2U;
 
-//! Inputs of one directional or local shadow-depth pass.
+//! Inputs of the depth of one directional cascade.
 struct alignas(16) ShadowPassConstants {
   glm::mat4 light_view_projection { 1.0F };
   glm::vec4 shadow_bias_parameters { 0.0F };
   glm::vec4 light_direction_to_source { 0.0F, -1.0F, 0.0F, 0.0F };
-  glm::vec4 light_position_and_inv_range { 0.0F };
   //! The view's published DrawFrameBindings, as the camera passes see it.
   ShaderVisibleIndex draw_frame_slot { kInvalidShaderVisibleIndex };
   //! A cascade fitted on the GPU: its record replaces light_view_projection.
@@ -48,17 +50,138 @@ struct alignas(16) ShadowPassConstants {
 
 static_assert(std::is_standard_layout_v<ShadowPassConstants>);
 static_assert(std::is_trivially_copyable_v<ShadowPassConstants>);
-static_assert(sizeof(ShadowPassConstants) == 128U);
+static_assert(sizeof(ShadowPassConstants) == 112U);
 static_assert(alignof(ShadowPassConstants) == 16U);
 static_assert(offsetof(ShadowPassConstants, light_view_projection) == 0U);
 static_assert(offsetof(ShadowPassConstants, shadow_bias_parameters) == 64U);
 static_assert(offsetof(ShadowPassConstants, light_direction_to_source) == 80U);
-static_assert(
-  offsetof(ShadowPassConstants, light_position_and_inv_range) == 96U);
-static_assert(offsetof(ShadowPassConstants, draw_frame_slot) == 112U);
-static_assert(offsetof(ShadowPassConstants, cascade_records_srv) == 116U);
-static_assert(offsetof(ShadowPassConstants, cascade_index) == 120U);
-static_assert(offsetof(ShadowPassConstants, _pad0) == 124U);
+static_assert(offsetof(ShadowPassConstants, draw_frame_slot) == 96U);
+static_assert(offsetof(ShadowPassConstants, cascade_records_srv) == 100U);
+static_assert(offsetof(ShadowPassConstants, cascade_index) == 104U);
+static_assert(offsetof(ShadowPassConstants, _pad0) == 108U);
+
+//! One picture of the shadow map of a local light: a face of a cube, or that of
+//! a spot.
+struct alignas(16) ShadowSide {
+  glm::mat4 light_view_projection { 1.0F };
+  glm::vec4 shadow_bias_parameters { 0.0F };
+  glm::vec4 light_direction_to_source { 0.0F };
+  glm::vec4 light_position_and_inv_range { 0.0F };
+  //! In the texture that has the map.
+  std::uint32_t layer { 0U };
+  //! Which ones are drawn into it: SHADOW_CASTERS_STILL, SHADOW_CASTERS_MOVING
+  //! or both.
+  std::uint32_t casters { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSide>);
+static_assert(std::is_trivially_copyable_v<ShadowSide>);
+static_assert(sizeof(ShadowSide) == 128U);
+static_assert(alignof(ShadowSide) == 16U);
+static_assert(offsetof(ShadowSide, light_view_projection) == 0U);
+static_assert(offsetof(ShadowSide, shadow_bias_parameters) == 64U);
+static_assert(offsetof(ShadowSide, light_direction_to_source) == 80U);
+static_assert(offsetof(ShadowSide, light_position_and_inv_range) == 96U);
+static_assert(offsetof(ShadowSide, layer) == 112U);
+static_assert(offsetof(ShadowSide, casters) == 116U);
+static_assert(offsetof(ShadowSide, _pad0) == 120U);
+static_assert(offsetof(ShadowSide, _pad1) == 124U);
+
+//! The sides of one map, and what its local light reaches.
+struct alignas(16) ShadowSideLight {
+  //! Middle and range.
+  glm::vec4 reach { 0.0F };
+  std::uint32_t first_side { 0U };
+  std::uint32_t side_count { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSideLight>);
+static_assert(std::is_trivially_copyable_v<ShadowSideLight>);
+static_assert(sizeof(ShadowSideLight) == 32U);
+static_assert(alignof(ShadowSideLight) == 16U);
+static_assert(offsetof(ShadowSideLight, reach) == 0U);
+static_assert(offsetof(ShadowSideLight, first_side) == 16U);
+static_assert(offsetof(ShadowSideLight, side_count) == 20U);
+static_assert(offsetof(ShadowSideLight, _pad0) == 24U);
+static_assert(offsetof(ShadowSideLight, _pad1) == 28U);
+
+//! A draw and a side on which it can be seen.
+struct ShadowSidePair {
+  std::uint32_t draw_index { 0U };
+  std::uint32_t side { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSidePair>);
+static_assert(std::is_trivially_copyable_v<ShadowSidePair>);
+static_assert(sizeof(ShadowSidePair) == 8U);
+static_assert(offsetof(ShadowSidePair, draw_index) == 0U);
+static_assert(offsetof(ShadowSidePair, side) == 4U);
+
+//! Casters of one pipeline, against local lights whose maps are in one texture.
+struct ShadowSideBatch {
+  //! The DrawIndex entries of the casters. Some of them cast no shadow, or are
+  //! not at the LOD that is shown.
+  ShaderVisibleIndex list_srv { kInvalidShaderVisibleIndex };
+  std::uint32_t first_in_list { 0U };
+  std::uint32_t draw_count { 0U };
+  std::uint32_t first_light { 0U };
+  //! Of the pairs and of the commands. There is room for all that can be.
+  std::uint32_t first_pair { 0U };
+  //! Of the count of pairs that were found.
+  std::uint32_t count_index { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSideBatch>);
+static_assert(std::is_trivially_copyable_v<ShadowSideBatch>);
+static_assert(sizeof(ShadowSideBatch) == 32U);
+static_assert(offsetof(ShadowSideBatch, list_srv) == 0U);
+static_assert(offsetof(ShadowSideBatch, first_in_list) == 4U);
+static_assert(offsetof(ShadowSideBatch, draw_count) == 8U);
+static_assert(offsetof(ShadowSideBatch, first_light) == 12U);
+static_assert(offsetof(ShadowSideBatch, first_pair) == 16U);
+static_assert(offsetof(ShadowSideBatch, count_index) == 20U);
+static_assert(offsetof(ShadowSideBatch, _pad0) == 24U);
+static_assert(offsetof(ShadowSideBatch, _pad1) == 28U);
+
+//! Inputs of the job that draws all sides of the maps of local lights.
+struct ShadowSidesPassConstants {
+  //! The view's published DrawFrameBindings, as the camera passes see it.
+  ShaderVisibleIndex draw_frame_slot { kInvalidShaderVisibleIndex };
+  //! The LOD of each caster, one byte each: that which the view shows.
+  ShaderVisibleIndex shown_lods_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex lights_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex sides_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex batches_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex pairs_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex pairs_uav { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex commands_uav { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex counts_uav { kInvalidShaderVisibleIndex };
+  std::uint32_t count_total { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ShadowSidesPassConstants>);
+static_assert(std::is_trivially_copyable_v<ShadowSidesPassConstants>);
+static_assert(sizeof(ShadowSidesPassConstants) == 48U);
+static_assert(offsetof(ShadowSidesPassConstants, draw_frame_slot) == 0U);
+static_assert(offsetof(ShadowSidesPassConstants, shown_lods_srv) == 4U);
+static_assert(offsetof(ShadowSidesPassConstants, lights_srv) == 8U);
+static_assert(offsetof(ShadowSidesPassConstants, sides_srv) == 12U);
+static_assert(offsetof(ShadowSidesPassConstants, batches_srv) == 16U);
+static_assert(offsetof(ShadowSidesPassConstants, pairs_srv) == 20U);
+static_assert(offsetof(ShadowSidesPassConstants, pairs_uav) == 24U);
+static_assert(offsetof(ShadowSidesPassConstants, commands_uav) == 28U);
+static_assert(offsetof(ShadowSidesPassConstants, counts_uav) == 32U);
+static_assert(offsetof(ShadowSidesPassConstants, count_total) == 36U);
+static_assert(offsetof(ShadowSidesPassConstants, _pad0) == 40U);
+static_assert(offsetof(ShadowSidesPassConstants, _pad1) == 44U);
 
 //! Inputs of the contact-shadow caster depth pass.
 struct alignas(16) ContactShadowCasterDepthPassConstants {
@@ -99,10 +222,11 @@ struct alignas(16) ShadowReceiverFitInputs {
   std::uint32_t cascade_count { 0U };
   ShaderVisibleIndex bounds_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex mask_uav { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex draw_cull_records_srv { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex draw_metadata_srv { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex worlds_srv { kInvalidShaderVisibleIndex };
-  std::uint32_t draw_count { 0U };
+  //! The DrawIndex of each transparent draw of the view.
+  ShaderVisibleIndex transparent_draws_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex draw_rows_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex shape_rows_srv { kInvalidShaderVisibleIndex };
+  std::uint32_t transparent_draw_count { 0U };
   //! The camera near plane: nearer receivers belong to the first cascade.
   float near_plane { 0.0F };
   std::uint32_t _pad0 { 0U };
@@ -122,10 +246,11 @@ static_assert(
 static_assert(offsetof(ShadowReceiverFitInputs, cascade_count) == 156U);
 static_assert(offsetof(ShadowReceiverFitInputs, bounds_uav) == 160U);
 static_assert(offsetof(ShadowReceiverFitInputs, mask_uav) == 164U);
-static_assert(offsetof(ShadowReceiverFitInputs, draw_cull_records_srv) == 168U);
-static_assert(offsetof(ShadowReceiverFitInputs, draw_metadata_srv) == 172U);
-static_assert(offsetof(ShadowReceiverFitInputs, worlds_srv) == 176U);
-static_assert(offsetof(ShadowReceiverFitInputs, draw_count) == 180U);
+static_assert(offsetof(ShadowReceiverFitInputs, transparent_draws_srv) == 168U);
+static_assert(offsetof(ShadowReceiverFitInputs, draw_rows_srv) == 172U);
+static_assert(offsetof(ShadowReceiverFitInputs, shape_rows_srv) == 176U);
+static_assert(
+  offsetof(ShadowReceiverFitInputs, transparent_draw_count) == 180U);
 static_assert(offsetof(ShadowReceiverFitInputs, near_plane) == 184U);
 static_assert(offsetof(ShadowReceiverFitInputs, _pad0) == 188U);
 

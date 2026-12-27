@@ -143,6 +143,53 @@ namespace {
     EXPECT_EQ(diagnostic->json_pointer, "/bindings/0/params/0/type");
   }
 
+  //! A binding whose script's declarations cannot be read fails at the
+  //! binding, rather than checking its values against no declarations.
+  NOLINT_TEST_F(
+    ScriptingSidecarDeclarationsTest, UnreadableDeclarationsAreRejected)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "sidecar_declarations_unreadable";
+    const auto cooked
+      = CookWithDeclaration(cooked_root, "    speed = oxygen.param.float {},");
+    ASSERT_HAS_VALUE(cooked.scene);
+    ASSERT_HAS_VALUE(cooked.script);
+    TruncateScriptParameters(cooked_root, cooked.script->key);
+
+    const auto report = ApplySidecar(cooked_root, *cooked.scene, *cooked.script,
+      R"([ { "key": "speed", "type": "float", "value": 1.0 } ])");
+
+    EXPECT_FALSE(report.success);
+    const auto diagnostic = FindDiagnostic(
+      report, import_codes::kScriptSidecarScriptDeclarationsUnreadable);
+    ASSERT_HAS_VALUE(diagnostic);
+    EXPECT_EQ(diagnostic->json_pointer, "/bindings/0/script_virtual_path");
+  }
+
+  //! A float value beyond the range of a float fails at its value.
+  NOLINT_TEST_F(ScriptingSidecarDeclarationsTest, FloatOutOfRangeIsRejected)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "sidecar_float_out_of_range";
+    const auto cooked = CookWithDeclaration(cooked_root,
+      "    speed = oxygen.param.float {},\n"
+      "    heading = oxygen.param.vec3 {},");
+    ASSERT_HAS_VALUE(cooked.scene);
+    ASSERT_HAS_VALUE(cooked.script);
+
+    const auto scalar = ApplySidecar(cooked_root, *cooked.scene, *cooked.script,
+      R"([ { "key": "speed", "type": "float", "value": 1e39 } ])");
+    const auto vector = ApplySidecar(cooked_root, *cooked.scene, *cooked.script,
+      R"([ { "key": "heading", "type": "vec3", "value": [ 0, -1e39, 0 ] } ])");
+
+    EXPECT_FALSE(scalar.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      scalar.diagnostics, import_codes::kScriptSidecarParamInvalid));
+    EXPECT_FALSE(vector.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      vector.diagnostics, import_codes::kScriptSidecarParamInvalid));
+  }
+
   //! A node override cooks its scene node index; an index outside the scene
   //! fails at its value.
   NOLINT_TEST_F(ScriptingSidecarDeclarationsTest, NodeOverridesAreBounded)

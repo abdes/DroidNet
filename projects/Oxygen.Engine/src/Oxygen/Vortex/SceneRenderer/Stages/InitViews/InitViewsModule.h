@@ -6,36 +6,29 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
-#include <optional>
 #include <unordered_map>
 #include <vector>
-
-#include <glm/vec4.hpp>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
-#include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/RenderContext.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
 
-struct RenderContext;
+struct MaterialMotion;
 class Renderer;
-class SceneTextures;
+class RowWritePass;
 class PostProcessService;
-
-namespace sceneprep {
-  class ScenePrepPipeline;
-} // namespace sceneprep
-
-namespace resources {
-  class TextureBinder;
-} // namespace resources
 
 namespace upload {
   class TransientStructuredBuffer;
@@ -45,25 +38,8 @@ class InitViewsModule {
 public:
   struct PreparedSceneViewStorage {
     bool published { false };
-    std::vector<sceneprep::RenderItemData> render_items;
-    std::vector<DrawMetadata> draw_metadata;
-    std::vector<float> world_matrices;
-    std::vector<float> previous_world_matrices;
-    std::vector<float> normal_matrices;
-    std::vector<PreparedSceneFrame::PartitionRange> partitions;
-    std::vector<glm::vec4> draw_bounding_spheres;
-    std::vector<PreparedSceneFrame::DrawSource> draw_sources;
-    std::vector<DrawCullRecord> draw_cull_records;
-    std::vector<ShadowCasterSource> shadow_caster_sources;
-    std::vector<MaterialShadingConstants> shadow_materials;
-    std::vector<std::uint64_t> shadow_texture_revisions;
-    std::vector<MaterialWpoPublication> current_material_wpo_publications;
-    std::vector<MaterialWpoPublication> previous_material_wpo_publications;
-    std::vector<MotionVectorStatusPublication>
-      current_motion_vector_status_publications;
-    std::vector<MotionVectorStatusPublication>
-      previous_motion_vector_status_publications;
-    std::vector<VelocityDrawMetadata> velocity_draw_metadata;
+    std::vector<DrawRun> draw_runs;
+    std::vector<DrawWithState> motion_vector_draws;
     PreparedSceneFrame prepared_frame {};
   };
 
@@ -74,28 +50,47 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(InitViewsModule)
   OXYGEN_MAKE_NON_MOVABLE(InitViewsModule)
 
-  OXGN_VRTX_API auto OnFrameStart(
-    frame::SequenceNumber sequence, frame::Slot slot) -> void;
+  //! Lets go what the last frame has drawn, and all that is kept of scenes that
+  //! have ended. The asset loader never evicts an asset that somebody holds.
+  OXGN_VRTX_API auto OnFrameStart(frame::Slot slot) -> void;
 
-  OXGN_VRTX_API void Execute(RenderContext& ctx, SceneTextures& scene_textures);
+  OXGN_VRTX_API auto Execute(const RenderContext& ctx) -> void;
+
+  //! Forgets what a view that is gone knew about the scene.
+  OXGN_VRTX_API auto RemoveViewState(ViewId view_id) -> void;
 
   OXGN_VRTX_NDAPI auto GetPreparedSceneFrame(ViewId view_id) const
     -> const PreparedSceneFrame*;
 
-  //! Revision of resident scene textures; 0 before the first execution.
-  [[nodiscard]] OXGN_VRTX_API auto GetTextureContentRevision() const noexcept
-    -> std::uint64_t;
-  //! Revision of resident scene geometry; 0 before the first execution.
-  [[nodiscard]] OXGN_VRTX_API auto GetGeometryContentRevision() const noexcept
-    -> std::uint64_t;
+  //! The places of the shapes of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetShapeStats() const -> resources::ResidencyStats;
+  //! The draws of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetDrawStats() const -> resources::ResidencyStats;
 
 private:
-  std::optional<frame::SequenceNumber> maintenance_sequence_;
-  frame::Slot maintenance_slot_ { frame::kInvalidSlot };
+  //! Keeps their memory for the next frame.
+  auto ForgetPreparedViews() -> void;
+  //! What is kept of the scene of `ctx` from frame to frame. Made when it is
+  //! new. Null when there is nothing to draw it with.
+  auto KeepScene(const RenderContext& ctx)
+    -> observer_ptr<sceneprep::PreparedScene>;
+  //! Sends the meshes, materials, places and draws that somebody needs or that
+  //! changed, once all views are prepared.
+  /*!
+   \throws std::runtime_error when they cannot be sent, so that no view is
+   drawn with rows that are not there.
+  */
+  auto SendChanges(sceneprep::PreparedScene& scene) -> void;
+  //! Gives each view the rows and lists that it draws from, as the GPU has them
+  //! now.
+  auto PublishDraws(sceneprep::PreparedScene& scene) -> void;
+  auto PublishMotion(const MaterialMotion& motion,
+    const sceneprep::PreparedScene& prepared) -> void;
+
   std::uint64_t next_preparation_revision_ { 1 };
   Renderer& renderer_;
   observer_ptr<PostProcessService> post_process_;
-  std::unique_ptr<resources::TextureBinder> texture_binder_;
+  sceneprep::DrawContent content_;
   std::unique_ptr<upload::TransientStructuredBuffer>
     current_material_wpo_buffer_;
   std::unique_ptr<upload::TransientStructuredBuffer>
@@ -106,8 +101,10 @@ private:
     previous_motion_vector_status_buffer_;
   std::unique_ptr<upload::TransientStructuredBuffer>
     velocity_draw_metadata_buffer_;
-  std::unique_ptr<sceneprep::ScenePrepPipeline> scene_prep_;
-  sceneprep::ScenePrepState scene_prep_state_;
+  observer_ptr<RowWritePass> row_write_pass_;
+  std::unordered_map<scene::Scene::LifetimeId,
+    std::unique_ptr<sceneprep::PreparedScene>>
+    prepared_scenes_;
   std::unordered_map<ViewId, PreparedSceneViewStorage> prepared_views_;
 };
 

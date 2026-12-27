@@ -45,7 +45,7 @@ OXYGEN_DIAGNOSTIC_DISABLE_MSVC(4315)
  field offsets are part of the contract and pinned below its definition.
 
  A `_reserved` field only rounds its record to a fixed size (see
- `Docs/binary_packing_discipline.md`); it is never space for later fields.
+ `Docs/binary-packing.md`); it is never space for later fields.
  Its bytes are zero: writers zero them, and readers refuse a file whose
  reserved bytes are not.
 */
@@ -244,11 +244,11 @@ struct PakFooter {
   ResourceTable script_resource_table = {}; // ScriptResourceDesc entries
   ResourceTable physics_resource_table = {}; // PhysicsResourceDesc entries
 
-  // -- Embedded Browse Index (Optional) --
+  // -- Embedded Browse Index --
   //
-  // When non-zero, these fields describe the location of an embedded browse
-  // index (OXPAKBIX) used by editor/tooling for virtual-path enumeration.
-  // Runtime loading does not require this index.
+  // The location of the browse index (OXPAKBIX), which every pak holds:
+  // editors and tools enumerate virtual paths with it, and a texture is found
+  // by its virtual path through it. Loading an asset by key does not read it.
   OffsetT browse_index_offset = 0;
   uint64_t browse_index_size = 0;
 
@@ -259,7 +259,7 @@ struct PakFooter {
   // Rounds the footer to 256 bytes. The one reserve not at the end of its
   // record: the CRC32 and the footer magic follow it, because the magic must
   // be the last 8 bytes of the file and the CRC32 sits at a fixed distance
-  // from the end (see `Docs/binary_packing_discipline.md`, Rule 5).
+  // from the end (see `Docs/binary-packing.md`, Rule 5).
   uint8_t _reserved[28] = {};
 
   // -- CRC32 Integrity --

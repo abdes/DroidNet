@@ -377,8 +377,7 @@ auto LocalFogVolumeComposePass::Record(RenderContext& ctx,
       .command_count = graphics::CommandRecorder::IndirectCommandCount { 1U },
     });
 
-  LOG_F(INFO,
-    "local_fog_indirect_draw_valid=true tile_capacity={} instances={}",
+  LOG_F(2, "local_fog_indirect_draw_valid=true tile_capacity={} instances={}",
     products.tile_capacity, products.instance_count);
 
   recorder.RequireResourceState(

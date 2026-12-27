@@ -23,8 +23,8 @@
 #include <lua.h>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
@@ -32,6 +32,7 @@
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Data/ProceduralMeshes.h>
+#include <Oxygen/Data/StableId.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
@@ -289,7 +290,8 @@ namespace {
     return Index { static_cast<Raw>(value - 1) };
   }
 
-  auto TryGetAssetUserdata(lua_State* state, const int index) -> AssetUserdata*
+  auto TryGetAssetUserdata(lua_State* state, const int index)
+    -> observer_ptr<AssetUserdata>
   {
     if (lua_type(state, index) != LUA_TUSERDATA) {
       return nullptr;
@@ -297,12 +299,13 @@ namespace {
     if (lua_userdatatag(state, index) != kTagAsset) {
       return nullptr;
     }
-    return static_cast<AssetUserdata*>(lua_touserdata(state, index));
+    return observer_ptr { static_cast<AssetUserdata*>(
+      lua_touserdata(state, index)) };
   }
 
   auto SceneNodeRenderable(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -317,7 +320,7 @@ namespace {
 
   auto SceneNodeHasRenderable(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -333,7 +336,7 @@ namespace {
 
   auto SceneNodeRenderableDetach(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -351,7 +354,7 @@ namespace {
 
   auto SceneNodeRenderableSetGeometry(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -380,7 +383,7 @@ namespace {
       return 1;
     }
 
-    auto* asset_user_data = TryGetAssetUserdata(state, 2);
+    const auto asset_user_data = TryGetAssetUserdata(state, 2);
     if (asset_user_data == nullptr
       || asset_user_data->kind != AssetUserdataKind::kGeometry
       || asset_user_data->geometry == nullptr) {
@@ -406,7 +409,7 @@ namespace {
 
   auto SceneNodeRenderableGetGeometry(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -542,7 +545,7 @@ namespace {
 
   auto SceneNodeRenderableGetLodPolicy(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -558,7 +561,7 @@ namespace {
 
   auto SceneNodeRenderableSetLodPolicyOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -576,7 +579,7 @@ namespace {
 
   auto SceneNodeRenderableClearLodPolicyOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -591,25 +594,9 @@ namespace {
     return 1;
   }
 
-  auto SceneNodeRenderableGetActiveLodIndex(lua_State* state) -> int
-  {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    if (const auto index = node->GetRenderable().GetActiveLodIndex();
-      index.has_value()) {
-      lua_pushinteger(state, static_cast<lua_Integer>(index->get() + 1));
-      return 1;
-    }
-    lua_pushnil(state);
-    return 1;
-  }
-
   auto SceneNodeRenderableGetEffectiveLodCount(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushinteger(state, 0);
       return 1;
@@ -621,7 +608,7 @@ namespace {
 
   auto SceneNodeRenderableIsSubmeshVisible(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -639,7 +626,7 @@ namespace {
 
   auto SceneNodeRenderableSubmeshCastsShadows(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -657,7 +644,7 @@ namespace {
 
   auto SceneNodeRenderableGetSurfaceIds(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -679,7 +666,7 @@ namespace {
 
   auto SceneNodeRenderableSetMaterialOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const auto surface = ReadSurfaceId(state, 2);
     if (node == nullptr || !surface.has_value()) {
       lua_pushboolean(state, 0);
@@ -708,7 +695,7 @@ namespace {
       return 1;
     }
 
-    auto* asset_user_data = TryGetAssetUserdata(state, 3);
+    const auto asset_user_data = TryGetAssetUserdata(state, 3);
     if (asset_user_data == nullptr
       || asset_user_data->kind != AssetUserdataKind::kMaterial
       || asset_user_data->material == nullptr) {
@@ -729,7 +716,7 @@ namespace {
 
   auto SceneNodeRenderableClearMaterialOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const auto surface = ReadSurfaceId(state, 2);
     if (node == nullptr || !surface.has_value()) {
       lua_pushboolean(state, 0);
@@ -742,7 +729,7 @@ namespace {
 
   auto SceneNodeRenderableSetVisibilityOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const auto surface = ReadSurfaceId(state, 2);
     if (node == nullptr || !surface.has_value()
       || lua_type(state, 3) != LUA_TBOOLEAN) {
@@ -757,7 +744,7 @@ namespace {
 
   auto SceneNodeRenderableClearVisibilityOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const auto surface = ReadSurfaceId(state, 2);
     if (node == nullptr || !surface.has_value()) {
       lua_pushboolean(state, 0);
@@ -770,7 +757,7 @@ namespace {
 
   auto SceneNodeRenderableSetCastsShadowsOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const auto surface = ReadSurfaceId(state, 2);
     if (node == nullptr || !surface.has_value()
       || lua_type(state, 3) != LUA_TBOOLEAN) {
@@ -787,7 +774,7 @@ namespace {
 
   auto SceneNodeRenderableClearCastsShadowsOverride(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     const auto surface = ReadSurfaceId(state, 2);
     if (node == nullptr || !surface.has_value()) {
       lua_pushboolean(state, 0);
@@ -800,7 +787,7 @@ namespace {
 
   auto SceneNodeRenderableResolveSubmeshMaterial(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -827,7 +814,7 @@ namespace {
 
   auto SceneNodeRenderableGetWorldBoundingSphere(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -847,7 +834,7 @@ namespace {
 
   auto SceneNodeRenderableGetWorldSubmeshAabb(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -916,11 +903,6 @@ namespace {
       .name = "renderable_clear_lod_policy_override",
       .function = SceneNodeRenderableClearLodPolicyOverride,
       .signature = "() -> boolean",
-    },
-    {
-      .name = "renderable_get_active_lod_index",
-      .function = SceneNodeRenderableGetActiveLodIndex,
-      .signature = "() -> number?",
     },
     {
       .name = "renderable_get_effective_lod_count",

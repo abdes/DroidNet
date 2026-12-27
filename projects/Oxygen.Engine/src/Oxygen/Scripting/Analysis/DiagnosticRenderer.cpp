@@ -106,7 +106,7 @@ namespace {
   };
 
   auto GroupBySource(const ScriptDiagnostic& diagnostic,
-    const SourceSpan* location) -> std::vector<Excerpt>
+    const observer_ptr<const SourceSpan> location) -> std::vector<Excerpt>
   {
     auto excerpts = std::vector<Excerpt> {};
     if (location != nullptr) {
@@ -362,9 +362,9 @@ auto RenderText(const ScriptDiagnostic& diagnostic,
   renderer.Append(fmt::format("{}[{}]: {}\n", to_string(diagnostic.severity),
     to_string(diagnostic.code), diagnostic.message));
 
-  const auto* location = diagnostic.PrimarySpan();
+  auto location = diagnostic.PrimarySpan();
   if (location == nullptr && !diagnostic.labels.empty()) {
-    location = &diagnostic.labels.front().span;
+    location = observer_ptr { &diagnostic.labels.front().span };
   }
 
   auto excerpts_rendered = false;

@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <string_view>
@@ -45,11 +47,13 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
+#include <Oxygen/Scene/Light/DirectionalLight.h>
+#include <Oxygen/Scene/Light/DirectionalLightResolver.h>
+#include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/RenderContext.h>
@@ -95,7 +99,6 @@ using oxygen::vortex::RenderContext;
 using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
 using oxygen::vortex::SceneRenderer;
-using oxygen::vortex::SceneTextureBindings;
 using oxygen::vortex::SceneTexturesConfig;
 using oxygen::vortex::ShadingMode;
 using oxygen::vortex::ViewFrameBindings;
@@ -111,11 +114,15 @@ auto DestroyRenderer(Renderer* renderer) -> void
 }
 
 auto RunRenderAsync(std::shared_ptr<Renderer> renderer,
-  FrameContext* frame_context) -> oxygen::co::Co<>
+  FrameContext* frame_context, const std::function<void()> before_render = {})
+  -> oxygen::co::Co<>
 {
-  co_await renderer->OnRender(oxygen::observer_ptr<FrameContext> {
-    frame_context,
-  });
+  const auto frame = oxygen::observer_ptr<FrameContext> { frame_context };
+  co_await renderer->OnTransformPropagation(frame);
+  if (before_render) {
+    before_render();
+  }
+  co_await renderer->OnRender(frame);
 }
 
 auto MakeResolvedView(const float width, const float height,
@@ -266,33 +273,16 @@ protected:
 
   static auto AddEnvironmentWithLocalFog(Scene& scene) -> void
   {
-    scene.SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-    auto* environment = scene.GetEnvironment().get();
-    ASSERT_NE(environment, nullptr);
-    auto& atmosphere
-      = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-    atmosphere.SetEnabled(true);
-    auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-    fog.SetEnabled(true);
-    fog.SetEnableHeightFog(true);
+    EXPECT_TRUE(scene.GetSkyAtmosphere().Attach());
+    EXPECT_TRUE(scene.GetFog().Attach());
 
     auto node = scene.CreateNode("SceneRendererPublicationTest.LocalFog");
     ASSERT_TRUE(node.IsAlive());
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      FAIL() << "Expected impl to have a value";
-    }
-    impl->get().AddComponent<oxygen::scene::environment::LocalFogVolume>();
-    auto& local_fog
-      = impl->get().GetComponent<oxygen::scene::environment::LocalFogVolume>();
-    local_fog.SetEnabled(true);
-    local_fog.SetRadialFogExtinction(0.45F);
-    local_fog.SetHeightFogExtinction(0.25F);
-    local_fog.SetFogAlbedo({
-      0.7F,
-      0.8F,
-      0.9F,
-    });
+    EXPECT_TRUE(node.GetLocalFog().Attach({
+      .radial_fog_extinction = 0.45F,
+      .height_fog_extinction = 0.25F,
+      .fog_albedo = { 0.7F, 0.8F, 0.9F },
+    }));
     node.GetTransform().SetLocalScale({
       2.0F,
       2.0F,
@@ -301,7 +291,9 @@ protected:
     scene.Update();
   }
 
-  auto RunRendererFrame(FrameContext& frame_context) const -> void
+  //! Runs a frame. What \p before_render does comes too late for it.
+  auto RunRendererFrame(FrameContext& frame_context,
+    const std::function<void()>& before_render = {}) const -> void
   {
     renderer_->OnFrameStart(oxygen::observer_ptr<FrameContext> {
       &frame_context,
@@ -319,7 +311,8 @@ protected:
       }
     }
     auto loop = TestEventLoop {};
-    oxygen::co::Run(loop, RunRenderAsync(renderer_, &frame_context));
+    oxygen::co::Run(
+      loop, RunRenderAsync(renderer_, &frame_context, before_render));
     renderer_->OnFrameEnd(oxygen::observer_ptr<FrameContext> {
       &frame_context,
     });
@@ -354,8 +347,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene
-    = std::make_shared<Scene>("SceneRendererPublicationTest.NoViews", 16U);
+  auto scene = std::make_shared<Scene>("SceneRendererPublicationTest.NoViews");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -384,8 +376,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.PublishedBindings", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.PublishedBindings");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -488,7 +480,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>("PinnedExposure", 8U);
+  auto scene = std::make_shared<Scene>("PinnedExposure");
   frame.SetScene(oxygen::observer_ptr {
     scene.get(),
   });
@@ -516,8 +508,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.LightingBindings", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.LightingBindings");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -538,6 +530,76 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
+//! A group with the sun and a local light is hidden and shown. Each frame draws
+//! what was changed before the scene was updated for it, and nothing that came
+//! later.
+NOLINT_TEST_F(
+  SceneRendererPublicationTest, LightsFollowTheirGroupInTheSameFrame)
+{
+  using oxygen::scene::SceneNodeFlags;
+
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.HiddenGroup");
+  auto group = scene->CreateNode("Group");
+  auto sun = scene->CreateChildNode(group, "Sun");
+  auto local_light = scene->CreateChildNode(group, "Local light");
+  ASSERT_HAS_VALUE(sun);
+  ASSERT_HAS_VALUE(local_light);
+  ASSERT_TRUE(sun->GetLight<oxygen::scene::DirectionalLight>().Attach({
+    .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+  }));
+  ASSERT_TRUE(local_light->GetLight<oxygen::scene::PointLight>().Attach());
+  auto framebuffer
+    = MakeFramebuffer("SceneRendererPublicationTest.HiddenGroup");
+
+  const auto show = [&](const bool shown) -> void {
+    EXPECT_TRUE(
+      group.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, shown));
+  };
+  std::uint64_t number = 0U;
+  const auto run_frame
+    = [&](const std::function<void()>& before_render = {}) -> void {
+    ++number;
+    auto frame = FrameContext {};
+    PrepareFrameContext(frame, oxygen::frame::SequenceNumber { number },
+      oxygen::frame::Slot { static_cast<std::uint32_t>(number % 3U) });
+    frame.SetScene(oxygen::observer_ptr<Scene> { scene.get() });
+    std::ignore = frame.RegisterView(
+      MakeView(oxygen::observer_ptr { framebuffer.get() }, 64.0F, 64.0F, true));
+    RunRendererFrame(frame, before_render);
+  };
+  const auto expect_drawn = [&](const std::size_t lights_of_each_kind) -> void {
+    const auto* scene_renderer
+      = RendererPublicationProbe::GetSceneRenderer(*renderer_);
+    ASSERT_NE(scene_renderer, nullptr);
+    const auto& selection
+      = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer);
+    EXPECT_EQ(selection.directional_lights.size(), lights_of_each_kind);
+    EXPECT_EQ(
+      RendererPublicationProbe::GetLocalLights(*scene_renderer).active.size(),
+      lights_of_each_kind);
+    EXPECT_EQ(
+      scene->GetDirectionalLightResolver().ResolvePrimarySun().has_value(),
+      lights_of_each_kind != 0U);
+  };
+
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(1U));
+
+  show(false);
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(0U));
+
+  show(true);
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(1U));
+
+  run_frame([&] -> void { show(false); });
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(1U));
+  run_frame();
+  ASSERT_NO_FATAL_FAILURE(expect_drawn(0U));
+}
+
 NOLINT_TEST_F(SceneRendererPublicationTest,
   FrameStartInvalidatesPublicationUntilRenderTimeResize)
 {
@@ -549,8 +611,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene
-    = std::make_shared<Scene>("SceneRendererPublicationTest.Resize", 16U);
+  auto scene = std::make_shared<Scene>("SceneRendererPublicationTest.Resize");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -625,7 +686,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
   RenderTimeResizeTracksTargetsUpdatedAfterFrameStart)
 {
   auto scene
-    = std::make_shared<Scene>("SceneRendererPublicationTest.LateResize", 16U);
+    = std::make_shared<Scene>("SceneRendererPublicationTest.LateResize");
 
   auto first_frame = FrameContext {};
   PrepareFrameContext(first_frame,
@@ -775,8 +836,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.ResolveAndCleanup", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.ResolveAndCleanup");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -972,7 +1033,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
         0U,
       });
     auto scene = std::make_shared<Scene>(
-      "SceneRendererPublicationTest.DestructorCleanup", 16U);
+      "SceneRendererPublicationTest.DestructorCleanup");
     frame_context.SetScene(oxygen::observer_ptr<Scene> {
       scene.get(),
     });
@@ -1083,8 +1144,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
   };
   auto scene_renderer
     = SceneRenderer(*renderer_, *graphics_, config, ShadingMode::kDeferred);
-  auto stage10_scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage3ToStage10", 16U);
+  auto stage10_scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.Stage3ToStage10");
   auto stage10_framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.Stage3ToStage10");
   auto stage10_view = MakeResolvedView(96.0F, 54.0F);
@@ -1163,7 +1224,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     },
     ShadingMode::kDeferred);
   auto stage10_scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage10Publication", 16U);
+    "SceneRendererPublicationTest.Stage10Publication");
   auto stage10_framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.Stage10Publication");
   auto stage10_view = MakeResolvedView(64.0F, 64.0F);
@@ -1215,8 +1276,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
       .msaa_sample_count = 1U,
     },
     ShadingMode::kDeferred);
-  auto stage10_scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.RebuildHelper", 16U);
+  auto stage10_scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.RebuildHelper");
   auto stage10_framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.RebuildHelper");
   auto stage10_view = MakeResolvedView(64.0F, 64.0F);
@@ -1342,10 +1403,9 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<oxygen::scene::Scene>("ScissorPublication", 4U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("ScissorPublication");
   auto camera = scene->CreateNode("Camera");
-  ASSERT_TRUE(
-    camera.AttachCamera(std::make_unique<oxygen::scene::PerspectiveCamera>()));
+  ASSERT_TRUE(camera.GetCamera<oxygen::scene::PerspectiveCamera>().Attach());
   frame.SetScene(oxygen::observer_ptr {
     scene.get(),
   });
@@ -1421,7 +1481,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     },
     "AuxConsumer");
   consumer.consumed_aux_outputs.push_back(CompositionView::AuxInputDesc {
-    .id = CompositionView::AuxOutputId { 7001U, },
+    .id = CompositionView::AuxOutputId { 7001U },
     .kind = CompositionView::AuxOutputKind::kColorTexture,
     .required = true,
   });
@@ -1432,7 +1492,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     "AuxProducer");
   producer.view_kind = CompositionView::ViewKind::kAuxiliary;
   producer.produced_aux_outputs.push_back(CompositionView::AuxOutputDesc {
-    .id = CompositionView::AuxOutputId { 7001U, },
+    .id = CompositionView::AuxOutputId { 7001U },
     .kind = CompositionView::AuxOutputKind::kColorTexture,
     .debug_name = "AuxProducer.Color",
   });
@@ -1441,15 +1501,15 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     = renderer_->PublishRuntimeCompositionView(frame_context,
       Renderer::RuntimeViewPublishInput {
         .composition_view = consumer,
-        .render_target = oxygen::observer_ptr { consumer_fb.get(), },
-        .composite_source = oxygen::observer_ptr { consumer_fb.get(), },
+        .render_target = oxygen::observer_ptr { consumer_fb.get() },
+        .composite_source = oxygen::observer_ptr { consumer_fb.get() },
       });
   const auto published_producer_id
     = renderer_->PublishRuntimeCompositionView(frame_context,
       Renderer::RuntimeViewPublishInput {
         .composition_view = producer,
-        .render_target = oxygen::observer_ptr { producer_fb.get(), },
-        .composite_source = oxygen::observer_ptr { producer_fb.get(), },
+        .render_target = oxygen::observer_ptr { producer_fb.get() },
+        .composite_source = oxygen::observer_ptr { producer_fb.get() },
       });
 
   auto render_context = RenderContext {};
@@ -1496,8 +1556,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5ScreenHzb", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.Stage5ScreenHzb");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -1608,7 +1668,7 @@ NOLINT_TEST_F(
   auto scene_textures = oxygen::vortex::SceneTextures(*graphics_, config);
   auto screen_hzb = oxygen::vortex::ScreenHzbModule(*renderer_, config);
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5HzbConstants", 16U);
+    "SceneRendererPublicationTest.Stage5HzbConstants");
   auto framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.Stage5HzbConstants",
       {
@@ -1714,8 +1774,8 @@ NOLINT_TEST_F(
     oxygen::frame::Slot {
       0U,
     });
-  auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5SubViewport", 16U);
+  auto scene
+    = std::make_shared<Scene>("SceneRendererPublicationTest.Stage5SubViewport");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -1856,7 +1916,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
 
   auto frame_context = FrameContext {};
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage5PreviousFrame", 16U);
+    "SceneRendererPublicationTest.Stage5PreviousFrame");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
@@ -1962,18 +2022,12 @@ NOLINT_TEST_F(
       0U,
     });
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage15Environment", 16U);
+    "SceneRendererPublicationTest.Stage15Environment");
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),
   });
-  scene->SetEnvironment(std::make_unique<oxygen::scene::SceneEnvironment>());
-  auto* environment = scene->GetEnvironment().get();
-  ASSERT_NE(environment, nullptr);
-  auto& atmosphere
-    = environment->AddSystem<oxygen::scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  auto& fog = environment->AddSystem<oxygen::scene::environment::Fog>();
-  fog.SetEnabled(true);
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());
+  EXPECT_TRUE(scene->GetFog().Attach());
   scene->Update();
 
   auto framebuffer
@@ -2095,7 +2149,7 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
       0U,
     });
   auto scene = std::make_shared<Scene>(
-    "SceneRendererPublicationTest.Stage14Environment", 16U);
+    "SceneRendererPublicationTest.Stage14Environment");
   AddEnvironmentWithLocalFog(*scene);
   frame_context.SetScene(oxygen::observer_ptr<Scene> {
     scene.get(),

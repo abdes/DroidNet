@@ -230,9 +230,8 @@ applies the same NumberBox style to all channels without replacing templates.
 
 ## Building / running (repo)
 
-Build with 64-bit Visual Studio MSBuild as described in
-[Build workflows](../../../../../tooling/doc/build.md), and run the Controls
-demo app for examples of the control.
+Build it as described in [Build workflows](../../../../../tooling/doc/build.md),
+and run the Controls demo app for examples of the control.
 
 ## Troubleshooting
 

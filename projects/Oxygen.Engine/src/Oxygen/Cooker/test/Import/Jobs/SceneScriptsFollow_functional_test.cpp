@@ -5,7 +5,8 @@
 //===----------------------------------------------------------------------===//
 
 // Covers: Import/Internal/SceneScripts.cpp (a re-cooked scene keeps its
-// scripts), Import/Internal/Jobs/SceneDescriptorImportJob.cpp,
+// scripts, or fails when the scene it replaces cannot be read),
+// Import/Internal/Jobs/SceneDescriptorImportJob.cpp,
 // Import/Internal/WorkDispatcher.cpp
 
 #include <cstddef>
@@ -22,9 +23,6 @@
 
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
-#include <Oxygen/Cooker/Import/ImportRequest.h>
-#include <Oxygen/Cooker/Import/Internal/SceneSource.h>
-#include <Oxygen/Cooker/test/Support/TestPaths.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SceneAsset.h>
@@ -59,13 +57,6 @@ namespace {
     "return Script\n",
   };
 
-  //! A node of a scene: its ID and name; the first node is the root of the
-  //! others.
-  struct NodeSpec final {
-    std::string_view id;
-    std::string_view name;
-  };
-
   //! The script parameter `key` of a slot, if the slot sets it.
   auto FindParam(const data::SceneAsset& scene,
     const script::ScriptSlotRecord& slot, const std::string_view key)
@@ -92,45 +83,14 @@ namespace {
     //! Cooks the scene `name` with `nodes`; `extra` adds members to a node,
     //! by index.
     auto CookScene(const std::string_view name,
-      const std::vector<NodeSpec>& nodes,
+      const std::vector<SceneNodeSpec>& nodes,
       const std::vector<std::pair<size_t, nlohmann::json>>& extra = {})
       -> ImportReport
     {
-      auto node_list = nlohmann::json::array();
-      for (size_t index = 0; index < nodes.size(); ++index) {
-        auto node = nlohmann::json {
-          { "id", nodes.at(index).id },
-          { "name", nodes.at(index).name },
-        };
-        if (index != 0U) {
-          node["parent"] = 0;
-        }
-        for (const auto& [at, members] : extra) {
-          if (at == index) {
-            node.update(members);
-          }
-        }
-        node_list.push_back(std::move(node));
-      }
-      auto request = ImportRequest {};
-      request.source_path
-        = root_ / "input" / (std::string(name) + ".oscene.json");
-      request.asset_virtual_path = CanonicalSceneVirtualPath(name);
-      request.source_mount_path
-        = oxygen::cooker::test::SourceMountPath(request.source_path);
-      request.cooked_root = root_;
-      request.scene_descriptor = ImportRequest::SceneDescriptorPayload {
-        .descriptor_json = nlohmann::json {
-          { "schema_version", internal::kSceneDescriptorSchemaVersion },
-          { "name", name },
-          { "nodes", std::move(node_list) },
-        }
-                             .dump(),
-      };
-      return Submit(std::move(request));
+      return Submit(MakeAuthoredSceneRequest(root_, name, nodes, extra));
     }
 
-    auto CookHall(const std::vector<NodeSpec>& nodes) -> ImportReport
+    auto CookHall(const std::vector<SceneNodeSpec>& nodes) -> ImportReport
     {
       return CookScene("Hall", nodes);
     }
@@ -153,18 +113,11 @@ namespace {
       const nlohmann::json& instance_bindings = nlohmann::json::array())
       -> ImportReport
     {
-      const auto source
-        = root_ / "input" / (std::string(scene) + ".sidescript.json");
-      WriteText(source,
-        nlohmann::json {
-          { "bindings", bindings },
-          { "instance_bindings", instance_bindings },
-        }
-          .dump(2));
-      return Submit(MakeSidecarRequest({
-        .source_path = source,
+      return Submit(WriteSidecarRequest({
         .cooked_root = root_,
-        .scene_virtual_path = CanonicalSceneVirtualPath(scene),
+        .scene = scene,
+        .bindings = bindings,
+        .instance_bindings = instance_bindings,
       }));
     }
 
@@ -209,6 +162,89 @@ namespace {
           .success);
       const auto scripted = ApplySidecar("Hall", DoorBinding(1, 2));
       ASSERT_TRUE(scripted.success);
+    }
+
+    //! The member that makes a node of `Level` instance `Part`.
+    [[nodiscard]] static auto PartInstance() -> nlohmann::json
+    {
+      return nlohmann::json {
+        {
+          "instance",
+          {
+            {
+              "scene_ref",
+              SpellReference(CanonicalSceneVirtualPath("Level"),
+                CanonicalSceneVirtualPath("Part")),
+            },
+          },
+        },
+      };
+    }
+
+    //! Cooks `Part`, whose node runs the door's script, and `Level`, whose
+    //! node `kDoor` instances it. A sidecar changes the instanced node's
+    //! `speed`, and makes the root run the door's script with `target`
+    //! naming the instanced node.
+    auto CookInstancedLevel() -> void
+    {
+      const auto part_script = SpellReference(
+        CanonicalSceneVirtualPath("Part"), CanonicalScriptVirtualPath("door"));
+      const auto level_script = SpellReference(
+        CanonicalSceneVirtualPath("Level"), CanonicalScriptVirtualPath("door"));
+      ASSERT_TRUE(CookScript());
+      ASSERT_TRUE(CookScene("Part", { { kPartNode, "Part" } }).success);
+      ASSERT_TRUE(ApplySidecar("Part",
+        nlohmann::json::array({
+          {
+            { "node_index", 0 },
+            { "slot_id", kMainSlotId },
+            { "script_virtual_path", part_script },
+          },
+        }))
+          .success);
+      ASSERT_TRUE(CookScene("Level", { { kRoot, "Root" }, { kDoor, "Part" } },
+        { { 1U, PartInstance() } })
+          .success);
+      const auto instanced_target = nlohmann::json {
+        { "node", 1 },
+        { "path", nlohmann::json::array({ kPartNode }) },
+      };
+      ASSERT_TRUE(ApplySidecar("Level",
+        nlohmann::json::array({
+          {
+            { "node_index", 0 },
+            { "slot_id", kMainSlotId },
+            { "script_virtual_path", level_script },
+            {
+              "params",
+              nlohmann::json::array({
+                {
+                  { "key", "target" },
+                  { "type", "node" },
+                  { "value", instanced_target },
+                },
+              }),
+            },
+          },
+        }),
+        nlohmann::json::array({
+          {
+            { "node_index", 1 },
+            { "node_path", nlohmann::json::array({ kPartNode }) },
+            { "slot_id", kMainSlotId },
+            {
+              "params",
+              nlohmann::json::array({
+                {
+                  { "key", "speed" },
+                  { "type", "float" },
+                  { "value", kDoorSpeed },
+                },
+              }),
+            },
+          },
+        }))
+          .success);
     }
 
     //! The cooked scene `name`, loaded and validated.
@@ -309,8 +345,10 @@ namespace {
   {
     CookScriptedHall();
 
-    const auto report = CookHall(
-      { { .id = kRoot, .name = "Root" }, { .id = kLamp, .name = "Lamp" } });
+    const auto report = CookHall({
+      { .id = kRoot, .name = "Root" },
+      { .id = kLamp, .name = "Lamp" },
+    });
 
     ASSERT_TRUE(report.success);
     EXPECT_TRUE(HasDiagnosticCode(
@@ -342,42 +380,7 @@ namespace {
   //! root, and are dropped with a warning when the scene no longer holds it.
   NOLINT_TEST_F(SceneScriptsFollowTest, InstanceChangesFollowTheirNode)
   {
-    ASSERT_TRUE(CookScript());
-    ASSERT_TRUE(CookScene("Part", { { kPartNode, "Part" } }).success);
-    ASSERT_TRUE(ApplySidecar("Part",
-      nlohmann::json::array({ {
-        { "node_index", 0 },
-        { "slot_id", kMainSlotId },
-        { "script_virtual_path",
-          SpellReference(CanonicalSceneVirtualPath("Part"),
-            CanonicalScriptVirtualPath("door")) },
-      } }))
-        .success);
-    const auto instance = nlohmann::json {
-      {
-        "instance",
-        {
-          {
-            "scene_ref",
-            SpellReference(CanonicalSceneVirtualPath("Level"),
-              CanonicalSceneVirtualPath("Part")),
-          },
-        },
-      },
-    };
-    ASSERT_TRUE(CookScene(
-      "Level", { { kRoot, "Root" }, { kDoor, "Part" } }, { { 1U, instance } })
-        .success);
-    ASSERT_TRUE(ApplySidecar("Level", nlohmann::json::array(),
-      nlohmann::json::array({ {
-        { "node_index", 1 },
-        { "node_path", nlohmann::json::array({ kPartNode }) },
-        { "slot_id", kMainSlotId },
-        { "params",
-          nlohmann::json::array({ { { "key", "speed" }, { "type", "float" },
-            { "value", kDoorSpeed } } }) },
-      } }))
-        .success);
+    ASSERT_NO_FATAL_FAILURE(CookInstancedLevel());
 
     const auto moved = CookScene("Level",
       {
@@ -385,7 +388,7 @@ namespace {
         { .id = kLamp, .name = "Lamp" },
         { .id = kDoor, .name = "Part" },
       },
-      { { 2U, instance } });
+      { { 2U, PartInstance() } });
     const auto moved_level = Load("Level");
     const auto removed
       = CookScene("Level", { { .id = kRoot, .name = "Root" } });
@@ -405,6 +408,53 @@ namespace {
       removed.diagnostics, import_codes::kSceneScriptsChangeNodeMissing));
     EXPECT_TRUE(
       removed_level.GetComponents<script::ScriptParamOverrideRecord>().empty());
+  }
+
+  //! A node that keeps its ID but no longer instances a scene loses the
+  //! changes of its instanced nodes, and node values naming them are unset,
+  //! with warnings; the scene still loads.
+  NOLINT_TEST_F(SceneScriptsFollowTest, NodeNoLongerInstancedLosesItsChanges)
+  {
+    ASSERT_NO_FATAL_FAILURE(CookInstancedLevel());
+
+    const auto report = CookScene("Level",
+      { { .id = kRoot, .name = "Root" }, { .id = kDoor, .name = "Part" } });
+
+    ASSERT_TRUE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report.diagnostics, import_codes::kSceneScriptsChangeNodeMissing));
+    EXPECT_TRUE(HasDiagnosticCode(
+      report.diagnostics, import_codes::kSceneScriptsNodeValueMissing));
+    const auto level = Load("Level");
+    EXPECT_TRUE(
+      level.GetComponents<script::ScriptParamOverrideRecord>().empty());
+    const auto components
+      = level.GetComponents<script::ScriptingComponentRecord>();
+    ASSERT_EQ(components.size(), 1U);
+    const auto slots = level.ReadScriptSlots(0U, components.front().slot_count);
+    ASSERT_EQ(slots.size(), 1U);
+    const auto target = FindParam(level, slots.front(), "target");
+    ASSERT_HAS_VALUE(target);
+    EXPECT_EQ(target->value.as_node.node_index, script::kUnsetNodeParam);
+  }
+
+  //! A re-cook fails when the scene it replaces cannot be read, rather than
+  //! dropping the scripts that scene holds.
+  NOLINT_TEST_F(SceneScriptsFollowTest, UnreadablePreviousSceneFailsTheRecook)
+  {
+    CookScriptedHall();
+    TruncateCurrentDescriptor(root_,
+      data::AssetKey::FromVirtualPath(CanonicalSceneVirtualPath("Hall")));
+
+    const auto report = CookHall({
+      { .id = kRoot, .name = "Root" },
+      { .id = kDoor, .name = "Door" },
+      { .id = kLamp, .name = "Lamp" },
+    });
+
+    EXPECT_FALSE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report.diagnostics, import_codes::kSceneScriptsCarryFailed));
   }
 
   //! A model scene imported again keeps the scripts its sidecar gave it.

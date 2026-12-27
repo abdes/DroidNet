@@ -3,9 +3,9 @@
 A Python package for generating C++ and HLSL header files that define bindless
 rendering constants from a single YAML source-of-truth.
 
-Generation requires the repository's LLVM clang-format installation (on PATH,
-or in the standard LLVM installation directory on Windows). C++ output is
-formatted with the engine `.clang-format` before publication. JSON uses two-space
+Generation requires the repository's LLVM clang-format installation (on PATH, or
+in the standard LLVM installation directory on Windows). C++ output is formatted
+with the engine `.clang-format` before publication. JSON uses two-space
 indentation and compact short scalar arrays; all outputs use UTF-8 and LF.
 Unchanged output preserves its timestamp and file modification time, so builds
 and the repository formatting hooks do not repeatedly rewrite generated files.
@@ -43,14 +43,15 @@ From `src/Oxygen/Vortex/Meta/ShaderContracts.yaml`, the contracts generator
 (`bindless_codegen.contracts`) generates the structs shared by Vortex C++ and
 HLSL: one `Generated.*.h` header under `src/` and one `Generated.*.hlsli` header
 under the shader root per schema file. It computes each struct's HLSL layout
-(structured, constant or byte-address), rejects implicit padding, asserts
-every offset on the C++ side, and emits invalid-record makers, domain-checked
-loaders and byte-address offsets and accessors. See
-[shader contracts](../../../../../design/vortex/lld/shader-contracts.md#410-generated-shared-contracts).
+(structured, constant or byte-address), rejects implicit padding, asserts every
+offset on the C++ side, and emits invalid-record makers, domain-checked loaders
+and byte-address offsets and accessors. See
+[shader contracts](../../../../../design/vortex/shader-contracts.md#410-generated-shared-contracts).
 
 ### Example
 
-**ABI excerpt** (a complete input also declares `meta`, `defaults` and `backends`):
+**ABI excerpt** (a complete input also declares `meta`, `defaults` and
+`backends`):
 
 ```yaml
 abi:
@@ -146,8 +147,8 @@ Notes:
 ### CMake Integration
 
 Provision the locked repository environment with `build-tree generate <profile>`
-(or `uv sync --locked` from the DroidNet root). CMake verifies the selected Python
-and tool origins at configure time. Building does not install packages.
+(or `uv sync --locked` from the DroidNet root). CMake verifies the selected
+Python and tool origins at configure time. Building does not install packages.
 
 **Generate Bindless Outputs (Recommended):**
 
@@ -157,33 +158,35 @@ cmake --build --preset oxygen-ninja-debug --target oxygen-core_bindless_gen
 
 This target:
 
-- Re-runs when the YAML source, its JSON schema, generator code, or other declared inputs change
+- Re-runs when the YAML source, its JSON schema, generator code, or other
+  declared inputs change
 - Generates the full output set (C++/HLSL/JSON), including `Generated.Meta.h`
 - Integrates with the build dependency graph
 
-Normal Core builds already depend on generation and its compile check; no separate
-regeneration step is required. Generated C++/HLSL/JSON files remain in their existing
-tracked source locations, and unchanged generated content keeps its timestamps.
+Normal Core builds already depend on generation and its compile check; no
+separate regeneration step is required. Generated C++/HLSL/JSON files remain in
+their existing tracked source locations, and unchanged generated content keeps
+its timestamps.
 
 CMake refreshes a content-based Python source inventory after generator edits,
 additions, or removals. The build rule depends on this stable inventory file so
-Visual Studio does not retain removed Python paths in a loaded custom-build rule.
-This uses native CMake regeneration and works with both Visual Studio and Ninja.
+Visual Studio does not retain removed Python paths in a loaded custom-build
+rule. This uses native CMake regeneration and works with both Visual Studio and
+Ninja.
 
 ### Compile-check (header validation)
 
-When you build the `oxygen-core_bindless_gen` target, the tool also runs a
-small compile-only check that includes the generated headers (kept under the
-tool). This ensures the generated C++ headers remain syntactically and
-semantically valid for the engine build. The compile-check is implemented as
-an OBJECT target (`BindlessCodeGen_CompileCheck`) under the BindlessCodeGen
-tool and will fail the generation step if compilation of the generated
-headers fails.
+When you build the `oxygen-core_bindless_gen` target, the tool also runs a small
+compile-only check that includes the generated headers (kept under the tool).
+This ensures the generated C++ headers remain syntactically and semantically
+valid for the engine build. The compile-check is implemented as an OBJECT target
+(`BindlessCodeGen_CompileCheck`) under the BindlessCodeGen tool and will fail
+the generation step if compilation of the generated headers fails.
 
-If you prefer to run generation without running the compile-check (for a
-one-off quick generation), build only the generated files by
-invoking the Python CLI directly. The normal CMake generation target always
-retains the mandatory compile check.
+If you prefer to run generation without running the compile-check (for a one-off
+quick generation), build only the generated files by invoking the Python CLI
+directly. The normal CMake generation target always retains the mandatory
+compile check.
 
 Example (build generation and compile-check via CMake):
 
@@ -252,8 +255,8 @@ ctest --preset oxygen-ninja-debug -L "Tools" --output-on-failure
 ```
 
 The [examples guide](examples/README.md) describes all 11 schema-v2 examples,
-including the replacements for retired CBV-array and counter fields.
-The examples validation test runs the Python script at
+including the replacements for retired CBV-array and counter fields. The
+examples validation test runs the Python script at
 `src/Oxygen/Core/Tools/BindlessCodeGen/examples/run_validate_examples.py` to
 validate example YAML specs. Setup provisions the repository environment; CTest
 uses its selected interpreter without installing packages or building targets.
@@ -269,8 +272,8 @@ python -m pytest src/Oxygen/Core/Tools/BindlessCodeGen/tests/
 ```
 
 Provision with `build-tree generate <profile>` or root `uv sync --locked` before
-configuring and running tests. Both `BUILD_TESTING` and `OXYGEN_BUILD_TESTS` must
-allow Oxygen tests.
+configuring and running tests. Both `BUILD_TESTING` and `OXYGEN_BUILD_TESTS`
+must allow Oxygen tests.
 
 ### Editor Setup
 
@@ -381,11 +384,9 @@ Use `oxygen::bindless::generated::d3d12::kStrategyJson` to parse at runtime.
 
 ## References
 
-- **Bindless Rendering Design**: See `design/renderer-core/bindless-rendering-design.md` for
+- **Bindless Rendering Design**: See `design/vortex/bindless-rendering.md` for
   architectural details
-- **Root Signature**: See `design/renderer-core/bindless-root-signature-design.md` for binding
-  conventions
-- **Pipeline Design**: See `design/PipelineDesign.md` for PSO integration
+- **Descriptors and domains**: See `design/vortex/bindless-resources.md`
 
 For questions about the BindlessCodeGen tool or to report issues, contact the
 Graphics/Core maintainers listed in the repository `AUTHORS` file.

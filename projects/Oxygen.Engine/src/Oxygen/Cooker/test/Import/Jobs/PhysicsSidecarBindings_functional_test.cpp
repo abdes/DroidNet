@@ -238,9 +238,9 @@ namespace {
     }
   };
 
-  //! physics.md, joints: frame +X is the hinge axis and +Y the normal; the
-  //! hinge reads limits, spring and motor on rx; priority and the Jolt solver
-  //! overrides apply to every constraint.
+  //! physics-authoring.md, joints: frame +X is the hinge axis and +Y the
+  //! normal; the hinge reads limits, spring and motor on rx; priority and the
+  //! Jolt solver overrides apply to every constraint.
   NOLINT_TEST_F(PhysicsSidecarBindingsTest, HingeCooksEveryAuthoredSetting)
   {
     auto expected = JPH::HingeConstraintSettings {};
@@ -467,6 +467,37 @@ namespace {
       = CookSidecar(Sidecar(), core::meta::physics::PhysicsBackend::kPhysX);
 
     ExpectRefused(report, import_codes::kPhysicsSidecarBackendUnsupported, "");
+  }
+
+  //! A vehicle setting no float holds is refused, not narrowed.
+  NOLINT_TEST_F(PhysicsSidecarBindingsTest, RefusesAVehicleSettingBeyondFloat)
+  {
+    const auto vehicle = json {
+      { "node_index", 0U },
+      { "controller_type", "wheeled" },
+      {
+        "wheels",
+        json::array({
+          json {
+            { "node_index", 1U },
+            { "axle_index", 0U },
+            { "side", "left" },
+          },
+          json {
+            { "node_index", 2U },
+            { "axle_index", 0U },
+            { "side", "right" },
+          },
+        }),
+      },
+      { "engine", json { { "max_torque", 1.0e39 } } },
+    };
+
+    const auto report
+      = CookSidecar(Sidecar().AppendBinding("vehicles", vehicle));
+
+    ExpectRefused(report, import_codes::kPhysicsSidecarResourceSerializeFailed,
+      "/bindings/vehicles/0");
   }
 
   //! A node index past the scene is refused where it is authored.

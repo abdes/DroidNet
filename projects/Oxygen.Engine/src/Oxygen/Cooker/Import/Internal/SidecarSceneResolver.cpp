@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -15,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Base/Filesystem.h>
 #include <Oxygen/Content/VirtualPath.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
@@ -25,6 +27,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/PhysicsSceneAsset.h>
 #include <Oxygen/Data/SceneAsset.h>
@@ -188,6 +191,15 @@ namespace {
     };
   }
 
+  //! The relpath a cooked root holds the descriptor of `virtual_path` at:
+  //! its identity, below the mount.
+  auto IdentityRelPath(const std::string_view virtual_path) -> std::string
+  {
+    auto relpath = std::string {};
+    (void)internal::TryVirtualPathToRelPath(virtual_path, relpath);
+    return relpath;
+  }
+
   auto ResolveSceneBindingContextFromCookedInspection(ImportSession& session,
     const ImportRequest& request, const data::AssetKey& scene_key,
     std::span<const internal::MountedCookedSource> mounts,
@@ -227,13 +239,9 @@ namespace {
         };
       }
 
-      // A cooked root holds a descriptor at its identity, below the mount.
-      auto descriptor_relpath = std::string {};
-      (void)internal::TryVirtualPathToRelPath(
-        scene_asset->virtual_path, descriptor_relpath);
       const auto state = BuildResolvedSceneStateFromDescriptor(session, request,
         diagnostics, scene_asset->key, scene_asset->virtual_path,
-        std::move(descriptor_relpath), std::move(descriptor_bytes),
+        IdentityRelPath(scene_asset->virtual_path), std::move(descriptor_bytes),
         scene_asset->references);
       return SceneBindingContextOutcome {
         .state = state,
@@ -245,6 +253,70 @@ namespace {
       .state = std::nullopt,
       .failed = false,
     };
+  }
+
+  //! The scene `scene_key` as the session's cohort would commit it to the
+  //! session's cooked root: the published scene, or the one a session of the
+  //! cohort patched since. Read from the storage, since the mounted index of
+  //! the cooked root predates the cohort.
+  auto ResolveSceneBindingContextFromCohort(ImportSession& session,
+    const ImportRequest& request, const data::AssetKey& scene_key,
+    const SidecarSceneResolverDiagnostics& diagnostics)
+    -> SceneBindingContextOutcome
+  {
+    const auto asset = session.FindCohortAsset(scene_key);
+    if (!asset.has_value()) {
+      return SceneBindingContextOutcome {
+        .state = std::nullopt,
+        .failed = false,
+      };
+    }
+    if (asset->asset_type != data::AssetType::kScene) {
+      AddDiagnostic(session, request, ImportSeverity::kError,
+        std::string(diagnostics.target_scene_not_scene_code),
+        "Target scene virtual path does not reference a scene asset");
+      return SceneBindingContextOutcome {
+        .state = std::nullopt,
+        .failed = true,
+      };
+    }
+    auto descriptor_bytes = std::vector<std::byte> {};
+    try {
+      descriptor_bytes = session.ReadCohortDescriptor(*asset);
+    } catch (const data::CookedFormatError& error) {
+      AddDiagnostic(session, request, ImportSeverity::kError,
+        std::string(diagnostics.target_scene_read_failed_code),
+        std::string("Failed reading target scene descriptor: ") + error.what());
+      return SceneBindingContextOutcome {
+        .state = std::nullopt,
+        .failed = true,
+      };
+    }
+
+    const auto state
+      = BuildResolvedSceneStateFromDescriptor(session, request, diagnostics,
+        asset->key, asset->virtual_path, IdentityRelPath(asset->virtual_path),
+        std::move(descriptor_bytes), asset->references);
+    return SceneBindingContextOutcome {
+      .state = state,
+      .failed = !state.has_value(),
+    };
+  }
+
+  //! Whether a cooked context root, which takes precedence over the cooked
+  //! root, holds the asset `key`.
+  auto HeldByContextRoot(const ImportSession& session,
+    std::span<const internal::MountedCookedSource> mounts,
+    const data::AssetKey& key) -> bool
+  {
+    const auto cooked_root = base::PathIdentityKey(session.CookedRoot());
+    return std::ranges::any_of(
+      mounts, [&](const internal::MountedCookedSource& mount) -> bool {
+        const auto is_context_root
+          = base::PathIdentityKey(mount.root) != cooked_root;
+        return is_context_root && mount.content.has_value()
+          && mount.content->FindAsset(key) != nullptr;
+      });
   }
 
 } // namespace
@@ -288,6 +360,26 @@ auto ResolveTargetSceneState(ImportSession& session,
   }
   if (inflight_path_outcome.failed) {
     return std::nullopt;
+  }
+
+  // A cooked context root takes precedence, and is read as it is mounted. A
+  // scene of the cooked root is read as its cohort would commit it, so an
+  // edit or a retirement of a session of the cohort is read with it: the
+  // mounted index of the cooked root predates them.
+  if (const auto scene_key
+    = data::AssetKey::FromVirtualPath(target_scene_virtual_path);
+    !HeldByContextRoot(session, mounts, scene_key)) {
+    const auto cohort_outcome = ResolveSceneBindingContextFromCohort(
+      session, request, scene_key, diagnostics);
+    if (!cohort_outcome.state.has_value() && !cohort_outcome.failed) {
+      AddDiagnostic(session, request, ImportSeverity::kError,
+        std::string(diagnostics.target_scene_missing_code),
+        "Target scene virtual path was not found: '"
+          + std::string(target_scene_virtual_path)
+          + "' is listed by neither the cooked root nor a cooked context "
+            "root");
+    }
+    return cohort_outcome.state;
   }
 
   // The scene is the sidecar's own identity, looked up as any reference is.

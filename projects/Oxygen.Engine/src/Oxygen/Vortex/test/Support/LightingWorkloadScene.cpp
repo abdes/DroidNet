@@ -11,7 +11,6 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <glm/gtc/quaternion.hpp>
@@ -30,8 +29,7 @@
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -105,11 +103,9 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
   -> LightingWorkloadScene
 {
   auto result = LightingWorkloadScene {};
-  result.scene = std::make_shared<scene::Scene>(
-    "Many-light baseline", (workload.lights.size() * 2U) + 4U);
-  result.scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = result.scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  result.scene = std::make_shared<scene::Scene>("Many-light baseline");
+  auto post = result.scene->GetPostProcessVolume();
+  post.Attach();
   auto exposure = scene::ExposureSettings {};
   exposure.mode = engine::ExposureMode::kManual;
   exposure.manual_ev = 0;
@@ -132,29 +128,29 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
     node.GetTransform().SetLocalPosition({ source.position_ws.at(0),
       source.position_ws.at(1), source.position_ws.at(2) });
     const auto initialize = [&](auto& light) -> void {
-      light.Common().affects_world = source.enabled;
-      light.Common().casts_shadows = source.casts_shadows;
-      light.Common().color_rgb = {
+      light.common.affects_world = source.enabled;
+      light.common.casts_shadows = source.casts_shadows;
+      light.common.color_rgb = {
         source.color_rgb.at(0),
         source.color_rgb.at(1),
         source.color_rgb.at(2),
       };
-      light.SetLuminousFluxLm(source.flux_lm);
-      light.SetRange(source.range_m);
-      light.SetSourceRadius(source.source_radius_m);
+      light.luminous_flux_lm = source.flux_lm;
+      light.range = source.range_m;
+      light.source_radius = source.source_radius_m;
     };
     if (source.kind == WorkloadLightKind::kPoint) {
-      auto light = std::make_unique<scene::PointLight>();
-      initialize(*light);
-      if (!node.AttachLight(std::move(light))) {
+      auto light = scene::PointLightSettings {};
+      initialize(light);
+      if (!node.GetLight<scene::PointLight>().Attach(light)) {
         throw std::runtime_error("Cannot attach workload point light");
       }
     } else {
-      auto light = std::make_unique<scene::SpotLight>();
-      initialize(*light);
-      light->SetInnerConeAngleRadians(source.inner_half_angle_radians);
-      light->SetOuterConeAngleRadians(source.outer_half_angle_radians);
-      if (!node.AttachLight(std::move(light))) {
+      auto light = scene::SpotLightSettings {};
+      initialize(light);
+      light.inner_cone_angle_radians = source.inner_half_angle_radians;
+      light.outer_cone_angle_radians = source.outer_half_angle_radians;
+      if (!node.GetLight<scene::SpotLight>().Attach(light)) {
         throw std::runtime_error("Cannot attach workload spot light");
       }
       const auto half = std::sqrt(0.5F);
@@ -189,22 +185,26 @@ auto CreateLightingWorkloadScene(const LightingWorkload& workload)
     const auto aspect
       = static_cast<float>(view.width) / static_cast<float>(view.height);
     if (view.projection == WorkloadProjection::kPerspective) {
-      auto lens = std::make_unique<scene::PerspectiveCamera>();
-      lens->SetViewport(viewport);
-      lens->SetAspectRatio(aspect);
-      lens->SetFieldOfView(std::numbers::pi_v<float> / 3.0F);
-      lens->SetNearPlane(0.1F);
-      lens->SetFarPlane(100.0F);
-      if (!camera.AttachCamera(std::move(lens))) {
+      if (!camera.GetCamera<scene::PerspectiveCamera>().Attach({
+            .fov_y = std::numbers::pi_v<float> / 3.0F,
+            .aspect_ratio = aspect,
+            .near_plane = 0.1F,
+            .far_plane = 100.0F,
+            .viewport = viewport,
+          })) {
         throw std::runtime_error("Cannot attach perspective workload camera");
       }
     } else {
-      auto lens = std::make_unique<scene::OrthographicCamera>();
       const auto half_height = view.eye_ws.at(2) / std::numbers::sqrt3_v<float>;
-      lens->SetExtents(-half_height * aspect, half_height * aspect,
-        -half_height, half_height, 0.1F, 100.0F);
-      lens->SetViewport(viewport);
-      if (!camera.AttachCamera(std::move(lens))) {
+      if (!camera.GetCamera<scene::OrthographicCamera>().Attach({
+            .left = -half_height * aspect,
+            .right = half_height * aspect,
+            .bottom = -half_height,
+            .top = half_height,
+            .near_plane = 0.1F,
+            .far_plane = 100.0F,
+            .viewport = viewport,
+          })) {
         throw std::runtime_error("Cannot attach orthographic workload camera");
       }
     }

@@ -66,7 +66,6 @@ class IAsyncFileReader;
 class TexturePipeline final : public Object {
   OXYGEN_TYPED(TexturePipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kTextureResource;
   //! Configuration for the pipeline.
   struct Config {
     //! Bounded capacity of the input and output queues.

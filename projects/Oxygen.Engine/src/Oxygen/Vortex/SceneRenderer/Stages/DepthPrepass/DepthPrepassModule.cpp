@@ -27,7 +27,6 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/DepthPrepass/DepthPrepassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/DepthPrepass/DepthPrepassModule.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
@@ -172,7 +171,6 @@ namespace {
 DepthPrepassModule::DepthPrepassModule(
   Renderer& renderer, const SceneTexturesConfig& scene_textures_config)
   : renderer_(renderer)
-  , mesh_processor_(std::make_unique<DepthPrepassMeshProcessor>(renderer))
   , list_builder_(std::make_unique<occlusion::internal::IndirectListBuilder>(
       renderer, "Vortex.Stage3.DepthPrepass.Lists"))
 {
@@ -184,7 +182,6 @@ DepthPrepassModule::~DepthPrepassModule() = default;
 void DepthPrepassModule::ExecutePhase1(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures)
 {
-  auto empty_prepared_frame = PreparedSceneFrame {};
   phase1_recorded_ = false;
   has_published_depth_products_ = false;
   has_valid_depth_product_ = false;
@@ -194,21 +191,12 @@ void DepthPrepassModule::ExecutePhase1(RenderContext& ctx,
     return;
   }
 
-  has_current_view_payload_ = mesh_processor_ != nullptr
-    && ctx.current_view.prepared_frame != nullptr
+  has_current_view_payload_ = ctx.current_view.prepared_frame != nullptr
     && ctx.current_view.prepared_frame->IsValid();
   writes_velocity_
     = config_.write_velocity && scene_textures.GetVelocity() != nullptr;
   if (!ctx.view_constants.IsValid()) {
     return;
-  }
-
-  if (mesh_processor_ != nullptr) {
-    mesh_processor_->BuildDrawCommands(has_current_view_payload_
-        ? *ctx.current_view.prepared_frame
-        : empty_prepared_frame,
-      ctx.current_view.resolved_view.get(),
-      config_.mode == DepthPrePassMode::kOpaqueAndMasked);
   }
 
   auto* gfx = renderer_.GetGraphics().get();
@@ -272,15 +260,13 @@ void DepthPrepassModule::DrawList(const RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures,
   const DrawVisibilityPredicate predicate)
 {
-  auto empty_prepared_frame = PreparedSceneFrame {};
-  const auto& prepared_frame = has_current_view_payload_
-    ? *ctx.current_view.prepared_frame
-    : empty_prepared_frame;
-  const auto draw_list
-    = list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-      occlusion::internal::MakeIndirectDrawCandidates(
-        prepared_frame.GetDrawMetadata(), mesh_processor_->GetDrawCommands()),
-      ctx.current_view.draw_visibility, predicate);
+  const auto draw_list = has_current_view_payload_
+    ? list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
+        occlusion::internal::IndirectDrawSource::Of(
+          *ctx.current_view.prepared_frame,
+          ctx.current_view.prepared_frame->opaque_runs),
+        ctx.current_view.draw_visibility, predicate)
+    : occlusion::internal::IndirectDrawList {};
 
   const auto& framebuffer
     = writes_velocity_ ? depth_velocity_framebuffer_ : depth_framebuffer_;

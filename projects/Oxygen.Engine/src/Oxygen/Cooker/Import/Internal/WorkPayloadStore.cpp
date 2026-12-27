@@ -11,7 +11,6 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPlanner.h>
-#include <Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MaterialPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MeshBuildPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/ScenePipeline.h>
@@ -52,11 +51,6 @@ auto WorkPayloadStore::Store(TexturePipeline::WorkItem item)
     textures_, TextureWorkPayload { .item = std::move(item) });
 }
 
-auto WorkPayloadStore::Store(BufferPipeline::WorkItem item) -> WorkPayloadHandle
-{
-  return StorePayload(buffers_, BufferWorkPayload { .item = std::move(item) });
-}
-
 auto WorkPayloadStore::Store(MaterialPipeline::WorkItem item)
   -> WorkPayloadHandle
 {
@@ -73,8 +67,7 @@ auto WorkPayloadStore::Store(MeshBuildPipeline::WorkItem item)
 
 auto WorkPayloadStore::Store(GeometryFinalizeWorkItem item) -> WorkPayloadHandle
 {
-  return StorePayload(
-    geometries_, GeometryWorkPayload { .item = std::move(item) });
+  return StorePayload(geometries_, GeometryWorkPayload { .item = item });
 }
 
 auto WorkPayloadStore::Store(ScenePipeline::WorkItem item) -> WorkPayloadHandle
@@ -86,12 +79,6 @@ auto WorkPayloadStore::Texture(WorkPayloadHandle handle) -> TextureWorkPayload&
 {
   return RequirePayload<TextureWorkPayload>(
     handle, PlanItemKind::kTextureResource);
-}
-
-auto WorkPayloadStore::Buffer(WorkPayloadHandle handle) -> BufferWorkPayload&
-{
-  return RequirePayload<BufferWorkPayload>(
-    handle, PlanItemKind::kBufferResource);
 }
 
 auto WorkPayloadStore::Material(WorkPayloadHandle handle)

@@ -22,17 +22,13 @@ struct OcclusionCullPassConstants
     float4 viewport;
     // Rasterized pixel rect: min x, min y, max x, max y (exclusive).
     float4 clip_rect;
-    // How the view's depth target encodes a clip-space point: x * z / w + y * w + z.
-    float4 depth_encoding;
-    // Turns an encoded depth e into a linear depth: |(x + y * e) / (z + w * e)|.
+    // Turns a device depth e into a linear depth: |(x + y * e) / (z + w * e)|.
     float4 depth_linearize;
     // The pyramid's source rect: origin x, origin y, width, height.
     uint4 pyramid_source;
-    uint draw_metadata_srv;
-    uint cull_records_srv;
-    uint worlds_srv;
+    uint shape_rows_srv;
     uint visibility_uav;
-    uint history_slots_srv;
+    // One uint at the index of each draw: whether it was visible in the last frame.
     uint history_uav;
     uint stats_uav;
     uint pyramid_srv;
@@ -46,24 +42,34 @@ struct OcclusionCullPassConstants
     uint cascade_index;
     // The cascade's receiver mask: casters whose shadow lands on no receiver are outside the frustum.
     uint receiver_mask_srv;
+    uint draw_rows_srv;
+    // The ListedRun entries that have the draws to cull.
+    uint runs_srv;
+    uint run_count;
+    // The LOD that the view shows of each shape, one byte each. Draws at other LODs are left out.
+    uint shown_lods_srv;
+    // Draws with none of these passes are left out. 0 leaves out none.
+    uint needed_passes;
     uint _pad0;
+    uint _pad1;
+    uint _pad2;
 };
 
 // A OcclusionCullPassConstants whose bindless slots are all invalid.
 static OcclusionCullPassConstants MakeInvalidOcclusionCullPassConstants()
 {
     OcclusionCullPassConstants value = (OcclusionCullPassConstants)0;
-    value.draw_metadata_srv = K_INVALID_BINDLESS_INDEX;
-    value.cull_records_srv = K_INVALID_BINDLESS_INDEX;
-    value.worlds_srv = K_INVALID_BINDLESS_INDEX;
+    value.shape_rows_srv = K_INVALID_BINDLESS_INDEX;
     value.visibility_uav = K_INVALID_BINDLESS_INDEX;
-    value.history_slots_srv = K_INVALID_BINDLESS_INDEX;
     value.history_uav = K_INVALID_BINDLESS_INDEX;
     value.stats_uav = K_INVALID_BINDLESS_INDEX;
     value.pyramid_srv = K_INVALID_BINDLESS_INDEX;
     value.debug_bindings_srv = K_INVALID_BINDLESS_INDEX;
     value.cascade_records_srv = K_INVALID_BINDLESS_INDEX;
     value.receiver_mask_srv = K_INVALID_BINDLESS_INDEX;
+    value.draw_rows_srv = K_INVALID_BINDLESS_INDEX;
+    value.runs_srv = K_INVALID_BINDLESS_INDEX;
+    value.shown_lods_srv = K_INVALID_BINDLESS_INDEX;
     return value;
 }
 
@@ -80,14 +86,40 @@ static bool TryLoadOcclusionCullPassConstants(uint slot, out OcclusionCullPassCo
     return true;
 }
 
+// Draws that need the same pipeline, one after the other in a list of
+// DrawIndex.
+struct ListedRun
+{
+    uint list_srv;
+    // Where the run starts in its list.
+    uint first_in_list;
+    uint draw_count;
+    // How many draws the runs before it have.
+    uint first_draw;
+};
+
+// A ListedRun whose bindless slots are all invalid.
+static ListedRun MakeInvalidListedRun()
+{
+    ListedRun value = (ListedRun)0;
+    value.list_srv = K_INVALID_BINDLESS_INDEX;
+    return value;
+}
+
 // Inputs of the indirect draw-list compaction.
 struct ListCompactionPassConstants
 {
-    uint candidates_srv;
-    uint segments_srv;
+    uint runs_srv;
+    uint run_count;
+    // The DrawRow of each draw, for its count of vertices.
+    uint draw_rows_srv;
+    // As in OcclusionCullPassConstants. Only read without a visibility, which has left out the same draws.
+    uint shown_lods_srv;
+    // Draws with none of these passes are left out. 0 leaves out none.
+    uint needed_passes;
     uint visibility_srv;
     uint predicate_mask;
-    uint candidate_count;
+    uint draw_count;
     uint group_count;
     uint scan_uav;
     uint arguments_uav;
@@ -95,14 +127,16 @@ struct ListCompactionPassConstants
     uint group_prefix_base;
     uint _pad0;
     uint _pad1;
+    uint _pad2;
 };
 
 // A ListCompactionPassConstants whose bindless slots are all invalid.
 static ListCompactionPassConstants MakeInvalidListCompactionPassConstants()
 {
     ListCompactionPassConstants value = (ListCompactionPassConstants)0;
-    value.candidates_srv = K_INVALID_BINDLESS_INDEX;
-    value.segments_srv = K_INVALID_BINDLESS_INDEX;
+    value.runs_srv = K_INVALID_BINDLESS_INDEX;
+    value.draw_rows_srv = K_INVALID_BINDLESS_INDEX;
+    value.shown_lods_srv = K_INVALID_BINDLESS_INDEX;
     value.visibility_srv = K_INVALID_BINDLESS_INDEX;
     value.scan_uav = K_INVALID_BINDLESS_INDEX;
     value.arguments_uav = K_INVALID_BINDLESS_INDEX;
@@ -122,24 +156,6 @@ static bool TryLoadListCompactionPassConstants(uint slot, out ListCompactionPass
     value = buffer[0];
     return true;
 }
-
-// One draw that may enter an indirect list.
-struct IndirectCandidate
-{
-    uint draw_index;
-    uint vertex_count;
-    uint instance_count;
-    uint segment;
-};
-
-// A contiguous run of candidates that compacts into one list.
-struct IndirectSegment
-{
-    uint first_candidate;
-    uint candidate_count;
-    uint _pad0;
-    uint _pad1;
-};
 
 // Inputs of one screen HZB pyramid build.
 struct HzbBuildPassConstants

@@ -42,7 +42,7 @@ public sealed class InputSourceTests
                   "action": "Move",
                   "slot": "W",
                   "triggers": [
-                    { "type": "chord", "chord_action": "Jump" },
+                    { "type": "chord", "linked_action": "Jump" },
                     { "type": "combo", "combo_actions": [ { "action": "Jump" } ] }
                   ]
                 }
@@ -232,7 +232,7 @@ public sealed class InputSourceTests
                 ["action"] = "Move",
                 ["slot"] = "W",
                 ["triggers"] = new JsonArray(
-                    new JsonObject { ["type"] = "chord", ["chord_action"] = "Jump" },
+                    new JsonObject { ["type"] = "chord", ["linked_action"] = "Jump" },
                     new JsonObject { ["type"] = "combo", ["combo_actions"] = new JsonArray(new JsonObject { ["action"] = "Jump" }) }),
             });
     }

@@ -6,8 +6,12 @@
 
 #pragma once
 
+#include <cstddef>
 #include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -19,6 +23,46 @@
 
 namespace oxygen::scene::testing {
 
+//! What has to be there. Ends the test when it is not.
+template <typename T> [[nodiscard]] auto Present(std::optional<T> value) -> T
+{
+  if (!value.has_value()) {
+    throw std::logic_error("the test expects a value here");
+  }
+  return *std::move(value);
+}
+
+//! Sets a value, sets it again, and then one that is not valid. After that,
+//! what \p settings gives still has the first one.
+template <typename Settings, typename Set, typename Value>
+auto ExpectSets(const Settings& settings, const Set& set, const Value& value,
+  const std::optional<Value>& invalid = std::nullopt) -> void
+{
+  const auto before = settings();
+  EXPECT_TRUE(set(value));
+  const auto after = settings();
+  EXPECT_NE(after, before);
+  EXPECT_TRUE(set(value));
+  if (invalid) {
+    EXPECT_FALSE(set(*invalid));
+  }
+  EXPECT_EQ(settings(), after);
+}
+
+//! Lets a test see and edit what a scene keeps to itself.
+class OpenScene final : public Scene {
+public:
+  using Scene::GetNodeComponents;
+  using Scene::NodeToEdit;
+  using Scene::Scene;
+};
+
+//! A copy of the flags of a node that has to be there.
+[[nodiscard]] inline auto FlagsOf(const SceneNode& node) -> SceneNode::Flags
+{
+  return Present(node.GetFlags().Get());
+}
+
 class SceneTest : public ::testing::Test {
 public:
   std::shared_ptr<Scene> scene_;
@@ -26,7 +70,7 @@ public:
 protected:
   //=== Fixture management ===------------------------------------------------//
 
-  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene", 1024); }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene"); }
   void TearDown() override { scene_.reset(); }
 
   //=== Node Creation Helpers ===---------------------------------------------//
@@ -141,8 +185,6 @@ protected:
     return scene_->DestroyNodeHierarchy(node);
   }
 
-  void ClearScene() const { scene_->Clear(); }
-
   //=== Assertion Helpers ===-------------------------------------------------//
 
   // NB: In order to ensure that a failure in a helper is properly propagated to
@@ -208,10 +250,8 @@ protected:
     EXPECT_FALSE(node.IsRoot());
     EXPECT_TRUE(node.HasParent());
 
-    const auto parent_opt = node.GetParent();
-    ASSERT_TRUE(parent_opt.has_value());
-
-    EXPECT_EQ(parent_opt->GetHandle(), expected_parent.GetHandle());
+    EXPECT_EQ(
+      Present(node.GetParent()).GetHandle(), expected_parent.GetHandle());
   }
 
   //! Validates that a node has no parent (is a root node).
@@ -226,10 +266,10 @@ protected:
   static void ExpectTransformValues(SceneNode& node,
     const glm::vec3& expected_position, const glm::vec3& expected_scale)
   {
-    const auto impl_opt = node.GetImpl();
-    ASSERT_TRUE(impl_opt.has_value());
     const auto& transform
-      = impl_opt->get().GetComponent<scene::detail::TransformComponent>();
+      = Present(node.GetImpl())
+          .get()
+          .GetComponent<scene::detail::TransformComponent>();
     EXPECT_EQ(transform.GetLocalPosition(), expected_position);
     EXPECT_EQ(transform.GetLocalScale(), expected_scale);
   }
@@ -242,30 +282,21 @@ protected:
     const detail::TransformComponent::Quat& rotation,
     const detail::TransformComponent::Vec3& scale) const
   {
-    auto node_impl_opt = node.GetImpl();
-    ASSERT_TRUE(node_impl_opt.has_value());
-
-    auto& transform
-      = node_impl_opt->get().GetComponent<scene::detail::TransformComponent>();
-    transform.SetLocalTransform(position, rotation, scale);
+    ASSERT_TRUE(
+      node.GetTransform().SetLocalTransform(position, rotation, scale));
   }
 
   //! Gets transform component from node.
   auto GetTransformComponent(SceneNode& node) const
-    -> scene::detail::TransformComponent&
+    -> const scene::detail::TransformComponent&
   {
-    auto node_impl_opt = node.GetImpl();
-    EXPECT_TRUE(node_impl_opt.has_value())
-      << "Node should have valid implementation";
-    return node_impl_opt->get()
+    return Present(node.GetImpl())
+      .get()
       .GetComponent<scene::detail::TransformComponent>();
   }
 
   //! Updates scene transforms to ensure cached world values are valid.
-  void UpdateSceneTransforms() const
-  {
-    scene_->Update(false); // Update transforms without skipping dirty flags
-  }
+  void UpdateSceneTransforms() const { scene_->Update(); }
 
   //! Creates a node with a specific position.
   [[nodiscard]] auto CreateNodeWithPosition(
@@ -279,41 +310,13 @@ protected:
   //! Sets the local position of a node.
   static void SetNodePosition(SceneNode& node, const glm::vec3& position)
   {
-    const auto impl_opt = node.GetImpl();
-    ASSERT_TRUE(impl_opt.has_value());
-    auto& transform
-      = impl_opt->get().GetComponent<scene::detail::TransformComponent>();
-    transform.SetLocalPosition(position);
+    ASSERT_TRUE(node.GetTransform().SetLocalPosition(position));
   }
 
   //! Sets the local scale of a node.
   static void SetNodeScale(SceneNode& node, const glm::vec3& scale)
   {
-    const auto impl_opt = node.GetImpl();
-    ASSERT_TRUE(impl_opt.has_value());
-    auto& transform
-      = impl_opt->get().GetComponent<scene::detail::TransformComponent>();
-    transform.SetLocalScale(scale);
-  }
-
-  //! Sets both position and scale for a node.
-  static void SetNodeTransformValues(
-    SceneNode& node, const glm::vec3& position, const glm::vec3& scale)
-  {
-    const auto impl_opt = node.GetImpl();
-    ASSERT_TRUE(impl_opt.has_value());
-    auto& transform
-      = impl_opt->get().GetComponent<scene::detail::TransformComponent>();
-    transform.SetLocalPosition(position);
-    transform.SetLocalScale(scale);
-  }
-
-  //! Updates transforms for a single node (clears dirty flags).
-  void UpdateSingleNodeTransforms(SceneNode& node) const
-  {
-    const auto impl = node.GetImpl();
-    ASSERT_TRUE(impl.has_value());
-    impl->get().UpdateTransforms(*scene_);
+    ASSERT_TRUE(node.GetTransform().SetLocalScale(scale));
   }
 
   //=== Common Scene Setups ==================================================//
@@ -327,9 +330,8 @@ protected:
   [[nodiscard]] auto CreateSimpleParentChild() const -> SimpleParentChild
   {
     auto parent = CreateNode("Parent");
-    auto child_opt = CreateChildNode(parent, "Child");
-    EXPECT_TRUE(child_opt.has_value());
-    return { parent, *child_opt };
+    auto child = Present(CreateChildNode(parent, "Child"));
+    return { .parent = parent, .child = child };
   }
 
   // Pattern: Parent -> Child1, Child2
@@ -343,10 +345,9 @@ protected:
     -> ParentWithTwoChildren
   {
     auto parent = CreateNode("Parent");
-    auto child1_opt = CreateChildNode(parent, "Child1");
-    auto child2_opt = CreateChildNode(parent, "Child2");
-    EXPECT_TRUE(child1_opt.has_value() && child2_opt.has_value());
-    return { parent, *child1_opt, *child2_opt };
+    auto child1 = Present(CreateChildNode(parent, "Child1"));
+    auto child2 = Present(CreateChildNode(parent, "Child2"));
+    return { .parent = parent, .child1 = child1, .child2 = child2 };
   }
 
   // Pattern: Root -> Child -> Grandchild (3 generations)
@@ -360,12 +361,9 @@ protected:
     -> ThreeGenerationHierarchy
   {
     auto root = CreateNode("Root");
-    auto child_opt = CreateChildNode(root, "Child");
-    EXPECT_TRUE(child_opt.has_value());
-    auto child = *child_opt;
-    auto grandchild_opt = CreateChildNode(child, "Grandchild");
-    EXPECT_TRUE(grandchild_opt.has_value());
-    return { root, child, *grandchild_opt };
+    auto child = Present(CreateChildNode(root, "Child"));
+    auto grandchild = Present(CreateChildNode(child, "Grandchild"));
+    return { .root = root, .child = child, .grandchild = grandchild };
   }
 
   // Pattern: Root -> ParentA, ParentB (dual parent structure)
@@ -378,10 +376,9 @@ protected:
   [[nodiscard]] auto CreateDualParentStructure() const -> DualParentStructure
   {
     auto root = CreateNode("Root");
-    auto parentA_opt = CreateChildNode(root, "ParentA");
-    auto parentB_opt = CreateChildNode(root, "ParentB");
-    EXPECT_TRUE(parentA_opt.has_value() && parentB_opt.has_value());
-    return { root, *parentA_opt, *parentB_opt };
+    auto parent_a = Present(CreateChildNode(root, "ParentA"));
+    auto parent_b = Present(CreateChildNode(root, "ParentB"));
+    return { .root = root, .parentA = parent_a, .parentB = parent_b };
   }
 
   // Pattern: Root -> ParentA -> Child, Root -> ParentB (with child under
@@ -396,9 +393,13 @@ protected:
   [[nodiscard]] auto CreateDualParentWithChild() const -> DualParentWithChild
   {
     auto dual = CreateDualParentStructure();
-    auto child_opt = CreateChildNode(dual.parentA, "Child");
-    EXPECT_TRUE(child_opt.has_value());
-    return { dual.root, dual.parentA, dual.parentB, *child_opt };
+    auto child = Present(CreateChildNode(dual.parentA, "Child"));
+    return {
+      .root = dual.root,
+      .parentA = dual.parentA,
+      .parentB = dual.parentB,
+      .child = child,
+    };
   }
 
   // Pattern: NodeA -> NodeB -> NodeC -> NodeD -> NodeE (linear chain)
@@ -412,86 +413,24 @@ protected:
     auto current = CreateNode("NodeA");
     nodes.push_back(current);
 
-    const std::vector<std::string> names = { "NodeB", "NodeC", "NodeD", "NodeE",
-      "NodeF", "NodeG", "NodeH", "NodeI", "NodeJ" };
+    const std::vector<std::string> names = {
+      "NodeB",
+      "NodeC",
+      "NodeD",
+      "NodeE",
+      "NodeF",
+      "NodeG",
+      "NodeH",
+      "NodeI",
+      "NodeJ",
+    };
     for (int i = 1; i < depth && i < static_cast<int>(names.size()) + 1; ++i) {
-      auto child_opt = CreateChildNode(current, names[i - 1]);
-      EXPECT_TRUE(child_opt.has_value());
-      current = *child_opt;
+      current = Present(
+        CreateChildNode(current, names.at(static_cast<std::size_t>(i) - 1U)));
       nodes.push_back(current);
     }
 
-    return { std::move(nodes) };
-  }
-
-  //! Three-level hierarchy: Grandparent -> Parent -> Child
-  struct ThreeLevelHierarchy {
-    SceneNode grandparent;
-    SceneNode parent;
-    SceneNode child;
-  };
-
-  //! Creates a three-level hierarchy.
-  [[nodiscard]] auto CreateThreeLevelHierarchy(
-    const std::string& grandparent_name = "Grandparent",
-    const std::string& parent_name = "Parent",
-    const std::string& child_name = "Child") const -> ThreeLevelHierarchy
-  {
-    auto grandparent = CreateNode(grandparent_name);
-    auto parent_opt = CreateChildNode(grandparent, parent_name);
-    EXPECT_TRUE(parent_opt.has_value());
-    auto child_opt = CreateChildNode(parent_opt.value(), child_name);
-    EXPECT_TRUE(child_opt.has_value());
-    return { std::move(grandparent), std::move(parent_opt.value()),
-      std::move(child_opt.value()) };
-  }
-
-  //! Complex hierarchy with mixed visibility: Root with visible and invisible
-  //! children
-  struct MixedVisibilityHierarchy {
-    SceneNode root;
-    SceneNode visible_child;
-    SceneNode invisible_child;
-    SceneNode visible_grandchild;
-  };
-
-  //! Creates a hierarchy with mixed visibility settings.
-  [[nodiscard]] auto CreateMixedVisibilityHierarchy() const
-    -> MixedVisibilityHierarchy
-  {
-    auto root = CreateVisibleNode("Root");
-    auto visible_child_opt = CreateVisibleChildNode(root, "VisibleChild", true);
-    auto invisible_child_opt
-      = CreateVisibleChildNode(root, "InvisibleChild", false);
-    EXPECT_TRUE(visible_child_opt.has_value());
-    EXPECT_TRUE(invisible_child_opt.has_value());
-
-    auto visible_grandchild_opt = CreateVisibleChildNode(
-      visible_child_opt.value(), "VisibleGrandchild", true);
-    EXPECT_TRUE(visible_grandchild_opt.has_value());
-
-    return { std::move(root), std::move(visible_child_opt.value()),
-      std::move(invisible_child_opt.value()),
-      std::move(visible_grandchild_opt.value()) };
-  }
-
-  //=== Error Testing Helpers ===--------------------------------------------//
-
-  //! Tests various special character combinations in node names.
-  void TestSpecialCharacterNames() const
-  {
-    const std::vector<std::string> special_names = {
-      "Node@#$%", "Node With Spaces", "Node\tWith\nSpecial\rChars",
-      "Node_with-symbols.123", "üñîçødé",
-      "", // Empty name
-      std::string(100, 'A') // Very long name
-    };
-
-    for (const auto& name : special_names) {
-      auto node = CreateNode(name);
-      TRACE_GCHECK_F(
-        ExpectNodeWithName(node, name), "TestSpecialCharacterNames");
-    }
+    return { .nodes = std::move(nodes) };
   }
 };
 

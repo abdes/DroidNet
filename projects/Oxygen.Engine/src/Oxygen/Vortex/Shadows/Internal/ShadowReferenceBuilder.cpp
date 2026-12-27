@@ -4,16 +4,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstdint>
 #include <expected>
-#include <limits>
 #include <ranges>
+#include <span>
 #include <utility>
 #include <vector>
 
-#include <glm/ext/vector_float3.hpp>
-
-#include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowEligibility.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowReferenceBuilder.h>
@@ -23,26 +21,47 @@
 #include <Oxygen/Vortex/Types/LightingIndices.h>
 
 namespace oxygen::vortex::shadows::internal {
-auto BuildShadowReferences(const FrameLightSelection& selection,
-  ShadowFrameData& data, const ResolvedView* view)
-  -> std::expected<void, LightingPreparationFailure>
-{
-  auto failure = LightingPreparationFailure {};
-  constexpr auto kMaxCount = std::numeric_limits<std::uint32_t>::max();
-  if (selection.directional_lights.size() > kMaxCount
-    || selection.local_lights.size() > kMaxCount
-    || data.directional_records.size() > kMaxCount
-    || data.projected_local_records.size() > kMaxCount
-    || data.cube_local_records.size() > kMaxCount) {
-    failure.error = LightingPreparationError::kUnrepresentable;
-    return std::unexpected(failure);
+
+namespace {
+
+  //! Whether all cascades of the light are there, each with a map.
+  auto HasAllCascades(const DirectionalShadowRecord& record,
+    const std::span<const ShadowCascadeBinding> cascades) -> bool
+  {
+    const auto first = record.first_cascade.get();
+    return record.cascade_count != 0U && first <= cascades.size()
+      && record.cascade_count <= cascades.size() - first
+      && std::ranges::all_of(cascades.subspan(first, record.cascade_count),
+        [](const ShadowCascadeBinding& cascade) -> bool {
+          return cascade.surface_srv.IsValid()
+            && cascade.array_layer != kInvalidShadowArrayLayer;
+        });
   }
-  auto directional
+
+  auto IsWaiting(const LightShadowReference& reference) -> bool
+  {
+    return reference.coverage_state == kShadowCoverageComplete
+      && reference.record_index == kInvalidShadowRecordIndex;
+  }
+
+} // namespace
+
+auto BuildDirectionalShadowReferences(const FrameLightSelection& selection,
+  ShadowFrameData& data) -> std::expected<void, LightingPreparationFailure>
+{
+  const auto fail = [](const LightSelectionIndex light) -> auto {
+    return std::unexpected(LightingPreparationFailure {
+      .error = LightingPreparationError::kMissingShadow,
+      .family = LightingSelectionFamily::kDirectional,
+      .selection_index = light,
+    });
+  };
+
+  auto references
     = std::vector<LightShadowReference>(selection.directional_lights.size());
-  auto local = std::vector<LightShadowReference>(selection.local_lights.size());
   for (const auto& [index, light] :
     std::views::enumerate(selection.directional_lights)) {
-    auto& reference = directional.at(index);
+    auto& reference = references.at(index);
     reference.selection_index
       = LightSelectionIndex { static_cast<std::uint32_t>(index) };
     if ((light.shadow_flags & kDirectionalLightShadowFlagCastsShadows) != 0U) {
@@ -51,106 +70,25 @@ auto BuildShadowReferences(const FrameLightSelection& selection,
         : kShadowCoverageNoInfluence;
     }
   }
-  for (const auto& [index, light] :
-    std::views::enumerate(selection.local_lights)) {
-    auto& reference = local.at(index);
-    reference.selection_index
-      = LightSelectionIndex { static_cast<std::uint32_t>(index) };
-    if ((light.flags & kLocalLightFlagCastsShadows) != 0U) {
-      reference.coverage_state = HasLocalShadowInfluence(light, view)
-        ? kShadowCoverageComplete
-        : kShadowCoverageNoInfluence;
-    }
-  }
-  for (const auto index : data.local_quality_omissions) {
-    if (index.get() >= local.size()
-      || local[index.get()].coverage_state != kShadowCoverageComplete) {
-      failure.selection_index = index;
-      return std::unexpected(failure);
-    }
-    local[index.get()].coverage_state = kShadowCoverageQualityOmitted;
-  }
-  const auto associate = [&](auto& references, const LightSelectionIndex source,
-                           const std::uint32_t projection,
-                           const ShadowRecordIndex record) -> bool {
-    failure.selection_index = source;
-    if (source.get() >= references.size()) {
-      return false;
-    }
-    auto& reference = references.at(source.get());
-    if (reference.coverage_state != kShadowCoverageComplete
-      || (reference.record_index != kInvalidShadowRecordIndex)) {
-      return false;
-    }
-    reference.projection_kind = projection;
-    reference.record_index = record;
-    return true;
-  };
-  failure.family = LightingSelectionFamily::kDirectional;
   for (const auto& [index, record] :
     std::views::enumerate(data.directional_records)) {
-    failure.selection_index = record.selection_index;
-    const auto first = record.first_cascade.get();
-    if (record.cascade_count == 0U || first > data.cascades.size()
-      || record.cascade_count > data.cascades.size() - first) {
-      return std::unexpected(failure);
+    const auto light = record.selection_index;
+    if (!HasAllCascades(record, data.cascades)
+      || light.get() >= references.size()
+      || !IsWaiting(references.at(light.get()))) {
+      return fail(light);
     }
-    for (std::uint32_t offset = 0U; offset < record.cascade_count; ++offset) {
-      const auto& cascade = data.cascades.at(first + offset);
-      if (!cascade.surface_srv.IsValid()
-        || cascade.array_layer == kInvalidShadowArrayLayer) {
-        return std::unexpected(failure);
-      }
-    }
-    if (!associate(directional, record.selection_index,
-          kShadowProjectionCascaded2D,
-          ShadowRecordIndex { static_cast<std::uint32_t>(index) })) {
-      return std::unexpected(failure);
-    }
+    auto& reference = references.at(light.get());
+    reference.projection_kind = kShadowProjectionCascaded2D;
+    reference.record_index
+      = ShadowRecordIndex { static_cast<std::uint32_t>(index) };
   }
-  failure.family = LightingSelectionFamily::kLocal;
-  for (const auto& [index, record] :
-    std::views::enumerate(data.projected_local_records)) {
-    failure.selection_index = record.selection_index;
-    if (!record.surface_srv.IsValid()
-      || record.array_layer == kInvalidShadowArrayLayer
-      || !associate(local, record.selection_index,
-        kShadowProjectionLocalProjected2D,
-        ShadowRecordIndex { static_cast<std::uint32_t>(index) })) {
-      return std::unexpected(failure);
-    }
+  if (const auto missing = std::ranges::find_if(references, IsWaiting);
+    missing != references.end()) {
+    return fail(missing->selection_index);
   }
-  for (const auto& [index, record] :
-    std::views::enumerate(data.cube_local_records)) {
-    failure.selection_index = record.selection_index;
-    if (!record.surface_srv.IsValid()
-      || record.first_array_layer == kInvalidShadowArrayLayer
-      || !associate(local, record.selection_index, kShadowProjectionLocalCube,
-        ShadowRecordIndex { static_cast<std::uint32_t>(index) })) {
-      return std::unexpected(failure);
-    }
-  }
-  const auto complete = [&](const auto& references) -> bool {
-    for (const auto& reference : references) {
-      if (reference.coverage_state == kShadowCoverageComplete
-        && reference.record_index == kInvalidShadowRecordIndex) {
-        failure.error = LightingPreparationError::kMissingShadow;
-        failure.selection_index = reference.selection_index;
-        return false;
-      }
-    }
-    return true;
-  };
-  failure.family = LightingSelectionFamily::kDirectional;
-  if (!complete(directional)) {
-    return std::unexpected(failure);
-  }
-  failure.family = LightingSelectionFamily::kLocal;
-  if (!complete(local)) {
-    return std::unexpected(failure);
-  }
-  data.directional_shadow_references = std::move(directional);
-  data.local_shadow_references = std::move(local);
+  data.directional_shadow_references = std::move(references);
   return {};
 }
+
 } // namespace oxygen::vortex::shadows::internal

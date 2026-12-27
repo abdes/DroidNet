@@ -19,7 +19,6 @@
 
 #include <Oxygen/Content/VirtualPath.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
-#include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
 #include <Oxygen/Cooker/Import/Internal/ImportSession.h>
@@ -67,7 +66,7 @@ auto LoadMountedCookedSources(ImportSession& session,
   const ImportRequest& request, const std::string_view index_load_failed)
   -> std::vector<MountedCookedSource>
 {
-  const auto& files = cooked::RealCookerStorage();
+  const auto& files = *session.Storage();
   auto mounts = std::vector<MountedCookedSource> {};
   for (const auto& root : BuildUniqueMountedCookedRoots(request)) {
     auto mount = MountedCookedSource {

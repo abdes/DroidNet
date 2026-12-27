@@ -27,6 +27,7 @@
 #include <combaseapi.h>
 #include <d3d12.h>
 #include <dxgiformat.h>
+#include <fmt/format.h>
 #include <minwindef.h>
 #include <nlohmann/json.hpp>
 #include <winerror.h>
@@ -37,6 +38,9 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Windows/ComError.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Commands/Params.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Typed.h>
@@ -867,9 +871,6 @@ auto Graphics::CreateSurface(std::weak_ptr<platform::Window> window_weak,
   const auto admission = GetBackendLifetime()->AcquireOperation();
   DCHECK_F(!window_weak.expired());
   DCHECK_NOTNULL_F(command_queue);
-  DCHECK_EQ_F(command_queue->GetTypeId(),
-    graphics::d3d12::CommandQueue::ClassTypeId(),
-    "Invalid command queue class");
 
   const auto* queue = static_cast<CommandQueue*>(command_queue.get());
   auto surface = std::make_unique<detail::WindowSurface>(
@@ -891,9 +892,6 @@ auto Graphics::CreateSurfaceFromNative(void* /*native_handle*/,
   // internally and expose it via GetSwapChain() for the interop layer to
   // connect.
   DCHECK_NOTNULL_F(command_queue);
-  DCHECK_EQ_F(command_queue->GetTypeId(),
-    graphics::d3d12::CommandQueue::ClassTypeId(),
-    "Invalid command queue class");
 
   const auto* queue = static_cast<CommandQueue*>(command_queue.get());
   const auto surface = std::make_shared<detail::CompositionSurface>(
@@ -931,6 +929,63 @@ auto Graphics::GetMemoryStatistics() const -> MemoryStatistics
     };
   };
   return { .local = convert(local), .non_local = convert(non_local) };
+}
+
+namespace {
+
+auto DescribeSegment(
+  const oxygen::graphics::d3d12::MemorySegmentStatistics& segment)
+  -> std::string
+{
+  constexpr auto kBytesPerMebibyte = 1024.0 * 1024.0;
+  return fmt::format("{} resources take {:.1f} MB of {:.1f} MB in {} blocks",
+    segment.allocation_count,
+    static_cast<double>(segment.allocation_bytes.get()) / kBytesPerMebibyte,
+    static_cast<double>(segment.block_bytes.get()) / kBytesPerMebibyte,
+    segment.block_count);
+}
+
+auto ToJson(const oxygen::graphics::d3d12::MemorySegmentStatistics& segment)
+  -> nlohmann::json
+{
+  return {
+    { "resources", segment.allocation_count },
+    { "resource_bytes", segment.allocation_bytes.get() },
+    { "blocks", segment.block_count },
+    { "block_bytes", segment.block_bytes.get() },
+    { "process_bytes", segment.estimated_usage_bytes.get() },
+    { "budget_bytes", segment.estimated_budget_bytes.get() },
+  };
+}
+
+} // namespace
+
+auto Graphics::RegisterCommands(
+  const observer_ptr<commands::CommandRegistry> registry) noexcept -> void
+{
+  Base::RegisterCommands(registry);
+  if (registry == nullptr) {
+    return;
+  }
+  static_cast<void>(registry->Register(commands::CommandDefinition {
+    .name = "gfx.memory.stats",
+    .label = "Memory Statistics",
+    .help
+    = "Tell how much memory resources take, and how much is kept for them",
+    .flags = commands::CommandFlags::kDevOnly,
+    .handler = [this](const commands::CommandArgs&,
+                 const commands::CommandContext&) -> commands::CommandResult {
+      const auto stats = GetMemoryStatistics();
+      auto output = fmt::format("video memory: {}\nsystem memory: {}",
+        DescribeSegment(stats.local), DescribeSegment(stats.non_local));
+      LOG_F(INFO, "{}", output);
+      return commands::CommandResult::Success(std::move(output),
+        {
+          { "video", ToJson(stats.local) },
+          { "system", ToJson(stats.non_local) },
+        });
+    },
+  }));
 }
 
 auto Graphics::AllocateResource(const AllocationBudgetTag& tag,

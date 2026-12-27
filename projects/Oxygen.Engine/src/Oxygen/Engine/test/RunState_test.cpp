@@ -4,10 +4,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <functional>
 #include <map>
 #include <memory>
@@ -17,11 +16,11 @@
 #include <utility>
 #include <vector>
 
+#include "EngineLoop_fixture.h"
+
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Config/EngineConfig.h>
-#include <Oxygen/Config/GraphicsConfig.h>
-#include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/PhaseRegistry.h>
@@ -29,25 +28,14 @@
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
-#include <Oxygen/Graphics/Common/BackendModule.h>
-#include <Oxygen/Graphics/Common/Graphics.h>
-#include <Oxygen/Input/InputSystem.h>
-#include <Oxygen/Loader/GraphicsBackendLoader.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/OxCo/EventLoop.h>
-#include <Oxygen/OxCo/Nursery.h>
-#include <Oxygen/OxCo/Run.h>
-#include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
 
-using oxygen::AsyncEngine;
 using oxygen::IAsyncEngine;
 using oxygen::observer_ptr;
-using oxygen::Platform;
-using oxygen::PlatformConfig;
 using oxygen::core::PhaseId;
 using oxygen::engine::EngineModule;
 using oxygen::engine::FrameContext;
@@ -199,78 +187,24 @@ private:
   observer_ptr<FrameContext> context_;
 };
 
-struct LoopContext {
-  std::shared_ptr<Platform> platform;
-  std::atomic_bool running { false };
-};
-
-} // namespace
-
-template <> struct oxygen::co::EventLoopTraits<LoopContext> {
-  static auto Run(LoopContext& ctx) -> void
-  {
-    while (ctx.running.load()) {
-      ctx.platform->Async().PollOne();
-    }
-  }
-  static auto Stop(LoopContext& ctx) -> void { ctx.running.store(false); }
-  static auto IsRunning(const LoopContext& ctx) -> bool
-  {
-    return ctx.running.load();
-  }
-  static auto EventLoopId(LoopContext& ctx) -> EventLoopID
-  {
-    return EventLoopID(&ctx);
-  }
-};
-
-namespace {
-
-//! Runs a headless engine with the input system and the given probes for a
-//! fixed number of frames.
-class RunStateTest : public testing::Test {
+//! Runs the engine loop with the given probes for a fixed number of frames.
+class RunStateTest : public oxygen::engine::test::EngineLoopTest {
 protected:
-  void SetUp() override
-  {
-    loop_.platform
-      = std::make_shared<Platform>(PlatformConfig { .headless = true });
-    oxygen::GraphicsConfig config {};
-    config.headless = true;
-    gfx_ = oxygen::GraphicsBackendLoader::GetInstanceRelaxed().LoadBackend(
-      oxygen::graphics::BackendType::kHeadless, config, {});
-    ASSERT_FALSE(gfx_.expired());
-  }
-
-  void TearDown() override
-  {
-    engine_.reset();
-    if (const auto gfx = gfx_.lock()) {
-      gfx->Stop();
-    }
-    oxygen::GraphicsBackendLoader::GetInstanceRelaxed().UnloadBackend();
-    loop_.platform->Stop();
-    loop_.platform.reset();
-  }
-
   //! Adds a probe; its records stay readable after the engine stops.
   auto AddProbe(ProbeModule::Options options) -> ProbeRecords&
   {
     auto records = std::make_shared<ProbeRecords>();
-    pending_.push_back(
-      std::make_unique<ProbeModule>(std::move(options), log_, records));
+    AddModule(std::make_unique<ProbeModule>(std::move(options), log_, records));
     records_.push_back(records);
     return *records;
   }
 
   auto Run(const uint32_t frames) -> void
   {
-    engine_ = std::make_shared<AsyncEngine>(loop_.platform, gfx_,
+    EngineLoopTest::Run(
       oxygen::EngineConfig { .target_fps = 0U, .frame_count = frames });
-    const auto exit_code = oxygen::co::Run(loop_, Main());
-    ASSERT_EQ(exit_code, EXIT_SUCCESS);
   }
 
-  [[nodiscard]] auto Engine() const -> AsyncEngine& { return *engine_; }
   [[nodiscard]] auto Log() const -> const EventLog& { return *log_; }
 
   //! Index of `entry` in the event log, or the log size when absent.
@@ -290,38 +224,7 @@ protected:
   }
 
 private:
-  auto Main() -> oxygen::co::Co<int>
-  {
-    OXCO_WITH_NURSERY(n)
-    {
-      loop_.running.store(true);
-      co_await n.Start(&Platform::ActivateAsync, std::ref(*loop_.platform));
-      loop_.platform->Run();
-      const auto gfx = gfx_.lock();
-      co_await n.Start(&oxygen::Graphics::ActivateAsync, std::ref(*gfx));
-      gfx->Run();
-      co_await n.Start(&AsyncEngine::ActivateAsync, std::ref(*engine_));
-      engine_->Run();
-
-      EXPECT_TRUE(
-        engine_->RegisterModule(std::make_unique<oxygen::engine::InputSystem>(
-          loop_.platform->Input().ForRead())));
-      for (auto& probe : pending_) {
-        EXPECT_TRUE(engine_->RegisterModule(std::move(probe)));
-      }
-      pending_.clear();
-
-      co_await engine_->Completed();
-      co_return oxygen::co::kCancel;
-    };
-    co_return EXIT_SUCCESS;
-  }
-
-  LoopContext loop_;
-  std::weak_ptr<oxygen::Graphics> gfx_;
-  std::shared_ptr<AsyncEngine> engine_;
   std::shared_ptr<EventLog> log_ { std::make_shared<EventLog>() };
-  std::vector<std::unique_ptr<EngineModule>> pending_;
   std::vector<std::shared_ptr<ProbeRecords>> records_;
 };
 
@@ -523,7 +426,7 @@ NOLINT_TEST_F(RunStateTest, TimeScaleFollowsClock)
 NOLINT_TEST_F(RunStateTest, SessionHooksRunInOrderBeforeFrameStart)
 {
   // Arrange
-  auto scene = std::make_shared<oxygen::scene::Scene>("session-scene", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("session-scene");
   auto& host = AddProbe({
     .name = "host",
     .priority = 100U,
@@ -569,6 +472,35 @@ NOLINT_TEST_F(RunStateTest, SessionHooksRunInOrderBeforeFrameStart)
   EXPECT_LT(IndexOf("end:first"), IndexOf("end:host"));
   EXPECT_LT(IndexOf("frame:5:observer"), end_second);
   EXPECT_LT(IndexOf("end:observer"), IndexOf("frame:6:host"));
+}
+
+//! A session is requested until it begins, or until it is withdrawn.
+NOLINT_TEST_F(RunStateTest, SessionRequestIsOpenUntilItIsServedOrWithdrawn)
+{
+  // Arrange
+  auto requested = std::make_shared<std::map<uint64_t, bool>>();
+  AddProbe({
+    .name = "probe",
+    .on_frame_start
+    = [requested](IAsyncEngine& engine, const uint64_t frame) -> void {
+      if (frame == 1U || frame == 4U) {
+        EXPECT_TRUE(engine.BeginSession());
+      }
+      if (frame == 3U || frame == 4U) {
+        EXPECT_TRUE(frame == 3U || engine.IsSessionRequested());
+        engine.EndSession();
+      }
+      (*requested)[frame] = engine.IsSessionRequested();
+    },
+  });
+
+  // Act
+  Run(5U);
+
+  // Assert
+  EXPECT_TRUE((*requested)[1U]);
+  EXPECT_FALSE((*requested)[2U]) << "the session has begun";
+  EXPECT_FALSE((*requested)[4U]) << "the request was withdrawn";
 }
 
 //! A module that refuses the session leaves no session, the modules that

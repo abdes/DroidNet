@@ -58,6 +58,37 @@ static uint SelectIblSpecularSrv(GpuSkyLightParams light,
         light.prefilter_map_slot, generation.specular_half_srv, gain);
 }
 
+// Whether the sky light has a complete generation to light with.
+static bool TryLoadSkyIblGeneration(GpuSkyLightParams light, out IblProductMetadata generation)
+{
+    generation = (IblProductMetadata)0;
+    if (light.enabled == 0u || !BX_IN_GLOBAL_SRV(light.product_metadata_srv)
+        || !BX_IN_GLOBAL_SRV(light.diffuse_sh_slot)
+        || !BX_IN_TEXTURES(light.prefilter_map_slot))
+        return false;
+    StructuredBuffer<IblProductMetadata> metadata = ResourceDescriptorHeap[light.product_metadata_srv];
+    generation = metadata[0];
+    return IsIblProductReady(generation, light.ibl_generation);
+}
+
+// Scale from the stored products to scene radiance, before the separate
+// diffuse and specular intensities.
+static float3 ResolveSkyIblGain(GpuSkyLightParams light, IblProductMetadata generation)
+{
+    return light.tint_rgb * light.radiance_scale * generation.source_radiance_scale;
+}
+
+// Stored sky radiance in the mirror direction, filtered for the roughness.
+static float3 SampleSkyReflection(uint descriptor, GpuSkyLightParams light,
+    float3 n, float3 v, float roughness)
+{
+    TextureCube<float4> prefiltered = ResourceDescriptorHeap[NonUniformResourceIndex(descriptor)];
+    SamplerState linear_clamp = SamplerDescriptorHeap[K_SAMPLER_LINEAR_CLAMP];
+    const float mip = IblRoughnessToMip(saturate(roughness), light.prefilter_max_mip);
+    const float3 reflection = CubemapSamplingDirFromOxygenWS(reflect(-v, n));
+    return prefiltered.SampleLevel(linear_clamp, reflection, mip).rgb;
+}
+
 struct IblSurfaceLighting
 {
     float3 diffuse;
@@ -71,19 +102,15 @@ static IblSurfaceLighting EvaluateSkyIbl(GpuSkyLightParams light, uint brdf_srv,
     float roughness, float material_occlusion, float3 f0)
 {
     IblSurfaceLighting result = (IblSurfaceLighting)0;
-    if (light.enabled == 0u || !BX_IN_GLOBAL_SRV(light.product_metadata_srv)
-        || !BX_IN_GLOBAL_SRV(light.diffuse_sh_slot)
-        || !BX_IN_TEXTURES(light.prefilter_map_slot) || !BX_IN_TEXTURES(brdf_srv))
+    IblProductMetadata generation;
+    if (!TryLoadSkyIblGeneration(light, generation) || !BX_IN_TEXTURES(brdf_srv))
         return result;
-    StructuredBuffer<IblProductMetadata> metadata = ResourceDescriptorHeap[light.product_metadata_srv];
-    const IblProductMetadata generation = metadata[0];
-    if (!IsIblProductReady(generation, light.ibl_generation)) return result;
     const float normal_squared = dot(normal_ws, normal_ws);
     const float view_squared = dot(view_ws, view_ws);
     if (!(normal_squared > 1.0e-8) || !(view_squared > 1.0e-8)) return result;
     const float3 n = normal_ws * rsqrt(normal_squared);
     const float3 v = view_ws * rsqrt(view_squared);
-    const float3 gain = light.tint_rgb * light.radiance_scale * generation.source_radiance_scale;
+    const float3 gain = ResolveSkyIblGain(light, generation);
     if (light.diffuse_intensity > 0.0) {
         StructuredBuffer<float4> sh = ResourceDescriptorHeap[light.diffuse_sh_slot];
         result.diffuse = EvaluatePackedSkyDiffuseSh(sh, n) * base_color
@@ -93,11 +120,7 @@ static IblSurfaceLighting EvaluateSkyIbl(GpuSkyLightParams light, uint brdf_srv,
     if (light.specular_intensity > 0.0) {
         const float2 integrated_brdf = SampleIblBrdf(brdf_srv, dot(n, v), roughness);
         const uint descriptor = SelectIblSpecularSrv(light, generation, f0, integrated_brdf);
-        TextureCube<float4> prefiltered = ResourceDescriptorHeap[NonUniformResourceIndex(descriptor)];
-        SamplerState linear_clamp = SamplerDescriptorHeap[K_SAMPLER_LINEAR_CLAMP];
-        const float mip = IblRoughnessToMip(saturate(roughness), light.prefilter_max_mip);
-        const float3 reflection = CubemapSamplingDirFromOxygenWS(reflect(-v, n));
-        const float3 filtered = prefiltered.SampleLevel(linear_clamp, reflection, mip).rgb;
+        const float3 filtered = SampleSkyReflection(descriptor, light, n, v, roughness);
         result.specular = EvaluateIblSpecularSplit(filtered, f0,
             integrated_brdf) * gain * light.specular_intensity;
     }

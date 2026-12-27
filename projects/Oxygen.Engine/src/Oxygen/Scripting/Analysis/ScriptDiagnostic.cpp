@@ -11,6 +11,7 @@
 
 #include <fmt/format.h>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 
 namespace oxygen::scripting {
@@ -33,11 +34,11 @@ auto to_string(const DiagnosticCode value) -> std::string
   return fmt::format("S{:04}", static_cast<uint16_t>(value));
 }
 
-auto ScriptDiagnostic::PrimarySpan() const -> const SourceSpan*
+auto ScriptDiagnostic::PrimarySpan() const -> observer_ptr<const SourceSpan>
 {
   const auto it = std::ranges::find_if(
     labels, [](const DiagnosticLabel& label) -> bool { return label.primary; });
-  return it == labels.end() ? nullptr : &it->span;
+  return it == labels.end() ? nullptr : observer_ptr { &it->span };
 }
 
 auto FormatSummary(const ScriptDiagnostic& diagnostic) -> std::string
@@ -48,7 +49,7 @@ auto FormatSummary(const ScriptDiagnostic& diagnostic) -> std::string
     header += fmt::format(" (in {}, node \"{}\", slot {})", slot->hook,
       slot->node, slot->slot_index + 1);
   }
-  const auto* const span = diagnostic.PrimarySpan();
+  const auto span = diagnostic.PrimarySpan();
   if (span == nullptr) {
     return header;
   }

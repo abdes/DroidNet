@@ -47,7 +47,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Lighting/Reference/MaterialDecode.h>
 #include <Oxygen/Vortex/test/Lighting/Reference/MaterialEvaluation.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
@@ -826,10 +826,9 @@ namespace {
     mesh_node.GetRenderable().SetGeometry(std::make_shared<data::GeometryAsset>(
       data::AssetKey::FromVirtualPath("/test/Lighting/MipReceiver.ogeo"),
       geometry, std::vector<std::shared_ptr<data::Mesh>> { mesh }));
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    ASSERT_TRUE(lens.has_value());
-    lens->get().SetFieldOfView(std::numbers::pi_v<float> / 2.0F);
-    lens->get().SetAspectRatio(1.0F);
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetFieldOfView(std::numbers::pi_v<float> / 2.0F));
+    ASSERT_TRUE(lens.SetAspectRatio(1.0F));
     constexpr auto colors = std::array {
       Rgba8 { 65U, 129U, 193U, 255U },
       Rgba8 { 193U, 65U, 129U, 255U },

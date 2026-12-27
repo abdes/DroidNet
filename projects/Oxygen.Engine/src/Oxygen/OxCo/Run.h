@@ -101,7 +101,7 @@ namespace detail {
           // I/O that's not going to happen anymore. Fail.
           // Do our best to clean up if there is a custom implementation
           // of FAIL_FOR_DANGLING_TASKS that throws an exception.
-          ScopeGuard cleanup_guard([&] noexcept -> void {
+          ScopeGuard cleanup_guard([&]() noexcept -> void {
             if (awaiter.await_cancel(ToHandle())) {
               // cancelled immediately
               return;

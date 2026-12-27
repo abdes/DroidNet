@@ -50,7 +50,7 @@ namespace {
 
   //! How the console writer presents its lines.
   struct ConsoleStyle {
-    //! Only warnings and errors are written.
+    //! Only errors are written.
     bool quiet = false;
     //! Levels are written without ANSI colors.
     bool no_color = false;
@@ -330,8 +330,9 @@ auto PakToolInfo() -> toolkit::ToolInfo
   return toolkit::ToolInfo {
     .program = "Oxygen.Cooker.PakTool",
     .version = OXYGEN_PAKTOOL_VERSION,
-    .about = "Build and publish Oxygen pak archives and their sidecar "
-             "artifacts.",
+    .about = "Packs cooked content into a pak, the file a game ships and the "
+             "engine mounts, or into a patch of earlier paks. Cook the content "
+             "first, with ImportTool.",
     .on_parse_error = ReportCommandLineFailure,
   };
 }

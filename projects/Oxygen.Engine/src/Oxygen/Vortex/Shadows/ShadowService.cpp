@@ -19,6 +19,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
@@ -27,11 +28,16 @@
 #include <Oxygen/Graphics/Common/ResourceRegistry.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Internal/PerViewStructuredPublisher.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Renderer.h>
-#include <Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.h>
+#include <Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowMaps.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowStages.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowTables.h>
+#include <Oxygen/Vortex/Shadows/Internal/SceneLocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowEligibility.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowReferenceBuilder.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
@@ -39,23 +45,50 @@
 #include <Oxygen/Vortex/Shadows/Passes/ContactShadowCasterDepthPass.h>
 #include <Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.h>
 #include <Oxygen/Vortex/Shadows/Passes/ShadowReceiverFitPass.h>
+#include <Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowContentLease.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
-#include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
 namespace oxygen::vortex {
 
+namespace {
+
+  //! Samples of the map of a point light, for each pixel.
+  auto PointPcfSampleCount(const ShadowQualityTier tier) -> std::uint32_t
+  {
+    constexpr auto kLow = 1U;
+    constexpr auto kMedium = 5U;
+    constexpr auto kHigh = 29U;
+    switch (tier) {
+    case ShadowQualityTier::kLow:
+      return kLow;
+    case ShadowQualityTier::kMedium:
+      return kMedium;
+    case ShadowQualityTier::kHigh:
+    case ShadowQualityTier::kUltra:
+      break;
+    }
+    return kHigh;
+  }
+
+} // namespace
+
 ShadowService::ShadowService(Renderer& renderer)
   : renderer_(renderer)
-  , cascade_shadow_pass_(std::make_unique<shadows::CascadeShadowPass>(renderer))
+  , allocator_(
+      std::make_unique<shadows::internal::ConventionalShadowTargetAllocator>(
+        renderer, [this] -> bool { return MakeRoom(); }))
+  , sides_pass_(std::make_unique<shadows::ShadowSidesPass>(renderer))
+  , cascade_shadow_pass_(std::make_unique<shadows::CascadeShadowPass>(
+      renderer, observer_ptr { allocator_.get() }))
   , contact_depth_pass_(
       std::make_unique<shadows::ContactShadowCasterDepthPass>(renderer))
   , receiver_fit_pass_(
@@ -70,6 +103,15 @@ auto ShadowService::CloseFramePublications() noexcept -> void
     if (publication.read_set) {
       publication.read_set->Close();
     }
+  }
+}
+
+auto ShadowService::ClosePublication(const ViewId view) -> void
+{
+  if (const auto last = published_views_.find(view);
+    last != published_views_.end()) {
+    last->second.read_set->Close();
+    published_views_.erase(last);
   }
 }
 
@@ -101,24 +143,14 @@ auto ShadowService::EnsurePublishResources() -> bool
     sizeof(DirectionalShadowRecord), "ShadowService.DirectionalRecords");
   cascade_record_buffer_
     = make_buffer(sizeof(ShadowCascadeBinding), "ShadowService.CascadeRecords");
-  projected_record_buffer_ = make_buffer(
-    sizeof(ProjectedLocalShadowRecord), "ShadowService.ProjectedRecords");
-  cube_record_buffer_
-    = make_buffer(sizeof(CubeLocalShadowRecord), "ShadowService.CubeRecords");
   directional_reference_buffer_ = make_buffer(
     sizeof(LightShadowReference), "ShadowService.DirectionalReferences");
-  local_reference_buffer_ = make_buffer(
-    sizeof(LightShadowReference), "ShadowService.LocalReferences");
   return true;
 }
 
 auto ShadowService::OnFrameStart(
   const frame::SequenceNumber sequence, const frame::Slot slot) -> void
 {
-  std::erase_if(prepared_casters_, [&](const auto& entry) -> auto {
-    return entry.second.last_seen != current_sequence_;
-  });
-  caster_records_.Prune();
   current_sequence_ = sequence;
   current_slot_ = slot;
   CloseFramePublications();
@@ -128,6 +160,16 @@ auto ShadowService::OnFrameStart(
     .frame_sequence = sequence,
     .frame_slot = slot,
   };
+  std::erase_if(scenes_,
+    [](const auto& entry) -> bool { return !entry.second->HasScene(); });
+  local_settings_ = renderer_.GetLocalShadowSettings();
+  refinement_sides_left_ = local_settings_.refined_sides_per_frame;
+  allocator_->OnFrameStart(sequence, slot);
+  // Now, so that their memory is there before a map that views read needs it.
+  if (!local_settings_.has_still_maps || !allocator_->HasRoomForStillMaps()) {
+    DropStillMaps();
+  }
+  sides_pass_->OnFrameStart(sequence, slot);
   cascade_shadow_pass_->OnFrameStart(sequence, slot);
   contact_depth_pass_->OnFrameStart(sequence, slot);
   receiver_fit_pass_->OnFrameStart(sequence, slot);
@@ -135,10 +177,7 @@ auto ShadowService::OnFrameStart(
     bindings_publisher_->OnFrameStart(sequence, slot);
     directional_record_buffer_->OnFrameStart(sequence, slot);
     cascade_record_buffer_->OnFrameStart(sequence, slot);
-    projected_record_buffer_->OnFrameStart(sequence, slot);
-    cube_record_buffer_->OnFrameStart(sequence, slot);
     directional_reference_buffer_->OnFrameStart(sequence, slot);
-    local_reference_buffer_->OnFrameStart(sequence, slot);
   }
 }
 
@@ -184,16 +223,9 @@ auto ShadowService::PublishShadowBindings(const ViewId view_id,
   if (!write(*directional_record_buffer_, data.directional_records,
         bindings.directional_records_srv, bindings.directional_record_count)
     || !write_cascades()
-    || !write(*projected_record_buffer_, data.projected_local_records,
-      bindings.projected_local_records_srv,
-      bindings.projected_local_record_count)
-    || !write(*cube_record_buffer_, data.cube_local_records,
-      bindings.cube_local_records_srv, bindings.cube_local_record_count)
     || !write(*directional_reference_buffer_,
       data.directional_shadow_references, data.directional_shadow_map_srv,
-      reference_count)
-    || !write(*local_reference_buffer_, data.local_shadow_references,
-      data.local_shadow_map_srv, reference_count)) {
+      reference_count)) {
     LOG_F(ERROR, "Shadow record publication failed for view {}", view_id.get());
     return kInvalidShaderVisibleIndex;
   }
@@ -203,83 +235,127 @@ auto ShadowService::PublishShadowBindings(const ViewId view_id,
     "shadow frame bindings");
 }
 
-auto ShadowService::PrepareLocalRequests(const FrameShadowInputs& inputs)
+auto ShadowService::PrepareLocalShadows(const SceneLocalShadowInputs& inputs)
   -> void
 {
-  static const profiling::CpuProfileScopeDesc kProfile {
-    .label = "Vortex.Shadows.PrepareLocalRequests",
+  static const auto kProfile = profiling::CpuProfileScopeDesc {
+    .label = "Vortex.Shadows.PrepareLocalShadows",
     .category = profiling::ProfileCategory::kPass,
   };
-  const profiling::CpuProfileScope profile(kProfile);
-  family_views_.assign(inputs.active_views.begin(), inputs.active_views.end());
-  for (auto& view_input : family_views_) {
-    const auto revision = view_input.prepared_scene
-      ? view_input.prepared_scene->preparation_revision
-      : 0;
-    const auto epoch
-      = inputs.frame_light_set ? inputs.frame_light_set->selection_epoch : 0;
-    const auto scene_generation
-      = inputs.frame_light_set ? inputs.frame_light_set->scene_generation : 0;
-    if (auto old = published_views_.find(view_input.view_id);
-      old != published_views_.end()
-      && (revision == 0 || old->second.preparation_revision != revision
-        || old->second.selection_epoch != epoch
-        || old->second.scene_generation != scene_generation)) {
-      if (old->second.read_set) {
-        old->second.read_set->Close();
-      }
-      published_views_.erase(old);
+  const auto profile = profiling::CpuProfileScope(kProfile);
+
+  // So that their maps can be drawn again in the same place.
+  for (const auto& view : inputs.views) {
+    ClosePublication(view.view_id);
+  }
+  auto& kept = scenes_[inputs.scene->GetLifetimeId().get()];
+  if (kept == nullptr) {
+    kept = std::make_unique<SceneLocalShadows>(
+      observer_ptr { renderer_.GetGraphics().get() },
+      inputs.scene->weak_from_this());
+  }
+  kept->Prepare(
+    inputs, current_sequence_, local_settings_, refinement_sides_left_);
+}
+
+auto ShadowService::FindLocalShadows(const FrameShadowInputs& inputs) const
+  -> observer_ptr<SceneLocalShadows>
+{
+  const auto found = inputs.frame_light_set != nullptr
+    ? scenes_.find(inputs.frame_light_set->scene_generation)
+    : scenes_.end();
+  return observer_ptr<SceneLocalShadows> {
+    found != scenes_.end() ? found->second.get() : nullptr,
+  };
+}
+
+auto ShadowService::MakeRoom() -> bool
+{
+  auto has_more_room = false;
+  for (const auto& [_, scene] : scenes_) {
+    has_more_room = scene->MakeRoom(current_sequence_) || has_more_room;
+  }
+  return DropStillMaps() || has_more_room;
+}
+
+auto ShadowService::DropStillMaps() -> bool
+{
+  auto had_any = false;
+  for (const auto& [_, scene] : scenes_) {
+    had_any = scene->DropStillMaps() || had_any;
+  }
+  return had_any;
+}
+
+auto ShadowService::DrawLocalShadows(SceneLocalShadows& scene,
+  const PreparedViewShadowInput& input, PublishedView& view)
+  -> shadows::internal::DrawnLocalShadows
+{
+  const auto drawn = scene.Draw(input,
+    {
+      .allocator = observer_ptr { allocator_.get() },
+      .sides_pass = observer_ptr { sides_pass_.get() },
+      .row_write_pass = renderer_.GetRowWritePass(),
+      .point_pcf_samples = PointPcfSampleCount(local_settings_.tier),
+      .has_still_maps = local_settings_.has_still_maps,
+    });
+
+  const auto add_map = [](const shadows::internal::ShadowSlotCore& slot,
+                         LocalShadowSummary& summary, auto& surfaces) -> void {
+    if (summary.count++ == 0U) {
+      summary.first_surface = slot.backing->srv;
     }
-    failed_views_.erase(view_input.view_id);
-    try {
-      view_input.scene_generation = inputs.frame_light_set != nullptr
-        ? inputs.frame_light_set->scene_generation
-        : 0U;
-      if (view_input.prepared_scene != nullptr) {
-        const auto& scene = *view_input.prepared_scene;
-        auto& prepared = prepared_casters_[view_input.view_id];
-        if (prepared.last_seen != current_sequence_
-          || scene.preparation_revision == 0
-          || prepared.revision != scene.preparation_revision) {
-          caster_records_.Build(scene, prepared.dependencies);
-          prepared.draw_count = 0;
-          for (const auto& draw : scene.GetDrawMetadata()) {
-            prepared.draw_count
-              += draw.flags.IsSet(PassMaskBit::kShadowCaster) ? 1U : 0U;
-          }
-          prepared.available
-            = prepared.draw_count == 0U || !scene.shadow_caster_sources.empty();
-          prepared.revision = scene.preparation_revision;
-        }
-        prepared.last_seen = current_sequence_;
-        view_input.shadow_caster_dependencies = prepared.dependencies;
-        view_input.shadow_caster_draw_count = prepared.draw_count;
-        view_input.shadow_dependencies_available = prepared.available;
-      }
-      cascade_shadow_pass_->PrepareLocalRequests(
-        { &view_input, 1 }, inputs.frame_light_set);
-    } catch (const std::exception& error) {
-      LOG_F(ERROR, "Local shadow preparation failed: {}", error.what());
-      failed_views_.insert_or_assign(view_input.view_id,
-        LightingPreparationFailure {
-          .error = LightingPreparationError::kAllocationFailed,
-          .view_id = view_input.view_id,
-        });
+    if (!std::ranges::contains(surfaces, slot.backing->texture)) {
+      surfaces.push_back(slot.backing->texture);
+    }
+  };
+  for (const auto& shadow : scene.FindView(input.view_id)->lights) {
+    if (shadow.coverage != kShadowCoverageComplete) {
+      continue;
+    }
+    view.local_maps.push_back(shadow.map->drawn);
+    const auto& slot = *shadow.map->drawn->version->slot;
+    if (slot.backing->cube) {
+      add_map(slot, view.data.point_maps, view.point_surfaces);
+    } else {
+      add_map(slot, view.data.spot_maps, view.spot_surfaces);
     }
   }
-  std::erase_if(family_views_, [&](const auto& view) -> auto {
-    return failed_views_.contains(view.view_id);
-  });
-  cascade_shadow_pass_->ReconcileLocalFamily(family_views_);
+
+  const auto& tables = *scene.FindTables(input.view_id);
+  const auto light_count = static_cast<std::uint32_t>(tables.Entries().size());
+  view.data.local_reference_count = light_count;
+  view.data.local_shadow_map_srv = tables.References();
+  auto& bindings = view.data.bindings;
+  bindings.projected_local_records_srv = tables.SpotRecords();
+  bindings.projected_local_record_count
+    = tables.SpotRecords().IsValid() ? light_count : 0U;
+  bindings.cube_local_records_srv = tables.PointRecords();
+  bindings.cube_local_record_count
+    = tables.PointRecords().IsValid() ? light_count : 0U;
+  return drawn;
 }
 
 auto ShadowService::InspectLocalSharing() const -> ShadowSharingDiagnostics
 {
-  auto result = cascade_shadow_pass_->InspectLocalSharing();
-  result.canonical_records = caster_records_.LiveRecordCount();
-  result.canonical_record_bytes
-    = result.canonical_records * sizeof(ShadowCasterRecord);
+  auto result = allocator_->InspectLocalSharing();
+  for (const auto& [_, scene] : scenes_) {
+    result.aliases += scene->MapUseCount();
+  }
   return result;
+}
+
+auto ShadowService::InspectLocalShadows(const ViewId view_id) const
+  -> LocalShadows
+{
+  if (published_views_.contains(view_id)) {
+    for (const auto& [_, scene] : scenes_) {
+      if (const auto tables = scene->FindTables(view_id)) {
+        return DescribeRecords(tables->Entries(), scene->Shadowed());
+      }
+    }
+  }
+  return {};
 }
 
 auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
@@ -299,6 +375,9 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
   last_render_state_.rendered_cascade_count = 0U;
   last_render_state_.rendered_spot_shadow_count = 0U;
   last_render_state_.rendered_point_shadow_count = 0U;
+  last_render_state_.local_side_count = 0U;
+  last_render_state_.copied_local_side_count = 0U;
+  last_render_state_.still_side_count = 0U;
   last_render_state_.submitted_draw_count = 0U;
   last_render_state_.shadow_caster_draw_count = 0U;
   last_render_state_.selection_epoch = inputs.frame_light_set != nullptr
@@ -310,43 +389,16 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
         inputs.frame_light_set->directional_lights)
     : std::span<const FrameDirectionalLightSelection> {};
   cascade_shadow_pass_->RetainDirectionalSources(directional_lights);
-  PrepareLocalRequests({
-    .frame_light_set = inputs.frame_light_set,
-    .active_views = inputs.preparation_views.empty() ? inputs.active_views
-                                                     : inputs.preparation_views,
-    .preparation_views = {},
-  });
-  for (const auto& active : inputs.active_views) {
-    const auto prepared = std::ranges::find(
-      family_views_, active.view_id, &PreparedViewShadowInput::view_id);
-    if (prepared == family_views_.end()) {
-      continue;
-    }
-    auto view_input = *prepared;
-    view_input.draw_frame_slot = active.draw_frame_slot;
-    view_input.lighting_bindings = active.lighting_bindings;
-    if (failed_views_.contains(view_input.view_id)) {
-      continue;
-    }
+  const auto scene = FindLocalShadows(inputs);
+  for (const auto& view_input : inputs.active_views) {
+    failed_views_.erase(view_input.view_id);
+    ClosePublication(view_input.view_id);
     try {
-      // Reconcile even an empty selection, before any rendering can fail.
-      cascade_shadow_pass_->RetainLocalSources(view_input,
-        inputs.frame_light_set != nullptr
-          ? std::span<const FrameLocalLightSelection>(
-              inputs.frame_light_set->local_lights)
-          : std::span<const FrameLocalLightSelection> {});
-      auto view_data = ShadowFrameData {};
-      std::vector<std::shared_ptr<shadows::internal::ShadowMapOwner>>
-        local_maps;
-      auto directional_surfaces
-        = std::vector<std::shared_ptr<graphics::Texture>> {};
-      auto spot_shadow_surfaces
-        = std::vector<std::shared_ptr<graphics::Texture>> {};
-      auto point_shadow_surfaces
-        = std::vector<std::shared_ptr<graphics::Texture>> {};
+      auto published = PublishedView {};
+      auto& view_data = published.data;
+      auto& directional_surfaces = published.directional_surfaces;
       auto rendered_cascade_count = 0U;
-      auto rendered_spot_shadow_count = 0U;
-      auto rendered_point_shadow_count = 0U;
+      auto local_lights = shadows::internal::DrawnLocalShadows {};
       auto submitted_draw_count = 0U;
       auto shadow_caster_draw_count = 0U;
 
@@ -417,35 +469,12 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
           view_state.shadow_caster_draw_count);
       }
 
-      if (inputs.frame_light_set != nullptr
-        && !inputs.frame_light_set->local_lights.empty()) {
-        auto spot_state = cascade_shadow_pass_->RenderSpotView(
-          view_input, std::span(inputs.frame_light_set->local_lights));
-        view_data.projected_local_records = std::move(spot_state.records);
-        view_data.local_quality_omissions
-          = std::move(spot_state.quality_omissions);
-        local_maps.insert(local_maps.end(), spot_state.local_maps.begin(),
-          spot_state.local_maps.end());
-        spot_shadow_surfaces = std::move(spot_state.shadow_surfaces);
-        rendered_spot_shadow_count = spot_state.rendered_shadow_count;
-        submitted_draw_count += spot_state.submitted_draw_count;
-        shadow_caster_draw_count = (std::max)(shadow_caster_draw_count,
-          spot_state.shadow_caster_draw_count);
-
-        auto point_state = cascade_shadow_pass_->RenderPointView(
-          view_input, std::span(inputs.frame_light_set->local_lights));
-        view_data.cube_local_records = std::move(point_state.records);
-        view_data.local_quality_omissions.insert(
-          view_data.local_quality_omissions.end(),
-          point_state.quality_omissions.begin(),
-          point_state.quality_omissions.end());
-        local_maps.insert(local_maps.end(), point_state.local_maps.begin(),
-          point_state.local_maps.end());
-        point_shadow_surfaces = std::move(point_state.shadow_surfaces);
-        rendered_point_shadow_count += point_state.rendered_shadow_count;
-        submitted_draw_count += point_state.submitted_draw_count;
-        shadow_caster_draw_count = (std::max)(shadow_caster_draw_count,
-          point_state.shadow_caster_draw_count);
+      if (scene != nullptr && scene->FindView(view_input.view_id) != nullptr) {
+        local_lights = DrawLocalShadows(*scene, view_input, published);
+        submitted_draw_count += local_lights.caster_count
+          * (local_lights.side_count + local_lights.still_side_count);
+        shadow_caster_draw_count
+          = (std::max)(shadow_caster_draw_count, local_lights.caster_count);
       }
 
       const auto split_identity
@@ -477,10 +506,10 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
         view_data.bindings.contact_content_extent_px
           = { viewport.width, viewport.height };
       }
-      published_views_.erase(view_input.view_id);
       if (inputs.frame_light_set != nullptr) {
-        const auto references = shadows::internal::BuildShadowReferences(
-          *inputs.frame_light_set, view_data, view_input.resolved_view.get());
+        const auto references
+          = shadows::internal::BuildDirectionalShadowReferences(
+            *inputs.frame_light_set, view_data);
         if (!references) {
           auto failure = references.error();
           failure.view_id = view_input.view_id;
@@ -488,15 +517,14 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
           continue;
         }
       }
-      auto contact_surface = std::shared_ptr<graphics::Texture> {};
       const bool needs_contact = renderer_.GetContactShadowsEnabled()
         && inputs.frame_light_set != nullptr
-        && shadows::internal::NeedsContactShadows(
-          *inputs.frame_light_set, view_input.resolved_view.get());
+        && shadows::internal::NeedsContactShadows(*inputs.frame_light_set,
+          inputs.local_lights, view_input.resolved_view.get());
       if (needs_contact) {
-        contact_surface
+        published.contact_surface
           = contact_depth_pass_->Record(view_input, view_data.bindings);
-        if (!contact_surface) {
+        if (!published.contact_surface) {
           failed_views_.insert_or_assign(view_input.view_id,
             LightingPreparationFailure {
               .error = LightingPreparationError::kMissingShadow,
@@ -531,46 +559,31 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
 
       last_render_state_.published_view_count += 1U;
       last_render_state_.rendered_cascade_count += rendered_cascade_count;
-      last_render_state_.rendered_spot_shadow_count
-        += rendered_spot_shadow_count;
-      last_render_state_.rendered_point_shadow_count
-        += rendered_point_shadow_count;
+      last_render_state_.rendered_spot_shadow_count += local_lights.spot_maps;
+      last_render_state_.rendered_point_shadow_count += local_lights.point_maps;
+      last_render_state_.local_side_count += local_lights.side_count;
+      last_render_state_.copied_local_side_count
+        += local_lights.copied_side_count;
+      last_render_state_.still_side_count += local_lights.still_side_count;
       last_render_state_.submitted_draw_count += submitted_draw_count;
       last_render_state_.shadow_caster_draw_count += shadow_caster_draw_count;
       if (view_data.bindings.directional_record_count > 0U) {
         last_render_state_.directional_view_count += 1U;
       }
-      if (view_data.bindings.projected_local_record_count > 0U) {
+      if (view_data.spot_maps.count > 0U) {
         last_render_state_.spot_view_count += 1U;
       }
-      if (view_data.bindings.cube_local_record_count > 0U) {
+      if (view_data.point_maps.count > 0U) {
         last_render_state_.point_view_count += 1U;
       }
       const auto revision = view_input.prepared_scene
         ? view_input.prepared_scene->preparation_revision
         : 0;
-      auto read_set = std::make_shared<ShadowFrameReadSet>(
-        current_sequence_, revision, slot, local_maps);
-      if (const auto old = published_views_.find(view_input.view_id);
-        old != published_views_.end() && old->second.read_set) {
-        old->second.read_set->Close();
-      }
-      published_views_.insert_or_assign(view_input.view_id,
-        PublishedView {
-          .slot = slot,
-          .data = std::move(view_data),
-          .directional_surfaces = std::move(directional_surfaces),
-          .spot_surfaces = std::move(spot_shadow_surfaces),
-          .point_surfaces = std::move(point_shadow_surfaces),
-          .contact_surface = std::move(contact_surface),
-          .local_maps = std::move(local_maps),
-          .read_set = std::move(read_set),
-          .scene_generation = view_input.scene_generation,
-          .preparation_revision = revision,
-          .selection_epoch = inputs.frame_light_set
-            ? inputs.frame_light_set->selection_epoch
-            : 0,
-        });
+      published.slot = slot;
+      published.read_set = std::make_shared<ShadowFrameReadSet>(
+        current_sequence_, revision, slot, published.local_maps);
+      published_views_.insert_or_assign(
+        view_input.view_id, std::move(published));
     } catch (const graphics::AllocationBudgetExceeded&) {
       const auto snapshot = renderer_.GetLightingAllocationBudget()->Snapshot();
       failed_views_.insert_or_assign(view_input.view_id,
@@ -637,6 +650,15 @@ auto ShadowService::InspectPointShadowSurfaces(const ViewId view_id) const
     : std::span<const std::shared_ptr<graphics::Texture>> {};
 }
 
+auto ShadowService::RemoveViewState(const ViewId view_id) -> void
+{
+  receiver_fit_pass_->RemoveView(view_id);
+  contact_depth_pass_->RemoveView(view_id);
+  for (const auto& [_, scene] : scenes_) {
+    scene->ForgetView(view_id);
+  }
+}
+
 auto ShadowService::InspectReceiverFit(const ViewId view_id) const
   -> std::optional<shadows::ShadowReceiverFitPass::Inspection>
 {
@@ -690,16 +712,26 @@ auto ShadowService::RetainLocalContent(
   if (found == published_views_.end()) {
     return {};
   }
-  for (const auto& map : found->second.local_maps) {
-    if (map->version->content.light != light) {
+  for (const auto& [_, scene] : scenes_) {
+    const auto kept = scene->FindView(view);
+    if (kept == nullptr) {
       continue;
     }
-    auto lease = renderer_.GetGraphics()->GetResourceRegistry().AcquireManaged(
-      map->version->slot->backing->registration.Identity());
-    if (!lease) {
-      return {};
+    for (const auto& [shadow, known] :
+      std::views::zip(kept->lights, scene->Shadowed().lights)) {
+      if (known.source_node != light
+        || shadow.coverage != kShadowCoverageComplete) {
+        continue;
+      }
+      const auto& map = shadow.map->drawn;
+      auto lease
+        = renderer_.GetGraphics()->GetResourceRegistry().AcquireManaged(
+          map->version->slot->backing->registration.Identity());
+      if (!lease) {
+        return {};
+      }
+      return { map, std::move(*lease) };
     }
-    return { map, std::move(*lease) };
   }
   return {};
 }

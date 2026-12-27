@@ -7,11 +7,13 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -22,10 +24,12 @@
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
 #include <Oxygen/Cooker/Import/Internal/ImportSessionToken.h>
+#include <Oxygen/Cooker/Import/Internal/LooseCookedIndexRegistry.h>
 #include <Oxygen/Cooker/Import/Internal/LooseCookedWriter.h>
 #include <Oxygen/Cooker/Import/ModelImportState.h>
 #include <Oxygen/Cooker/Import/SurfaceProvenance.h>
 #include <Oxygen/Cooker/api_export.h>
+#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/OxCo/Co.h>
 
 namespace oxygen::co {
@@ -46,7 +50,6 @@ class BufferEmitter;
 class PhysicsResourceEmitter;
 class AssetEmitter;
 class ResourceDescriptorEmitter;
-class LooseCookedIndexRegistry;
 
 namespace detail {
   class ImportSourceSnapshot;
@@ -143,6 +146,40 @@ public:
   //! The storage the session publishes cooked files to (non-owning).
   OXGN_COOK_NDAPI auto Storage() const noexcept
     -> observer_ptr<cooked::ImportStorage>;
+
+  //! Holds the edit lock of the descriptor of `key` in the cooked root
+  //! (`LooseCookedIndexRegistry::LockDescriptor`) until this session's
+  //! records are registered in the cohort's shared writer, or the session
+  //! retires without them. A lock the session holds is not taken again, and
+  //! a session holds one at most, so no two sessions wait on each other.
+  /*!
+   A session that reads a descriptor to write it again takes the lock before
+   the read, and reads with `FindCohortAsset`, so it sees every edit of the
+   cohort and no edit is lost.
+  */
+  OXGN_COOK_NDAPI auto LockDescriptor(const data::AssetKey& key) -> co::Co<>;
+
+  //! Whether the session holds the descriptor lock of `key`.
+  [[nodiscard]] auto HoldsDescriptorLock(const data::AssetKey& key) const
+    -> bool
+  {
+    return descriptor_locks_.contains(key);
+  }
+
+  //! The record of the asset `key` as this session's cohort would commit it
+  //! now: the published index's, or the one a session of the cohort
+  //! registered since (`LooseCookedIndexRegistry::FindCohortAsset`).
+  OXGN_COOK_NDAPI auto FindCohortAsset(const data::AssetKey& key) const
+    -> std::optional<LooseCookedAssetRecord>;
+
+  //! The descriptor bytes of `asset`, a record of `FindCohortAsset`, read
+  //! from the storage: they are published before the record is registered.
+  /*!
+   @throw data::CookedFormatError When the descriptor cannot be read, or its
+     size is not the one the record lists.
+  */
+  OXGN_COOK_NDAPI auto ReadCohortDescriptor(
+    const LooseCookedAssetRecord& asset) const -> std::vector<std::byte>;
 
   //! Get the thread pool for CPU-bound work (non-owning).
   OXGN_COOK_NDAPI auto ThreadPool() const noexcept
@@ -295,6 +332,10 @@ public:
 private:
   [[nodiscard]] auto Producer() const -> LooseCookedProducer;
 
+  //! Releases the descriptor locks the session holds, once its records are
+  //! registered or it retires without them, and before any cohort wait.
+  auto ReleaseDescriptorLocks() noexcept -> void;
+
   ImportRequest request_;
   observer_ptr<IAsyncFileReader> file_reader_;
   observer_ptr<IAsyncFileReader> cooked_reader_;
@@ -322,6 +363,10 @@ private:
   bool surface_source_processed_ = false;
   std::optional<ImportSessionToken> table_participation_;
   std::optional<ImportSessionToken> index_participation_;
+  //! The descriptor locks the session holds (`LockDescriptor`).
+  std::unordered_map<data::AssetKey,
+    LooseCookedIndexRegistry::DescriptorEditGuard>
+    descriptor_locks_;
   std::shared_ptr<detail::ImportSourceSnapshot> source_snapshot_;
   std::vector<ImportDiagnostic> diagnostics_;
   std::unordered_set<std::string> diagnostic_keys_;

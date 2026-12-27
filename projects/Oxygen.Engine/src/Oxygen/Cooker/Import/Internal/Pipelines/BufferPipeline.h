@@ -56,7 +56,6 @@ namespace oxygen::content::import {
 class BufferPipeline final : public Object {
   OXYGEN_TYPED(BufferPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kBufferResource;
   //! Configuration for the pipeline.
   struct Config {
     //! Bounded capacity of the input and output queues.

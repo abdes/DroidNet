@@ -1,10 +1,10 @@
 # Aura
 
-[![Windows][windows-badge]][WinUI]
-[![.NET 9.0][dotnet-badge]][dotnet]
+[![Windows][windows-badge]][WinUI] [![.NET 10.0][dotnet-badge]][dotnet]
 [![License: MIT][license-badge]][license]
 
-> A comprehensive WinUI 3 shell framework providing window management, theming, and enhanced UI decorations for Windows applications.
+> A comprehensive WinUI 3 shell framework providing window management, theming,
+> and enhanced UI decorations for Windows applications.
 
 [windows-badge]: https://img.shields.io/badge/OS-Windows-blue
 [WinUI]: https://learn.microsoft.com/en-us/windows/apps/winui/
@@ -15,15 +15,21 @@
 
 ## Overview
 
-**Aura** provides the foundational shell infrastructure for WinUI 3 applications, handling everything around the core business logic—including window management, custom decorations, theme support, OS notifications, and taskbar integration. It's designed to work seamlessly within the DroidNet ecosystem but can also be used independently in any WinUI 3 project.
+**Aura** provides the foundational shell infrastructure for WinUI 3
+applications, handling everything around the core business logic—including
+window management, custom decorations, theme support, OS notifications, and
+taskbar integration. It's designed to work seamlessly within the DroidNet
+ecosystem but can also be used independently in any WinUI 3 project.
 
-Aura serves as the outer layer of your application, providing a polished, customizable user interface shell that embraces the MVVM architectural pattern and integrates deeply with WinUI 3's modern design principles.
+Aura serves as the outer layer of your application, providing a polished,
+customizable user interface shell that embraces the MVVM architectural pattern
+and integrates deeply with WinUI 3's modern design principles.
 
 ## Technology Stack
 
 ### Core Technologies
 
-- **.NET 9.0** - Targeting `net9.0-windows10.0.26100.0`
+- **.NET 10.0** - Targeting `net10.0-windows10.0.26100.0`
 - **WinUI 3** - Windows App SDK 1.8
 - **C# Preview Features** - Latest language features with strict mode enabled
 - **XAML** - Declarative UI design
@@ -33,7 +39,8 @@ Aura serves as the outer layer of your application, providing a polished, custom
 - **Microsoft.WindowsAppSDK** (1.8.251003001) - Core WinUI 3 framework
 - **CommunityToolkit.Mvvm** (8.4.0) - MVVM infrastructure and source generators
 - **WinUIEx** (2.9.0) - Extended WinUI utilities
-- **Microsoft.Extensions.Logging.Abstractions** (9.0.10) - Logging infrastructure
+- **Microsoft.Extensions.Logging.Abstractions** (9.0.10) - Logging
+  infrastructure
 - **DryIoc** (6.0.0) - Dependency injection container
 - **Serilog** (4.1.0) - Structured logging
 
@@ -41,15 +48,19 @@ Aura serves as the outer layer of your application, providing a polished, custom
 
 Aura integrates with several DroidNet components:
 
-- **DroidNet.Config** - Configuration management and `ISettingsService<T>` wrappers
-- **DroidNet.Controls.Menus** - Menu system integration (`IMenuProvider` / `IMenuSource`)
-- **DroidNet.Hosting** - Application hosting and lifecycle (wires the DryIoc container)
+- **DroidNet.Config** - Configuration management and `ISettingsService<T>`
+  wrappers
+- **DroidNet.Controls.Menus** - Menu system integration (`IMenuProvider` /
+  `IMenuSource`)
+- **DroidNet.Hosting** - Application hosting and lifecycle (wires the DryIoc
+  container)
 - **DroidNet.Routing** - URI-based navigation and activation events
 - **DroidNet.Mvvm.Generators** - Custom MVVM source generators
 
 ## Project Architecture
 
-Aura follows a **ViewModel-First MVVM** architecture with clear separation of concerns:
+Aura follows a **ViewModel-First MVVM** architecture with clear separation of
+concerns:
 
 ### Core Components
 
@@ -91,43 +102,64 @@ Extends `SettingsService<AppearanceSettings>` to:
 
 #### Window Manager & Window Factory
 
-The windowing subsystem provides a consistent, testable API for creating, registering, and managing WinUI `Window` instances.
+The windowing subsystem provides a consistent, testable API for creating,
+registering, and managing WinUI `Window` instances.
 
-- `IWindowFactory` / `DefaultWindowFactory` — a DI-friendly factory that resolves windows from the container (including keyed registrations) and optionally applies decorations based on a `WindowCategory`.
-- `IWindowManagerService` / `WindowManagerService` — coordinates windows that are registered with Aura, exposing programmatic control and lifecycle events. It tracks windows as `ManagedWindow` contexts which contain metadata, decoration details, and presenter state.
+- `IWindowFactory` / `DefaultWindowFactory` — a DI-friendly factory that
+  resolves windows from the container (including keyed registrations) and
+  optionally applies decorations based on a `WindowCategory`.
+- `IWindowManagerService` / `WindowManagerService` — coordinates windows that
+  are registered with Aura, exposing programmatic control and lifecycle events.
+  It tracks windows as `ManagedWindow` contexts which contain metadata,
+  decoration details, and presenter state.
 
 Key responsibilities of the manager and factory include:
 
-- Creating and registering windows with DI and the manager (generic or keyed resolution).
-- Applying category-specific decoration and menu integration via configured `WindowDecorationOptions`.
-- Exposing lifecycle events and observables for creation, activation, deactivation, presenter state change, bounds changes and closure.
+- Creating and registering windows with DI and the manager (generic or keyed
+  resolution).
+- Applying category-specific decoration and menu integration via configured
+  `WindowDecorationOptions`.
+- Exposing lifecycle events and observables for creation, activation,
+  deactivation, presenter state change, bounds changes and closure.
 - Managing per-window metadata and menu providers resolved from DI.
-- Integrating with the `IRouter` for windows created by route targets so router-based windows are automatically tracked.
+- Integrating with the `IRouter` for windows created by route targets so
+  router-based windows are automatically tracked.
 
-A `ManagedWindow` is the context object representing a registered window. It exposes:
+A `ManagedWindow` is the context object representing a registered window. It
+exposes:
 
 - `Id` — the unique `WindowId` for programmatic lookup.
 - `Window` — the underlying WinUI `Window` instance.
-- `Category`, `Decorations` and `MenuSource` — decoration metadata and any created menu source (via `IMenuProvider`).
-- `PresenterState`, `CurrentBounds`, and optional `RestoredBounds` — current presenter state and bounds management.
-- `Metadata` — a dictionary for custom values attached to a specific window that consumers can query or change via the manager API.
+- `Category`, `Decorations` and `MenuSource` — decoration metadata and any
+  created menu source (via `IMenuProvider`).
+- `PresenterState`, `CurrentBounds`, and optional `RestoredBounds` — current
+  presenter state and bounds management.
+- `Metadata` — a dictionary for custom values attached to a specific window that
+  consumers can query or change via the manager API.
 
-Decorations are resolved from `WindowDecorationOptions` and may include details like custom chrome, backdrop preferences, and menu provider identifiers. When a menu provider ID is present in the decoration, the menu provider is resolved from DI and a `MenuSource` is created and attached to the `ManagedWindow` context for the lifetime of the window.
+Decorations are resolved from `WindowDecorationOptions` and may include details
+like custom chrome, backdrop preferences, and menu provider identifiers. When a
+menu provider ID is present in the decoration, the menu provider is resolved
+from DI and a `MenuSource` is created and attached to the `ManagedWindow`
+context for the lifetime of the window.
 
 ### Architecture Highlights
 
 - **Reactive Programming** - Uses System.Reactive (Rx) for event handling
-- **Dependency Injection** - Primary integration via DryIoc; use the `IContainer.WithAura()` extension to register Aura features
-- **Source Generators** - Leverages custom MVVM generators for boilerplate reduction
-- **Outlet-Based Navigation** - Integrates with DroidNet routing for view composition
+- **Dependency Injection** - Primary integration via DryIoc; use the
+  `IContainer.WithAura()` extension to register Aura features
+- **Source Generators** - Leverages custom MVVM generators for boilerplate
+  reduction
+- **Outlet-Based Navigation** - Integrates with DroidNet routing for view
+  composition
 
 ## Getting Started
 
 ### Prerequisites
 
 - **Windows 10** version 1809 (build 17763) or later
-- **.NET 9.0 SDK** or later
-- **Visual Studio 2022** (17.14 or later) with:
+- The .NET SDK that `global.json` selects
+- **Visual Studio 2026** with:
   - Windows App SDK workload
   - .NET desktop development workload
   - Universal Windows Platform development workload (optional)
@@ -149,9 +181,13 @@ Decorations are resolved from `WindowDecorationOptions` and may include details 
    .\open.cmd
    ```
 
-   This script uses the [SlnGen](https://microsoft.github.io/slngen/) .NET tool to dynamically generate the `Aura.sln` solution file from all `*.csproj` files in the directory tree, then opens it in Visual Studio.
+   This script uses the [SlnGen](https://microsoft.github.io/slngen/) .NET tool
+   to dynamically generate the `Aura.sln` solution file from all `*.csproj`
+   files in the directory tree, then opens it in Visual Studio.
 
-> **Note:** The solution file (`Aura.sln`) is generated on-demand and not checked into source control. Always use `open.cmd` to ensure you have the latest project references.
+> **Note:** The solution file (`Aura.sln`) is generated on-demand and not
+> checked into source control. Always use `open.cmd` to ensure you have the
+> latest project references.
 
 #### As a Standalone Package
 
@@ -178,39 +214,28 @@ Add the NuGet package reference to your project:
 Generate the solution file first, then build:
 
 ```powershell
-# Generate the solution file using SlnGen
-./open.cmd
-
-# Build the solution
-dotnet build Aura.sln
+# Generate the solution, then build it
+./tooling/GenerateSolution.ps1 -Scope projects/Aura -NoLaunch
+./tooling/Build.ps1 -Solution projects/Aura/Aura.sln
 ```
 
-Or simply:
+Or build only the library:
 
 ```powershell
-# Build all projects without a solution file
-dotnet build
+./tooling/Build.ps1 -Solution projects/Aura/src/Aura.csproj
 ```
 
 ### Running the Sample Application
 
 The SingleWindow sample demonstrates Aura in action:
 
-1. Navigate to the sample directory:
+```powershell
+./tooling/Build.ps1 -Solution projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
+dotnet run --no-build --project projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
+```
 
-   ```powershell
-   cd samples/SingleWindow
-   ```
-
-2. Run the application:
-
-   ```powershell
-   dotnet run
-   ```
-
-   The sample project is pre-configured with `TargetFramework` and `RuntimeIdentifier` set to `win-x64`, so no additional parameters are needed.
-
-Or set `Aura.SingleWindow.App` as the startup project in Visual Studio and press `F5`.
+Or set `Aura.SingleWindow.App` as the startup project in Visual Studio and press
+`F5`.
 
 ## Project Structure
 
@@ -240,7 +265,8 @@ Aura/
 
 - **Light/Dark/System Modes** - Full support for Windows theme preferences
 - **Dynamic Theme Switching** - Change themes at runtime without restart
-- **Custom Title Bar Theming** - Automatically themed title bars with custom colors
+- **Custom Title Bar Theming** - Automatically themed title bars with custom
+  colors
 - **Persistent Settings** - Theme preferences saved and restored across sessions
 
 ### 🪟 Enhanced Window Decorations
@@ -252,18 +278,44 @@ Aura/
 
 ### 🪟 Window Management & Lifecycle
 
-- **DI-based Window Creation** - Use `IWindowFactory` to resolve windows using DI. The `DefaultWindowFactory` supports generic creation, keyed registrations, and decorated window creation using `WindowCategory`.
-- **Manager-Tracked Windows** - Use `IWindowManagerService` to register and track windows; windows are represented by `ManagedWindow` which exposes `Id`, `Category`, `Decorations`, `MenuSource`, `Metadata`, `PresenterState` and other helpful properties.
-- **Placement Persistence** - Aura can save and restore window layout and presenter state. When you record a window’s placement, Aura captures its last “normal” size and position (even if currently maximized or minimized), the relevant monitor work area, and whether it was restored, maximized, minimized, or full screen. This information is serialized as a JSON blob, which you can store in your preferred settings or profile system. When restoring, Aura reads the blob, clamps or centers the bounds to keep the window visible, applies the geometry, and then reapplies the presenter state—so windows return exactly as you left them, without flicker or misplaced sizing.
+- **DI-based Window Creation** - Use `IWindowFactory` to resolve windows using
+  DI. The `DefaultWindowFactory` supports generic creation, keyed registrations,
+  and decorated window creation using `WindowCategory`.
+- **Manager-Tracked Windows** - Use `IWindowManagerService` to register and
+  track windows; windows are represented by `ManagedWindow` which exposes `Id`,
+  `Category`, `Decorations`, `MenuSource`, `Metadata`, `PresenterState` and
+  other helpful properties.
+- **Placement Persistence** - Aura can save and restore window layout and
+  presenter state. When you record a window’s placement, Aura captures its last
+  “normal” size and position (even if currently maximized or minimized), the
+  relevant monitor work area, and whether it was restored, maximized, minimized,
+  or full screen. This information is serialized as a JSON blob, which you can
+  store in your preferred settings or profile system. When restoring, Aura reads
+  the blob, clamps or centers the bounds to keep the window visible, applies the
+  geometry, and then reapplies the presenter state—so windows return exactly as
+  you left them, without flicker or misplaced sizing.
 
   > **Note**
   >
-  > Aura provides the serialization and restore logic; you control where and how the placement data is persisted.
+  > Aura provides the serialization and restore logic; you control where and how
+  > the placement data is persisted.
 
-- **Lifecycle Events & Observables** - Subscribe to lifecycle events via `IWindowManagerService.WindowEvents` (an `IObservable<WindowLifecycleEvent>`) or async event handlers (`PresenterStateChanging`, `PresenterStateChanged`, `WindowClosing`, `WindowClosed`, `WindowBoundsChanged`). Event types include: `WindowLifecycleEventType.Created`, `WindowLifecycleEventType.Activated`, `WindowLifecycleEventType.Deactivated`, and `WindowLifecycleEventType.Closed`.
-- **Programmatic Control** - Programmatically activate, minimize, maximize, restore and close windows using the manager API (`ActivateWindow`, `MinimizeWindowAsync`, `MaximizeWindowAsync`, `RestoreWindowAsync`, `CloseWindowAsync`).
-- **Metadata & Menu Providers** - Attach arbitrary metadata to windows using `SetMetadata` and integrate UI menus using `IMenuProvider` when decoration contains a menu provider ID.
-- **Router Integration** - The `WindowManagerService` integrates with the `IRouter` to automatically track windows created by route targets and attach route metadata.
+- **Lifecycle Events & Observables** - Subscribe to lifecycle events via
+  `IWindowManagerService.WindowEvents` (an `IObservable<WindowLifecycleEvent>`)
+  or async event handlers (`PresenterStateChanging`, `PresenterStateChanged`,
+  `WindowClosing`, `WindowClosed`, `WindowBoundsChanged`). Event types include:
+  `WindowLifecycleEventType.Created`, `WindowLifecycleEventType.Activated`,
+  `WindowLifecycleEventType.Deactivated`, and `WindowLifecycleEventType.Closed`.
+- **Programmatic Control** - Programmatically activate, minimize, maximize,
+  restore and close windows using the manager API (`ActivateWindow`,
+  `MinimizeWindowAsync`, `MaximizeWindowAsync`, `RestoreWindowAsync`,
+  `CloseWindowAsync`).
+- **Metadata & Menu Providers** - Attach arbitrary metadata to windows using
+  `SetMetadata` and integrate UI menus using `IMenuProvider` when decoration
+  contains a menu provider ID.
+- **Router Integration** - The `WindowManagerService` integrates with the
+  `IRouter` to automatically track windows created by route targets and attach
+  route metadata.
 
 ### 🎯 MVVM Architecture
 
@@ -281,20 +333,41 @@ Aura/
 
 ### 🔧 Dependency Injection
 
-- **Container registration** - Use the `IContainer.WithAura()` DryIoc extension to register Aura core services and optional features (`AuraOptions`). Hosting integration in `DroidNet.Hosting` wires the application container to the host when used.
+- **Container registration** - Use the `IContainer.WithAura()` DryIoc extension
+  to register Aura core services and optional features (`AuraOptions`). Hosting
+  integration in `DroidNet.Hosting` wires the application container to the host
+  when used.
 - **Scoped Lifetimes** - Proper service lifetime management
 - **Factory Support** - Custom factory patterns for complex dependencies
 
 ### Documents & TabStrip Drag
 
-- **Document integration** - Aura expects the host application to implement `IDocumentTabSource` (see `projects/Documents/src/IDocumentTabSource.cs`) and to bind it to each window that shows document tabs (`IManagedWindow.DocumentTabSource`); the window's shell presents the tabs of the bound source, and follows it when it changes. Aura's `DocumentTabPresenter` wires the document events to the `TabStrip` control and forwards user interactions (selection, close, detach) back to the application's tab source. With the drag services, it also moves documents between windows: a dropped tab attaches its document where it lands, and a tab dropped outside every strip goes to the window the application's `IDocumentWindowFactory` creates, and a strip bound to another source never takes it (see `src/Drag/README.md`).
-- **Tab tear-out & drag** - The `TabStrip` control supports reordering, tear-out (creating a new host window), cross-window drag and drop, and a coordinated `ITabDragCoordinator`/`IDragVisualService` pair for rich visuals and resilient cross-window dragging. See `src/Drag/README.md` for the full specification and event contract (e.g. `TabCloseRequested`, `TabDragImageRequest`, `TabTearOutRequested`, `TabDragComplete`).
+- **Document integration** - Aura expects the host application to implement
+  `IDocumentTabSource` (see `projects/Documents/src/IDocumentTabSource.cs`) and
+  to bind it to each window that shows document tabs
+  (`IManagedWindow.DocumentTabSource`); the window's shell presents the tabs of
+  the bound source, and follows it when it changes. Aura's
+  `DocumentTabPresenter` wires the document events to the `TabStrip` control and
+  forwards user interactions (selection, close, detach) back to the
+  application's tab source. With the drag services, it also moves documents
+  between windows: a dropped tab attaches its document where it lands, and a tab
+  dropped outside every strip goes to the window the application's
+  `IDocumentWindowFactory` creates, and a strip bound to another source never
+  takes it (see `src/Drag/README.md`).
+- **Tab tear-out & drag** - The `TabStrip` control supports reordering, tear-out
+  (creating a new host window), cross-window drag and drop, and a coordinated
+  `ITabDragCoordinator`/`IDragVisualService` pair for rich visuals and resilient
+  cross-window dragging. See `src/Drag/README.md` for the full specification and
+  event contract (e.g. `TabCloseRequested`, `TabDragImageRequest`,
+  `TabTearOutRequested`, `TabDragComplete`).
 
 ## Development Workflow
 
 ### Solution Generation
 
-Aura uses [SlnGen](https://microsoft.github.io/slngen/) to dynamically generate Visual Studio solution files. This approach keeps the repository clean and ensures the solution always reflects the current project structure.
+Aura uses [SlnGen](https://microsoft.github.io/slngen/) to dynamically generate
+Visual Studio solution files. This approach keeps the repository clean and
+ensures the solution always reflects the current project structure.
 
 ```powershell
 # Generate solution and open in Visual Studio
@@ -314,32 +387,27 @@ Aura uses [SlnGen](https://microsoft.github.io/slngen/) to dynamically generate 
 ### Building
 
 ```powershell
-# Build all projects (no solution file needed)
-dotnet build
+# Build the library
+./tooling/Build.ps1 -Solution projects/Aura/src/Aura.csproj
 
-# Build with generated solution
-.\open.cmd  # Generate solution first
-dotnet build Aura.sln
+# Build it with its tests and samples
+./tooling/GenerateSolution.ps1 -Scope projects/Aura -NoLaunch
+./tooling/Build.ps1 -Solution projects/Aura/Aura.sln
 
 # Build for release
-dotnet build -c Release
+./tooling/Build.ps1 -Solution projects/Aura/src/Aura.csproj -Configuration Release
 ```
 
 ### Running
 
 ```powershell
-# Run the sample application
-cd samples/SingleWindow
-dotnet run
-
-# Or run from the root with explicit project path
-dotnet run --project samples/SingleWindow/Aura.SingleWindow.App.csproj
+# Build and run the sample application
+./tooling/Build.ps1 -Solution projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
+dotnet run --no-build --project projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
 
 # Or use Visual Studio
 # Set startup project and press F5
 ```
-
-> **Note:** WinUI 3 applications require a runtime identifier. The sample project has `RuntimeIdentifier` set to `win-x64` for simplified `dotnet run` usage.
 
 ### Creating a New Shell
 
@@ -349,7 +417,9 @@ dotnet run --project samples/SingleWindow/Aura.SingleWindow.App.csproj
    <PackageReference Include="DroidNet.Aura" Version="1.0.0-alpha" />
    ```
 
-2. **Register Aura into your DryIoc container.** Aura exposes a fluent `WithAura()` extension on `DryIoc.IContainer` to register mandatory services and optional features via `AuraOptions`:
+2. **Register Aura into your DryIoc container.** Aura exposes a fluent
+   `WithAura()` extension on `DryIoc.IContainer` to register mandatory services
+   and optional features via `AuraOptions`:
 
    ```csharp
    using DryIoc;
@@ -375,7 +445,8 @@ dotnet run --project samples/SingleWindow/Aura.SingleWindow.App.csproj
    // container.Register<IMenuProvider>(Made.Of(() => new MenuProvider(...)), Reuse.Singleton);
    ```
 
-3. **Use `MainShellView`** as your root view in XAML. The sample uses a host `Window` with the shell view inserted as content:
+3. **Use `MainShellView`** as your root view in XAML. The sample uses a host
+   `Window` with the shell view inserted as content:
 
    ```xaml
    <local:MainWindow
@@ -484,7 +555,8 @@ public partial class MyCustomShellViewModel : MainShellViewModel
 
 ### Window Management Examples
 
-Create a decorated window using the DI-friendly factory (factory registers the window with the manager automatically):
+Create a decorated window using the DI-friendly factory (factory registers the
+window with the manager automatically):
 
 ```csharp
 var windowFactory = serviceProvider.GetRequiredService<IWindowFactory>();
@@ -570,7 +642,8 @@ public partial class MyViewModel : ObservableObject
 
 ## Testing
 
-While this library currently focuses on the core shell functionality, testing patterns follow DroidNet standards:
+While this library currently focuses on the core shell functionality, testing
+patterns follow DroidNet standards:
 
 ### Testing Approach
 
@@ -590,7 +663,8 @@ Test projects will be added to cover:
 
 ## Contributing
 
-Contributions are welcome! Aura is part of the larger DroidNet project. Here's how to contribute:
+Contributions are welcome! Aura is part of the larger DroidNet project. Here's
+how to contribute:
 
 ### Development Setup
 
@@ -604,7 +678,8 @@ Contributions are welcome! Aura is part of the larger DroidNet project. Here's h
 8. Push to the branch: `git push origin feature/amazing-feature`
 9. Open a Pull Request
 
-> **Note:** Do not commit the generated `Aura.sln` file. It's automatically generated by SlnGen and excluded from source control.
+> **Note:** Do not commit the generated `Aura.sln` file. It's automatically
+> generated by SlnGen and excluded from source control.
 
 ### Guidelines
 
@@ -616,11 +691,14 @@ Contributions are welcome! Aura is part of the larger DroidNet project. Here's h
 
 ### Code Review Process
 
-All submissions require review. We use GitHub pull requests for this purpose. Consult [GitHub Help](https://help.github.com/articles/about-pull-requests/) for more information on using pull requests.
+All submissions require review. We use GitHub pull requests for this purpose.
+Consult [GitHub Help](https://help.github.com/articles/about-pull-requests/) for
+more information on using pull requests.
 
 ## License
 
-This project is licensed under the **MIT License** - see the [LICENSE](../../LICENSE) file for details.
+This project is licensed under the **MIT License** - see the
+[LICENSE](../../LICENSE) file for details.
 
 ```text
 Copyright (c) 2024 Abdessattar Sassi
@@ -647,7 +725,10 @@ Aura is part of the **DroidNet** ecosystem:
 
 ## Acknowledgments
 
-- Built with [WinUI 3](https://learn.microsoft.com/en-us/windows/apps/winui/) and the Windows App SDK
-- Uses [CommunityToolkit.Mvvm](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/) for MVVM infrastructure
+- Built with [WinUI 3](https://learn.microsoft.com/en-us/windows/apps/winui/)
+  and the Windows App SDK
+- Uses
+  [CommunityToolkit.Mvvm](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/)
+  for MVVM infrastructure
 - Powered by [DryIoc](https://github.com/dadhi/DryIoc) for dependency injection
 - Enhanced with [WinUIEx](https://github.com/dotMorten/WinUIEx) utilities

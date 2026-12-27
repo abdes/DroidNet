@@ -52,7 +52,6 @@ target_link_libraries(
   PRIVATE
     oxygen::host-main
     oxygen::base
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
     oxygen::oxco
     oxygen::platform
 )

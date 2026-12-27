@@ -50,6 +50,32 @@ public:
     return *this;
   }
 
+  //! Set the text the command's own help prints after `About`.
+  /*!
+   The list of commands shows only `About`. Paragraphs are separated by an empty
+   line and wrapped to the output width. A line that starts with a space is
+   printed as it is, for examples and tables.
+  */
+  auto Details(std::string details) -> Self&
+  {
+    if (!command_) {
+      throw std::logic_error("CommandBuilder: method called after Build()");
+    }
+    command_->Details(std::move(details));
+    return *this;
+  }
+
+  //! Add a section, such as `EXAMPLES`, printed after the options in the
+  //! command's own help. Its text is laid out like `Details`.
+  auto WithSection(std::string title, std::string text) -> Self&
+  {
+    if (!command_) {
+      throw std::logic_error("CommandBuilder: method called after Build()");
+    }
+    command_->WithSection(std::move(title), std::move(text));
+    return *this;
+  }
+
   auto WithOptions(std::shared_ptr<Options> options, const bool hidden = false)
     -> Self&
   {
@@ -87,10 +113,12 @@ public:
 
   //! Automatic conversion to `Command` smart pointer rendering the final call
   //! to Build() unnecessary.
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator std::unique_ptr<Command>() { return Build(); }
 
   //! Automatic conversion to `Command` smart pointer rendering the final call
   //! to Build() unnecessary.
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator std::shared_ptr<Command>()
   {
     return std::shared_ptr { std::move(command_) };

@@ -41,10 +41,12 @@ struct TimingConfig {
   /*!
    When frame rate drops severely, this prevents the engine from trying
    to catch up with too many fixed timestep iterations, which would make
-   the problem worse. Typically 2-3x the fixed_delta.
+   the problem worse. Time beyond it is lost, and the game runs slower than
+   real time. The default is as long as max_substeps steps: a smaller one
+   leaves steps unused, a larger one keeps time that no step can take.
   */
   time::CanonicalDuration max_accumulator {
-    time::CanonicalDuration::UnderlyingType(50'000'000)
+    time::CanonicalDuration::UnderlyingType(66'666'668)
   };
 
   //! Maximum fixed timestep iterations per frame

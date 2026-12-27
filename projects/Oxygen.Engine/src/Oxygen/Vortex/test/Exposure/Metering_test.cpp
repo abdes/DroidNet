@@ -9,14 +9,12 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <memory>
 #include <numeric>
 #include <vector>
 
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -218,11 +216,9 @@ NOLINT_TEST_F(ExposureGpuTest, BilinearMaskUsesOnlyClampedLinearRed)
 NOLINT_TEST_F(
   ExposureGpuTest, CoverageUnpremultipliesAndScalesMassOnlyWithBackground)
 {
-  auto scene = scene::Scene("CoverageFixture", 1U);
-  scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& background
-    = scene.GetEnvironment()->AddSystem<scene::environment::Background>();
-  background.SetEnabled(true);
+  auto scene = scene::Scene("CoverageFixture");
+  auto background = scene.GetBackground();
+  EXPECT_TRUE(background.Attach());
   ctx_.scene = observer_ptr {
     &scene,
   };

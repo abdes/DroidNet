@@ -5,6 +5,8 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <memory>
@@ -33,7 +35,6 @@ struct EngineTagFactory {
 namespace {
 
 using oxygen::core::PhaseId;
-using oxygen::engine::EngineTag;
 using oxygen::engine::FrameContext;
 using oxygen::engine::internal::EngineTagFactory;
 
@@ -61,8 +62,8 @@ struct DummySurface final : oxygen::graphics::Surface {
   {
   }
 
-  OXYGEN_DEFAULT_COPYABLE(DummySurface)
-  OXYGEN_DEFAULT_MOVABLE(DummySurface)
+  OXYGEN_MAKE_NON_COPYABLE(DummySurface)
+  OXYGEN_MAKE_NON_MOVABLE(DummySurface)
 
   ~DummySurface() override = default;
 
@@ -73,7 +74,7 @@ struct DummySurface final : oxygen::graphics::Surface {
   {
     return nullptr;
   }
-  auto GetBackBuffer(uint32_t) const
+  auto GetBackBuffer(uint32_t /*index*/) const
     -> std::shared_ptr<oxygen::graphics::Texture> override
   {
     return nullptr;
@@ -95,6 +96,17 @@ auto MakeDummyViewContext() -> oxygen::engine::ViewContext
     },
     .render_target = nullptr,
     .composite_source = nullptr,
+  };
+}
+
+//! One of a few framebuffers that are only compared by address, never used.
+auto FakeFramebuffer(const std::size_t index)
+  -> oxygen::observer_ptr<oxygen::graphics::Framebuffer>
+{
+  static std::array<std::byte, 4> addresses {};
+  void* const address = &addresses.at(index);
+  return oxygen::observer_ptr {
+    static_cast<oxygen::graphics::Framebuffer*>(address),
   };
 }
 
@@ -121,7 +133,7 @@ NOLINT_TEST(FrameContext_basic_test, StageModuleData)
   EXPECT_TRUE(module_data.Has<TestPayload>());
 
   auto payload_opt = module_data.Get<TestPayload>();
-  ASSERT_TRUE(payload_opt.has_value());
+  ASSERT_HAS_VALUE(payload_opt);
   EXPECT_EQ(payload_opt->get().value, 42);
 }
 
@@ -134,6 +146,7 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataQueries)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   struct AnotherPayload {
+    using TypedClass = AnotherPayload;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF02ULL;
@@ -166,8 +179,8 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataQueries)
   // Verify we can retrieve both payloads
   auto payload1 = module_data.Get<TestPayload>();
   auto payload2 = module_data.Get<AnotherPayload>();
-  ASSERT_TRUE(payload1.has_value());
-  ASSERT_TRUE(payload2.has_value());
+  ASSERT_HAS_VALUE(payload1);
+  ASSERT_HAS_VALUE(payload2);
   EXPECT_EQ(payload1->get().value, 7);
   EXPECT_EQ(payload2->get().name, "test");
 }
@@ -263,41 +276,37 @@ NOLINT_TEST(FrameContext_basic_test, ViewsBlockedInNonGameStateMutationPhases)
 
 NOLINT_TEST(FrameContext_basic_test, SetViewRenderTargetUpdatesOnlyRenderTarget)
 {
-  using oxygen::observer_ptr;
-  using oxygen::graphics::Framebuffer;
   using Tag = oxygen::engine::internal::EngineTagFactory;
 
   FrameContext ctx;
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   auto view_ctx = MakeDummyViewContext();
-  auto* const composite_fb = reinterpret_cast<Framebuffer*>(0x2);
-  view_ctx.composite_source = observer_ptr { composite_fb };
+  const auto composite_fb = FakeFramebuffer(0U);
+  view_ctx.composite_source = composite_fb;
 
   const auto view_id = ctx.RegisterView(view_ctx);
 
-  auto* const render_fb = reinterpret_cast<Framebuffer*>(0x1);
-  ctx.SetViewRenderTarget(view_id, observer_ptr { render_fb });
+  const auto render_fb = FakeFramebuffer(1U);
+  ctx.SetViewRenderTarget(view_id, render_fb);
 
   const auto& stored = ctx.GetViewContext(view_id);
-  EXPECT_EQ(stored.render_target.get(), render_fb);
-  EXPECT_EQ(stored.composite_source.get(), composite_fb);
+  EXPECT_EQ(stored.render_target, render_fb);
+  EXPECT_EQ(stored.composite_source, composite_fb);
 }
 
 NOLINT_TEST(FrameContext_basic_test, ViewTargetsArePublishedInSnapshot)
 {
-  using oxygen::observer_ptr;
-  using oxygen::graphics::Framebuffer;
   using Tag = oxygen::engine::internal::EngineTagFactory;
 
   FrameContext ctx;
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   auto view_ctx = MakeDummyViewContext();
-  auto* const render_fb = reinterpret_cast<Framebuffer*>(0x10);
-  auto* const composite_fb = reinterpret_cast<Framebuffer*>(0x20);
-  view_ctx.render_target = observer_ptr { render_fb };
-  view_ctx.composite_source = observer_ptr { composite_fb };
+  const auto render_fb = FakeFramebuffer(0U);
+  const auto composite_fb = FakeFramebuffer(1U);
+  view_ctx.render_target = render_fb;
+  view_ctx.composite_source = composite_fb;
 
   const auto view_id = ctx.RegisterView(view_ctx);
 
@@ -305,8 +314,8 @@ NOLINT_TEST(FrameContext_basic_test, ViewTargetsArePublishedInSnapshot)
   auto& snap = ctx.PublishSnapshots(Tag::Get());
   ASSERT_EQ(snap.gameSnapshot.views.size(), 1U);
   EXPECT_EQ(snap.gameSnapshot.views[0].id, view_id);
-  EXPECT_EQ(snap.gameSnapshot.views[0].render_target.get(), render_fb);
-  EXPECT_EQ(snap.gameSnapshot.views[0].composite_source.get(), composite_fb);
+  EXPECT_EQ(snap.gameSnapshot.views[0].render_target, render_fb);
+  EXPECT_EQ(snap.gameSnapshot.views[0].composite_source, composite_fb);
 }
 
 NOLINT_TEST(FrameContext_basic_test, ViewMetadataPublishesExposureViewId)
@@ -332,10 +341,8 @@ NOLINT_TEST(FrameContext_basic_test, ViewMetadataPublishesExposureViewId)
   auto& snap = ctx.PublishSnapshots(Tag::Get());
   ASSERT_EQ(snap.gameSnapshot.views.size(), 2U);
 
-  const auto it = std::find_if(snap.gameSnapshot.views.begin(),
-    snap.gameSnapshot.views.end(), [dependent_id](const auto& view) -> bool {
-      return view.id == dependent_id;
-    });
+  const auto it = std::ranges::find(
+    snap.gameSnapshot.views, dependent_id, &oxygen::engine::ViewContext::id);
   ASSERT_NE(it, snap.gameSnapshot.views.end());
   EXPECT_EQ(it->metadata.exposure_view_id, owner_id);
 }
@@ -343,29 +350,26 @@ NOLINT_TEST(FrameContext_basic_test, ViewMetadataPublishesExposureViewId)
 NOLINT_TEST(
   FrameContext_basic_test, UpdateViewReplacesRenderAndCompositeTargets)
 {
-  using oxygen::observer_ptr;
-  using oxygen::graphics::Framebuffer;
   using Tag = oxygen::engine::internal::EngineTagFactory;
 
   FrameContext ctx;
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   auto initial = MakeDummyViewContext();
-  initial.render_target = observer_ptr { reinterpret_cast<Framebuffer*>(0x30) };
-  initial.composite_source
-    = observer_ptr { reinterpret_cast<Framebuffer*>(0x31) };
+  initial.render_target = FakeFramebuffer(0U);
+  initial.composite_source = FakeFramebuffer(1U);
   const auto view_id = ctx.RegisterView(initial);
 
   auto updated = MakeDummyViewContext();
-  auto* const new_render_fb = reinterpret_cast<Framebuffer*>(0x40);
-  auto* const new_composite_fb = reinterpret_cast<Framebuffer*>(0x41);
-  updated.render_target = observer_ptr { new_render_fb };
-  updated.composite_source = observer_ptr { new_composite_fb };
+  const auto new_render_fb = FakeFramebuffer(2U);
+  const auto new_composite_fb = FakeFramebuffer(3U);
+  updated.render_target = new_render_fb;
+  updated.composite_source = new_composite_fb;
   ctx.UpdateView(view_id, updated);
 
   const auto& stored = ctx.GetViewContext(view_id);
-  EXPECT_EQ(stored.render_target.get(), new_render_fb);
-  EXPECT_EQ(stored.composite_source.get(), new_composite_fb);
+  EXPECT_EQ(stored.render_target, new_render_fb);
+  EXPECT_EQ(stored.composite_source, new_composite_fb);
 }
 
 //! Ensure surface, presentable flag and view mutations die when attempted
@@ -660,7 +664,7 @@ NOLINT_TEST(FrameContext_basic_test, StageDuringSnapshotAllowed)
   const auto& md = snap.moduleData;
   EXPECT_TRUE(md.Has<TestPayload>());
   auto v = md.Get<TestPayload>();
-  ASSERT_TRUE(v.has_value());
+  ASSERT_HAS_VALUE(v);
   EXPECT_EQ(v->get().value, 111);
 }
 
@@ -678,7 +682,7 @@ NOLINT_TEST(FrameContext_basic_test, MutableViewMutationReflectedInSnapshot)
   // Access the staged storage via mutable facade and mutate the value
   auto& staging = ctx.GetStagingModuleData();
   auto v = staging.Get<TestPayload>();
-  ASSERT_TRUE(v.has_value());
+  ASSERT_HAS_VALUE(v);
   v->get().value = 9;
 
   // Publish and read back immutable view
@@ -688,7 +692,7 @@ NOLINT_TEST(FrameContext_basic_test, MutableViewMutationReflectedInSnapshot)
   // Assert
   const auto& md = snap.moduleData;
   auto got = md.Get<TestPayload>();
-  ASSERT_TRUE(got.has_value());
+  ASSERT_HAS_VALUE(got);
   EXPECT_EQ(got->get().value, 9);
 }
 
@@ -713,6 +717,7 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataKeysAndMembership)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
   ctx.StageModuleData<TestPayload>(TestPayload { 1 });
   struct P2 {
+    using TypedClass = P2;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF10ULL;
@@ -753,8 +758,8 @@ NOLINT_TEST(FrameContext_basic_test, ImmutableConstAndDecayRetrieval)
   // Assert - both retrieval spellings should succeed
   auto v1 = md.Get<TestPayload>();
   auto v2 = md.Get<const TestPayload>();
-  ASSERT_TRUE(v1.has_value());
-  ASSERT_TRUE(v2.has_value());
+  ASSERT_HAS_VALUE(v1);
+  ASSERT_HAS_VALUE(v2);
   EXPECT_EQ(v1->get().value, 77);
   EXPECT_EQ(v2->get().value, 77);
 }
@@ -768,6 +773,7 @@ NOLINT_TEST(FrameContext_basic_test, MoveOnlyPayloadStagingAndAccess)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   struct MoveOnlyPayload {
+    using TypedClass = MoveOnlyPayload;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF20ULL;
@@ -777,6 +783,7 @@ NOLINT_TEST(FrameContext_basic_test, MoveOnlyPayloadStagingAndAccess)
       : value(v)
     {
     }
+    ~MoveOnlyPayload() = default;
     MoveOnlyPayload(const MoveOnlyPayload&) = delete;
     auto operator=(const MoveOnlyPayload&) -> MoveOnlyPayload& = delete;
     MoveOnlyPayload(MoveOnlyPayload&&) noexcept = default;
@@ -790,7 +797,7 @@ NOLINT_TEST(FrameContext_basic_test, MoveOnlyPayloadStagingAndAccess)
   // Mutate via mutable view
   auto& staging = ctx.GetStagingModuleData();
   auto v = staging.Get<MoveOnlyPayload>();
-  ASSERT_TRUE(v.has_value());
+  ASSERT_HAS_VALUE(v);
   v->get().value = 654;
 
   // Publish and read back
@@ -798,7 +805,7 @@ NOLINT_TEST(FrameContext_basic_test, MoveOnlyPayloadStagingAndAccess)
   auto& snap = ctx.PublishSnapshots(Tag::Get());
   const auto& md = snap.moduleData;
   auto got = md.Get<MoveOnlyPayload>();
-  ASSERT_TRUE(got.has_value());
+  ASSERT_HAS_VALUE(got);
   EXPECT_EQ(got->get().value, 654);
 }
 
@@ -812,6 +819,7 @@ NOLINT_TEST(FrameContext_basic_test, ModuleDataExactKeysSet)
   ctx.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
 
   struct P3 {
+    using TypedClass = P3;
     static constexpr auto ClassTypeId() -> oxygen::TypeId
     {
       return 0xABCDEF30ULL;

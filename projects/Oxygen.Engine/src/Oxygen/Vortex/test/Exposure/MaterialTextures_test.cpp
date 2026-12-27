@@ -46,8 +46,7 @@
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -58,13 +57,11 @@
 #include <Oxygen/Vortex/Environment/Types/SkyLightEnvironmentModel.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/ViewExtension.h>
@@ -73,7 +70,8 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/ShownDraws.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {
@@ -110,10 +108,9 @@ NOLINT_TEST_F(
   ASSERT_TRUE(renderer_->OnAttached(observer_ptr<IAsyncEngine> {
     owned_test_engine_.get(),
   }));
-  auto scene = std::make_shared<scene::Scene>("Material producer domain", 8U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto scene = std::make_shared<scene::Scene>("Material producer domain");
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.mode = engine::ExposureMode::kManual;
   settings.manual_ev = 0;
@@ -123,14 +120,14 @@ NOLINT_TEST_F(
   post.SetDisplayGamma(1);
   post.SetBloomIntensity(0);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 1,
     .height = 1,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto mesh_node = scene->CreateNode("Radiance triangle");
@@ -223,9 +220,9 @@ NOLINT_TEST_F(
       color = extracted.valid ? extracted.texture->shared_from_this() : nullptr;
 
       const auto frame = hook.render_context.current_view.prepared_frame;
-      draws = frame ? static_cast<unsigned>(frame->draw_metadata_bytes.size()
-                        / sizeof(DrawMetadata))
-                    : 0;
+      draws = frame != nullptr
+        ? static_cast<unsigned>(vortex::testing::ShownDraws(*frame).size())
+        : 0U;
     }
   };
   auto probe = std::make_shared<Probe>(*renderer_);
@@ -496,9 +493,11 @@ NOLINT_TEST_F(
                 &frame,
               });
               auto facade = renderer_->ForOffscreenScene();
-              facade.SetFrameSession({ .frame_slot = slot,
-                .frame_sequence = frame::SequenceNumber { sequence, },
-                .delta_time_seconds = 0, });
+              facade.SetFrameSession({
+                .frame_slot = slot,
+                .frame_sequence = frame::SequenceNumber { sequence },
+                .delta_time_seconds = 0,
+              });
               facade.SetSceneSource({ .scene = observer_ptr {
                                         scene.get(),
                                       }, });
@@ -603,13 +602,8 @@ NOLINT_TEST_F(
       observer_ptr<content::IAssetLoader> { owned_asset_loader_.get() }));
   ASSERT_TRUE(renderer_->OnAttached(
     observer_ptr<IAsyncEngine> { owned_test_engine_.get() }));
-  auto binder = std::make_shared<resources::TextureBinder>(
-    observer_ptr { renderer_->GetGraphics().get() },
-    observer_ptr { &renderer_->GetStagingProvider() },
-    observer_ptr { &renderer_->GetUploadCoordinator() },
-    observer_ptr<content::IAssetLoader> { owned_asset_loader_.get() });
-  binder->OnFrameStart();
-  binder->EnsureFrameResources();
+  const auto textures = renderer_->GetTextureResidency();
+  ASSERT_TRUE(textures);
 
   for (const bool wide : {
          false,
@@ -640,20 +634,19 @@ NOLINT_TEST_F(
     auto stable = environment::internal::StableAtmosphereState {};
     stable.view_products.sky_light = model;
     auto ready
-      = processor.RefreshSkyLightProducts({}, ctx_, stable, {}, binder);
+      = processor.RefreshSkyLightProducts({}, ctx_, stable, {}, textures);
     for (unsigned attempt = 0; !ready.probe_state.valid && attempt < 4;
       ++attempt) {
       WaitForQueueIdle();
       renderer_->GetUploadCoordinator().OnFrameStart(
         vortex::internal::RendererTagFactory::Get(),
         frame::Slot { (attempt + 1U) % 3U });
-      binder->OnFrameStart();
-      binder->EnsureFrameResources();
+      textures->OnFrameStart();
       ctx_.frame_sequence = frame::SequenceNumber {
         ctx_.frame_sequence.get() + 1U,
       };
       ready = processor.RefreshSkyLightProducts(
-        ready.probe_state, ctx_, stable, {}, binder);
+        ready.probe_state, ctx_, stable, {}, textures);
     }
     ASSERT_TRUE(ready.probe_state.valid);
     const auto products = processor.GetPublishedProducts();
@@ -711,7 +704,7 @@ NOLINT_TEST_F(
       ctx_.frame_sequence.get() + 1U,
     };
     const auto pending = processor.RefreshSkyLightProducts(
-      ready.probe_state, ctx_, stable, {}, binder);
+      ready.probe_state, ctx_, stable, {}, textures);
     EXPECT_FALSE(pending.probe_state.valid);
     EXPECT_EQ(pending.probe_state.probes.environment_map_srv,
       kInvalidShaderVisibleIndex);
@@ -734,13 +727,8 @@ NOLINT_TEST_F(ExposureGpuTest,
       observer_ptr<content::IAssetLoader> { owned_asset_loader_.get() }));
   ASSERT_TRUE(renderer_->OnAttached(
     observer_ptr<IAsyncEngine> { owned_test_engine_.get() }));
-  auto binder = std::make_shared<resources::TextureBinder>(
-    observer_ptr { renderer_->GetGraphics().get() },
-    observer_ptr { &renderer_->GetStagingProvider() },
-    observer_ptr { &renderer_->GetUploadCoordinator() },
-    observer_ptr<content::IAssetLoader> { owned_asset_loader_.get() });
-  binder->OnFrameStart();
-  binder->EnsureFrameResources();
+  const auto textures = renderer_->GetTextureResidency();
+  ASSERT_TRUE(textures);
 
   const auto shape = vortex::testing::CubeShape(1U);
   auto source = vortex::testing::MakeSyntheticTexture(shape,
@@ -762,7 +750,7 @@ NOLINT_TEST_F(ExposureGpuTest,
     };
     stable.view_products.sky_light = model;
     return processor.RefreshSkyLightProducts(
-      previous, ctx_, stable, {}, binder);
+      previous, ctx_, stable, {}, textures);
   };
   auto ready = refresh({});
   for (unsigned attempt = 0; !ready.probe_state.valid && attempt < 4;
@@ -771,8 +759,7 @@ NOLINT_TEST_F(ExposureGpuTest,
     renderer_->GetUploadCoordinator().OnFrameStart(
       vortex::internal::RendererTagFactory::Get(),
       frame::Slot { (attempt + 1U) % 3U });
-    binder->OnFrameStart();
-    binder->EnsureFrameResources();
+    textures->OnFrameStart();
     ready = refresh(ready.probe_state);
   }
   auto state = ready.probe_state;
@@ -800,7 +787,9 @@ NOLINT_TEST_F(ExposureGpuTest,
     ASSERT_TRUE(recorder->AdoptKnownResourceState(*full));
     ASSERT_TRUE(readback
         ->EnqueueCopy(*recorder, *full,
-          { .src_slice = { .width = 1U, .height = 1U, .depth = 1U, }, })
+          {
+            .src_slice = { .width = 1U, .height = 1U, .depth = 1U },
+          })
         .has_value());
   }
   const auto mapped = readback->MapNow();

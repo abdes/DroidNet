@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include <Oxygen/Clap/Command.h>
 #include <Oxygen/Clap/Fluent/CommandBuilder.h>
@@ -26,13 +27,82 @@ namespace {
   using oxygen::clap::Option;
   using oxygen::clap::Options;
 
+  constexpr auto kBuildDetails = R"(
+Packs all the assets of the sources, and the data that these assets use, into
+one pak. Data that no asset uses is left out.
+
+All content must lie under one mount, the first part of its virtual paths, such
+as /Game. What it references in another mount is not copied: name the pak that
+holds it with --dependency-pak.
+
+The same sources and options always give the same bytes.)";
+
+  constexpr auto kBuildExamples = R"(
+Pack a game that uses the engine's content:
+
+  Oxygen.Cooker.PakTool build --loose-source .cooked/Game
+    --dependency-pak engine.pak --out release/game.pak
+    --catalog-out release/game.catalog.json --content-version 1
+    --source-key 018f8f8f-1234-7abc-8def-0123456789ab
+
+Merge a game and its patch into one new pak:
+
+  Oxygen.Cooker.PakTool build --pak-source release/game.pak
+    --pak-source release/patch-1.pak --dependency-pak engine.pak
+    --out next/game.pak --catalog-out next/game.catalog.json
+    --content-version 3 --source-key 018f8f8f-1234-7abc-8def-0123456789ad)";
+
+  constexpr auto kPatchDetails = R"(
+Compares the sources with the base paks, and packs only the difference.
+
+The sources are all the content as it must be after the patch, not only what
+changed. An asset that is new or changed goes into the patch. One that did not
+change stays in the bases. One that the sources no longer hold is deleted:
+without any source, the patch deletes everything.
+
+The patch works only directly above the exact base paks it was built against, in
+the same order.)";
+
+  constexpr auto kPatchExamples = R"(
+Patch a released game:
+
+  Oxygen.Cooker.PakTool patch --loose-source .cooked/Game
+    --base-pak release/game.pak --dependency-pak engine.pak
+    --out release/patch-1.pak --catalog-out release/patch-1.catalog.json
+    --manifest-out release/patch-1.manifest.json --content-version 2
+    --source-key 018f8f8f-1234-7abc-8def-0123456789ac
+
+For a second patch on top of the first one, give both paks as bases:
+
+    --base-pak release/game.pak --base-pak release/patch-1.pak)";
+
+  constexpr auto kFiles = R"(
+The pak, its catalog and its manifest are published together, once all of them
+are complete. When the build fails, the files of the earlier run stay as they
+were. The JSON files are for people and other programs: the engine and later
+patches read the catalog inside the pak.)";
+
+  constexpr auto kExitCodes = R"(
+  0  The files were built and published.
+  1  The command line was refused.
+  2  An input, an output path, a mount or a script cannot be used.
+  3  The build failed. The errors say why, and nothing was published.
+  4  A file could not be published, or the tool itself failed.)";
+
+  //! The text of a raw string literal, which starts on the line after it.
+  constexpr auto Text(std::string_view literal) -> std::string
+  {
+    literal.remove_prefix(1);
+    return std::string(literal);
+  }
+
   auto BuildToolOptions(PakToolOutputOptions& options)
     -> std::shared_ptr<Options>
   {
     auto group = std::make_shared<Options>("Tool Options");
 
     group->Add(Option::WithKey("quiet")
-        .About("Suppress non-error output")
+        .About("Print errors only")
         .Short("q")
         .Long("quiet")
         .WithValue<bool>()
@@ -42,7 +112,7 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("no-color")
-        .About("Disable ANSI color codes")
+        .About("Print without colors")
         .Long("no-color")
         .WithValue<bool>()
         .DefaultValue(false, "false")
@@ -51,7 +121,10 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("diagnostics-file")
-        .About("Write structured build diagnostics to file")
+        .About(
+          "Write a JSON report of the run to this file, also when the build "
+          "fails. A run that ends with exit code 2 before any script is "
+          "sealed writes none")
         .Long("diagnostics-file")
         .WithValue<std::filesystem::path>()
         .UserFriendlyName("PATH")
@@ -67,7 +140,9 @@ namespace {
     auto group = std::make_shared<Options>("Request Options");
 
     group->Add(Option::WithKey("loose-source")
-        .About("Add a loose cooked source directory")
+        .About("A loose cooked root to pack: the folder with the file "
+               "container.index.bin. Repeat it for several; when two sources "
+               "hold the same asset, the later one wins")
         .Long("loose-source")
         .WithValue<std::filesystem::path>()
         .UserFriendlyName("DIR")
@@ -81,8 +156,9 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("mount")
-        .About("Declare a source mount as <Name>=<dir> for sealing external "
-               "scripts, whose sources are mount paths; repeat for several")
+        .About("The folder of a source mount, to find the scripts whose source "
+               "is still a file outside the cooked content. Repeat it for "
+               "several mounts")
         .Long("mount")
         .WithValue<std::string>()
         .UserFriendlyName("NAME=DIR")
@@ -93,7 +169,8 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("mounts")
-        .About("A mounts file applied above every .mounts.json")
+        .About("A mounts file that overrides every .mounts.json; used like "
+               "--mount")
         .Long("mounts")
         .WithValue<std::filesystem::path>()
         .UserFriendlyName("FILE")
@@ -101,7 +178,7 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("root")
-        .About("The project root whose .mounts.json binds source mounts. "
+        .About("The project whose .mounts.json names the source mounts. "
                "Default: the working directory, when --mount or --mounts "
                "is given")
         .Long("root")
@@ -111,8 +188,9 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("dependency-pak")
-        .About("PAK whose assets this pak references without containing them, "
-               "such as the engine content pak; repeat lowest first")
+        .About("A pak of another mount whose content this pak references, such "
+               "as engine.pak. Nothing of it is copied. Repeat it for several, "
+               "the lowest layer first")
         .Long("dependency-pak")
         .WithValue<std::filesystem::path>()
         .UserFriendlyName("PATH")
@@ -123,7 +201,9 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("pak-source")
-        .About("Add an existing pak source archive")
+        .About(
+          "A pak to pack again. Repeat it for several. It shares one order "
+          "with --loose-source, and a patch must follow its bases")
         .Long("pak-source")
         .WithValue<std::filesystem::path>()
         .UserFriendlyName("PATH")
@@ -137,7 +217,7 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("out")
-        .About("Final published pak output path")
+        .About("The pak to write. Missing folders are created")
         .Long("out")
         .Required()
         .WithValue<std::filesystem::path>()
@@ -146,7 +226,8 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("catalog-out")
-        .About("Final published pak catalog sidecar path")
+        .About("The JSON copy of the pak's catalog to write, for tools that "
+               "inspect a release without opening the pak")
         .Long("catalog-out")
         .Required()
         .WithValue<std::filesystem::path>()
@@ -155,7 +236,9 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("content-version")
-        .About("Content version to stamp into the pak")
+        .About(
+          "Your version of the content, from 0 to 65535. A patch fits only "
+          "the version of the base that it was built against")
         .Long("content-version")
         .Required()
         .WithValue<uint16_t>()
@@ -164,7 +247,9 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("source-key")
-        .About("Canonical lowercase UUIDv7 source identity")
+        .About(
+          "The identity of this pak: a UUID version 7 in lowercase. No two "
+          "mounted paks share one, so a patch needs its own")
         .Long("source-key")
         .Required()
         .WithValue<std::string>()
@@ -173,7 +258,7 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("no-crc32")
-        .About("Disable pak CRC32 computation")
+        .About("Store no checksum in the pak, which can then not be verified")
         .Long("no-crc32")
         .WithValue<bool>()
         .DefaultValue(true, "true")
@@ -182,7 +267,7 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("fail-on-warnings")
-        .About("Escalate warnings into build failure")
+        .About("Fail the build when it gives a warning")
         .Long("fail-on-warnings")
         .WithValue<bool>()
         .DefaultValue(false, "false")
@@ -199,7 +284,9 @@ namespace {
     auto group = std::make_shared<Options>("Build Options");
 
     group->Add(Option::WithKey("manifest-out")
-        .About("Optional manifest output path for full builds")
+        .About(
+          "Also write a manifest: a JSON list of the assets of the pak and "
+          "of what it requires from other mounts")
         .Long("manifest-out")
         .WithValue<std::filesystem::path>()
         .UserFriendlyName("PATH")
@@ -215,7 +302,9 @@ namespace {
     auto group = std::make_shared<Options>("Patch Options");
 
     group->Add(Option::WithKey("base-pak")
-        .About("Base PAK input in increasing layer priority")
+        .About("A pak that the patch will be mounted on. Repeat it for all of "
+               "them, the lowest layer first: the game, then its earlier "
+               "patches")
         .Long("base-pak")
         .Required()
         .WithValue<std::filesystem::path>()
@@ -227,7 +316,8 @@ namespace {
         .Build());
 
     group->Add(Option::WithKey("manifest-out")
-        .About("Required manifest output path for patch builds")
+        .About("The manifest to write: a JSON list of what the patch creates, "
+               "replaces, deletes and requires")
         .Long("manifest-out")
         .Required()
         .WithValue<std::filesystem::path>()
@@ -243,7 +333,11 @@ namespace {
 auto BuildBuildCommand(PakToolCliOptions& options) -> std::shared_ptr<Command>
 {
   return CommandBuilder("build")
-    .About("Build a full pak archive from cooked sources.")
+    .About("Build a complete pak from cooked content.")
+    .Details(Text(kBuildDetails))
+    .WithSection("FILES", Text(kFiles))
+    .WithSection("EXIT CODES", Text(kExitCodes))
+    .WithSection("EXAMPLES", Text(kBuildExamples))
     .WithOptions(BuildToolOptions(options.output))
     .WithOptions(BuildRequestOptions(options.request))
     .WithOptions(BuildFullBuildOptions(options.build))
@@ -253,7 +347,11 @@ auto BuildBuildCommand(PakToolCliOptions& options) -> std::shared_ptr<Command>
 auto BuildPatchCommand(PakToolCliOptions& options) -> std::shared_ptr<Command>
 {
   return CommandBuilder("patch")
-    .About("Build a patch pak archive against base catalogs.")
+    .About("Build a pak with what changed since earlier paks.")
+    .Details(Text(kPatchDetails))
+    .WithSection("FILES", Text(kFiles))
+    .WithSection("EXIT CODES", Text(kExitCodes))
+    .WithSection("EXAMPLES", Text(kPatchExamples))
     .WithOptions(BuildToolOptions(options.output))
     .WithOptions(BuildRequestOptions(options.request))
     .WithOptions(BuildPatchOptions(options.patch))

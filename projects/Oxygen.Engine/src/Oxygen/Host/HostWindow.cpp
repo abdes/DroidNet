@@ -13,6 +13,7 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/ModuleEvent.h>
@@ -128,11 +129,10 @@ auto HostWindow::Create(const platform::window::Properties& props) -> bool
   module_subscription_
     = std::make_unique<SubscriptionToken>(engine_->SubscribeModuleAttached(
       [this](const engine::ModuleEvent& event) -> void {
-        if (event.type_id == imgui::ImGuiModule::ClassTypeId()) {
-          static_cast<imgui::ImGuiModule&>(*event.module)
-            .SetWindowId(GetWindowId());
+        if (const auto imgui = As<imgui::ImGuiModule>(event.module)) {
+          imgui->SetWindowId(GetWindowId());
           RegisterImGuiLayer();
-        } else if (event.type_id == vortex::Renderer::ClassTypeId()) {
+        } else if (Is<vortex::Renderer>(*event.module)) {
           RegisterImGuiLayer();
         }
       },

@@ -57,9 +57,12 @@ namespace {
 
   class ScriptingSidecarImportJobReimportTest : public ScriptingImportTestBase {
   protected:
-    //! Cooks the scene `descriptor` describes at its name's identity.
+    //! Cooks the scene `descriptor` describes at its name's identity, with
+    //! `context_roots` mounted besides `cooked_root`.
     auto CookDescriptor(const std::filesystem::path& cooked_root,
-      nlohmann::json descriptor) -> ImportReport
+      nlohmann::json descriptor,
+      const std::vector<std::filesystem::path>& context_roots = {})
+      -> ImportReport
     {
       descriptor.emplace(
         "schema_version", internal::kSceneDescriptorSchemaVersion);
@@ -70,6 +73,7 @@ namespace {
       request.source_mount_path
         = oxygen::cooker::test::SourceMountPath(request.source_path);
       request.cooked_root = cooked_root;
+      request.cooked_context_roots = context_roots;
       request.scene_descriptor = ImportRequest::SceneDescriptorPayload {
         .descriptor_json = descriptor.dump(),
       };
@@ -352,6 +356,115 @@ namespace {
       level.GetComponents<data::pak::scripting::ScriptParamOverrideRecord>()
         .size(),
       1U);
+  }
+
+  //! A change below an instanced scene the sidecar's cooked roots do not
+  //! hold is a warning and kept: it is checked when the scene is
+  //! instantiated.
+  NOLINT_TEST_F(ScriptingSidecarImportJobReimportTest,
+    InstancedNodeChangeBelowAnUnmountedSceneIsKept)
+  {
+    // Arrange
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "instanced_scene_unmounted";
+    const auto part_root = temp.Path() / "instanced_scene_elsewhere";
+    ASSERT_TRUE(CookDescriptor(part_root,
+      {
+        { "name", "Part" },
+        {
+          "nodes",
+          nlohmann::json::array({
+            { { "id", kFirstPart }, { "name", "part" } },
+          }),
+        },
+      })
+        .success);
+    const auto scene_ref = SpellReference(
+      CanonicalSceneVirtualPath("Level"), CanonicalSceneVirtualPath("Part"));
+    ASSERT_TRUE(CookDescriptor(cooked_root,
+      {
+        { "name", "Level" },
+        {
+          "nodes",
+          nlohmann::json::array({
+            {
+              { "id", "00000000-0000-4000-8000-000000000001" },
+              { "name", "root" },
+            },
+            {
+              { "id", "00000000-0000-4000-8000-000000000002" },
+              { "name", "part" },
+              { "parent", 0 },
+              { "instance", { { "scene_ref", scene_ref } } },
+            },
+          }),
+        },
+      },
+      { part_root })
+        .success);
+
+    // Act
+    const auto report = ApplyInstanceChanges(cooked_root, { kFirstPart });
+    const auto level = LoadLevel(cooked_root);
+
+    // Assert
+    EXPECT_TRUE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(report.diagnostics,
+      import_codes::kScriptSidecarInstanceSceneUnavailable));
+    EXPECT_EQ(
+      level.GetComponents<data::pak::scripting::ScriptParamOverrideRecord>()
+        .size(),
+      1U);
+  }
+
+  //! A change below an instanced scene that cannot be read is an error, and
+  //! the level is left as it was.
+  NOLINT_TEST_F(ScriptingSidecarImportJobReimportTest,
+    InstancedNodeChangeBelowAnUnreadableSceneIsRefused)
+  {
+    // Arrange
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "instanced_scene_unreadable";
+    ASSERT_TRUE(CookInstancedPart(cooked_root));
+    TruncateCurrentDescriptor(cooked_root,
+      data::AssetKey::FromVirtualPath(CanonicalSceneVirtualPath("Part")));
+
+    // Act
+    const auto report = ApplyInstanceChanges(cooked_root, { kFirstPart });
+    const auto level = LoadLevel(cooked_root);
+
+    // Assert
+    EXPECT_FALSE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report.diagnostics, import_codes::kSceneDescriptorInstanceUnreadable));
+    EXPECT_TRUE(
+      level.GetComponents<data::pak::scripting::ScriptParamOverrideRecord>()
+        .empty());
+  }
+
+  //! A change of a slot whose script's declarations cannot be read is an
+  //! error, and the level is left as it was.
+  NOLINT_TEST_F(ScriptingSidecarImportJobReimportTest,
+    InstancedNodeChangeOfAnUnreadableScriptIsRefused)
+  {
+    // Arrange
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "instanced_script_unreadable";
+    ASSERT_TRUE(CookInstancedPart(cooked_root));
+    TruncateScriptParameters(cooked_root,
+      data::AssetKey::FromVirtualPath(CanonicalScriptVirtualPath("logic")));
+
+    // Act
+    const auto report = ApplyInstanceChanges(cooked_root, { kFirstPart });
+    const auto level = LoadLevel(cooked_root);
+
+    // Assert
+    EXPECT_FALSE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(report.diagnostics,
+      import_codes::kScriptSidecarScriptDeclarationsUnreadable));
+    EXPECT_TRUE(
+      level.GetComponents<data::pak::scripting::ScriptParamOverrideRecord>()
+        .empty());
   }
 
   //! A change that gives an instanced slot's float `speed` a string value is

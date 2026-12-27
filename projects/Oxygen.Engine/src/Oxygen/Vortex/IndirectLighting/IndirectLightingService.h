@@ -5,11 +5,10 @@
 //===----------------------------------------------------------------------===//
 
 #pragma once
-#include <memory>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Vortex/api_export.h>
 namespace oxygen::graphics {
-class Framebuffer;
 class CommandRecorder;
 }
 namespace oxygen::vortex {
@@ -20,7 +19,7 @@ struct EnvironmentFrameBindings;
 class IndirectLightingService final {
 public:
   explicit IndirectLightingService(Renderer& renderer)
-    : renderer_(renderer)
+    : renderer_(&renderer)
   {
   }
   OXGN_VRTX_API auto Record(RenderContext& ctx,
@@ -28,7 +27,6 @@ public:
     const EnvironmentFrameBindings& bindings) -> bool;
 
 private:
-  Renderer& renderer_;
-  std::shared_ptr<graphics::Framebuffer> framebuffer_;
+  observer_ptr<Renderer> renderer_;
 };
 } // namespace oxygen::vortex

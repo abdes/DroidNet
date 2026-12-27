@@ -3,25 +3,44 @@
 [![NuGet](https://img.shields.io/nuget/v/DroidNet.Controls.Menus.svg)](https://www.nuget.org/packages/DroidNet.Controls.Menus/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A sophisticated, high-performance menu system for WinUI 3 applications featuring a data-first architecture, pluggable surface model, and lightning-fast interaction patterns. Build your menu hierarchy once with `MenuBuilder` and render it anywhere—from traditional menu bars to cascading flyouts—with consistent behavior powered by a unified interaction controller.
+A sophisticated, high-performance menu system for WinUI 3 applications featuring
+a data-first architecture, pluggable surface model, and lightning-fast
+interaction patterns. Build your menu hierarchy once with `MenuBuilder` and
+render it anywhere—from traditional menu bars to cascading flyouts—with
+consistent behavior powered by a unified interaction controller.
 
 ## ✨ Key Features
 
-- **🏗️ Data-First Architecture** – Define menus once with `MenuBuilder`, project anywhere via `IMenuSource`
-- **🎭 Surface Abstraction** – Pluggable presentation layer with `IRootMenuSurface` and `ICascadedMenuSurface` contracts
-- **🎯 Unified Interaction Model** – Single `MenuInteractionController` coordinates pointer and keyboard across all surfaces
-- **🚀 Lightning-Fast Navigation** – Zero-delay hover switching with smart submenu expansion and single-branch policy
-- **📊 Cascading Column Architecture** – Hierarchical menu levels rendered via `CascadedColumnsPresenter` and `ColumnPresenter`
-- **🔌 Pluggable Hosting** – Abstract `ICascadedMenuHost` with `PopupMenuHost` implementation
-- **🪟 Surface Switchers** – Built-in `MenuButton` root surface and `ContextMenu` attached surface share the same menu definition
-- **🪟 Space-Swapping Expandable Bar** – `ExpandableMenuBar` toggles between a compact hamburger and full menu bar in place
-- **🎨 Consistent Visual Language** – Structured layout (Icon | Text | Interactive Content | Accelerator | State) via custom `MenuItem` control
-- **🏷️ Labeled Separators** – Optional separator labels render over the divider line for grouped menu sections
-- **🎛️ Interactive Menu Content** – Host sliders, toggles, number boxes, and other controls through MVVM-friendly templates
-- **⌨️ Complete Keyboard Support** – Arrow navigation, mnemonics, accelerators, Enter/Space activation, Escape dismissal
-- **🔘 Radio Groups & Toggle Items** – Automatic coordination via `MenuServices` with single-selection semantics
-- **♿ Accessibility First** – Full automation peer support and screen reader compatibility
-- **🧪 Testable Design** – Surface abstraction enables comprehensive unit testing without UI dependencies
+- **🏗️ Data-First Architecture** – Define menus once with `MenuBuilder`, project
+  anywhere via `IMenuSource`
+- **🎭 Surface Abstraction** – Pluggable presentation layer with
+  `IRootMenuSurface` and `ICascadedMenuSurface` contracts
+- **🎯 Unified Interaction Model** – Single `MenuInteractionController`
+  coordinates pointer and keyboard across all surfaces
+- **🚀 Lightning-Fast Navigation** – Zero-delay hover switching with smart
+  submenu expansion and single-branch policy
+- **📊 Cascading Column Architecture** – Hierarchical menu levels rendered via
+  `CascadedColumnsPresenter` and `ColumnPresenter`
+- **🔌 Pluggable Hosting** – Abstract `ICascadedMenuHost` with `PopupMenuHost`
+  implementation
+- **🪟 Surface Switchers** – Built-in `MenuButton` root surface and
+  `ContextMenu` attached surface share the same menu definition
+- **🪟 Space-Swapping Expandable Bar** – `ExpandableMenuBar` toggles between a
+  compact hamburger and full menu bar in place
+- **🎨 Consistent Visual Language** – Structured layout (Icon | Text |
+  Interactive Content | Accelerator | State) via custom `MenuItem` control
+- **🏷️ Labeled Separators** – Optional separator labels render over the divider
+  line for grouped menu sections
+- **🎛️ Interactive Menu Content** – Host sliders, toggles, number boxes, and
+  other controls through MVVM-friendly templates
+- **⌨️ Complete Keyboard Support** – Arrow navigation, mnemonics, accelerators,
+  Enter/Space activation, Escape dismissal
+- **🔘 Radio Groups & Toggle Items** – Automatic coordination via `MenuServices`
+  with single-selection semantics
+- **♿ Accessibility First** – Full automation peer support and screen reader
+  compatibility
+- **🧪 Testable Design** – Surface abstraction enables comprehensive unit
+  testing without UI dependencies
 
 ## 📦 Installation
 
@@ -41,21 +60,27 @@ The menu system is built on three foundational layers:
 - **`MenuItemData`** – Observable data model representing individual items
 - **`IMenuSource`** – Bridge exposing items + services for presentation binding
 - **`MenuSourceView`** – Lightweight projections of item subsets (for submenus)
-- **`MenuServices`** – Lookup dictionary, radio-group coordination, and controller access
+- **`MenuServices`** – Lookup dictionary, radio-group coordination, and
+  controller access
 
 #### 2. Surface Layer – Where to Show It
 
-- **`IRootMenuSurface`** – Contract for flat, single-level surfaces (menu bars, toolbars)
-- **`ICascadedMenuSurface`** – Contract for hierarchical, multi-column surfaces (dropdowns, flyouts)
+- **`IRootMenuSurface`** – Contract for flat, single-level surfaces (menu bars,
+  toolbars)
+- **`ICascadedMenuSurface`** – Contract for hierarchical, multi-column surfaces
+  (dropdowns, flyouts)
 - **`IMenuInteractionSurface`** – Base contract with dismissal capabilities
-- **`MenuInteractionContext`** – Type-safe context describing root vs. column interactions
+- **`MenuInteractionContext`** – Type-safe context describing root vs. column
+  interactions
 - **`MenuLevel`** – Strongly-typed zero-based column level indicator
 
 #### 3. Presentation Layer – How to Render It
 
 - **`MenuItem`** – Templated control rendering the four-column item layout
-- **`ExpandableMenuBar`** – Space-swapping root surface that toggles between a hamburger affordance and a full menu bar in-place
-- **`MenuBar`** – Horizontal root surface implementing `IRootMenuSurface` (also embedded within `ExpandableMenuBar`)
+- **`ExpandableMenuBar`** – Space-swapping root surface that toggles between a
+  hamburger affordance and a full menu bar in-place
+- **`MenuBar`** – Horizontal root surface implementing `IRootMenuSurface` (also
+  embedded within `ExpandableMenuBar`)
 - **`MenuButton`** – Button-based root surface for menu activation
 - **`ContextMenu`** – Attached property for right-click/contextual menus
 - **`PopupMenuHost`** – Popup-backed host for hierarchical/cascaded menus
@@ -174,7 +199,9 @@ public partial class ShellViewModel : ObservableObject
 
 ### 2. Use the ExpandableMenuBar (Space-Swapping Root Surface)
 
-`ExpandableMenuBar` keeps the title bar uncluttered by default and swaps the hamburger (☰) for a full `MenuBar` without opening a popup. Bind `IsExpanded` two-way so view models can coordinate window chrome or keyboard shortcuts.
+`ExpandableMenuBar` keeps the title bar uncluttered by default and swaps the
+hamburger (☰) for a full `MenuBar` without opening a popup. Bind `IsExpanded`
+two-way so view models can coordinate window chrome or keyboard shortcuts.
 
 ```xml
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -187,17 +214,24 @@ public partial class ShellViewModel : ObservableObject
 **Space-swapping flow:**
 
 - Default: the hamburger sits in-line with your app title and window controls.
-- Click the hamburger: the glyph disappears, the embedded `MenuBar` materializes in the same space, and the first interactive root item auto-expands.
-- Dismissal: invoking a command, pressing `Esc`, or clicking outside collapses back to the hamburger instantly—no light-dismiss overlays.
+- Click the hamburger: the glyph disappears, the embedded `MenuBar` materializes
+  in the same space, and the first interactive root item auto-expands.
+- Dismissal: invoking a command, pressing `Esc`, or clicking outside collapses
+  back to the hamburger instantly—no light-dismiss overlays.
 
 **Lifecycle hooks:**
 
-- `Expanded` fires when the control finishes expanding. Use it to adjust layout or chrome while the bar is visible.
-- `Collapsed` fires after the control returns to the compact state, handing you a `MenuDismissedEventArgs` that explains whether the user used keyboard, pointer, mnemonics, or a programmatic dismissal.
+- `Expanded` fires when the control finishes expanding. Use it to adjust layout
+  or chrome while the bar is visible.
+- `Collapsed` fires after the control returns to the compact state, handing you
+  a `MenuDismissedEventArgs` that explains whether the user used keyboard,
+  pointer, mnemonics, or a programmatic dismissal.
 
 ### 3. Use the MenuBar (Traditional Root Surface)
 
-Add a horizontal menu bar implementing `IRootMenuSurface`. The same `MenuBar` instance is embedded inside `ExpandableMenuBar`, so any customization you make here applies there as well.
+Add a horizontal menu bar implementing `IRootMenuSurface`. The same `MenuBar`
+instance is embedded inside `ExpandableMenuBar`, so any customization you make
+here applies there as well.
 
 ```xml
 <Page
@@ -227,7 +261,8 @@ Add a horizontal menu bar implementing `IRootMenuSurface`. The same `MenuBar` in
 
 ### 4. Drive a MenuButton (Alternative Root Surface)
 
-`MenuButton` shares the same interaction controller as `MenuBar` and can optionally switch visual chrome via the `Chrome` property:
+`MenuButton` shares the same interaction controller as `MenuBar` and can
+optionally switch visual chrome via the `Chrome` property:
 
 ```xml
 <StackPanel Orientation="Horizontal" Spacing="12">
@@ -251,7 +286,8 @@ Add a horizontal menu bar implementing `IRootMenuSurface`. The same `MenuBar` in
 
 ### 5. Attach as a Right-Click Context Menu
 
-The `ContextMenu` attached property wires the same menu definition to any `FrameworkElement` without manual resource merges:
+The `ContextMenu` attached property wires the same menu definition to any
+`FrameworkElement` without manual resource merges:
 
 ```xml
 <Border
@@ -265,7 +301,8 @@ The `ContextMenu` attached property wires the same menu definition to any `Frame
 
 ### 6. Use as MenuFlyout (Cascaded Surface)
 
-Need to host the menu inside an existing WinUI flyout pipeline? Reuse the `MenuFlyout` control, which internally uses the flyout host implementation:
+Need to host the menu inside an existing WinUI flyout pipeline? Reuse the
+`MenuFlyout` control, which internally uses the flyout host implementation:
 
 ```xml
 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -296,7 +333,8 @@ private void OnMenuItemInvoked(object sender, MenuItemInvokedEventArgs args)
 
 #### `MenuBuilder`
 
-Fluent API for constructing hierarchical menu data with automatic ID generation and normalization.
+Fluent API for constructing hierarchical menu data with automatic ID generation
+and normalization.
 
 **Key Responsibilities:**
 
@@ -336,13 +374,16 @@ Observable data model representing a menu item with full property support.
 - `IsSeparator` – Visual separator flag
 - `SeparatorLabel` – Optional label rendered over a separator line
 - `InteractiveContent` – Data object or simple content hosted inside a menu item
-- `InteractiveContentTemplate` – Template used to render interactive content, preferred for MVVM
-- `InteractiveContentFactory` – Imperative factory for per-realization code-created content
+- `InteractiveContentTemplate` – Template used to render interactive content,
+  preferred for MVVM
+- `InteractiveContentFactory` – Imperative factory for per-realization
+  code-created content
 - `HasChildren` – Computed property for expansion eligibility
 
 ### Labeled Separators
 
-Separators can carry a label that is rendered over the divider line. Use this when a menu has dense sections that need visible grouping.
+Separators can carry a label that is rendered over the divider line. Use this
+when a menu has dense sections that need visible grouping.
 
 ```csharp
 var menu = new MenuBuilder()
@@ -359,15 +400,22 @@ The no-argument `AddSeparator()` overload still creates an unlabeled separator.
 
 ### Interactive Menu Item Content
 
-Menu items can host embedded controls such as sliders, toggle switches, and number boxes. The menu system keeps these controls integrated with focus and dismissal behavior:
+Menu items can host embedded controls such as sliders, toggle switches, and
+number boxes. The menu system keeps these controls integrated with focus and
+dismissal behavior:
 
-- Pointer and keyboard input originating inside the embedded control is not treated as a menu item invocation.
-- Moving focus into the embedded control still counts as focus within the owning menu item.
-- Items with interactive content do not raise `Invoked` when clicked, so the menu is not dismissed just because the hosted control receives input.
+- Pointer and keyboard input originating inside the embedded control is not
+  treated as a menu item invocation.
+- Moving focus into the embedded control still counts as focus within the owning
+  menu item.
+- Items with interactive content do not raise `Invoked` when clicked, so the
+  menu is not dismissed just because the hosted control receives input.
 
 #### Preferred MVVM Pattern: Data + Template
 
-The MVVM-friendly API is `InteractiveContent` plus `InteractiveContentTemplate`. Store state in a view-model object and declare the actual WinUI controls in XAML.
+The MVVM-friendly API is `InteractiveContent` plus `InteractiveContentTemplate`.
+Store state in a view-model object and declare the actual WinUI controls in
+XAML.
 
 ```csharp
 public sealed partial class SliderMenuItemModel : ObservableObject
@@ -417,7 +465,9 @@ var zoomItem = new MenuItemData
 };
 ```
 
-This keeps the view model free of `UIElement` instances. The view owns the controls, bindings carry value changes, and the menu data remains reusable across `MenuBar`, `MenuButton`, `ContextMenu`, and `ExpandableMenuBar`.
+This keeps the view model free of `UIElement` instances. The view owns the
+controls, bindings carry value changes, and the menu data remains reusable
+across `MenuBar`, `MenuButton`, `ContextMenu`, and `ExpandableMenuBar`.
 
 #### DroidNet NumberBox Example
 
@@ -448,7 +498,8 @@ var tabSizeItem = new MenuItemData
 
 #### Imperative Escape Hatch: InteractiveContentFactory
 
-`InteractiveContentFactory` exists for code-created controls and advanced runtime setup. It is not the preferred MVVM path.
+`InteractiveContentFactory` exists for code-created controls and advanced
+runtime setup. It is not the preferred MVVM path.
 
 ```csharp
 var item = new MenuItemData
@@ -469,11 +520,18 @@ var item = new MenuItemData
 };
 ```
 
-Use the factory instead of storing a shared `UIElement` in `InteractiveContent` when menu data can be shown by multiple presenters. WinUI elements can only have one visual parent; a factory creates a fresh element for each realized `MenuItem`.
+Use the factory instead of storing a shared `UIElement` in `InteractiveContent`
+when menu data can be shown by multiple presenters. WinUI elements can only have
+one visual parent; a factory creates a fresh element for each realized
+`MenuItem`.
 
 #### Testable Factory Injection
 
-When a code-created control is necessary, keep the factory as an injected view concern instead of constructing WinUI controls directly in the view model. The view model owns the menu state and depends on a small abstraction; production code supplies the WinUI implementation, while tests can supply a dummy implementation.
+When a code-created control is necessary, keep the factory as an injected view
+concern instead of constructing WinUI controls directly in the view model. The
+view model owns the menu state and depends on a small abstraction; production
+code supplies the WinUI implementation, while tests can supply a dummy
+implementation.
 
 ```csharp
 public interface IMenuInteractiveContentFactory
@@ -565,12 +623,15 @@ public sealed class TestMenuInteractiveContentFactory : IMenuInteractiveContentF
 }
 ```
 
-This pattern is not as pure as `InteractiveContentTemplate`, but it keeps the view model testable:
+This pattern is not as pure as `InteractiveContentTemplate`, but it keeps the
+view model testable:
 
-- no direct `new Slider()` or other WinUI control construction in the view model,
+- no direct `new Slider()` or other WinUI control construction in the view
+  model,
 - interactive state remains in observable model objects,
 - tests can pass a dummy factory or return `null` if they do not realize UI,
-- production views can provide specialized runtime-only controls when a template is not practical.
+- production views can provide specialized runtime-only controls when a template
+  is not practical.
 
 #### Avoid Shared UIElement Instances
 
@@ -585,7 +646,9 @@ var item = new MenuItemData
 };
 ```
 
-If the same `MenuItemData` appears in both a context menu and a menu button, assigning that same `Slider` to a second visual parent can throw a WinRT exception. Prefer a template-backed model or `InteractiveContentFactory`.
+If the same `MenuItemData` appears in both a context menu and a menu button,
+assigning that same `Slider` to a second visual parent can throw a WinRT
+exception. Prefer a template-backed model or `InteractiveContentFactory`.
 
 #### `IMenuSource`
 
@@ -606,7 +669,8 @@ public interface IMenuSource
 
 #### `MenuServices`
 
-Central coordination hub providing lookup, radio-group logic, and interaction control.
+Central coordination hub providing lookup, radio-group logic, and interaction
+control.
 
 **Capabilities:**
 
@@ -657,11 +721,13 @@ Contract for flat, single-level surfaces (menu bars, toolbars).
 
 #### `ICascadedMenuSurface`
 
-Contract for hierarchical, multi-column surfaces supporting arbitrary nesting depth.
+Contract for hierarchical, multi-column surfaces supporting arbitrary nesting
+depth.
 
 **Key Methods:**
 
-- `MenuItemData GetAdjacentItem(level, item, direction, wrap)` – Navigate within column
+- `MenuItemData GetAdjacentItem(level, item, direction, wrap)` – Navigate within
+  column
 - `MenuItemData? GetExpandedItem(level)` – Query column expansion
 - `MenuItemData? GetFocusedItem(level)` – Query column focus
 - `bool FocusItem(level, item, navigationMode)` – Column-specific focus
@@ -715,11 +781,13 @@ Unified coordination engine managing all menu interactions across surfaces.
 
 **Responsibilities:**
 
-- **Navigation Mode Management** – Automatic switching between `PointerInput` and `KeyboardInput`
+- **Navigation Mode Management** – Automatic switching between `PointerInput`
+  and `KeyboardInput`
 - **Focus Management** – Capture on entry, restoration on dismissal
 - **Single-Branch Policy** – Only one submenu open per hierarchical level
 - **Hover Intelligence** – Instant expansion in submenus, conditional in roots
-- **Dismissal Coordination** – Hierarchical collapse with proper focus restoration
+- **Dismissal Coordination** – Hierarchical collapse with proper focus
+  restoration
 - **Event Orchestration** – Centralized handlers for all interaction events
 
 **Key Methods:**
@@ -752,29 +820,35 @@ public sealed class MenuInteractionController
 
 **Interaction Patterns:**
 
-1. **Hover Navigation** – Move pointer over items; submenus expand instantly, roots expand when siblings already open
-2. **Keyboard Navigation** – Arrow keys traverse; Enter/Space invoke; Escape dismisses
-3. **Focus Capture** – First interaction captures original focus owner for restoration
-4. **Single Branch** – Expanding an item collapses any previously expanded sibling at that level
-5. **Smart Dismissal** – ESC restores focus to anchor item; click-outside restores to original owner
+1. **Hover Navigation** – Move pointer over items; submenus expand instantly,
+   roots expand when siblings already open
+2. **Keyboard Navigation** – Arrow keys traverse; Enter/Space invoke; Escape
+   dismisses
+3. **Focus Capture** – First interaction captures original focus owner for
+   restoration
+4. **Single Branch** – Expanding an item collapses any previously expanded
+   sibling at that level
+5. **Smart Dismissal** – ESC restores focus to anchor item; click-outside
+   restores to original owner
 
 ### Presentation Layer
 
 #### `MenuItem`
 
-Custom templated control rendering the four-column item layout for all menu types.
+Custom templated control rendering the four-column item layout for all menu
+types.
 
 **Four-Column Layout:**
 
-| Icon | Text | Accelerator | State |
-|------|------|-------------|-------|
-| 💾 | Save | Ctrl+S | |
-| | New Project | Ctrl+N | |
-| — | — | — | — |
-| 💾 | Auto Save | | ✓ |
-| ✓ | Show Line Numbers | | |
-| 💾 | Wrap Text | Shift+Alt+W | ✓ |
-| | More Options | | → |
+| Icon | Text              | Accelerator | State |
+| ---- | ----------------- | ----------- | ----- |
+| 💾   | Save              | Ctrl+S      |       |
+|      | New Project       | Ctrl+N      |       |
+| —    | —                 | —           | —     |
+| 💾   | Auto Save         |             | ✓     |
+| ✓    | Show Line Numbers |             |       |
+| 💾   | Wrap Text         | Shift+Alt+W | ✓     |
+|      | More Options      |             | →     |
 
 **Column Specifications:**
 
@@ -811,25 +885,33 @@ Custom templated control rendering the four-column item layout for all menu type
 
 #### `ExpandableMenuBar`
 
-Space-efficient root surface that keeps a hamburger affordance in compact mode and swaps it for a full `MenuBar` in-place when expanded. The control uses the same `MenuInteractionController` as `MenuBar`, so hover navigation, mnemonics, and focus management behave identically whether the bar is expanded manually or programmatically.
+Space-efficient root surface that keeps a hamburger affordance in compact mode
+and swaps it for a full `MenuBar` in-place when expanded. The control uses the
+same `MenuInteractionController` as `MenuBar`, so hover navigation, mnemonics,
+and focus management behave identically whether the bar is expanded manually or
+programmatically.
 
 **Behavior highlights:**
 
 - Default state keeps only the hamburger visible in layout—ideal for title bars.
-- Expanding hides the hamburger, reveals the embedded `MenuBar`, and automatically expands the first interactive root item for a “lightning start.”
-- Dismissing (Escape, outside click, command completion, or code) restores the hamburger instantly without relying on popups or light-dismiss chrome.
+- Expanding hides the hamburger, reveals the embedded `MenuBar`, and
+  automatically expands the first interactive root item for a “lightning start.”
+- Dismissing (Escape, outside click, command completion, or code) restores the
+  hamburger instantly without relying on popups or light-dismiss chrome.
 
 **Lifecycle events:**
 
 - `Expanded` – Raised after the control transitions to the full menu bar.
-- `Collapsed` – Raised when the control returns to the hamburger state and provides the dismissal reason via `MenuDismissedEventArgs.Kind`.
+- `Collapsed` – Raised when the control returns to the hamburger state and
+  provides the dismissal reason via `MenuDismissedEventArgs.Kind`.
 
 **Template parts:**
 
 - `PART_RootGrid` – Root container holding both states.
 - `PART_HamburgerButton` – The toggle button rendered in compact mode.
 - `PART_MenuBarContainer` – Layout slot that hosts the menu bar when expanded.
-- `PART_MenuBar` – The embedded `MenuBar` instance that projects the shared `IMenuSource`.
+- `PART_MenuBar` – The embedded `MenuBar` instance that projects the shared
+  `IMenuSource`.
 
 #### `MenuBar`
 
@@ -850,16 +932,21 @@ Horizontal menu bar control implementing `IRootMenuSurface`.
 
 **Host Strategy:**
 
-Uses pluggable `ICascadedMenuHost` (default: `PopupMenuHost`) to render submenu cascades via `CascadedColumnsPresenter`.
+Uses pluggable `ICascadedMenuHost` (default: `PopupMenuHost`) to render submenu
+cascades via `CascadedColumnsPresenter`.
 
 #### `MenuButton`
 
-Root-level button control that exposes `IRootMenuSurface` behavior while retaining the WinUI `Button` template. Instances opt into alternative visual chrome by setting the `Chrome` dependency property:
+Root-level button control that exposes `IRootMenuSurface` behavior while
+retaining the WinUI `Button` template. Instances opt into alternative visual
+chrome by setting the `Chrome` dependency property:
 
 - `Chrome="Default"` (default) inherits the system button styling.
-- `Chrome="Transparent"` removes fill/border while clipping hover/press states to the configured `CornerRadius`.
+- `Chrome="Transparent"` removes fill/border while clipping hover/press states
+  to the configured `CornerRadius`.
 
-`MenuButton` automatically loads its resource dictionary; consumers can switch chrome without merging XAML by setting the property at design time or runtime.
+`MenuButton` automatically loads its resource dictionary; consumers can switch
+chrome without merging XAML by setting the property at design time or runtime.
 
 #### `MenuFlyout`
 
@@ -888,7 +975,8 @@ public sealed class MenuFlyout : FlyoutBase
 
 #### `CascadedColumnsPresenter`
 
-Multi-column stack renderer for hierarchical menus implementing `ICascadedMenuSurface`.
+Multi-column stack renderer for hierarchical menus implementing
+`ICascadedMenuSurface`.
 
 **Architecture:**
 
@@ -928,13 +1016,18 @@ Single vertical column of menu items.
 
 #### `ContextMenu`
 
-Attached behavior that binds a menu definition to any `FrameworkElement` through the `menus:ContextMenu.MenuSource` property. When the element raises a context request (right-click, Shift+F10), the control spins up the appropriate host (`PopupMenuHost` by default) and mirrors the same interaction model used by menu bars and menu buttons.
+Attached behavior that binds a menu definition to any `FrameworkElement` through
+the `menus:ContextMenu.MenuSource` property. When the element raises a context
+request (right-click, Shift+F10), the control spins up the appropriate host
+(`PopupMenuHost` by default) and mirrors the same interaction model used by menu
+bars and menu buttons.
 
 ### Host Abstraction Layer
 
 #### `ICascadedMenuHost`
 
-Pluggable hosting interface decoupling cascade logic from presentation mechanism.
+Pluggable hosting interface decoupling cascade logic from presentation
+mechanism.
 
 ```csharp
 internal interface ICascadedMenuHost : IDisposable, ICascadedMenuSurface
@@ -997,7 +1090,8 @@ var menu = new MenuBuilder()
     .Build();
 ```
 
-`MenuServices.HandleGroupSelection` automatically ensures only one item per `RadioGroupId` is checked.
+`MenuServices.HandleGroupSelection` automatically ensures only one item per
+`RadioGroupId` is checked.
 
 ### Dynamic Menu Updates
 
@@ -1043,9 +1137,13 @@ Support for all WinUI `IconSource` types:
 
 ### Programmatic Menu Control
 
-> ⚠️ **Note:** The current API shown below is the low-level interaction controller interface. A more ergonomic, developer-friendly public API is planned for a future release to simplify common programmatic scenarios.
+> ⚠️ **Note:** The current API shown below is the low-level interaction
+> controller interface. A more ergonomic, developer-friendly public API is
+> planned for a future release to simplify common programmatic scenarios.
 
-The **`MenuInteractionController`** is the central coordination point for all menu interactions, including programmatic control. Currently, you can access it through `MenuServices`:
+The **`MenuInteractionController`** is the central coordination point for all
+menu interactions, including programmatic control. Currently, you can access it
+through `MenuServices`:
 
 ```csharp
 // Get the controller from your menu source
@@ -1119,83 +1217,83 @@ host.MenuSource = submenuView;
 
 ### MenuBuilder Methods
 
-| Method | Signature | Description |
-|--------|-----------|-------------|
-| `AddMenuItem` | `(string, ICommand?, IconSource?, string?)` | Add command item |
-| `AddMenuItem` | `(MenuItemData)` | Add pre-configured item |
-| `AddSubmenu` | `(string, Action<MenuBuilder>, IconSource?)` | Add submenu with children |
-| `AddSeparator` | `(string? label = null)` | Add visual separator with optional label |
-| `AddCheckableMenuItem` | `(string, bool, ICommand?, IconSource?, string?)` | Add toggle item |
-| `AddRadioMenuItem` | `(string, string, bool, ICommand?, IconSource?, string?)` | Add radio group item |
-| `Build` | `()` | Finalize and return `IMenuSource` |
+| Method                 | Signature                                                 | Description                              |
+| ---------------------- | --------------------------------------------------------- | ---------------------------------------- |
+| `AddMenuItem`          | `(string, ICommand?, IconSource?, string?)`               | Add command item                         |
+| `AddMenuItem`          | `(MenuItemData)`                                          | Add pre-configured item                  |
+| `AddSubmenu`           | `(string, Action<MenuBuilder>, IconSource?)`              | Add submenu with children                |
+| `AddSeparator`         | `(string? label = null)`                                  | Add visual separator with optional label |
+| `AddCheckableMenuItem` | `(string, bool, ICommand?, IconSource?, string?)`         | Add toggle item                          |
+| `AddRadioMenuItem`     | `(string, string, bool, ICommand?, IconSource?, string?)` | Add radio group item                     |
+| `Build`                | `()`                                                      | Finalize and return `IMenuSource`        |
 
 ### MenuItemData Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `Text` | `string` | Display text (use `&` for mnemonics) |
-| `Command` | `ICommand?` | Command to execute |
-| `Icon` | `IconSource?` | Visual icon |
-| `AcceleratorText` | `string?` | Keyboard shortcut display |
-| `Mnemonic` | `char?` | Extracted mnemonic character |
-| `IsEnabled` | `bool` | Enabled state |
-| `IsInteractive` | `bool` | Computed: `!IsSeparator && IsEnabled` |
-| `IsCheckable` | `bool` | Can be toggled |
-| `IsChecked` | `bool` | Current check state |
-| `IsExpanded` | `bool` | Submenu expansion state |
-| `RadioGroupId` | `string?` | Radio group membership |
-| `SubItems` | `IEnumerable<MenuItemData>` | Child items |
-| `IsSeparator` | `bool` | Separator flag |
-| `SeparatorLabel` | `string?` | Optional label rendered over a separator line |
-| `HasSeparatorLabel` | `bool` | Computed: separator label is not null or whitespace |
-| `InteractiveContent` | `object?` | Data/content hosted inside the item; use model objects for MVVM |
-| `InteractiveContentTemplate` | `DataTemplate?` | Template used to render `InteractiveContent` |
-| `InteractiveContentFactory` | `Func<object?>?` | Imperative per-realization content factory for code-created controls |
-| `HasInteractiveContent` | `bool` | Computed: content or content factory exists |
-| `HasChildren` | `bool` | Computed: `SubItems.Any()` |
+| Property                     | Type                        | Description                                                          |
+| ---------------------------- | --------------------------- | -------------------------------------------------------------------- |
+| `Text`                       | `string`                    | Display text (use `&` for mnemonics)                                 |
+| `Command`                    | `ICommand?`                 | Command to execute                                                   |
+| `Icon`                       | `IconSource?`               | Visual icon                                                          |
+| `AcceleratorText`            | `string?`                   | Keyboard shortcut display                                            |
+| `Mnemonic`                   | `char?`                     | Extracted mnemonic character                                         |
+| `IsEnabled`                  | `bool`                      | Enabled state                                                        |
+| `IsInteractive`              | `bool`                      | Computed: `!IsSeparator && IsEnabled`                                |
+| `IsCheckable`                | `bool`                      | Can be toggled                                                       |
+| `IsChecked`                  | `bool`                      | Current check state                                                  |
+| `IsExpanded`                 | `bool`                      | Submenu expansion state                                              |
+| `RadioGroupId`               | `string?`                   | Radio group membership                                               |
+| `SubItems`                   | `IEnumerable<MenuItemData>` | Child items                                                          |
+| `IsSeparator`                | `bool`                      | Separator flag                                                       |
+| `SeparatorLabel`             | `string?`                   | Optional label rendered over a separator line                        |
+| `HasSeparatorLabel`          | `bool`                      | Computed: separator label is not null or whitespace                  |
+| `InteractiveContent`         | `object?`                   | Data/content hosted inside the item; use model objects for MVVM      |
+| `InteractiveContentTemplate` | `DataTemplate?`             | Template used to render `InteractiveContent`                         |
+| `InteractiveContentFactory`  | `Func<object?>?`            | Imperative per-realization content factory for code-created controls |
+| `HasInteractiveContent`      | `bool`                      | Computed: content or content factory exists                          |
+| `HasChildren`                | `bool`                      | Computed: `SubItems.Any()`                                           |
 
 ### MenuServices API
 
-| Member | Type | Description |
-|--------|------|-------------|
-| `InteractionController` | `MenuInteractionController` | Shared interaction coordinator |
-| `TryGetMenuItemById` | `(string, out MenuItemData?)` | Fast ID lookup |
+| Member                  | Type                          | Description                    |
+| ----------------------- | ----------------------------- | ------------------------------ |
+| `InteractionController` | `MenuInteractionController`   | Shared interaction coordinator |
+| `TryGetMenuItemById`    | `(string, out MenuItemData?)` | Fast ID lookup                 |
 
 ### MenuInteractionController Events
 
-| Method | Parameters | Description |
-|--------|-----------|-------------|
-| `OnItemHoverStarted` | `(context, item)` | Pointer entered item |
-| `OnItemHoverEnded` | `(context, item)` | Pointer left item |
-| `OnItemFocusReceived` | `(context, item, source)` | Item received focus |
-| `OnItemFocusLost` | `(context, item)` | Item lost focus |
-| `OnNavigateRequested` | `(context, direction)` | Arrow key navigation |
-| `OnExpandRequested` | `(context, item, source)` | Expand submenu request |
-| `OnItemInvoked` | `(context, item, source)` | Item selected |
-| `OnDismissRequested` | `(context, kind)` | Dismissal requested |
-| `OnDismissed` | `(context)` | Surface dismissed |
+| Method                | Parameters                | Description            |
+| --------------------- | ------------------------- | ---------------------- |
+| `OnItemHoverStarted`  | `(context, item)`         | Pointer entered item   |
+| `OnItemHoverEnded`    | `(context, item)`         | Pointer left item      |
+| `OnItemFocusReceived` | `(context, item, source)` | Item received focus    |
+| `OnItemFocusLost`     | `(context, item)`         | Item lost focus        |
+| `OnNavigateRequested` | `(context, direction)`    | Arrow key navigation   |
+| `OnExpandRequested`   | `(context, item, source)` | Expand submenu request |
+| `OnItemInvoked`       | `(context, item, source)` | Item selected          |
+| `OnDismissRequested`  | `(context, kind)`         | Dismissal requested    |
+| `OnDismissed`         | `(context)`               | Surface dismissed      |
 
 ### MenuItem Events
 
-| Event | Args | Description |
-|-------|------|-------------|
-| `Invoked` | `MenuItemInvokedEventArgs` | Item clicked/activated |
-| `SubmenuRequested` | `MenuSubmenuRequestEventArgs` | Submenu should open |
-| `HoverStarted` | `MenuItemHoverChangedEventArgs` | Pointer entered |
-| `HoverEnded` | `MenuItemHoverChangedEventArgs` | Pointer left |
+| Event              | Args                            | Description            |
+| ------------------ | ------------------------------- | ---------------------- |
+| `Invoked`          | `MenuItemInvokedEventArgs`      | Item clicked/activated |
+| `SubmenuRequested` | `MenuSubmenuRequestEventArgs`   | Submenu should open    |
+| `HoverStarted`     | `MenuItemHoverChangedEventArgs` | Pointer entered        |
+| `HoverEnded`       | `MenuItemHoverChangedEventArgs` | Pointer left           |
 
 ### ExpandableMenuBar Members
 
-| Member | Type | Description |
-|--------|------|-------------|
+| Member       | Type           | Description                                                            |
+| ------------ | -------------- | ---------------------------------------------------------------------- |
 | `MenuSource` | `IMenuSource?` | Shared menu definition rendered by both the hamburger and expanded bar |
-| `IsExpanded` | `bool` | Indicates whether the control is currently showing the full menu bar |
+| `IsExpanded` | `bool`         | Indicates whether the control is currently showing the full menu bar   |
 
 ### ExpandableMenuBar Events
 
-| Event | Args | Description |
-|-------|------|-------------|
-| `Expanded` | `EventArgs` | Raised after the control transitions to the expanded state |
+| Event       | Args                     | Description                                                       |
+| ----------- | ------------------------ | ----------------------------------------------------------------- |
+| `Expanded`  | `EventArgs`              | Raised after the control transitions to the expanded state        |
 | `Collapsed` | `MenuDismissedEventArgs` | Raised after the control collapses; includes the dismissal reason |
 
 ### Enumerations
@@ -1232,11 +1330,13 @@ host.MenuSource = submenuView;
 #### `MenuButtonChrome`
 
 - `Default` – Standard WinUI button chrome loaded from `DefaultButtonStyle`.
-- `Transparent` – Borderless chrome that clips hover/press states to the button's `CornerRadius`.
+- `Transparent` – Borderless chrome that clips hover/press states to the
+  button's `CornerRadius`.
 
 ## 🧪 Testing
 
-The menu system's surface abstraction enables comprehensive testing without UI dependencies.
+The menu system's surface abstraction enables comprehensive testing without UI
+dependencies.
 
 **Test Coverage:**
 
@@ -1252,7 +1352,7 @@ The menu system's surface abstraction enables comprehensive testing without UI d
 Run tests:
 
 ```bash
-dotnet test projects/Controls/Menus/tests/Controls.Menus.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Controls/Menus/tests
 ```
 
 ## 🎨 Customization
@@ -1303,7 +1403,8 @@ internal class CustomMenuHost : ICascadedMenuHost
 
 ### Data-First Philosophy
 
-All menu logic operates on `MenuItemData` hierarchies independent of presentation. This enables:
+All menu logic operates on `MenuItemData` hierarchies independent of
+presentation. This enables:
 
 - **Testability** – Full unit testing without UI instantiation
 - **Reusability** – Same data across multiple surface types
@@ -1349,15 +1450,19 @@ Contributions are welcome! Please:
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](../../../LICENSE) file for details.
+This project is licensed under the MIT License - see the
+[LICENSE](../../../LICENSE) file for details.
 
 ## 🙏 Acknowledgments
 
 Built with:
 
-- [WinUI 3](https://docs.microsoft.com/windows/apps/winui/) – Modern Windows UI framework
-- [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) – MVVM infrastructure
-- [Microsoft.Extensions.Logging](https://docs.microsoft.com/dotnet/core/extensions/logging) – Logging abstractions
+- [WinUI 3](https://docs.microsoft.com/windows/apps/winui/) – Modern Windows UI
+  framework
+- [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) – MVVM
+  infrastructure
+- [Microsoft.Extensions.Logging](https://docs.microsoft.com/dotnet/core/extensions/logging)
+  – Logging abstractions
 
 Inspired by:
 
@@ -1367,4 +1472,5 @@ Inspired by:
 
 ---
 
-**DroidNet.Controls.Menus** – Sophisticated menu architecture for modern Windows applications. 🚀
+**DroidNet.Controls.Menus** – Sophisticated menu architecture for modern Windows
+applications. 🚀

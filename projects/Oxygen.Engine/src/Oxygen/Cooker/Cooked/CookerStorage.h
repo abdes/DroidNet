@@ -39,7 +39,9 @@ enum class PathKind : uint8_t {
 /*!
  It satisfies `serio::PatchableOutputStream`, so a writer streams, hashes and
  patches through it as through any Serio stream. Destroying it without a
- commit leaves the destination as it was.
+ commit leaves the destination as it was. `Commit` spends it, whether it
+ succeeds or not: every later call that can fail is
+ `std::errc::bad_file_descriptor`.
 */
 class Publication {
 public:

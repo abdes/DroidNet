@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -469,19 +468,23 @@ namespace {
       }
       break;
     case ValueType::kFloat:
-      if (document.is_number() && std::isfinite(document.get<double>())) {
-        value = document.get<float>();
+      if (document.is_number()) {
+        if (const auto cooked = ToCookedFloat(document.get<double>());
+          cooked.has_value()) {
+          value = *cooked;
+        }
       }
       break;
     case ValueType::kVec3:
       if (document.is_array() && document.size() == 3
         && std::ranges::all_of(document, [](const json& axis) -> bool {
-             return axis.is_number() && std::isfinite(axis.get<double>());
+             return axis.is_number()
+               && ToCookedFloat(axis.get<double>()).has_value();
            })) {
         value = std::array {
-          document.at(0).get<float>(),
-          document.at(1).get<float>(),
-          document.at(2).get<float>(),
+          static_cast<float>(document.at(0).get<double>()),
+          static_cast<float>(document.at(1).get<double>()),
+          static_cast<float>(document.at(2).get<double>()),
         };
       }
       break;
@@ -633,144 +636,174 @@ namespace {
     return true;
   }
 
-  //! Copies the leading elements of a JSON number array into a fixed field.
-  auto CopyFloatArray(const json& source, const std::span<float> dest) -> void
-  {
-    for (size_t i = 0; auto& value : dest) {
-      value = source.at(i++).get<float>();
+  //! Copies the leading elements of the number arrays of one environment
+  //! object into fixed fields; an element no float holds is refused, and the
+  //! copier no longer valid.
+  class FloatArrayCopier final {
+  public:
+    FloatArrayCopier(
+      SourceContext& context, const json& source, json::json_pointer pointer)
+      : context_(&context)
+      , source_(&source)
+      , pointer_(std::move(pointer))
+    {
     }
-  }
 
-  auto BuildSkyAtmosphereSystemRecord(const json& source)
-    -> data::pak::world::SkyAtmosphereEnvironmentRecord
+    auto Copy(const std::string_view key, const std::span<float> dest) -> void
+    {
+      const auto& values = source_->at(key);
+      for (size_t i = 0; i < dest.size(); ++i) {
+        if (!ToCookedFloat(values.at(i).get<double>()).has_value()) {
+          AddDiagnostic(*context_, ImportSeverity::kError,
+            std::string(import_codes::kSceneDescriptorPropertyOutOfRange),
+            "Property '" + std::string(key)
+              + "' holds a number outside the range of a float",
+            pointer_ / std::string(key) / i);
+          valid_ = false;
+          return;
+        }
+      }
+      for (size_t i = 0; auto& value : dest) {
+        value = static_cast<float>(values.at(i++).get<double>());
+      }
+    }
+
+    //! Reads the number `key` into `out` when the object has it; one no float
+    //! holds is refused.
+    auto Scalar(const std::string_view key, float& out) -> void
+    {
+      const auto found = source_->find(key);
+      if (found == source_->end()) {
+        return;
+      }
+      const auto value = ToCookedFloat(found->get<double>());
+      if (!value.has_value()) {
+        AddDiagnostic(*context_, ImportSeverity::kError,
+          std::string(import_codes::kSceneDescriptorPropertyOutOfRange),
+          "Property '" + std::string(key)
+            + "' holds a number outside the range of a float",
+          pointer_ / std::string(key));
+        valid_ = false;
+        return;
+      }
+      out = *value;
+    }
+
+    //! Whether every number copied so far was held by its field.
+    [[nodiscard]] auto Valid() const -> bool { return valid_; }
+
+  private:
+    observer_ptr<SourceContext> context_;
+    observer_ptr<const json> source_;
+    json::json_pointer pointer_;
+    bool valid_ { true };
+  };
+
+  auto BuildSkyAtmosphereSystemRecord(
+    SourceContext& context, const json& source)
+    -> std::optional<data::pak::world::SkyAtmosphereEnvironmentRecord>
   {
+    auto floats = FloatArrayCopier { context, source,
+      json::json_pointer { "/environment/sky_atmosphere" } };
     auto record = data::pak::world::SkyAtmosphereEnvironmentRecord {};
     record.enabled = source.value("enabled", true) ? 1U : 0U;
-    record.planet_radius_m
-      = source.value("planet_radius_m", record.planet_radius_m);
-    record.atmosphere_height_m
-      = source.value("atmosphere_height_m", record.atmosphere_height_m);
-    CopyFloatArray(source.at("ground_albedo_rgb"), record.ground_albedo_rgb);
-    CopyFloatArray(
-      source.at("rayleigh_scattering_rgb"), record.rayleigh_scattering_rgb);
-    record.rayleigh_scale_height_m
-      = source.value("rayleigh_scale_height_m", record.rayleigh_scale_height_m);
-    CopyFloatArray(source.at("mie_scattering_rgb"), record.mie_scattering_rgb);
-    CopyFloatArray(source.at("mie_absorption_rgb"), record.mie_absorption_rgb);
-    record.mie_scale_height_m
-      = source.value("mie_scale_height_m", record.mie_scale_height_m);
-    record.mie_g = source.value("mie_anisotropy", record.mie_g);
-    CopyFloatArray(source.at("ozone_absorption_rgb"), record.absorption_rgb);
-    CopyFloatArray(
-      source.at("ozone_density_profile"), record.ozone_density_profile);
-    record.multi_scattering_factor
-      = source.value("multi_scattering_factor", record.multi_scattering_factor);
-    CopyFloatArray(
-      source.at("sky_luminance_factor_rgb"), record.sky_luminance_factor_rgb);
-    CopyFloatArray(source.at("sky_and_aerial_perspective_luminance_factor_rgb"),
+    floats.Scalar("planet_radius_m", record.planet_radius_m);
+    floats.Scalar("atmosphere_height_m", record.atmosphere_height_m);
+    floats.Copy("ground_albedo_rgb", record.ground_albedo_rgb);
+    floats.Copy("rayleigh_scattering_rgb", record.rayleigh_scattering_rgb);
+    floats.Scalar("rayleigh_scale_height_m", record.rayleigh_scale_height_m);
+    floats.Copy("mie_scattering_rgb", record.mie_scattering_rgb);
+    floats.Copy("mie_absorption_rgb", record.mie_absorption_rgb);
+    floats.Scalar("mie_scale_height_m", record.mie_scale_height_m);
+    floats.Scalar("mie_anisotropy", record.mie_g);
+    floats.Copy("ozone_absorption_rgb", record.absorption_rgb);
+    floats.Copy("ozone_density_profile", record.ozone_density_profile);
+    floats.Scalar("multi_scattering_factor", record.multi_scattering_factor);
+    floats.Copy("sky_luminance_factor_rgb", record.sky_luminance_factor_rgb);
+    floats.Copy("sky_and_aerial_perspective_luminance_factor_rgb",
       record.sky_and_aerial_perspective_luminance_factor_rgb);
-    record.aerial_perspective_distance_scale
-      = source.value("aerial_perspective_distance_scale",
-        record.aerial_perspective_distance_scale);
-    record.aerial_scattering_strength = source.value(
+    floats.Scalar("aerial_perspective_distance_scale",
+      record.aerial_perspective_distance_scale);
+    floats.Scalar(
       "aerial_scattering_strength", record.aerial_scattering_strength);
-    record.aerial_perspective_start_depth_m
-      = source.value("aerial_perspective_start_depth_m",
-        record.aerial_perspective_start_depth_m);
-    record.height_fog_contribution
-      = source.value("height_fog_contribution", record.height_fog_contribution);
-    record.trace_sample_count_scale = source.value(
-      "trace_sample_count_scale", record.trace_sample_count_scale);
-    record.transmittance_min_light_elevation_deg
-      = source.value("transmittance_min_light_elevation_deg",
-        record.transmittance_min_light_elevation_deg);
+    floats.Scalar("aerial_perspective_start_depth_m",
+      record.aerial_perspective_start_depth_m);
+    floats.Scalar("height_fog_contribution", record.height_fog_contribution);
+    floats.Scalar("trace_sample_count_scale", record.trace_sample_count_scale);
+    floats.Scalar("transmittance_min_light_elevation_deg",
+      record.transmittance_min_light_elevation_deg);
     record.sun_disk_enabled = source.value("sun_disk_enabled", true) ? 1U : 0U;
     record.holdout = source.value("holdout", false) ? 1U : 0U;
     record.render_in_main_pass
       = source.value("render_in_main_pass", true) ? 1U : 0U;
 
+    if (!floats.Valid()) {
+      return std::nullopt;
+    }
     return record;
   }
 
-  auto BuildFogSystemRecord(const json& source) -> SceneSource::Fog
+  auto BuildFogSystemRecord(SourceContext& context, const json& source)
+    -> std::optional<SceneSource::Fog>
   {
+    auto floats = FloatArrayCopier { context, source,
+      json::json_pointer { "/environment/fog" } };
     auto prepared = SceneSource::Fog {};
     auto& record = prepared.record;
     record.enabled = source.value("enabled", true) ? 1U : 0U;
     record.model = source.value("model", record.model);
-    record.extinction_sigma_t_per_m = source.value(
-      "extinction_sigma_t_per_m", record.extinction_sigma_t_per_m);
-    record.height_falloff_per_m
-      = source.value("height_falloff_per_m", record.height_falloff_per_m);
-    record.height_offset_m
-      = source.value("height_offset_m", record.height_offset_m);
-    record.start_distance_m
-      = source.value("start_distance_m", record.start_distance_m);
-    record.max_opacity = source.value("max_opacity", record.max_opacity);
-    CopyFloatArray(source.at("single_scattering_albedo_rgb"),
-      record.single_scattering_albedo_rgb);
-    record.anisotropy_g = source.value("anisotropy_g", record.anisotropy_g);
+    floats.Scalar("extinction_sigma_t_per_m", record.extinction_sigma_t_per_m);
+    floats.Scalar("height_falloff_per_m", record.height_falloff_per_m);
+    floats.Scalar("height_offset_m", record.height_offset_m);
+    floats.Scalar("start_distance_m", record.start_distance_m);
+    floats.Scalar("max_opacity", record.max_opacity);
+    floats.Copy(
+      "single_scattering_albedo_rgb", record.single_scattering_albedo_rgb);
+    floats.Scalar("anisotropy_g", record.anisotropy_g);
     record.enable_height_fog
       = source.value("enable_height_fog", true) ? 1U : 0U;
     record.enable_volumetric_fog
       = source.value("enable_volumetric_fog", false) ? 1U : 0U;
-    record.second_fog_density
-      = source.value("second_fog_density", record.second_fog_density);
-    record.second_fog_height_falloff = source.value(
+    floats.Scalar("second_fog_density", record.second_fog_density);
+    floats.Scalar(
       "second_fog_height_falloff", record.second_fog_height_falloff);
-    record.second_fog_height_offset = source.value(
-      "second_fog_height_offset", record.second_fog_height_offset);
-    CopyFloatArray(source.at("fog_inscattering_luminance"),
-      record.fog_inscattering_luminance);
-    CopyFloatArray(source.at("sky_atmosphere_ambient_contribution_color_scale"),
+    floats.Scalar("second_fog_height_offset", record.second_fog_height_offset);
+    floats.Copy(
+      "fog_inscattering_luminance", record.fog_inscattering_luminance);
+    floats.Copy("sky_atmosphere_ambient_contribution_color_scale",
       record.sky_atmosphere_ambient_contribution_color_scale);
     if (source.contains("inscattering_color_cubemap_ref")) {
       prepared.cubemap
         = source.at("inscattering_color_cubemap_ref").get<std::string>();
     }
-    record.inscattering_color_cubemap_angle
-      = source.value("inscattering_color_cubemap_angle",
-        record.inscattering_color_cubemap_angle);
-    CopyFloatArray(
-      source.at("inscattering_texture_tint"), record.inscattering_texture_tint);
-    record.fully_directional_inscattering_color_distance
-      = source.value("fully_directional_inscattering_color_distance",
-        record.fully_directional_inscattering_color_distance);
-    record.non_directional_inscattering_color_distance
-      = source.value("non_directional_inscattering_color_distance",
-        record.non_directional_inscattering_color_distance);
-    CopyFloatArray(source.at("directional_inscattering_luminance"),
+    floats.Scalar("inscattering_color_cubemap_angle",
+      record.inscattering_color_cubemap_angle);
+    floats.Copy("inscattering_texture_tint", record.inscattering_texture_tint);
+    floats.Scalar("fully_directional_inscattering_color_distance",
+      record.fully_directional_inscattering_color_distance);
+    floats.Scalar("non_directional_inscattering_color_distance",
+      record.non_directional_inscattering_color_distance);
+    floats.Copy("directional_inscattering_luminance",
       record.directional_inscattering_luminance);
-    record.directional_inscattering_exponent
-      = source.value("directional_inscattering_exponent",
-        record.directional_inscattering_exponent);
-    record.directional_inscattering_start_distance
-      = source.value("directional_inscattering_start_distance",
-        record.directional_inscattering_start_distance);
-    record.end_distance_m
-      = source.value("end_distance_m", record.end_distance_m);
-    record.fog_cutoff_distance_m
-      = source.value("fog_cutoff_distance_m", record.fog_cutoff_distance_m);
-    record.volumetric_fog_scattering_distribution
-      = source.value("volumetric_fog_scattering_distribution",
-        record.volumetric_fog_scattering_distribution);
-    CopyFloatArray(
-      source.at("volumetric_fog_albedo"), record.volumetric_fog_albedo);
-    CopyFloatArray(
-      source.at("volumetric_fog_emissive"), record.volumetric_fog_emissive);
-    record.volumetric_fog_extinction_scale
-      = source.value("volumetric_fog_extinction_scale",
-        record.volumetric_fog_extinction_scale);
-    record.volumetric_fog_distance
-      = source.value("volumetric_fog_distance", record.volumetric_fog_distance);
-    record.volumetric_fog_start_distance = source.value(
+    floats.Scalar("directional_inscattering_exponent",
+      record.directional_inscattering_exponent);
+    floats.Scalar("directional_inscattering_start_distance",
+      record.directional_inscattering_start_distance);
+    floats.Scalar("end_distance_m", record.end_distance_m);
+    floats.Scalar("fog_cutoff_distance_m", record.fog_cutoff_distance_m);
+    floats.Scalar("volumetric_fog_scattering_distribution",
+      record.volumetric_fog_scattering_distribution);
+    floats.Copy("volumetric_fog_albedo", record.volumetric_fog_albedo);
+    floats.Copy("volumetric_fog_emissive", record.volumetric_fog_emissive);
+    floats.Scalar("volumetric_fog_extinction_scale",
+      record.volumetric_fog_extinction_scale);
+    floats.Scalar("volumetric_fog_distance", record.volumetric_fog_distance);
+    floats.Scalar(
       "volumetric_fog_start_distance", record.volumetric_fog_start_distance);
-    record.volumetric_fog_near_fade_in_distance
-      = source.value("volumetric_fog_near_fade_in_distance",
-        record.volumetric_fog_near_fade_in_distance);
-    record.volumetric_fog_static_lighting_scattering_intensity
-      = source.value("volumetric_fog_static_lighting_scattering_intensity",
-        record.volumetric_fog_static_lighting_scattering_intensity);
+    floats.Scalar("volumetric_fog_near_fade_in_distance",
+      record.volumetric_fog_near_fade_in_distance);
+    floats.Scalar("volumetric_fog_static_lighting_scattering_intensity",
+      record.volumetric_fog_static_lighting_scattering_intensity);
     record.override_light_colors_with_fog_inscattering_colors
       = source.value(
           "override_light_colors_with_fog_inscattering_colors", false)
@@ -784,11 +817,17 @@ namespace {
     record.visible_in_real_time_sky_captures
       = source.value("visible_in_real_time_sky_captures", true) ? 1U : 0U;
 
+    if (!floats.Valid()) {
+      return std::nullopt;
+    }
     return prepared;
   }
 
-  auto BuildSkyLightSystemRecord(const json& source) -> SceneSource::SkyLight
+  auto BuildSkyLightSystemRecord(SourceContext& context, const json& source)
+    -> std::optional<SceneSource::SkyLight>
   {
+    auto floats = FloatArrayCopier { context, source,
+      json::json_pointer { "/environment/sky_light" } };
     auto prepared = SceneSource::SkyLight {};
     auto& record = prepared.record;
     record.enabled = source.value("enabled", true) ? 1U : 0U;
@@ -796,34 +835,35 @@ namespace {
     if (source.contains("cubemap_ref")) {
       prepared.cubemap = source.at("cubemap_ref").get<std::string>();
     }
-    record.illuminance_lux
-      = source.value("illuminance_lux", record.illuminance_lux);
-    record.intensity = source.value("intensity", record.intensity);
-    CopyFloatArray(source.at("tint_rgb"), record.tint_rgb);
-    record.diffuse_intensity
-      = source.value("diffuse_intensity", record.diffuse_intensity);
-    record.specular_intensity
-      = source.value("specular_intensity", record.specular_intensity);
+    floats.Scalar("illuminance_lux", record.illuminance_lux);
+    floats.Scalar("intensity", record.intensity);
+    floats.Copy("tint_rgb", record.tint_rgb);
+    floats.Scalar("diffuse_intensity", record.diffuse_intensity);
+    floats.Scalar("specular_intensity", record.specular_intensity);
 
-    record.source_cubemap_angle_radians = source.value(
+    floats.Scalar(
       "source_cubemap_angle_radians", record.source_cubemap_angle_radians);
-    CopyFloatArray(
-      source.at("lower_hemisphere_color"), record.lower_hemisphere_color);
+    floats.Copy("lower_hemisphere_color", record.lower_hemisphere_color);
     record.lower_hemisphere_is_solid_color
       = source.value("lower_hemisphere_is_solid_color", true) ? 1U : 0U;
-    record.lower_hemisphere_blend_alpha = source.value(
+    floats.Scalar(
       "lower_hemisphere_blend_alpha", record.lower_hemisphere_blend_alpha);
-    record.volumetric_scattering_intensity
-      = source.value("volumetric_scattering_intensity",
-        record.volumetric_scattering_intensity);
+    floats.Scalar("volumetric_scattering_intensity",
+      record.volumetric_scattering_intensity);
     record.affect_reflections
       = source.value("affect_reflections", true) ? 1U : 0U;
 
+    if (!floats.Valid()) {
+      return std::nullopt;
+    }
     return prepared;
   }
 
-  auto BuildSkySphereSystemRecord(const json& source) -> SceneSource::SkySphere
+  auto BuildSkySphereSystemRecord(SourceContext& context, const json& source)
+    -> std::optional<SceneSource::SkySphere>
   {
+    auto floats = FloatArrayCopier { context, source,
+      json::json_pointer { "/environment/sky_sphere" } };
     auto prepared = SceneSource::SkySphere {};
     auto& record = prepared.record;
     record.enabled = source.value("enabled", true) ? 1U : 0U;
@@ -832,15 +872,16 @@ namespace {
       prepared.cubemap = source.at("cubemap_ref").get<std::string>();
     }
     if (source.contains("solid_color_rgb")) {
-      CopyFloatArray(source.at("solid_color_rgb"), record.solid_color_rgb);
+      floats.Copy("solid_color_rgb", record.solid_color_rgb);
     }
-    record.illuminance_lux
-      = source.value("illuminance_lux", record.illuminance_lux);
-    record.intensity = source.value("intensity", record.intensity);
-    record.rotation_radians
-      = source.value("rotation_radians", record.rotation_radians);
+    floats.Scalar("illuminance_lux", record.illuminance_lux);
+    floats.Scalar("intensity", record.intensity);
+    floats.Scalar("rotation_radians", record.rotation_radians);
     if (source.contains("tint_rgb")) {
-      CopyFloatArray(source.at("tint_rgb"), record.tint_rgb);
+      floats.Copy("tint_rgb", record.tint_rgb);
+    }
+    if (!floats.Valid()) {
+      return std::nullopt;
     }
     return prepared;
   }
@@ -848,6 +889,8 @@ namespace {
   auto BuildPostProcessSystemRecord(SourceContext& context, const json& source)
     -> std::optional<SceneSource::PostProcess>
   {
+    auto floats = FloatArrayCopier { context, source,
+      json::json_pointer { "/environment/post_process_volume" } };
     auto prepared = SceneSource::PostProcess {};
     auto& record = prepared.record;
     record.enabled = source.value("enabled", true) ? 1U : 0U;
@@ -858,51 +901,41 @@ namespace {
     record.exposure_enabled
       = source.value("exposure_enabled", record.exposure_enabled != 0U) ? 1U
                                                                         : 0U;
-    record.exposure_compensation_ev = source.value(
-      "exposure_compensation_ev", record.exposure_compensation_ev);
-    record.exposure_key = source.value("exposure_key", record.exposure_key);
-    record.manual_exposure_ev
-      = source.value("manual_exposure_ev", record.manual_exposure_ev);
-    record.auto_exposure_min_ev
-      = source.value("auto_exposure_min_ev", record.auto_exposure_min_ev);
-    record.auto_exposure_max_ev
-      = source.value("auto_exposure_max_ev", record.auto_exposure_max_ev);
-    record.auto_exposure_speed_up
-      = source.value("auto_exposure_speed_up", record.auto_exposure_speed_up);
-    record.auto_exposure_speed_down = source.value(
-      "auto_exposure_speed_down", record.auto_exposure_speed_down);
+    floats.Scalar("exposure_compensation_ev", record.exposure_compensation_ev);
+    floats.Scalar("exposure_key", record.exposure_key);
+    floats.Scalar("manual_exposure_ev", record.manual_exposure_ev);
+    floats.Scalar("auto_exposure_min_ev", record.auto_exposure_min_ev);
+    floats.Scalar("auto_exposure_max_ev", record.auto_exposure_max_ev);
+    floats.Scalar("auto_exposure_speed_up", record.auto_exposure_speed_up);
+    floats.Scalar("auto_exposure_speed_down", record.auto_exposure_speed_down);
     record.auto_exposure_metering_mode = static_cast<engine::MeteringMode>(
       source.value("auto_exposure_metering_mode",
         static_cast<uint32_t>(record.auto_exposure_metering_mode)));
-    record.auto_exposure_low_percentile = source.value(
+    floats.Scalar(
       "auto_exposure_low_percentile", record.auto_exposure_low_percentile);
-    record.auto_exposure_high_percentile = source.value(
+    floats.Scalar(
       "auto_exposure_high_percentile", record.auto_exposure_high_percentile);
-    record.auto_exposure_min_log_luminance
-      = source.value("auto_exposure_min_log_luminance",
-        record.auto_exposure_min_log_luminance);
-    record.auto_exposure_log_luminance_range
-      = source.value("auto_exposure_log_luminance_range",
-        record.auto_exposure_log_luminance_range);
-    record.auto_exposure_target_luminance = source.value(
+    floats.Scalar("auto_exposure_min_log_luminance",
+      record.auto_exposure_min_log_luminance);
+    floats.Scalar("auto_exposure_log_luminance_range",
+      record.auto_exposure_log_luminance_range);
+    floats.Scalar(
       "auto_exposure_target_luminance", record.auto_exposure_target_luminance);
-    record.auto_exposure_spot_meter_radius
-      = source.value("auto_exposure_spot_meter_radius",
-        record.auto_exposure_spot_meter_radius);
-    record.bloom_intensity
-      = source.value("bloom_intensity", record.bloom_intensity);
-    record.bloom_threshold
-      = source.value("bloom_threshold", record.bloom_threshold);
-    record.saturation = source.value("saturation", record.saturation);
-    record.contrast = source.value("contrast", record.contrast);
-    record.vignette_intensity
-      = source.value("vignette_intensity", record.vignette_intensity);
-    record.display_gamma = source.value("display_gamma", record.display_gamma);
-    record.auto_exposure_black_influence = source.value(
+    floats.Scalar("auto_exposure_spot_meter_radius",
+      record.auto_exposure_spot_meter_radius);
+    floats.Scalar("bloom_intensity", record.bloom_intensity);
+    floats.Scalar("bloom_threshold", record.bloom_threshold);
+    floats.Scalar("saturation", record.saturation);
+    floats.Scalar("contrast", record.contrast);
+    floats.Scalar("vignette_intensity", record.vignette_intensity);
+    floats.Scalar("display_gamma", record.display_gamma);
+    floats.Scalar(
       "auto_exposure_black_influence", record.auto_exposure_black_influence);
-    record.auto_exposure_transition_distance_ev
-      = source.value("auto_exposure_transition_distance_ev",
-        record.auto_exposure_transition_distance_ev);
+    floats.Scalar("auto_exposure_transition_distance_ev",
+      record.auto_exposure_transition_distance_ev);
+    if (!floats.Valid()) {
+      return std::nullopt;
+    }
     if (source.contains("auto_exposure_metering_mask")) {
       prepared.metering_mask
         = source.at("auto_exposure_metering_mask").get<std::string>();
@@ -930,9 +963,23 @@ namespace {
     if (const auto curve = source.find("auto_exposure_compensation_curve");
       curve != source.end()) {
       for (const auto& key : *curve) {
+        const auto metered_ev
+          = ToCookedFloat(key.at("metered_ev").get<double>());
+        const auto compensation_ev
+          = ToCookedFloat(key.at("compensation_ev").get<double>());
+        if (!metered_ev.has_value() || !compensation_ev.has_value()) {
+          AddDiagnostic(context, ImportSeverity::kError,
+            std::string(import_codes::kSceneDescriptorExposureInvalid),
+            "An exposure compensation curve key holds a number outside the "
+            "range of a float",
+            json::json_pointer { "/environment/post_process_volume/"
+                                 "auto_exposure_compensation_curve" }
+              / settings.compensation_curve.size());
+          return std::nullopt;
+        }
         settings.compensation_curve.push_back({
-          .metered_ev = key.at("metered_ev").get<float>(),
-          .compensation_ev = key.at("compensation_ev").get<float>(),
+          .metered_ev = *metered_ev,
+          .compensation_ev = *compensation_ev,
         });
       }
     }
@@ -963,13 +1010,18 @@ namespace {
     return prepared;
   }
 
-  auto BuildBackgroundSystemRecord(const json& source)
-    -> data::pak::world::BackgroundEnvironmentRecord
+  auto BuildBackgroundSystemRecord(SourceContext& context, const json& source)
+    -> std::optional<data::pak::world::BackgroundEnvironmentRecord>
   {
+    auto floats = FloatArrayCopier { context, source,
+      json::json_pointer { "/environment/background" } };
     auto record = data::pak::world::BackgroundEnvironmentRecord {};
     record.enabled = source.value("enabled", true) ? 1U : 0U;
     if (source.contains("color_rgb")) {
-      CopyFloatArray(source.at("color_rgb"), record.color_rgb);
+      floats.Copy("color_rgb", record.color_rgb);
+    }
+    if (!floats.Valid()) {
+      return std::nullopt;
     }
     return record;
   }
@@ -1478,22 +1530,37 @@ namespace {
       }
       if (environment.contains("background")) {
         prepared.background
-          = BuildBackgroundSystemRecord(environment.at("background"));
+          = BuildBackgroundSystemRecord(context, environment.at("background"));
+        if (!prepared.background.has_value()) {
+          return std::nullopt;
+        }
       }
       if (environment.contains("sky_atmosphere")) {
-        prepared.atmosphere
-          = BuildSkyAtmosphereSystemRecord(environment.at("sky_atmosphere"));
+        prepared.atmosphere = BuildSkyAtmosphereSystemRecord(
+          context, environment.at("sky_atmosphere"));
+        if (!prepared.atmosphere.has_value()) {
+          return std::nullopt;
+        }
       }
       if (environment.contains("fog")) {
-        prepared.fog = BuildFogSystemRecord(environment.at("fog"));
+        prepared.fog = BuildFogSystemRecord(context, environment.at("fog"));
+        if (!prepared.fog.has_value()) {
+          return std::nullopt;
+        }
       }
       if (environment.contains("sky_light")) {
         prepared.sky_light
-          = BuildSkyLightSystemRecord(environment.at("sky_light"));
+          = BuildSkyLightSystemRecord(context, environment.at("sky_light"));
+        if (!prepared.sky_light.has_value()) {
+          return std::nullopt;
+        }
       }
       if (environment.contains("sky_sphere")) {
         prepared.sky_sphere
-          = BuildSkySphereSystemRecord(environment.at("sky_sphere"));
+          = BuildSkySphereSystemRecord(context, environment.at("sky_sphere"));
+        if (!prepared.sky_sphere.has_value()) {
+          return std::nullopt;
+        }
       }
     }
 

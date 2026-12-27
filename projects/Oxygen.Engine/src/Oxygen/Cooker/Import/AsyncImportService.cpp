@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <iostream>
 #include <latch>
 #include <memory>
 #include <mutex>
@@ -32,9 +31,7 @@
 #include <Oxygen/Cooker/Import/IAsyncFileReader.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportConcurrency.h>
-#include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportJobId.h>
-#include <Oxygen/Cooker/Import/ImportManifest.h>
 #include <Oxygen/Cooker/Import/ImportOptions.h>
 #include <Oxygen/Cooker/Import/ImportProgress.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
@@ -59,7 +56,6 @@
 #include <Oxygen/Cooker/Import/Internal/Jobs/TextureImportJob.h>
 #include <Oxygen/Cooker/Import/Internal/LooseCookedIndexRegistry.h>
 #include <Oxygen/Cooker/Import/Internal/ResourceTableRegistry.h>
-#include <Oxygen/Cooker/Import/Internal/Utils/DescriptorDocument.h>
 #include <Oxygen/Cooker/Import/ModelImportRecord.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Event.h>
@@ -698,26 +694,6 @@ auto AsyncImportService::SubmitImport(ImportRequest request,
   posted = true;
 
   return job_id;
-}
-
-auto AsyncImportService::SubmitManifest(const ImportManifest& manifest,
-  const ImportCompletionCallback& on_item_complete,
-  const ProgressEventCallback& on_progress) const -> std::vector<ImportJobId>
-{
-  std::vector<ImportJobId> job_ids;
-  auto diagnostics = std::vector<ImportDiagnostic> {};
-  auto requests = manifest.BuildRequests(diagnostics);
-  internal::WriteDiagnostics(diagnostics, std::cerr);
-  job_ids.reserve(requests.size());
-
-  for (auto& request : requests) {
-    if (auto job_id = SubmitImport(std::move(request), on_item_complete,
-          on_progress, {}, manifest.concurrency)) {
-      job_ids.push_back(*job_id);
-    }
-  }
-
-  return job_ids;
 }
 
 auto AsyncImportService::CancelJob(const ImportJobId job_id) const -> bool

@@ -6,630 +6,777 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
 #include <cstddef>
-#include <cstring>
-#include <iostream>
-#include <span>
-#include <stdexcept>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <shared_mutex>
+#include <utility>
 #include <vector>
 
+#include <Oxygen/Base/Detail/TableChecks.h>
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Base/ResourceHandle.h>
 
 namespace oxygen {
 
-/*!
- @class ResourceTable
-
- Lookup table for resources indexed with a resource handle.
-
- The same resource handle data type is used in two different ways: as an
- externally visible handle, also used as an index into a sparse set, and as an
- internal index into a dense set storing the actual objects.
-
- The sparse set is an array with holes. The holes are created when items are
- removed from the set. Each slot in the sparse set stores an internal index that
- points to the location of the actual data in the dense set. The dense set is a
- packed array that can be moved around without impacting the externally visible
- handles.
-
- The sparse set also maintains a free list of available slots. The free list
- links the holes together using the reserved free bit in the handle. Gaps in the
- sparse set resulting from deletions will be filled by subsequent insertions.
- The sparse set will always fill gaps before growing, and thus will itself try
- to remain dense.
-
- The dense set stores the data itself, tightly packed to ensure best cache
- locality during traversals.
-
- Constant time lookups are achieved because handles contain information about
- their location in the sparse set. This makes lookups into the sparse set
- nothing more than an array lookup. The information contained in the sparse set
- knows the item's exact location in the dense set, so again just an array
- lookup.
-
- Constant time insertions are done by pushing the new item to the back of the
- dense set, and using the first available slot in the sparse set's freelist for
- the index.
-
- Constant time removal is made possible by using the "swap and pop" trick in the
- dense set. That is, we swap the item being removed with the last item in the
- array, and then pop_back to remove it. We also have to update the index of the
- last item referenced in the sparse set. We have to discover the location in the
- sparse set of the corresponding inner id for the (former) last item that we are
- swapping with. The index field must be changed to reference its new location in
- the dense set.
-
- Constant time removal is achieved by swapping the item being removed with the
- last item in the dense set and then popping the last item off of the dense set.
- The index of the last item referenced in the sparse set must also be updated.
- To do this, we first need to find the location of the corresponding internal
- handle for the (former) last item that we are swapping with in the sparse set.
- Once we have found the location, we can change the index field to reference the
- new location of the item in the dense set.
-
- We introduce a third storage set, called the meta set, which contains an index
- back to the sparse set. This gives us a two-way link between the dense set and
- the sparse set. We do not combine the meta information directly into the dense
- set because it is currently only used for deletion. There is no need to harm
- cache locality and alignment of the main object store for infrequently used
- data.
-
- @warning IMPORTANT: References, pointers, and iterators to items become invalid
- when the table grows beyond the initial reserve_count capacity. This happens
- because the underlying std::vector containers may reallocate memory during
- insertion operations. ResourceHandle objects themselves remain valid as they
- use indices rather than memory addresses. Always re-acquire references after
- insertions that might cause reallocation.
-
- Inspired by ID Lookup in the stingray core.
- http://bitsquid.blogspot.com/2011/09/managing-decoupling-part-4-id-lookup.html
-
- Uses reverse lookup from dense set to sparse set from
- https://github.com/y2kiah/griffin-containers.
-
- @copyright The MIT License (MIT), Copyright (c) 2015 Jeff Kiah.
-*/
-
 using HandleSet = std::vector<ResourceHandle>;
 
-template <typename T> class ResourceTable {
+//! The old and the new handle of each item that has moved to another table.
+using HandlePairs = std::vector<std::pair<ResourceHandle, ResourceHandle>>;
+
+//! Keeps items of one kind, each at an address that never changes.
+/*!
+ Items are found by a handle, in constant time and without a lock. A handle of
+ an item that was removed finds nothing, however often its place was used again.
+ The same holds for a handle of another table.
+
+ There are three ways to an item, from safe to fast:
+
+ - **Locked**: `Read` and `Write`. Safe also for what is inside the item.
+ - **Reading**: with a `ReadingScope`, or a `Held` item. The item stays in
+   memory. Who may write into it has to be agreed between those who use it.
+ - **Exclusive**: the caller knows that no other thread uses the table.
+
+ Everything can be called from any thread, except what is exclusive, and the end
+ of the table. Constructors and destructors of items run without a lock, so they
+ may use the table.
+
+ An item that has a function `OnRemoved()` is told as soon as nobody finds it
+ any more. It may live on, for as long as somebody looks at it or holds it.
+
+ ### How items lie in memory
+
+ They lie in chunks of 512 places. A removed item leaves a hole, and the next
+ new item takes the lowest one. Loops have no order that means anything.
+
+ @see ReadingDomain, ResourceHandle
+*/
+// Threads read the directory, the chunks and their items without a lock. So
+// these are plain pointers, and the table gives back their memory itself.
+// NOLINTBEGIN(cppcoreguidelines-owning-memory)
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+// NOLINTBEGIN(portability-template-virtual-member-function)
+template <typename T> class ResourceTable final : public ItemKeeper {
+  static constexpr std::uint32_t kChunkSize = 512;
+  static constexpr std::uint32_t kWordBits = 64;
+  static constexpr std::uint32_t kWords = kChunkSize / kWordBits;
+  static constexpr std::uint64_t kFullWord = ~std::uint64_t { 0 };
+  using Bits = std::array<std::uint64_t, kWords>;
+
 public:
-  struct Meta {
-    uint32_t dense_to_sparse;
+  using ResourceTypeT = ResourceHandle::ResourceTypeT;
+  using CustomT = ResourceHandle::CustomT;
+
+  //! The items of one chunk that are live, for loops that share the work.
+  class LiveItems {
+  public:
+    template <typename Visit> auto ForEach(const Visit& visit) const -> void
+    {
+      for (std::uint32_t word = 0; word < kWords; ++word) {
+        auto* const first = items_ + (std::size_t { word } * kWordBits);
+        if (live_.at(word) == kFullWord) {
+          for (std::uint32_t i = 0; i < kWordBits; ++i) {
+            visit(first[i]);
+          }
+          continue;
+        }
+        for (auto live = live_.at(word); live != 0; live &= live - 1) {
+          visit(first[std::countr_zero(live)]);
+        }
+      }
+    }
+
+  private:
+    friend class ResourceTable;
+    LiveItems(T* const items, const Bits& live)
+      : items_(items)
+      , live_(live)
+    {
+    }
+    T* items_;
+    Bits live_;
   };
 
-  using DenseSet = std::vector<T>;
-  using MetaSet = std::vector<Meta>;
+  //! An item that nobody can find yet.
+  struct Prepared {
+    ResourceHandle handle;
+    T* item;
+  };
 
+  //! @param kind What the items are. It is in each handle.
+  //! @param number Tells tables of the same kind apart. It is in each handle.
+  //! @param readers All who look at the items. Tables that are looked at
+  //! together have the same.
   ResourceTable(
-    const ResourceHandle::ResourceTypeT item_type, size_t reserve_count)
-    : item_type_(item_type)
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): both are numbers.
+    const ResourceTypeT kind, const CustomT number, ReadingDomain& readers)
+    : readers_(readers)
+    , kind_(kind)
+    , number_(number)
   {
-    assert(reserve_count < ResourceHandle::kIndexMax);
-    sparse_table_.reserve(reserve_count);
-    items_.reserve(reserve_count);
-    meta_.reserve(reserve_count);
   }
 
-  virtual ~ResourceTable() = default;
+  //! Destroys all items. By then nobody may use the table or hold an item.
+  ~ResourceTable() override
+  {
+    // As always, the destructor of an item may use the table.
+    readers_.CollectAllOf(*this);
+    while (!IsEmpty()) {
+      Clear();
+      readers_.CollectAllOf(*this);
+    }
+
+    for (std::uint32_t number = 0; number < chunk_count_.load(); ++number) {
+      auto* const chunk = ChunkAt(number);
+      DCHECK_EQ_F(chunk->used_places, 0U,
+        "a table ends while somebody holds an item of it");
+      delete chunk;
+    }
+    for (auto& segment : segments_) {
+      delete[] segment.load();
+    }
+  }
 
   OXYGEN_MAKE_NON_COPYABLE(ResourceTable)
   OXYGEN_MAKE_NON_MOVABLE(ResourceTable)
 
-  [[nodiscard]] auto GetItemType() const -> ResourceHandle::ResourceTypeT
+  [[nodiscard]] auto GetItemType() const noexcept -> ResourceTypeT
   {
-    return item_type_;
+    return kind_;
+  }
+  [[nodiscard]] auto GetReaders() const noexcept -> ReadingDomain&
+  {
+    return readers_;
+  }
+  [[nodiscard]] auto Size() const noexcept -> std::size_t
+  {
+    return live_count_.load(std::memory_order_relaxed);
+  }
+  [[nodiscard]] auto IsEmpty() const noexcept -> bool { return Size() == 0; }
+
+  //=== Add and remove ===----------------------------------------------------//
+
+  //! Make an item from these arguments.
+  /*!
+   If its constructor throws, the table is as it was.
+  */
+  template <typename... Args> auto Emplace(Args&&... args) -> ResourceHandle
+  {
+    return EmplaceWith([&](const ResourceHandle& /*handle*/) -> T {
+      return T(std::forward<Args>(args)...);
+    });
   }
 
-  //=== Element Access ===----------------------------------------------------//
-
-  [[nodiscard]] auto Contains(const ResourceHandle& handle) const noexcept
-    -> bool;
-  [[nodiscard]] auto ItemAt(const ResourceHandle& handle) -> T&;
-  [[nodiscard]] auto ItemAt(const ResourceHandle& handle) const -> const T&;
-  [[nodiscard]] auto TryGet(const ResourceHandle& handle) noexcept -> T*;
-  [[nodiscard]] auto TryGet(const ResourceHandle& handle) const noexcept
-    -> const T*;
-
-  /*
-  Direct access to items set for iterating over them with no modification of the
-  set or its items.
-   */
-  [[nodiscard]] auto Items() const -> std::span<const T> { return items_; }
-
-  //=== Capacity ===----------------------------------------------------------//
-
-  [[nodiscard]] auto Size() const noexcept { return items_.size(); }
-  [[nodiscard]] auto IsEmpty() const noexcept { return items_.empty(); }
-  [[nodiscard]] auto Capacity() const noexcept { return items_.capacity(); }
-  auto Reserve(size_t reserve_count) -> void;
-
-  //=== Modifiers ===---------------------------------------------------------//
-
-  template <typename URef = T>
-    requires std::is_same_v<std::remove_cvref_t<URef>, T>
-  auto Insert(URef&& item) -> ResourceHandle;
-  /**
-   * Inserts an item in the table, constructing the item in place at the
-   * position chosen by the table. Prefer to use this instead of Insert when
-   * adding an item on the fly, passing its properties as arguments.
-   */
-  template <typename... Params>
-  auto Emplace(Params&&... args) -> ResourceHandle;
-
-  // Return 1 if item was found and erased; 0 otherwise.
-  auto Erase(const ResourceHandle& handle) -> size_t;
-
-  // Return count of items that were removed.
-  auto EraseItems(const HandleSet& handles) -> size_t;
-
-  /*
-  Removes all items, leaving the sparse set intact by adding each entry to the
-  freelist and incrementing its generation.
-
-  This operation is slower than `Reset()`, but safer for the detection of
-  stale handles later. Complexity is linear.
+  //! Make an item that knows its own handle.
+  /*!
+   @param make Gets the handle, and returns the item. Nobody finds the item by
+   this handle before the call returns.
   */
-  auto Clear() noexcept -> void;
+  template <typename Make> auto EmplaceWith(Make&& make) -> ResourceHandle
+  {
+    const auto prepared = PrepareWith(std::forward<Make>(make));
+    Publish(prepared.handle);
+    return prepared.handle;
+  }
 
-  /*
-  Removes all items, destroying the sparse set. Leaves the container's
-  capacity, but otherwise equivalent to a default-constructed container.
-
-  This is faster than `Clear()`, but cannot safely detect lookups by stale
-  handles obtained before the reset. Complexity is constant.
+  //! Make an item that nobody finds until it is published.
+  /*!
+   For whoever has more to do before others may see it. One of `Publish` and
+   `Discard` has to follow.
   */
-  auto Reset() noexcept -> void;
+  template <typename Make> auto PrepareWith(Make&& make) -> Prepared
+  {
+    const auto place = TakePlace();
+    const auto handle = HandleOf(place);
+    auto* const memory = ItemAt(*place.chunk, place.at);
+    try {
+      ::new (static_cast<void*>(memory)) T(std::forward<Make>(make)(handle));
+    } catch (...) {
+      const std::scoped_lock lock(mutex_);
+      GiveBack(place);
+      throw;
+    }
+    return { .handle = handle, .item = memory };
+  }
 
-  /*
-  De-fragmentation uses the comparison function `comp` to establish an ideal
-  order or the dense set to maximum cache locality for traversals.
+  auto Publish(const ResourceHandle& handle) -> void
+  {
+    // Whoever finds the item can remove it at once, and has to wait until all
+    // of this is done.
+    const std::scoped_lock lock(mutex_);
+    const auto place = PlaceOf(handle);
+    place.chunk->holds.at(place.at).store(1, std::memory_order_relaxed);
+    place.chunk->tags.at(place.at).store(TagOf(handle));
+    place.chunk->live.at(place.at / kWordBits).fetch_or(BitOf(place.at));
+    live_count_.fetch_add(1, std::memory_order_relaxed);
+  }
 
-  The dense set can become fragmented over time due to removal operations.
-  This can be an expensive operation; use the `max_swaps` parameter to limit
-  the number of swaps that will occur before the function returns or use `0`to
-  run until completion.
+  auto Discard(const ResourceHandle& handle) -> void
+  {
+    Destroy(handle.Index());
+  }
 
-  The comparison function object (std::function, lambda or function pointer)
-  should return true if the first argument is less than (i.e. is ordered
-  before) the second. The signature of the comparison function should be
-  equivalent to the following:
+  //! One more owner of the item. Returns false when it has gone.
+  auto Share(const ResourceHandle& handle) -> bool
+  {
+    ExpectNobodyElse();
+    const std::scoped_lock lock(mutex_);
+    const auto place = PlaceOf(handle);
+    if (!IsLive(place, handle)) {
+      return false;
+    }
+    ++place.chunk->owners.at(place.at);
+    return true;
+  }
 
-    `bool cmp(const T& a, const T& b);`
-
-  While the signature does not need to have const&, the function must not
-  modify the objects passed to it and must be able to accept all values of
-  type (possibly const) T.
-
-  Returns the number of swaps that occurred;
+  //! One owner less. Returns false when the item had gone already.
+  /*!
+   When the last owner lets go, nobody finds the item any more. It is destroyed
+   when nobody can be looking at it.
   */
-  template <typename Compare>
-  auto Defragment(Compare comp, size_t max_swaps = 0) -> size_t;
+  auto Erase(const ResourceHandle& handle) -> bool
+  {
+    return LetOwnersGo(handle, Leaving::kOneOwner);
+  }
+
+  //! Remove all items, whoever owns them.
+  auto Clear() -> void
+  {
+    const auto handles
+      = LiveHandles(ReadingScope(readers_, "ResourceTable::Clear"));
+    for (const auto& handle : handles) {
+      LetOwnersGo(handle, Leaving::kAllOwners);
+    }
+  }
+
+  [[nodiscard]] auto OwnerCount(const ResourceHandle& handle) const
+    -> std::uint32_t
+  {
+    const std::scoped_lock lock(mutex_);
+    const auto place = PlaceOf(handle);
+    return IsLive(place, handle) ? place.chunk->owners.at(place.at) : 0;
+  }
+
+  [[nodiscard]] auto Contains(const ResourceHandle& handle) const -> bool
+  {
+    return IsLive(PlaceOf(handle), handle);
+  }
+
+  //=== Locked ===------------------------------------------------------------//
+
+  //! Look at an item while nobody writes into it.
+  /*!
+   @param use Gets the item. It must not ask this table for a lock again.
+   @return False when the item has gone. Then `use` is not called.
+  */
+  template <typename Use>
+  auto Read(const ResourceHandle& handle, Use&& use) const -> bool
+  {
+    return WithLock<std::shared_lock<std::shared_mutex>>(
+      handle, [&](const T& item) -> void { std::forward<Use>(use)(item); });
+  }
+
+  //! Change an item while nobody else looks at it with a lock.
+  //! @copydetails Read
+  template <typename Use>
+  auto Write(const ResourceHandle& handle, Use&& use) -> bool
+  {
+    return WithLock<std::unique_lock<std::shared_mutex>>(
+      handle, std::forward<Use>(use));
+  }
+
+  //! The lock of `Read` and `Write`, for whoever needs those of several items.
+  /*!
+   Other items may have the same one. It exists as long as the table.
+  */
+  [[nodiscard]] auto ContentLockOf(const ResourceHandle& handle) const
+    -> std::shared_mutex&
+  {
+#ifndef NDEBUG
+    detail::LockedAccessCheck::ExpectNone(this, handle.Index());
+#endif
+    return PlaceOf(handle).chunk->content;
+  }
+
+  //=== Reading ===-----------------------------------------------------------//
+
+  //! The item, or null when it has gone. It stays for as long as the scope.
+  [[nodiscard]] auto Find(
+    const ReadingScope& scope, const ResourceHandle& handle) const -> T*
+  {
+    ExpectScopeOfReaders(scope);
+    ExpectNobodyElse();
+    return FindLive(handle);
+  }
+
+  //! Visit each item that is live from the beginning of the loop to its end.
+  /*!
+   One that is added or removed meanwhile may be visited or not.
+  */
+  template <typename Visit>
+  auto ForEach(const ReadingScope& scope, const Visit& visit) const -> void
+  {
+    ForEachChunk(
+      scope, [&](const LiveItems& items) -> void { items.ForEach(visit); });
+  }
+
+  //! The same, chunk by chunk, so that several threads can share the loop.
+  template <typename Visit>
+  auto ForEachChunk(const ReadingScope& scope, const Visit& visit) const -> void
+  {
+    ExpectScopeOfReaders(scope);
+    ExpectNobodyElse();
+    const auto chunks = chunk_count_.load(std::memory_order_acquire);
+    for (std::uint32_t number = 0; number < chunks; ++number) {
+      auto& chunk = *ChunkAt(number);
+      // The bits first: while one of them is set, the items have their memory.
+      if (const auto live = LiveBitsOf(chunk); CountOf(live) != 0) {
+        visit(LiveItems(ItemAt(chunk, 0), live));
+      }
+    }
+  }
+
+  //! Keep one item in memory for any time. Empty when it has gone.
+  [[nodiscard]] auto Hold(const ResourceHandle& handle) const -> Held<T>
+  {
+    const ReadingScope scope(readers_);
+    auto* const item = Find(scope, handle);
+    if (item == nullptr) {
+      return {};
+    }
+    const auto place = PlaceOf(handle);
+    auto& holds = place.chunk->holds.at(place.at);
+    for (auto held = holds.load(); held != 0;) { // 0: it is going already
+      if (holds.compare_exchange_weak(held, held + 1)) {
+        // To hold an item is a matter of its place, and not of the table.
+        return Held<T>(
+          const_cast<ResourceTable&>(*this), // NOLINT(*-const-cast)
+          handle.Index(), item);
+      }
+    }
+    return {};
+  }
+
+  //! The handles of all items, in the order of `less`. Nothing moves.
+  template <typename Less>
+  [[nodiscard]] auto Sorted(const ReadingScope& scope, Less&& less) const
+    -> HandleSet
+  {
+    auto handles = LiveHandles(scope);
+    std::ranges::sort(handles, std::forward<Less>(less),
+      [this](const ResourceHandle& handle) -> const T& {
+        const auto place = PlaceOf(handle);
+        return *ItemAt(*place.chunk, place.at);
+      });
+    return handles;
+  }
+
+  //=== Exclusive ===---------------------------------------------------------//
+
+  //! The item, or null when it has gone.
+  /*!
+   It is good for as long as nobody removes it, which only the caller can know.
+  */
+  [[nodiscard]] auto FindExclusive(const ResourceHandle& handle) const -> T*
+  {
+    ExpectNobodyElse();
+    return FindLive(handle);
+  }
+
+  //! Move all items into another table, in the order of `less`.
+  /*!
+   A loop over the other table is then as fast as it can be. All handles and
+   pointers of this one are dead.
+
+   @return For each item, its old handle and its new one.
+  */
+  template <typename Less>
+  auto RearrangeExclusive(ResourceTable& to, Less&& less) -> HandlePairs
+  {
+    DCHECK_NE_F(&to, this, "a table cannot be rearranged into itself");
+#ifndef NDEBUG
+    const detail::AloneCheck::Claim alone_here(alone_);
+    const detail::AloneCheck::Claim alone_there(to.alone_);
+#endif
+    HandlePairs pairs;
+    pairs.reserve(Size());
+    {
+      const ReadingScope scope(readers_, "ResourceTable::RearrangeExclusive");
+      for (const auto& old : Sorted(scope, std::forward<Less>(less))) {
+        const auto moved = to.Emplace(std::move(*FindLive(old)));
+        for (auto more = OwnerCount(old); more > 1; --more) {
+          to.Share(moved);
+        }
+        pairs.emplace_back(old, moved);
+      }
+    }
+    Clear();
+    return pairs;
+  }
+
+  //=== For the readers and for those who hold an item ===--------------------//
+
+  auto Destroy(const Item item) -> void override
+  {
+    const auto place = PlaceAt(static_cast<std::uint32_t>(item));
+    std::destroy_at(ItemAt(*place.chunk, place.at));
+
+    const std::scoped_lock lock(mutex_);
+    auto handle = HandleOf(place);
+    if (handle.Generation() == ResourceHandle::kGenerationMax) {
+      // Never used again, so that no old handle finds something else.
+      LeaveEmpty(place);
+      return;
+    }
+    handle.NewGeneration();
+    place.chunk->tags.at(place.at).store(FreeTagOf(handle));
+    GiveBack(place);
+  }
+
+  auto LetGo(const Item item) -> void override
+  {
+    if (ReleaseHold(PlaceAt(static_cast<std::uint32_t>(item)))) {
+      readers_.RetireLater(*this, item);
+    }
+  }
 
 private:
-  [[nodiscard]] auto GetInnerIndex(const ResourceHandle& handle) const
-    -> ResourceHandle::IndexT;
+  //=== Tags ===--------------------------------------------------------------//
 
-  // Common implementation for insertion. The item is created first so that a
-  // throwing construction leaves every backing set and the freelist untouched;
-  // only afterwards are the sparse slot, freelist and metadata committed.
-  template <typename ItemCreator>
-  auto InsertImpl(ItemCreator&& item_creator) -> ResourceHandle;
+  // The upper half of a handle: the kind of the item, the number of the table,
+  // and how often the place was used. Each place has the tag of the handle that
+  // finds its item, or the same with the free bit when there is nothing to
+  // find. So one comparison says whether a handle is right.
+  using Tag = std::uint32_t;
+  static constexpr auto kIndexBits = 32U;
+  static_assert(ResourceHandle::kIndexMax == ~std::uint32_t { 0 },
+    "the index has to be the lower half of a handle");
 
-  [[nodiscard]] auto IsFreeListEmpty() const
+  static auto TagOf(const ResourceHandle& handle) -> Tag
   {
-    // Having the front at the max index value, means the freelist is empty.
-    // The back will implicitly be equal to the front.
-    return freelist_front_ == ResourceHandle::kIndexMax;
+    return static_cast<Tag>(handle.Handle() >> kIndexBits);
+  }
+  static auto FreeTagOf(ResourceHandle handle) -> Tag
+  {
+    handle.SetFree(true);
+    return TagOf(handle);
   }
 
-  // Index of the first item in the freelist
-  ResourceHandle::IndexT freelist_front_ = ResourceHandle::kInvalidIndex;
-  // Index of the last item in the freelist
-  ResourceHandle::IndexT freelist_back_ = ResourceHandle::kInvalidIndex;
+  //=== Chunks ===------------------------------------------------------------//
 
-  // Resource type of handles produced when inserting items into this table.
-  // All items in a table have the same type. Multiple tables need to be used
-  // to store different resource types.
-  ResourceHandle::ResourceTypeT item_type_;
-
-  // Stores the `inner` handles, used as internal indices into the dense set
-  // and to form the freelist of available slots (holes in the array).
-  HandleSet sparse_table_;
-
-  // Stores the actual `items` inserted into the table.
-  DenseSet items_;
-
-  // Stores `meta` information (extra information, not in the item data) for
-  // each item. Currently used for the reverse indexing from the dense set to
-  // the sparse set.
-  MetaSet meta_;
-
-  // Fragmentation state of the dense set. Set to `true` when items are
-  // inserted into or removed from this table. Reset to `false` after
-  // de-fragmentation.
-  bool fragmented_ { false };
-};
-
-//------------------------------------------------------------------------------
-// Implementation of ResourceTable methods
-//------------------------------------------------------------------------------
-
-namespace detail {
-
-  template <typename T>
-  concept InternalSet = requires(T set) {
-    { set.size() } -> std::convertible_to<size_t>;
+  struct ItemMemory {
+    alignas(T) std::array<std::byte, sizeof(T)> bytes;
   };
 
-  auto NewIndex(const InternalSet auto& set)
+  struct Chunk {
+    explicit Chunk(const Tag first_tag)
+    {
+      for (auto& tag : tags) {
+        tag.store(first_tag, std::memory_order_relaxed);
+      }
+    }
+    ~Chunk() { delete[] items.load(); }
+    OXYGEN_MAKE_NON_COPYABLE(Chunk)
+    OXYGEN_MAKE_NON_MOVABLE(Chunk)
+
+    std::array<std::atomic<std::uint64_t>, kWords> live {};
+    std::array<std::atomic<Tag>, kChunkSize> tags {};
+    // Those who hold the item, and one more for all owners together.
+    std::array<std::atomic<std::uint32_t>, kChunkSize> holds {};
+    std::atomic<ItemMemory*> items { nullptr };
+    std::shared_mutex content; // for locked access
+
+    // From here on under the mutex of the table.
+    Bits taken {};
+    std::array<std::uint32_t, kChunkSize> owners {};
+    std::uint32_t used_places { 0 };
+  };
+
+  struct Place {
+    Chunk* chunk; // null for a place that the table does not have
+    std::uint32_t chunk_number;
+    std::uint32_t at;
+  };
+
+  // The directory of chunks never moves either. Its segments double in size.
+  using ChunkPointer = std::atomic<Chunk*>;
+  static constexpr std::uint32_t kFirstSegment = 8;
+  static constexpr std::uint32_t kSegments = 21; // enough for all indices
+
+  struct InDirectory {
+    std::uint32_t segment;
+    std::uint32_t offset;
+  };
+  static auto WhereIs(const std::uint32_t chunk_number) -> InDirectory
   {
-    return static_cast<ResourceHandle::IndexT>(set.size());
+    const auto segment = static_cast<std::uint32_t>(
+      std::bit_width((chunk_number / kFirstSegment) + 1) - 1);
+    const auto before = kFirstSegment * ((1U << segment) - 1);
+    return { .segment = segment, .offset = chunk_number - before };
   }
 
-} // namespace detail
-
-template <typename T>
-auto ResourceTable<T>::ItemAt(const ResourceHandle& handle) -> T&
-{
-  return items_[GetInnerIndex(handle)];
-}
-
-template <typename T>
-auto ResourceTable<T>::ItemAt(const ResourceHandle& handle) const -> const T&
-{
-  return items_[GetInnerIndex(handle)];
-}
-
-template <typename T>
-auto ResourceTable<T>::TryGet(const ResourceHandle& handle) noexcept -> T*
-{
-  if (handle.Index() >= sparse_table_.size()
-    || handle.ResourceType() != item_type_) {
-    return nullptr;
+  static auto BitOf(const std::uint32_t at) -> std::uint64_t
+  {
+    return std::uint64_t { 1 } << (at % kWordBits);
   }
-  const ResourceHandle inner_id = sparse_table_[handle.Index()];
-  if (inner_id.IsFree()) {
-    return nullptr;
+  static auto CountOf(const Bits& bits) -> std::uint32_t
+  {
+    std::uint32_t sum { 0 };
+    for (const auto word : bits) {
+      sum += static_cast<std::uint32_t>(std::popcount(word));
+    }
+    return sum;
   }
-  if (handle.Generation() != inner_id.Generation()) {
-    return nullptr;
+  static auto LiveBitsOf(const Chunk& chunk) -> Bits
+  {
+    Bits bits;
+    std::ranges::transform(chunk.live, bits.begin(),
+      [](const auto& word) -> std::uint64_t { return word.load(); });
+    return bits;
   }
-  assert(inner_id.Index() < items_.size());
-  return &items_[inner_id.Index()];
-}
-
-template <typename T>
-auto ResourceTable<T>::TryGet(const ResourceHandle& handle) const noexcept
-  -> const T*
-{
-  if (handle.Index() >= sparse_table_.size()
-    || handle.ResourceType() != item_type_) {
-    return nullptr;
-  }
-  const ResourceHandle inner_id = sparse_table_[handle.Index()];
-  if (inner_id.IsFree()) {
-    return nullptr;
-  }
-  if (handle.Generation() != inner_id.Generation()) {
-    return nullptr;
-  }
-  assert(inner_id.Index() < items_.size());
-  return &items_[inner_id.Index()];
-}
-
-template <typename T>
-auto ResourceTable<T>::Contains(const ResourceHandle& handle) const noexcept
-  -> bool
-{
-  // quick bailout before starting the lookup
-  if (handle.Index() >= sparse_table_.size()
-    || handle.ResourceType() != item_type_) {
-    return false;
+  static auto ItemAt(const Chunk& chunk, const std::uint32_t at) -> T*
+  {
+    auto* const items = chunk.items.load(std::memory_order_acquire);
+    // NOLINTNEXTLINE(*-reinterpret-cast): it is the memory of an item.
+    return std::launder(reinterpret_cast<T*>(items + at));
   }
 
-  const ResourceHandle inner_id = sparse_table_[handle.Index()];
-
-  if (inner_id.IsFree()) {
-    return false;
+  [[nodiscard]] auto ChunkAt(const std::uint32_t number) const -> Chunk*
+  {
+    if (number >= chunk_count_.load(std::memory_order_acquire)) {
+      return nullptr;
+    }
+    const auto [segment, offset] = WhereIs(number);
+    return segments_[segment].load(std::memory_order_acquire)[offset].load(
+      std::memory_order_acquire);
   }
-
-  assert(inner_id.Index() < items_.size());
-  return handle.Generation() == inner_id.Generation();
-}
-
-template <typename T>
-auto ResourceTable<T>::GetInnerIndex(const ResourceHandle& handle) const
-  -> uint32_t
-{
-  if (!handle.IsValid()) {
-    throw std::invalid_argument("invalid handle");
+  [[nodiscard]] auto PlaceAt(const std::uint32_t index) const -> Place
+  {
+    return {
+      .chunk = ChunkAt(index / kChunkSize),
+      .chunk_number = index / kChunkSize,
+      .at = index % kChunkSize,
+    };
   }
-  if (handle.Index() >= detail::NewIndex(sparse_table_)) {
-    throw std::out_of_range("bad handle, index out of range");
+  [[nodiscard]] auto PlaceOf(const ResourceHandle& handle) const -> Place
+  {
+    return PlaceAt(handle.Index());
   }
-  if (handle.ResourceType() != item_type_) {
-    throw std::invalid_argument("item type mismatch, using wrong table?");
-  }
-
-  const ResourceHandle inner_handle = sparse_table_[handle.Index()];
-  if (inner_handle.IsFree()) {
-    throw std::invalid_argument("bad handle, item already erased");
-  }
-  if (handle.Generation() != inner_handle.Generation()) {
-    throw std::invalid_argument(
-      "external handle is stale (obsolete generation)");
-  }
-
-  assert(inner_handle.Index() < detail::NewIndex(items_)
-    && "corrupted table, inner index is out of range");
-
-  return inner_handle.Index();
-}
-
-// template <typename T, typename UR>
-// ResourceHandle ResourceTable<T>::Insert(T&& item)
-template <typename T>
-template <typename URef>
-  requires std::is_same_v<std::remove_cvref_t<URef>, T>
-auto ResourceTable<T>::Insert(URef&& item) -> ResourceHandle
-{
-  return InsertImpl(
-    [&]() -> void { items_.push_back(std::forward<URef>(item)); });
-}
-
-template <typename T>
-template <typename... Params>
-auto ResourceTable<T>::Emplace(Params&&... args) -> ResourceHandle
-{
-  return InsertImpl([&]() -> void {
-    // Use perfect forwarding to construct the item in place
-    items_.emplace_back(std::forward<Params>(args)...);
-  });
-}
-
-template <typename T>
-template <typename ItemCreator>
-auto ResourceTable<T>::InsertImpl(ItemCreator&& item_creator) -> ResourceHandle
-{
-  // We never fill the table beyond the maximum valid index value. This is very
-  // unlikely, so we just assert for it and not test it in production.
-  assert(Size() < ResourceHandle::kIndexMax
-    && "index will be out of range, increase bit size of the index values");
-
-  // Check if we're about to exceed capacity and log a warning
-  const bool will_reallocate_items = items_.size() == items_.capacity();
-  const bool will_reallocate_sparse
-    = IsFreeListEmpty() && sparse_table_.size() == sparse_table_.capacity();
-
-  if (will_reallocate_items || will_reallocate_sparse) {
-    LOG_F(WARNING,
-      "ResourceTable reallocation detected! Current size: {}, capacity: {}. "
-      "All references, pointers, and iterators to items will be invalidated. "
-      "Consider increasing reserve_count in constructor to avoid performance "
-      "impact.",
-      items_.size(), items_.capacity());
-  }
-
-  // Create the item first: if its construction throws, no table state has
-  // been modified yet and the container stays consistent. (Failures from the
-  // std::vector bookkeeping below are allocation failures and propagate as
-  // std::bad_alloc.)
-  const auto& item_creator_ref = std::forward<ItemCreator>(item_creator);
-  item_creator_ref();
-
-  // Dense-set index of the freshly created element.
-  const ResourceHandle::IndexT dense_index
-    = static_cast<ResourceHandle::IndexT>(items_.size() - 1);
-
-  ResourceHandle handle(ResourceHandle::kInvalidIndex, item_type_);
-  fragmented_ = true;
-
-  if (IsFreeListEmpty()) {
-    handle.SetIndex(detail::NewIndex(sparse_table_));
-    handle.SetResourceType(item_type_);
+  // The handle that finds the item in this place, once it can be found.
+  static auto HandleOf(const Place& place) -> ResourceHandle
+  {
+    const auto tag = place.chunk->tags.at(place.at).load();
+    const auto index = (place.chunk_number * kChunkSize) + place.at;
+    auto handle = ResourceHandle::FromHandle(
+      (ResourceHandle::HandleT { tag } << kIndexBits) | index);
     handle.SetFree(false);
-    sparse_table_.push_back(handle);
-  } else {
-    const uint32_t outer_index = freelist_front_;
-    ResourceHandle& inner_handle = sparse_table_[outer_index];
-
-    // the index of a free slot refers to the next free slot
-    freelist_front_ = inner_handle.Index();
-    if (IsFreeListEmpty()) {
-      freelist_back_ = freelist_front_;
-    }
-
-    // convert the index from freelist to inner index
-    inner_handle.SetFree(false);
-    inner_handle.SetIndex(dense_index);
-
-    handle = inner_handle;
-    handle.SetIndex(outer_index);
+    return handle;
   }
-
-  meta_.push_back({ handle.Index() });
-
-  return handle;
-}
-
-template <typename T>
-auto ResourceTable<T>::Erase(const ResourceHandle& handle) -> size_t
-{
-  try {
-    if (!Contains(handle)) {
-      return 0;
-    }
-  } catch (const std::exception&) {
-    return 0;
+  static auto IsLive(const Place& place, const ResourceHandle& handle) -> bool
+  {
+    return place.chunk != nullptr && !handle.IsFree()
+      && place.chunk->tags[place.at].load() == TagOf(handle);
   }
-
-  fragmented_ = true;
-
-  ResourceHandle inner_handle = sparse_table_[handle.Index()];
-  ResourceHandle::IndexT inner_index = inner_handle.Index();
-
-  // push this slot to the back of the freelist
-  inner_handle.SetFree(true);
-  // increment generation so remaining outer ids go stale
-  inner_handle.NewGeneration();
-  // max value represents the end of the freelist
-  inner_handle.SetIndex(ResourceHandle::kIndexMax);
-  // write outer id changes back to the array
-  sparse_table_[handle.Index()] = inner_handle;
-
-  if (IsFreeListEmpty()) {
-    // if the freelist was empty, it now starts (and ends) at this index
-    freelist_front_ = handle.Index();
-    freelist_back_ = freelist_front_;
-  } else {
-    // previous back of the freelist points to new back
-    sparse_table_[freelist_back_].SetIndex(handle.Index());
-    // new freelist back is stored
-    freelist_back_ = handle.Index();
+  [[nodiscard]] auto FindLive(const ResourceHandle& handle) const -> T*
+  {
+    const auto place = PlaceOf(handle);
+    return IsLive(place, handle) ? ItemAt(*place.chunk, place.at) : nullptr;
   }
-
-  // remove the component by swapping with the last element, then pop_back
-  if (inner_index != items_.size() - 1) {
-    std::swap(items_[inner_index], items_.back());
-    std::swap(meta_[inner_index], meta_.back());
-
-    // fix the ComponentId index of the swapped component
-    sparse_table_[meta_[inner_index].dense_to_sparse].SetIndex(inner_index);
-  }
-
-  items_.pop_back();
-  meta_.pop_back();
-
-  return 1;
-}
-
-template <typename T>
-auto ResourceTable<T>::EraseItems(const HandleSet& handles) -> size_t
-{
-  size_t count = 0;
-  for (const auto& handle : handles) {
-    count += Erase(handle);
-  }
-  return count;
-}
-
-template <typename T> auto ResourceTable<T>::Clear() noexcept -> void
-{
-  if (const uint32_t size = detail::NewIndex(sparse_table_); size > 0) {
-    items_.clear();
-    meta_.clear();
-
-    freelist_front_ = 0;
-    freelist_back_ = size - 1;
-    fragmented_ = false;
-
-    for (uint32_t index = 0; index < size; ++index) {
-      auto& handle = sparse_table_[index];
-      handle.SetFree(true);
-      handle.NewGeneration();
-      handle.SetIndex(index + 1);
-    }
-    sparse_table_[size - 1].SetIndex(ResourceHandle::kInvalidIndex);
-  }
-}
-
-template <typename T> auto ResourceTable<T>::Reset() noexcept -> void
-{
-  freelist_front_ = ResourceHandle::kIndexMax;
-  freelist_back_ = ResourceHandle::kIndexMax;
-  fragmented_ = false;
-
-  items_.clear();
-  meta_.clear();
-  sparse_table_.clear();
-}
-
-template <typename T>
-auto ResourceTable<T>::Reserve(const size_t reserve_count) -> void
-{
-  assert(reserve_count < ResourceHandle::kIndexMax);
-  if (reserve_count <= Capacity()) {
-    return;
-  }
-
-  // Grow all backing sets together so sparse, dense, and metadata stay aligned
-  // in capacity planning.
-  sparse_table_.reserve(reserve_count);
-  items_.reserve(reserve_count);
-  meta_.reserve(reserve_count);
-}
-
-template <typename T>
-template <typename Compare>
-auto ResourceTable<T>::Defragment(Compare comp, const size_t max_swaps)
-  -> size_t
-{
-  if (!fragmented_) {
-    return 0;
-  }
-  size_t swaps = 0;
-
-  // Insertion sort over the dense arrays; `i` walks backwards and may reach -1.
-  using SignedIndex = std::ptrdiff_t;
-  const auto at
-    = [](const SignedIndex k) -> size_t { return static_cast<size_t>(k); };
-  size_t index = 1;
-  for (; index < items_.size() && (max_swaps == 0 || swaps < max_swaps);
-    ++index) {
-    T tmp = items_[index];
-    Meta tmp_meta = meta_[index];
-
-    const auto current = static_cast<SignedIndex>(index);
-    SignedIndex i = current - 1;
-    SignedIndex j1 = i + 1;
-
-    if constexpr (std::is_trivially_copyable_v<T>) {
-      while (i >= 0 && comp(tmp, items_[at(i)])) {
-        sparse_table_[meta_[at(i)].dense_to_sparse].SetIndex(
-          static_cast<ResourceHandle::IndexT>(j1));
-        --i;
-        --j1;
+  [[nodiscard]] auto LiveHandles(const ReadingScope& scope) const -> HandleSet
+  {
+    ExpectScopeOfReaders(scope);
+    HandleSet handles;
+    handles.reserve(Size());
+    const auto places
+      = chunk_count_.load(std::memory_order_acquire) * kChunkSize;
+    for (std::uint32_t index = 0; index < places; ++index) {
+      const auto place = PlaceAt(index);
+      if (const auto handle = HandleOf(place); IsLive(place, handle)) {
+        handles.push_back(handle);
       }
-      if (j1 != current) {
-        const auto count = at(current - j1);
-        std::memmove(&items_[at(j1) + 1], &items_[at(j1)], sizeof(T) * count);
-        std::memmove(&meta_[at(j1) + 1], &meta_[at(j1)], sizeof(Meta) * count);
-        ++swaps;
+    }
+    return handles;
+  }
 
-        items_[at(j1)] = std::move(tmp);
-        meta_[at(j1)] = tmp_meta;
-        sparse_table_[meta_[at(j1)].dense_to_sparse].SetIndex(
-          static_cast<ResourceHandle::IndexT>(j1));
-      }
+  //=== Places: taken and given back under the mutex ===----------------------//
+
+  auto TakePlace() -> Place
+  {
+    ExpectNobodyElse();
+    const std::scoped_lock lock(mutex_);
+    const auto number = LowestChunkWithRoom();
+    if (number == chunk_count_.load()) {
+      AddChunk();
+    }
+    auto& chunk = *ChunkAt(number);
+    if (chunk.items.load() == nullptr) {
+      chunk.items.store(new ItemMemory[kChunkSize], std::memory_order_release);
+    }
+    const auto at = LowestZero(chunk.taken);
+    chunk.taken.at(at / kWordBits) |= BitOf(at);
+    chunk.owners.at(at) = 1;
+    ++chunk.used_places;
+    NoteRoomIn(number);
+    return { .chunk = &chunk, .chunk_number = number, .at = at };
+  }
+
+  auto GiveBack(const Place& place) -> void
+  {
+    place.chunk->taken.at(place.at / kWordBits) &= ~BitOf(place.at);
+    NoteRoomIn(place.chunk_number);
+    LeaveEmpty(place);
+  }
+  static auto LeaveEmpty(const Place& place) -> void
+  {
+    if (--place.chunk->used_places == 0) {
+      delete[] place.chunk->items.exchange(nullptr);
+    }
+  }
+
+  auto AddChunk() -> void
+  {
+    ResourceHandle first(0, kind_);
+    first.SetCustom(number_);
+    auto chunk = std::make_unique<Chunk>(FreeTagOf(first));
+
+    const auto number = chunk_count_.load();
+    with_room_.resize((number / kWordBits) + 1);
+    const auto [segment, offset] = WhereIs(number);
+    if (segments_.at(segment).load() == nullptr) {
+      segments_.at(segment).store(
+        new ChunkPointer[std::size_t { kFirstSegment } << segment] {},
+        std::memory_order_release);
+    }
+    segments_.at(segment).load()[offset].store(
+      chunk.release(), std::memory_order_release);
+    chunk_count_.store(number + 1, std::memory_order_release);
+  }
+
+  [[nodiscard]] auto LowestChunkWithRoom() const -> std::uint32_t
+  {
+    const auto word = std::ranges::find_if(
+      with_room_, [](const auto bits) -> bool { return bits != 0; });
+    if (word == with_room_.end()) {
+      return chunk_count_.load();
+    }
+    return static_cast<std::uint32_t>(
+      (std::distance(with_room_.begin(), word) * kWordBits)
+      + std::countr_zero(*word));
+  }
+  static auto LowestZero(const Bits& bits) -> std::uint32_t
+  {
+    const auto word = std::ranges::find_if(
+      bits, [](const auto value) -> bool { return value != kFullWord; });
+    return static_cast<std::uint32_t>(
+      (std::distance(bits.begin(), word) * kWordBits) + std::countr_one(*word));
+  }
+  auto NoteRoomIn(const std::uint32_t chunk_number) -> void
+  {
+    auto& word = with_room_.at(chunk_number / kWordBits);
+    if (CountOf(ChunkAt(chunk_number)->taken) < kChunkSize) {
+      word |= BitOf(chunk_number);
     } else {
-      while (i >= 0 && (max_swaps == 0 || swaps < max_swaps)
-        && comp(tmp, items_[at(i)])) {
-        items_[at(j1)] = std::move(items_[at(i)]);
-        meta_[at(j1)] = std::move(meta_[at(i)]);
-        sparse_table_[meta_[at(j1)].dense_to_sparse].SetIndex(
-          static_cast<ResourceHandle::IndexT>(j1));
-        --i;
-        --j1;
-        ++swaps;
-      }
-
-      if (j1 != current) {
-        items_[at(j1)] = std::move(tmp);
-        meta_[at(j1)] = std::move(tmp_meta);
-        sparse_table_[meta_[at(j1)].dense_to_sparse].SetIndex(
-          static_cast<ResourceHandle::IndexT>(j1));
-      }
+      word &= ~BitOf(chunk_number);
     }
   }
 
-  if (index == items_.size()) {
-    fragmented_ = false;
+  //=== Owners, holds and locks ===-------------------------------------------//
+
+  enum class Leaving : std::uint8_t { kOneOwner, kAllOwners };
+
+  auto LetOwnersGo(const ResourceHandle& handle, const Leaving leaving) -> bool
+  {
+    ExpectNobodyElse();
+    const auto place = PlaceOf(handle);
+    {
+      const std::scoped_lock lock(mutex_);
+      if (!IsLive(place, handle)) {
+        return false;
+      }
+      auto& owners = place.chunk->owners.at(place.at);
+      owners = leaving == Leaving::kAllOwners ? 0 : owners - 1;
+      if (owners != 0) {
+        return true;
+      }
+      place.chunk->tags.at(place.at).store(FreeTagOf(handle));
+      place.chunk->live.at(place.at / kWordBits).fetch_and(~BitOf(place.at));
+      live_count_.fetch_sub(1, std::memory_order_relaxed);
+    }
+    // The owners still have their hold, so it is there.
+    if constexpr (requires(T& item) { item.OnRemoved(); }) {
+      ItemAt(*place.chunk, place.at)->OnRemoved();
+    }
+    if (ReleaseHold(place)) {
+      readers_.Retire(*this, handle.Index());
+    }
+    return true;
   }
 
-  return swaps;
-}
+  // True for the last one.
+  static auto ReleaseHold(const Place& place) -> bool
+  {
+    return place.chunk->holds.at(place.at).fetch_sub(1) == 1;
+  }
+
+  template <typename Lock, typename Use>
+  auto WithLock(const ResourceHandle& handle, Use&& use) const -> bool
+  {
+    ExpectNobodyElse();
+    const ReadingScope scope(readers_);
+    const auto place = PlaceOf(handle);
+    if (place.chunk == nullptr) {
+      return false;
+    }
+#ifndef NDEBUG
+    const detail::LockedAccessCheck check(this, handle.Index());
+#endif
+    const Lock lock(place.chunk->content);
+    if (!IsLive(place, handle)) {
+      return false;
+    }
+    std::forward<Use>(use)(*ItemAt(*place.chunk, place.at));
+    return true;
+  }
+
+  //=== Checks of a debug build ===-------------------------------------------//
+
+  auto ExpectScopeOfReaders([[maybe_unused]] const ReadingScope& scope) const
+    -> void
+  {
+    DCHECK_F(scope.IsOf(readers_),
+      "the reading scope is not one of the readers of this table");
+  }
+  auto ExpectNobodyElse() const -> void
+  {
+#ifndef NDEBUG
+    alone_.ExpectNobodyElse();
+#endif
+  }
+
+  ReadingDomain& readers_;
+  const ResourceTypeT kind_;
+  const CustomT number_;
+
+  std::array<std::atomic<ChunkPointer*>, kSegments> segments_ {};
+  std::atomic<std::uint32_t> chunk_count_ { 0 };
+  std::atomic<std::size_t> live_count_ { 0 };
+
+  mutable std::mutex mutex_;
+  std::vector<std::uint64_t> with_room_; // one bit for each chunk
+#ifndef NDEBUG
+  detail::AloneCheck alone_;
+#endif
+};
+// NOLINTEND(portability-template-virtual-member-function)
+// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+// NOLINTEND(cppcoreguidelines-owning-memory)
 
 } // namespace oxygen

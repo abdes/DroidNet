@@ -22,6 +22,7 @@
 #include <Oxygen/Cooker/Import/Internal/ImportSessionToken.h>
 #include <Oxygen/Cooker/Import/Internal/LooseCookedWriter.h>
 #include <Oxygen/Cooker/api_export.h>
+#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/SourceKey.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Event.h>
@@ -66,9 +67,25 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(LooseCookedIndexRegistry)
   OXYGEN_MAKE_NON_MOVABLE(LooseCookedIndexRegistry)
 
-  //! Serialize read/modify/write of one descriptor across import sessions.
+  //! Serialize read/modify/write of the descriptor of `key` across import
+  //! sessions.
+  /*!
+   A session that edits a descriptor holds the guard until its records are
+   registered in the shared writer, and releases it before `EndSession`: the
+   next editor then reads the edit with `FindCohortAsset`, and no cohort
+   waits on a guard.
+  */
   OXGN_COOK_NDAPI auto LockDescriptor(std::filesystem::path cooked_root,
-    std::string virtual_path) -> co::Co<DescriptorEditGuard>;
+    data::AssetKey key) -> co::Co<DescriptorEditGuard>;
+
+  //! The record of the asset `key` as the open cohort of `cooked_root` would
+  //! commit it now (`LooseCookedWriter::FindAsset`): it includes what the
+  //! cohort's sessions registered and the index on disk does not list yet.
+  /*!
+   Asked by a participant of the cohort, so the cohort is open.
+  */
+  OXGN_COOK_NDAPI auto FindCohortAsset(const std::filesystem::path& cooked_root,
+    const data::AssetKey& key) -> std::optional<LooseCookedAssetRecord>;
 
   //! Register a new session for the cooked root.
   OXGN_COOK_NDAPI auto BeginSession(const std::filesystem::path& cooked_root,
@@ -155,7 +172,7 @@ private:
     bool commit_requested = false;
     std::optional<data::SourceKey> source_key;
     std::shared_ptr<Completion> completion;
-    std::unordered_map<std::string, std::shared_ptr<co::Semaphore>>
+    std::unordered_map<data::AssetKey, std::shared_ptr<co::Semaphore>>
       descriptor_locks;
   };
 

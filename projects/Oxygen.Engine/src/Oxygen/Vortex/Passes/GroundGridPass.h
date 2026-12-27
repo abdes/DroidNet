@@ -65,6 +65,8 @@ public:
     graphics::CommandRecorder& recorder, const SceneTextures& scene_textures,
     observer_ptr<const graphics::Framebuffer> target = {}) -> RecordState;
 
+  OXGN_VRTX_API auto RemoveView(ViewId view_id) -> void;
+
 private:
   friend struct testing::RendererPublicationProbe;
   struct PassConstants;

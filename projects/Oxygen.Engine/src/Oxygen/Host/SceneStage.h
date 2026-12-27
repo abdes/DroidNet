@@ -10,9 +10,11 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/Scene/SceneNode.h>
 
@@ -57,6 +59,10 @@ private:
  mutation collection and publishing ends it, so mutations made while the scene
  was built reach the observers that register once it is published.
 
+ A scene can be built on any thread. Once it is active, it belongs to the thread
+ that made it active: a debug build stops when another one adds, removes or
+ replaces a component of a node.
+
  The active scene is read from other threads (UI code), so the active and
  staged pointers are atomics and every change is made under a mutex.
 */
@@ -80,6 +86,10 @@ public:
   //! Select the camera that becomes the main camera when the stage publishes.
   OXGN_HOST_API auto SetStagedMainCamera(scene::SceneNode camera) -> void;
 
+  //! Set the input contexts that start when the stage publishes.
+  OXGN_HOST_API auto SetStagedInputContexts(
+    std::vector<content::StartingInputContext> contexts) -> void;
+
   //! Drop the staged scene without publishing it.
   OXGN_HOST_API auto DiscardStagedScene() -> void;
 
@@ -88,6 +98,10 @@ public:
 
   //! Consume the main camera selected for the last published scene.
   OXGN_HOST_NDAPI auto TakePublishedMainCamera() -> scene::SceneNode;
+
+  //! Consume the input contexts of the last published scene.
+  OXGN_HOST_NDAPI auto TakePublishedInputContexts()
+    -> std::vector<content::StartingInputContext>;
 
   //! Make a scene active directly and drop any staged scene.
   OXGN_HOST_API auto SetScene(std::shared_ptr<scene::Scene> scene) -> void;
@@ -106,6 +120,7 @@ public:
   OXGN_HOST_NDAPI auto GetGeneration() const noexcept -> std::uint64_t;
 
 private:
+  auto ActivateLocked(std::shared_ptr<scene::Scene> scene) -> void;
   auto DropStagedLocked() -> void;
 
   std::atomic<std::uint64_t> generation_ { 0U };
@@ -116,6 +131,8 @@ private:
   std::shared_ptr<scene::Scene> staged_scene_;
   scene::SceneNode staged_main_camera_;
   scene::SceneNode published_main_camera_;
+  std::vector<content::StartingInputContext> staged_input_contexts_;
+  std::vector<content::StartingInputContext> published_input_contexts_;
 };
 
 } // namespace oxygen::host

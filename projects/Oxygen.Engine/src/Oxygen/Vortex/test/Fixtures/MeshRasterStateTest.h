@@ -14,36 +14,69 @@
 #include <ranges>
 #include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Types/DrawMetadata.h>
+#include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
 namespace oxygen::vortex::testing {
 
-//! Adjacent draws exercise each sidedness/handedness pair and return to the
-//! first.
-inline auto MakeRasterStateDraws(const PassMaskBit kind)
-  -> std::array<DrawMetadata, 5>
+inline constexpr auto kRasterStateDrawCount = 5U;
+
+//! One draw each. Neighbours differ in sidedness or handedness, and the last is
+//! as the first.
+inline auto MakeRasterStateRuns(const PassMaskBit kind) -> std::vector<DrawRun>
 {
-  auto draws = std::array<DrawMetadata, 5> {};
-  for (std::size_t index = 0U; index < draws.size(); ++index) {
-    auto& draw = draws.at(index);
-    draw.vertex_buffer_index = ShaderVisibleIndex { 1U };
-    draw.vertex_count = (static_cast<std::uint32_t>(index) + 1U) * 3U;
-    draw.instance_count = 1U;
-    draw.material_handle = 1U;
-    draw.flags = PassMask {
-      kind,
-      PassMaskBit::kMainViewVisible,
-    };
+  using enum PassMaskBit;
+  auto runs = std::vector<DrawRun> {};
+  for (const auto sides : {
+         PassMask {},
+         PassMask { kDoubleSided },
+         PassMask { kDoubleSided, kReverseWinding },
+         PassMask { kReverseWinding },
+         PassMask {},
+       }) {
+    auto passes = sides;
+    passes.Set(kind);
+    runs.push_back({
+      .list = ShaderVisibleIndex { 1U },
+      .first = static_cast<std::uint32_t>(runs.size()),
+      .count = 1U,
+      .state = PipelineStateOf(passes),
+    });
   }
-  draws.at(1).flags.Set(PassMaskBit::kDoubleSided);
-  draws.at(2).flags.Set(PassMaskBit::kDoubleSided);
-  draws.at(2).flags.Set(PassMaskBit::kReverseWinding);
-  draws.at(3).flags.Set(PassMaskBit::kReverseWinding);
-  return draws;
+  return runs;
 }
+
+//! What a view draws when all of its draws are opaque and cast shadows.
+class CasterFrame {
+public:
+  explicit CasterFrame(std::vector<DrawRun> runs)
+    : runs_(std::move(runs))
+  {
+    for (const auto& run : runs_) {
+      frame_.draw_row_count += run.count;
+    }
+    frame_.draw_runs = runs_;
+    frame_.opaque_runs = runs_;
+  }
+  ~CasterFrame() = default;
+
+  OXYGEN_MAKE_NON_COPYABLE(CasterFrame)
+  OXYGEN_MAKE_NON_MOVABLE(CasterFrame)
+
+  [[nodiscard]] auto Get() const -> const PreparedSceneFrame& { return frame_; }
+
+private:
+  std::vector<DrawRun> runs_;
+  PreparedSceneFrame frame_;
+};
 
 //! Checks the state active at each draw, rather than an unrelated PSO bind.
 inline auto ExpectRasterStateDraws(

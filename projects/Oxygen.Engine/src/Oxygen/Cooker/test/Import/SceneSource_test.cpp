@@ -333,6 +333,44 @@ namespace {
       diagnostics, import_codes::kSceneDescriptorExposureInvalid));
   }
 
+  //! An environment number no float holds is refused where it is authored.
+  NOLINT_TEST(SceneSourceTest, RejectsEnvironmentColorBeyondTheFloatRange)
+  {
+    auto document = MakeScene();
+    document.Set("/environment",
+      json::parse(
+        R"({"sky_sphere":{"enabled":true,"source":0,"tint_rgb":[1,1e39,1]}})"));
+    auto diagnostics = std::vector<ImportDiagnostic> {};
+    EXPECT_FALSE(
+      SceneSource::FromDescriptor(document.Text(), "scene.json", diagnostics));
+    const auto found = std::ranges::find_if(
+      diagnostics, [](const ImportDiagnostic& diagnostic) -> bool {
+        return diagnostic.code
+          == import_codes::kSceneDescriptorPropertyOutOfRange
+          && diagnostic.json_pointer == "/environment/sky_sphere/tint_rgb/1";
+      });
+    EXPECT_NE(found, diagnostics.end()) << DiagnosticSummary(diagnostics);
+  }
+
+  //! An environment scalar no float holds is refused where it is authored.
+  NOLINT_TEST(SceneSourceTest, RejectsEnvironmentScalarBeyondTheFloatRange)
+  {
+    auto document = MakeScene();
+    document.Set("/environment",
+      json::parse(
+        R"({"sky_sphere":{"enabled":true,"source":0,"intensity":1e39}})"));
+    auto diagnostics = std::vector<ImportDiagnostic> {};
+    EXPECT_FALSE(
+      SceneSource::FromDescriptor(document.Text(), "scene.json", diagnostics));
+    const auto found = std::ranges::find_if(
+      diagnostics, [](const ImportDiagnostic& diagnostic) -> bool {
+        return diagnostic.code
+          == import_codes::kSceneDescriptorPropertyOutOfRange
+          && diagnostic.json_pointer == "/environment/sky_sphere/intensity";
+      });
+    EXPECT_NE(found, diagnostics.end()) << DiagnosticSummary(diagnostics);
+  }
+
   //! The first diagnostic with `code`, or null.
   auto FindDiagnostic(const std::vector<ImportDiagnostic>& diagnostics,
     const std::string_view code) -> const ImportDiagnostic*

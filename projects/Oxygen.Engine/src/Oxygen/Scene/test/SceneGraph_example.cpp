@@ -27,7 +27,6 @@
 #include <glm/trigonometric.hpp>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -35,16 +34,6 @@
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-
-// When not building with shared libraries / DLLs, make sure to link the main
-// executable (statically) with the type registry initialization library.
-namespace oxygen {
-class TypeRegistry;
-} // namespace oxygen
-extern "C" auto InitializeTypeRegistry() -> oxygen::TypeRegistry*;
-namespace {
-[[maybe_unused]] const auto* const kTsRegistryUnused = InitializeTypeRegistry();
-} // namespace
 
 namespace {
 
@@ -95,13 +84,9 @@ struct DemoState {
     } pulsing;
   } anim_config;
 
-  static constexpr std::size_t kDefaultSceneCapacity = 100;
-
   explicit DemoState()
-    : main_scene(
-        std::make_shared<Scene>("TransformExampleScene", kDefaultSceneCapacity))
-    , animation_scene(
-        std::make_shared<Scene>("AnimationScene", kDefaultSceneCapacity))
+    : main_scene(std::make_shared<Scene>("TransformExampleScene"))
+    , animation_scene(std::make_shared<Scene>("AnimationScene"))
   // SceneNodes will be initialized in setup functions
   {
   }
@@ -120,10 +105,10 @@ auto CreateRotationFromEuler(
 }
 
 // Helper to create a LookAt quaternion manually
-auto CreateLookAtRotation(const glm::vec3& from, const glm::vec3& to,
-  const glm::vec3& up = glm::vec3(0, 1, 0)) -> glm::quat
+auto CreateLookAtRotation(const glm::vec3& direction) -> glm::quat
 {
-  const auto forward = glm::normalize(to - from);
+  constexpr auto up = glm::vec3(0.0F, 1.0F, 0.0F);
+  const auto forward = glm::normalize(direction);
   const auto right = glm::normalize(glm::cross(forward, up));
   const auto actual_up = glm::cross(right, forward);
 
@@ -277,24 +262,24 @@ auto RunBasicSceneDemo(DemoState& state) -> void
   state.grandchild = *grandchild_opt;
   std::cout << "  * Grandchild:    'Grandchild' (under 'Child1')\n";
 
-  // Safe object access
-  const auto child2_obj = state.child2->GetImpl();
-  if (child2_obj) {
-    child2_obj->get().SetName("SecondChild");
-    std::cout << "  * Renamed:       'Child2' -> 'SecondChild'\n";
-  } else {
-    PrintErrorAndExit("Failed to get object for Child2");
+  // Safe renaming
+  if (!state.child2->SetName("SecondChild")) {
+    PrintErrorAndExit("Failed to rename Child2");
   }
+  std::cout << "  * Renamed:       'Child2' -> 'SecondChild'\n";
 
   // Safe flag access
-  const auto child1_obj_opt = state.child1->GetImpl();
-  if (!child1_obj_opt) {
-    PrintErrorAndExit("Failed to get object for Child1");
+  if (!state.child1->GetFlags().SetLocalValue(
+        SceneNodeFlags::kVisible, false)) {
+    PrintErrorAndExit("Failed to set the flags of Child1");
   }
-
-  auto& child1_flags = child1_obj_opt->get().GetFlags();
-  child1_flags.SetLocalValue(SceneNodeFlags::kVisible, false);
   std::cout << "  * Set 'Child1' visibility: false\n";
+
+  // The change counts from the next update
+  state.main_scene->Update();
+  const auto child1_flags = state.child1->GetFlags().Get();
+  const auto child1_is_visible = child1_flags.has_value()
+    && child1_flags->GetEffectiveValue(SceneNodeFlags::kVisible);
 
   PrintSubSection("Node Status Checks");
   PrintStatus("Is 'grandchild' valid?",
@@ -305,9 +290,8 @@ auto RunBasicSceneDemo(DemoState& state) -> void
   PrintStatus("Is 'Child1' a root node?",
     !state.child1->IsRoot() ? "no" : "yes",
     !state.child1->IsRoot() ? "ok" : "error");
-  PrintStatus("Is 'Child1' visible?",
-    child1_flags.GetEffectiveValue(SceneNodeFlags::kVisible) ? "yes" : "no",
-    child1_flags.GetEffectiveValue(SceneNodeFlags::kVisible) ? "error" : "ok");
+  PrintStatus("Is 'Child1' visible?", child1_is_visible ? "yes" : "no",
+    child1_is_visible ? "error" : "ok");
 
   PrintSubSection("Scene Hierarchy");
   PrintTree(*state.root);
@@ -321,8 +305,12 @@ auto RunBasicSceneDemo(DemoState& state) -> void
 auto CreateTransformNode(Scene& scene, const std::string& name,
   SceneNode* parent = nullptr) -> SceneNode
 {
-  auto node = parent != nullptr ? scene.CreateChildNode(*parent, name).value()
-                                : scene.CreateNode(name);
+  auto child = parent != nullptr ? scene.CreateChildNode(*parent, name)
+                                 : std::optional { scene.CreateNode(name) };
+  if (!child.has_value()) {
+    PrintErrorAndExit("Failed to create a child node");
+  }
+  auto node = *child;
 
   // All nodes created via Scene have TransformComponent automatically
   // Just initialize with identity transform
@@ -437,7 +425,7 @@ auto UpdateOrbitalTransform(SceneNode& node, const float time,
   const glm::vec3 position = params.center + offset;
   transform.SetLocalPosition(position);
 
-  const auto look_rotation = CreateLookAtRotation(position, params.center);
+  const auto look_rotation = CreateLookAtRotation(params.center - position);
   transform.SetLocalRotation(look_rotation);
 }
 
@@ -459,9 +447,9 @@ auto UpdatePulsingScale(SceneNode& node, const float time,
   auto transform = node.GetTransform();
 
   const float scale_factor = params.base_scale
-    + params.pulse_amplitude
+    + (params.pulse_amplitude
       * std::sin(
-        2.0F * std::numbers::pi_v<float> * params.pulse_frequency * time);
+        2.0F * std::numbers::pi_v<float> * params.pulse_frequency * time));
   const glm::vec3 scale { scale_factor, scale_factor, scale_factor };
 
   transform.SetLocalScale(scale);
@@ -534,8 +522,10 @@ auto RunAnimationDemo(DemoState& state) -> void
   std::cout << "  2. Scene::Update() (propagate transforms)\n";
   std::cout << "  3. Process/Display (read world transforms)\n\n";
 
-  for (float time = 0.0F; time <= state.anim_config.duration;
-    time += state.anim_config.time_step) {
+  const auto last_frame = static_cast<int>(
+    state.anim_config.duration / state.anim_config.time_step);
+  for (int frame = 0; frame <= last_frame; ++frame) {
+    const auto time = static_cast<float>(frame) * state.anim_config.time_step;
     std::cout << "=== FRAME at Time: " << std::fixed << std::setprecision(2)
               << time << "s ===\n";
 
@@ -568,6 +558,9 @@ auto RunAnimationDemo(DemoState& state) -> void
 
 auto RunCleanupDemo(DemoState& state) -> void
 {
+  if (!state.root || !state.child1 || !state.grandchild) {
+    PrintErrorAndExit("The first part of the demo has made no nodes");
+  }
   PrintSubSection("Parent Lookup (Original Demo)");
   std::cout << "  Parent of 'Grandchild': ";
   if (auto parent_opt = state.grandchild->GetParent()) {

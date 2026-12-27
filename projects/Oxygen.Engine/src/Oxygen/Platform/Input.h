@@ -410,6 +410,10 @@ public:
   OXGN_PLIN_API static auto GetAllInputSlots(std::vector<InputSlot>& out_keys)
     -> void;
   OXGN_PLIN_API static auto GetInputSlotForKey(Key key) -> InputSlot;
+  //! The key of a keyboard slot; none for any other slot. Any thread may call
+  //! it.
+  OXGN_PLIN_NDAPI static auto GetKeyForSlot(const InputSlot& slot)
+    -> std::optional<Key>;
   //! The slot named `name`, its registered name, such as `Up` or `LeftCtrl`;
   //! none for a name no slot has. Any thread may call it.
   OXGN_PLIN_NDAPI static auto FindByName(std::string_view name)

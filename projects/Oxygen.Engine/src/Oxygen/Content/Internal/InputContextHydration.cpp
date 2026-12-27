@@ -227,6 +227,8 @@ namespace {
         }
         auto chain = std::make_shared<input::ActionTriggerChain>();
         chain->SetLinkedAction(std::move(linked));
+        chain->SetMaxDelaySeconds(record.fparams[2]);
+        chain->RequirePrerequisiteHeld(record.uparams[0] != 0U);
         return chain;
       }
       case InputTriggerType::kCombo:
@@ -299,6 +301,19 @@ auto HydrateInputContext(const data::InputMappingContextAsset& asset,
     input_system.AddAction(action);
   }
   return context;
+}
+
+auto StartInputContext(const StartingInputContext& context,
+  IAssetLoader& loader, engine::InputSystem& input_system) -> bool
+{
+  const auto hydrated
+    = HydrateInputContext(*context.asset, loader, input_system);
+  if (!hydrated) {
+    return false;
+  }
+  input_system.AddMappingContext(hydrated, context.priority);
+  input_system.ActivateMappingContext(hydrated);
+  return true;
 }
 
 } // namespace oxygen::content

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -20,36 +21,42 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
-#include <Oxygen/Vortex/Types/DrawCullRecord.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/test/Occlusion/OcclusionGpuTest.h>
 
 namespace {
 
+using oxygen::ShaderVisibleIndex;
 using oxygen::graphics::Buffer;
 using oxygen::graphics::CommandRecorder;
-using oxygen::vortex::DrawCullFlagBits;
-using oxygen::vortex::DrawCullRecord;
-using oxygen::vortex::DrawMetadata;
+using oxygen::vortex::DrawRow;
+using oxygen::vortex::DrawRun;
 using oxygen::vortex::DrawVisibilityBit;
 using oxygen::vortex::DrawVisibilityPredicate;
 using oxygen::vortex::DrawVisibilityProducts;
+using oxygen::vortex::DrawWithState;
+using oxygen::vortex::PassMask;
+using oxygen::vortex::PassMaskBit;
+using oxygen::vortex::ShapeIndex;
+using oxygen::vortex::ShapeRow;
 using oxygen::vortex::ToUnderlying;
-using oxygen::vortex::internal::MeshRasterState;
 using oxygen::vortex::occlusion::internal::DrawCullInputs;
 using oxygen::vortex::occlusion::internal::DrawCullPass;
-using oxygen::vortex::occlusion::internal::IndirectDrawCandidate;
 using oxygen::vortex::occlusion::internal::IndirectDrawCommand;
 using oxygen::vortex::occlusion::internal::IndirectDrawList;
+using oxygen::vortex::occlusion::internal::IndirectDrawSource;
 using oxygen::vortex::occlusion::internal::IndirectListBuilder;
 
 constexpr auto kCommandUints
@@ -68,52 +75,51 @@ private:
   std::uint32_t state_ { 0x9E3779B9U };
 };
 
-//! Candidates whose raster state changes every few draws, so the list has
-//! many segments. Draw indices run backwards, like a back-to-front sort.
-auto MakeCandidates(const std::uint32_t count)
-  -> std::vector<IndirectDrawCandidate>
+//! The draws of a list, and what their rows say.
+struct TestList {
+  std::vector<DrawWithState> draws;
+  std::vector<std::uint32_t> vertex_counts; //!< At the draw index.
+};
+
+//! Draws whose state changes every few draws, so the list has many runs. Draw
+//! indices run backwards, like a back-to-front sort.
+auto MakeList(const std::uint32_t count) -> TestList
 {
-  constexpr auto kStates = std::array {
-    MeshRasterState {},
-    MeshRasterState { .double_sided = true },
-    MeshRasterState { .alpha_test = true, .reverse_winding = true },
+  const auto states = std::array {
+    PassMask {},
+    PassMask { PassMaskBit::kDoubleSided },
+    PassMask { PassMaskBit::kMasked, PassMaskBit::kReverseWinding },
   };
   auto noise = Noise {};
-  auto candidates = std::vector<IndirectDrawCandidate> {};
+  auto list = TestList {};
   auto state = std::size_t { 0U };
   for (std::uint32_t index = 0U; index < count; ++index) {
     if (noise.Next() % 37U == 0U) {
-      state = (state + 1U) % kStates.size();
+      state = (state + 1U) % states.size();
     }
-    candidates.push_back(IndirectDrawCandidate {
+    list.draws.push_back({
       .draw_index = count - 1U - index,
-      .vertex_count = 3U * ((index % 7U) + 1U),
-      .instance_count = (index % 3U) + 1U,
-      .raster_state = kStates.at(state),
+      .state = states.at(state),
     });
+    list.vertex_counts.push_back(3U * ((index % 7U) + 1U));
   }
-  return candidates;
+  return list;
 }
 
-//! The commands the CPU expects for one segment: its kept candidates in order.
-auto ExpectedSegmentCommands(
-  const std::span<const IndirectDrawCandidate> segment,
+//! The commands the CPU expects for one run: its kept draws in order.
+auto ExpectedCommands(const TestList& list,
+  const std::span<const DrawWithState> run,
   const std::vector<std::uint32_t>& visibility,
   const DrawVisibilityPredicate predicate) -> std::vector<std::uint32_t>
 {
   auto commands = std::vector<std::uint32_t> {};
-  for (const auto& candidate : segment) {
+  for (const auto& draw : run) {
     if (!predicate.KeepsAll()
-      && (visibility.at(candidate.draw_index) & predicate.Mask()) == 0U) {
+      && (visibility.at(draw.draw_index) & predicate.Mask()) == 0U) {
       continue;
     }
     commands.insert(commands.end(),
-      {
-        candidate.vertex_count,
-        candidate.instance_count,
-        0U,
-        candidate.draw_index,
-      });
+      { list.vertex_counts.at(draw.draw_index), 1U, 0U, draw.draw_index });
   }
   return commands;
 }
@@ -121,20 +127,48 @@ auto ExpectedSegmentCommands(
 class IndirectListsGpuTest
   : public oxygen::vortex::testing::occlusion::OcclusionGpuTest {
 protected:
+  //! A row for each draw.
+  auto MakeRows(const std::span<const std::uint32_t> vertex_counts)
+    -> std::pair<std::shared_ptr<Buffer>, ShaderVisibleIndex>
+  {
+    auto rows = std::vector<DrawRow> {};
+    for (const auto count : vertex_counts) {
+      // Both ways to have vertices.
+      const auto is_indexed = static_cast<std::uint32_t>(rows.size() % 2U);
+      rows.push_back({
+        .is_indexed = is_indexed,
+        .index_count = is_indexed != 0U ? count : 0U,
+        .vertex_count = is_indexed != 0U ? 0U : count,
+      });
+    }
+    return MakeUploadBuffer(
+      std::span<const DrawRow>(rows), "Indirect list rows");
+  }
+
   //! Builds a list on the GPU and waits for it.
-  auto BuildList(IndirectListBuilder& builder,
-    const std::span<const IndirectDrawCandidate> candidates,
+  auto BuildList(IndirectListBuilder& builder, const IndirectDrawSource& draws,
+    const DrawVisibilityProducts& visibility,
+    const DrawVisibilityPredicate predicate) -> IndirectDrawList
+  {
+    auto list = SubmitCommands("Indirect list build",
+      [&](CommandRecorder& recorder) -> IndirectDrawList {
+        return builder.Build(recorder, ctx_.frame_sequence, ctx_.frame_slot,
+          draws, visibility, predicate);
+      });
+    WaitForQueueIdle();
+    return list;
+  }
+
+  auto BuildList(IndirectListBuilder& builder, const TestList& draws,
     const DrawVisibilityProducts& visibility,
     const DrawVisibilityPredicate predicate) -> IndirectDrawList
   {
     NextFrame();
-    auto list = SubmitCommands("Indirect list build",
-      [&](CommandRecorder& recorder) -> IndirectDrawList {
-        return builder.Build(recorder, ctx_.frame_sequence, ctx_.frame_slot,
-          candidates, visibility, predicate);
-      });
-    WaitForQueueIdle();
-    return list;
+    const auto [rows, rows_srv] = MakeRows(draws.vertex_counts);
+    const auto runs
+      = builder.Upload(ctx_.frame_sequence, ctx_.frame_slot, draws.draws);
+    return BuildList(
+      builder, { .runs = runs, .draw_rows = rows_srv }, visibility, predicate);
   }
 
   //! Each segment's count followed by its compacted commands.
@@ -149,7 +183,7 @@ protected:
       auto commands = count == 0U
         ? std::vector<std::uint32_t> {}
         : ReadUints(*list.arguments,
-            static_cast<std::uint64_t>(segment.first_candidate)
+            static_cast<std::uint64_t>(segment.first_command)
               * sizeof(IndirectDrawCommand),
             count * kCommandUints);
       segments.push_back(std::move(commands));
@@ -157,8 +191,7 @@ protected:
     return segments;
   }
 
-  auto ExpectListMatchesCpu(const IndirectDrawList& list,
-    const std::span<const IndirectDrawCandidate> candidates,
+  auto ExpectListMatchesCpu(const IndirectDrawList& list, const TestList& draws,
     const std::vector<std::uint32_t>& visibility,
     const DrawVisibilityPredicate predicate) -> void
   {
@@ -167,14 +200,14 @@ protected:
     auto covered = std::size_t { 0U };
     for (std::size_t index = 0U; index < list.segments.size(); ++index) {
       const auto& segment = list.segments.at(index);
-      EXPECT_EQ(segment.first_candidate, covered);
-      covered += segment.candidate_count;
-      const auto expected = ExpectedSegmentCommands(
-        candidates.subspan(segment.first_candidate, segment.candidate_count),
+      EXPECT_EQ(segment.first_command, covered);
+      covered += segment.room;
+      const auto expected = ExpectedCommands(draws,
+        std::span(draws.draws).subspan(segment.first_command, segment.room),
         visibility, predicate);
       EXPECT_EQ(segments.at(index), expected) << "segment " << index;
     }
-    EXPECT_EQ(covered, candidates.size());
+    EXPECT_EQ(covered, draws.draws.size());
   }
 };
 
@@ -185,23 +218,115 @@ NOLINT_TEST_F(IndirectListsGpuTest, KeepAllListsEqualCpuDrawOrder)
   auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
   for (const auto count : { 1U, 255U, 256U, 257U, 1000U, 70001U }) {
     TRACE_GCHECK_F(([&] -> void {
-      const auto candidates = MakeCandidates(count);
-      const auto list = BuildList(builder, candidates,
-        DrawVisibilityProducts {}, DrawVisibilityPredicate {});
-      ExpectListMatchesCpu(list, candidates, {}, DrawVisibilityPredicate {});
+      const auto draws = MakeList(count);
+      const auto list = BuildList(
+        builder, draws, DrawVisibilityProducts {}, DrawVisibilityPredicate {});
+      ExpectListMatchesCpu(list, draws, {}, DrawVisibilityPredicate {});
     }()),
-      fmt::format("{} candidates", count));
+      fmt::format("{} draws", count));
   }
 }
 
-//! The lists keep exactly the candidates whose visibility matches the
-//! predicate, in candidate order within every segment.
+//! When nothing could be culled, a view still shows one LOD of each shape, and
+//! a shadow has only what casts one.
+NOLINT_TEST_F(IndirectListsGpuTest, ListWithoutCullingHasOnlyWhatCounts)
+{
+  constexpr auto kShapes = 300U; // Their LODs are in many words.
+  constexpr auto kLods = 3U;
+  auto rows = std::vector<DrawRow> {};
+  auto draws = std::vector<DrawWithState> {};
+  auto shown = std::vector<std::uint32_t>((kShapes + 3U) / 4U);
+  auto of_view = std::vector<std::uint32_t> {};
+  auto of_shadow = std::vector<std::uint32_t> {};
+  for (auto shape = 0U; shape < kShapes; ++shape) {
+    const auto shown_lod = shape % kLods;
+    shown.at(shape / 4U) |= shown_lod << ((shape % 4U) * 8U);
+    for (auto lod = 0U; lod < kLods; ++lod) {
+      const auto draw = static_cast<std::uint32_t>(rows.size());
+      const auto casts = shape % 5U != 0U;
+      draws.push_back({ .draw_index = draw, .state = {} });
+      rows.push_back({
+        .vertex_count = 3U,
+        .shape_index = ShapeIndex { shape },
+        .lod = lod,
+        .passes = casts
+          ? PassMask { PassMaskBit::kOpaque, PassMaskBit::kShadowCaster }
+          : PassMask { PassMaskBit::kOpaque },
+      });
+      if (lod == shown_lod) {
+        const auto command = { 3U, 1U, 0U, draw };
+        of_view.append_range(command);
+        if (casts) {
+          of_shadow.append_range(command);
+        }
+      }
+    }
+  }
+  auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
+  for (const auto& [needed_passes, expected] : {
+         std::pair { PassMask {}, of_view },
+         std::pair { PassMask { PassMaskBit::kShadowCaster }, of_shadow },
+       }) {
+    NextFrame();
+    const auto [rows_buffer, rows_srv]
+      = MakeUploadBuffer(std::span<const DrawRow>(rows), "Indirect list rows");
+    const auto [lods_buffer, lods_srv] = MakeUploadBuffer(
+      std::span<const std::uint32_t>(shown), "Indirect list LODs");
+    const auto runs
+      = builder.Upload(ctx_.frame_sequence, ctx_.frame_slot, draws);
+    const auto list = BuildList(builder,
+      {
+        .runs = runs,
+        .draw_rows = rows_srv,
+        .shown_lods = lods_srv,
+        .needed_passes = needed_passes,
+      },
+      DrawVisibilityProducts {}, DrawVisibilityPredicate::Drawn());
+    EXPECT_THAT(ReadList(list), ::testing::ElementsAre(expected));
+  }
+}
+
+//! The draws of a scene are in a list for each pipeline. Threads that run
+//! together can be in different ones.
+NOLINT_TEST_F(IndirectListsGpuTest, RunsCanBeInDifferentLists)
+{
+  constexpr auto kDraws = 700U;
+  constexpr auto kSkipped = 5U; // Entries before each run.
+  auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
+  auto draws = TestList {};
+  for (auto draw = 0U; draw < kDraws; ++draw) {
+    draws.vertex_counts.push_back(3U * (draw + 1U));
+  }
+  NextFrame();
+  auto buffers = std::vector<std::shared_ptr<Buffer>> {};
+  auto runs = std::vector<DrawRun> {};
+  auto next = 0U;
+  for (const auto count : { 1U, 3U, 40U, 2U, 300U, 354U }) {
+    auto entries = std::vector<std::uint32_t>(kSkipped, ~0U);
+    for (auto i = 0U; i < count; ++i) {
+      entries.push_back(next);
+      draws.draws.push_back({ .draw_index = next++, .state = {} });
+    }
+    const auto [buffer, srv] = MakeDeviceBuffer(
+      std::span<const std::uint32_t>(entries), "Indirect list bin");
+    buffers.push_back(buffer);
+    runs.push_back({ .list = srv, .first = kSkipped, .count = count });
+  }
+  ASSERT_EQ(next, kDraws);
+  const auto [rows, rows_srv] = MakeRows(draws.vertex_counts);
+  const auto list = BuildList(builder, { .runs = runs, .draw_rows = rows_srv },
+    DrawVisibilityProducts {}, DrawVisibilityPredicate {});
+  ExpectListMatchesCpu(list, draws, {}, DrawVisibilityPredicate {});
+}
+
+//! The lists keep exactly the draws whose visibility matches the predicate, in
+//! their order within every run.
 NOLINT_TEST_F(IndirectListsGpuTest, CompactionMatchesCpuFilter)
 {
   auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
   for (const auto count : { 300U, 70001U }) {
     TRACE_GCHECK_F(([&] -> void {
-      const auto candidates = MakeCandidates(count);
+      const auto draws = MakeList(count);
       auto noise = Noise {};
       auto visibility = std::vector<std::uint32_t>(count);
       for (auto& bits : visibility) {
@@ -219,11 +344,11 @@ NOLINT_TEST_F(IndirectListsGpuTest, CompactionMatchesCpuFilter)
              DrawVisibilityPredicate::Drawn(),
              DrawVisibilityPredicate { DrawVisibilityBit::kInFrustum },
            }) {
-        const auto list = BuildList(builder, candidates, products, predicate);
-        ExpectListMatchesCpu(list, candidates, visibility, predicate);
+        const auto list = BuildList(builder, draws, products, predicate);
+        ExpectListMatchesCpu(list, draws, visibility, predicate);
       }
     }()),
-      fmt::format("{} candidates", count));
+      fmt::format("{} draws", count));
   }
 }
 
@@ -232,7 +357,7 @@ NOLINT_TEST_F(IndirectListsGpuTest, RebuildsAreIdentical)
 {
   auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
   constexpr auto kCount = 5000U;
-  const auto candidates = MakeCandidates(kCount);
+  const auto draws = MakeList(kCount);
   auto noise = Noise {};
   auto visibility = std::vector<std::uint32_t>(kCount);
   for (auto& bits : visibility) {
@@ -248,10 +373,8 @@ NOLINT_TEST_F(IndirectListsGpuTest, RebuildsAreIdentical)
   const auto predicate
     = DrawVisibilityPredicate { DrawVisibilityBit::kPhase1Drawn };
 
-  const auto first
-    = ReadList(BuildList(builder, candidates, products, predicate));
-  const auto second
-    = ReadList(BuildList(builder, candidates, products, predicate));
+  const auto first = ReadList(BuildList(builder, draws, products, predicate));
+  const auto second = ReadList(BuildList(builder, draws, products, predicate));
   EXPECT_EQ(first, second);
 }
 
@@ -267,45 +390,46 @@ protected:
     return (pixel / (kExtent * 0.5F)) - 1.0F;
   }
 
-  //! A world box spanning the pixel rect (x0, x1, y0, y1) at depth 0.5.
-  static auto PixelBox(const glm::vec4& rect, const std::uint32_t flags = 0U)
-    -> DrawCullRecord
+  //! A box spanning the pixel rect (x0, x1, y0, y1) at depth 0.5.
+  static auto PixelBox(const glm::vec4& rect) -> DrawRow
   {
     // Pixel y grows down; NDC y grows up.
     const auto min = glm::vec3 { Ndc(rect.x), -Ndc(rect.w), 0.4F };
     const auto max = glm::vec3 { Ndc(rect.y), -Ndc(rect.z), 0.6F };
-    return DrawCullRecord {
+    return DrawRow {
       .box_center = (min + max) * 0.5F,
       .box_extent = (max - min) * 0.5F,
-      .flags = flags,
     };
   }
 
-  //! Culls `records` (one draw each, world matrix `worlds[transform]`) and
-  //! returns each draw's visibility bits.
-  auto Cull(const std::span<const DrawCullRecord> records,
-    const std::vector<std::uint32_t>& transforms,
+  //! Culls `rows`, whose shapes are at `worlds`, and returns each draw's
+  //! visibility bits.
+  auto Cull(const std::span<const DrawRow> rows,
     const std::span<const glm::mat4> worlds, const glm::mat4& view_projection)
     -> std::vector<std::uint32_t>
   {
-    auto metadata = std::vector<DrawMetadata>(records.size());
-    for (const auto& [draw, transform] :
-      std::views::zip(metadata, transforms)) {
-      draw.transform_index = transform;
-      draw.instance_count = 1U;
-    }
-    const auto [metadata_buffer, metadata_srv] = MakeUploadBuffer(
-      std::span<const DrawMetadata>(metadata), "Cull test metadata");
-    const auto [records_buffer, records_srv]
-      = MakeUploadBuffer(records, "Cull test records");
-    const auto [worlds_buffer, worlds_srv]
-      = MakeUploadBuffer(worlds, "Cull test worlds");
+    const auto draw_count = static_cast<std::uint32_t>(rows.size());
+    const auto [rows_buffer, rows_srv]
+      = MakeUploadBuffer(rows, "Cull test rows");
+    const auto list = std::views::iota(0U, draw_count)
+      | std::ranges::to<std::vector<std::uint32_t>>();
+    const auto [list_buffer, list_srv] = MakeUploadBuffer(
+      std::span<const std::uint32_t>(list), "Cull test list");
+    const auto lods = std::vector<std::uint32_t>(worlds.size());
+    const auto [lods_buffer, lods_srv] = MakeUploadBuffer(
+      std::span<const std::uint32_t>(lods), "Cull test LODs");
+    const auto shapes = MakeShapeRows(worlds);
+    const auto [shapes_buffer, shapes_srv]
+      = MakeUploadBuffer(std::span<const ShapeRow>(shapes), "Cull test shapes");
 
+    const auto runs = std::array {
+      DrawRun { .list = list_srv, .count = draw_count },
+    };
     auto frame = oxygen::vortex::PreparedSceneFrame {};
-    frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
-    frame.bindless_draw_metadata_slot = metadata_srv;
-    frame.bindless_draw_cull_records_slot = records_srv;
-    frame.bindless_worlds_slot = worlds_srv;
+    frame.draw_row_count = draw_count;
+    frame.bindless_draw_rows_slot = rows_srv;
+    frame.bindless_shown_lods_slot = lods_srv;
+    frame.bindless_shape_rows_slot = shapes_srv;
 
     auto pass = DrawCullPass(*renderer_, "Cull test");
     NextFrame();
@@ -319,6 +443,7 @@ protected:
             = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
                 &frame,
               },
+            .runs = runs,
             .view_projection = view_projection,
             .viewport = {
               .top_left_x = 0.0F,
@@ -338,7 +463,7 @@ protected:
       });
     WaitForQueueIdle();
     CHECK_F(products.IsValid());
-    return ReadUints(*products.buffer, 0U, records.size());
+    return ReadUints(*products.buffer, 0U, rows.size());
   }
 };
 
@@ -351,12 +476,12 @@ constexpr auto kDrawn = ToUnderlying(DrawVisibilityBit::kInFrustum)
 NOLINT_TEST_F(DrawCullGpuTest, CullsBoxesThatCoverNoPixelCenter)
 {
   const auto nan = std::numeric_limits<float>::quiet_NaN();
-  auto non_finite = PixelBox({ 10.0F, 20.0F, 10.0F, 20.0F },
-    ToUnderlying(DrawCullFlagBits::kAlwaysVisible));
+  auto non_finite = PixelBox({ 10.0F, 20.0F, 10.0F, 20.0F });
+  non_finite.always_visible = 1U;
   non_finite.box_center.x = nan;
   struct Case {
     const char* name { nullptr };
-    DrawCullRecord record;
+    DrawRow record;
     std::uint32_t transform { 0U };
     std::uint32_t expected { 0U };
   };
@@ -374,24 +499,19 @@ NOLINT_TEST_F(DrawCullGpuTest, CullsBoxesThatCoverNoPixelCenter)
     Case { .name="over the last column center", .record=PixelBox({ 63.4F, 70.0F, 10.0F, 20.0F }),
       .transform=0U, .expected=kDrawn, },
     Case { .name="behind the far plane",
-      .record=DrawCullRecord { .box_center = { 0.0F, 0.0F, -0.5F },
+      .record=DrawRow { .box_center = { 0.0F, 0.0F, -0.5F },
           .box_extent = { 0.2F, 0.2F, 0.1F },
-        .flags = 0U, },
+        },
       .transform=0U, .expected=0U, },
     Case { .name="moved into view by its world matrix",
       .record=PixelBox({ 100.0F, 110.0F, 10.0F, 20.0F }), .transform=1U, .expected=kDrawn, },
-    Case { .name="world-space box ignores its world matrix",
-      .record=PixelBox({ 100.0F, 110.0F, 10.0F, 20.0F },
-        ToUnderlying(DrawCullFlagBits::kWorldSpaceBox)),
-      .transform=1U, .expected=0U, },
     Case { .name="non-finite bounds", .record=non_finite, .transform=0U, .expected=kDrawn },
   };
 
-  auto records = std::vector<DrawCullRecord> {};
-  auto transforms = std::vector<std::uint32_t> {};
+  auto rows = std::vector<DrawRow> {};
   for (const auto& test_case : cases) {
-    records.push_back(test_case.record);
-    transforms.push_back(test_case.transform);
+    rows.push_back(test_case.record);
+    rows.back().shape_index = ShapeIndex { test_case.transform };
   }
   // Transform 1 moves pixel x 100 to pixel x 20.
   const auto worlds = std::array {
@@ -399,7 +519,7 @@ NOLINT_TEST_F(DrawCullGpuTest, CullsBoxesThatCoverNoPixelCenter)
     glm::translate(
       glm::mat4 { 1.0F }, glm::vec3 { Ndc(20.0F) - Ndc(100.0F), 0.0F, 0.0F }),
   };
-  const auto visibility = Cull(records, transforms, worlds, glm::mat4 { 1.0F });
+  const auto visibility = Cull(rows, worlds, glm::mat4 { 1.0F });
   for (std::size_t index = 0U; index < cases.size(); ++index) {
     EXPECT_EQ(visibility.at(index), cases.at(index).expected)
       << cases.at(index).name;
@@ -418,23 +538,20 @@ NOLINT_TEST_F(DrawCullGpuTest, BoxCrossingTheNearPlaneIsDrawn)
     glm::vec4 { 0.0F, 0.0F, 0.0F, -1.0F },
     glm::vec4 { 0.0F, 0.0F, 0.1F, 0.0F },
   };
-  const auto records = std::array {
+  const auto rows = std::array {
     // Straddles the camera, centered off to the side.
-    DrawCullRecord {
+    DrawRow {
       .box_center = { 0.5F, 0.0F, 0.0F },
       .box_extent = { 0.2F, 0.2F, 1.0F },
-      .flags = 0U,
     },
     // Fully behind the camera.
-    DrawCullRecord {
+    DrawRow {
       .box_center = { 0.0F, 0.0F, 5.0F },
       .box_extent = { 0.2F, 0.2F, 1.0F },
-      .flags = 0U,
     },
   };
-  const auto transforms = std::vector { 0U, 0U };
   const auto worlds = std::array { glm::mat4 { 1.0F } };
-  const auto visibility = Cull(records, transforms, worlds, projection);
+  const auto visibility = Cull(rows, worlds, projection);
   EXPECT_EQ(visibility.at(0), kDrawn);
   EXPECT_EQ(visibility.at(1), 0U);
 }

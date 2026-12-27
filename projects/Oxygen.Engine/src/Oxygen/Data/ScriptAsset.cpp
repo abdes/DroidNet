@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -21,10 +22,14 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
+#include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/DescriptorStrings.h>
 #include <Oxygen/Data/PakFormat.h>
+#include <Oxygen/Data/PakFormatSerioLoaders.h> // IWYU pragma: keep
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/SourceOrigin.h>
+#include <Oxygen/Serio/MemoryStream.h>
+#include <Oxygen/Serio/Reader.h>
 
 namespace oxygen::data {
 
@@ -79,6 +84,62 @@ auto ToScriptParam(const pak::scripting::ScriptParamRecord& record,
     break;
   }
   return std::nullopt;
+}
+
+auto ReadScriptParamDeclarations(const std::span<const std::byte> records,
+  const pak::scripting::ScriptDataTable& table)
+  -> std::vector<pak::scripting::ScriptParamRecord>
+{
+  using pak::scripting::ScriptAssetDesc;
+  using pak::scripting::ScriptParamRecord;
+
+  auto declarations = std::vector<ScriptParamRecord> {};
+  if (table.count == 0U) {
+    if (table.offset != 0U) {
+      throw CookedFormatError(CookedDefect::kInconsistent,
+        "Empty script parameter declarations have nonzero offset");
+    }
+    if (records.size() != sizeof(ScriptAssetDesc)) {
+      throw CookedFormatError(CookedDefect::kSizeMismatch,
+        "Script descriptor does not end where its string table starts");
+    }
+    return declarations;
+  }
+  if (table.entry_size != sizeof(ScriptParamRecord)) {
+    throw CookedFormatError(CookedDefect::kWrongRowSize,
+      "Script parameter declarations have the wrong entry size");
+  }
+  if (table.offset < sizeof(ScriptAssetDesc)) {
+    throw CookedFormatError(CookedDefect::kOutOfBounds,
+      "Script parameter declarations start inside the descriptor");
+  }
+  const auto size = uint64_t { table.count } * sizeof(ScriptParamRecord);
+  const auto fits
+    = table.offset <= records.size() && size <= records.size() - table.offset;
+  if (!fits) {
+    throw CookedFormatError(CookedDefect::kTruncated,
+      "Script parameter declarations run into the string table");
+  }
+  const auto ends_at_strings = table.offset + size == records.size();
+  if (!ends_at_strings) {
+    throw CookedFormatError(CookedDefect::kSizeMismatch,
+      "Script parameter declarations do not end where the string table "
+      "starts");
+  }
+
+  serio::ReadOnlyMemoryStream stream(
+    records.subspan(table.offset, static_cast<size_t>(size)));
+  serio::Reader reader(stream);
+  auto packed = reader.ScopedAlignment(1);
+  declarations.resize(table.count);
+  for (auto& declaration : declarations) {
+    if (!reader.ReadInto(declaration)) {
+      throw CookedFormatError(CookedDefect::kInvalidValue,
+        "Script parameter declaration holds values its format does not "
+        "define");
+    }
+  }
+  return declarations;
 }
 
 auto DecodeScriptParameters(

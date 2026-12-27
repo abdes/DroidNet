@@ -32,8 +32,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -47,6 +46,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
+#include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
 
 namespace oxygen::vortex::testing::exposure {
 
@@ -230,11 +230,9 @@ NOLINT_TEST_F(ExposureGpuTest,
   };
   for (const auto& test_case : cases) {
     SCOPED_TRACE(test_case.name);
-    auto scene = scene::Scene("CheckedResolveCoverage", 1U);
-    scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    scene.GetEnvironment()
-      ->AddSystem<scene::environment::Background>()
-      .SetEnabled(test_case.background);
+    auto scene = scene::Scene("CheckedResolveCoverage");
+    EXPECT_TRUE(
+      scene.GetBackground().Attach({ .enabled = test_case.background }));
     ctx_.scene = observer_ptr {
       &scene,
     };
@@ -1054,9 +1052,11 @@ NOLINT_TEST_F(
        }) {
     SCOPED_TRACE(pending);
     auto loader = vortex::testing::FakeAssetLoader {};
-    auto service = PostProcessService(*renderer_,
-      pending ? observer_ptr { &loader, }
-              : observer_ptr<vortex::testing::FakeAssetLoader> {});
+    auto residency = std::optional<vortex::testing::RendererTextures> {};
+    if (pending) {
+      residency.emplace(*renderer_, loader);
+    }
+    auto service = PostProcessService(*renderer_);
     ctx_.frame_sequence = frame::SequenceNumber {
       ++sequence_,
     };

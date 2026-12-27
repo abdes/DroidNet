@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -17,13 +16,12 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -34,7 +32,6 @@ using oxygen::data::pak::scripting::ScriptAssetDesc;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::ISceneObserver;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::PerspectiveCamera;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneMutationMask;
 using oxygen::scene::ScriptingComponent;
@@ -68,37 +65,37 @@ private:
 
 struct ScriptSlotEvent final {
   NodeHandle node_handle;
-  oxygen::scene::ScriptSlotIndex slot_index;
+  oxygen::scene::RuntimeScriptSlotId slot_id;
 };
 
 class TestSceneObserver final : public ISceneObserver {
 public:
   auto OnScriptSlotActivated(const NodeHandle& node_handle,
-    const oxygen::scene::ScriptSlotIndex slot_index,
+    const oxygen::scene::RuntimeScriptSlotId slot_id,
     const ScriptingComponent::Slot& /*slot*/) noexcept -> void override
   {
     activated.push_back(ScriptSlotEvent {
       .node_handle = node_handle,
-      .slot_index = slot_index,
+      .slot_id = slot_id,
     });
   }
 
   auto OnScriptSlotChanged(const NodeHandle& node_handle,
-    const oxygen::scene::ScriptSlotIndex slot_index,
+    const oxygen::scene::RuntimeScriptSlotId slot_id,
     const ScriptingComponent::Slot& /*slot*/) noexcept -> void override
   {
     changed.push_back(ScriptSlotEvent {
       .node_handle = node_handle,
-      .slot_index = slot_index,
+      .slot_id = slot_id,
     });
   }
 
   auto OnScriptSlotDeactivated(const NodeHandle& node_handle,
-    const oxygen::scene::ScriptSlotIndex slot_index) noexcept -> void override
+    const oxygen::scene::RuntimeScriptSlotId slot_id) noexcept -> void override
   {
     deactivated.push_back(ScriptSlotEvent {
       .node_handle = node_handle,
-      .slot_index = slot_index,
+      .slot_id = slot_id,
     });
   }
 
@@ -107,24 +104,16 @@ public:
     light_changed.push_back(node_handle);
   }
 
-  auto OnCameraChanged(const NodeHandle& node_handle) noexcept -> void override
-  {
-    camera_changed.push_back(node_handle);
-  }
-
   std::vector<ScriptSlotEvent> activated;
   std::vector<ScriptSlotEvent> changed;
   std::vector<ScriptSlotEvent> deactivated;
   std::vector<NodeHandle> light_changed;
-  std::vector<NodeHandle> camera_changed;
 };
 
 auto BuildSceneWithScriptSlot()
   -> std::pair<std::shared_ptr<Scene>, oxygen::scene::SceneNode>
 {
-  constexpr std::size_t kTestSceneCapacity = 100;
-  auto scene
-    = std::make_shared<Scene>("observer-sync-test", kTestSceneCapacity);
+  auto scene = std::make_shared<Scene>("observer-sync-test");
   auto node = scene->CreateNode("script-node");
   if (!node.IsValid()) {
     return { {}, {} };
@@ -171,8 +160,6 @@ NOLINT_TEST(
   EXPECT_EQ(counters_after_first_sync.script_records_dispatched, 1U);
   EXPECT_EQ(counters_after_first_sync.light_records_coalesced_in, 0U);
   EXPECT_EQ(counters_after_first_sync.light_records_dispatched, 0U);
-  EXPECT_EQ(counters_after_first_sync.camera_records_coalesced_in, 0U);
-  EXPECT_EQ(counters_after_first_sync.camera_records_dispatched, 0U);
 
   scene->SyncObservers();
   EXPECT_EQ(observer.activated.size(), 1U);
@@ -184,7 +171,77 @@ NOLINT_TEST(
   EXPECT_EQ(counters_after_second_sync.drained_records, 1U);
   EXPECT_EQ(counters_after_second_sync.script_records_dispatched, 1U);
   EXPECT_TRUE(observer.light_changed.empty());
-  EXPECT_TRUE(observer.camera_changed.empty());
+}
+
+//! The scripts of a clone report to its scene, under the clone's own handle.
+NOLINT_TEST(SceneMutationObserverSyncTest, ClonedScriptReportsItsOwnChanges)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  TestSceneObserver observer;
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+  auto clone = scene->CreateNodeFrom(node, "clone");
+  ASSERT_HAS_VALUE(clone);
+
+  auto scripting = clone->GetScripting();
+  ASSERT_EQ(scripting.Slots().size(), 1U);
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(1001)));
+  scene->SyncObservers();
+  ASSERT_EQ(observer.activated.size(), 1U);
+  EXPECT_EQ(observer.activated.front().node_handle, clone->GetHandle());
+
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(2002)));
+  scene->SyncObservers();
+  ASSERT_EQ(observer.changed.size(), 1U);
+  EXPECT_EQ(observer.changed.front().node_handle, clone->GetHandle());
+
+  const auto handle = clone->GetHandle();
+  ASSERT_TRUE(scene->DestroyNode(*clone));
+  scene->SyncObservers();
+  ASSERT_EQ(observer.deactivated.size(), 1U);
+  EXPECT_EQ(observer.deactivated.front().node_handle, handle);
+}
+
+//! A script that is ready when its node is cloned is active in the clone, also
+//! below the root of a cloned hierarchy and in another scene.
+NOLINT_TEST(SceneMutationObserverSyncTest, CloneOfReadyScriptIsActivated)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(1001)));
+  auto root = scene->CreateNode("root");
+  ASSERT_TRUE(scene->ReparentNode(node, root));
+
+  const auto target = std::make_shared<Scene>("clone-target");
+  TestSceneObserver observer;
+  ASSERT_TRUE(target->RegisterObserver(oxygen::observer_ptr { &observer }));
+
+  auto cloned_root = target->CreateHierarchyFrom(root, "cloned-root");
+  const auto cloned_node = cloned_root.GetFirstChild();
+  ASSERT_HAS_VALUE(cloned_node);
+  target->SyncObservers();
+  ASSERT_EQ(observer.activated.size(), 1U);
+  EXPECT_EQ(observer.activated.front().node_handle, cloned_node->GetHandle());
+}
+
+//! Observers hear of the light of a clone.
+NOLINT_TEST(SceneMutationObserverSyncTest, ClonedLightIsReported)
+{
+  const auto scene = std::make_shared<Scene>("clone-sync");
+  auto light = scene->CreateNode("light");
+  ASSERT_TRUE(light.GetLight<DirectionalLight>().Attach());
+  TestSceneObserver observer;
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+
+  const auto light_clone = scene->CreateNodeFrom(light, "light clone");
+  ASSERT_HAS_VALUE(light_clone);
+  scene->SyncObservers();
+  ASSERT_EQ(observer.light_changed.size(), 1U);
+  EXPECT_EQ(observer.light_changed.front(), light_clone->GetHandle());
 }
 
 NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
@@ -209,7 +266,13 @@ NOLINT_TEST(SceneMutationObserverSyncTest, ChangedExecutableEmitsChangedEvent)
   scene->SyncObservers();
   ASSERT_EQ(observer.changed.size(), 1U);
   EXPECT_EQ(observer.changed.front().node_handle, node.GetHandle());
-  EXPECT_EQ(observer.changed.front().slot_index.get(), 0U);
+  EXPECT_EQ(observer.changed.front().slot_id, scripting.Slots().front().Id());
+
+  // The same code again is no change, and no code at all is refused.
+  EXPECT_TRUE(scripting.MarkSlotReady(slots.front(), new_executable));
+  EXPECT_FALSE(scripting.MarkSlotReady(slots.front(), nullptr));
+  scene->SyncObservers();
+  EXPECT_EQ(observer.changed.size(), 1U);
 }
 
 NOLINT_TEST(SceneMutationObserverSyncTest,
@@ -254,28 +317,76 @@ NOLINT_TEST(SceneMutationObserverSyncTest, RemovedSlotEmitsDeactivatedEvent)
     slots.front(), std::make_shared<const HashExecutable>(1001)));
   scene->SyncObservers();
 
+  const auto removed_id = slots.front().Id();
   ASSERT_TRUE(scripting.RemoveSlot(slots.front()));
 
   scene->SyncObservers();
   ASSERT_EQ(observer.deactivated.size(), 1U);
   EXPECT_EQ(observer.deactivated.front().node_handle, node.GetHandle());
-  EXPECT_EQ(observer.deactivated.front().slot_index.get(), 0U);
+  EXPECT_EQ(observer.deactivated.front().slot_id, removed_id);
+}
+
+//! Who begins to observe reads from the scene which slots are active. It must
+//! hear when one of them stops, also before the scene has reported it as
+//! active.
+NOLINT_TEST(
+  SceneMutationObserverSyncTest, SlotRemovedBeforeTheFirstSyncIsReported)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(1001)));
+  TestSceneObserver observer;
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+  const auto removed_id = scripting.Slots().front().Id();
+
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  scene->SyncObservers();
+
+  EXPECT_TRUE(observer.activated.empty());
+  ASSERT_EQ(observer.deactivated.size(), 1U);
+  EXPECT_EQ(observer.deactivated.front().slot_id, removed_id);
+}
+
+//! Removing a slot moves the ones behind it up. Their events still name them.
+NOLINT_TEST(SceneMutationObserverSyncTest, SlotBehindARemovedOneKeepsItsName)
+{
+  auto [scene, node] = BuildSceneWithScriptSlot();
+  ASSERT_NE(scene, nullptr);
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.AddSlot(MakeScriptAsset()));
+  for (const auto& slot : scripting.Slots()) {
+    ASSERT_TRUE(scripting.MarkSlotReady(
+      slot, std::make_shared<const HashExecutable>(1001)));
+  }
+  TestSceneObserver observer;
+  scene->SyncObservers();
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &observer }));
+  const auto first_id = scripting.Slots().front().Id();
+  const auto second_id = scripting.Slots().back().Id();
+
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  ASSERT_TRUE(scripting.MarkSlotReady(
+    scripting.Slots().front(), std::make_shared<const HashExecutable>(2002)));
+  scene->SyncObservers();
+
+  ASSERT_EQ(observer.deactivated.size(), 1U);
+  EXPECT_EQ(observer.deactivated.front().slot_id, first_id);
+  ASSERT_EQ(observer.changed.size(), 1U);
+  EXPECT_EQ(observer.changed.front().slot_id, second_id);
 }
 
 NOLINT_TEST(
   SceneMutationObserverSyncTest, LightObserverReceivesFutureMutationsOnly)
 {
-  constexpr std::size_t kTestSceneCapacity = 100;
-  auto scene
-    = std::make_shared<Scene>("observer-sync-light-test", kTestSceneCapacity);
+  auto scene = std::make_shared<Scene>("observer-sync-light-test");
   auto node = scene->CreateNode("light-node");
   ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(node.AttachLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(node.GetLight<DirectionalLight>().Attach());
   scene->SyncObservers();
-  const auto counters_without_observer = scene->GetMutationDispatchCounters();
-  // The scene-owned light resolver is already subscribed.
-  EXPECT_EQ(counters_without_observer.sync_calls, 1U);
-  EXPECT_EQ(counters_without_observer.drained_records, 1U);
+  // While nobody listens, nothing is kept.
+  EXPECT_EQ(scene->GetMutationDispatchCounters().drained_records, 0U);
 
   TestSceneObserver observer;
   ASSERT_TRUE(scene->RegisterObserver(
@@ -284,46 +395,14 @@ NOLINT_TEST(
   scene->SyncObservers();
   EXPECT_TRUE(observer.light_changed.empty());
 
-  ASSERT_TRUE(node.ReplaceLight(std::make_unique<DirectionalLight>()));
+  ASSERT_TRUE(
+    node.GetLight<DirectionalLight>().Replace({ .intensity_lux = 42.0F }));
   scene->SyncObservers();
   ASSERT_EQ(observer.light_changed.size(), 1U);
   EXPECT_EQ(observer.light_changed.front(), node.GetHandle());
   EXPECT_TRUE(observer.activated.empty());
   EXPECT_TRUE(observer.changed.empty());
   EXPECT_TRUE(observer.deactivated.empty());
-  EXPECT_TRUE(observer.camera_changed.empty());
-}
-
-NOLINT_TEST(
-  SceneMutationObserverSyncTest, CameraObserverReceivesFutureMutationsOnly)
-{
-  constexpr std::size_t kTestSceneCapacity = 100;
-  auto scene
-    = std::make_shared<Scene>("observer-sync-camera-test", kTestSceneCapacity);
-  auto node = scene->CreateNode("camera-node");
-  ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
-  scene->SyncObservers();
-  const auto counters_without_observer = scene->GetMutationDispatchCounters();
-  // The scene-owned light resolver is already subscribed.
-  EXPECT_EQ(counters_without_observer.sync_calls, 1U);
-  EXPECT_EQ(counters_without_observer.drained_records, 1U);
-
-  TestSceneObserver observer;
-  ASSERT_TRUE(scene->RegisterObserver(
-    oxygen::observer_ptr { &observer }, SceneMutationMask::kCameraChanged));
-
-  scene->SyncObservers();
-  EXPECT_TRUE(observer.camera_changed.empty());
-
-  ASSERT_TRUE(node.ReplaceCamera(std::make_unique<PerspectiveCamera>()));
-  scene->SyncObservers();
-  ASSERT_EQ(observer.camera_changed.size(), 1U);
-  EXPECT_EQ(observer.camera_changed.front(), node.GetHandle());
-  EXPECT_TRUE(observer.activated.empty());
-  EXPECT_TRUE(observer.changed.empty());
-  EXPECT_TRUE(observer.deactivated.empty());
-  EXPECT_TRUE(observer.light_changed.empty());
 }
 
 } // namespace

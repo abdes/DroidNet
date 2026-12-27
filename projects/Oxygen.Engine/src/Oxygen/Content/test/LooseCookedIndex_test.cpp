@@ -1118,6 +1118,25 @@ NOLINT_TEST_F(LooseCookedIndexFileSystemTest, MappedIndexSurvivesRepublication)
     base.virtual_path);
 }
 
+//! The refusal of an index file keeps its defect and names the file.
+NOLINT_TEST_F(LooseCookedIndexFileSystemTest, ARefusedFileIsNamed)
+{
+  // Arrange
+  auto bytes = Encode({});
+  PatchHeader(bytes, [](IndexHeader& header) -> void { header.version = 999; });
+  Publish("container.index.bin", bytes);
+
+  // Act & Assert
+  try {
+    static_cast<void>(LooseCookedIndexImpl::LoadFromFile(IndexPath()));
+    ADD_FAILURE() << "the index loaded";
+  } catch (const CookedFormatError& error) {
+    EXPECT_EQ(error.Defect(), CookedDefect::kUnsupportedVersion);
+    EXPECT_THAT(
+      error.what(), ::testing::HasSubstr(IndexPath().generic_string()));
+  }
+}
+
 //! Moving a mapped index retains its original strings and reference bytes.
 NOLINT_TEST_F(LooseCookedIndexFileSystemTest, MovedMappedIndexKeepsItsViews)
 {

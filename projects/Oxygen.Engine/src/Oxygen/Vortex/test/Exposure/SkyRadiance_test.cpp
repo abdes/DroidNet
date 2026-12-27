@@ -16,7 +16,6 @@
 #include <numbers>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <combaseapi.h>
@@ -49,13 +48,11 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Direct3D12/CommandQueue.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLutCache.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereState.h>
@@ -101,6 +98,13 @@ namespace {
   {
     return std::bit_cast<std::array<float, 4>>(value);
   }
+
+  //! As if a person had changed something in the scene.
+  auto NextAuthored(environment::internal::StableAtmosphereState& state) -> void
+  {
+    state.authored_revision
+      = scene::AuthoredRevision { state.authored_revision.get() + 1U };
+  }
 } // namespace
 
 NOLINT_TEST_F(ExposureGpuTest,
@@ -116,14 +120,12 @@ NOLINT_TEST_F(ExposureGpuTest,
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("SceneDomainFixture", 4U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkySphereSource::kSolidColor);
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto scene = std::make_shared<scene::Scene>("SceneDomainFixture");
+  auto sky = scene->GetSkySphere();
+  EXPECT_TRUE(
+    sky.Attach({ .source = scene::environment::SkySphereSource::kSolidColor }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   settings.mode = engine::ExposureMode::kManual;
@@ -131,14 +133,14 @@ NOLINT_TEST_F(ExposureGpuTest,
   post.SetDisplayGamma(1.0F);
   post.SetBloomIntensity(0.0F);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto output = CreateRegisteredTexture({
@@ -208,10 +210,11 @@ NOLINT_TEST_F(ExposureGpuTest,
       });
       input.SetWithAtmosphere(true);
       auto facade = renderer_->ForOffscreenScene();
-      facade.SetFrameSession(
-        { .frame_slot = frame::Slot { (sequence - 1U) % 3U, },
-          .frame_sequence = frame::SequenceNumber { sequence, },
-          .delta_time_seconds = 0.0F, });
+      facade.SetFrameSession({
+        .frame_slot = frame::Slot { (sequence - 1U) % 3U },
+        .frame_sequence = frame::SequenceNumber { sequence },
+        .delta_time_seconds = 0.0F,
+      });
       facade.SetSceneSource({ .scene = observer_ptr {
                                 scene.get(),
                               }, });
@@ -968,21 +971,18 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("Fog-only sky", 4U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(false);
-  fog.SetFogDensity(0.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetMaxOpacity(0.5F);
-  fog.SetFogInscatteringLuminance({ 0.2F, 0.4F, 0.6F });
-  auto& background
-    = scene->GetEnvironment()->AddSystem<scene::environment::Background>();
-  background.SetColorRgb({ 0.1F, 0.2F, 0.3F });
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto scene = std::make_shared<scene::Scene>("Fog-only sky");
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .extinction_sigma_t_per_m = 0.01F,
+    .height_falloff_per_m = 0.0F,
+    .max_opacity = 0.5F,
+    .fog_inscattering_luminance = { 0.2F, 0.4F, 0.6F },
+  }));
+  auto background = scene->GetBackground();
+  EXPECT_TRUE(background.Attach({ .color_rgb = { 0.1F, 0.2F, 0.3F } }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.mode = engine::ExposureMode::kManual;
   settings.key = 12.5F;
@@ -992,11 +992,11 @@ NOLINT_TEST_F(
   post.SetDisplayGamma(1.0F);
   post.SetBloomIntensity(0.0F);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = { .width = 4.0F, .height = 4.0F };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto output = CreateRegisteredTexture({
@@ -1264,8 +1264,8 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(ExposureGpuTest, SkyIblCacheSeparatesSceneLifetimesAndReusesBrdf)
 {
   namespace env = environment::internal;
-  auto first_scene = std::make_shared<scene::Scene>("IBL scene A", 8U);
-  auto second_scene = std::make_shared<scene::Scene>("IBL scene B", 8U);
+  auto first_scene = std::make_shared<scene::Scene>("IBL scene A");
+  auto second_scene = std::make_shared<scene::Scene>("IBL scene B");
   auto processor = env::IblProcessor(*renderer_);
   auto state = env::StableAtmosphereState {};
   state.view_products.sky_light.enabled = true;
@@ -1371,7 +1371,7 @@ NOLINT_TEST_F(
   namespace env = environment::internal;
   using graphics::internal::SubmissionFailurePoint;
   using graphics::internal::SubmissionFaultTestAccess;
-  auto scene = std::make_shared<scene::Scene>("IBL scheduler faults", 8U);
+  auto scene = std::make_shared<scene::Scene>("IBL scheduler faults");
   ctx_.scene = observer_ptr { scene.get() };
   for (const auto point : {
          SubmissionFailurePoint::kBeforeIssue,
@@ -1456,7 +1456,7 @@ NOLINT_TEST_F(
       2.0F, 0.001F);
     height_fog.fog_inscattering_luminance = glm::vec3(4.0F);
     fog.fog_inscattering_luminance_rgb = { 4, 4, 4 };
-    ++state.authoring_revision;
+    NextAuthored(state);
     SubmissionFaultTestAccess::FailNext(
       *GetQueue(), SubmissionFailurePoint::kBeforeIssue);
     EXPECT_FALSE(refresh(8U).probe_state.valid);
@@ -1476,7 +1476,7 @@ NOLINT_TEST_F(
   ExposureGpuTest, RejectedIblBatchInvalidatesActiveTimestampCapture)
 {
   namespace env = environment::internal;
-  auto scene = std::make_shared<scene::Scene>("IBL timed failure", 8U);
+  auto scene = std::make_shared<scene::Scene>("IBL timed failure");
   ctx_.scene = observer_ptr { scene.get() };
   auto processor = env::IblProcessor(*renderer_);
   auto state = env::StableAtmosphereState {};
@@ -1541,7 +1541,7 @@ NOLINT_TEST_F(
   renderer_ = std::make_unique<Renderer>(GetGraphicsShared(), config,
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
-  auto scene = std::make_shared<scene::Scene>("IBL queued preemption", 8U);
+  auto scene = std::make_shared<scene::Scene>("IBL queued preemption");
   ctx_.scene = observer_ptr { scene.get() };
   auto processor = env::IblProcessor(*renderer_);
   auto state = env::StableAtmosphereState {};
@@ -1590,7 +1590,7 @@ NOLINT_TEST_F(
       static_cast<float>(sequence),
     };
     if (authoring) {
-      ++state.authoring_revision;
+      NextAuthored(state);
     }
     last = processor.RefreshSkyLightProducts({}, ctx_, state, fog, {});
     ASSERT_TRUE(last.probe_state.valid);

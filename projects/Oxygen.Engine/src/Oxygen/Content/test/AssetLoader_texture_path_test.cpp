@@ -4,16 +4,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "AssetLoader_test.h"
@@ -22,63 +19,20 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
+#include <Oxygen/Cooker/testing/Seeds.h>
+#include <Oxygen/Core/Meta/Data/ResourceIndex.h>
+#include <Oxygen/Data/CookedFormatError.h>
+#include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/ResourceDescriptor.h>
-#include <Oxygen/Serio/NativeFile.h>
-#include <Oxygen/Serio/RegionStream.h>
-#include <Oxygen/Serio/Types.h>
-#include <Oxygen/Serio/Writer.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::content::testing {
 namespace {
 
-  using Descriptor = data::pak::core::TextureResourceDesc;
-
   constexpr auto kMeterPath
     = std::string_view { "/Content/Textures/Meter.otex" };
   constexpr auto kMeterFile = std::string_view { "Textures/Meter.otex" };
-
-  auto SidecarBytes(const Descriptor& descriptor,
-    const std::uint32_t index = 1U) -> std::vector<std::byte>
-  {
-    return data::EncodeTextureResourceDescriptor({
-      .index = data::pak::core::ResourceIndexT { index },
-      .descriptor = descriptor,
-    });
-  }
-
-  using FileWriteStream = serio::RegionWriteStream<serio::NativeFile>;
-
-  auto WriteSidecar(const std::filesystem::path& path,
-    const Descriptor& descriptor, const std::uint32_t index = 1U) -> void
-  {
-    auto file = serio::NativeFile::Open(path,
-      {
-        .access = serio::Access::kWrite,
-        .creation = serio::Creation::kCreateAlways,
-      });
-    ASSERT_TRUE(file) << file.error().message();
-    auto stream = FileWriteStream(*file);
-    auto writer = serio::Writer<FileWriteStream>(stream);
-    ASSERT_TRUE(writer.WriteBlob(SidecarBytes(descriptor, index)));
-    ASSERT_TRUE(stream.Flush());
-  }
-
-  //! Opens the existing `path` for in-place writes.
-  auto OpenForPatch(const std::filesystem::path& path) -> serio::NativeFile
-  {
-    auto file = serio::NativeFile::Open(path,
-      {
-        .access = serio::Access::kWrite,
-        .creation = serio::Creation::kOpenExisting,
-      });
-    if (!file) {
-      throw std::runtime_error(
-        "Test file could not be opened: " + file.error().message());
-    }
-    return std::move(file).value();
-  }
 
   struct SourceRecipe {
     std::uint8_t identity {};
@@ -87,18 +41,15 @@ namespace {
 
   //! Writes a root with one texture recorded under `kMeterPath`.
   auto WriteSource(const std::filesystem::path& root, const SourceRecipe recipe)
-    -> Descriptor
+    -> void
   {
     auto descriptor = cooker::testing::LooseCookedRoot::OnePixelTexture();
     descriptor.width = recipe.width;
-    const auto payload = std::array<std::byte, 4> {};
     auto source
       = cooker::testing::LooseCookedRoot { "Content", recipe.identity };
-    const auto row = source.AddTexture(payload, descriptor);
-    source.DescribeTexture(kMeterFile, row);
+    source.DescribeTexture(kMeterFile,
+      source.AddTexture(cooker::testing::SeedBytes(1U), descriptor));
     cooker::testing::Materialize(source.Files(), root);
-    descriptor.size_bytes = static_cast<std::uint32_t>(payload.size());
-    return descriptor;
   }
 
   //! Runtime key of texture 1 in the mounted source opened from `root`.
@@ -120,8 +71,8 @@ namespace {
     // Arrange
     const auto first = TempDir() / "first";
     const auto second = TempDir() / "second";
-    static_cast<void>(WriteSource(first, { .identity = 31U, .width = 1U }));
-    static_cast<void>(WriteSource(second, { .identity = 32U, .width = 2U }));
+    WriteSource(first, { .identity = 31U, .width = 1U });
+    WriteSource(second, { .identity = 32U, .width = 2U });
 
     // Act
     asset_loader_->AddLooseCookedRoot(first);
@@ -145,43 +96,81 @@ namespace {
       "/Content/Textures/Missing.otex"));
   }
 
-  //! A recorded descriptor that disagrees with its table, or a path that is
-  //! not canonical, is an error rather than an absent texture.
-  NOLINT_TEST_F(AssetLoaderBasicTest, TexturePathRejectsInvalidDescriptors)
+  NOLINT_TEST_F(AssetLoaderBasicTest, TexturePathMustBeCanonical)
   {
-    // Arrange
-    const auto root = TempDir() / "source";
-    const auto descriptor = WriteSource(root, { .identity = 33U, .width = 1U });
-    asset_loader_->AddLooseCookedRoot(root);
-    const auto sidecar = root / std::filesystem::path(kMeterFile);
-    const auto resolve = [this] -> void {
-      static_cast<void>(asset_loader_->ResolveTextureResourceKey(kMeterPath));
-    };
-    auto stale = descriptor;
-    stale.width = 2U;
-    constexpr std::uint32_t kOutOfRangeTextureIndex = 99U;
-    constexpr std::size_t kReservedFieldOffset = 6U;
-
-    // Act / Assert
     EXPECT_THROW(static_cast<void>(asset_loader_->ResolveTextureResourceKey(
                    "Content/Textures/Meter.otex")),
       std::invalid_argument);
-    WriteSidecar(sidecar, stale);
-    EXPECT_THROW(resolve(), std::runtime_error);
-    WriteSidecar(sidecar, descriptor, 0U);
-    EXPECT_THROW(resolve(), std::runtime_error);
-    WriteSidecar(sidecar, descriptor, kOutOfRangeTextureIndex);
-    EXPECT_THROW(resolve(), std::runtime_error);
-    WriteSidecar(sidecar, descriptor);
-    {
-      auto file = OpenForPatch(sidecar);
-      auto stream
-        = FileWriteStream(file, serio::ByteOffset { kReservedFieldOffset });
-      auto writer = serio::Writer<FileWriteStream>(stream);
-      ASSERT_TRUE(writer.Write(std::uint16_t { 1U }));
-      ASSERT_TRUE(stream.Flush());
+  }
+
+  //! A recorded descriptor that disagrees with its table, or that cannot be
+  //! read, is an error rather than an absent texture.
+  NOLINT_TEST_F(AssetLoaderBasicTest, TexturePathRejectsInvalidDescriptors)
+  {
+    using data::CookedDefect;
+    using data::pak::core::ResourceIndexT;
+    struct Case final {
+      std::string_view name;
+      std::vector<std::byte> descriptor;
+      CookedDefect defect;
+    };
+
+    // Arrange
+    auto textures = cooker::testing::LooseCookedRoot { "Content" };
+    const auto row = textures.AddTexture(cooker::testing::SeedBytes(1U));
+    const auto recorded = textures.TextureRow(row);
+    const auto encode
+      = [](const ResourceIndexT index,
+          const data::pak::core::TextureResourceDesc& descriptor)
+      -> std::vector<std::byte> {
+      return data::EncodeTextureResourceDescriptor(
+        { .index = index, .descriptor = descriptor });
+    };
+    auto stale = recorded;
+    stale.width = 2U;
+    auto foreign = encode(row, recorded);
+    foreign.front() ^= std::byte { 0xFFU };
+    const auto cases = std::vector<Case> {
+      {
+        .name = "stale",
+        .descriptor = encode(row, stale),
+        .defect = CookedDefect::kInconsistent,
+      },
+      {
+        .name = "reserved_row",
+        .descriptor = encode(ResourceIndexT { 0U }, recorded),
+        .defect = CookedDefect::kOutOfBounds,
+      },
+      {
+        .name = "row_past_the_table",
+        .descriptor = encode(ResourceIndexT { 99U }, recorded),
+        .defect = CookedDefect::kOutOfBounds,
+      },
+      {
+        .name = "foreign",
+        .descriptor = foreign,
+        .defect = CookedDefect::kWrongMagic,
+      },
+    };
+
+    for (const auto& test : cases) {
+      SCOPED_TRACE(test.name);
+      auto source = textures;
+      source.AddFile(data::loose_cooked::FileKind::kTextureDescriptor,
+        std::string(kMeterFile), test.descriptor, std::string(kMeterPath));
+      const auto root = TempDir() / test.name;
+      cooker::testing::Materialize(source.Files(), root);
+      asset_loader_->ClearMounts();
+      asset_loader_->AddLooseCookedRoot(root);
+
+      // Act / Assert
+      try {
+        static_cast<void>(asset_loader_->ResolveTextureResourceKey(kMeterPath));
+        ADD_FAILURE() << "the descriptor resolved";
+      } catch (const data::CookedFormatError& error) {
+        EXPECT_EQ(error.Defect(), test.defect);
+      }
     }
-    EXPECT_THROW(resolve(), std::runtime_error);
   }
 
 } // namespace
@@ -191,7 +180,7 @@ NOLINT_TEST_F(AssetLoaderBasicTest,
   TextureSourceIdentityRebindsToFreshRuntimeKeyAfterRefresh)
 {
   const auto root = TempDir() / "source";
-  static_cast<void>(WriteSource(root, { .identity = 1U, .width = 1U }));
+  WriteSource(root, { .identity = 1U, .width = 1U });
   asset_loader_->AddLooseCookedRoot(root);
   const auto source = asset_loader_->EnumerateMountedSources().front();
   const auto key = asset_loader_->MakeTextureResourceKey(

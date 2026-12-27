@@ -103,7 +103,6 @@ namespace {
     .width = 1280U,
     .height = 720U,
   };
-  constexpr auto kRuntimeSceneCapacity = 64U;
 
   //! A scene of `node_count` nodes, the first the root of the others.
   auto MinimalScene(const uint32_t node_count) -> cooker::testing::SceneBuilder
@@ -819,7 +818,7 @@ namespace {
     -> std::shared_ptr<SceneLoaderService>
   {
     return std::make_shared<SceneLoaderService>(loader, kViewportExtent,
-      std::filesystem::path {}, nullptr, nullptr, nullptr,
+      std::filesystem::path {}, nullptr, nullptr,
       PathFinder(std::make_shared<const PathFinderConfig>(),
         std::filesystem::current_path()));
   }
@@ -963,8 +962,7 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, KeepsEachNodeFlagSourceMode)
   const auto asset = SceneWithFlagModes().Build(SceneKey());
   loader.PutScene(SceneKey(), asset);
   auto service = MakeService(loader);
-  auto runtime_scene
-    = std::make_shared<scene::Scene>("FlagsHydration", kRuntimeSceneCapacity);
+  auto runtime_scene = std::make_shared<scene::Scene>("FlagsHydration");
 
   BuildScene(*service, *runtime_scene, asset);
   runtime_scene->Update();
@@ -975,36 +973,35 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, KeepsEachNodeFlagSourceMode)
   if (!root.has_value() || !inherited.has_value() || !local.has_value()) {
     FAIL() << "the built scene lacks a cooked node";
   }
-  const auto root_flags = root->GetFlags();
-  const auto inherited_flags = inherited->GetFlags();
-  const auto local_flags = local->GetFlags();
-  if (!root_flags.has_value() || !inherited_flags.has_value()
-    || !local_flags.has_value()) {
+  auto inherited_flags = inherited->GetFlags().Get();
+  auto local_flags = local->GetFlags().Get();
+  if (!inherited_flags.has_value() || !local_flags.has_value()) {
     FAIL() << "a built node has no flags";
   }
   for (const auto flag : kInheritable) {
-    EXPECT_TRUE(inherited_flags->get().IsInherited(flag));
-    EXPECT_FALSE(inherited_flags->get().GetEffectiveValue(flag));
+    EXPECT_TRUE(inherited_flags->IsInherited(flag));
+    EXPECT_FALSE(inherited_flags->GetEffectiveValue(flag));
   }
-  EXPECT_FALSE(local_flags->get().IsInherited(SceneNodeFlags::kVisible));
-  EXPECT_TRUE(local_flags->get().GetEffectiveValue(SceneNodeFlags::kVisible));
-  EXPECT_FALSE(local_flags->get().IsInherited(SceneNodeFlags::kCastsShadows));
-  EXPECT_FALSE(
-    local_flags->get().GetEffectiveValue(SceneNodeFlags::kCastsShadows));
-  EXPECT_TRUE(local_flags->get().IsInherited(SceneNodeFlags::kReceivesShadows));
+  EXPECT_FALSE(local_flags->IsInherited(SceneNodeFlags::kVisible));
+  EXPECT_TRUE(local_flags->GetEffectiveValue(SceneNodeFlags::kVisible));
+  EXPECT_FALSE(local_flags->IsInherited(SceneNodeFlags::kCastsShadows));
+  EXPECT_FALSE(local_flags->GetEffectiveValue(SceneNodeFlags::kCastsShadows));
+  EXPECT_TRUE(local_flags->IsInherited(SceneNodeFlags::kReceivesShadows));
 
   for (const auto flag : kInheritable) {
-    root_flags->get().SetLocalValue(flag, true);
+    ASSERT_TRUE(root->GetFlags().SetLocalValue(flag, true));
   }
   runtime_scene->Update();
+  inherited_flags = inherited->GetFlags().Get();
+  local_flags = local->GetFlags().Get();
+  ASSERT_HAS_VALUE(inherited_flags);
+  ASSERT_HAS_VALUE(local_flags);
 
   for (const auto flag : kInheritable) {
-    EXPECT_TRUE(inherited_flags->get().GetEffectiveValue(flag));
+    EXPECT_TRUE(inherited_flags->GetEffectiveValue(flag));
   }
-  EXPECT_FALSE(
-    local_flags->get().GetEffectiveValue(SceneNodeFlags::kCastsShadows));
-  EXPECT_TRUE(
-    local_flags->get().GetEffectiveValue(SceneNodeFlags::kReceivesShadows));
+  EXPECT_FALSE(local_flags->GetEffectiveValue(SceneNodeFlags::kCastsShadows));
+  EXPECT_TRUE(local_flags->GetEffectiveValue(SceneNodeFlags::kReceivesShadows));
 }
 
 //! A directional light gets its cooked shadow, atmosphere and cascade
@@ -1015,8 +1012,8 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, BuildsADirectionalLightFromItsRecord)
   auto scene_asset = SceneWithDirectionalLight().Build(SceneKey());
   loader.PutScene(SceneKey(), scene_asset);
   auto service = MakeService(loader);
-  auto runtime_scene = std::make_shared<scene::Scene>(
-    "DemoShell.DirectionalCsmHydration", kRuntimeSceneCapacity);
+  auto runtime_scene
+    = std::make_shared<scene::Scene>("DemoShell.DirectionalCsmHydration");
 
   BuildScene(*service, *runtime_scene, scene_asset);
 
@@ -1052,8 +1049,8 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, BuildsALocalFogVolumeFromItsRecord)
   auto scene_asset = SceneWithLocalFog().Build(SceneKey());
   loader.PutScene(SceneKey(), scene_asset);
   auto service = MakeService(loader);
-  auto runtime_scene = std::make_shared<scene::Scene>(
-    "DemoShell.LocalFogHydration", kRuntimeSceneCapacity);
+  auto runtime_scene
+    = std::make_shared<scene::Scene>("DemoShell.LocalFogHydration");
 
   BuildScene(*service, *runtime_scene, scene_asset);
 
@@ -1099,8 +1096,8 @@ NOLINT_TEST(SceneLoaderServiceBuildTest, AppliesASurfaceMaterialOverride)
   loader.PutGeometry(geometry_key, geometry);
   loader.PutMaterial(material_key, override_material);
   auto service = MakeService(loader);
-  auto runtime_scene = std::make_shared<scene::Scene>(
-    "DemoShell.RenderableOverride", kRuntimeSceneCapacity);
+  auto runtime_scene
+    = std::make_shared<scene::Scene>("DemoShell.RenderableOverride");
 
   BuildScene(*service, *runtime_scene, scene_asset);
 

@@ -9,17 +9,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
-#include <limits>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/Span.h>
 #include <Oxygen/Content/LoaderContext.h>
 #include <Oxygen/Content/Loaders/GeometryLoader.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
@@ -30,16 +28,15 @@
 #include <Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MeshBuildPipeline.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
-#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MeshType.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/Serio/MemoryStream.h>
 #include <Oxygen/Serio/Reader.h>
-#include <Oxygen/Serio/Writer.h>
 
 namespace oxygen::content::import {
 
@@ -56,6 +53,39 @@ namespace {
       .source_path = std::string(source_id),
       .object_path = std::string(object_path),
     };
+  }
+
+  //! Sets the buffer references of `mesh` to those `references` gives the
+  //! buffers of `binding`.
+  auto BindBuffers(data::pak::geometry::MeshDesc& mesh,
+    const MeshBufferBindings& binding, AssetReferenceBuilder& references)
+    -> void
+  {
+    const auto bind
+      = [&references](
+          const ResourceIndexT index) -> data::ResourceReferenceIndex {
+      return index == data::pak::core::kNoResourceIndex
+        ? data::kNoResourceReference
+        : references.AddResource(data::ResourceKind::kBuffer, index);
+    };
+    if (mesh.IsProcedural()) {
+      return;
+    }
+    if (static_cast<data::MeshType>(mesh.mesh_type)
+      == data::MeshType::kSkinned) {
+      auto& skinned = mesh.info.skinned;
+      references.AddLogical(skinned.skeleton_asset_key);
+      skinned.vertex_buffer = bind(binding.vertex_buffer);
+      skinned.index_buffer = bind(binding.index_buffer);
+      skinned.joint_index_buffer = bind(binding.joint_index_buffer);
+      skinned.joint_weight_buffer = bind(binding.joint_weight_buffer);
+      skinned.inverse_bind_buffer = bind(binding.inverse_bind_buffer);
+      skinned.joint_remap_buffer = bind(binding.joint_remap_buffer);
+      return;
+    }
+    auto& standard = mesh.info.standard;
+    standard.vertex_buffer = bind(binding.vertex_buffer);
+    standard.index_buffer = bind(binding.index_buffer);
   }
 
 } // namespace
@@ -140,265 +170,35 @@ auto GeometryPipeline::GetProgress() const noexcept -> PipelineProgress
 
 auto GeometryPipeline::FinalizeDescriptor(
   const std::span<const MeshBufferBindings> bindings,
-  const std::span<const std::byte> descriptor_bytes,
-  const std::span<const MaterialKeyPatch> material_patches,
-  std::vector<ImportDiagnostic>& diagnostics)
+  data::GeometryContent content, std::vector<ImportDiagnostic>& diagnostics)
   -> std::optional<GeometryPipeline::FinalizedDescriptor>
 {
-  if (descriptor_bytes.empty()) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Descriptor bytes are empty", "", ""));
-    return std::nullopt;
-  }
-
-  std::vector input_copy(descriptor_bytes.begin(), descriptor_bytes.end());
-  serio::ReadOnlyMemoryStream input_stream(
-    std::span<const std::byte>(input_copy.data(), input_copy.size()));
-  serio::Reader reader(input_stream);
-  const auto pack_reader = reader.ScopedAlignment(1);
-
-  auto read_pod = [&reader](auto& value) -> bool {
-    auto bytes = std::as_writable_bytes(std::span { &value, 1 });
-    return static_cast<bool>(reader.ReadBlobInto(bytes));
-  };
-
-  data::pak::geometry::GeometryAssetDesc asset_desc {};
-  if (!read_pod(asset_desc)) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Failed to read geometry asset descriptor", "", ""));
-    return std::nullopt;
-  }
-
-  if (bindings.size() != asset_desc.lod_count) {
+  if (bindings.size() != content.meshes.size()) {
     diagnostics.push_back(
       MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
         "Descriptor LOD count does not match bindings", "", ""));
     return std::nullopt;
   }
 
-  serio::MemoryStream output_stream;
-  serio::Writer writer(output_stream);
-  const auto pack_writer = writer.ScopedAlignment(1);
-
-  if (!writer.WriteBlob(std::as_bytes(
-        std::span<const data::pak::geometry::GeometryAssetDesc, 1>(
-          &asset_desc, 1)))) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Failed to write geometry asset descriptor", "", ""));
-    return std::nullopt;
-  }
-
-  AssetReferenceBuilder references;
-  const auto bind_buffer =
-    [&references](const ResourceIndexT index) -> data::ResourceReferenceIndex {
-    return index == data::pak::core::kNoResourceIndex
-      ? data::kNoResourceReference
-      : references.AddResource(data::ResourceKind::kBuffer, index);
-  };
-  std::unordered_map<uint32_t, data::AssetKey> patches;
-  for (const auto& patch : material_patches) {
-    if (!patches.emplace(patch.material_key_offset, patch.key).second) {
-      diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-          "Duplicate material patch offset", "", ""));
-      return std::nullopt;
-    }
-  }
-
-  for (uint32_t lod_i = 0; lod_i < asset_desc.lod_count; ++lod_i) {
-    data::pak::geometry::MeshDesc mesh_desc {};
-    if (!read_pod(mesh_desc)) {
-      diagnostics.push_back(
-        MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-          "Failed to read mesh descriptor", "", ""));
-      return std::nullopt;
-    }
-
-    const auto& binding = oxygen::base::CheckedAt(bindings, lod_i);
-
-    if (static_cast<data::MeshType>(mesh_desc.mesh_type)
-      == data::MeshType::kSkinned) {
-      references.AddLogical(mesh_desc.info.skinned.skeleton_asset_key);
-      mesh_desc.info.skinned.vertex_buffer = bind_buffer(binding.vertex_buffer);
-      mesh_desc.info.skinned.index_buffer = bind_buffer(binding.index_buffer);
-      mesh_desc.info.skinned.joint_index_buffer
-        = bind_buffer(binding.joint_index_buffer);
-      mesh_desc.info.skinned.joint_weight_buffer
-        = bind_buffer(binding.joint_weight_buffer);
-      mesh_desc.info.skinned.inverse_bind_buffer
-        = bind_buffer(binding.inverse_bind_buffer);
-      mesh_desc.info.skinned.joint_remap_buffer
-        = bind_buffer(binding.joint_remap_buffer);
-
-      if (!writer.WriteBlob(
-            std::as_bytes(std::span<const data::pak::geometry::MeshDesc, 1>(
-              &mesh_desc, 1)))) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Failed to write mesh descriptor", "", ""));
-        return std::nullopt;
-      }
-    } else if (static_cast<data::MeshType>(mesh_desc.mesh_type)
-      == data::MeshType::kProcedural) {
-      if (!writer.WriteBlob(
-            std::as_bytes(std::span<const data::pak::geometry::MeshDesc, 1>(
-              &mesh_desc, 1)))) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Failed to write mesh descriptor", "", ""));
-        return std::nullopt;
-      }
-
-      const auto params_size = mesh_desc.info.procedural.params_size;
-      if (params_size > 0) {
-        auto blob = reader.ReadBlob(params_size);
-        if (!blob) {
-          diagnostics.push_back(
-            MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-              "Failed to read procedural mesh params", "", ""));
-          return std::nullopt;
-        }
-        if (!writer.WriteBlob(std::as_bytes(
-              std::span<const std::byte>(blob->data(), blob->size())))) {
-          diagnostics.push_back(
-            MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-              "Failed to write procedural mesh params", "", ""));
-          return std::nullopt;
-        }
-      }
-    } else {
-      mesh_desc.info.standard.vertex_buffer
-        = bind_buffer(binding.vertex_buffer);
-      mesh_desc.info.standard.index_buffer = bind_buffer(binding.index_buffer);
-
-      if (!writer.WriteBlob(
-            std::as_bytes(std::span<const data::pak::geometry::MeshDesc, 1>(
-              &mesh_desc, 1)))) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Failed to write mesh descriptor", "", ""));
-        return std::nullopt;
-      }
-    }
-
-    for (uint32_t sub = 0; sub < mesh_desc.submesh_count; ++sub) {
-      data::pak::geometry::SubMeshDesc submesh_desc {};
-      if (!read_pod(submesh_desc)) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Failed to read submesh descriptor", "", ""));
-        return std::nullopt;
-      }
-
-      const auto position = writer.Position();
-      constexpr auto kMaterialOffset
-        = offsetof(data::pak::geometry::SubMeshDesc, material_asset_key);
-      if (!position
-        || *position > std::numeric_limits<uint32_t>::max() - kMaterialOffset) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Submesh material offset exceeds descriptor bounds", "", ""));
-        return std::nullopt;
-      }
-      const auto material_offset
-        = static_cast<uint32_t>(*position + kMaterialOffset);
-      if (const auto patch = patches.find(material_offset);
-        patch != patches.end()) {
-        submesh_desc.material_asset_key = patch->second;
-        patches.erase(patch);
-      }
+  auto references = AssetReferenceBuilder {};
+  for (auto&& [mesh, binding] : std::views::zip(content.meshes, bindings)) {
+    BindBuffers(mesh.record, binding, references);
+    for (const auto& submesh : mesh.submeshes) {
       references.AddAsset(
-        submesh_desc.material_asset_key, data::AssetType::kMaterial);
-
-      if (!writer.WriteBlob(
-            std::as_bytes(std::span<const data::pak::geometry::SubMeshDesc, 1>(
-              &submesh_desc, 1)))) {
-        diagnostics.push_back(
-          MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-            "Failed to write submesh descriptor", "", ""));
-        return std::nullopt;
-      }
-
-      // MeshView records are serialized immediately after each SubMesh record.
-      // Preserve that interleaving order during finalize/patch.
-      for (uint32_t view = 0; view < submesh_desc.mesh_view_count; ++view) {
-        data::pak::geometry::MeshViewDesc view_desc {};
-        if (!read_pod(view_desc)) {
-          diagnostics.push_back(
-            MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-              "Failed to read mesh view descriptor", "", ""));
-          return std::nullopt;
-        }
-
-        if (!writer.WriteBlob(std::as_bytes(
-              std::span<const data::pak::geometry::MeshViewDesc, 1>(
-                &view_desc, 1)))) {
-          diagnostics.push_back(
-            MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-              "Failed to write mesh view descriptor", "", ""));
-          return std::nullopt;
-        }
-      }
+        submesh.record.material_asset_key, data::AssetType::kMaterial);
     }
   }
-
-  // The surface table follows the meshes unchanged.
-  if (asset_desc.surface_count
-    > (input_copy.size() / sizeof(data::pak::geometry::SurfaceDesc))) {
+  try {
+    return FinalizedDescriptor {
+      .bytes = data::EncodeGeometry(content),
+      .references = std::move(references).Build(),
+    };
+  } catch (const std::exception& error) {
     diagnostics.push_back(
       MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Geometry surface count exceeds the descriptor size", "", ""));
+        "Failed to encode the geometry: " + std::string(error.what()), "", ""));
     return std::nullopt;
   }
-  const auto surface_table_size = static_cast<size_t>(asset_desc.surface_count)
-    * sizeof(data::pak::geometry::SurfaceDesc);
-  auto surface_table = reader.ReadBlob(surface_table_size);
-  if (!surface_table
-    || !writer.WriteBlob(std::as_bytes(std::span<const std::byte>(
-      surface_table->data(), surface_table->size())))) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Failed to copy the surface table", "", ""));
-    return std::nullopt;
-  }
-
-  // The descriptor string table follows the surface table; records keep their
-  // sizes, so it keeps its offset.
-  const auto& strings = asset_desc.header.strings;
-  const auto strings_position = writer.Position();
-  if (!strings_position || *strings_position != strings.offset
-    || strings.offset > input_copy.size()
-    || strings.size != input_copy.size() - strings.offset) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Geometry descriptor string table does not follow its meshes", "", ""));
-    return std::nullopt;
-  }
-  if (!writer.WriteBlob(std::span<const std::byte>(input_copy)
-          .subspan(strings.offset, strings.size))) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Failed to write geometry descriptor string table", "", ""));
-    return std::nullopt;
-  }
-
-  const auto output_span = output_stream.Data();
-  std::vector output_bytes(output_span.begin(), output_span.end());
-
-  if (!patches.empty()) {
-    diagnostics.push_back(
-      MakeErrorDiagnostic(std::string(import_codes::kMeshFinalizeFailed),
-        "Material patch does not identify a submesh material field", "", ""));
-    return std::nullopt;
-  }
-
-  return FinalizedDescriptor {
-    .bytes = std::move(output_bytes),
-    .references = std::move(references).Build(),
-  };
 }
 
 auto GeometryPipeline::Worker() -> co::Co<>
@@ -428,8 +228,8 @@ auto GeometryPipeline::Worker() -> co::Co<>
 
     const auto cook_start = std::chrono::steady_clock::now();
     std::vector<ImportDiagnostic> diagnostics;
-    auto finalized = FinalizeDescriptor(item.bindings,
-      item.cooked.descriptor_bytes, item.material_patches, diagnostics);
+    auto finalized = FinalizeDescriptor(
+      item.bindings, std::move(item.cooked.content), diagnostics);
 
     if (item.stop_token.stop_requested()) {
       co_await ReportCancelled(std::move(item));

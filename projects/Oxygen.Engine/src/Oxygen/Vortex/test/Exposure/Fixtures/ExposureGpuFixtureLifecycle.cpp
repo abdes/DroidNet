@@ -40,9 +40,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -74,16 +72,16 @@ auto ExposureGpuTest::CheckOffscreenSharing(const bool inside_frame) -> void
       | RendererCapabilityFamily::kDeferredShading
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("OffscreenExposure", 4U);
+  auto scene = std::make_shared<scene::Scene>("OffscreenExposure");
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   scene->Update();
@@ -134,9 +132,11 @@ auto ExposureGpuTest::CheckOffscreenSharing(const bool inside_frame) -> void
     92U,
   });
   auto facade = renderer_->ForOffscreenScene();
-  facade.SetFrameSession({ .frame_slot = frame::Slot { 0U, },
-    .frame_sequence = frame::SequenceNumber { 1U, },
-    .delta_time_seconds = 0.0F, });
+  facade.SetFrameSession({
+    .frame_slot = frame::Slot { 0U },
+    .frame_sequence = frame::SequenceNumber { 1U },
+    .delta_time_seconds = 0.0F,
+  });
   facade.SetSceneSource({ .scene = observer_ptr {
                             scene.get(),
                           }, });
@@ -255,10 +255,9 @@ auto ExposureGpuTest::CheckSceneExposureRetry(
       | RendererCapabilityFamily::kDeferredShading
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kFinalOutputComposition);
-  auto scene = std::make_shared<scene::Scene>("ExposureRetryScene", 4U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto scene = std::make_shared<scene::Scene>("ExposureRetryScene");
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   post.SetExposureSettings(settings);
@@ -266,14 +265,14 @@ auto ExposureGpuTest::CheckSceneExposureRetry(
   post.SetDisplayGamma(1.0F);
   post.SetBloomIntensity(0.0F);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   scene->Update();
@@ -336,8 +335,10 @@ auto ExposureGpuTest::CheckSceneExposureRetry(
       CHECK_F(recorder->AdoptKnownResourceState(*output));
       CHECK_F(readback
           ->EnqueueCopy(*recorder, *output,
-            { .src_slice
-              = { .x = 1U, .y = 0U, .width = 1U, .height = 1U, .depth = 1U, }, })
+            {
+              .src_slice
+              = { .x = 1U, .y = 0U, .width = 1U, .height = 1U, .depth = 1U },
+            })
           .has_value());
     }
     const auto mapped = readback->MapNow();
@@ -377,9 +378,11 @@ auto ExposureGpuTest::CheckSceneExposureRetry(
   auto invoke
     = [&](const unsigned sequence, const bool sibling = false) -> bool {
     auto facade = renderer_->ForOffscreenScene();
-    facade.SetFrameSession({ .frame_slot = frame::Slot { sequence - 1U, },
-      .frame_sequence = frame::SequenceNumber { sequence, },
-      .delta_time_seconds = 0.0F, });
+    facade.SetFrameSession({
+      .frame_slot = frame::Slot { sequence - 1U },
+      .frame_sequence = frame::SequenceNumber { sequence },
+      .delta_time_seconds = 0.0F,
+    });
     facade.SetSceneSource({ .scene = observer_ptr {
                               scene.get(),
                             }, });
@@ -502,29 +505,23 @@ auto ExposureGpuTest::CheckFogViewRetirement(
                         : "vtx.volumetric_fog.temporal_reprojection false")
       .status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("Fog retirement", 4U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetVolumetricFogDistance(1000.0F);
-  fog.SetVolumetricFogEmissive({
-    .1F,
-    .2F,
-    .3F,
-  });
+  auto scene = std::make_shared<scene::Scene>("Fog retirement");
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .01F,
+    .height_falloff_per_m = 0.0F,
+    .volumetric_fog_emissive = { .1F, .2F, .3F },
+    .volumetric_fog_distance = 1000.0F,
+  }));
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   scene->Update();
@@ -610,6 +607,9 @@ auto ExposureGpuTest::CheckFogViewRetirement(
       // co::Run completes synchronously before this closure and its captured
       // fixture state leave scope.
       co::Run(loop, [&] -> co::Co<void> {
+        co_await renderer_->OnTransformPropagation(observer_ptr {
+          &frame,
+        });
         co_await renderer_->OnPreRender(observer_ptr {
           &frame,
         });
@@ -621,9 +621,11 @@ auto ExposureGpuTest::CheckFogViewRetirement(
       auto input = Renderer::OffscreenSceneViewInput::FromCamera(
         "Stateless fog", intent, view, camera);
       auto facade = renderer_->ForOffscreenScene();
-      facade.SetFrameSession({ .frame_slot = slot,
-        .frame_sequence = frame::SequenceNumber { sequence, },
-        .delta_time_seconds = 0.0F, });
+      facade.SetFrameSession({
+        .frame_slot = slot,
+        .frame_sequence = frame::SequenceNumber { sequence },
+        .delta_time_seconds = 0.0F,
+      });
       facade.SetSceneSource({ .scene = observer_ptr {
                                 scene.get(),
                               }, });
@@ -674,8 +676,9 @@ auto ExposureGpuTest::CheckFogViewRetirement(
       ASSERT_TRUE(recorder->AdoptKnownResourceState(*texture));
       ASSERT_TRUE(readback
           ->EnqueueCopy(*recorder, *texture,
-            { .src_slice
-              = { .z = 16U, .width = 1U, .height = 1U, .depth = 1U, }, })
+            {
+              .src_slice = { .z = 16U, .width = 1U, .height = 1U, .depth = 1U },
+            })
           .has_value());
     }
     const auto mapped = readback->MapNow();

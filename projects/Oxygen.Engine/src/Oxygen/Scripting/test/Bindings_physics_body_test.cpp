@@ -32,11 +32,13 @@ namespace {
     oxygen::physics::PhysicsModule& phys_module,
     observer_ptr<engine::FrameContext> context) -> void
   {
+    context->SetCurrentPhase(oxygen::core::PhaseId::kFrameStart,
+      engine::internal::EngineTagFactory::Get());
+    phys_module.OnFrameStart(context);
     context->SetCurrentPhase(oxygen::core::PhaseId::kGameplay,
       engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnGameplay(context);
+    oxygen::co::Run(loop, [&module, context]() -> co::Co<> {
       co_await module.OnGameplay(context);
     });
   }
@@ -82,8 +84,7 @@ protected:
 
   auto SetupTestContext() -> void
   {
-    scene_
-      = std::make_shared<scene::Scene>("physics_test", kDefaultSceneCapacity);
+    scene_ = std::make_shared<scene::Scene>("physics_test");
     context_.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
     context_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }
@@ -212,22 +213,6 @@ function on_gameplay()
     body_type = "kinematic"
   })
   if handle == nil then error("body.attach failed") end
-
-  -- move_kinematic argument boundaries
-  local ok, err = pcall(function()
-    handle:move_kinematic(nil, oxygen.math.quat(1,0,0,0), 0.016)
-  end)
-  if ok then error("move_kinematic should reject nil position") end
-
-  local ok2, err2 = pcall(function()
-    handle:move_kinematic(oxygen.math.vec3(1,2,3), nil, 0.016)
-  end)
-  if ok2 then error("move_kinematic should reject nil rotation") end
-
-  local ok3, err3 = pcall(function()
-    handle:move_kinematic(oxygen.math.vec3(1,2,3), oxygen.math.quat(1,0,0,0))
-  end)
-  if ok3 then error("move_kinematic should reject missing delta_time") end
 
   -- set_linear_velocity argument boundaries
   local ok4, err4 = pcall(function()

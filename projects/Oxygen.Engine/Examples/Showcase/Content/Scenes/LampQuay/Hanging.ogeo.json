@@ -1,0 +1,25 @@
+{
+  "name": "Hanging",
+  "lods": [
+    {
+      "name": "Hanging_lod0",
+      "mesh_type": "procedural",
+      "procedural": {
+        "generator": "Cube",
+        "mesh_name": "Hanging"
+      },
+      "submeshes": [
+        {
+          "name": "Hanging_surface",
+          "surface_id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+          "material_ref": "Hanging.omat",
+          "views": [
+            {
+              "view_ref": "__all__"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

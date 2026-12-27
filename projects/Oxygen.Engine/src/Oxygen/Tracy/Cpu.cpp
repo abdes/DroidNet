@@ -116,6 +116,8 @@ auto EndZone(const std::span<const std::byte> storage) -> void
   ___tracy_emit_zone_end(tracy_ctx);
 }
 
+auto MarkFrame() -> void { ___tracy_emit_frame_mark(nullptr); }
+
 auto CachedSourceLocationCountForTesting() -> std::size_t
 {
   std::lock_guard lock(SourceLocationCacheMutex());

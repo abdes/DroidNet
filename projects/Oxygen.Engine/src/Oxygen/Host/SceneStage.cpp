@@ -8,10 +8,13 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Host/SceneStage.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -75,6 +78,13 @@ auto SceneStage::SetStagedMainCamera(scene::SceneNode camera) -> void
   staged_main_camera_ = std::move(camera);
 }
 
+auto SceneStage::SetStagedInputContexts(
+  std::vector<content::StartingInputContext> contexts) -> void
+{
+  std::scoped_lock lock(mutex_);
+  staged_input_contexts_ = std::move(contexts);
+}
+
 auto SceneStage::DiscardStagedScene() -> void
 {
   std::scoped_lock lock(mutex_);
@@ -87,11 +97,11 @@ auto SceneStage::PublishStaged() -> bool
   if (!staged_scene_) {
     return false;
   }
-  scene_ = std::move(staged_scene_);
-  scene_->CollectMutationsEnd();
-  scene_ptr_.store(scene_.get(), std::memory_order_release);
+  staged_scene_->CollectMutationsEnd();
+  ActivateLocked(std::move(staged_scene_));
   staged_scene_ptr_.store(nullptr, std::memory_order_release);
   published_main_camera_ = std::exchange(staged_main_camera_, {});
+  published_input_contexts_ = std::exchange(staged_input_contexts_, {});
   generation_.fetch_add(1U, std::memory_order_acq_rel);
   return true;
 }
@@ -102,13 +112,20 @@ auto SceneStage::TakePublishedMainCamera() -> scene::SceneNode
   return std::exchange(published_main_camera_, {});
 }
 
+auto SceneStage::TakePublishedInputContexts()
+  -> std::vector<content::StartingInputContext>
+{
+  std::scoped_lock lock(mutex_);
+  return std::exchange(published_input_contexts_, {});
+}
+
 auto SceneStage::SetScene(std::shared_ptr<scene::Scene> scene) -> void
 {
   std::scoped_lock lock(mutex_);
   DropStagedLocked();
-  scene_ = std::move(scene);
-  scene_ptr_.store(scene_.get(), std::memory_order_release);
+  ActivateLocked(std::move(scene));
   published_main_camera_ = {};
+  published_input_contexts_.clear();
   generation_.fetch_add(1U, std::memory_order_acq_rel);
 }
 
@@ -129,6 +146,16 @@ auto SceneStage::GetGeneration() const noexcept -> std::uint64_t
   return generation_.load(std::memory_order_acquire);
 }
 
+auto SceneStage::ActivateLocked(std::shared_ptr<scene::Scene> scene) -> void
+{
+  // Whoever built the scene, from now on only the frame changes its nodes.
+  if (scene != nullptr) {
+    scene->BelongsTo(std::this_thread::get_id());
+  }
+  scene_ = std::move(scene);
+  scene_ptr_.store(scene_.get(), std::memory_order_release);
+}
+
 auto SceneStage::DropStagedLocked() -> void
 {
   // A scene leaving the stage unpublished stops forced collection, in case
@@ -139,6 +166,7 @@ auto SceneStage::DropStagedLocked() -> void
   staged_scene_.reset();
   staged_scene_ptr_.store(nullptr, std::memory_order_release);
   staged_main_camera_ = {};
+  staged_input_contexts_.clear();
 }
 
 } // namespace oxygen::host

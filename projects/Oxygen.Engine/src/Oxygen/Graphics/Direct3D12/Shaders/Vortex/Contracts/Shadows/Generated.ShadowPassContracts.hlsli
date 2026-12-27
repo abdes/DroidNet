@@ -22,14 +22,16 @@ static const uint SHADOW_RECEIVER_MASK_MARKED_OFFSET = 0u;
 static const uint SHADOW_RECEIVER_MASK_DILATED_OFFSET = 4096u;
 static const uint SHADOW_RECEIVER_MASK_COARSE_OFFSET = 8192u;
 static const uint SHADOW_RECEIVER_MASK_BLOCK = 8256u;
+// Bits of ShadowSide::casters.
+static const uint SHADOW_CASTERS_STILL = 1u;
+static const uint SHADOW_CASTERS_MOVING = 2u;
 
-// Inputs of one directional or local shadow-depth pass.
+// Inputs of the depth of one directional cascade.
 struct ShadowPassConstants
 {
     float4x4 light_view_projection;
     float4 shadow_bias_parameters;
     float4 light_direction_to_source;
-    float4 light_position_and_inv_range;
     // The view's published DrawFrameBindings, as the camera passes see it.
     uint draw_frame_slot;
     // A cascade fitted on the GPU: its record replaces light_view_projection.
@@ -56,6 +58,111 @@ static bool TryLoadShadowPassConstants(uint slot, out ShadowPassConstants value)
         return false;
     }
     StructuredBuffer<ShadowPassConstants> buffer = ResourceDescriptorHeap[slot];
+    value = buffer[0];
+    return true;
+}
+
+// One picture of the shadow map of a local light: a face of a cube, or that of a spot.
+struct ShadowSide
+{
+    float4x4 light_view_projection;
+    float4 shadow_bias_parameters;
+    float4 light_direction_to_source;
+    float4 light_position_and_inv_range;
+    // In the texture that has the map.
+    uint layer;
+    // Which ones are drawn into it: SHADOW_CASTERS_STILL, SHADOW_CASTERS_MOVING or both.
+    uint casters;
+    uint _pad0;
+    uint _pad1;
+};
+
+// The sides of one map, and what its local light reaches.
+struct ShadowSideLight
+{
+    // Middle and range.
+    float4 reach;
+    uint first_side;
+    uint side_count;
+    uint _pad0;
+    uint _pad1;
+};
+
+// A draw and a side on which it can be seen.
+struct ShadowSidePair
+{
+    uint draw_index;
+    uint side;
+};
+
+// Casters of one pipeline, against local lights whose maps are in one texture.
+struct ShadowSideBatch
+{
+    // The DrawIndex entries of the casters. Some of them cast no shadow, or are not at the LOD that is shown.
+    uint list_srv;
+    uint first_in_list;
+    uint draw_count;
+    uint first_light;
+    // Of the pairs and of the commands. There is room for all that can be.
+    uint first_pair;
+    // Of the count of pairs that were found.
+    uint count_index;
+    uint _pad0;
+    uint _pad1;
+};
+
+// A ShadowSideBatch whose bindless slots are all invalid.
+static ShadowSideBatch MakeInvalidShadowSideBatch()
+{
+    ShadowSideBatch value = (ShadowSideBatch)0;
+    value.list_srv = K_INVALID_BINDLESS_INDEX;
+    return value;
+}
+
+// Inputs of the job that draws all sides of the maps of local lights.
+struct ShadowSidesPassConstants
+{
+    // The view's published DrawFrameBindings, as the camera passes see it.
+    uint draw_frame_slot;
+    // The LOD of each caster, one byte each: that which the view shows.
+    uint shown_lods_srv;
+    uint lights_srv;
+    uint sides_srv;
+    uint batches_srv;
+    uint pairs_srv;
+    uint pairs_uav;
+    uint commands_uav;
+    uint counts_uav;
+    uint count_total;
+    uint _pad0;
+    uint _pad1;
+};
+
+// A ShadowSidesPassConstants whose bindless slots are all invalid.
+static ShadowSidesPassConstants MakeInvalidShadowSidesPassConstants()
+{
+    ShadowSidesPassConstants value = (ShadowSidesPassConstants)0;
+    value.draw_frame_slot = K_INVALID_BINDLESS_INDEX;
+    value.shown_lods_srv = K_INVALID_BINDLESS_INDEX;
+    value.lights_srv = K_INVALID_BINDLESS_INDEX;
+    value.sides_srv = K_INVALID_BINDLESS_INDEX;
+    value.batches_srv = K_INVALID_BINDLESS_INDEX;
+    value.pairs_srv = K_INVALID_BINDLESS_INDEX;
+    value.pairs_uav = K_INVALID_BINDLESS_INDEX;
+    value.commands_uav = K_INVALID_BINDLESS_INDEX;
+    value.counts_uav = K_INVALID_BINDLESS_INDEX;
+    return value;
+}
+
+// Loads the record at `slot`; false, with `value` invalid, when `slot` is
+// outside the srv_global domain.
+static bool TryLoadShadowSidesPassConstants(uint slot, out ShadowSidesPassConstants value)
+{
+    value = MakeInvalidShadowSidesPassConstants();
+    if (!BX_IN_GLOBAL_SRV(slot)) {
+        return false;
+    }
+    StructuredBuffer<ShadowSidesPassConstants> buffer = ResourceDescriptorHeap[slot];
     value = buffer[0];
     return true;
 }
@@ -107,10 +214,11 @@ struct ShadowReceiverFitInputs
     uint cascade_count;
     uint bounds_uav;
     uint mask_uav;
-    uint draw_cull_records_srv;
-    uint draw_metadata_srv;
-    uint worlds_srv;
-    uint draw_count;
+    // The DrawIndex of each transparent draw of the view.
+    uint transparent_draws_srv;
+    uint draw_rows_srv;
+    uint shape_rows_srv;
+    uint transparent_draw_count;
     // The camera near plane: nearer receivers belong to the first cascade.
     float near_plane;
     uint _pad0;
@@ -125,9 +233,9 @@ static ShadowReceiverFitInputs MakeInvalidShadowReceiverFitInputs()
     value.loose_cascade_records_srv = K_INVALID_BINDLESS_INDEX;
     value.bounds_uav = K_INVALID_BINDLESS_INDEX;
     value.mask_uav = K_INVALID_BINDLESS_INDEX;
-    value.draw_cull_records_srv = K_INVALID_BINDLESS_INDEX;
-    value.draw_metadata_srv = K_INVALID_BINDLESS_INDEX;
-    value.worlds_srv = K_INVALID_BINDLESS_INDEX;
+    value.transparent_draws_srv = K_INVALID_BINDLESS_INDEX;
+    value.draw_rows_srv = K_INVALID_BINDLESS_INDEX;
+    value.shape_rows_srv = K_INVALID_BINDLESS_INDEX;
     return value;
 }
 

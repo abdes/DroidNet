@@ -24,6 +24,7 @@ class BodyInterface;
 class BodyLockInterface;
 class NarrowPhaseQuery;
 class PhysicsSystem;
+class TempAllocator;
 }
 
 namespace oxygen::physics::jolt {
@@ -66,6 +67,10 @@ public:
     -> observer_ptr<JPH::PhysicsSystem>;
   [[nodiscard]] auto TryGetPhysicsSystem(WorldId world_id) const noexcept
     -> observer_ptr<const JPH::PhysicsSystem>;
+  //! Memory for work that ends with the call. A step uses it too: hold the lock
+  //! of `LockSimulationApi()` as long as you do.
+  [[nodiscard]] auto TryGetTempAllocator(WorldId world_id) noexcept
+    -> observer_ptr<JPH::TempAllocator>;
   auto ResolveBodyObjectLayer(WorldId world_id, body::BodyType body_type,
     CollisionLayer collision_layer, CollisionMask collision_mask,
     bool is_sensor) -> PhysicsResult<uint16_t>;
@@ -86,12 +91,11 @@ private:
   [[nodiscard]] auto TryGetWorld(WorldId world_id) const noexcept
     -> observer_ptr<const WorldState>;
 
-  bool runtime_ready_ { false };
   uint32_t next_world_id_ { 1U };
-  mutable std::mutex simulation_api_mutex_ {};
+  mutable std::mutex simulation_api_mutex_;
   mutable std::atomic<bool> simulation_step_in_progress_ { false };
   mutable std::atomic<bool> simulation_overlap_log_emitted_ { false };
-  std::unordered_map<WorldId, std::unique_ptr<WorldState>> worlds_ {};
+  std::unordered_map<WorldId, std::unique_ptr<WorldState>> worlds_;
 };
 
 } // namespace oxygen::physics::jolt

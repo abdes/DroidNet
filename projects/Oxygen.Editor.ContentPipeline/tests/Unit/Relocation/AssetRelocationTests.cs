@@ -808,13 +808,17 @@ public sealed class AssetRelocationTests
         _ = context.Posts.Should().BePositive();
     }
 
-    /// <summary>Deleting a texture keeps an image that another texture still uses.</summary>
+    /// <summary>Deleting a texture keeps an image that another texture still uses, in the same folder or in another one.</summary>
+    /// <param name="folder">The folder of the other texture.</param>
+    /// <param name="source">The image as the other texture names it.</param>
     /// <returns>The asynchronous test.</returns>
     [TestMethod]
-    public async Task DeleteKeepsImageSharedWithAnotherTexture()
+    [DataRow("Content/Textures", "Wood.png")]
+    [DataRow("Content/Walls", "../Textures/Wood.png")]
+    public async Task DeleteKeepsImageSharedWithAnotherTexture(string folder, string source)
     {
         using var workspace = await CreateContentAsync(this.TestContext.CancellationToken).ConfigureAwait(false);
-        _ = workspace.Write("Content/Textures/Oak.otex.json", AuthoredFiles.Texture("/Content/Textures/Oak.otex", "Wood.png").Set("/name", "Oak").Text);
+        _ = workspace.Write($"{folder}/Oak.otex.json", AuthoredFiles.Texture($"/{folder}/Oak.otex", source).Set("/name", "Oak").Text);
         var recycled = new List<string>();
 
         await workspace.Service.DeleteAsync(

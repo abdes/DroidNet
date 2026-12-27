@@ -4,20 +4,23 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <memory>
 #include <utility>
 
 #include "./SceneNode_test.h"
-#include <gtest/gtest.h>
 
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/test/SceneTest.h>
+#include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
 
+using oxygen::scene::testing::FlagsOf;
 using oxygen::scene::testing::SceneNodeTestBase;
 
 namespace {
@@ -48,13 +51,15 @@ NOLINT_TEST_F(SceneNodeBasicTest, Constructor_CreatesValidNodeHandle)
 NOLINT_TEST_F(SceneNodeBasicTest, CopyConstructor_PreservesHandle)
 {
   // Arrange: Create a test node
-  const auto node1 = scene_->CreateNode("TestNode1");
+  auto node1 = scene_->CreateNode("TestNode1");
+  const auto handle = node1.GetHandle();
 
-  // Act: Copy construct new node
+  // Act: Copy construct new node, and give the first one away
   const auto node1_copy(node1);
+  ASSERT_TRUE(scene_->DestroyNode(node1));
 
   // Assert: Copy should have same handle
-  EXPECT_EQ(node1.GetHandle(), node1_copy.GetHandle());
+  EXPECT_EQ(handle, node1_copy.GetHandle());
 }
 
 /*! Test that copy assignment updates node handle.
@@ -125,7 +130,7 @@ NOLINT_TEST_F(SceneNodeImplObjectTest, GetObject_ReturnsValidImplementation)
   const auto impl = node.GetImpl();
 
   // Assert: Implementation should be accessible with the correct name
-  ASSERT_TRUE(impl.has_value());
+  ASSERT_HAS_VALUE(impl);
   EXPECT_EQ(impl->get().GetName(), "TestNode");
 }
 
@@ -141,7 +146,7 @@ NOLINT_TEST_F(
   const auto impl = node.GetImpl();
 
   // Assert: Should access SceneNodeImpl methods correctly
-  ASSERT_TRUE(impl.has_value());
+  ASSERT_HAS_VALUE(impl);
   EXPECT_EQ(impl->get().GetName(), "TestNode");
   EXPECT_TRUE(impl->get().IsTransformDirty());
 }
@@ -172,21 +177,19 @@ NOLINT_TEST_F(SceneNodeFlagsTest, RootsAreLocalOnAndChildrenInheritVisualFlags)
 {
   auto root = scene_->CreateNode("Root");
   auto child = scene_->CreateChildNode(root, "Child");
-  ASSERT_TRUE(child.has_value());
-  const auto root_flags = root.GetFlags();
-  const auto child_flags = child->GetFlags();
-  ASSERT_TRUE(root_flags.has_value());
-  ASSERT_TRUE(child_flags.has_value());
+  ASSERT_HAS_VALUE(child);
   scene_->Update();
+  const auto root_flags = FlagsOf(root);
+  const auto child_flags = FlagsOf(*child);
   for (const auto flag : {
          SceneNodeFlags::kVisible,
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    EXPECT_FALSE(root_flags->get().IsInherited(flag));
-    EXPECT_TRUE(root_flags->get().GetEffectiveValue(flag));
-    EXPECT_TRUE(child_flags->get().IsInherited(flag));
-    EXPECT_TRUE(child_flags->get().GetEffectiveValue(flag));
+    EXPECT_FALSE(root_flags.IsInherited(flag));
+    EXPECT_TRUE(root_flags.GetEffectiveValue(flag));
+    EXPECT_TRUE(child_flags.IsInherited(flag));
+    EXPECT_TRUE(child_flags.GetEffectiveValue(flag));
   }
 }
 
@@ -202,16 +205,14 @@ NOLINT_TEST_F(SceneNodeFlagsTest, InheritedRootsResolveSceneDefaults)
   }
   auto root = scene_->CreateNode("InheritedRoot", source);
   scene_->Update();
-  const auto flags = root.GetFlags();
-  ASSERT_TRUE(flags.has_value());
   for (const auto flag : {
          SceneNodeFlags::kVisible,
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    EXPECT_TRUE(flags->get().IsInherited(flag));
-    EXPECT_TRUE(flags->get().GetEffectiveValue(flag));
-    flags->get().SetLocalValue(flag, false);
+    EXPECT_TRUE(FlagsOf(root).IsInherited(flag));
+    EXPECT_TRUE(FlagsOf(root).GetEffectiveValue(flag));
+    root.GetFlags().SetLocalValue(flag, false);
   }
   scene_->Update();
   for (const auto flag : {
@@ -219,8 +220,8 @@ NOLINT_TEST_F(SceneNodeFlagsTest, InheritedRootsResolveSceneDefaults)
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    EXPECT_FALSE(flags->get().GetEffectiveValue(flag));
-    flags->get().SetInherited(flag, true);
+    EXPECT_FALSE(FlagsOf(root).GetEffectiveValue(flag));
+    root.GetFlags().SetInherited(flag, true);
   }
   scene_->Update();
   for (const auto flag : {
@@ -228,7 +229,7 @@ NOLINT_TEST_F(SceneNodeFlagsTest, InheritedRootsResolveSceneDefaults)
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    EXPECT_TRUE(flags->get().GetEffectiveValue(flag));
+    EXPECT_TRUE(FlagsOf(root).GetEffectiveValue(flag));
   }
 }
 
@@ -239,21 +240,15 @@ NOLINT_TEST_F(
   auto shown = scene_->CreateNode("Shown");
   auto inherited = scene_->CreateChildNode(hidden, "Inherited");
   auto local = scene_->CreateChildNode(hidden, "Local");
-  ASSERT_TRUE(inherited.has_value());
-  ASSERT_TRUE(local.has_value());
-  const auto hidden_flags = hidden.GetFlags();
-  const auto inherited_flags = inherited->GetFlags();
-  const auto local_flags = local->GetFlags();
-  ASSERT_TRUE(hidden_flags.has_value());
-  ASSERT_TRUE(inherited_flags.has_value());
-  ASSERT_TRUE(local_flags.has_value());
+  ASSERT_HAS_VALUE(inherited);
+  ASSERT_HAS_VALUE(local);
   for (const auto flag : {
          SceneNodeFlags::kVisible,
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    hidden_flags->get().SetLocalValue(flag, false);
-    local_flags->get().SetLocalValue(flag, true);
+    hidden.GetFlags().SetLocalValue(flag, false);
+    local->GetFlags().SetLocalValue(flag, true);
   }
   scene_->Update();
   for (const auto flag : {
@@ -261,9 +256,9 @@ NOLINT_TEST_F(
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    EXPECT_FALSE(inherited_flags->get().GetEffectiveValue(flag));
-    EXPECT_TRUE(local_flags->get().GetEffectiveValue(flag));
-    EXPECT_FALSE(local_flags->get().IsInherited(flag));
+    EXPECT_FALSE(FlagsOf(*inherited).GetEffectiveValue(flag));
+    EXPECT_TRUE(FlagsOf(*local).GetEffectiveValue(flag));
+    EXPECT_FALSE(FlagsOf(*local).IsInherited(flag));
   }
   ASSERT_TRUE(scene_->ReparentNode(inherited.value(), shown, false));
   scene_->Update();
@@ -272,8 +267,8 @@ NOLINT_TEST_F(
          SceneNodeFlags::kCastsShadows,
          SceneNodeFlags::kReceivesShadows,
        }) {
-    EXPECT_TRUE(inherited_flags->get().IsInherited(flag));
-    EXPECT_TRUE(inherited_flags->get().GetEffectiveValue(flag));
+    EXPECT_TRUE(FlagsOf(*inherited).IsInherited(flag));
+    EXPECT_TRUE(FlagsOf(*inherited).GetEffectiveValue(flag));
   }
 }
 
@@ -285,11 +280,11 @@ NOLINT_TEST_F(SceneNodeFlagsTest, GetFlags_ReturnsValidFlagsWithDefaults)
   auto node = scene_->CreateNode("TestNode");
 
   // Act: Get node flags
-  const auto flags = node.GetFlags();
+  const auto flags = node.GetFlags().Get();
 
   // Assert: Flags should be accessible with expected default values
-  ASSERT_TRUE(flags.has_value());
-  const auto& flag_ref = flags->get();
+  ASSERT_HAS_VALUE(flags);
+  const auto& flag_ref = *flags;
   EXPECT_TRUE(flag_ref.GetEffectiveValue(SceneNodeFlags::kVisible));
   EXPECT_FALSE(flag_ref.GetEffectiveValue(SceneNodeFlags::kStatic));
 }
@@ -307,11 +302,11 @@ NOLINT_TEST_F(SceneNodeFlagsTest, GetFlagsWithValidNode_AccessesCustomFlags)
   auto node = scene_->CreateNode("TestNode", custom_flags);
 
   // Act: Get the flags
-  const auto flags = node.GetFlags();
+  const auto flags = node.GetFlags().Get();
 
   // Assert: Custom flags should be preserved
-  ASSERT_TRUE(flags.has_value());
-  const auto& flag_ref = flags->get();
+  ASSERT_HAS_VALUE(flags);
+  const auto& flag_ref = *flags;
   EXPECT_FALSE(flag_ref.GetEffectiveValue(SceneNodeFlags::kVisible));
   EXPECT_TRUE(flag_ref.GetEffectiveValue(SceneNodeFlags::kStatic));
 }
@@ -325,7 +320,7 @@ NOLINT_TEST_F(SceneNodeFlagsTest, GetFlagsWithInvalidNode_ReturnsEmpty)
   scene_->DestroyNode(node);
 
   // Act: Attempt to get flags from invalid node
-  const auto flags = node.GetFlags();
+  const auto flags = node.GetFlags().Get();
 
   // Assert: Should return empty optional
   EXPECT_FALSE(flags.has_value());
@@ -374,7 +369,7 @@ NOLINT_TEST_F(SceneNodeLifetimeTest, SceneExpiration_NodesFailGracefully)
   const auto impl = node.GetImpl();
   EXPECT_FALSE(impl.has_value());
 
-  const auto flags = node.GetFlags();
+  const auto flags = node.GetFlags().Get();
   EXPECT_FALSE(flags.has_value());
 
   // Act & Assert: Navigation should also fail gracefully
@@ -383,17 +378,17 @@ NOLINT_TEST_F(SceneNodeLifetimeTest, SceneExpiration_NodesFailGracefully)
 }
 
 /*! Test that nodes in an empty scene fail gracefully.
-    Scenario: Clear scene and verify node becomes invalid. */
+    Scenario: End the scene and verify node becomes invalid. */
 NOLINT_TEST_F(SceneNodeLifetimeTest, EmptyScene_NodesFailGracefully)
 {
   // Arrange: Create node in valid scene
   auto node = scene_->CreateNode("TestNode");
   EXPECT_TRUE(node.IsValid());
 
-  // Act: Clear the scene
-  scene_->Clear();
+  // Act: Go on to another scene, which ends this one
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
 
-  // Act: Try to access node after scene clear
+  // Act: Try to access the node
   const auto impl = node.GetImpl();
 
   // Assert: Node should now be invalid when accessed
@@ -411,8 +406,8 @@ NOLINT_TEST_F(
   auto child1_opt = scene_->CreateChildNode(parent, "Child1");
   auto child2_opt = scene_->CreateChildNode(parent, "Child2");
 
-  ASSERT_TRUE(child1_opt.has_value());
-  ASSERT_TRUE(child2_opt.has_value());
+  ASSERT_HAS_VALUE(child1_opt);
+  ASSERT_HAS_VALUE(child2_opt);
   auto& child1 = child1_opt.value();
   auto& child2 = child2_opt.value();
   ASSERT_TRUE(scene_->Contains(child1));

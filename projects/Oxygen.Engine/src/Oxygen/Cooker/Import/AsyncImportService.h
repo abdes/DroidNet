@@ -7,8 +7,10 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,7 +22,6 @@
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/ImportConcurrency.h>
 #include <Oxygen/Cooker/Import/ImportLimits.h>
-#include <Oxygen/Cooker/Import/ImportManifest.h>
 #include <Oxygen/Cooker/Import/ImportProgress.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
@@ -269,22 +270,6 @@ public:
     const ImportJobFactory& job_factory,
     const std::optional<ImportConcurrency>& concurrency_override
     = std::nullopt) const -> std::optional<ImportJobId>;
-
-  //! Submit a batch of import jobs defined in an ImportManifest object.
-  /*!
-   Submits each item in the manifest as an individual import job.
-
-   @param manifest The manifest object containing jobs.
-   @param on_item_complete Optional callback invoked when each item in the batch
-          finishes.
-   @param on_progress Optional callback for item-level progress updates.
-   @return A list of Job IDs for the items in the manifest. If submission fails
-           for all items or the manifest is empty, returns an empty vector.
-  */
-  OXGN_COOK_NDAPI auto SubmitManifest(const ImportManifest& manifest,
-    const ImportCompletionCallback& on_item_complete = nullptr,
-    const ProgressEventCallback& on_progress = nullptr) const
-    -> std::vector<ImportJobId>;
 
   //! Cancel a specific import job. Thread-safe.
   /*!

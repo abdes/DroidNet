@@ -346,6 +346,23 @@ namespace {
       .value_or(false);
   }
 
+  //! True when one folder is the other or lies inside it. Both are canonical.
+  auto FoldersOverlap(const fs::path& a, const fs::path& b) -> bool
+  {
+    return SegmentsBelow(a, b).has_value() || SegmentsBelow(b, a).has_value();
+  }
+
+  //! True when the mount's folder holds files of its own: a `Source` folder,
+  //! or a `Cooked` mount bound to a folder rather than a pak.
+  auto HasFolder(const IMountFileSystem& files, const Mount& mount) -> bool
+  {
+    if (mount.folder.empty()) {
+      return false;
+    }
+    return mount.kind == MountKind::kSource
+      || files.KindOf(mount.folder) == cooked::PathKind::kFolder;
+  }
+
   //! Reports a name that breaks the name rule or is reserved; true when the
   //! name may be used.
   auto CheckName(std::string_view name, MountTableOwner owner,
@@ -909,22 +926,11 @@ namespace {
         data::to_string(requirement.key));
     }
 
-    //! True when the mount's folder holds files of its own: a `Source`
-    //! folder, or a `Cooked` mount bound to a folder rather than a pak.
-    [[nodiscard]] auto HasFolder(const Mount& mount) const -> bool
-    {
-      if (mount.folder.empty()) {
-        return false;
-      }
-      return mount.kind == MountKind::kSource
-        || Files().KindOf(mount.folder) == cooked::PathKind::kFolder;
-    }
-
     auto CheckFolders() -> void
     {
       auto folders = std::vector<observer_ptr<const Mount>> {};
       for (const auto& mount : table_->mounts) {
-        if (HasFolder(mount)) {
+        if (HasFolder(Files(), mount)) {
           folders.push_back(make_observer(&mount));
         }
       }
@@ -934,8 +940,7 @@ namespace {
         }
         for (const auto& other :
           std::span(folders).subspan(static_cast<size_t>(index) + 1)) {
-          if (SegmentsBelow(mount->folder, other->folder).has_value()
-            || SegmentsBelow(other->folder, mount->folder).has_value()) {
+          if (FoldersOverlap(mount->folder, other->folder)) {
             reporter_.Report(mount_codes::kFolderOverlap,
               Subject {
                 .file = DescribeOrigin(*other),
@@ -1246,7 +1251,7 @@ auto ResolveMountTable(const MountTableRequest& request) -> MountTable
   return table;
 }
 
-auto CheckMountNameConflicts(const std::span<const MountTable> tables)
+auto CheckMountConflicts(const std::span<const MountTable> tables)
   -> std::vector<ImportDiagnostic>
 {
   //! A mount and the table that holds it.
@@ -1259,8 +1264,11 @@ auto CheckMountNameConflicts(const std::span<const MountTable> tables)
     Use other;
   };
 
-  auto first = std::unordered_map<std::string, Use> {};
-  auto conflicts = std::vector<Conflict> {};
+  // The first use of each name, in table order: once names agree, it stands
+  // for every other use.
+  auto names = std::unordered_map<std::string, size_t> {};
+  auto first_uses = std::vector<Use> {};
+  auto name_conflicts = std::vector<Conflict> {};
   for (const auto& table : tables) {
     for (const auto& mount : table.mounts) {
       if (mount.folder.empty()) {
@@ -1270,31 +1278,54 @@ auto CheckMountNameConflicts(const std::span<const MountTable> tables)
         .table = make_observer(&table),
         .mount = make_observer(&mount),
       };
-      const auto [it, inserted] = first.try_emplace(FoldName(mount.name), use);
-      if (!inserted && !IsSameFolder(mount.folder, it->second.mount->folder)) {
-        conflicts.push_back(Conflict { .first = it->second, .other = use });
+      const auto [it, inserted]
+        = names.try_emplace(FoldName(mount.name), first_uses.size());
+      if (inserted) {
+        first_uses.push_back(use);
+        continue;
+      }
+      const auto& first = first_uses.at(it->second);
+      if (!IsSameFolder(mount.folder, first.mount->folder)) {
+        name_conflicts.push_back(Conflict { .first = first, .other = use });
+      }
+    }
+  }
+
+  auto overlaps = std::vector<Conflict> {};
+  for (const auto& [index, first] : std::views::enumerate(first_uses)) {
+    for (const auto& other :
+      std::span(first_uses).subspan(static_cast<size_t>(index) + 1)) {
+      if (HasFolder(*first.table->file_system, *first.mount)
+        && HasFolder(*other.table->file_system, *other.mount)
+        && FoldersOverlap(first.mount->folder, other.mount->folder)) {
+        overlaps.push_back(Conflict { .first = first, .other = other });
       }
     }
   }
 
   auto diagnostics = std::vector<ImportDiagnostic> {};
-  if (conflicts.empty()) {
-    LOG_F(INFO, "Mount names agree across {} mount tables", tables.size());
+  if (name_conflicts.empty() && overlaps.empty()) {
+    LOG_F(INFO, "Mounts agree across {} mount tables", tables.size());
     return diagnostics;
   }
-  LOG_SCOPE_F(
-    INFO, "Mount name conflicts across {} mount tables", tables.size());
+  LOG_SCOPE_F(INFO, "Mount conflicts across {} mount tables", tables.size());
   const auto reporter = Reporter { diagnostics };
-  for (const auto& [earlier, other] : conflicts) {
-    const auto& mount = *other.mount;
-    reporter.Report(mount_codes::kNameConflict,
-      Subject {
-        .file = DescribeOrigin(*other.table, mount),
-        .json_pointer = {},
-        .mount = mount.name,
-      },
-      mount.name, mount.folder.string(), earlier.mount->folder.string(),
-      DescribeOrigin(*earlier.table, *earlier.mount));
+  const auto subject_of = [](const Use& use) -> Subject {
+    return Subject {
+      .file = DescribeOrigin(*use.table, *use.mount),
+      .json_pointer = {},
+      .mount = use.mount->name,
+    };
+  };
+  for (const auto& [first, other] : name_conflicts) {
+    reporter.Report(mount_codes::kNameConflict, subject_of(other),
+      other.mount->name, other.mount->folder.string(),
+      first.mount->folder.string(), DescribeOrigin(*first.table, *first.mount));
+  }
+  for (const auto& [first, other] : overlaps) {
+    reporter.Report(mount_codes::kFolderOverlap, subject_of(other),
+      other.mount->name, other.mount->folder.string(), first.mount->name,
+      first.mount->folder.string(), DescribeOrigin(*first.table, *first.mount));
   }
   return diagnostics;
 }

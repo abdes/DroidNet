@@ -36,7 +36,7 @@ struct CharacterState final {
 
 struct VehicleState final {
   BodyId chassis_body_id { kInvalidBodyId };
-  std::vector<vehicle::VehicleWheelDesc> wheels {};
+  std::vector<vehicle::VehicleWheelDesc> wheels;
   vehicle::VehicleControlInput control_input {};
 };
 
@@ -53,13 +53,13 @@ struct BackendState final {
   float last_step_dt { 0.0F };
   float last_step_fixed_dt { 0.0F };
   Vec3 gravity { 0.0F, -9.81F, 0.0F };
-  std::unordered_map<BodyId, BodyState> bodies {};
-  std::unordered_map<CharacterId, CharacterState> characters {};
-  std::unordered_map<AggregateId, std::unordered_set<BodyId>> aggregates {};
-  std::unordered_map<AggregateId, VehicleState> vehicles {};
-  std::unordered_map<AggregateId, SoftBodyState> soft_bodies {};
-  std::vector<system::ActiveBodyTransform> active_transforms {};
-  std::vector<events::PhysicsEvent> pending_events {};
+  std::unordered_map<BodyId, BodyState> bodies;
+  std::unordered_map<CharacterId, CharacterState> characters;
+  std::unordered_map<AggregateId, std::unordered_set<BodyId>> aggregates;
+  std::unordered_map<AggregateId, VehicleState> vehicles;
+  std::unordered_map<AggregateId, SoftBodyState> soft_bodies;
+  std::vector<system::ActiveBodyTransform> active_transforms;
+  std::vector<events::PhysicsEvent> pending_events;
   BodyId next_body_id { BodyId { 1U } };
   CharacterId next_character_id { CharacterId { 1U } };
   ShapeId next_shape_id { ShapeId { 1U } };
@@ -68,6 +68,7 @@ struct BackendState final {
   JointId next_joint_id { JointId { 1U } };
   AggregateId next_aggregate_id { AggregateId { 1U } };
   std::size_t move_kinematic_calls { 0 };
+  std::size_t teleport_calls { 0 };
   std::size_t set_body_pose_calls { 0 };
   std::size_t flush_structural_calls { 0 };
   std::size_t character_create_calls { 0 };

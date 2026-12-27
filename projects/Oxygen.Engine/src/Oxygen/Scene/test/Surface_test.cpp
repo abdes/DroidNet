@@ -10,7 +10,6 @@
 #include <optional>
 #include <span>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -18,9 +17,13 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
+#include <Oxygen/Data/SourceOrigin.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
+#include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -94,7 +97,7 @@ auto Surfaces() -> std::array<SurfaceId, 2>
 
 NOLINT_TEST(SurfaceTest, IndependentInstancesAndNonzeroSurfaceAcrossLods)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto first = scene->CreateNode("first");
   auto second = scene->CreateNode("second");
   const auto ids = Surfaces();
@@ -124,7 +127,7 @@ NOLINT_TEST(SurfaceTest, IndependentInstancesAndNonzeroSurfaceAcrossLods)
 
 NOLINT_TEST(SurfaceTest, ClearRestoresEachLodDefault)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   node.GetRenderable().SetGeometry(
@@ -145,7 +148,7 @@ NOLINT_TEST(SurfaceTest, ClearRestoresEachLodDefault)
 
 NOLINT_TEST(SurfaceTest, ReorderPreservesIdentityInsteadOfOrdinal)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
@@ -164,7 +167,7 @@ NOLINT_TEST(SurfaceTest, ReorderPreservesIdentityInsteadOfOrdinal)
 
 NOLINT_TEST(SurfaceTest, RemovedSurfaceAndDifferentGeometryDoNotReuseOverrides)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
@@ -189,13 +192,15 @@ NOLINT_TEST(SurfaceTest, VisibilityAndShadowsTakeTheAssetDefaults)
   using oxygen::data::pak::geometry::kSurfaceFlag_CastsShadows;
   using oxygen::data::pak::geometry::kSurfaceFlag_Visible;
 
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto table = std::array {
     SurfaceDesc { .surface_id = ids.at(0), .flags = kSurfaceFlag_Visible },
-    SurfaceDesc { .surface_id = ids.at(1),
-      .flags = kSurfaceFlag_Visible | kSurfaceFlag_CastsShadows },
+    SurfaceDesc {
+      .surface_id = ids.at(1),
+      .flags = kSurfaceFlag_Visible | kSurfaceFlag_CastsShadows,
+    },
   };
   auto renderable = node.GetRenderable();
   renderable.SetGeometry(MakeGeometry(
@@ -219,7 +224,7 @@ NOLINT_TEST(SurfaceTest, VisibilityAndShadowsTakeTheAssetDefaults)
 //! no shadow whatever its CastsShadows says.
 NOLINT_TEST(SurfaceTest, VisibilityAndShadowOverridesResolvePerSurface)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   auto renderable = node.GetRenderable();
@@ -256,7 +261,7 @@ NOLINT_TEST(SurfaceTest, VisibilityAndShadowOverridesResolvePerSurface)
 //! still declares.
 NOLINT_TEST(SurfaceTest, ReplacementKeepsVisibilityOverridesBySurface)
 {
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
@@ -278,7 +283,7 @@ NOLINT_TEST(SurfaceTest, LodPolicyOverrideReplacesTheGeometryDefault)
   using oxygen::scene::DistancePolicy;
   using oxygen::scene::FixedPolicy;
 
-  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces", 8U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
   auto node = scene->CreateNode("node");
   const auto ids = Surfaces();
   const auto table = std::array {
@@ -295,23 +300,98 @@ NOLINT_TEST(SurfaceTest, LodPolicyOverrideReplacesTheGeometryDefault)
   renderable.SetGeometry(MakeGeometry(
     AssetKey::FromVirtualPath("/mesh.ogeo"), ids, std::span { table }, policy));
   ASSERT_TRUE(renderable.UsesDistancePolicy());
-  const auto distance
-    = std::get<DistancePolicy>(renderable.GetLodPolicy().value());
+  const auto policy_in_effect = renderable.GetLodPolicy();
+  ASSERT_HAS_VALUE(policy_in_effect);
+  const auto distance = std::get<DistancePolicy>(*policy_in_effect);
   EXPECT_THAT(distance.thresholds, ::testing::ElementsAre(2.0F));
   EXPECT_FLOAT_EQ(distance.hysteresis_ratio, 0.25F);
   EXPECT_FALSE(renderable.HasLodPolicyOverride());
 
   renderable.SetLodPolicyOverride(FixedPolicy { .index = LodIndex { 1U } });
   EXPECT_TRUE(renderable.HasLodPolicyOverride());
-  EXPECT_EQ(renderable.GetActiveLodIndex(), LodIndex { 1U });
+  EXPECT_EQ(renderable.GetFixedLod(), LodIndex { 1U });
 
   renderable.SetGeometry(
     MakeGeometry(AssetKey::FromVirtualPath("/runtime.ogeo"), ids));
-  EXPECT_EQ(renderable.GetActiveLodIndex(), LodIndex { 1U });
+  EXPECT_EQ(renderable.GetFixedLod(), LodIndex { 1U });
 
   renderable.ClearLodPolicyOverride();
   EXPECT_TRUE(renderable.UsesFixedPolicy());
-  EXPECT_EQ(renderable.GetActiveLodIndex(), LodIndex { 0U });
+  EXPECT_EQ(renderable.GetFixedLod(), LodIndex { 0U });
+}
+
+// The overrides are a collection in the component, with what is drawn resolved
+// from them. Whoever has the component cannot change one without the scene.
+template <typename T>
+concept CanHideSurface = requires(T& shape, const SurfaceId surface) {
+  (void)shape.SetVisibilityOverride(surface, false);
+} || requires(T& shape, const SurfaceId surface) {
+  (void)shape.SetVisibilityOverride({}, surface, false);
+};
+static_assert(!CanHideSurface<oxygen::scene::detail::RenderableComponent>);
+static_assert(CanHideSurface<oxygen::scene::SceneNode::Renderable>);
+
+//! The geometry and the overrides are noted for the next update when they make
+//! a difference, and not when they are the same again or are refused.
+NOLINT_TEST(SurfaceTest, EachDifferenceOfTheLookIsNoted)
+{
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
+  auto node = scene->CreateNode("node");
+  const auto ids = Surfaces();
+  auto renderable = node.GetRenderable();
+  renderable.SetGeometry(
+    MakeGeometry(AssetKey::FromVirtualPath("/mesh.ogeo"), ids));
+  const auto material = MaterialAsset::CreateDebug();
+  const auto is_noted = [&] -> bool {
+    const auto is_noted = scene->NeedsUpdate();
+    scene->Update();
+    return is_noted;
+  };
+  scene->Update();
+
+  EXPECT_TRUE(renderable.SetVisibilityOverride(ids.at(1), false));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(renderable.SetVisibilityOverride(ids.at(1), false));
+  EXPECT_FALSE(is_noted());
+  EXPECT_TRUE(renderable.ClearVisibilityOverride(ids.at(1)));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(renderable.SetCastsShadowsOverride(ids.at(0), false));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(renderable.ClearCastsShadowsOverride(ids.at(0)));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(renderable.SetMaterialOverride(ids.at(0), material));
+  EXPECT_TRUE(is_noted());
+  EXPECT_TRUE(renderable.SetMaterialOverride(ids.at(0), material));
+  EXPECT_FALSE(is_noted());
+  EXPECT_TRUE(renderable.ClearMaterialOverride(ids.at(0)));
+  EXPECT_TRUE(is_noted());
+
+  EXPECT_FALSE(renderable.SetVisibilityOverride(
+    SurfaceId::FromStableIdentity("surface-test/unknown"), false));
+  EXPECT_FALSE(is_noted());
+
+  const auto fixed = oxygen::scene::FixedPolicy { .index = LodIndex { 1U } };
+  renderable.SetLodPolicyOverride(fixed);
+  EXPECT_TRUE(is_noted());
+  renderable.SetLodPolicyOverride(fixed);
+  EXPECT_FALSE(is_noted());
+  renderable.ClearLodPolicyOverride();
+  EXPECT_TRUE(is_noted());
+  renderable.ClearLodPolicyOverride();
+  EXPECT_FALSE(is_noted());
+
+  const auto other
+    = MakeGeometry(AssetKey::FromVirtualPath("/other.ogeo"), ids);
+  renderable.SetGeometry(other);
+  EXPECT_TRUE(is_noted());
+  renderable.SetGeometry(other);
+  EXPECT_FALSE(is_noted());
+  EXPECT_TRUE(renderable.Detach());
+  EXPECT_TRUE(is_noted());
+  EXPECT_FALSE(renderable.Detach());
+  EXPECT_FALSE(is_noted());
+  renderable.SetGeometry(other);
+  EXPECT_TRUE(is_noted());
 }
 
 } // namespace

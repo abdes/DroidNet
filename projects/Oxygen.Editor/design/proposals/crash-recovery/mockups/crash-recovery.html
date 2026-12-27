@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Crash recovery mockup</title>
+    <style>
+      :root {
+        --bg: #1c1c1c;
+        --pane: #202020;
+        --bar: #202225;
+        --line: #2f2f2f;
+        --ctl: #2d2d2d;
+        --ctl-line: #3a3a3a;
+        --text: #fff;
+        --text2: #c5c5c5;
+        --text3: #9a9a9a;
+        --accent: #4cc2ff;
+        --warn: #fce100;
+        --sel: #2f4a5c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0f1114;
+        color: var(--text);
+        font:
+          13px "Segoe UI Variable",
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .i {
+        font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        font-size: 14px;
+        font-weight: 400;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      /* outside the application */
+      .stage {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 14px;
+      }
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .tools select {
+        background: #23272e;
+        border: 1px solid #444c58;
+        border-radius: 4px;
+        padding: 6px;
+        min-width: 420px;
+        max-width: 100%;
+      }
+      .tools button {
+        background: #23272e;
+        border: 1px solid #444c58;
+        border-radius: 4px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      .tools button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .note {
+        min-height: 38px;
+        color: #b9c3d0;
+        margin: 0 0 10px;
+        line-height: 1.45;
+        max-width: 110ch;
+      }
+      .disk {
+        margin-top: 10px;
+        border: 1px dashed #444c58;
+        border-radius: 6px;
+        padding: 10px 12px;
+        color: #b9c3d0;
+      }
+      .disk table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      .disk th {
+        text-align: left;
+        font-weight: 600;
+        padding: 2px 14px 4px 0;
+        color: #dfe6ee;
+      }
+      .disk td {
+        padding: 3px 14px 3px 0;
+        vertical-align: top;
+      }
+      /* the application */
+      .app {
+        height: 600px;
+        background: var(--bg);
+        border: 1px solid #444;
+        border-radius: 8px;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+      }
+      .title {
+        height: 32px;
+        background: var(--bar);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 10px;
+        flex: none;
+      }
+      .logo {
+        width: 16px;
+        height: 16px;
+        border: 3px solid #78c9e8;
+        border-radius: 50%;
+      }
+      .switch {
+        background: #2c2f33;
+        border: 1px solid #3a3d42;
+        border-radius: 4px;
+        padding: 2px 10px;
+        font-weight: 600;
+      }
+      .grow {
+        flex: 1;
+      }
+      .cap {
+        width: 40px;
+        height: 32px;
+        border: 0;
+        background: none;
+        color: var(--text2);
+        font-size: 10px;
+        cursor: pointer;
+      }
+      .cap:hover {
+        background: #c42b1c;
+        color: #fff;
+      }
+      .btn {
+        background: var(--ctl);
+        border: 1px solid var(--ctl-line);
+        border-radius: 4px;
+        padding: 5px 12px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: #353535;
+      }
+      .btn:disabled {
+        color: #787878;
+        cursor: default;
+      }
+      .btn.pri {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #000;
+      }
+      .flat {
+        background: none;
+        border: 0;
+        color: var(--accent);
+        cursor: pointer;
+        padding: 5px 8px;
+      }
+      .info {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 9px 12px;
+        background: #272727;
+        border-bottom: 1px solid var(--line);
+        flex: none;
+      }
+      .info.warn {
+        background: #433519;
+      }
+      .info .i {
+        color: var(--accent);
+        margin-top: 1px;
+      }
+      .info.warn .i {
+        color: var(--warn);
+      }
+      .info b {
+        font-weight: 600;
+      }
+      .info .msg {
+        flex: 1;
+        line-height: 1.4;
+      }
+      .info .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 7px;
+      }
+      .x {
+        border: 0;
+        background: none;
+        color: var(--text2);
+        cursor: pointer;
+        padding: 4px 6px;
+      }
+      .work {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 215px 1fr 250px;
+        min-height: 0;
+      }
+      .pane {
+        background: var(--pane);
+        border-right: 1px solid var(--line);
+        overflow: auto;
+        min-width: 0;
+      }
+      .pane:last-child {
+        border: 0;
+        border-left: 1px solid var(--line);
+      }
+      .ptitle {
+        height: 30px;
+        background: #1b1b1b;
+        padding: 7px 10px;
+        font-size: 12px;
+        position: relative;
+      }
+      .ptitle:after {
+        content: "";
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 105px;
+        height: 2px;
+        background: var(--accent);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        height: 28px;
+        border: 0;
+        background: none;
+        text-align: left;
+        padding: 0 10px 0 26px;
+        cursor: pointer;
+      }
+      .row.root {
+        padding-left: 10px;
+      }
+      .row:hover {
+        background: #2a2a2a;
+      }
+      .row.on {
+        background: var(--sel);
+        box-shadow: inset 3px 0 var(--accent);
+      }
+      .docs {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .tabs {
+        display: flex;
+        height: 32px;
+        background: #1b1b1b;
+        flex: none;
+      }
+      .tab {
+        border: 0;
+        background: none;
+        padding: 0 14px;
+        color: var(--text2);
+        cursor: pointer;
+        border-right: 1px solid var(--line);
+      }
+      .tab.on {
+        background: #2a2a2a;
+        color: #fff;
+        box-shadow: inset 0 2px var(--accent);
+      }
+      .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #fff;
+        margin-left: 7px;
+      }
+      .view {
+        flex: 1;
+        position: relative;
+        min-height: 0;
+        background: #12181f;
+        overflow: hidden;
+      }
+      .view svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .off {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        color: var(--text3);
+        background: #191919;
+        line-height: 1.6;
+      }
+      .cmd {
+        display: flex;
+        gap: 8px;
+        padding: 6px 8px;
+        background: #1f1f1f;
+        border-bottom: 1px solid var(--line);
+        flex: none;
+      }
+      .field {
+        display: grid;
+        grid-template-columns: 90px 1fr;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+      }
+      .field input {
+        width: 100%;
+        background: var(--ctl);
+        border: 1px solid var(--ctl-line);
+        border-radius: 4px;
+        padding: 5px 8px;
+      }
+      .ball {
+        width: 190px;
+        height: 190px;
+        border-radius: 50%;
+        margin: 34px auto;
+      }
+      .pe {
+        flex: 1;
+        padding: 18px 26px;
+        overflow: auto;
+      }
+      .pe h1 {
+        font-size: 26px;
+        font-weight: 600;
+        margin: 0 0 18px;
+      }
+      .prow {
+        display: grid;
+        grid-template-columns: 80px 1fr 150px;
+        align-items: center;
+        width: 100%;
+        min-height: 64px;
+        border: 0;
+        border-bottom: 1px solid #3a3a3a;
+        background: none;
+        text-align: left;
+        cursor: pointer;
+        padding: 0;
+      }
+      .prow:hover {
+        background: #282828;
+      }
+      .thumb {
+        width: 72px;
+        height: 48px;
+        border-radius: 3px;
+        background: linear-gradient(160deg, #28455e, #c98d4b);
+      }
+      .prow small {
+        color: var(--text3);
+        font-size: 11px;
+        display: block;
+      }
+      .prow .mark {
+        color: var(--warn);
+        font-size: 12px;
+        display: block;
+        margin-top: 2px;
+      }
+      .veil {
+        position: absolute;
+        inset: 0;
+        background: #0008;
+        display: grid;
+        place-items: center;
+        z-index: 5;
+      }
+      .dlg {
+        width: 460px;
+        max-width: 94%;
+        background: #2b2b2b;
+        border: 1px solid #444;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .dlg h2 {
+        font-size: 19px;
+        font-weight: 600;
+        margin: 0 0 10px;
+      }
+      .dlg .in {
+        padding: 22px;
+        line-height: 1.5;
+      }
+      .dlg .foot {
+        background: #202020;
+        padding: 16px 22px;
+        display: flex;
+        gap: 8px;
+      }
+      .dlg .foot .btn {
+        flex: 1;
+        padding: 7px 6px;
+      }
+      .gone {
+        flex: 1;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        gap: 14px;
+        background: linear-gradient(140deg, #16324a, #0d1a26);
+        font-size: 15px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="tools">
+        <label for="pick">Situation</label>
+        <select id="pick"></select>
+        <button id="crash">Crash the editor</button>
+        <button id="minute">Let a minute pass</button>
+      </div>
+      <p class="note" id="note" aria-live="polite"></p>
+      <div class="app" id="app"></div>
+      <div class="disk">
+        <table>
+          <thead>
+            <tr>
+              <th>What is on disk (not part of the editor)</th>
+              <th>Saved file</th>
+              <th>Recovery copy</th>
+            </tr>
+          </thead>
+          <tbody id="disk"></tbody>
+        </table>
+      </div>
+    </div>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const clone = (v) => structuredClone(v);
+      let S,
+        timer = 0,
+        lastEdit = 0,
+        firstEdit = 0;
+      let clock = 14 * 60 + 32;
+      const time = (m) =>
+        `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
+      const lamps = (n) =>
+        Array.from({ length: n }, (_, i) => ({
+          name: `Lamp_${String(i + 1).padStart(2, "0")}`,
+          x: 1 + i * 1.5,
+          flux: 800,
+        }));
+
+      function fresh() {
+        clearTimeout(timer);
+        firstEdit = 0;
+        clock = 14 * 60 + 32;
+        const scene = { lamps: lamps(3) },
+          mat = { rough: 0.8 };
+        return {
+          screen: "work",
+          tab: "scene",
+          sel: 0,
+          crashes: 0,
+          preview: true,
+          dialog: null,
+          bars: {},
+          docs: {
+            scene: {
+              title: "Harbor",
+              file: "Harbor.oscene.json",
+              saved: scene,
+              live: clone(scene),
+              copy: null,
+              at: null,
+              state: "",
+              from: null,
+            },
+            mat: {
+              title: "Wet stone",
+              file: "Wet stone.omat.json",
+              saved: mat,
+              live: clone(mat),
+              copy: null,
+              at: null,
+              state: "",
+              from: null,
+            },
+          },
+        };
+      }
+      const dirty = (d) =>
+        d.state === "missing" ||
+        d.forced ||
+        JSON.stringify(d.live) !== JSON.stringify(d.saved);
+      const all = () => Object.values(S.docs);
+      const newest = () =>
+        all()
+          .filter((d) => d.copy)
+          .map((d) => d.at)
+          .sort()
+          .pop();
+
+      function work(crashAt) {
+        // the work of the example, with its recovery copies
+        S.docs.scene.live.lamps = lamps(12);
+        S.docs.mat.live.rough = 0.25;
+        for (const d of all()) {
+          d.copy = clone(d.live);
+          d.at = time(crashAt);
+        }
+      }
+      function die() {
+        clearTimeout(timer);
+        firstEdit = 0;
+        S.screen = "gone";
+        S.dialog = null;
+        for (const d of all()) {
+          d.live = clone(d.saved);
+          d.from = null;
+          d.state = d.state === "missing" ? "missing" : "";
+        }
+        S.bars = {};
+      }
+      function open(preview) {
+        clock += 1;
+        S.dialog = null;
+        S.screen = "work";
+        S.tab = "scene";
+        S.preview = preview;
+        S.bars = {};
+        const any = all().some((d) => d.copy);
+        for (const d of all())
+          if (d.copy) {
+            d.live = clone(d.copy);
+            d.from = d.at;
+          }
+        S.crashes = S.left ? S.crashes + 1 : 0;
+        S.left = false;
+        if (!any) for (const d of all()) d.live = clone(d.saved);
+      }
+      function askOrOpen() {
+        if (S.left && S.crashes >= 1) S.dialog = "again";
+        else open(true);
+        draw();
+      }
+
+      // the recovery copy: two seconds after the last edit, ten at the latest
+      function edited() {
+        const now = Date.now();
+        lastEdit = now;
+        firstEdit ||= now;
+        clearTimeout(timer);
+        timer = setTimeout(
+          copy,
+          Math.min(2000, Math.max(0, firstEdit + 10000 - now)),
+        );
+      }
+      function copy() {
+        firstEdit = 0;
+        for (const d of all()) {
+          if (!dirty(d)) {
+            d.copy = null;
+            d.at = null;
+          } else if (S.full) S.bars.full = true;
+          else if (JSON.stringify(d.copy) !== JSON.stringify(d.live)) {
+            d.copy = clone(d.live);
+            d.at = time(clock);
+          }
+        }
+        drawDisk();
+        if (S.full) draw();
+      }
+      function drop(d) {
+        d.copy = null;
+        d.at = null;
+        d.from = null;
+        d.forced = false;
+        d.state = "";
+      }
+      function save(d) {
+        d.saved = clone(d.live);
+        drop(d);
+        draw();
+      }
+
+      const situations = {
+        S1: [
+          "The editor crashed; you start it again",
+          "The project you were in says that it has unsaved work. Click it.",
+          () => {
+            work(clock);
+            S.left = true;
+            S.screen = "pe";
+          },
+        ],
+        S2: [
+          "You open the project: your work is there",
+          "Harbor has its 12 lamps, Wet stone its roughness. Both are unsaved, as before the crash. Edit, save or go back.",
+          () => {
+            work(clock);
+            S.left = true;
+            open(true);
+          },
+        ],
+        S3: [
+          "You keep the recovered work",
+          "Harbor was saved with Save: its bar, its dot and its recovery copy are gone. Wet stone is still to save.",
+          () => {
+            work(clock);
+            S.left = true;
+            open(true);
+            save(S.docs.scene);
+          },
+        ],
+        S4: [
+          "You do not want the recovered work",
+          "Go Back to Saved asks once, then shows the saved file.",
+          () => {
+            work(clock);
+            S.left = true;
+            open(true);
+            S.dialog = "back";
+          },
+        ],
+        S5: [
+          "The editor crashed with nothing unsaved",
+          "Nothing to recover, so nothing is shown.",
+          () => {
+            S.left = true;
+            S.screen = "pe";
+          },
+        ],
+        S6: [
+          "You close the editor normally",
+          "The question is today's. After Save or Don't Save no recovery copy is left.",
+          () => {
+            work(clock);
+            S.dialog = "close";
+          },
+        ],
+        S7: [
+          "The crash came in the middle of an edit",
+          "The 12th lamp was being dragged when the editor crashed. It is back where it was before the drag. Everything older is there.",
+          () => {
+            work(clock);
+            S.docs.scene.copy.lamps[11].x = 2;
+            S.left = true;
+            open(true);
+            S.sel = 11;
+          },
+        ],
+        S9: [
+          "The editor crashes again right after opening",
+          "Opening the project already crashed twice. The editor asks before it tries again.",
+          () => {
+            work(clock);
+            S.left = true;
+            S.crashes = 1;
+            S.screen = "pe";
+            S.dialog = "again";
+          },
+        ],
+        S10: [
+          "You open with the preview off",
+          "The engine does not run, so it cannot crash the editor. Remove the lamp that caused it, save, and turn the preview on.",
+          () => {
+            work(clock);
+            S.left = true;
+            S.crashes = 1;
+            open(false);
+            S.sel = 11;
+          },
+        ],
+        S11: [
+          "The file changed since the crash",
+          "A colleague's version of Harbor arrived through source control. This is today's conflict bar; your work is in the editor.",
+          () => {
+            work(clock);
+            S.left = true;
+            open(true);
+            S.docs.scene.state = "changed";
+          },
+        ],
+        S12: [
+          "The file is gone since the crash",
+          "Harbor was deleted or moved outside the editor. This is today's bar; Save writes the file again.",
+          () => {
+            work(clock);
+            S.left = true;
+            open(true);
+            S.docs.scene.state = "missing";
+          },
+        ],
+        S13: [
+          "Recovery copies cannot be written",
+          "The disk is full. The bar goes away with the next copy that works. Free Some Space stands for what you do in Windows.",
+          () => {
+            S.docs.scene.live.lamps = lamps(5);
+            S.full = true;
+            S.bars.full = true;
+          },
+        ],
+        S14: [
+          "A recovery copy cannot be opened",
+          "Harbor is recovered. Wet stone opens as saved, and its copy stays until you discard it.",
+          () => {
+            work(clock);
+            S.left = true;
+            const m = S.docs.mat;
+            open(true);
+            m.live = clone(m.saved);
+            m.from = null;
+            m.copy = null;
+            m.bad = true;
+            S.bars.bad = true;
+          },
+        ],
+        S15: [
+          "Two scenes had unsaved work",
+          "A window shows one scene. The latest one opens; the other waits, and opens with its work.",
+          () => {
+            work(clock);
+            S.left = true;
+            open(true);
+            S.bars.other = true;
+          },
+        ],
+      };
+      for (const [k, [t]] of Object.entries(situations))
+        $("pick").add(new Option(`${k}  ${t}`, k));
+      $("pick").onchange = () => pick($("pick").value);
+      function pick(k) {
+        S = fresh();
+        situations[k][2]();
+        $("note").textContent = situations[k][1];
+        $("pick").value = k;
+        draw();
+      }
+
+      $("crash").onclick = () => {
+        die();
+        S.left = true;
+        $("note").textContent =
+          "The editor is gone. Only what is on disk is left.";
+        draw();
+      };
+      $("minute").onclick = () => {
+        clock += 1;
+        if (S.preview) S.crashes = 0;
+        $("note").textContent = S.preview
+          ? "The project has been open with its preview for a minute: the next crash counts as a first one."
+          : "The preview is off, so this minute proves nothing: the next crash still counts as a repeated one.";
+        draw();
+      };
+
+      const bar = (kind, icon, title, msg, acts, close) =>
+        `<div class="info ${kind}" role="status"><span class="i">${icon}</span><div class="msg"><b>${title}</b> &nbsp;${msg}<div class="acts">${acts}</div></div>${close ? `<button class="x i" data-a="${close}" aria-label="Close" style="font-size:11px">&#xE711;</button>` : ""}</div>`;
+      const b = (a, t, c = "btn") =>
+        `<button class="${c}" data-a="${a}">${t}</button>`;
+
+      function docBar(d) {
+        if (d.state === "changed")
+          return bar(
+            "warn",
+            "&#xE7BA;",
+            "File changed on disk",
+            `“${d.title}” changed outside the editor, and your changes are not saved. Saving would overwrite the file.`,
+            b("reload", "Reload") +
+              b("mine", "Keep Mine") +
+              b("acopy", "Save a Copy"),
+          );
+        if (d.state === "missing")
+          return bar(
+            "warn",
+            "&#xE7BA;",
+            "File missing on disk",
+            `“${d.title}” was deleted or moved outside the editor. Save writes it again at its location; Close discards it.`,
+            b("save", "Save") + b("closedoc", "Close"),
+          );
+        if (d.from)
+          return bar(
+            "",
+            "&#xE946;",
+            "Recovered",
+            `These are your unsaved changes from ${d.from}. The file changes when you save.`,
+            b("save", "Save") + b("askback", "Go Back to Saved"),
+            "hide",
+          );
+        return "";
+      }
+      function view() {
+        if (S.tab === "mat")
+          return `<div class="view" style="background:#191919"><div class="ball" style="background:radial-gradient(circle at 35% 30%, rgb(255 255 255 / ${1 - S.docs.mat.live.rough}), #59646e ${20 + S.docs.mat.live.rough * 40}%, #14181c)"></div></div>`;
+        if (!S.preview)
+          return `<div class="view"><div class="off"><span class="i" style="font-size:28px">&#xE7B3;</span>The preview is off.<br>You can edit and save.</div></div>`;
+        const L = S.docs.scene.live.lamps;
+        return `<div class="view"><svg viewBox="0 0 560 380" preserveAspectRatio="xMidYMid slice" role="img" aria-label="The quay with ${L.length} lamps"><defs><radialGradient id="g"><stop offset="0" stop-color="#ffd48a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd48a" stop-opacity="0"/></radialGradient></defs><rect width="560" height="380" fill="#101a26"/><path d="M0 230H560V380H0z" fill="#0c2233"/><path d="M0 250L560 215V262L0 312z" fill="#59503f"/>${L.map(
+          (l, i) => {
+            const x = 22 + l.x * 28,
+              y = 268 - x * 0.055;
+            return `<circle cx="${x}" cy="${y - 62}" r="34" fill="url(#g)"/><path d="M${x} ${y}V${y - 62}" stroke="${i === S.sel ? "#4cc2ff" : "#222"}" stroke-width="3"/><circle cx="${x}" cy="${y - 62}" r="4" fill="#fff0cf"/>`;
+          },
+        ).join("")}</svg></div>`;
+      }
+      function inspector() {
+        if (S.tab === "mat")
+          return `<div class="field"><label for="f">Roughness</label><input id="f" data-f="rough" type="number" step="0.05" min="0" max="1" value="${S.docs.mat.live.rough}"></div>`;
+        const l = S.docs.scene.live.lamps[S.sel];
+        return l
+          ? `<div class="field"><span>Name</span><span>${l.name}</span></div><div class="field"><label for="f">Position X</label><input id="f" data-f="x" type="number" step="0.5" min="0" max="19" value="${l.x}"></div><div class="field"><label for="f2">Flux (lm)</label><input id="f2" data-f="flux" type="number" step="100" min="0" value="${l.flux}"></div><div class="field"><span></span>${b("del", "Delete")}</div>`
+          : `<div class="field"><span>Nothing selected</span></div>`;
+      }
+      function workspace() {
+        const d = S.docs[S.tab];
+        const top =
+          (S.preview
+            ? ""
+            : bar(
+                "",
+                "&#xE946;",
+                "Preview is off",
+                "You turned it off because the editor kept crashing when this project opened.",
+                b("on", "Turn On"),
+              )) +
+          (S.bars.full
+            ? bar(
+                "warn",
+                "&#xE7BA;",
+                "Your unsaved work is not protected",
+                "The disk that holds the recovery copies is full. If the editor crashes, you lose what you have not saved.",
+                b("free", "Free Some Space"),
+              )
+            : "") +
+          (S.bars.bad
+            ? bar(
+                "warn",
+                "&#xE7BA;",
+                "Wet stone was not recovered",
+                "Its recovery copy from 14:32 cannot be read. The material is open as it was saved.",
+                b("folder", "Show Copy") + b("badgone", "Discard Copy"),
+                "badhide",
+              )
+            : "") +
+          (S.bars.other
+            ? bar(
+                "",
+                "&#xE946;",
+                "Lighthouse has recovered work too",
+                "A window shows one scene at a time. It opens with your unsaved changes from 14:18.",
+                b("other", "Open Lighthouse"),
+                "otherhide",
+              )
+            : "");
+        return `<div class="title"><span class="logo"></span><span class="switch">Harbor town</span><span class="grow"></span><button class="cap i" data-a="exit" aria-label="Close the editor">&#xE8BB;</button></div>${top}
+  <div class="work"><div class="pane"><div class="ptitle">Scene Explorer</div><button class="row root" tabindex="-1"><span class="i">&#xE80F;</span>${S.docs.scene.title}</button>${S.docs.scene.live.lamps.map((l, i) => `<button class="row ${i === S.sel && S.tab === "scene" ? "on" : ""}" data-n="${i}"><span class="i">&#xE781;</span>${l.name}</button>`).join("")}</div>
+  <div class="docs"><div class="tabs">${Object.entries(S.docs)
+    .map(
+      ([k, t]) =>
+        `<button class="tab ${k === S.tab ? "on" : ""}" data-t="${k}">${t.title}${dirty(t) ? '<span class="dot" title="Unsaved changes"></span>' : ""}</button>`,
+    )
+    .join(
+      "",
+    )}</div>${docBar(d)}<div class="cmd">${b("save", "Save", "btn" + (dirty(d) ? "" : '" disabled x="'))}${S.tab === "scene" ? b("lamp", "Add Lamp") : ""}</div>${view()}</div>
+  <div class="pane"><div class="ptitle">Inspector</div>${inspector()}</div></div>`;
+      }
+      function explorer() {
+        const at = newest() || null;
+        return `<div class="title"><span class="logo"></span>Oxygen Editor<span class="grow"></span></div><div class="pe"><h1>Hello!</h1>
+  <button class="prow" data-a="openproj"><span class="thumb"></span><span style="padding-left:20px">Harbor town<small>D:\\Projects\\Harbor town</small>${at ? `<span class="mark"><span class="i" style="font-size:12px">&#xE7BA;</span> Unsaved work from ${at}</span>` : ""}</span><span>Today</span></button>
+  <button class="prow" disabled style="cursor:default"><span class="thumb" style="background:linear-gradient(160deg,#3f5a3a,#9fb36b)"></span><span style="padding-left:20px">Courtyard study<small>D:\\Projects\\Courtyard study</small></span><span>Last week</span></button></div>`;
+      }
+      const dialogs = {
+        again: () => [
+          "Harbor town crashed right after it opened",
+          `<p>${newest() ? `Your unsaved work from ${newest()} is safe. ` : ""}If you open the project as usual, it may crash again.</p><p>With the preview off the engine does not run. You can look at your work, change or delete what causes the crash, and save.</p>`,
+          b("openoff", "Open with Preview Off", "btn pri") +
+            b("openon", "Open as Usual") +
+            b("cancel", "Cancel"),
+        ],
+        back: () => [
+          `Discard your changes to ${S.docs[S.tab].title} and reload?`,
+          "<p>Its Undo/Redo history is discarded too.</p>",
+          b("back", "Reload") + b("cancel", "Cancel", "btn pri"),
+        ],
+        close: () => {
+          const u = all().filter(
+            (d) => dirty(d) && !(S.then && d === S.docs.mat),
+          );
+          return [
+            `Save changes to ${u.length} document${u.length > 1 ? "s" : ""}?`,
+            u
+              .map(
+                (d) =>
+                  `<p>${d.title}<br><small style="color:#9a9a9a">/Content/${d.file}</small></p>`,
+              )
+              .join(""),
+            b("closesave", "Save", "btn pri") +
+              b("closedont", "Don't Save") +
+              b("cancel", "Cancel"),
+          ];
+        },
+      };
+      function draw() {
+        const focus = document.activeElement?.id;
+        let h =
+          S.screen === "work"
+            ? workspace()
+            : S.screen === "pe"
+              ? explorer()
+              : `<div class="gone"><div>The editor closed.</div><div>${b("start", "Start the editor", "btn pri")}</div></div>`;
+        if (S.dialog) {
+          const [t, body, foot] = dialogs[S.dialog]();
+          h += `<div class="veil"><div class="dlg" role="dialog" aria-modal="true" aria-label="${t}"><div class="in"><h2>${t}</h2>${body}</div><div class="foot">${foot}</div></div></div>`;
+        }
+        $("app").innerHTML = h;
+        if (S.dialog) $("app").querySelector(".dlg .pri")?.focus();
+        else if (focus) $(focus)?.focus();
+        $("crash").disabled = $("minute").disabled = S.screen !== "work";
+        drawDisk();
+      }
+      function drawDisk() {
+        const say = (v) =>
+          v
+            ? v.lamps
+              ? `${v.lamps.length} lamps`
+              : `roughness ${v.rough}`
+            : "none";
+        $("disk").innerHTML = all()
+          .map(
+            (d) =>
+              `<tr><td>${d.file}</td><td>${d.state === "missing" ? "gone" : d.state === "changed" ? "a colleague's version" : say(d.saved)}</td><td>${d.bad ? "unreadable" : say(d.copy) + (d.at && d.copy ? `, from ${d.at}` : "")}</td></tr>`,
+          )
+          .join("");
+      }
+      const close = () => {
+        S.screen = "pe";
+        S.dialog = null;
+        S.left = false;
+        S.crashes = 0;
+        S.bars = {};
+        $("note").textContent = "Closed normally: nothing to recover.";
+      };
+      const acts = {
+        start() {
+          S.screen = "pe";
+        },
+        openproj() {
+          askOrOpen();
+        },
+        openon() {
+          open(true);
+        },
+        openoff() {
+          open(false);
+        },
+        cancel() {
+          S.dialog = null;
+          S.then = null;
+        },
+        save() {
+          save(S.docs[S.tab]);
+        },
+        hide() {
+          S.docs[S.tab].from = null;
+        },
+        askback() {
+          S.dialog = "back";
+        },
+        reload() {
+          S.dialog = "back";
+        },
+        back() {
+          const d = S.docs[S.tab];
+          if (d.state === "changed") d.saved.lamps = lamps(4);
+          d.live = clone(d.saved);
+          drop(d);
+          S.sel = 0;
+          S.dialog = null;
+        },
+        mine() {
+          S.docs[S.tab].state = "";
+        },
+        acopy() {
+          $("note").textContent =
+            "Asks for a name and writes Harbor Copy beside Harbor, as it does today.";
+        },
+        closedoc() {
+          const d = S.docs[S.tab];
+          d.live = clone(d.saved);
+          drop(d);
+          $("note").textContent =
+            "Closed without saving. In the mockup the tab stays.";
+        },
+        lamp() {
+          const L = S.docs.scene.live.lamps;
+          if (L.length < 13) {
+            L.push(lamps(13)[L.length]);
+            S.sel = L.length - 1;
+            edited();
+          }
+        },
+        del() {
+          S.docs.scene.live.lamps.splice(S.sel, 1);
+          S.sel = Math.max(0, S.sel - 1);
+          edited();
+        },
+        on() {
+          S.preview = true;
+        },
+        free() {
+          S.full = false;
+          S.bars.full = false;
+          copy();
+        },
+        folder() {
+          $("note").textContent =
+            "Opens the folder of the copy in Windows Explorer.";
+        },
+        badgone() {
+          S.bars.bad = false;
+          S.docs.mat.bad = false;
+        },
+        badhide() {
+          S.bars.bad = false;
+        },
+        otherhide() {
+          S.bars.other = false;
+        },
+        other() {
+          if (dirty(S.docs.scene)) {
+            S.dialog = "close";
+            S.then = "other";
+          } else lighthouse();
+        },
+        exit() {
+          if (all().some(dirty)) S.dialog = "close";
+          else close();
+        },
+        closesave() {
+          for (const d of all())
+            if (dirty(d) && !(S.then && d === S.docs.mat)) {
+              d.saved = clone(d.live);
+              drop(d);
+            }
+          after();
+        },
+        closedont() {
+          for (const d of all())
+            if (!(S.then && d === S.docs.mat)) {
+              d.live = clone(d.saved);
+              drop(d);
+            }
+          after();
+        },
+      };
+      function after() {
+        if (S.then) {
+          S.then = null;
+          S.dialog = null;
+          lighthouse();
+        } else close();
+      }
+      function lighthouse() {
+        S.bars.other = false;
+        S.tab = "scene";
+        S.sel = 0;
+        const live = { lamps: lamps(6) };
+        S.docs.scene = {
+          title: "Lighthouse",
+          file: "Lighthouse.oscene.json",
+          saved: { lamps: lamps(2) },
+          live,
+          copy: clone(live),
+          at: "14:18",
+          from: "14:18",
+          state: "",
+        };
+      }
+      $("app").addEventListener("click", (e) => {
+        const t = e.target.closest("button");
+        if (!t) return;
+        if (t.dataset.n) {
+          S.sel = +t.dataset.n;
+          S.tab = "scene";
+        } else if (t.dataset.t) S.tab = t.dataset.t;
+        else if (acts[t.dataset.a]) acts[t.dataset.a]();
+        else return;
+        draw();
+      });
+      $("app").addEventListener("change", (e) => {
+        const f = e.target.dataset.f;
+        if (!f) return;
+        const v = parseFloat(e.target.value);
+        if (Number.isNaN(v)) {
+          draw();
+          return;
+        }
+        if (f === "rough") S.docs.mat.live.rough = Math.min(1, Math.max(0, v));
+        else S.docs.scene.live.lamps[S.sel][f] = Math.max(0, v);
+        edited();
+        draw();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && S.dialog) {
+          acts.cancel();
+          draw();
+        }
+        if (e.ctrlKey && e.key.toLowerCase() === "s" && S.screen === "work") {
+          e.preventDefault();
+          save(S.docs[S.tab]);
+        }
+      });
+      pick("S1");
+    </script>
+  </body>
+</html>

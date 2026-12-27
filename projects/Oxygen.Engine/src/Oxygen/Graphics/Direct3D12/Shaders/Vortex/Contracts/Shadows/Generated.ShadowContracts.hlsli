@@ -100,7 +100,7 @@ static bool TryLoadDirectionalShadowRecord(uint slot, uint index, out Directiona
     return true;
 }
 
-// Per-view association from an immutable light selection to its shadow record.
+// Which shadow record of a view a light has. At the index of the light.
 struct LightShadowReference
 {
     uint projection_kind;
@@ -141,7 +141,7 @@ struct ProjectedLocalShadowRecord
     float world_texel_size;
     uint surface_srv;
     uint array_layer;
-    uint selection_index;
+    uint light_index;
     float shadow_strength;
     float2 inverse_resolution;
     uint2 reserved1;
@@ -189,7 +189,7 @@ struct CubeLocalShadowRecord
     // Cube array.
     uint surface_srv;
     uint first_array_layer;
-    uint selection_index;
+    uint light_index;
     float shadow_strength;
     float2 inverse_resolution;
     uint pcf_sample_count;

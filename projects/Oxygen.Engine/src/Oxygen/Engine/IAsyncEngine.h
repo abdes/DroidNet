@@ -15,6 +15,7 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/PathFinder.h>
@@ -112,6 +113,9 @@ public:
   virtual auto BeginSession() -> bool = 0;
   //! End the running session at the next frame start; no-op without one.
   virtual auto EndSession() -> void = 0;
+  //! True while a requested session has not begun. A request that is gone
+  //! without a session was withdrawn by `EndSession` or refused by a module.
+  [[nodiscard]] virtual auto IsSessionRequested() const -> bool = 0;
   [[nodiscard]] virtual auto GetSessionState() const -> SessionState = 0;
 
   using ModuleSubscription = ::oxygen::engine::ModuleManager::Subscription;
@@ -139,7 +143,8 @@ public:
     if (!module.has_value()) {
       return std::nullopt;
     }
-    return std::ref(static_cast<ModuleT&>(module->get()));
+    const auto typed = As<ModuleT>(module->get());
+    return typed ? std::optional { std::ref(*typed) } : std::nullopt;
   }
 };
 

@@ -40,30 +40,27 @@ static const uint LIGHT_GRID_REASON_INVALID_INDEX = 2u;
 static const uint LIGHT_GRID_REASON_CAPACITY = 3u;
 static const uint LIGHT_GRID_REASON_GENERATION_MISMATCH = 4u;
 
+// Lists get their memory in pages of this many entries.
+static const uint LIGHT_GRID_PAGE_ENTRIES = 64u;
+
 // Matches Vortex/Lighting/Types/LightGridBuildStatus.h (32 bytes).
 struct LightGridBuildStatus {
     uint state;
     uint reason;
     uint written_index_count;
     uint fallback_cell_count;
-    uint2 required_index_count;
-    uint2 selection_revision;
+    uint required_page_count;
+    uint reserved;
+    uint2 view_generation; // of the build that wrote it
 };
 
-// Matches Vortex/Lighting/Types/LightGridPassConstants.h (208 bytes).
+// Matches Vortex/Lighting/Types/LightGridPassConstants.h (176 bytes).
 struct LightGridPassConstants {
     uint lighting_bindings_srv;
     uint ranges_uav;
     uint indices_uav;
     uint status_uav;
-    uint counts_uav;
-    uint offsets_uav;
-    uint subpass;
-    uint work_count;
-    uint2 work_offset;
-    uint scan_stride;
-    uint scan_phase;
-    uint scan_destination_uav;
+    uint spheres_uav;
     uint3 reserved;
     float4x4 view_matrix;
     float4x4 inverse_projection;

@@ -82,6 +82,24 @@ OXGN_DATA_NDAPI auto ToScriptParam(
   const pak::scripting::ScriptParamRecord& record,
   const DescriptorStrings& strings) -> std::optional<ScriptParam>;
 
+//! Reads the parameter declarations of a cooked script descriptor.
+/*!
+ The declarations are the last records before the descriptor's string table.
+
+ @param records The descriptor's bytes from its first byte up to its string
+   table.
+ @param table The descriptor's declaration table.
+ @throw CookedFormatError `kInconsistent` for an empty table with a nonzero
+   offset, `kWrongRowSize` for another entry size, `kOutOfBounds` for an offset
+   inside the fixed descriptor, `kTruncated` for declarations that run into the
+   string table, `kSizeMismatch` for bytes between the records and the string
+   table, or `kInvalidValue` for a declaration its format does not define.
+*/
+OXGN_DATA_NDAPI auto ReadScriptParamDeclarations(
+  std::span<const std::byte> records,
+  const pak::scripting::ScriptDataTable& table)
+  -> std::vector<pak::scripting::ScriptParamRecord>;
+
 //! Decodes cooked parameter declarations.
 /*!
  @param strings The string table of the descriptor that holds the records.

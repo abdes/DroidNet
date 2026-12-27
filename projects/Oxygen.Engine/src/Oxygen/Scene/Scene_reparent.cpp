@@ -4,19 +4,27 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <cmath>
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <vector>
 
 #include "Scene.h"
 #include <glm/ext/quaternion_common.hpp>
+#include <glm/ext/quaternion_geometric.hpp>
+#include <glm/matrix.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 
 using oxygen::scene::Scene;
 using oxygen::scene::detail::TransformComponent;
@@ -73,109 +81,87 @@ auto Scene::WouldCreateCycle(
   return false;
 }
 
-/*!
- This method ensures visual continuity when nodes are reparented or made root,
- preventing objects from appearing to "jump" to new positions. It leverages
- Oxygen's cached transform system.
+//! Position, rotation and scale in the world. The matrix is exact. Rotation and
+//! scale are exact as long as no node above is scaled unevenly and turned.
+struct Scene::WorldPlace {
+  TransformComponent::Mat4 matrix { 1.0F };
+  Quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
+  Vec3 scale { 1.0F };
+};
 
- If `new_parent_impl` is provided (reparenting):
- - It calculates the local transform needed for `node_impl` to maintain its
-   current world transform relative to `new_parent_impl`.
- - The calculation uses inverse transforms:
-   - local_position = inverse(parent_world_transform) * world_position
-   - local_rotation = inverse(parent_world_rotation) * world_rotation
-   - local_scale = world_scale / parent_world_scale (component-wise)
+namespace {
 
- If `new_parent_impl` is null (e.g., making a node root):
- - It captures the node's cached world transform and sets it as the new local
-   transform.
- - If the node is a root, `UpdateWorldTransformAsRoot()` is called to ensure
-   immediate cache consistency.
-
- The method relies on world transforms being cached during the Update() cycle.
- `GetWorldPosition/Rotation/Scale()` return accurate cached values even after
- hierarchy changes, until the next Update() recalculates them.
-
- @param node The node whose world transform should be preserved. Used for root
- check when `new_parent_impl` is null.
- @param node_impl Pointer to the node's implementation containing cached
- transforms.
- @param new_parent_impl Optional. Pointer to the new parent's implementation. If
- provided, calculates transform relative to this new parent. If nullptr,
- preserves world transform by setting it as local (for root nodes or similar
- scenarios).
-
- @note Skips preservation if relevant transforms are dirty (e.g., node's own
-       transform, or new parent's transform in re-parenting case).
-*/
-void Scene::PreserveWorldTransform(SceneNode& node, SceneNodeImpl* node_impl,
-  SceneNodeImpl* new_parent_impl /* = nullptr */) noexcept
+//! Whether a node ignores its parent once the pending edits have taken effect.
+auto WillIgnoreParent(const oxygen::scene::SceneNodeImpl& node) -> bool
 {
-  auto& transform_component = node_impl->GetComponent<TransformComponent>();
+  constexpr auto kFlag = oxygen::scene::SceneNodeFlags::kIgnoreParentTransform;
+  const auto& flags = node.GetFlags();
+  return flags.IsDirty(kFlag) ? flags.GetPendingValue(kFlag)
+                              : flags.GetEffectiveValue(kFlag);
+}
 
-  // Skip preservation if the node's own transforms are dirty (never been
-  // updated)
-  if (node_impl->IsTransformDirty()) {
-    return;
+//! A scale of zero cannot be undone, and is left out.
+auto UndoScale(const Vec3& scale) -> Vec3
+{
+  const auto undo = [](const float value) -> float {
+    return value != 0.0F ? 1.0F / value : 1.0F;
+  };
+  return { undo(scale.x), undo(scale.y), undo(scale.z) };
+}
+
+} // namespace
+
+/*!
+ Multiplies the local transforms of the node and of all above it. The cached
+ world transforms cannot be used: they are those of the last `Update()`, and the
+ node or one above it may have been moved since.
+*/
+auto Scene::ComputeWorldPlace(const SceneNodeImpl& node) const -> WorldPlace
+{
+  auto place = WorldPlace {};
+  const auto* current = &node;
+  while (current != nullptr) {
+    const auto& transform = current->GetComponent<TransformComponent>();
+    place.matrix = transform.GetLocalMatrix() * place.matrix;
+    place.rotation = transform.GetLocalRotation() * place.rotation;
+    place.scale = transform.GetLocalScale() * place.scale;
+
+    const auto& parent = current->AsGraphNode().GetParent();
+    const auto has_parent = parent.IsValid() && !WillIgnoreParent(*current);
+    current = has_parent ? &GetNodeImplRef(parent) : nullptr;
+  }
+  return place;
+}
+
+/*!
+ Works with the parent as it is edited now. Below a parent that is scaled
+ unevenly and turned against the node, no local transform gives the same shape:
+ the position is right, rotation and scale are close.
+*/
+auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void
+{
+  auto parent_place = WorldPlace {};
+  if (const auto& parent = node.AsGraphNode().GetParent();
+    parent.IsValid() && !WillIgnoreParent(node)) {
+    parent_place = ComputeWorldPlace(GetNodeImplRef(parent));
   }
 
-  // Capture node's current cached world transform (valid until next Update()
-  // cycle)
-  const auto world_position = transform_component.GetWorldPosition();
-  const auto world_rotation = transform_component.GetWorldRotation();
-  const auto world_scale = transform_component.GetWorldScale();
+  const auto undo_rotation = glm::inverse(parent_place.rotation);
+  const auto undo_scale = UndoScale(parent_place.scale);
+  const auto world_position = Vec3 { place.matrix[3] };
 
-  // Re-parenting case: Calculate the new local transform relative to the new
-  // parent.
-  if (new_parent_impl) {
+  const auto can_be_inverted
+    = std::isnormal(glm::determinant(parent_place.matrix));
+  const auto local_position = can_be_inverted
+    ? Vec3 { glm::inverse(parent_place.matrix)
+        * glm::vec4 { world_position, 1.0F } }
+    : undo_scale
+      * (undo_rotation * (world_position - Vec3 { parent_place.matrix[3] }));
 
-    // Skip preservation if the new parent's transforms are dirty
-    if (new_parent_impl->IsTransformDirty()) {
-      return;
-    }
-
-    auto& new_parent_transform
-      = new_parent_impl->GetComponent<TransformComponent>();
-
-    // Get new parent's world transform
-    const auto parent_world_position = new_parent_transform.GetWorldPosition();
-    const auto parent_world_rotation = new_parent_transform.GetWorldRotation();
-    const auto parent_world_scale = new_parent_transform.GetWorldScale();
-
-    // Calculate local transform needed to maintain world transform under new
-    // parent
-    const auto inverse_parent_rotation = glm::inverse(parent_world_rotation);
-    // Note: Ensure parent_world_scale components are not zero to avoid division
-    // by zero. Assuming Vec3 has component-wise division.
-    const Vec3 inverse_parent_scale = Vec3(1.0F) / parent_world_scale;
-
-    // Transform world position to local space of new parent
-    const auto relative_position = world_position - parent_world_position;
-    const auto local_position
-      = inverse_parent_rotation * (relative_position * inverse_parent_scale);
-
-    // Calculate local rotation relative to parent
-    const auto local_rotation = inverse_parent_rotation * world_rotation;
-
-    // Calculate local scale relative to parent
-    const auto local_scale = world_scale * inverse_parent_scale;
-
-    // Set calculated local transform (automatically marks dirty)
-    transform_component.SetLocalTransform(
-      local_position, local_rotation, local_scale);
-  }
-  // Make root case: Set world transform as local transform
-  else {
-    // Set captured world transform as new local transform (automatically marks
-    // dirty)
-    transform_component.SetLocalTransform(
-      world_position, world_rotation, world_scale);
-
-    // For root nodes, update world transform cache immediately for consistency.
-    if (node.IsRoot()) {
-      transform_component.UpdateWorldTransformAsRoot();
-    }
-  }
+  // Whoever calls this notes the new parent.
+  std::ignore = node.GetComponent<TransformComponent>().SetLocalTransform(
+    detail::WriteKey {}, local_position,
+    glm::normalize(undo_rotation * place.rotation), undo_scale * place.scale);
 }
 
 /*!
@@ -196,30 +182,26 @@ void Scene::PreserveWorldTransform(SceneNode& node, SceneNodeImpl* node_impl,
  - On success: Node becomes a root node with no parent, entire hierarchy moves
    to top level
  - On failure: Scene hierarchy remains unchanged, no nodes are modified
- - Transform dirty flags are updated for affected nodes when \p
-   preserve_world_transform is true
 
  @note This method will terminate the program if the \p node does not belong to
- this scene. For cross-scene operations, use the appropriate adoption APIs.
+ this scene.
 
  @note **Atomicity:** Only hierarchy pointers are modified without
  destroying/recreating node data. Either fully succeeds or leaves scene
  unchanged.
 
- @note **Transform Preservation:** When \p preserve_world_transform is true,
- leverages Oxygen's cached transform system where world transforms remain valid
- until the next Update() cycle, enabling accurate preservation across hierarchy
- changes without expensive parent chain traversal.
+ @note **Transform Preservation:** When \p preserve_world_transform is true, the
+ node stands where all edits so far have put it, also those made since the last
+ Update().
 
  @param node Root of hierarchy to make root (must be in this scene)
- @param preserve_world_transform If true, adjusts local transform to maintain
- world position using cached world transform values
+ @param preserve_world_transform If true, adjusts the local transform so that
+ the node stands where it stood in the world
  @return true if operation succeeded, false if invalid node
 
  @see ReparentNode() for moving nodes to specific parents
- @see AdoptNodeAsRoot() for adopting nodes from other scenes as roots
  @see UnlinkNode() for the underlying hierarchy unlinking operation
- @see PreserveWorldTransform() for the transform preservation implementation
+ @see StandAt() for the transform preservation implementation
 */
 auto Scene::MakeNodeRoot(
   SceneNode& node, bool preserve_world_transform) noexcept -> bool
@@ -232,14 +214,9 @@ auto Scene::MakeNodeRoot(
         return true;
       }
 
-      // Mark the current parent's transform dirty since it's losing a child
-      auto parent_opt = node.GetParent();
-      if (parent_opt.has_value()) {
-        auto parent_impl_opt = GetNodeImpl(*parent_opt);
-        if (parent_impl_opt.has_value()) {
-          parent_impl_opt->get().MarkTransformDirty();
-        }
-      }
+      const auto place = preserve_world_transform
+        ? ComputeWorldPlace(*state.node_impl)
+        : WorldPlace {};
 
       // Unlink the node from its current parent to make it an orphan
       UnlinkNode(node.GetHandle(), state.node_impl);
@@ -247,13 +224,10 @@ auto Scene::MakeNodeRoot(
       // Add the node to the root nodes collection
       AddRootNode(node.GetHandle());
 
-      // Apply transform preservation or mark for recalculation after hierarchy
-      // changes
       if (preserve_world_transform) {
-        PreserveWorldTransform(node, state.node_impl, nullptr);
-      } else {
-        MarkSubtreeTransformDirty(node.GetHandle());
+        StandAt(*state.node_impl, place);
       }
+      NoteChange(node.GetHandle(), *state.node_impl, detail::ParentChange {});
 
       return true;
     });
@@ -272,8 +246,8 @@ auto Scene::MakeNodeRoot(
 
  @param nodes Span of nodes to make root (each must be valid and belong to this
  scene)
- @param preserve_world_transform If true, maintains world transform; if false,
- marks transforms dirty for recalculation
+ @param preserve_world_transform If true, each node stands where it stood in the
+ world
  @return Vector where each element corresponds to a node: `1` for success, `0`
  for failure
 
@@ -324,31 +298,28 @@ auto Scene::MakeNodesRoot(std::span<SceneNode> nodes,
 
  - On success: Node becomes child of new parent, entire hierarchy moves as unit
  - On failure: Scene hierarchy remains unchanged, no nodes are modified
- - Transform dirty flags are updated for affected nodes
 
  @note This method will terminate the program if either node does not belong to
- this scene. For cross-scene operations, use the appropriate adoption APIs.
+ this scene.
 
  @note **Atomicity:** Only hierarchy pointers are modified without
  destroying/recreating node data. Either fully succeeds or leaves scene
  unchanged.
 
- @note **Transform Preservation:** When \p preserve_world_transform is true,
- leverages Oxygen's cached transform system where world transforms remain valid
- until the next Update() cycle, enabling accurate preservation across hierarchy
- changes without expensive parent chain traversal.
+ @note **Transform Preservation:** When \p preserve_world_transform is true, the
+ node stands where all edits so far have put it, also those made since the last
+ Update().
 
  @param node Root of hierarchy to reparent (must be in this scene)
  @param new_parent New parent node (must be in this scene)
- @param preserve_world_transform If true, adjusts local transform to maintain
- world position using cached world transform values
+ @param preserve_world_transform If true, adjusts the local transform so that
+ the node stands where it stood in the world
  @return true if operation succeeded, false if invalid nodes or would create
  cycle
 
  @see MakeNodeRoot() for moving nodes to become root nodes
- @see AdoptNode() for adopting nodes from other scenes with new parents
  @see LinkChild() for the underlying hierarchy linking operation
- @see PreserveWorldTransform() for the transform preservation implementation
+ @see StandAt() for the transform preservation implementation
 */
 auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
   bool preserve_world_transform) noexcept -> bool
@@ -362,25 +333,15 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
             return false;
           }
 
-          // Preserve world transform before hierarchy changes if requested
-          if (preserve_world_transform) {
-            PreserveWorldTransform(
-              node, node_state.node_impl, parent_state.node_impl);
-          }
+          const auto place = preserve_world_transform
+            ? ComputeWorldPlace(*node_state.node_impl)
+            : WorldPlace {};
 
           // Unlink the node from its current parent (or root nodes if it's a
           // root)
           if (node.IsRoot()) {
             RemoveRootNode(node.GetHandle());
           } else {
-            // Mark old parent transform dirty since it's losing a child
-            auto old_parent_opt = node.GetParent();
-            if (old_parent_opt.has_value()) {
-              auto old_parent_impl_opt = GetNodeImpl(*old_parent_opt);
-              if (old_parent_impl_opt.has_value()) {
-                old_parent_impl_opt->get().MarkTransformDirty();
-              }
-            }
             UnlinkNode(node.GetHandle(), node_state.node_impl);
           }
 
@@ -388,13 +349,11 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
           LinkChild(new_parent.GetHandle(), parent_state.node_impl,
             node.GetHandle(), node_state.node_impl);
 
-          // Mark new parent transform dirty since it's gaining a child
-          parent_state.node_impl->MarkTransformDirty();
-
-          // Mark transforms dirty if not preserving world transform
-          if (!preserve_world_transform) {
-            MarkSubtreeTransformDirty(node.GetHandle());
+          if (preserve_world_transform) {
+            StandAt(*node_state.node_impl, place);
           }
+          NoteChange(
+            node.GetHandle(), *node_state.node_impl, detail::ParentChange {});
 
           return true;
         });
@@ -416,8 +375,8 @@ auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
  @param nodes Span of nodes to reparent (each must be valid and belong to this
  scene)
  @param new_parent The new parent node (must be valid and belong to this scene)
- @param preserve_world_transform If true, maintains world transform; if false,
- marks transforms dirty for recalculation
+ @param preserve_world_transform If true, each node stands where it stood in the
+ world
  @return Vector where each element corresponds to a node: `1` for success, `0`
  for failure
 

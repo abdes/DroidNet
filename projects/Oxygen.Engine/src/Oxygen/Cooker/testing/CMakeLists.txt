@@ -30,6 +30,7 @@ add_library(
   "Materialize.cpp"
   "Materialize.h"
   "MemoryFileSystem.h"
+  "MemoryRootFiles.h"
   "ModelRecord.cpp"
   "ModelRecord.h"
   "PackedPak.cpp"

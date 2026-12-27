@@ -14,7 +14,6 @@
 #include <fstream>
 #include <ios>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,8 +21,10 @@
 #include "RequestSnapshot.h"
 
 #include <Oxygen/Base/Filesystem.h>
+#include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Content/LooseCookedIndex.h>
+#include <Oxygen/Cooker/Cooked/CookedContent.h>
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/Internal/LooseCookedWriter.h>
 #include <Oxygen/Cooker/Pak/PakBuildRequest.h>
@@ -33,12 +34,14 @@
 #include <Oxygen/Cooker/test/Support/FileIo.h>
 #include <Oxygen/Cooker/testing/MemoryFileSystem.h>
 #include <Oxygen/Cooker/testing/ScriptBuilder.h>
+#include <Oxygen/Core/Meta/Data/ResourceIndex.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/SourceKey.h>
 #include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Testing/GTest.h>
@@ -58,10 +61,8 @@ using oxygen::data::AssetKey;
 using oxygen::data::AssetType;
 using oxygen::data::CookedSource;
 using oxygen::data::CookedSourceKind;
-using oxygen::data::kNoResourceReference;
 using oxygen::data::SourceKey;
 using oxygen::data::loose_cooked::FileKind;
-using oxygen::data::pak::scripting::ScriptAssetDesc;
 using oxygen::data::pak::scripting::ScriptAssetFlags;
 using oxygen::data::pak::scripting::ScriptEncoding;
 using oxygen::data::pak::scripting::ScriptResourceDesc;
@@ -104,26 +105,40 @@ protected:
     out << content;
   }
 
-  static auto ReadScriptAssetDescriptor(const std::filesystem::path& path)
-    -> ScriptAssetDesc
+  //! Seals a loose-cooked source that holds the script descriptor
+  //! `descriptor`, whose source lives in `/Content/<name>.lua`, with
+  //! `content_root` as the `Content` source mount.
+  [[nodiscard]] auto SealOneScript(const std::vector<std::byte>& descriptor,
+    const oxygen::data::AssetReferences& references, const std::string& name,
+    const std::filesystem::path& content_root) const
+    -> oxygen::Result<oxygen::content::pak::tool::ScriptSealingResult,
+      oxygen::content::pak::tool::ScriptSealingError>
   {
-    auto in = std::ifstream(oxygen::base::ToNativePath(path), std::ios::binary);
-    if (!in.is_open()) {
-      throw std::runtime_error("cannot open " + path.string());
-    }
-
-    auto bytes = std::array<char, sizeof(ScriptAssetDesc)> {};
-    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    if (!in.good() && !in.eof()) {
-      throw std::runtime_error(
-        "cannot read script descriptor " + path.string());
-    }
-    const auto descriptor = oxygen::serio::CopyAt<ScriptAssetDesc>(
-      std::as_bytes(std::span { bytes }));
-    if (!descriptor) {
-      throw std::runtime_error("short script descriptor " + path.string());
-    }
-    return *descriptor;
+    const auto cooked = Root() / (name + "-cooked");
+    LooseCookedWriter writer(
+      cooked, oxygen::content::cooked::RealCookerStorage());
+    const auto virtual_path = "/Cooked/" + name + ".oscript";
+    writer.WriteAssetDescriptor(AssetKey::FromVirtualPath(virtual_path),
+      AssetType::kScript, virtual_path, name + ".oscript", descriptor,
+      references,
+      oxygen::content::import::LooseCookedProducer {
+        .source = "/Content/" + name + ".lua",
+        .completes = {},
+      });
+    static_cast<void>(writer.Finish());
+    auto request = PakBuildRequest {};
+    request.mode = BuildMode::kFull;
+    request.sources = {
+      CookedSource {
+        .kind = CookedSourceKind::kLooseCooked,
+        .path = cooked,
+      },
+    };
+    auto staged
+      = StagedSourceStorage(oxygen::content::cooked::RealCookerStorage());
+    return SealLooseCookedSourcesForPakBuild(request,
+      Root() / (name + "-staging"),
+      SourceMountFolders { { "Content", content_root } }, staged);
   }
 
   //! Seals a loose-cooked source whose script descriptor stores `stored` as
@@ -262,17 +277,17 @@ NOLINT_TEST_P(PakToolScriptSealingTest,
   const auto cooked_root = Root() / "derived" / "unrelated" / "main";
   const auto external_script_path
     = content_root / "scenes" / "proc-cubes" / "proc_cubes.lua";
-  WriteTextFile(external_script_path, "return { update = function() end }\n");
+  constexpr auto kSource
+    = std::string_view { "return { update = function() end }\n" };
+  WriteTextFile(external_script_path, kSource);
 
   const auto script_virtual_path = std::string("/Cooked/proc_cubes.oscript");
   const auto script_relpath = std::string("proc_cubes.oscript");
   const auto script_key = AssetKey::FromVirtualPath(script_virtual_path);
 
-  const auto stored_external_path
-    = std::string("/Content/scenes/proc-cubes/proc_cubes.lua");
   auto script = ScriptBuilder { "proc_cubes" };
   script.Flags(ScriptAssetFlags::kAllowExternalSource)
-    .ExternalSource(stored_external_path);
+    .ExternalSource("/Content/scenes/proc-cubes/proc_cubes.lua");
 
   auto writer = LooseCookedWriter(
     cooked_root, oxygen::content::cooked::RealCookerStorage());
@@ -287,12 +302,6 @@ NOLINT_TEST_P(PakToolScriptSealingTest,
       .completes = {},
     });
   static_cast<void>(writer.Finish());
-  // Sealing rewrites the descriptor in place, under the content name the
-  // original index lists.
-  const auto script_content_relpath
-    = oxygen::cooker::test::CookedFile(cooked_root, script_relpath)
-        .lexically_relative(cooked_root);
-
   auto request = PakBuildRequest {};
   request.mode = BuildMode::kFull;
   request.sources = {
@@ -319,71 +328,32 @@ NOLINT_TEST_P(PakToolScriptSealingTest,
   EXPECT_TRUE(std::filesystem::exists(
     oxygen::base::ToNativePath(staged_root / "container.index.bin")));
 
-  const auto staged_descriptor
-    = ReadScriptAssetDescriptor(staged_root / script_content_relpath);
-  EXPECT_NE(staged_descriptor.source_resource_index, kNoResourceReference);
-  EXPECT_EQ(static_cast<uint32_t>(staged_descriptor.flags), 0U);
-  EXPECT_EQ(staged_descriptor.external_source_path_offset, 0U);
-  // The sealed descriptor's string table no longer holds the external path.
-  const auto staged_bytes
-    = oxygen::cooker::test::ReadBytes(staged_root / script_content_relpath);
-  const auto path_bytes = std::as_bytes(std::span(stored_external_path));
-  EXPECT_TRUE(std::ranges::search(staged_bytes, path_bytes).empty());
-
-  const auto scripts_table_path = staged_root / "Resources" / "scripts.table";
-  const auto scripts_data_path = staged_root / "Resources" / "scripts.data";
-  EXPECT_TRUE(
-    std::filesystem::exists(oxygen::base::ToNativePath(scripts_table_path)));
-  EXPECT_TRUE(
-    std::filesystem::exists(oxygen::base::ToNativePath(scripts_data_path)));
-
   {
-    auto table_in = std::ifstream(
-      oxygen::base::ToNativePath(scripts_table_path), std::ios::binary);
-    ASSERT_TRUE(table_in.is_open());
-    table_in.seekg(0, std::ios::end);
-    const auto table_size = static_cast<size_t>(table_in.tellg());
-    table_in.seekg(0, std::ios::beg);
-    ASSERT_EQ(table_size, sizeof(ScriptResourceDesc) * 2U);
-    auto table_bytes = std::vector<char>(table_size);
-    table_in.read(table_bytes.data(), static_cast<std::streamsize>(table_size));
-    auto table_entries = std::vector<ScriptResourceDesc> {};
-    for (size_t row = 0; row < 2U; ++row) {
-      const auto entry = oxygen::serio::CopyAt<ScriptResourceDesc>(
-        std::as_bytes(std::span { table_bytes }),
-        oxygen::serio::ByteOffset { row * sizeof(ScriptResourceDesc) });
-      ASSERT_HAS_VALUE(entry);
-      table_entries.push_back(*entry);
-    }
+    // The sealed script is the script a cook embeds: its source is row 1 of
+    // the script table, and its external path, which must not ship, is gone.
+    const auto content
+      = oxygen::content::cooked::CookedContent::Open(staged, staged_root);
+    auto embedded = ScriptBuilder { "proc_cubes" };
+    embedded.Source(oxygen::ResourceIndexT { 1U });
+    EXPECT_EQ(content.Descriptor(script_key), embedded.Bytes());
+    const auto* const asset = content.FindAsset(script_key);
+    ASSERT_NE(asset, nullptr);
+    EXPECT_EQ(asset->references, embedded.References());
+    const auto& scripts
+      = content.ResourceTable(oxygen::data::ResourceKind::kScript);
+    ASSERT_EQ(scripts.RowCount(), 2U);
+    EXPECT_EQ(
+      scripts.Row<ScriptResourceDesc>(oxygen::ResourceIndexT { 1U }).encoding,
+      ScriptEncoding::kSource);
+    EXPECT_TRUE(
+      std::ranges::equal(scripts.Payload(oxygen::ResourceIndexT { 1U }),
+        std::as_bytes(std::span(kSource))));
 
-    const auto index
-      = oxygen::content::lc::LooseCookedIndex::LoadFromRoot(staged_root);
-    const auto references = index.FindAssetReferences(script_key);
-    ASSERT_HAS_VALUE(references);
-    const auto resolved
-      = references->ResolveResource(staged_descriptor.source_resource_index,
-        oxygen::data::ResourceKind::kScript);
-    ASSERT_HAS_VALUE(resolved);
-    ASSERT_HAS_VALUE(*resolved);
-    const auto source_index = (**resolved).get();
-    ASSERT_EQ(source_index, 1U);
-    EXPECT_EQ(table_entries.at(source_index).encoding, ScriptEncoding::kSource);
-    EXPECT_GT(table_entries.at(source_index).size_bytes, 0U);
-  }
-
-  {
     const auto staged_index
       = oxygen::content::lc::LooseCookedIndex::LoadFromRoot(staged_root);
-    const auto descriptor_size = staged_index.FindDescriptorSize(script_key);
-    ASSERT_HAS_VALUE(descriptor_size);
-    // The descriptor and its string table, which holds the empty string and
-    // the script's name, and no longer the external source path.
-    EXPECT_EQ(descriptor_size.value_or(0U),
-      sizeof(ScriptAssetDesc) + 1U + script.Name().size() + 1U);
-    const auto file_relpath = staged_index.FindFileRelPath(
-      oxygen::data::loose_cooked::FileKind::kScriptsTable);
-    ASSERT_HAS_VALUE(file_relpath);
-    EXPECT_EQ(file_relpath.value_or(""), "Resources/scripts.table");
+    const auto table_relpath
+      = staged_index.FindFileRelPath(FileKind::kScriptsTable);
+    EXPECT_EQ(table_relpath, "Resources/scripts.table");
   }
 
   CleanupStagedFiles(storage, sealed->staged_files);
@@ -453,6 +423,36 @@ NOLINT_TEST_P(PakToolScriptSealingTest, RejectsMissingScriptInBoundMount)
 
   ExpectSealingRejectsStoredPath("/Content/missing.lua", "missing-script",
     content_root, "paktool.script_seal.external_source_unresolvable");
+}
+
+//! Sealing keeps the script's parameter declarations and their strings.
+NOLINT_TEST_P(PakToolScriptSealingTest, SealedScriptKeepsItsDeclarations)
+{
+  const auto content_root = Root() / "Content";
+  WriteTextFile(content_root / "declared.lua", "return 3");
+  const auto parameters = oxygen::data::ScriptParameters {
+    { "speed", 2.0F },
+    { "label", std::string("fast") },
+  };
+  auto script = ScriptBuilder { "declared" };
+  script.Flags(ScriptAssetFlags::kAllowExternalSource)
+    .ExternalSource("/Content/declared.lua")
+    .Parameters(parameters);
+  auto embedded = ScriptBuilder { "declared" };
+  embedded.Source(oxygen::ResourceIndexT { 1U }).Parameters(parameters);
+
+  const auto sealed = SealOneScript(
+    script.Bytes(), script.References(), "declared", content_root);
+  ASSERT_HAS_VALUE(sealed) << sealed.error().error_code << ": "
+                           << sealed.error().error_message;
+
+  const auto& staged_root = sealed->build_request.sources.at(0).path;
+  const auto bytes = oxygen::cooker::test::ReadBytes(
+    oxygen::cooker::test::CookedFile(staged_root, "declared.oscript"));
+  EXPECT_EQ(bytes, embedded.Bytes());
+
+  CleanupStagedFiles(
+    oxygen::content::cooked::RealCookerStorage(), sealed->staged_files);
 }
 
 INSTANTIATE_TEST_SUITE_P(PathLengths, PakToolScriptSealingTest, testing::Bool(),

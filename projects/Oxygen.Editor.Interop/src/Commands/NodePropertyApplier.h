@@ -104,18 +104,18 @@ namespace oxygen::interop::module {
       }
 
       auto flags = node.GetFlags();
-      if (!flags) {
+      if (!flags.Get()) {
         throw std::invalid_argument("The scene node has no flags");
       }
       for (const auto& entry : entries) {
         const auto field = static_cast<NodeField>(entry.field);
         const auto flag = *ToSceneNodeFlag(field);
         if (!HasSourceMode(field)) {
-          flags->get().SetLocalValue(flag, entry.Bool());
+          flags.SetLocalValue(flag, entry.Bool());
         } else if (const auto local = SourceLocalValue(field, entry.Int32())) {
-          flags->get().SetLocalValue(flag, *local);
+          flags.SetLocalValue(flag, *local);
         } else {
-          flags->get().SetInherited(flag, true);
+          flags.SetInherited(flag, true);
         }
       }
     }

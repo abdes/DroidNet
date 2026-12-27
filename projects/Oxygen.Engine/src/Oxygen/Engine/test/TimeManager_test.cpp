@@ -169,6 +169,62 @@ TEST(TimeManager, SpiralOfDeathProtection)
   tm.EndFrame();
 }
 
+//! Game time and the time of the steps are one time: what the steps lose in a
+//! long frame, the game delta loses too.
+TEST(TimeManager, LongFrameKeepsGameAndStepsTogether)
+{
+  namespace t = oxygen::time;
+  t::PhysicalClock phys;
+  const TimeManager::Config cfg {};
+  TimeManager tm { phys, cfg };
+
+  static constexpr auto kFrame = 16ms;
+  static constexpr auto kStall = 500ms;
+  static constexpr auto kFrames = 30;
+  static constexpr auto kStalledFrame = 10;
+
+  auto now = phys.Now();
+  tm.BeginFrame(now);
+  auto game_time = tm.GetFrameTimingData().simulation_delta.get();
+  for (int frame = 0; frame < kFrames; ++frame) {
+    const auto length = frame == kStalledFrame ? kStall : kFrame;
+    now = t::PhysicalTime { now.get() + length };
+    tm.BeginFrame(now);
+    const auto& data = tm.GetFrameTimingData();
+    EXPECT_EQ(data.physical_delta.get(), length);
+    game_time += data.simulation_delta.get();
+    tm.EndFrame();
+  }
+
+  // The steps are behind by the part of a step that is left over.
+  const auto step_time = tm.GetSimulationClock().Now().get().time_since_epoch();
+  EXPECT_LT(game_time - step_time, cfg.timing.fixed_delta.get());
+}
+
+//! With the default configuration, a slow game still runs at its own speed.
+TEST(TimeManager, DefaultStepsKeepUpAtTwentyFramesPerSecond)
+{
+  namespace t = oxygen::time;
+  t::PhysicalClock phys;
+  const TimeManager::Config cfg {};
+  TimeManager tm { phys, cfg };
+
+  static constexpr auto kFrame = 50ms;
+  static constexpr auto kFrames = 100;
+
+  auto now = phys.Now();
+  tm.BeginFrame(now);
+  const auto start = tm.GetSimulationClock().Now().get();
+  for (int frame = 0; frame < kFrames; ++frame) {
+    now = t::PhysicalTime { now.get() + kFrame };
+    tm.BeginFrame(now);
+    tm.EndFrame();
+  }
+
+  const auto simulated = tm.GetSimulationClock().Now().get() - start;
+  EXPECT_GT(simulated, (kFrame * kFrames) - cfg.timing.fixed_delta.get());
+}
+
 //! Ensure that max_substeps is respected even if the accumulator has more time.
 TEST(TimeManager, MaxSubstepsEnforcement)
 {

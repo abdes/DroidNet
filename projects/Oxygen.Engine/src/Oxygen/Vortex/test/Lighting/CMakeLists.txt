@@ -32,11 +32,13 @@ gtest_program(
   SOURCES
     "LightingImageReference_test.cpp"
     "ShadowAdmissionGpu_test.cpp"
+    "ShadowSidesGpu_test.cpp"
     "UnculledLightingFixture.cpp"
     "UnculledLightingFixture.h"
     "Reference/Photometry.cpp"
     "Reference/Photometry.h"
     "MaterialRasterReference_test.cpp"
+    "LightBlocksGpu_test.cpp"
     "LightingWorkloadGpu_test.cpp"
     "Reference/MaterialEvaluation.cpp"
     "Reference/MaterialEvaluation.h"

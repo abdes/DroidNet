@@ -17,14 +17,18 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Base/Sha256.h>
+#include <Oxygen/Content/Loaders/GeometryLoader.h>
 #include <Oxygen/Content/LooseCookedIndex.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
 #include <Oxygen/Cooker/Cooked/Validate.h>
 #include <Oxygen/Cooker/testing/CookedBytes.h>
 #include <Oxygen/Cooker/testing/DescriptorDefects.h>
+#include <Oxygen/Cooker/testing/GeometryBuilder.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/MaterialBuilder.h>
 #include <Oxygen/Cooker/testing/PakWorkspace.h>
+#include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Cooker/testing/Seeds.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
 #include <Oxygen/Data/AssetReferences.h>
@@ -32,7 +36,12 @@
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_render.h>
+#include <Oxygen/Data/PakFormat_world.h>
+#include <Oxygen/Data/Schema/Generated.SceneComponents.h>
+#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Serio/ByteReader.h>
+#include <Oxygen/Serio/MemoryStream.h>
+#include <Oxygen/Serio/Reader.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -265,6 +274,67 @@ NOLINT_TEST_F(ValidateTest, ForgedDescriptorDigestFailsTheFullCheckOnly)
   EXPECT_NO_THROW(Validate(content, IntegrityCheck::kMetadata));
   EXPECT_EQ(ValidateDefect(content, IntegrityCheck::kFull),
     data::CookedDefect::kDigestMismatch);
+}
+
+//=== Surface overrides ===---------------------------------------------------//
+
+//! The layout revision of the geometry `crate`, which an override of its
+//! surfaces names.
+auto LayoutRevisionOf(const fixtures::GeometryBuilder& crate)
+  -> oxygen::base::Sha256Digest
+{
+  const auto bytes = crate.Bytes();
+  auto stream = serio::ReadOnlyMemoryStream { bytes };
+  auto reader = serio::Reader { stream };
+  const auto geometry = oxygen::content::loaders::LoadGeometryAsset({
+    .current_asset_key = {},
+    .desc_reader = &reader,
+    .work_offline = true,
+    .parse_only = true,
+  });
+  return geometry->Surfaces().layout_revision;
+}
+
+//! A library whose scene changes the material of the surface `surface` of its
+//! crate, against the layout `revision`.
+auto LibraryOverriding(const fixtures::GeometryBuilder& crate,
+  const data::SurfaceId& surface, const oxygen::base::Sha256Digest& revision)
+  -> LooseCookedRoot
+{
+  auto library = LooseCookedRoot { "Game" };
+  const auto geometry = library.Geometry("Geometry/Crate.ogeo", crate);
+  auto material = data::pak::world::OverrideValue {};
+  material.as_asset = library.Material("Materials/Wood.omat");
+  auto scene = fixtures::SceneBuilder { "Main" };
+  const auto node = scene.Node("Crate");
+  scene.Renderable(node, geometry);
+  scene.Override(node, data::schema::OverrideId::kGeometrySurfaceMaterial,
+    material, surface, revision);
+  library.Scene("Scenes/Main.oscene", scene);
+  return library;
+}
+
+//! A scene's surface override names a surface its geometry has, in the layout
+//! the geometry has now.
+NOLINT_TEST_F(ValidateTest, SurfaceOverrideMustMatchItsGeometry)
+{
+  // Arrange
+  const auto known = data::SurfaceId::FromStableIdentity("/test/known");
+  const auto unknown = data::SurfaceId::FromStableIdentity("/test/unknown");
+  auto crate = fixtures::GeometryBuilder { "Crate" };
+  crate.Submesh(crate.ProceduralLod(), known);
+  const auto revision = LayoutRevisionOf(crate);
+  auto older = revision;
+  older.front() ^= 1U;
+
+  // Act / Assert
+  EXPECT_NO_THROW(
+    Validate(OpenLoose(LibraryOverriding(crate, known, revision))));
+  EXPECT_EQ(
+    ValidateDefect(OpenLoose(LibraryOverriding(crate, unknown, revision))),
+    data::CookedDefect::kInconsistent);
+  EXPECT_EQ(ValidateDefect(OpenLoose(LibraryOverriding(crate, known, older))),
+    data::CookedDefect::kInconsistent);
 }
 
 //! A pak whose bytes changed fails the full check, which reads its CRC.

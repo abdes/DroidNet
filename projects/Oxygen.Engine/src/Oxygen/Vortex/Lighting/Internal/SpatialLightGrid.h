@@ -17,7 +17,8 @@ namespace oxygen::vortex {
 class Renderer;
 namespace lighting::internal {
 
-  //! Owns per-view, frame-slot-isolated GPU count/scan/scatter products.
+  //! Has the cells of each view, and the lists of the lights that reach them.
+  //! The GPU fills them in two dispatches; each frame slot has its own memory.
   class SpatialLightGrid {
   public:
     explicit SpatialLightGrid(Renderer& renderer);

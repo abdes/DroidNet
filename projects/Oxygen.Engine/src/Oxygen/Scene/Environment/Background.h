@@ -6,41 +6,52 @@
 
 #pragma once
 
+#include <optional>
+
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/EnvironmentSystem.h>
+#include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene::environment {
 
-//! Display background composited behind the foreground after tone mapping.
+struct BackgroundSettings {
+  bool enabled = true;
+  //! Linear SDR RGB, from 0 to 1.
+  Vec3 color_rgb { 0.0F };
+
+  auto operator==(const BackgroundSettings&) const -> bool = default;
+};
+
+OXGN_SCN_NDAPI auto ValidateSettings(const BackgroundSettings& settings)
+  -> std::optional<EditError>;
+
+//! A solid background behind the scene.
 /*!
- The color is linear SDR RGB in [0, 1]. Exposure and tone mapping affect the
- foreground independently. An enabled procedural atmosphere takes precedence.
- This background supplies no environment lighting or reflection radiance.
+ Exposure and tone mapping do not change it. An enabled procedural atmosphere
+ takes precedence. It gives no light and no reflections.
 */
-class Background final : public EnvironmentSystem {
+class Background final
+  : public EnvironmentSystem<Background, BackgroundSettings> {
   OXYGEN_COMPONENT(Background)
 
 public:
-  //! Constructs a black background.
   Background() = default;
-
-  //! Virtual destructor.
-  ~Background() override = default;
-
-  OXYGEN_DEFAULT_COPYABLE(Background)
-  OXYGEN_DEFAULT_MOVABLE(Background)
-
-  //! Sets the linear SDR background color.
-  auto SetColorRgb(const Vec3& color) noexcept -> void { color_rgb_ = color; }
-
-  //! Gets the linear SDR background color.
-  [[nodiscard]] auto GetColorRgb() const noexcept -> const Vec3&
+  explicit Background(const BackgroundSettings& settings)
+    : EnvironmentSystem(settings)
   {
-    return color_rgb_;
   }
 
-private:
-  Vec3 color_rgb_ { 0.0F };
+  ~Background() override = default;
+
+  OXYGEN_MAKE_NON_COPYABLE(Background)
+  OXYGEN_MAKE_NON_MOVABLE(Background)
+
+  [[nodiscard]] auto GetColorRgb() const noexcept -> const Vec3&
+  {
+    return GetSettings().color_rgb;
+  }
 };
 
 } // namespace oxygen::scene::environment

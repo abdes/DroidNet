@@ -5,9 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <cmath>
-#include <memory>
 #include <string>
-#include <utility>
 
 #include "DemoShell/Services/DefaultSceneLighting.h"
 #include <glm/common.hpp>
@@ -17,10 +15,8 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
@@ -61,32 +57,19 @@ namespace {
 
   auto EnsureSceneEnvironment(scene::Scene& scene) -> void
   {
-    auto env = scene.GetEnvironment();
-    if (!env) {
-      scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-      env = scene.GetEnvironment();
-    }
-    CHECK_NOTNULL_F(env, "scene environment is required");
+    auto atmosphere = scene.GetSkyAtmosphere();
+    atmosphere.Ensure();
+    atmosphere.SetEnabled(true);
+    atmosphere.SetSunDiskEnabled(true);
 
-    auto atmosphere = env->TryGetSystem<scene::environment::SkyAtmosphere>();
-    if (!atmosphere) {
-      atmosphere
-        = observer_ptr { &env->AddSystem<scene::environment::SkyAtmosphere>() };
-    }
-    atmosphere->SetEnabled(true);
-    atmosphere->SetSunDiskEnabled(true);
-
-    auto sky_light = env->TryGetSystem<scene::environment::SkyLight>();
-    if (!sky_light) {
-      sky_light
-        = observer_ptr { &env->AddSystem<scene::environment::SkyLight>() };
-    }
-    sky_light->SetEnabled(true);
-    sky_light->SetSource(scene::environment::SkyLightSource::kCapturedScene);
-    sky_light->SetIntensityMul(1.0F);
-    sky_light->SetDiffuseIntensity(1.0F);
-    sky_light->SetSpecularIntensity(1.0F);
-    sky_light->SetTintRgb({ 1.0F, 1.0F, 1.0F });
+    auto sky_light = scene.GetSkyLight();
+    sky_light.Ensure();
+    sky_light.SetEnabled(true);
+    sky_light.SetSource(scene::environment::SkyLightSource::kCapturedScene);
+    sky_light.SetIntensityMul(1.0F);
+    sky_light.SetDiffuseIntensity(1.0F);
+    sky_light.SetSpecularIntensity(1.0F);
+    sky_light.SetTintRgb({ 1.0F, 1.0F, 1.0F });
   }
 
   auto CreateSceneSun(scene::Scene& scene, const DefaultSceneLightingDesc& desc)
@@ -94,24 +77,28 @@ namespace {
   {
     auto sun_node = scene.CreateNode(std::string(desc.sun_node_name));
 
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->Common().affects_world = true;
-    light->Common().casts_shadows = desc.casts_shadows;
-    light->Common().shadow.bias = desc.sun_shadow_bias;
-    light->Common().mobility = scene::LightMobility::kRealtime;
-    light->Common().color_rgb = desc.sun_color_rgb;
-    light->SetAngularSizeRadians(glm::radians(desc.sun_source_angle_degrees));
-    light->SetIntensityLux(desc.sun_intensity_lux);
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-    light->SetUsePerPixelAtmosphereTransmittance(true);
-    light->SetAtmosphereDiskLuminanceScale({ 1.0F, 0.95F, 0.9F });
-    CHECK_F(sun_node.AttachLight(std::move(light)),
+    CHECK_F(sun_node.GetLight<scene::DirectionalLight>().Attach({
+      .common = {
+        .affects_world = true,
+        .color_rgb = desc.sun_color_rgb,
+        .mobility = scene::LightMobility::kRealtime,
+        .casts_shadows = desc.casts_shadows,
+        .shadow = {
+          .bias = desc.sun_shadow_bias,
+        },
+      },
+      .angular_size_radians = glm::radians(desc.sun_source_angle_degrees),
+      .intensity_lux = desc.sun_intensity_lux,
+      .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+      .use_per_pixel_atmosphere_transmittance = true,
+      .atmosphere_disk_luminance_scale = { 1.0F, 0.95F, 0.9F },
+    }),
       "failed to attach DirectionalLight to '{}'",
       std::string(desc.sun_node_name));
     sun_node.GetTransform().SetLocalPosition(desc.sun_position);
     sun_node.GetTransform().SetLocalRotation(
       LookRotation(desc.sun_position, desc.focus_point));
-    scene.Update(false);
+    scene.Update();
     scene.SyncObservers();
     return sun_node;
   }
@@ -122,7 +109,7 @@ auto EnsureDefaultSceneLighting(
   scene::Scene& scene, const DefaultSceneLightingDesc& desc) -> scene::SceneNode
 {
   EnsureSceneEnvironment(scene);
-  scene.Update(false);
+  scene.Update();
   scene.SyncObservers();
   if (const auto primary
     = scene.GetDirectionalLightResolver().ResolvePrimarySun();

@@ -6,8 +6,10 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
-#include <optional>
+#include <limits>
 #include <variant>
 #include <vector>
 
@@ -25,39 +27,28 @@ struct FixedPolicy {
   // Clamp to existing LOD count
   [[nodiscard]] auto Clamp(std::size_t lod_count) const noexcept
     -> data::LodIndex;
+
+  auto operator==(const FixedPolicy&) const -> bool = default;
 };
 
+//! Goes by the distance to the camera, in radii of the shape.
 struct DistancePolicy {
-  std::vector<float> thresholds; // boundaries between i and i+1
-  float hysteresis_ratio { 0.1F }; // symmetric band around boundary
-  // Ensure thresholds are non-decreasing and clamp hysteresis into [0, 0.99]
-  void NormalizeThresholds() noexcept;
-  // Base selection without hysteresis
-  [[nodiscard]] auto SelectBase(float normalized_distance,
-    std::size_t lod_count) const noexcept -> data::LodIndex;
-  // Apply symmetric hysteresis around the boundary between last and base
-  [[nodiscard]] auto ApplyHysteresis(std::optional<data::LodIndex> current,
-    data::LodIndex base, float normalized_distance,
-    std::size_t lod_count) const noexcept -> data::LodIndex;
+  //! Border `i` lies between LOD `i` and LOD `i + 1`. They never decrease.
+  std::vector<float> thresholds;
+  //! How far around a border both LODs are right, as a part of the distance.
+  float hysteresis_ratio { 0.1F };
+
+  auto operator==(const DistancePolicy&) const -> bool = default;
 };
 
+//! Goes by the radius of the shape in the picture, in pixels.
 struct ScreenSpaceErrorPolicy {
-  //! SSE threshold to enter a finer LOD (index decreases) when SSE increases.
+  //! From this size on, a shape goes back to LOD `i`. They never increase.
   std::vector<float> enter_finer_sse;
-  //! SSE threshold to enter a coarser LOD (index increases) when SSE
-  //! decreases.
+  //! Down to this size, it stays at LOD `i`. They never increase.
   std::vector<float> exit_coarser_sse;
-  // Ensure arrays never increase: coarser LODs take smaller errors
-  void NormalizeMonotonic() noexcept;
-  // Validate sizes: if provided, expect at least lod_count-1 boundaries
-  [[nodiscard]] bool ValidateSizes(std::size_t lod_count) const noexcept;
-  // Base selection without hysteresis
-  [[nodiscard]] auto SelectBase(float sse, std::size_t lod_count) const noexcept
-    -> data::LodIndex;
-  // Apply directional hysteresis using enter/exit arrays
-  [[nodiscard]] auto ApplyHysteresis(std::optional<data::LodIndex> current,
-    data::LodIndex base, float sse, std::size_t lod_count) const noexcept
-    -> data::LodIndex;
+
+  auto operator==(const ScreenSpaceErrorPolicy&) const -> bool = default;
 };
 
 //! The LOD policy a renderable selects its LOD with.
@@ -71,5 +62,44 @@ using LodPolicy
 */
 OXGN_SCN_NDAPI auto MakeLodPolicy(
   const data::pak::geometry::LodPolicyRecord& record) -> LodPolicy;
+
+//! Where a shape changes its LOD, whatever its policy is.
+/*!
+ Border `k` lies between LOD `k` and LOD `k + 1`. All are distances from the
+ camera to the middle of the shape, in radii of the shape. They never decrease,
+ and `finer_within` is never beyond `coarser_beyond`, so that a shape at a
+ border does not change its LOD in each frame.
+*/
+struct LodBorders {
+  using Distances
+    = std::array<float, data::pak::geometry::kMaxLodBoundaryCount>;
+
+  //! From here on, a shape at LOD `k` goes to the next coarser one. Infinite
+  //! where there is none.
+  Distances coarser_beyond { MakeInfinite() };
+  //! Nearer than this, a shape at a coarser LOD goes back to LOD `k`.
+  Distances finer_within { MakeInfinite() };
+  //! Whether they are for a view with a focal length of one pixel, and grow
+  //! with it.
+  bool by_size { false };
+
+  auto operator==(const LodBorders&) const -> bool = default;
+
+private:
+  static constexpr auto MakeInfinite() -> Distances
+  {
+    auto distances = Distances {};
+    std::ranges::fill(distances, std::numeric_limits<float>::infinity());
+    return distances;
+  }
+};
+
+//! The borders that `policy` gives to a geometry with `lod_count` LODs.
+/*!
+ A policy from a script can have borders that are out of order. Then a border
+ counts as if it were where the one before it is.
+*/
+OXGN_SCN_NDAPI auto MakeLodBorders(
+  const LodPolicy& policy, std::size_t lod_count) -> LodBorders;
 
 } // namespace oxygen::scene

@@ -134,6 +134,13 @@ concept IsPooledComponent = IsComponent<T> && requires {
   { T::is_pooled } -> std::convertible_to<bool>;
 } && T::is_pooled;
 
+//! Concept to check if a `ComponentStore` lists all things that have a
+//! Component of this type.
+template <typename T>
+concept IsListedComponent = IsComponent<T> && requires {
+  { T::is_listed } -> std::convertible_to<bool>;
+} && T::is_listed;
+
 //! Concept to check if a Component has dependencies.
 template <typename T>
 concept IsComponentWithDependencies = IsComponent<T> && requires {

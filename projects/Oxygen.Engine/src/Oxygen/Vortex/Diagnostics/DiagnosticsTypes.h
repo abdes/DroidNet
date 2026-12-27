@@ -88,7 +88,6 @@ enum class DiagnosticsPassKind : std::uint8_t {
 
 enum class DiagnosticsDebugPath : std::uint8_t {
   kNone,
-  kForwardMeshVariant,
   kDeferredFullscreen,
   kServicePass,
   kExternalToolOnly,
@@ -225,8 +224,6 @@ struct DiagnosticsFrameSnapshot {
   switch (path) {
   case DiagnosticsDebugPath::kNone:
     return "None";
-  case DiagnosticsDebugPath::kForwardMeshVariant:
-    return "ForwardMeshVariant";
   case DiagnosticsDebugPath::kDeferredFullscreen:
     return "DeferredFullscreen";
   case DiagnosticsDebugPath::kServicePass:

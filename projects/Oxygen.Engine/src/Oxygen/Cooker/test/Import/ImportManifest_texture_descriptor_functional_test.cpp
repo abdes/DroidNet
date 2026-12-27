@@ -79,10 +79,13 @@ NOLINT_TEST(ImportManifestTextureDescriptorTest,
   const auto manifest
     = ImportManifest::Parse(manifest_json.dump(), root, {}, errors);
   ASSERT_HAS_VALUE(manifest) << DiagnosticSummary(errors);
-  const auto requests = manifest->BuildRequests(errors);
-  ASSERT_EQ(requests.size(), 2U) << DiagnosticSummary(errors);
-  EXPECT_EQ(requests.at(0).source_key, oxygen::data::SourceKey { defaults });
-  EXPECT_EQ(requests.at(1).source_key, oxygen::data::SourceKey { job_key });
+  ASSERT_EQ(manifest->jobs.size(), 2U);
+  const auto first = manifest->jobs.at(0).BuildRequest(errors);
+  const auto second = manifest->jobs.at(1).BuildRequest(errors);
+  ASSERT_HAS_VALUE(first) << DiagnosticSummary(errors);
+  ASSERT_HAS_VALUE(second) << DiagnosticSummary(errors);
+  EXPECT_EQ(first->source_key, oxygen::data::SourceKey { defaults });
+  EXPECT_EQ(second->source_key, oxygen::data::SourceKey { job_key });
 }
 
 NOLINT_TEST(ImportManifestTextureDescriptorTest,

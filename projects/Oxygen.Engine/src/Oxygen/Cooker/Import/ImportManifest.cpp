@@ -482,6 +482,8 @@ namespace {
       manifest_dir, defaults.scripting_sidecar.cooked_context_roots);
     ResolveContextRootsRelativeToManifest(
       manifest_dir, defaults.input.cooked_context_roots);
+    ResolveContextRootsRelativeToManifest(
+      manifest_dir, defaults.physics_sidecar.cooked_context_roots);
   }
 
   auto ResolveCookedRootsRelativeToManifest(
@@ -512,6 +514,8 @@ namespace {
       manifest_dir, job.scripting_sidecar.cooked_context_roots);
     ResolveContextRootsRelativeToManifest(
       manifest_dir, job.input.cooked_context_roots);
+    ResolveContextRootsRelativeToManifest(
+      manifest_dir, job.physics_sidecar.cooked_context_roots);
   }
 
   auto TrimInPlace(std::string& value) -> void
@@ -610,7 +614,8 @@ namespace {
   //! Reads the identity a job cooks.
   /*!
    The schema checks the value of `virtual_path`; which jobs name one is a rule
-   of the job type.
+   of the job type. An identity is an authored path, so it is refused in derived
+   content here; the job checks the other path rules where it places its asset.
   */
   auto ReadJobVirtualPath(const json& job, const json::json_pointer& job_ptr,
     ImportManifestJob& manifest_job, const Findings& findings) -> bool
@@ -636,6 +641,15 @@ namespace {
       return false;
     }
     manifest_job.virtual_path = job.at("virtual_path").get<std::string>();
+    if (content::ValidateVirtualPath(
+          manifest_job.virtual_path, content::VirtualPathRuleSet::kAuthored)
+      == content::VirtualPathError::kDerivedContent) {
+      findings.Error(content::vpath_codes::kSegmentDerivedContent,
+        fmt::format("'{}' lies in derived content, where nothing is cooked",
+          manifest_job.virtual_path),
+        (job_ptr / "virtual_path").to_string());
+      return false;
+    }
     manifest_job.texture.virtual_path = manifest_job.virtual_path;
     manifest_job.input.virtual_path = manifest_job.virtual_path;
     manifest_job.gltf.virtual_path = manifest_job.virtual_path;
@@ -843,6 +857,7 @@ namespace {
       CHECK_F(backend.has_value(), "The schema refuses an unknown backend");
       settings.physics_backend = *backend;
     }
+    ApplyCookedContextRoots(obj, settings);
   }
 
   auto ApplyPipelineConcurrency(
@@ -1542,7 +1557,7 @@ auto ImportManifest::LoadBatch(
   for (const auto& manifest : manifests) {
     tables.push_back(*manifest.mounts);
   }
-  const auto conflicts = CheckMountNameConflicts(tables);
+  const auto conflicts = CheckMountConflicts(tables);
   diagnostics.insert(diagnostics.end(), conflicts.begin(), conflicts.end());
   if (!conflicts.empty()) {
     return std::nullopt;
@@ -1807,21 +1822,8 @@ auto ImportManifest::AddBaseCookedContextRoots(
     prepend(job.geometry_descriptor.cooked_context_roots);
     prepend(job.scripting_sidecar.cooked_context_roots);
     prepend(job.input.cooked_context_roots);
+    prepend(job.physics_sidecar.cooked_context_roots);
   }
-}
-
-auto ImportManifest::BuildRequests(std::vector<ImportDiagnostic>& diagnostics,
-  const std::shared_ptr<const CapturedInputSet>& captured_inputs) const
-  -> std::vector<ImportRequest>
-{
-  std::vector<ImportRequest> requests;
-  requests.reserve(jobs.size());
-  for (const auto& job : jobs) {
-    if (auto request = job.BuildRequest(diagnostics, captured_inputs)) {
-      requests.push_back(std::move(*request));
-    }
-  }
-  return requests;
 }
 
 } // namespace oxygen::content::import

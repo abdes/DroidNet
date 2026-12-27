@@ -42,6 +42,8 @@
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
+#include <Oxygen/Composition/TypeErased.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
@@ -282,21 +284,22 @@ inline auto GetResourceTypeIdByIndex(std::size_t type_index)
 //! An entry's cost against the content cache's budget: the cooked bytes it
 //! holds, a resource's payload or an asset's descriptor. Both are fixed once
 //! the entry is decoded, as the cache's policy requires.
-auto CookedBytes(const std::shared_ptr<void>& value, const oxygen::TypeId type)
-  -> std::size_t
+auto CookedBytes(const oxygen::TypeErased& value) -> std::size_t
 {
+  using oxygen::As;
   using oxygen::content::internal::VisitAssetType;
   using oxygen::content::internal::VisitResourceType;
+  const auto type = value.GetTypeId();
   return VisitAssetType(
     type,
     [&value]<typename T> -> std::size_t {
-      return static_cast<const T*>(value.get())->GetDescriptorSize();
+      return As<T>(value)->GetDescriptorSize();
     },
     [&value, type] -> std::size_t {
       return VisitResourceType(
         type,
         [&value]<typename T> -> std::size_t {
-          return static_cast<const T*>(value.get())->GetDataSize();
+          return As<T>(value)->GetDataSize();
         },
         [type] -> std::size_t {
           ABORT_F("The content cache holds no entry of type {}", type);
@@ -444,43 +447,49 @@ struct MountedInputContextDesc {
   std::string name;
 };
 
+//! The descriptor and name of the input context `key` of `source`; none, with
+//! a warning, when its descriptor cannot be read.
 auto ReadInputMappingContextAssetDesc(const internal::IContentSource& source,
   const oxygen::data::AssetKey& key) -> std::optional<MountedInputContextDesc>
-{
+try {
+  const auto refuse = [&key](const std::string_view reason) -> std::nullopt_t {
+    LOG_F(WARNING, "input context {} is left out: {}",
+      oxygen::data::to_string(key), reason);
+    return std::nullopt;
+  };
   auto desc_reader = source.CreateAssetDescriptorReader(key);
   if (!desc_reader) {
-    return std::nullopt;
+    return refuse("its descriptor is absent");
   }
 
   const auto base_pos = desc_reader->Position();
   auto blob = desc_reader->ReadBlob(
     sizeof(oxygen::data::pak::input::InputMappingContextAssetDesc));
   if (!base_pos || !blob) {
-    return std::nullopt;
+    return refuse("its descriptor is truncated");
   }
   const auto parsed_desc = oxygen::serio::CopyAt<
     oxygen::data::pak::input::InputMappingContextAssetDesc>(
     std::span<const std::byte>(*blob));
   if (!parsed_desc) {
-    return std::nullopt;
+    return refuse("its descriptor is truncated");
   }
 
   auto result = MountedInputContextDesc {};
   result.desc = *parsed_desc;
   if (static_cast<oxygen::data::AssetType>(result.desc.header.asset_type)
     != oxygen::data::AssetType::kInputMappingContext) {
-    return std::nullopt;
+    return refuse("its descriptor is of another kind of asset");
   }
-  try {
-    result.name = oxygen::content::loaders::ResolveDescriptorString(
-      oxygen::content::loaders::ReadDescriptorStrings(
-        *desc_reader, *base_pos, result.desc.header),
-      result.desc.header.name_offset, "input context name");
-  } catch (const std::runtime_error&) {
-    return std::nullopt;
-  }
-
+  result.name = oxygen::content::loaders::ResolveDescriptorString(
+    oxygen::content::loaders::ReadDescriptorStrings(
+      *desc_reader, *base_pos, result.desc.header),
+    result.desc.header.name_offset, "input context name");
   return result;
+} catch (const std::runtime_error& error) {
+  LOG_F(WARNING, "input context {} is left out: {}",
+    oxygen::data::to_string(key), error.what());
+  return std::nullopt;
 }
 
 //! The effective input contexts of `view`, each read from its descriptor.
@@ -1482,32 +1491,17 @@ auto AssetLoader::PrepareMountSetAsync(
           });
           continue;
         }
-        const auto marker
-          = normalized / data::loose_cooked::kGenerationLeaseFileName;
-        if (std::filesystem::exists(base::ToNativePath(marker))) {
-          auto lease
-            = serio::FileLock::TryAcquire(marker, serio::FileLockMode::kShared);
-          if (!lease) {
-            throw std::system_error(
-              lease.error(), "Acquire candidate generation lease");
-          }
-          prepared.push_back({
-            .source = std::make_shared<internal::LooseCookedSource>(normalized,
-              verify ? internal::LooseCookedSource::OpenMode::kVerifyContent
-                     : internal::LooseCookedSource::OpenMode::kValidateMetadata,
-              std::move(lease).value(), driver),
-            .kind
-            = internal::ContentSourceRegistry::PreparedSourceKind::kGeneration,
-          });
-        } else {
-          prepared.push_back({
-            .source = std::make_shared<internal::LooseCookedSource>(normalized,
-              verify ? internal::LooseCookedSource::OpenMode::kVerifyContent
-                     : internal::LooseCookedSource::OpenMode::kValidateMetadata,
-              serio::FileLock {}, driver),
-            .kind = internal::ContentSourceRegistry::PreparedSourceKind::kLoose,
-          });
-        }
+        auto lease = internal::LooseCookedSource::LeaseGeneration(normalized);
+        const auto kind = lease.IsLocked()
+          ? internal::ContentSourceRegistry::PreparedSourceKind::kGeneration
+          : internal::ContentSourceRegistry::PreparedSourceKind::kLoose;
+        prepared.push_back({
+          .source = std::make_shared<internal::LooseCookedSource>(normalized,
+            verify ? internal::LooseCookedSource::OpenMode::kVerifyContent
+                   : internal::LooseCookedSource::OpenMode::kValidateMetadata,
+            std::move(lease), driver),
+          .kind = kind,
+        });
       }
       return prepared;
     });
@@ -1590,6 +1584,10 @@ auto AssetLoader::CommitPreparedMounts(PreparedMountSet&& prepared)
           key.get(), GetResourceTypeIdByIndex(static_cast<size_t>(*kind)));
       }
     }
+  }
+  for (const auto& source : state.registry.Sources()) {
+    WarnUnmetRequirements(
+      state.registry, source->GetSourceKey(), source->DebugName());
   }
   {
     auto collect
@@ -1999,8 +1997,7 @@ auto AssetLoader::EnumerateMountedSources() const
     IAssetLoader::MountedSourceEntry entry {};
     entry.source_key = source->GetSourceKey();
     entry.source_id = source_ids.at(i);
-    entry.source_kind
-      = source->GetTypeId() == internal::LooseCookedSource::ClassTypeId()
+    entry.source_kind = Is<internal::LooseCookedSource>(*source)
       ? IAssetLoader::ContentSourceKind::kLooseCooked
       : IAssetLoader::ContentSourceKind::kPak;
     entry.source_path = source->SourcePath();
@@ -2288,12 +2285,12 @@ auto AssetLoader::LoadTextureAsync(
 {
   auto decoded = co_await LoadResourceAsyncFromCookedErased(
     data::TextureResource::ClassTypeId(), cooked.key, cooked.bytes);
-  co_return std::static_pointer_cast<data::TextureResource>(std::move(decoded));
+  co_return As<data::TextureResource>(decoded);
 }
 
 auto AssetLoader::LoadResourceAsyncFromCookedErased(const TypeId type_id,
   const ResourceKey key, std::span<const uint8_t> bytes, LoadRequest request)
-  -> co::Co<std::shared_ptr<void>>
+  -> co::Co<TypeErased>
 {
   BeginAcceptedLoad();
   const auto completion
@@ -2372,12 +2369,8 @@ auto AssetLoader::PinAsset(const data::AssetKey& key) -> ResidencyPin
 
 auto AssetLoader::AssetCacheKey(const data::Asset& asset) const -> uint64_t
 {
-  const auto& retained = asset.GetRuntimeBindings();
-  if (retained
-    && retained->GetTypeId() == internal::ContentBindingBundle::ClassTypeId()) {
-    const auto bindings
-      = std::static_pointer_cast<const internal::ContentBindingBundle>(
-        retained);
+  if (const auto bindings
+    = As<internal::ContentBindingBundle>(asset.GetRuntimeBindings())) {
     const auto* identity = identities_->FindAsset(bindings->Identity());
     if (identity && identity->source == asset.GetSourceOrigin().instance
       && identity->asset == asset.GetAssetKey()
@@ -2413,15 +2406,6 @@ auto AssetLoader::DecodeAssetAsyncErasedImpl(const TypeId type_id,
 {
   AssertOwningThread();
 
-  if (!nursery_) {
-    throw std::runtime_error(
-      "AssetLoader must be activated before async loads (LoadAssetAsync)");
-  }
-  if (!thread_pool_) {
-    throw std::runtime_error(
-      "AssetLoader requires a thread pool for async loads (LoadAssetAsync)");
-  }
-
   // The caller selected the origin before admission; keep it through decode.
   const auto resolved_id = preferred_source_id.has_value()
     ? preferred_source_id
@@ -2432,7 +2416,7 @@ auto AssetLoader::DecodeAssetAsyncErasedImpl(const TypeId type_id,
   if (!resolved_id || !source_content || !source_content->HasAsset(key)) {
     co_return {
       .source_id = {},
-      .asset = nullptr,
+      .asset = {},
       .dependency_collector = nullptr,
       .references = {},
     };
@@ -2489,7 +2473,7 @@ auto AssetLoader::DecodeAssetAsyncErasedImpl(const TypeId type_id,
 
   AssertOwningThread();
   if (!impl_->source_registry.AcquireSource(source_id)) {
-    decoded.asset.reset();
+    decoded.asset = {};
   }
   co_return decoded;
 }
@@ -2550,7 +2534,7 @@ auto AssetLoader::PrepareAssetLoadRequest(const data::AssetKey& key,
     return std::nullopt;
   }
   const auto& view = scope.state_->view;
-  const auto token = source->HasKeyReferences(key) && view
+  const auto token = source->BindsThroughLayers(key) && view
     ? view->IdentityOwner()
     : std::shared_ptr<const internal::BindingViewId> {};
   const auto id = identities_->Intern(
@@ -2576,7 +2560,16 @@ auto AssetLoader::BindExternalTextures(const data::Asset& asset,
     if (reference.kind != data::KeyReferenceKind::kTexture || view == nullptr) {
       continue;
     }
-    const auto match = view->ResolveTexture(reference.key);
+    auto match = decltype(view->ResolveTexture(reference.key)) {};
+    try {
+      match = view->ResolveTexture(reference.key);
+    } catch (const std::exception& error) {
+      LOG_F(WARNING,
+        "Asset '{}' shows the error texture for texture {}, whose descriptor "
+        "cannot be read: {}",
+        asset.GetAssetName(), nostd::to_string(reference.key), error.what());
+      continue;
+    }
     if (!match) {
       LOG_F(WARNING,
         "Asset '{}' shows the error texture for texture {}, which no mounted "
@@ -2788,8 +2781,8 @@ auto AssetLoader::LoadResourceAsync(const oxygen::content::ResourceKey key,
     if (!decoded) {
       co_return nullptr;
     }
-    auto typed = std::static_pointer_cast<T>(decoded.owner);
-    if (typed->GetTypeId() != T::ClassTypeId()) {
+    auto typed = As<T>(decoded.owner);
+    if (!typed) {
       if constexpr (std::same_as<T, data::TextureResource>) {
         RecordResourceTelemetry(data::TextureResource::ClassTypeId(),
           LoadTelemetryEvent::kTypeMismatch);
@@ -2830,7 +2823,7 @@ auto AssetLoader::RetireCacheEntry(
   const internal::ContentReleaseQueue::Cache::RetiredEntry& retired,
   const EvictionReason reason) -> void
 {
-  UnloadObject(retired.entry.GetKey(), retired.type, reason);
+  UnloadObject(retired.entry.GetKey(), retired.value.GetTypeId(), reason);
 }
 
 void oxygen::content::AssetLoader::UnloadObject(const uint64_t cache_key,
@@ -3031,22 +3024,20 @@ auto AssetLoader::MakeTextureResourceKeyForAsset(
   AssertOwningThread();
   const auto resolved
     = context_asset.GetReferences().ResolveTexture(resource_index);
-  const auto& retained = context_asset.GetRuntimeBindings();
-  if (!resolved || !retained
-    || retained->GetTypeId() != internal::ContentBindingBundle::ClassTypeId()) {
+  const auto bindings
+    = As<internal::ContentBindingBundle>(context_asset.GetRuntimeBindings());
+  if (!resolved || !bindings) {
     // Not an asset this loader bound; its fields show nothing it holds.
     return std::nullopt;
   }
-  const auto& bindings
-    = static_cast<const internal::ContentBindingBundle&>(*retained);
   const auto source = context_asset.GetSourceOrigin().instance;
   const auto local = [this, source](const ResourceIndexT index) -> ResourceKey {
     return InternResourceKey(source, kTextureResourceTypeIndex, index);
   };
   const auto holds = [&bindings](const ResourceKey texture) -> bool {
-    return bindings.FindResource(texture) != nullptr;
+    return bindings->FindResource(texture) != nullptr;
   };
-  return ShownTexture(*resolved, bindings, local, holds);
+  return ShownTexture(*resolved, *bindings, local, holds);
 }
 
 auto AssetLoader::MakeScriptResourceKeyForAsset(
@@ -3104,14 +3095,9 @@ auto AssetLoader::GetPhysicsBindings(const data::Asset& context) const
 {
   AssertOwningThread();
   static_cast<void>(AssetCacheKey(context));
-  const auto& bindings = context.GetRuntimeBindings();
-  if (!bindings
-    || bindings->GetTypeId() != internal::ContentBindingBundle::ClassTypeId()) {
-    return nullptr;
-  }
-  return std::static_pointer_cast<const internal::ContentBindingBundle>(
-    bindings)
-    ->Physics();
+  const auto bindings
+    = As<internal::ContentBindingBundle>(context.GetRuntimeBindings());
+  return bindings ? bindings->Physics() : nullptr;
 }
 
 auto AssetLoader::MakePhysicsResourceKeyForAsset(
@@ -3291,15 +3277,11 @@ auto AssetLoader::GetDebugAssetDependencyMap() const -> DebugAssetDependencyMap
     if (!parent) {
       continue;
     }
-    const auto& retained = parent->GetRuntimeBindings();
-    if (!retained
-      || retained->GetTypeId()
-        != internal::ContentBindingBundle::ClassTypeId()) {
+    const auto bundle
+      = As<internal::ContentBindingBundle>(parent->GetRuntimeBindings());
+    if (!bundle) {
       continue;
     }
-    const auto bundle
-      = std::static_pointer_cast<const internal::ContentBindingBundle>(
-        retained);
     for (const auto& child : bundle->Assets()) {
       const auto id = AssetCacheKey(*child.owner);
       if (id != 0U) {
@@ -3365,7 +3347,7 @@ auto AssetLoader::FindAssetId(const data::AssetKey& key,
   if (!source) {
     return 0;
   }
-  const auto view = source->HasKeyReferences(key)
+  const auto view = source->BindsThroughLayers(key)
     ? impl_->source_registry.CurrentViewId()
     : internal::BindingViewId {};
   return identities_

@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Core/Meta/Physics/Backend.h>
 
@@ -56,6 +57,11 @@ struct PhysicsSidecarImportSettings final {
 
   //! Absolute loose-cooked output root (CLI/manifest authored value).
   std::string cooked_root;
+
+  //! Absolute cooked sources (loose cooked roots or pak files) that resolve
+  //! the target scene and the bound assets beneath the cooked root, lowest
+  //! priority first.
+  std::vector<std::string> cooked_context_roots;
 
   //! Optional human-readable job name.
   std::string job_name;

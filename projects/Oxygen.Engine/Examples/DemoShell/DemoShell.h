@@ -184,6 +184,9 @@ public:
   //! Returns true when the main Vortex scene view should request local fog.
   [[nodiscard]] auto IsLocalFogPassRequested() const -> bool;
 
+  //! How much of the window the side bar covers at the left, in pixels.
+  [[nodiscard]] auto GetSideBarWidth() const -> float;
+
   //! Returns the content loader view model (may be null).
   [[nodiscard]] auto GetContentVm() const -> observer_ptr<ui::ContentVm>;
 

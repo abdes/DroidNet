@@ -7,10 +7,14 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/Composition.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -151,15 +155,24 @@ public:
       graph_data_; //!< Cached pointer to the GraphData component
   };
 
+  //! Makes a node of a scene.
+  /*!
+   @param components Has the components of all nodes of the scene.
+   @param number The handle by which the scene finds this node.
+  */
+  OXGN_SCN_API SceneNodeImpl(ComponentStore& components,
+    const ThingNumber& number, const std::string& name, Flags flags);
+  //! Makes a node that is in no scene.
   OXGN_SCN_API explicit SceneNodeImpl(
     const std::string& name, Flags flags = kDefaultFlags);
 
   ~SceneNodeImpl() override = default;
 
   OXGN_SCN_API SceneNodeImpl(const SceneNodeImpl& other);
-  OXGN_SCN_API auto operator=(const SceneNodeImpl& other) -> SceneNodeImpl&;
   OXGN_SCN_API SceneNodeImpl(SceneNodeImpl&& other) noexcept;
-  OXGN_SCN_API auto operator=(SceneNodeImpl&& other) noexcept -> SceneNodeImpl&;
+  // To assign would change a node without the scene knowing.
+  auto operator=(const SceneNodeImpl&) -> SceneNodeImpl& = delete;
+  auto operator=(SceneNodeImpl&&) -> SceneNodeImpl& = delete;
 
   OXGN_SCN_NDAPI auto GetName() const noexcept -> std::string_view;
   OXGN_SCN_API auto SetName(std::string_view name) noexcept -> void;
@@ -167,7 +180,12 @@ public:
   //=== Node Flags Accessors ===----------------------------------------------//
 
   OXGN_SCN_NDAPI auto GetFlags() const noexcept -> const Flags&;
-  OXGN_SCN_NDAPI auto GetFlags() noexcept -> Flags&;
+
+  //! Whether the node is shown, also with regard to what it inherits.
+  [[nodiscard]] auto IsVisible() const noexcept -> bool
+  {
+    return GetFlags().GetEffectiveValue(SceneNodeFlags::kVisible);
+  }
 
   //=== Graph Aware View ===--------------------------------------------------//
 
@@ -176,41 +194,78 @@ public:
 
   //=== Transform management ===----------------------------------------------//
 
-  //! Marks the node's transform as requiring recalculation.
-  OXGN_SCN_API auto MarkTransformDirty() noexcept -> void;
-
   //! Checks whether the node's transform requires recalculation.
   OXGN_SCN_NDAPI auto IsTransformDirty() const noexcept -> bool;
-  //! Returns number of dirty-transform nodes in this node subtree (including
-  //! this node).
-  OXGN_SCN_NDAPI auto GetDirtyTransformSubtreeCount() const noexcept
-    -> std::uint32_t;
-  //! Sets number of dirty-transform nodes in this node subtree (including this
-  //! node).
-  OXGN_SCN_API auto SetDirtyTransformSubtreeCount(std::uint32_t count) noexcept
-    -> void;
 
-  //! Updates the node's world transformation matrices.
-  OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> void;
+  //! Updates the node's world transformation matrices. True when its place in
+  //! the world came out differently.
+  OXGN_SCN_API auto UpdateTransforms(const Scene& scene) -> bool;
 
   //=== Cloning Support ===---------------------------------------------------//
 
-  [[nodiscard]] static auto IsCloneable() noexcept -> bool { return true; }
-  OXGN_SCN_NDAPI auto Clone() const -> std::unique_ptr<SceneNodeImpl>;
+  // `Clone` and `CloneInto` come from `CloneableMixin`. A clone is an orphan.
 
   //=== Dynamic Components Support ===----------------------------------------//
 
   // SceneNodeImpl supports adding, removing and replacing certain components
-  // after construction.
-  using Composition::AddComponent;
-  using Composition::RemoveComponent;
-  using Composition::ReplaceComponent;
+  // after construction. A component whose changes the scene has to know of asks
+  // for a key, so that only an interface of `SceneNode` can do it.
+
+  template <IsComponent T, typename... Args>
+    requires IsTyped<T> && (!detail::IsNoted<T>)
+  auto AddComponent(Args&&... args) -> T&
+  {
+    return Composition::AddComponent<T>(std::forward<Args>(args)...);
+  }
+
+  template <IsComponent T, typename... Args>
+    requires IsTyped<T> && detail::IsNoted<T>
+  auto AddComponent(detail::WriteKey /*key*/, Args&&... args) -> T&
+  {
+    return Composition::AddComponent<T>(std::forward<Args>(args)...);
+  }
+
+  template <IsComponent T>
+    requires IsTyped<T> && (!detail::IsNoted<T>)
+  auto RemoveComponent() -> void
+  {
+    Composition::RemoveComponent<T>();
+  }
+
+  template <IsComponent T>
+    requires IsTyped<T> && detail::IsNoted<T>
+  auto RemoveComponent(detail::WriteKey /*key*/) -> void
+  {
+    Composition::RemoveComponent<T>();
+  }
+
+  template <IsComponent Old, IsComponent New = Old, typename... Args>
+    requires IsTyped<Old> && IsTyped<New> && (!detail::IsNoted<Old>)
+    && (!detail::IsNoted<New>)
+  auto ReplaceComponent(Args&&... args) -> New&
+  {
+    return Composition::ReplaceComponent<Old, New>(std::forward<Args>(args)...);
+  }
+
+  template <IsComponent Old, IsComponent New = Old, typename... Args>
+    requires IsTyped<Old> && IsTyped<New> && detail::IsNoted<Old>
+    && detail::IsNoted<New>
+  auto ReplaceComponent(detail::WriteKey /*key*/, Args&&... args) -> New&
+  {
+    return Composition::ReplaceComponent<Old, New>(std::forward<Args>(args)...);
+  }
 
 protected:
-  // Used primarily for testing, and for creating an empty object when cloning
-  // from another one.
-  SceneNodeImpl() = default;
-  friend class CloneableMixin;
+  //! A node always has its name, flags, place and links, and one camera at
+  //! most.
+  OXGN_SCN_NDAPI auto Allows(const ComponentChange& change) const
+    -> bool override;
+
+  // The scene has to know of each change, so these are for it. Everybody else
+  // goes through `SceneNode`.
+
+  //! Marks the node's transform as requiring recalculation.
+  OXGN_SCN_API auto MarkTransformDirty() noexcept -> void;
 
   //! Marks the node transform matrices as clean, without updating them.
   /*!
@@ -226,14 +281,19 @@ protected:
   OXGN_SCN_API auto ClearTransformDirty() noexcept -> void;
 
 private:
+  friend class CloneableMixin<SceneNodeImpl>;
+  friend class Scene;
+  friend class SceneNode;
+  OXGN_SCN_API explicit SceneNodeImpl(const CloneOf& clone);
+
   [[nodiscard]] auto ShouldIgnoreParentTransform() const
   {
     return GetFlags().GetEffectiveValue(SceneNodeFlags::kIgnoreParentTransform);
   }
 
-  // Cached GraphNode for efficient access - always initialized, using
-  // std::optional for efficiency
-  mutable std::optional<GraphNode> cached_graph_node_ {};
+  // Finds the links of this node without asking for the component. Each
+  // constructor sets it, once the components are there.
+  GraphNode graph_node_ { nullptr, nullptr };
 };
 
 } // namespace oxygen::scene

@@ -97,7 +97,7 @@ auto GpuWorkOverlay::RegisterConsoleBindings(console::Console& console) -> void
 
 auto GpuWorkOverlay::Draw(const observer_ptr<vortex::Renderer> renderer,
   const bool shown, const std::optional<ViewId> main_view,
-  const std::chrono::milliseconds budget, const float top_margin) -> void
+  const std::chrono::microseconds budget, const float top_margin) -> void
 {
   if (!shown || renderer != leased_renderer_) {
     Release();

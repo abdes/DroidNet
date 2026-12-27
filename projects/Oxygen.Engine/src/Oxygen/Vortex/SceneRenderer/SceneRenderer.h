@@ -28,6 +28,7 @@
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextureLeasePool.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
@@ -37,6 +38,7 @@
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/Generated.ViewContracts.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/ResidentContentRevision.h>
 #include <Oxygen/Vortex/Types/ScreenHzbFrameBindings.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
@@ -94,9 +96,6 @@ public:
   struct DeferredLightingState {
     bool consumed_published_scene_textures { false };
     bool accumulated_into_scene_color { false };
-    bool used_outside_volume_local_lights { false };
-    bool used_camera_inside_local_lights { false };
-    bool used_non_perspective_local_lights { false };
     ShaderVisibleIndex consumed_scene_depth_srv { kInvalidShaderVisibleIndex };
     ShaderVisibleIndex consumed_scene_color_uav { kInvalidShaderVisibleIndex };
     std::array<ShaderVisibleIndex, 4> consumed_gbuffer_srvs {
@@ -106,15 +105,8 @@ public:
       kInvalidShaderVisibleIndex,
     };
     std::uint32_t directional_light_count { 0U };
-    std::uint32_t point_light_count { 0U };
-    std::uint32_t spot_light_count { 0U };
     std::uint32_t local_light_count { 0U };
-    std::uint32_t outside_volume_local_light_count { 0U };
-    std::uint32_t camera_inside_local_light_count { 0U };
-    std::uint32_t direct_local_light_pass_count { 0U };
-    std::uint32_t non_perspective_local_light_count { 0U };
     bool owned_by_lighting_service { false };
-    bool used_service_owned_local_light_geometry { false };
     ViewId published_view_id { kInvalidViewId };
     ShaderVisibleIndex published_view_frame_bindings_slot {
       kInvalidShaderVisibleIndex
@@ -153,6 +145,8 @@ public:
   OXGN_VRTX_API void OnStandaloneFrameStart(frame::SequenceNumber sequence,
     frame::Slot slot, std::optional<glm::uvec2> frame_extent);
   OXGN_VRTX_API void OnPreRender(const engine::FrameContext& frame);
+  //! Prepares the scene, all views of the family, and their lights, before the
+  //! first of them is drawn.
   OXGN_VRTX_API void PrimePreparedViews(RenderContext& ctx);
   OXGN_VRTX_API auto PrepareExposureDomain(
     RenderContext& ctx, graphics::CommandRecorder& recorder) -> bool;
@@ -168,17 +162,23 @@ public:
   OXGN_VRTX_API auto OnRender(RenderContext& ctx) -> bool;
   [[nodiscard]] OXGN_VRTX_API auto InspectViewRenderStatus(ViewId view_id) const
     -> std::optional<ViewRenderStatus>;
+  //! Without those of textures and meshes, which the renderer has.
   [[nodiscard]] OXGN_VRTX_API auto GetResidentContentRevision() const noexcept
     -> ResidentContentRevision;
   [[nodiscard]] auto ResolveViewLightingFrameSlot(ViewId view_id) const
     -> ShaderVisibleIndex;
   OXGN_VRTX_API void OnCompositing(RenderContext& ctx);
   OXGN_VRTX_API void OnFrameEnd(const engine::FrameContext& frame);
+  //! The places of the shapes of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetShapeStats() const -> resources::ResidencyStats;
+  //! The draws of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetDrawStats() const -> resources::ResidencyStats;
+  OXGN_VRTX_NDAPI auto GetLocalLightStats() const -> resources::ResidencyStats;
   OXGN_VRTX_API void RemoveViewState(ViewId view_id,
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle);
   OXGN_VRTX_API void PreserveRemovedExposureSource(
-    std::shared_ptr<const ExposureSourceLoss> loss);
+    const std::shared_ptr<const ExposureSourceLoss>& loss);
 
   OXGN_VRTX_API void PublishDepthPrepassProducts();
   //! False when the view's frame bindings could not be republished.
@@ -234,6 +234,16 @@ public:
   OXGN_VRTX_API void InvalidatePublishedViewFrameBindings();
 
 private:
+  //! Brings the lights of the scene up to date, when a view of the family wants
+  //! them.
+  auto SelectFamilyLights(const RenderContext& ctx) -> void;
+  //! Sends what changed of them, and sorts them into the grid of each view.
+  auto BuildFamilyLightGrid(const RenderContext& ctx) -> void;
+  //! Finds which shadow maps are outdated, and which one each view reads.
+  auto PrepareFamilyLocalShadows(const RenderContext& ctx) -> void;
+  //! Gives the selected lights the number of the last ones when nothing of them
+  //! is different, and the next number otherwise.
+  auto NumberLightSelection() -> void;
   auto ReportLightingFailure(
     LightingPreparationFailure failure, ViewId fallback_view) -> void;
   std::unordered_map<ViewId, LightingPreparationFailure>
@@ -304,6 +314,12 @@ private:
   OXGN_VRTX_API auto RenderDebugVisualization(RenderContext& ctx,
     graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
     -> bool;
+  auto EnsureDebugVisualizationFramebuffer(const SceneTextures& scene_textures)
+    -> void;
+  //! Removes what the base pass wrote, such as emitted light, so that scene
+  //! color receives only the lighting terms of the debug mode.
+  auto ClearSceneColorForDebugLighting(graphics::CommandRecorder& recorder,
+    const SceneTextures& scene_textures) -> void;
   OXGN_VRTX_API auto RenderDeferredLighting(RenderContext& ctx,
     graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
     -> bool;
@@ -338,10 +354,14 @@ private:
   DeferredLightingState deferred_lighting_state_ {};
   EnvironmentLightingState environment_lighting_state_ {};
   FrameLightSelection frame_light_selection_ {};
+  LocalLights frame_local_lights_ {};
+  //! Those that got a number last. Zero stands for none.
+  FrameLightSelection last_light_selection_ { .selection_epoch = 1U };
+  LocalLightsRevision last_local_lights_revision_;
   std::vector<PreparedViewLightingInput> frame_lighting_views_;
   std::vector<PreparedViewShadowInput> frame_shadow_views_;
-  std::vector<PreparedViewShadowInput> frame_shadow_preparation_views_;
-  std::optional<frame::SequenceNumber> lighting_grid_built_sequence_;
+  //! Why no view of the family can be lit. None when they can.
+  std::optional<LightingPreparationFailure> family_lighting_failure_;
   bool published_view_post_processed_ { false };
   //! The frame BeginFrame last started; a second call in it is a no-op.
   frame::SequenceNumber begun_frame_sequence_ { frame::kInvalidSequenceNumber };

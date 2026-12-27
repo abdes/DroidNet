@@ -47,6 +47,7 @@ target_sources(
   ${META_MODULE_TARGET}
   PRIVATE
     "gtest_main.cpp"
+    "LoadedModule.cpp"
     "ScopedTempDir.cpp"
   INTERFACE
     FILE_SET HEADERS
@@ -54,6 +55,7 @@ target_sources(
     BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
     FILES
       "GTest.h"
+      "LoadedModule.h"
       "ScopedLogCapture.h"
       "ScopedStreamCapture.h"
       "ScopedTempDir.h"
@@ -90,6 +92,7 @@ target_link_libraries(
     oxygen::base
     GTest::gtest
     GTest::gmock
+    ${CMAKE_DL_LIBS}
 )
 
 # ==============================================================================

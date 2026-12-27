@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -219,8 +220,8 @@ namespace {
     t.max_mip_levels = 4U;
     t.max_size = 2048U;
     t.mip_filter = MipFilter::kLanczos;
-    t.color_output_format = Format::kBC1UNormSRGB;
-    t.data_output_format = Format::kBC5UNorm;
+    t.color_output_format = Format::kRGBA8UNormSRGB;
+    t.data_output_format = Format::kRGBA16UNorm;
     t.bc7_quality = Bc7Quality::kHigh;
     t.hdr_handling = HdrHandling::kKeepFloat;
     t.bake_hdr_to_ldr = true;
@@ -290,6 +291,8 @@ namespace {
     const auto settings = ContentSettings();
     settings->SetInt("content.import.up_axis", 9);
     settings->SetInt("content.import.texture.max_mips", 99);
+    settings->SetInt("content.import.texture.color_format",
+      static_cast<std::int64_t>(Format::kBC1UNormSRGB));
     settings->SetString(
       "content.mounts.sources", "zip /a.zip\npak /game.pak\nbroken");
     const ContentSettingsService service;
@@ -298,6 +301,7 @@ namespace {
     EXPECT_EQ(profile.options.coordinate.up_axis,
       content::import::SourceUpAxis::kFromFile);
     EXPECT_EQ(profile.tuning.max_mip_levels, 16U);
+    EXPECT_EQ(profile.tuning.color_output_format, Format::kBC7UNormSRGB);
     const auto sources = service.GetMountSources();
     ASSERT_EQ(sources.size(), 1U);
     EXPECT_EQ(sources.front().kind, data::CookedSourceKind::kPak);

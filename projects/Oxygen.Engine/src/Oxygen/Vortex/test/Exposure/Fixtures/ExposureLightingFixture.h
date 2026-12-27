@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -20,6 +19,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
+#include <Oxygen/Vortex/Types/ViewOutline.h>
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 
@@ -91,9 +91,10 @@ protected:
   unsigned sequence = 0;
   unsigned material_sequence = 0;
   unsigned expected_draws = 1;
-  std::size_t initial_scene_capacity { 8U };
   std::uint32_t surface_view_id = 100U;
   ViewId surface_source_id = kInvalidViewId;
+  //! Of `RenderPublishedSurface`. Null outlines nothing.
+  std::shared_ptr<const ViewOutline> outline;
   std::optional<scene::ExposureSettings> surface_exposure_override;
   bool verify_manual_p = true;
   bool persistent_surface_state = true;

@@ -34,8 +34,6 @@ class LooseCookedIndexRegistry;
 class ScriptAssetImportPipeline final : public Object {
   OXYGEN_TYPED(ScriptAssetImportPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kMaterialAsset;
-
   struct Config {
     size_t queue_capacity = 64;
     uint32_t worker_count = 2;

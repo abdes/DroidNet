@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -46,13 +47,33 @@ namespace oxygen::cooker::testing {
  files by absolute paths under a root no test creates. Adding a file or a
  folder adds its parent folders. A path's canonical spelling is its lexically
  normal one, with the links a test adds resolved.
+
+ It answers as `RealCookerStorage` does, except that:
+ - paths differ by case on every platform;
+ - `Publish` already refuses a folder, which on disk only `Commit` does;
+ - a publication has no `.oxygen-` staging sibling, so `List` never shows one;
+ - a device of `OpenData` fails once its file is removed or moved, where a
+   device on disk keeps the file it opened;
+ - locks exclude holders in this process only, and a held lock file neither
+   creates its parent folders nor keeps them from being removed;
+ - a link changes what `Canonical` returns and nothing else;
+ - it serves one thread, except for `TryLock` and the locks it returns.
 */
 class MemoryFileSystem final : public content::cooked::ImportStorage,
                                public content::import::IMountFileSystem {
 public:
   //! Adds a folder and its parents.
+  /*!
+   @throw std::system_error When the folder or one of its parents is a file.
+  */
   auto AddFolder(const std::filesystem::path& folder) -> void
   {
+    const auto is_file
+      = files_.contains(Key(folder)) || IsBelowFile(Key(folder));
+    if (is_file) {
+      throw std::system_error(
+        std::make_error_code(std::errc::not_a_directory), Key(folder));
+    }
     for (auto path = Key(folder); !path.empty();) {
       if (!folders_.insert(path).second) {
         return;
@@ -75,9 +96,16 @@ public:
   }
 
   //! Adds a file, replacing one at the same path, and its parent folders.
+  /*!
+   @throw std::system_error When the path is a folder, or one of its parents
+     is a file.
+  */
   auto AddFile(const std::filesystem::path& file,
     const std::span<const std::byte> bytes) -> void
   {
+    if (const auto error = PlacementError(Key(file))) {
+      throw std::system_error(error, Key(file));
+    }
     AddFolder(std::filesystem::path(Key(file)).parent_path());
     files_.insert_or_assign(
       Key(file), std::vector<std::byte>(bytes.begin(), bytes.end()));
@@ -168,7 +196,7 @@ public:
   }
 
   //! Makes publishing `path` fail with `error`, as a read-only or locked
-  //! destination does.
+  //! destination does; a publication already started fails at its commit.
   auto FailPublishing(const std::filesystem::path& path,
     const std::error_code error
     = std::make_error_code(std::errc::permission_denied)) -> void
@@ -179,9 +207,8 @@ public:
   [[nodiscard]] auto Publish(const std::filesystem::path& path)
     -> Result<std::unique_ptr<content::cooked::Publication>> override
   {
-    if (const auto it = unpublishable_.find(Key(path));
-      it != unpublishable_.end()) {
-      return ::oxygen::Err(it->second);
+    if (const auto error = PublishError(Key(path))) {
+      return ::oxygen::Err(error);
     }
     return ::oxygen::Ok(std::unique_ptr<content::cooked::Publication>(
       std::make_unique<Publication>(*this, path)));
@@ -193,9 +220,8 @@ public:
     std::filesystem::path path, const std::span<const std::byte> bytes)
     -> co::Co<Result<void>> override
   {
-    if (const auto it = unpublishable_.find(Key(path));
-      it != unpublishable_.end()) {
-      co_return ::oxygen::Err(it->second);
+    if (const auto error = PublishError(Key(path))) {
+      co_return ::oxygen::Err(error);
     }
     AddFile(path, bytes);
     co_return Result<void> {};
@@ -208,6 +234,9 @@ public:
     const std::filesystem::path& path) -> Result<serio::AnyAsyncDevice> override
   {
     if (!files_.contains(Key(path))) {
+      if (const auto error = PlacementError(Key(path))) {
+        return ::oxygen::Err(error);
+      }
       AddFile(path, std::span<const std::byte> {});
     }
     return ::oxygen::Ok(serio::AnyAsyncDevice(DataFile(*this, Key(path))));
@@ -368,6 +397,40 @@ public:
   }
 
 private:
+  //! Whether a parent of the path `key` is a file.
+  [[nodiscard]] auto IsBelowFile(const std::string& key) const -> bool
+  {
+    auto path = std::filesystem::path(key);
+    while (path.has_relative_path()) {
+      path = path.parent_path();
+      if (files_.contains(path.generic_string())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  //! Why the path `key` cannot be a file; no error when it can.
+  [[nodiscard]] auto PlacementError(const std::string& key) const
+    -> std::error_code
+  {
+    if (folders_.contains(key)) {
+      return serio::make_error_code(serio::Error::kIsDirectory);
+    }
+    if (IsBelowFile(key)) {
+      return std::make_error_code(std::errc::not_a_directory);
+    }
+    return {};
+  }
+
+  //! Why the file `key` cannot be published; no error when it can.
+  [[nodiscard]] auto PublishError(const std::string& key) const
+    -> std::error_code
+  {
+    const auto it = unpublishable_.find(key);
+    return it == unpublishable_.end() ? PlacementError(key) : it->second;
+  }
+
   //! The holders of one lock path.
   struct LockState final {
     uint32_t shared = 0;
@@ -452,6 +515,7 @@ private:
     }
 
     //! Writes all of `in` at `at`, growing the file; the gap reads as zero.
+    //! Fails once the file is removed or moved, and never creates it again.
     [[nodiscard]] auto WriteAt(const serio::ByteOffset at,
       const std::span<const std::byte> in) noexcept -> Result<void>
     {
@@ -459,8 +523,20 @@ private:
         failure != file_system_->unwritable_data_.end()) {
         return ::oxygen::Err(failure->second);
       }
+      const auto it = file_system_->files_.find(key_);
+      if (it == file_system_->files_.end()) {
+        return ::oxygen::Err(serio::make_error_code(serio::Error::kNotFound));
+      }
+      if (in.empty()) {
+        return {};
+      }
+      auto& stored = it->second;
+      const auto fits_a_file = in.size() <= stored.max_size()
+        && at.get() <= stored.max_size() - in.size();
+      if (!fits_a_file) {
+        return ::oxygen::Err(std::make_error_code(std::errc::value_too_large));
+      }
       try {
-        auto& stored = file_system_->files_[key_];
         const auto start = static_cast<size_t>(at.get());
         if (stored.size() < start + in.size()) {
           stored.resize(start + in.size());
@@ -477,8 +553,17 @@ private:
     [[nodiscard]] auto Reserve(const serio::ByteCount size) noexcept
       -> Result<void>
     {
+      const auto it = file_system_->files_.find(key_);
+      if (it == file_system_->files_.end()) {
+        return ::oxygen::Err(serio::make_error_code(serio::Error::kNotFound));
+      }
+      auto& stored = it->second;
+      const auto fits_a_file = size.get() <= stored.max_size();
+      if (!fits_a_file) {
+        return ::oxygen::Err(std::make_error_code(std::errc::value_too_large));
+      }
       try {
-        file_system_->files_[key_].reserve(static_cast<size_t>(size.get()));
+        stored.reserve(static_cast<size_t>(size.get()));
         return {};
       } catch (const std::bad_alloc&) {
         return ::oxygen::Err(
@@ -517,7 +602,8 @@ private:
     std::string key_;
   };
 
-  //! Streams into memory; the file appears only when committed.
+  //! Streams into memory; the file appears only when committed. A commit
+  //! spends it, whether it succeeds or not.
   class Publication final : public content::cooked::Publication {
   public:
     Publication(MemoryFileSystem& file_system, std::filesystem::path path)
@@ -530,29 +616,36 @@ private:
     [[nodiscard]] auto Write(const std::span<const std::byte> in) noexcept
       -> Result<void> override
     {
-      return stream_.Write(in);
+      return spent_ ? Spent() : stream_.Write(in);
     }
 
     [[nodiscard]] auto Flush() noexcept -> Result<void> override
     {
-      return stream_.Flush();
+      return spent_ ? Spent() : stream_.Flush();
     }
 
     [[nodiscard]] auto Position() const noexcept -> serio::ByteOffset override
     {
-      return stream_.Position();
+      return spent_ ? serio::ByteOffset { 0 } : stream_.Position();
     }
 
     [[nodiscard]] auto PatchAt(const serio::ByteOffset at,
       const std::span<const std::byte> in) noexcept -> Result<void> override
     {
-      return stream_.PatchAt(at, in);
+      return spent_ ? Spent() : stream_.PatchAt(at, in);
     }
 
     [[nodiscard]] auto Commit() noexcept -> Result<void> override
     {
+      if (spent_) {
+        return Spent();
+      }
+      spent_ = true;
       CHECK_RESULT(stream_.Flush());
       try {
+        if (const auto error = file_system_->PublishError(Key(path_))) {
+          return ::oxygen::Err(error);
+        }
         file_system_->AddFile(path_, file_.Bytes());
       } catch (const std::bad_alloc&) {
         return ::oxygen::Err(std::errc::not_enough_memory);
@@ -565,8 +658,16 @@ private:
     }
 
   private:
+    //! What every call on a spent publication returns.
+    static auto Spent() noexcept -> Result<void>
+    {
+      return ::oxygen::Err(
+        std::make_error_code(std::errc::bad_file_descriptor));
+    }
+
     observer_ptr<MemoryFileSystem> file_system_;
     std::filesystem::path path_;
+    bool spent_ = false;
     // Keep this order: the stream writes `file_` and is destroyed first.
     serio::MemoryFile file_;
     serio::RegionWriteStream<serio::MemoryFile> stream_;

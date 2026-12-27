@@ -41,7 +41,6 @@
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Host/SceneStage.h>
-#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/Vortex/Renderer.h>
 
 namespace oxygen::examples {
@@ -79,16 +78,6 @@ struct DemoShell::Impl {
   observer_ptr<scene::Scene> synced_scene;
 
   bool logged_missing_env_vm_runtime_route { false };
-
-  auto GetInputSystem() const -> observer_ptr<engine::InputSystem>
-  {
-    if (config.engine) {
-      if (auto it = config.engine->GetModule<engine::InputSystem>()) {
-        return observer_ptr { &it->get() };
-      }
-    }
-    return nullptr;
-  }
 
   auto TryGetScene() const -> observer_ptr<scene::Scene>
   {
@@ -186,16 +175,7 @@ auto DemoShell::CompleteInitialization() -> bool
     impl_->config.content_roots);
 
   if (impl_->config.enable_camera_rig) {
-    auto input_system = impl_->GetInputSystem();
-    if (!input_system) {
-      LOG_F(WARNING, "Input system required for camera rig");
-      return false;
-    }
     impl_->camera_rig = std::make_unique<ui::CameraRigController>();
-    if (!impl_->camera_rig->Initialize(input_system)) {
-      LOG_F(WARNING, "CameraRigController initialization failed");
-      return false;
-    }
     impl_->camera_settings_service.BindCameraRig(
       observer_ptr { impl_->camera_rig.get() });
   }
@@ -402,6 +382,11 @@ auto DemoShell::GetFileBrowserService() const -> FileBrowserService&
 auto DemoShell::GetCameraRig() const -> observer_ptr<ui::CameraRigController>
 {
   return observer_ptr { impl_->camera_rig.get() };
+}
+
+auto DemoShell::GetSideBarWidth() const -> float
+{
+  return impl_->demo_shell_ui ? impl_->demo_shell_ui->GetSideBarWidth() : 0.0F;
 }
 
 auto DemoShell::GetContentVm() const -> observer_ptr<ui::ContentVm>

@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <functional>
@@ -34,7 +33,6 @@ using nlohmann::json;
 using nlohmann::json_schema::json_validator;
 using oxygen::scene::testing::DefaultNameGenerator;
 using oxygen::scene::testing::NameGenerator;
-using oxygen::scene::testing::PositionalNameGenerator;
 using oxygen::scene::testing::TestSceneFactory;
 
 namespace oxygen::scene::testing {
@@ -110,8 +108,8 @@ namespace {
 
   // Forward declarations to resolve dependencies
   auto CreateSceneFromJson(const TestSceneFactory& factory,
-    std::string_view scene_name, std::size_t capacity,
-    const json& json_template) -> std::shared_ptr<Scene>;
+    std::string_view scene_name, const json& json_template)
+    -> std::shared_ptr<Scene>;
 
   auto CreateNodeFromJson(const TestSceneFactory& factory,
     const std::shared_ptr<Scene>& scene, const json& node_spec,
@@ -122,17 +120,14 @@ namespace {
     const json& children_spec, std::vector<SceneNode>& all_nodes);
   void ApplyNodeProperties(const SceneNode& node, const json& properties);
 
-  // Helper function to count total nodes in JSON template
-  std::size_t CountNodesInJson(const json& json_template);
-
   // Function implementations
 
   //! Creates a scene and populates it from JSON specification.
   auto CreateSceneFromJson(const TestSceneFactory& factory,
-    std::string_view scene_name, std::size_t capacity,
-    const json& json_template) -> std::shared_ptr<Scene>
+    std::string_view scene_name, const json& json_template)
+    -> std::shared_ptr<Scene>
   {
-    auto scene = std::make_shared<Scene>(std::string(scene_name), capacity);
+    auto scene = std::make_shared<Scene>(std::string(scene_name));
 
     // Use const_cast to reset the name generator (design limitation)
     const_cast<TestSceneFactory&>(factory).GetNameGenerator().Reset();
@@ -355,23 +350,10 @@ auto TestSceneFactory::GetNameGenerator() const -> const NameGenerator&
   return *name_generator_;
 }
 
-auto TestSceneFactory::SetDefaultCapacity(std::size_t capacity)
-  -> TestSceneFactory&
-{
-  default_capacity_ = capacity;
-  return *this;
-}
-
-auto TestSceneFactory::GetDefaultCapacity() const -> std::optional<std::size_t>
-{
-  return default_capacity_;
-}
-
 auto TestSceneFactory::Reset() -> TestSceneFactory&
 {
   name_generator_ = CreateDefaultNameGenerator();
   context_updater_ = CreateContextUpdater();
-  default_capacity_.reset();
   templates_.clear();
   return *this;
 }
@@ -381,11 +363,7 @@ auto TestSceneFactory::Reset() -> TestSceneFactory&
 auto TestSceneFactory::CreateScene(std::string_view scene_name) const
   -> std::shared_ptr<Scene>
 {
-  if (default_capacity_.has_value()) {
-    return std::make_shared<Scene>(std::string(scene_name), *default_capacity_);
-  }
-  constexpr std::size_t kFallbackCapacity = 1024;
-  return std::make_shared<Scene>(std::string(scene_name), kFallbackCapacity);
+  return std::make_shared<Scene>(std::string(scene_name));
 }
 
 auto TestSceneFactory::GenerateNodeName(int index) const -> std::string
@@ -398,9 +376,6 @@ auto TestSceneFactory::GenerateNodeName(int index) const -> std::string
 auto TestSceneFactory::CreateEmptyScene(std::string_view scene_name) const
   -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: 0 nodes (empty scene)
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(0);
-
   auto scene = CreateScene(scene_name);
   return scene;
 }
@@ -408,9 +383,6 @@ auto TestSceneFactory::CreateEmptyScene(std::string_view scene_name) const
 auto TestSceneFactory::CreateSingleNodeScene(std::string_view scene_name) const
   -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: 1 node
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(1);
-
   auto scene = CreateScene(scene_name);
   name_generator_->Reset();
 
@@ -423,9 +395,6 @@ auto TestSceneFactory::CreateSingleNodeScene(std::string_view scene_name) const
 auto TestSceneFactory::CreateParentChildScene(std::string_view scene_name) const
   -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: 1 parent + 1 child = 2 nodes
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(2);
-
   auto scene = CreateScene(scene_name);
   name_generator_->Reset();
 
@@ -441,10 +410,6 @@ auto TestSceneFactory::CreateParentChildScene(std::string_view scene_name) const
 auto TestSceneFactory::CreateParentWithChildrenScene(
   std::string_view scene_name, int child_count) const -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: 1 parent + child_count children
-  const std::size_t capacity = 1 + static_cast<std::size_t>(child_count);
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(capacity);
-
   auto scene = CreateScene(scene_name);
   name_generator_->Reset();
 
@@ -465,10 +430,6 @@ auto TestSceneFactory::CreateParentWithChildrenScene(
 auto TestSceneFactory::CreateLinearChainScene(
   std::string_view scene_name, int depth) const -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: depth nodes in a linear chain
-  const std::size_t capacity = (std::max)(0, depth);
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(capacity);
-
   auto scene = CreateScene(scene_name);
   name_generator_->Reset();
 
@@ -494,14 +455,6 @@ auto TestSceneFactory::CreateLinearChainScene(
 auto TestSceneFactory::CreateBinaryTreeScene(
   std::string_view scene_name, int depth) const -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: Binary tree with depth levels
-  // Total nodes = 2^0 + 2^1 + ... + 2^(depth-1) = 2^depth - 1
-  std::size_t capacity = 0;
-  if (depth > 0) {
-    capacity = (1ULL << depth) - 1; // 2^depth - 1
-  }
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(capacity);
-
   auto scene = CreateScene(scene_name);
   name_generator_->Reset();
 
@@ -549,13 +502,6 @@ auto TestSceneFactory::CreateBinaryTreeScene(
 auto TestSceneFactory::CreateForestScene(std::string_view scene_name,
   int root_count, int children_per_root) const -> std::shared_ptr<Scene>
 {
-  // Calculate capacity: root_count roots + (root_count * children_per_root)
-  // children
-  const std::size_t capacity = static_cast<std::size_t>(root_count)
-    + static_cast<std::size_t>(root_count)
-      * static_cast<std::size_t>(children_per_root);
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(capacity);
-
   auto scene = CreateScene(scene_name);
   name_generator_->Reset();
 
@@ -604,28 +550,22 @@ auto TestSceneFactory::RegisterTemplate(const std::string& name,
 }
 
 auto TestSceneFactory::CreateFromTemplate(const std::string& template_name,
-  std::string_view scene_name, std::size_t capacity) const
-  -> std::shared_ptr<Scene>
+  std::string_view scene_name) const -> std::shared_ptr<Scene>
 {
   auto it = templates_.find(template_name);
   if (it == templates_.end()) {
     return nullptr;
   }
 
-  // Set default capacity for JSON templates
-  const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(1024);
-
   // Use the cached parsed JSON directly
-  return CreateSceneFromJson(
-    *this, scene_name, capacity, it->second->parsed_json);
+  return CreateSceneFromJson(*this, scene_name, it->second->parsed_json);
 }
 
 //=== JSON Scene Creation
 //===---------------------------------------------------//
 
 auto TestSceneFactory::CreateFromJson(const std::string& json_template,
-  std::string_view scene_name, std::size_t capacity) const
-  -> std::shared_ptr<Scene>
+  std::string_view scene_name) const -> std::shared_ptr<Scene>
 {
   try {
     auto json = json::parse(json_template);
@@ -636,10 +576,7 @@ auto TestSceneFactory::CreateFromJson(const std::string& json_template,
         "JSON Schema validation failed: " + *validation_error);
     }
 
-    // Set default capacity for JSON templates
-    const_cast<TestSceneFactory*>(this)->SetDefaultCapacity(1024);
-
-    return CreateSceneFromJson(*this, scene_name, capacity, json);
+    return CreateSceneFromJson(*this, scene_name, json);
   } catch (const json::parse_error& e) {
     throw std::invalid_argument("Invalid JSON: " + std::string(e.what()));
   }

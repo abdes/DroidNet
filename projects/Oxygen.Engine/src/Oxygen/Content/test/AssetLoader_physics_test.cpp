@@ -92,6 +92,7 @@ namespace {
     kValid,
     kMissingMaterial,
     kWrongShapeVersion,
+    kDuplicatePayloadKey,
   };
 
   auto WriteDependencies(const std::filesystem::path& root,
@@ -134,6 +135,9 @@ namespace {
     physics::PhysicsResourceDesc resource {};
     resource.resource_asset_key = kPayload;
     dependencies.AddPhysics(data, resource);
+    if (scenario == DependencyCase::kDuplicatePayloadKey) {
+      dependencies.AddPhysics(data, resource);
+    }
     cooker::testing::Materialize(dependencies.Files(), root);
     const auto lease = serio::FileLock::TryAcquire(
       root / data::loose_cooked::kGenerationLeaseFileName,
@@ -313,6 +317,19 @@ namespace {
     EXPECT_EQ(LoadFailureOf(load.error), ContentLoadFailure::kDependencyFailed);
     EXPECT_EQ(
       CookedDefectIn(load.error), data::CookedDefect::kUnsupportedVersion);
+    EXPECT_FALSE(load.published);
+  }
+
+  //! A physics table that holds one key twice breaks its format: the load that
+  //! first searches it fails with that defect, and nothing is published.
+  NOLINT_TEST_F(AssetLoaderPoolTest, DuplicatePhysicsPayloadKeyFailsTheSidecar)
+  {
+    const auto load_run = WhileActive(LoadSidecarOver(
+      loader_, TempDir(), DependencyCase::kDuplicatePayloadKey));
+    ASSERT_HAS_VALUE(load_run);
+    const auto& load = *load_run;
+
+    EXPECT_EQ(CookedDefectIn(load.error), data::CookedDefect::kDuplicate);
     EXPECT_FALSE(load.published);
   }
 

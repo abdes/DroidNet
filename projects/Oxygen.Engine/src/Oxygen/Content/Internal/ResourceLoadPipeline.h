@@ -14,6 +14,7 @@
 #include <unordered_map>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Content/Internal/ContentIdentityRegistry.h>
 #include <Oxygen/Content/Internal/ContentPublication.h>
@@ -38,7 +39,7 @@ class PayloadBudget;
 class ResourceLoadPipeline final {
 public:
   using ContentCache = AnyCache<uint64_t, RefCountedEviction<uint64_t>>;
-  using ResourceLoadFn = std::function<std::shared_ptr<void>(LoaderContext)>;
+  using ResourceLoadFn = std::function<TypeErased(LoaderContext)>;
   using ResourceLoaderMap = std::unordered_map<TypeId, ResourceLoadFn>;
 
   struct Callbacks final {

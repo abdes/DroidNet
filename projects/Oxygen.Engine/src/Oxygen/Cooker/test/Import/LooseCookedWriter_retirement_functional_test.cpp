@@ -356,6 +356,39 @@ namespace {
       std::runtime_error);
   }
 
+  /*!
+   Scenario: the ship is re-cooked, and its writer is asked for the assets of
+   the root as its commit would list them, before any commit: the dock's
+   material, published; the hull, written again; not the sail, which the
+   re-cook retires.
+  */
+  NOLINT_TEST(
+    LooseCookedWriterRetirementTest, FindAssetListsWhatTheCommitWouldList)
+  {
+    auto storage = MemoryFileSystem {};
+    const auto cooked_root = MemoryRoot() / "retire_find";
+    CookShipAndDock(storage, cooked_root);
+    const auto hull_key = MakeFirstByteAssetKey(0x11);
+    const auto sail_key = MakeFirstByteAssetKey(0x12);
+    const auto pier_key = MakeFirstByteAssetKey(0x13);
+
+    LooseCookedWriter writer(cooked_root, storage);
+    const auto listed_sail = writer.FindAsset(sail_key);
+    WriteMaterial(
+      writer, kShipModel, { .seed = 0x11, .name = "Hull", .source = kShip });
+    writer.RetireUnwrittenOutputs(Recook(kShip, kShipModel));
+
+    ASSERT_HAS_VALUE(listed_sail);
+    EXPECT_EQ(listed_sail->virtual_path, kShipModel.Product("Sail.omat"));
+    EXPECT_FALSE(writer.FindAsset(sail_key).has_value());
+    const auto hull = writer.FindAsset(hull_key);
+    ASSERT_HAS_VALUE(hull);
+    EXPECT_EQ(hull->virtual_path, kShipModel.Product("Hull.omat"));
+    const auto pier = writer.FindAsset(pier_key);
+    ASSERT_HAS_VALUE(pier);
+    EXPECT_EQ(pier->virtual_path, kDockModel.Product("Pier.omat"));
+  }
+
 } // namespace
 
 } // namespace oxygen::content::testing

@@ -35,16 +35,13 @@ namespace oxygen::vortex {
   static_assert(sizeof(TypeName) == 4)
 
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessViewFrameBindingsSlot);
-OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessDrawMetadataSlot);
-OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessWorldsSlot);
-OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessNormalsSlot);
+OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessDrawRowsSlot);
+OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessShapeRowsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessMaterialShadingConstantsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessProceduralGridMaterialConstantsSlot);
-OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessInstanceDataSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessMaterialWpoPublicationsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessMotionVectorStatusPublicationsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessVelocityDrawMetadataSlot);
-OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessDrawCullRecordsSlot);
 
 #undef OXYGEN_DEFINE_BINDLESS_SLOT_TYPE
 

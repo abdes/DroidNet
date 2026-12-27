@@ -167,15 +167,18 @@ namespace {
   }
 
   //! Returns `member` when `expr` is `<object>.<member>` and `object` matches.
-  auto IndexedMember(const Luau::AstExpr& expr) -> const Luau::AstExprIndexName*
+  auto IndexedMember(const Luau::AstExpr& expr)
+    -> observer_ptr<const Luau::AstExprIndexName>
   {
     const auto* const index = expr.as<Luau::AstExprIndexName>();
-    return index != nullptr && index->index.value != nullptr ? index : nullptr;
+    return index != nullptr && index->index.value != nullptr
+      ? observer_ptr { index }
+      : nullptr;
   }
 
   auto IsOxygenScriptCall(const Luau::AstExprCall& call) -> bool
   {
-    const auto* const member = IndexedMember(*call.func);
+    const auto member = IndexedMember(*call.func);
     return member != nullptr && kScriptMember == member->index.value
       && IsGlobal(*member->expr, kOxygenGlobal);
   }
@@ -184,11 +187,11 @@ namespace {
   auto ParamTypeName(const Luau::AstExprCall& call)
     -> std::optional<std::string_view>
   {
-    const auto* const member = IndexedMember(*call.func);
+    const auto member = IndexedMember(*call.func);
     if (member == nullptr) {
       return std::nullopt;
     }
-    const auto* const param = IndexedMember(*member->expr);
+    const auto param = IndexedMember(*member->expr);
     if (param == nullptr || kParamMember != param->index.value
       || !IsGlobal(*param->expr, kOxygenGlobal)) {
       return std::nullopt;

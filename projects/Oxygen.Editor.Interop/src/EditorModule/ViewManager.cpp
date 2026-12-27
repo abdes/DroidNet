@@ -15,7 +15,6 @@ namespace oxygen::interop::module {
 
   namespace {
     // One camera per editor view; a handful of panes and insets per document.
-    constexpr std::size_t kCameraSceneCapacity = 64U;
 
     [[nodiscard]] auto SurfaceExtent(const graphics::Surface& surface)
       -> std::pair<uint32_t, uint32_t> {
@@ -51,7 +50,7 @@ namespace oxygen::interop::module {
   ViewManager::ViewManager(const SurfaceRegistry& registry)
     : registry_(registry)
     , camera_scene_(std::make_shared<scene::Scene>(
-        "EditorViewCameras", kCameraSceneCapacity)) {
+        "EditorViewCameras")) {
   }
 
   ViewManager::~ViewManager() = default;

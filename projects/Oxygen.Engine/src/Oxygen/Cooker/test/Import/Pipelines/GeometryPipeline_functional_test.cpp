@@ -43,11 +43,10 @@
 #include <Oxygen/Cooker/test/Support/Diagnostics.h>
 #include <Oxygen/Cooker/test/Support/PipelineHarness.h>
 #include <Oxygen/Cooker/test/Support/SurfaceTestSupport.h>
-#include <Oxygen/Cooker/testing/Descriptors.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
-#include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MeshType.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/SurfaceId.h>
@@ -308,6 +307,20 @@ namespace {
     co::ThreadPool pool_ { loop_, 2 };
   };
 
+  //! Expects `mesh` to have one submesh with the default material, drawing
+  //! one triangle in one view.
+  auto ExpectOneTriangleView(const data::GeometryMesh& mesh) -> void
+  {
+    ASSERT_EQ(mesh.submeshes.size(), 1U);
+    const auto& submesh = mesh.submeshes.front();
+    EXPECT_EQ(submesh.record.material_asset_key, MakeDefaultMaterialKey());
+    ASSERT_EQ(submesh.views.size(), 1U);
+    const auto& view = submesh.views.front();
+    EXPECT_EQ(view.first_index, 0U);
+    EXPECT_EQ(view.index_count, 3U);
+    EXPECT_EQ(view.vertex_count, 3U);
+  }
+
   NOLINT_TEST_F(
     GeometryPipelineTest, CollectWithSingleTriangleEmitsCookedPayload)
   {
@@ -333,49 +346,11 @@ namespace {
     EXPECT_EQ(lod0.vertex_buffer.data.Size(), sizeof(data::Vertex) * 3U);
     EXPECT_EQ(lod0.index_buffer.data.Size(), sizeof(uint32_t) * 3U);
 
-    const auto& bytes = cooked.descriptor_bytes;
-    ASSERT_GE(bytes.size(), sizeof(data::pak::geometry::GeometryAssetDesc));
-
-    const auto asset_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::GeometryAssetDesc>(
-        std::span { bytes });
-    ASSERT_HAS_VALUE(asset_desc_read);
-    const auto& asset_desc = *asset_desc_read;
-    EXPECT_EQ(asset_desc.header.asset_type,
-      static_cast<uint8_t>(data::AssetType::kGeometry));
+    ASSERT_EQ(cooked.content.meshes.size(), 1U);
+    const auto& mesh = cooked.content.meshes.front();
     EXPECT_EQ(
-      asset_desc.header.version, data::pak::geometry::kGeometryAssetVersion);
-    EXPECT_EQ(asset_desc.lod_count, 1U);
-
-    size_t offset = sizeof(data::pak::geometry::GeometryAssetDesc);
-    const auto mesh_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::MeshDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(mesh_desc_read);
-    const auto& mesh_desc = *mesh_desc_read;
-    EXPECT_EQ(mesh_desc.submesh_count, 1U);
-    EXPECT_EQ(mesh_desc.mesh_view_count, 1U);
-    EXPECT_EQ(
-      mesh_desc.mesh_type, static_cast<uint8_t>(data::MeshType::kStandard));
-
-    offset += sizeof(data::pak::geometry::MeshDesc);
-    const auto submesh_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::SubMeshDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(submesh_desc_read);
-    const auto& submesh_desc = *submesh_desc_read;
-    EXPECT_EQ(submesh_desc.mesh_view_count, 1U);
-    EXPECT_EQ(submesh_desc.material_asset_key, MakeDefaultMaterialKey());
-
-    offset += sizeof(data::pak::geometry::SubMeshDesc);
-    const auto view_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::MeshViewDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(view_desc_read);
-    const auto& view_desc = *view_desc_read;
-    EXPECT_EQ(view_desc.first_index, 0U);
-    EXPECT_EQ(view_desc.index_count, 3U);
-    EXPECT_EQ(view_desc.vertex_count, 3U);
+      mesh.record.mesh_type, static_cast<uint8_t>(data::MeshType::kStandard));
+    ExpectOneTriangleView(mesh);
   }
 
   //! Names longer than 63 bytes and non-ASCII names are stored whole.
@@ -397,28 +372,16 @@ namespace {
 
     ASSERT_TRUE(result.success);
     ASSERT_HAS_VALUE(result.cooked);
-    const auto& bytes = result.cooked.value().descriptor_bytes;
-    const auto asset_read
-      = oxygen::serio::CopyAt<data::pak::geometry::GeometryAssetDesc>(
-        std::span { bytes });
-    ASSERT_HAS_VALUE(asset_read);
-    const auto& asset = *asset_read;
-    const auto mesh_read = oxygen::serio::CopyAt<data::pak::geometry::MeshDesc>(
-      std::span { bytes },
-      oxygen::serio::ByteOffset {
-        sizeof(data::pak::geometry::GeometryAssetDesc) });
-    ASSERT_HAS_VALUE(mesh_read);
-    const auto& mesh = *mesh_read;
-    EXPECT_EQ(oxygen::cooker::testing::ReadDescriptorString(
-                bytes, asset.header.name_offset),
-      item_mesh_name);
-    EXPECT_EQ(
-      oxygen::cooker::testing::ReadDescriptorString(bytes, mesh.name_offset),
-      item_mesh_name);
+    const auto& content = result.cooked->content;
+    const auto strings = content.strings.Build();
+    EXPECT_EQ(strings.TryGet(content.record.header.name_offset),
+      std::optional<std::string_view> { item_mesh_name });
+    ASSERT_EQ(content.meshes.size(), 1U);
+    EXPECT_EQ(strings.TryGet(content.meshes.front().record.name_offset),
+      std::optional<std::string_view> { item_mesh_name });
   }
 
-  NOLINT_TEST_F(
-    GeometryPipelineTest, CollectWithSkinnedMeshSerializesInfoInMeshDesc)
+  NOLINT_TEST_F(GeometryPipelineTest, CollectWithSkinnedMeshRecordsItsSkin)
   {
     const auto buffers = MakeSkinnedTriangleMeshBuffers();
 
@@ -437,40 +400,13 @@ namespace {
     const auto& cooked = *result.cooked;
     ASSERT_EQ(cooked.lods.size(), 1U);
 
-    const auto& bytes = cooked.descriptor_bytes;
-    ASSERT_GE(bytes.size(), sizeof(data::pak::geometry::GeometryAssetDesc));
-
-    size_t offset = sizeof(data::pak::geometry::GeometryAssetDesc);
-    const auto mesh_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::MeshDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(mesh_desc_read);
-    const auto& mesh_desc = *mesh_desc_read;
+    ASSERT_EQ(cooked.content.meshes.size(), 1U);
+    const auto& mesh = cooked.content.meshes.front();
     EXPECT_EQ(
-      mesh_desc.mesh_type, static_cast<uint8_t>(data::MeshType::kSkinned));
-    EXPECT_EQ(mesh_desc.submesh_count, 1U);
-    EXPECT_EQ(mesh_desc.mesh_view_count, 1U);
-    EXPECT_EQ(mesh_desc.info.skinned.joint_count, 3U);
-    EXPECT_EQ(mesh_desc.info.skinned.influences_per_vertex, 4U);
-
-    offset += sizeof(data::pak::geometry::MeshDesc);
-    const auto submesh_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::SubMeshDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(submesh_desc_read);
-    const auto& submesh_desc = *submesh_desc_read;
-    EXPECT_EQ(submesh_desc.mesh_view_count, 1U);
-    EXPECT_EQ(submesh_desc.material_asset_key, MakeDefaultMaterialKey());
-
-    offset += sizeof(data::pak::geometry::SubMeshDesc);
-    const auto view_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::MeshViewDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(view_desc_read);
-    const auto& view_desc = *view_desc_read;
-    EXPECT_EQ(view_desc.first_index, 0U);
-    EXPECT_EQ(view_desc.index_count, 3U);
-    EXPECT_EQ(view_desc.vertex_count, 3U);
+      mesh.record.mesh_type, static_cast<uint8_t>(data::MeshType::kSkinned));
+    EXPECT_EQ(mesh.record.info.skinned.joint_count, 3U);
+    EXPECT_EQ(mesh.record.info.skinned.influences_per_vertex, 4U);
+    ExpectOneTriangleView(mesh);
   }
 
   //! Skin data that cannot bind the mesh is dropped with a warning; the mesh
@@ -511,66 +447,60 @@ namespace {
       result.diagnostics, import_codes::kMeshProceduralUnsupported));
   }
 
-  NOLINT_TEST_F(GeometryPipelineTest, FinalizeDescriptorPatchesIndices)
+  //! Finalizing binds each mesh's buffers through the references, and
+  //! references the materials of its submeshes.
+  NOLINT_TEST_F(GeometryPipelineTest, FinalizeDescriptorBindsBuffers)
   {
-    const auto buffers = MakeTriangleMeshBuffers();
-    MeshBuildPipeline::WorkResult result;
-    std::vector<ImportDiagnostic> diagnostics;
-    std::optional<GeometryPipeline::FinalizedDescriptor> finalized;
+    constexpr auto kVertices = data::pak::core::ResourceIndexT { 11U };
+    constexpr auto kIndices = data::pak::core::ResourceIndexT { 22U };
+    const auto wood = data::AssetKey::FromVirtualPath("/Game/Wood.omat");
+    auto content = data::GeometryContent {};
+    auto& mesh = content.meshes.emplace_back();
+    mesh.record.mesh_type = static_cast<uint8_t>(data::MeshType::kStandard);
+    mesh.submeshes.emplace_back().record.material_asset_key = wood;
+    const auto bindings = std::array {
+      MeshBufferBindings {
+        .vertex_buffer = kVertices,
+        .index_buffer = kIndices,
+      },
+    };
 
-    // co::Run blocks until the coroutine completes.
-    co::Run(loop_, [&] -> co::Co<> {
-      MeshBuildPipeline pipeline(pool_,
-        MeshBuildPipeline::Config {
-          .queue_capacity = 4,
-          .worker_count = 1,
-        });
-      GeometryPipeline finalizer(GeometryPipeline::Config {});
+    auto diagnostics = std::vector<ImportDiagnostic> {};
+    const auto finalized = GeometryPipeline::FinalizeDescriptor(
+      bindings, std::move(content), diagnostics);
 
-      OXCO_WITH_NURSERY(n)
-      {
-        pipeline.Start(n);
-        co_await pipeline.Submit(MakeWorkItem(buffers));
-        result = co_await pipeline.Collect();
-        pipeline.Close();
-
-        if (!result.success || !result.cooked.has_value()) {
-          co_return kJoin;
-        }
-
-        const MeshBufferBindings bindings {
-          .vertex_buffer = data::pak::core::ResourceIndexT { 11U },
-          .index_buffer = data::pak::core::ResourceIndexT { 22U },
-        };
-
-        finalized = finalizer.FinalizeDescriptor(
-          std::span<const MeshBufferBindings>(&bindings, 1),
-          result.cooked->descriptor_bytes,
-          std::span<const GeometryPipeline::MaterialKeyPatch> {}, diagnostics);
-        co_return kJoin;
-      };
-    });
-
-    ASSERT_HAS_VALUE(finalized) << "Expected finalized to contain a value";
-    ASSERT_TRUE(diagnostics.empty());
-
-    const auto& bytes = finalized->bytes;
-    size_t offset = sizeof(data::pak::geometry::GeometryAssetDesc);
-    const auto mesh_desc_read
-      = oxygen::serio::CopyAt<data::pak::geometry::MeshDesc>(
-        std::span { bytes }, oxygen::serio::ByteOffset { offset });
-    ASSERT_HAS_VALUE(mesh_desc_read);
-    const auto& mesh_desc = *mesh_desc_read;
+    ASSERT_HAS_VALUE(finalized);
+    EXPECT_TRUE(diagnostics.empty());
+    const auto bound = oxygen::serio::CopyAt<data::pak::geometry::MeshDesc>(
+      std::span { finalized->bytes },
+      oxygen::serio::ByteOffset {
+        sizeof(data::pak::geometry::GeometryAssetDesc) });
+    ASSERT_HAS_VALUE(bound);
     const auto vertex = finalized->references.ResolveResource(
-      mesh_desc.info.standard.vertex_buffer, data::ResourceKind::kBuffer);
+      bound->info.standard.vertex_buffer, data::ResourceKind::kBuffer);
     const auto index = finalized->references.ResolveResource(
-      mesh_desc.info.standard.index_buffer, data::ResourceKind::kBuffer);
+      bound->info.standard.index_buffer, data::ResourceKind::kBuffer);
     ASSERT_HAS_VALUE(vertex);
     ASSERT_HAS_VALUE(index);
-    EXPECT_EQ(
-      *vertex, std::optional { data::pak::core::ResourceIndexT { 11U } });
-    EXPECT_EQ(
-      *index, std::optional { data::pak::core::ResourceIndexT { 22U } });
+    EXPECT_EQ(*vertex, std::optional { kVertices });
+    EXPECT_EQ(*index, std::optional { kIndices });
+    ASSERT_EQ(finalized->references.Keys().size(), 1U);
+    EXPECT_EQ(finalized->references.Keys().front().key, wood);
+  }
+
+  //! Each mesh needs its buffers: a geometry of one with none is refused.
+  NOLINT_TEST_F(GeometryPipelineTest, FinalizeDescriptorNeedsABindingPerMesh)
+  {
+    auto content = data::GeometryContent {};
+    content.meshes.emplace_back();
+
+    auto diagnostics = std::vector<ImportDiagnostic> {};
+    const auto finalized = GeometryPipeline::FinalizeDescriptor(
+      {}, std::move(content), diagnostics);
+
+    EXPECT_FALSE(finalized.has_value());
+    EXPECT_TRUE(
+      HasDiagnosticCode(diagnostics, import_codes::kMeshFinalizeFailed));
   }
 
   //! Tangents serve tangent-space textures: a mesh without UVs warns that it
@@ -957,13 +887,10 @@ namespace {
     ASSERT_HAS_VALUE(result.cooked);
     EXPECT_TRUE(
       HasDiagnosticCode(result.diagnostics, import_codes::kMeshSurfaceEmpty));
-    const auto mesh = oxygen::serio::CopyAt<data::pak::geometry::MeshDesc>(
-      std::span { result.cooked->descriptor_bytes },
-      oxygen::serio::ByteOffset {
-        sizeof(data::pak::geometry::GeometryAssetDesc) });
-    ASSERT_HAS_VALUE(mesh);
-    EXPECT_EQ(mesh->submesh_count, 1U);
-    EXPECT_EQ(mesh->mesh_view_count, 1U);
+    ASSERT_EQ(result.cooked->content.meshes.size(), 1U);
+    const auto& mesh = result.cooked->content.meshes.front();
+    ASSERT_EQ(mesh.submeshes.size(), 1U);
+    EXPECT_EQ(mesh.submeshes.front().views.size(), 1U);
   }
 
   //! A mesh descriptor counts joints in 16 bits: its largest joint index is
@@ -1052,11 +979,7 @@ namespace {
     ASSERT_HAS_VALUE(result.cooked);
     EXPECT_TRUE(HasDiagnosticCode(
       result.diagnostics, import_codes::kMeshLodPolicyInvalid));
-    const auto asset
-      = oxygen::serio::CopyAt<data::pak::geometry::GeometryAssetDesc>(
-        std::span { result.cooked->descriptor_bytes });
-    ASSERT_HAS_VALUE(asset);
-    EXPECT_EQ(asset->default_lod_policy.lod_index, 0U);
+    EXPECT_EQ(result.cooked->content.record.default_lod_policy.lod_index, 0U);
   }
 
   //! A descriptor the geometry's own loader refuses is reported as that, not
@@ -1074,12 +997,8 @@ namespace {
         .index_buffer = data::pak::core::ResourceIndexT { 2U },
       },
     };
-    using data::pak::geometry::GeometryAssetDesc;
-    using data::pak::geometry::LodPolicyRecord;
-    item.cooked.descriptor_bytes.at(
-      offsetof(GeometryAssetDesc, default_lod_policy)
-      + offsetof(LodPolicyRecord, lod_index))
-      = std::byte { data::pak::geometry::kMaxLodCount };
+    item.cooked.content.record.default_lod_policy.lod_index
+      = data::pak::geometry::kMaxLodCount;
 
     auto result = GeometryPipeline::WorkResult {};
     // co::Run blocks until the coroutine completes.
@@ -1170,25 +1089,10 @@ namespace {
   [[nodiscard]] auto ReadCookedViews(
     const MeshBuildPipeline::CookedGeometryPayload& cooked) -> CookedViews
   {
-    using data::pak::geometry::GeometryAssetDesc;
-    using data::pak::geometry::MeshDesc;
-    using data::pak::geometry::MeshViewDesc;
-    using data::pak::geometry::SubMeshDesc;
-
     auto result = CookedViews {};
-    auto offset = sizeof(GeometryAssetDesc) + sizeof(MeshDesc);
-    result.submesh = oxygen::serio::CopyAt<SubMeshDesc>(
-      std::span { cooked.descriptor_bytes },
-      oxygen::serio::ByteOffset { offset })
-                       .value_or(SubMeshDesc {});
-    offset += sizeof(SubMeshDesc);
-    for (uint32_t view = 0U; view < result.submesh.mesh_view_count; ++view) {
-      result.views.push_back(oxygen::serio::CopyAt<MeshViewDesc>(
-        std::span { cooked.descriptor_bytes },
-        oxygen::serio::ByteOffset { offset })
-          .value_or(MeshViewDesc {}));
-      offset += sizeof(MeshViewDesc);
-    }
+    const auto& submesh = cooked.content.meshes.front().submeshes.front();
+    result.submesh = submesh.record;
+    result.views = submesh.views;
     const auto& lod = cooked.lods.front();
     result.vertices.resize(
       lod.vertex_buffer.data.Size() / sizeof(data::Vertex));
@@ -1518,7 +1422,8 @@ namespace {
     ASSERT_HAS_VALUE(second.cooked)
       << "Expected both imports to produce cooked geometry";
     const auto& cooked = *first.cooked;
-    EXPECT_EQ(cooked.descriptor_bytes, second.cooked->descriptor_bytes);
+    EXPECT_EQ(data::EncodeGeometry(cooked.content),
+      data::EncodeGeometry(second.cooked->content));
     EXPECT_EQ(cooked.lods.front().vertex_buffer.data.Sha256(),
       second.cooked->lods.front().vertex_buffer.data.Sha256());
     EXPECT_EQ(cooked.lods.front().index_buffer.data.Sha256(),
@@ -1609,49 +1514,15 @@ namespace {
     EXPECT_EQ(views.indices.size(), 48U);
   }
 
-  //! What a cooked geometry's descriptor says of each LOD.
-  struct CookedLod {
-    std::vector<data::SurfaceId> surfaces;
-  };
-
-  //! The asset descriptor and each LOD's submesh surfaces of a cooked
-  //! standard geometry.
-  struct CookedLods {
-    data::pak::geometry::GeometryAssetDesc asset {};
-    std::vector<CookedLod> lods;
-  };
-
-  [[nodiscard]] auto ReadCookedLods(
-    const MeshBuildPipeline::CookedGeometryPayload& cooked) -> CookedLods
+  //! The surface of each submesh of `mesh`.
+  [[nodiscard]] auto SurfacesOf(const data::GeometryMesh& mesh)
+    -> std::vector<data::SurfaceId>
   {
-    using data::pak::geometry::GeometryAssetDesc;
-    using data::pak::geometry::MeshDesc;
-    using data::pak::geometry::MeshViewDesc;
-    using data::pak::geometry::SubMeshDesc;
-
-    auto result = CookedLods {};
-    result.asset = oxygen::serio::CopyAt<GeometryAssetDesc>(
-      std::span { cooked.descriptor_bytes })
-                     .value_or(GeometryAssetDesc {});
-    auto offset = sizeof(GeometryAssetDesc);
-    for (uint32_t lod = 0U; lod < result.asset.lod_count; ++lod) {
-      const auto mesh
-        = oxygen::serio::CopyAt<MeshDesc>(std::span { cooked.descriptor_bytes },
-          oxygen::serio::ByteOffset { offset })
-            .value_or(MeshDesc {});
-      offset += sizeof(MeshDesc);
-      auto& read = result.lods.emplace_back();
-      for (uint32_t submesh = 0U; submesh < mesh.submesh_count; ++submesh) {
-        const auto desc = oxygen::serio::CopyAt<SubMeshDesc>(
-          std::span { cooked.descriptor_bytes },
-          oxygen::serio::ByteOffset { offset })
-                            .value_or(SubMeshDesc {});
-        offset += sizeof(SubMeshDesc)
-          + (static_cast<size_t>(desc.mesh_view_count) * sizeof(MeshViewDesc));
-        read.surfaces.push_back(desc.surface_id);
-      }
+    auto surfaces = std::vector<data::SurfaceId> {};
+    for (const auto& submesh : mesh.submeshes) {
+      surfaces.push_back(submesh.record.surface_id);
     }
-    return result;
+    return surfaces;
   }
 
   [[nodiscard]] auto WithGeneratedLods(MeshBuildPipeline::WorkItem item,
@@ -1683,12 +1554,11 @@ namespace {
       EXPECT_LE(cooked.lods.at(lod).index_buffer.data.Size() * 4U,
         cooked.lods.at(lod - 1U).index_buffer.data.Size() * 3U);
     }
-    const auto read = ReadCookedLods(cooked);
-    ASSERT_EQ(read.lods.size(), 4U);
-    for (const auto& lod : read.lods) {
-      EXPECT_EQ(lod.surfaces, read.lods.front().surfaces);
+    ASSERT_EQ(cooked.content.meshes.size(), 4U);
+    for (const auto& mesh : cooked.content.meshes) {
+      EXPECT_EQ(SurfacesOf(mesh), SurfacesOf(cooked.content.meshes.front()));
     }
-    const auto& policy = read.asset.default_lod_policy;
+    const auto& policy = cooked.content.record.default_lod_policy;
     EXPECT_EQ(
       policy.type, data::pak::geometry::LodPolicyType::kScreenSpaceError);
     EXPECT_EQ(policy.boundary_count, 3U);

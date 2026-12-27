@@ -10,8 +10,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -23,20 +21,15 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <Oxygen/Base/NoStd.h>
-#include <Oxygen/Cooker/Cooked/CookedContent.h>
-#include <Oxygen/Cooker/Cooked/CookerStorage.h>
-#include <Oxygen/Cooker/Cooked/Validate.h>
 #include <Oxygen/Cooker/Tools/Common/ToolApp.h>
 #include <Oxygen/Cooker/Tools/Inspector/SceneMetadata.h>
-#include <Oxygen/Cooker/test/Support/JsonSchema.h>
+#include <Oxygen/Cooker/Tools/Inspector/test/InspectorReportTest.h>
+#include <Oxygen/Cooker/testing/CookedBytes.h>
 #include <Oxygen/Cooker/testing/DescriptorDefects.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
-#include <Oxygen/Cooker/testing/MaterialBuilder.h>
-#include <Oxygen/Cooker/testing/Materialize.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Data/SceneChangeValues.h>
 #include <Oxygen/Data/SceneIds.h>
@@ -44,8 +37,6 @@
 #include <Oxygen/Data/Schema/Generated.SceneChanges.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Testing/ScopedTempDir.h>
-#include <Oxygen/Testing/TempDirTest.h>
 
 namespace {
 
@@ -61,18 +52,9 @@ auto RunSceneMetadataReport(const SceneMetadataOptions& options) -> int
   });
 }
 
-//! Throws when the loose cooked root `root` is not one the runtime loads.
-auto ValidateRoot(const std::filesystem::path& root) -> void
-{
-  using oxygen::content::cooked::CookedContent;
-  using oxygen::content::cooked::RealCookerStorage;
-  using oxygen::content::cooked::Validate;
-  Validate(CookedContent::Open(RealCookerStorage(), root));
-}
-
 using oxygen::cooker::testing::DescriptorDefects;
+using oxygen::cooker::testing::LooseCookedFiles;
 using oxygen::cooker::testing::LooseCookedRoot;
-using oxygen::cooker::testing::Materialize;
 using oxygen::cooker::testing::NodeFlags;
 using oxygen::cooker::testing::NodeTransform;
 using oxygen::cooker::testing::SceneBuilder;
@@ -82,22 +64,6 @@ using oxygen::data::schema::SchemaValue;
 
 //! The library every inspected root is written from: the `Content` root.
 auto ContentRoot() -> LooseCookedRoot { return LooseCookedRoot { "Content" }; }
-
-//! Writes a one-descriptor root without the cooker's descriptor validation, so
-//! fixtures can also hold the retired or malformed descriptors the inspector
-//! must reject.
-auto WriteDescriptorRoot(const std::filesystem::path& root,
-  const std::string_view leaf, const oxygen::data::AssetType type,
-  std::vector<std::byte> bytes) -> void
-{
-  auto library = ContentRoot();
-  library.Add({
-    .type = type,
-    .leaf = std::string(leaf),
-    .descriptor = std::move(bytes),
-  });
-  Materialize(library.Files(), root);
-}
 
 constexpr auto kInspectionLeaf = "Scenes/Inspection.oscene";
 
@@ -115,45 +81,21 @@ auto MakeInspectionScene(const NodeFlags flags = {}) -> InspectionScene
   return { .builder = std::move(builder), .root = root };
 }
 
-//! Writes the root holding `scene` as the inspection scene.
-auto WriteSceneRoot(
-  const std::filesystem::path& root, const InspectionScene& scene) -> void
+//! The library that holds `scene` as the inspection scene.
+auto LibraryOf(const InspectionScene& scene) -> LooseCookedRoot
 {
   auto library = ContentRoot();
   library.Scene(kInspectionLeaf, scene.builder);
-  Materialize(library.Files(), root);
+  return library;
 }
 
-//! Writes the root holding the descriptor `bytes` as the inspection scene,
-//! whatever it holds.
-auto WriteSceneBytesRoot(
-  const std::filesystem::path& root, std::vector<std::byte> bytes) -> void
-{
-  WriteDescriptorRoot(
-    root, kInspectionLeaf, oxygen::data::AssetType::kScene, std::move(bytes));
-}
-
-//! Writes the root holding a material of format `version`; a version other than
-//! the current one is a defect applied to the valid descriptor.
-auto WriteMaterialRoot(const std::filesystem::path& root, const uint8_t version)
-  -> void
-{
-  auto bytes
-    = oxygen::cooker::testing::MaterialBuilder { "Inspection" }.Bytes();
-  if (version != oxygen::data::pak::render::kMaterialAssetVersion) {
-    DescriptorDefects::SetVersion(bytes, version);
-  }
-  WriteDescriptorRoot(root, "Materials/Inspection.omat",
-    oxygen::data::AssetType::kMaterial, std::move(bytes));
-}
-
-//! The property `key` of the component `kind` of a report node, or null.
 //! A property of a component kind.
 struct PropertyName {
   std::string_view kind;
   std::string_view key;
 };
 
+//! The property `name` of a report node, or null.
 auto Property(const nlohmann::json& node, const PropertyName& name)
   -> nlohmann::json
 {
@@ -331,8 +273,8 @@ auto MakeNestedScenes() -> NestedScenes
   return scenes;
 }
 
-auto WriteNestedRoot(
-  const std::filesystem::path& root, const NestedScenes& scenes) -> void
+//! The library that holds every scene of `scenes`.
+auto LibraryOf(const NestedScenes& scenes) -> LooseCookedRoot
 {
   constexpr auto leaf = [](const std::string_view virtual_path) -> auto {
     return virtual_path.substr(std::string_view { "/Content/" }.size());
@@ -342,116 +284,73 @@ auto WriteNestedRoot(
   library.Scene(leaf(kCarPath), scenes.car.builder);
   library.Scene(leaf(kStreetPath), scenes.street.builder);
   library.Scene(leaf(kLonelyPath), scenes.lonely.builder);
-  Materialize(library.Files(), root);
+  return library;
 }
 
-class InspectorRootValidationTest : public oxygen::testing::TempDirTest {
+class InspectorSceneMetadataTest
+  : public oxygen::content::inspection::testing::InspectorReportTest {
 protected:
-  //! A report beside the cooked root, which is `TempDir()`.
-  [[nodiscard]] auto ReportPath(const std::string_view name) const
-    -> std::filesystem::path
-  {
-    return reports_.Path() / name;
-  }
-
-  auto Report(const std::filesystem::path& root,
+  //! Reports the root `files`, or only its scene `virtual_path`; returns the
+  //! exit code.
+  auto Report(const LooseCookedFiles& files,
     const std::string_view virtual_path = {}) -> int
   {
     return RunSceneMetadataReport({
-      .cooked_root = root.string(),
+      .cooked_root = WriteRoot(files).string(),
       .output = ReportPath("scenes.json").string(),
       .virtual_path = std::string(virtual_path),
     });
   }
 
-  auto ReadReport() -> nlohmann::json
+  [[nodiscard]] auto ReadReport() const -> nlohmann::json
   {
-    std::ifstream input(ReportPath("scenes.json"));
-    auto report = nlohmann::json::parse(input);
-    static const auto schema = oxygen::cooker::test::LoadSchema(
-      "Tools/Inspector/Schemas/oxygen.cooked-scenes.schema.json");
-    EXPECT_THAT(
-      oxygen::cooker::test::ValidateJson(schema, report), ::testing::IsEmpty());
+    auto report = ReadJson({
+      .name = "scenes.json",
+      .schema = "oxygen.cooked-scenes.schema.json",
+    });
     EXPECT_EQ(report.at("schema_version"),
       oxygen::content::inspection::kSceneMetadataSchemaVersion);
     return report;
   }
-
-private:
-  oxygen::testing::ScopedTempDir reports_;
 };
 
-NOLINT_TEST_F(InspectorRootValidationTest, AcceptsCurrentMaterialVersion)
+//! A scene that cannot be read is an incomplete row that says why, and fails
+//! the report.
+NOLINT_TEST_F(InspectorSceneMetadataTest, UnreadableSceneIsAnIncompleteRow)
 {
-  WriteMaterialRoot(
-    TempDir(), oxygen::data::pak::render::kMaterialAssetVersion);
-  EXPECT_NO_THROW(ValidateRoot(TempDir()));
-}
+  // Arrange
+  constexpr uint8_t kRetiredVersion = 4U;
+  auto retired = MakeInspectionScene().builder.Bytes();
+  DescriptorDefects::SetVersion(retired, kRetiredVersion);
+  auto old_library = ContentRoot();
+  old_library.Add({
+    .type = oxygen::data::AssetType::kScene,
+    .leaf = std::string(kInspectionLeaf),
+    .descriptor = std::move(retired),
+  });
+  const auto library = LibraryOf(MakeInspectionScene());
+  auto truncated = library.Files();
+  truncated.at(library.StoredPath(kInspectionLeaf)).pop_back();
 
-NOLINT_TEST_F(InspectorRootValidationTest, RejectsRetiredMaterialVersion)
-{
-  WriteMaterialRoot(TempDir(), 2);
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
-}
+  for (const auto& files : { old_library.Files(), truncated }) {
+    // Act
+    const auto exit_code = Report(files);
 
-NOLINT_TEST_F(InspectorRootValidationTest, AcceptsCurrentSceneWithSourceModes)
-{
-  WriteSceneRoot(TempDir(),
-    MakeInspectionScene({
-      .values = world::kSceneNodeFlag_Visible,
-      .inherited = world::kSceneNodeFlag_CastsShadows
-        | world::kSceneNodeFlag_ReceivesShadows,
-    }));
-  EXPECT_NO_THROW(ValidateRoot(TempDir()));
-}
-
-NOLINT_TEST_F(InspectorRootValidationTest, RejectsRetiredSceneVersion)
-{
-  constexpr uint8_t kRetiredSceneVersion = 4U;
-  auto bytes = MakeInspectionScene().builder.Bytes();
-  DescriptorDefects::SetVersion(bytes, kRetiredSceneVersion);
-  WriteSceneBytesRoot(TempDir(), std::move(bytes));
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
-  EXPECT_EQ(Report(TempDir()), 2);
-  const auto report = ReadReport();
-  EXPECT_EQ(report.at("complete"), false);
-  ASSERT_EQ(report.at("scenes").size(), 1U);
-  const auto& row = report.at("scenes").front();
-  EXPECT_EQ(row.at("virtual_path"), "/Content/Scenes/Inspection.oscene");
-  EXPECT_EQ(row.at("complete"), false);
-  EXPECT_THAT(
-    row.at("diagnostic").get<std::string>(), testing::HasSubstr("re-cook"));
-}
-
-NOLINT_TEST_F(InspectorRootValidationTest, RejectsMalformedSceneFlagSources)
-{
-  constexpr uint32_t kUnknownFlag = 1U << 31U;
-  auto index = size_t { 0 };
-  for (const auto [values, inherited] : std::array {
-         std::pair { kUnknownFlag, uint32_t { 0 } },
-         std::pair { uint32_t { 0 }, world::kSceneNodeFlag_Static },
-         std::pair {
-           world::kSceneNodeFlag_Visible, world::kSceneNodeFlag_Visible },
-       }) {
-    const auto root = TempPath(std::to_string(index++));
-    auto bytes = MakeInspectionScene().builder.Bytes();
-    auto node = DescriptorDefects::NodeAt(bytes, 0U);
-    node.node_flags = values;
-    node.inherited_flags = inherited;
-    DescriptorDefects::SetNode(bytes, 0U, node);
-    WriteSceneBytesRoot(root, std::move(bytes));
-    EXPECT_THROW(ValidateRoot(root), std::runtime_error);
-    EXPECT_EQ(Report(root), 2);
+    // Assert
+    EXPECT_EQ(exit_code, 2);
     const auto report = ReadReport();
     EXPECT_EQ(report.at("complete"), false);
-    EXPECT_EQ(report.at("scenes").front().at("complete"), false);
-    EXPECT_THAT(report.at("scenes").front().at("diagnostic").get<std::string>(),
-      testing::HasSubstr("flag source"));
+    ASSERT_EQ(report.at("scenes").size(), 1U);
+    const auto& row = report.at("scenes").front();
+    EXPECT_EQ(row.at("virtual_path"), "/Content/Scenes/Inspection.oscene");
+    EXPECT_EQ(row.at("complete"), false);
+    EXPECT_FALSE(row.at("diagnostic").get<std::string>().empty());
+    EXPECT_THAT(row.at("nodes"), testing::IsEmpty());
   }
 }
 
 NOLINT_TEST_F(
-  InspectorRootValidationTest, ReportsNativeIdentityAndEverySourceMode)
+  InspectorSceneMetadataTest, ReportsNativeIdentityAndEverySourceMode)
 {
   using oxygen::data::schema::ShadowSource;
   using oxygen::data::schema::VisibilitySource;
@@ -485,13 +384,11 @@ NOLINT_TEST_F(
     const auto visible = static_cast<int>(std::to_underlying(test.visible));
     const auto shadows = static_cast<int>(std::to_underlying(test.shadows));
     SCOPED_TRACE(visible);
-    const auto root = TempPath(std::to_string(visible));
     const auto scene = MakeInspectionScene({
       .values = test.values,
       .inherited = test.inherited,
     });
-    WriteSceneRoot(root, scene);
-    ASSERT_EQ(Report(root), 0);
+    ASSERT_EQ(Report(LibraryOf(scene).Files()), 0);
     const auto report = ReadReport();
     EXPECT_EQ(report.at("complete"), true);
     ASSERT_EQ(report.at("scenes").size(), 1U);
@@ -518,33 +415,15 @@ NOLINT_TEST_F(
   }
 }
 
-NOLINT_TEST_F(
-  InspectorRootValidationTest, IncompleteSceneFailsWithScopedDiagnostic)
-{
-  WriteSceneRoot(TempDir(), MakeInspectionScene());
-  const auto descriptor = TempPath("Descriptors/Scenes/Inspection.oscene");
-  std::filesystem::resize_file(
-    descriptor, std::filesystem::file_size(descriptor) - 1U);
-  EXPECT_THROW(ValidateRoot(TempDir()), std::runtime_error);
-  EXPECT_EQ(Report(TempDir()), 2);
-  const auto report = ReadReport();
-  const auto& scene = report.at("scenes").front();
-  EXPECT_EQ(scene.at("complete"), false);
-  EXPECT_EQ(scene.at("virtual_path"), "/Content/Scenes/Inspection.oscene");
-  EXPECT_THAT(
-    scene.at("diagnostic").get<std::string>(), testing::HasSubstr("size"));
-}
-
 //! The outermost scene's change wins two levels down, each value names the
 //! occurrence that supplies it, and each instanced scene's roots hang under
 //! its instance root. Street's nodes come first (Street, StreetHolder), then
 //! Car's (Car, CarHolder), then Model's (Body, Wheel).
-NOLINT_TEST_F(InspectorRootValidationTest, ComposesNestedInstances)
+NOLINT_TEST_F(InspectorSceneMetadataTest, ComposesNestedInstances)
 {
   const auto scenes = MakeNestedScenes();
-  WriteNestedRoot(TempDir(), scenes);
 
-  ASSERT_EQ(Report(TempDir()), 0);
+  ASSERT_EQ(Report(LibraryOf(scenes).Files()), 0);
 
   const auto report = ReadReport();
   EXPECT_EQ(report.at("complete"), true);
@@ -607,12 +486,11 @@ NOLINT_TEST_F(InspectorRootValidationTest, ComposesNestedInstances)
 
 //! Each scene composes alone: Car's own change supplies its wheel's position,
 //! and a scene without instances composes to itself.
-NOLINT_TEST_F(InspectorRootValidationTest, ComposesEveryScene)
+NOLINT_TEST_F(InspectorSceneMetadataTest, ComposesEveryScene)
 {
   const auto scenes = MakeNestedScenes();
-  WriteNestedRoot(TempDir(), scenes);
 
-  ASSERT_EQ(Report(TempDir()), 0);
+  ASSERT_EQ(Report(LibraryOf(scenes).Files()), 0);
 
   const auto report = ReadReport();
   EXPECT_EQ(report.at("scenes").size(), 4U);
@@ -637,11 +515,11 @@ NOLINT_TEST_F(InspectorRootValidationTest, ComposesEveryScene)
 }
 
 //! A change that names no node is reported, addressed as its scene made it.
-NOLINT_TEST_F(InspectorRootValidationTest, ReportsUnresolvedChanges)
+NOLINT_TEST_F(InspectorSceneMetadataTest, ReportsUnresolvedChanges)
 {
-  WriteNestedRoot(TempDir(), MakeNestedScenes());
+  const auto files = LibraryOf(MakeNestedScenes()).Files();
 
-  ASSERT_EQ(Report(TempDir(), kStreetPath), 0);
+  ASSERT_EQ(Report(files, kStreetPath), 0);
 
   const auto street = FindScene(ReadReport(), kStreetPath);
   ASSERT_FALSE(street.is_null());
@@ -656,11 +534,11 @@ NOLINT_TEST_F(InspectorRootValidationTest, ReportsUnresolvedChanges)
 
 //! An instanced scene the root does not hold is an issue of its instance
 //! root; the scene still composes.
-NOLINT_TEST_F(InspectorRootValidationTest, ReportsMissingInstancedScene)
+NOLINT_TEST_F(InspectorSceneMetadataTest, ReportsMissingInstancedScene)
 {
-  WriteNestedRoot(TempDir(), MakeNestedScenes());
+  const auto files = LibraryOf(MakeNestedScenes()).Files();
 
-  ASSERT_EQ(Report(TempDir(), kLonelyPath), 0);
+  ASSERT_EQ(Report(files, kLonelyPath), 0);
 
   const auto lonely = FindScene(ReadReport(), kLonelyPath);
   ASSERT_FALSE(lonely.is_null());
@@ -675,16 +553,16 @@ NOLINT_TEST_F(InspectorRootValidationTest, ReportsMissingInstancedScene)
 
 //! A virtual path composes that scene alone; one the root does not hold
 //! reports no scene.
-NOLINT_TEST_F(InspectorRootValidationTest, VirtualPathSelectsOneScene)
+NOLINT_TEST_F(InspectorSceneMetadataTest, VirtualPathSelectsOneScene)
 {
-  WriteNestedRoot(TempDir(), MakeNestedScenes());
+  const auto files = LibraryOf(MakeNestedScenes()).Files();
 
-  ASSERT_EQ(Report(TempDir(), kCarPath), 0);
+  ASSERT_EQ(Report(files, kCarPath), 0);
   const auto report = ReadReport();
   ASSERT_EQ(report.at("scenes").size(), 1U);
   EXPECT_EQ(report.at("scenes").front().at("virtual_path"), kCarPath);
 
-  ASSERT_EQ(Report(TempDir(), "/Content/Scenes/Unknown.oscene"), 0);
+  ASSERT_EQ(Report(files, "/Content/Scenes/Unknown.oscene"), 0);
   EXPECT_THAT(ReadReport().at("scenes"), testing::IsEmpty());
 }
 

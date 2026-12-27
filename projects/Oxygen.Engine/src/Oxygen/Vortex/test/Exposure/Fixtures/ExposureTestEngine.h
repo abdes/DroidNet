@@ -42,6 +42,7 @@ public:
   MOCK_METHOD(bool, IsPaused, (), (const, override));
   MOCK_METHOD(void, Step, (std::uint32_t), (override));
   MOCK_METHOD(std::uint32_t, GetPendingSteps, (), (const, override));
+  MOCK_METHOD(bool, IsSessionRequested, (), (const, override));
   MOCK_METHOD(bool, BeginSession, (), (override));
   MOCK_METHOD(void, EndSession, (), (override));
   MOCK_METHOD(SessionState, GetSessionState, (), (const, override));

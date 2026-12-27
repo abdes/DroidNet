@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -44,20 +43,18 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
-#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyLight.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/CompositionView.h>
 
 namespace oxygen::examples::render_scene {
 
 namespace {
-  constexpr size_t kSceneInitialCapacity = 10000; // FIXME hack
 
   auto ToLowerAscii(std::string value) -> std::string
   {
@@ -377,7 +374,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           request.source_kind == data::CookedSourceKind::kPak
             ? request.source_path
             : std::filesystem::path {},
-          observer_ptr { Host().engine.get() }, Host().input_system,
+          observer_ptr { Host().engine.get() },
           observer_ptr { &Host().engine->GetScriptCompilationService() },
           PathFinder(std::make_shared<const PathFinderConfig>(
                        Host().engine->GetEngineConfig().path_finder_config),
@@ -423,13 +420,12 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           "scene build path expects no pre-existing staged scene");
         // Named by its asset, so per-scene settings such as the saved camera
         // pose follow the content rather than the application.
-        Stage().Stage(std::make_shared<scene::Scene>(
-          data::to_string(swap.scene_key), kSceneInitialCapacity));
+        Stage().Stage(
+          std::make_shared<scene::Scene>(data::to_string(swap.scene_key)));
         auto staged_scene = Stage().GetStagedScene();
-        scene::SceneNode staged_main_camera;
+        auto built = BuiltScene {};
         try {
-          staged_main_camera
-            = co_await loader->BuildSceneAsync(*staged_scene, swap.asset);
+          built = co_await loader->BuildSceneAsync(*staged_scene, swap.asset);
           pending_physics_sidecar_ = swap.physics_asset;
         } catch (const std::exception& ex) {
           Stage().DiscardStagedScene();
@@ -466,7 +462,8 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           co_return;
         }
 
-        Stage().SetStagedMainCamera(std::move(staged_main_camera));
+        Stage().SetStagedMainCamera(std::move(built.camera));
+        Stage().SetStagedInputContexts(std::move(built.input_contexts));
         active_scene_asset_pin_ = swap.asset;
         current_scene_key_ = swap.scene_key;
         LOG_F(INFO,
@@ -659,12 +656,11 @@ auto MainModule::StageFallbackScene() -> void
   }
 
   LOG_F(INFO, "RenderScene: Staging fallback default scene");
-  Stage().Stage(
-    std::make_shared<scene::Scene>("RenderScene", kSceneInitialCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("RenderScene"));
   auto staged_scene = Stage().GetStagedScene();
   auto camera_node = staged_scene->CreateNode("MainCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  const bool attached = camera_node.AttachCamera(std::move(camera));
+  const bool attached
+    = camera_node.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = camera_node.GetTransform();
   tf.SetLocalPosition(kFallbackCameraPosition);
@@ -684,11 +680,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
 
   const auto toggle_sky_light
     = [&](const bool enabled, const char* action) -> void {
-    auto env = scene.GetEnvironment();
-    auto sky_light = env != nullptr
-      ? env->TryGetSystem<scene::environment::SkyLight>()
-      : observer_ptr<scene::environment::SkyLight> {};
-    if (sky_light == nullptr) {
+    if (!scene.GetSkyLight().SetEnabled(enabled)) {
       LOG_F(WARNING,
         "RenderScene: Static SkyLight lifecycle proof could not {} SkyLight "
         "at frame {} because the active scene has no SkyLight",
@@ -696,8 +688,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
       return;
     }
 
-    sky_light->SetEnabled(enabled);
-    scene.Update(false);
+    scene.Update();
     LOG_F(INFO,
       "RenderScene: Static SkyLight lifecycle proof {} SkyLight at frame {}",
       action, frame_index);

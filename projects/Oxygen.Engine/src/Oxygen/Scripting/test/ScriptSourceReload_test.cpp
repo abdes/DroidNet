@@ -38,7 +38,6 @@ namespace {
   using data::pak::scripting::ScriptAssetDesc;
   using data::pak::scripting::ScriptAssetFlags;
 
-  constexpr auto kSceneCapacity = 8U;
   constexpr std::string_view kScriptFile = "spin.lua";
 
   constexpr std::string_view kNewSource = R"lua(
@@ -130,7 +129,7 @@ return script
 
   private:
     std::shared_ptr<scene::Scene> scene_
-      = std::make_shared<scene::Scene>("reload", kSceneCapacity);
+      = std::make_shared<scene::Scene>("reload");
     scene::SceneNode node_;
     std::shared_ptr<const ScriptExecutable> original_ = MakeExecutable();
     FakeScriptCompilationService compiler_;

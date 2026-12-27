@@ -51,17 +51,6 @@ static inline bool IsFarBackgroundPixel(float scene_depth)
     return scene_depth == ResolveFarDepthReference();
 }
 
-static inline float3 ReconstructViewDirection(float2 uv)
-{
-    const float3 far_world_position = ReconstructWorldPosition(
-        uv, ResolveFarDepthReference(), inverse_view_projection_matrix);
-    const float3 view_vector = far_world_position - camera_position;
-    const float distance_to_sample = length(view_vector);
-    return distance_to_sample > 1.0e-4f
-        ? view_vector / distance_to_sample
-        : normalize(float3(uv - 0.5f, 1.0f));
-}
-
 static inline bool IsAtmosphereRenderedInMain(EnvironmentViewData environment_view)
 {
     return environment_view
@@ -93,7 +82,7 @@ static float3 GetAtmosphereTransmittance(
 
 // TODO(post-v0.1, EV01-CELESTIAL-SURFACE): Add celestial surface/phase shading.
 // This helper renders an analytic disk; Secondary does not imply a phased Moon.
-// Scope: design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-celestial-surface
+// Scope: ROADMAP.md#ev01-celestial-surface
 static float3 GetLightDiskLuminance(
     float3 planet_center_to_camera,
     float3 world_dir,
@@ -138,7 +127,8 @@ float4 VortexSkyPassPS(VortexFullscreenTriangleOutput input) : SV_Target0
         discard;
     }
 
-    const float3 view_direction = ReconstructViewDirection(input.uv);
+    const float3 view_direction = ReconstructCameraRayDirection(input.uv,
+        ResolveFarDepthReference(), camera_position, inverse_view_projection_matrix);
     EnvironmentViewData environment_view;
     if (!TryLoadResolvedEnvironmentViewData(environment_view))
     {

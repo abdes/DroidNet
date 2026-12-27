@@ -20,7 +20,7 @@
 #include <Oxygen/Core/Types/ViewHelpers.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
-#include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Detail/TransformComponent.h>
 
 namespace oxygen::scene {
 
@@ -33,7 +33,7 @@ namespace oxygen::scene {
   - D3D12: Y+ up, matches Direct3D 12 conventions.
   - Vulkan: Y+ down, matches Vulkan conventions (Y axis flipped).
  @warning Undefined behavior if extents or near/far planes are invalid.
- @see SetExtents, GetExtents
+ @see GetExtents
  @see https://en.wikipedia.org/wiki/Orthographic_projection
 */
 auto OrthographicCamera::ProjectionMatrix() const -> Mat4
@@ -46,20 +46,26 @@ auto OrthographicCamera::ProjectionMatrix(const ViewPort& target) const -> Mat4
   // Engine canonical orthographic projection: right-handed, z in [0,1],
   // reversed-Z, no Y-flip.
   const auto [left, right, bottom, top] = ResolveExtents(target);
-  return MakeReversedZOrthographicProjectionRH_ZO(
-    left, right, bottom, top, near_, far_);
+  return MakeReversedZOrthographicProjectionRH_ZO(left, right, bottom, top,
+    GetSettings().near_plane, GetSettings().far_plane);
 }
 
 auto OrthographicCamera::ResolveExtents(const ViewPort& target) const
   -> std::array<float, 4>
 {
-  if (aspect_mode_ != CameraAspectMode::kAuto || !target.IsValid()) {
-    return { left_, right_, bottom_, top_ };
+  const auto& box = GetSettings();
+  if (box.aspect_mode != CameraAspectMode::kAuto || !target.IsValid()) {
+    return { box.left, box.right, box.bottom, box.top };
   }
   const float half_width
-    = 0.5F * (top_ - bottom_) * (target.width / target.height);
-  const float centre_x = 0.5F * (left_ + right_);
-  return { centre_x - half_width, centre_x + half_width, bottom_, top_ };
+    = 0.5F * (box.top - box.bottom) * (target.width / target.height);
+  const float centre_x = 0.5F * (box.left + box.right);
+  return {
+    centre_x - half_width,
+    centre_x + half_width,
+    box.bottom,
+    box.top,
+  };
 }
 
 void OrthographicCamera::UpdateDependencies(
@@ -121,11 +127,11 @@ auto OrthographicCamera::WorldToScreen(
  to determine where to draw the camera's output.
 
  @return The active viewport rectangle.
- @see SetViewport, GetViewport
+ @see GetViewport
 */
 auto OrthographicCamera::ActiveViewport() const -> ViewPort
 {
-  return viewport_.value_or(ViewPort {});
+  return GetViewport().value_or(ViewPort {});
 }
 
 /*!
@@ -133,7 +139,7 @@ auto OrthographicCamera::ActiveViewport() const -> ViewPort
  rectangle is useful for culling and visualization.
 
  @return (left, bottom, right, top) at the near plane.
- @see SetExtents, GetExtents
+ @see GetExtents
 */
 auto OrthographicCamera::ClippingRectangle() const -> Vec4
 {

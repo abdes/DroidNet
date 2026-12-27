@@ -11,8 +11,10 @@
 #include <cstdint>
 #include <span>
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Vortex/Environment/Internal/IblGpuProcessor.h>
 #include <Oxygen/Vortex/Internal/GpuTimelineProfiler.h>
+#include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex::environment::internal {
 
@@ -28,8 +30,11 @@ public:
   };
 
   OXGN_VRTX_API IblWorkBudget();
-  IblWorkBudget(const IblWorkBudget&) = delete;
-  auto operator=(const IblWorkBudget&) -> IblWorkBudget& = delete;
+  ~IblWorkBudget() override = default;
+
+  OXYGEN_MAKE_NON_COPYABLE(IblWorkBudget)
+  OXYGEN_MAKE_NON_MOVABLE(IblWorkBudget)
+
   [[nodiscard]] OXGN_VRTX_API static auto TimingLabel(
     const char* shader) noexcept -> const char*;
   [[nodiscard]] OXGN_VRTX_API auto Predict(const IblGpuDispatch& work) const

@@ -43,7 +43,8 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/ExposureTransition.h>
@@ -51,7 +52,7 @@
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace oxygen::vortex::internal {
 auto RendererTagFactory::Get() noexcept -> RendererTag
@@ -557,20 +558,21 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   };
   std::ignore = service.ResolveViewExposureSettings(handle, requested);
   const auto accepted = service.InspectExposureSettings(handle);
-  ASSERT_TRUE(accepted.has_value());
-  ASSERT_TRUE(accepted->active_settings.has_value());
-  EXPECT_EQ(*accepted->active_settings, requested);
+  ASSERT_HAS_VALUE(accepted);
+  const auto active = accepted->active_settings;
+  ASSERT_HAS_VALUE(active);
+  EXPECT_EQ(*active, requested);
   EXPECT_FALSE(accepted->metering_input_failed.has_value());
   requested.low_percentile = requested.high_percentile;
   std::ignore = service.ResolveViewExposureSettings(handle, requested);
   const auto rejected = service.InspectExposureSettings(handle);
-  ASSERT_TRUE(rejected.has_value());
-  EXPECT_EQ(rejected->active_settings, accepted->active_settings);
+  ASSERT_HAS_VALUE(rejected);
+  EXPECT_EQ(rejected->active_settings, active);
   EXPECT_EQ(rejected->settings_error,
     oxygen::scene::ExposureSettingsError::kInvalidPercentiles);
   service.RemoveViewState(ViewId { 1U }, handle);
   EXPECT_FALSE(service.InspectExposureSettings(handle).has_value());
-  EXPECT_EQ(accepted->active_settings->compensation_curve.size(), 2U);
+  EXPECT_EQ(active->compensation_curve.size(), 2U);
 }
 
 NOLINT_TEST_F(PostProcessServiceBehaviorTest,
@@ -693,15 +695,15 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   using Handle = oxygen::vortex::CompositionView::ViewStateHandle;
   using Status = oxygen::vortex::ExposureMaskStatus;
   auto loader = oxygen::vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    oxygen::observer_ptr {
-      &loader,
-    });
+  auto residency
+    = oxygen::vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
   const auto tag = oxygen::vortex::internal::RendererTagFactory::Get();
   renderer_->GetUploadCoordinator().OnFrameStart(tag,
     oxygen::frame::Slot {
       1U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       1U,
@@ -733,6 +735,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   ASSERT_NE(queue, nullptr);
   // Completes every submitted upload. UINT64_MAX would be a removed device.
   queue->Signal(queue->GetCurrentValue() + 1U);
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       2U,
@@ -744,6 +747,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     oxygen::frame::Slot {
       2U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       3U,
@@ -772,6 +776,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   EXPECT_EQ(replacing.mask, accepted.mask);
   EXPECT_EQ(replacing.revision, 2U);
   loader.CompleteHeldTexture(requested.metering_mask, nullptr);
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       4U,
@@ -817,6 +822,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
                 requested)
               .mask,
     captured.mask);
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       5U,
@@ -940,19 +946,19 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
 }
 
 NOLINT_TEST_F(PostProcessServiceBehaviorTest,
-  RecordedMaskLeaseSurvivesSettingsReplacementUntilItsFrameSlotRetires)
+  RecordedMaskSurvivesSettingsReplacementUntilItsFrameSlotRetires)
 {
   using Handle = oxygen::vortex::CompositionView::ViewStateHandle;
   auto loader = oxygen::vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    oxygen::observer_ptr {
-      &loader,
-    });
+  auto residency
+    = oxygen::vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
   const auto tag = oxygen::vortex::internal::RendererTagFactory::Get();
   renderer_->GetUploadCoordinator().OnFrameStart(tag,
     oxygen::frame::Slot {
       0U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       1U,
@@ -974,6 +980,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   ASSERT_NE(queue, nullptr);
   // Completes every submitted upload. UINT64_MAX would be a removed device.
   queue->Signal(queue->GetCurrentValue() + 1U);
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       2U,
@@ -985,6 +992,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     oxygen::frame::Slot {
       1U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       3U,
@@ -1001,8 +1009,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     },
     requested);
   ASSERT_NE(ready.mask, nullptr);
-  std::weak_ptr<const oxygen::vortex::resources::TextureBinder::ReadyTexture>
-    frame_lease = ready.mask;
+  const auto mask_key = requested.metering_mask;
   auto config = PostProcessConfig {};
   service.SetResolvedConfig(service.BuildPassConfig(config,
     ViewId {
@@ -1044,7 +1051,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
       1U,
     },
     requested);
-  EXPECT_FALSE(frame_lease.expired());
+  EXPECT_TRUE(residency->Textures().IsHeld(mask_key));
   service.RemoveViewState(
     ViewId {
       1U,
@@ -1052,6 +1059,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     Handle {
       1U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       4U,
@@ -1059,7 +1067,8 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     oxygen::frame::Slot {
       0U,
     });
-  EXPECT_FALSE(frame_lease.expired());
+  EXPECT_TRUE(residency->Textures().IsHeld(mask_key));
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       5U,
@@ -1067,7 +1076,8 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     oxygen::frame::Slot {
       1U,
     });
-  EXPECT_FALSE(frame_lease.expired());
+  EXPECT_TRUE(residency->Textures().IsHeld(mask_key));
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       6U,
@@ -1075,7 +1085,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     oxygen::frame::Slot {
       2U,
     });
-  EXPECT_TRUE(frame_lease.expired());
+  EXPECT_FALSE(residency->Textures().IsHeld(mask_key));
 }
 
 NOLINT_TEST_F(PostProcessServiceBehaviorTest,
@@ -1084,10 +1094,10 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   using Handle = oxygen::vortex::CompositionView::ViewStateHandle;
   using Status = oxygen::vortex::ExposureMaskStatus;
   auto loader = oxygen::vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    oxygen::observer_ptr {
-      &loader,
-    });
+  auto residency
+    = oxygen::vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       1U,
@@ -1119,6 +1129,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
         Status::kPending);
       if (failure) {
         loader.CompleteHeldTexture(requested.metering_mask, nullptr);
+        residency->OnFrameStart();
         service.OnFrameStart(
           oxygen::frame::SequenceNumber {
             id,
@@ -1149,15 +1160,15 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
 {
   using Handle = oxygen::vortex::CompositionView::ViewStateHandle;
   auto loader = oxygen::vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    oxygen::observer_ptr {
-      &loader,
-    });
+  auto residency
+    = oxygen::vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
   const auto tag = oxygen::vortex::internal::RendererTagFactory::Get();
   renderer_->GetUploadCoordinator().OnFrameStart(tag,
     oxygen::frame::Slot {
       0U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       1U,
@@ -1189,6 +1200,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
   ASSERT_NE(queue, nullptr);
   // Completes every submitted upload. UINT64_MAX would be a removed device.
   queue->Signal(queue->GetCurrentValue() + 1U);
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       2U,
@@ -1200,6 +1212,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
     oxygen::frame::Slot {
       1U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     oxygen::frame::SequenceNumber {
       3U,

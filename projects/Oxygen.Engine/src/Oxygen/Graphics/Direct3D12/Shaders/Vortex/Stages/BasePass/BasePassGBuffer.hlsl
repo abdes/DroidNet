@@ -5,20 +5,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
-#include "Vortex/Contracts/Draw/Vertex.hlsli"
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 
 #include "Vortex/Materials/MaterialTemplateAdapter.hlsli"
 
-#define BX_VERTEX_TYPE Vertex
-#include "Core/Bindless/BindlessHelpers.hlsl"
-#include "Vortex/Services/Diagnostics/GpuDebugView.hlsli"
+#include "Vortex/Shared/MeshVertexView.hlsli"
 
-// Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli); they read only the pass constants
-// root constant.
+// Mesh shaders read only the pass constants of the root constants.
 cbuffer RootConstants : register(b2, space0)
 {
     uint g_PassConstantsIndex : packoffset(c0.y);
@@ -41,8 +35,9 @@ struct BasePassGBufferVSOutput
 [shader("vertex")]
 BasePassGBufferVSOutput BasePassGBufferVS(
     uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID,
-    uint draw_index : SV_StartInstanceLocation)
+    uint start_instance : SV_StartInstanceLocation)
 {
+    const uint draw_index = ResolveDrawIndex(start_instance, instance_id);
     BasePassGBufferVSOutput output = (BasePassGBufferVSOutput)0;
     output.draw_index = draw_index;
     output.position = float4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -53,62 +48,32 @@ BasePassGBufferVSOutput BasePassGBufferVS(
 
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
 
-    DrawMetadata metadata;
-    if (!BX_LoadDrawMetadata(
-            draw_bindings.draw_metadata_slot, draw_index, metadata)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.draw_metadata_slot);
+    MeshVertex mesh;
+    if (!TryLoadMeshVertexOfView(draw_bindings, draw_index, vertex_id, mesh)) {
         return output;
     }
-
-    const uint actual_vertex_index
-        = BX_ResolveVertexIndex(metadata, vertex_id);
-    const Vertex vertex
-        = BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
-
-    float4x4 world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.current_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, world_matrix)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.current_worlds_slot);
-        return output;
-    }
-    float4x4 previous_world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.previous_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, previous_world_matrix)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.previous_worlds_slot);
-        return output;
-    }
-    uint transform_index = 0u;
-    float4x4 normal_transform;
-    if (!BX_TryResolveTransformIndex(
-            metadata, draw_bindings.instance_data_slot, instance_id,
-            transform_index)
-        || !BX_TryLoadMatrix(draw_bindings.normal_matrices_slot,
-            transform_index, normal_transform)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.normal_matrices_slot);
-        return output;
-    }
+    const Vertex vertex = mesh.vertex;
+    const ShapeRow shape = mesh.shape;
     VelocityDrawMetadata velocity_metadata = MakeInvalidVelocityDrawMetadata();
     LoadVelocityDrawMetadata(
-        draw_bindings.velocity_draw_metadata_slot, draw_index, velocity_metadata);
+        draw_bindings.draw_motion_slot, draw_index, velocity_metadata);
     ViewHistoryFrameBindings view_history;
     if (!TryLoadResolvedViewHistoryFrameBindings(view_history)) {
         return output;
     }
 
-    const float3x3 normal_matrix = (float3x3)normal_transform;
+    const float3x3 normal_matrix = (float3x3)shape.normals;
 
-    const float3x3 world_basis = (float3x3)world_matrix;
+    const float3x3 world_basis = (float3x3)shape.world;
     const float3 current_material_wpo_offset
         = ResolveCurrentMaterialWpoOffset(draw_bindings, velocity_metadata);
     const float3 previous_material_wpo_offset
         = ResolvePreviousMaterialWpoOffset(draw_bindings, velocity_metadata);
     float4 world_position
-        = mul(world_matrix, float4(vertex.position, 1.0f));
+        = mul(shape.world, float4(vertex.position, 1.0f));
     world_position.xyz += current_material_wpo_offset;
     float4 previous_world_position
-        = mul(previous_world_matrix, float4(vertex.position, 1.0f));
+        = mul(shape.last_world, float4(vertex.position, 1.0f));
     previous_world_position.xyz += previous_material_wpo_offset;
     float4 previous_view_position
         = mul(view_history.previous_view_matrix, previous_world_position);
@@ -137,7 +102,7 @@ BasePassGBufferVSOutput BasePassGBufferVS(
     const float3 world_bitangent
         = SafeNormalize(bitangent_from_cross * handedness);
 
-    output.position = ComputeMeshClipPosition(world_matrix, vertex.position,
+    output.position = ComputeMeshClipPosition(shape.world, vertex.position,
         current_material_wpo_offset, view_matrix, projection_matrix);
     output.current_clip_position = output.position;
     output.previous_clip_position = mul(
@@ -191,6 +156,8 @@ void BasePassValidateRadiancePS(
     const MaterialSurface surface = EvaluateBasePassSurface(material,
         input.world_pos, input.world_normal, input.world_tangent,
         input.world_bitangent, input.uv, is_front_face);
-    CheckHdrStoreRange(float4(surface.emissive, 1.0f), 1u,
-        GetExposureStatusUav(), 0u, 1.0f);
+    const float3 radiance
+        = ResolveSelfLitRadiance(surface, ResolveVortexShadingModel(material));
+    CheckHdrStoreRange(
+        float4(radiance, 1.0f), 1u, GetExposureStatusUav(), 0u, 1.0f);
 }

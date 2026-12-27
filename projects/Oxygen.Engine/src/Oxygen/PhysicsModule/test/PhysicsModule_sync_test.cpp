@@ -31,6 +31,7 @@
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
+#include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::physics::test {
 namespace {
@@ -60,30 +61,31 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, FixedSimulationStepsWorldOnce)
   EXPECT_GT(FakeState().last_step_fixed_dt, 0.0F);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayFlushesVehicleStructuralChanges)
+NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleStructuralChangesAreMadeBeforeAStep)
 {
   EXPECT_EQ(FakeState().vehicle_flush_structural_calls, 0U);
-  RunGameplay();
+  RunFixedSimulation();
   EXPECT_EQ(FakeState().vehicle_flush_structural_calls, 1U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayFlushesSoftBodyStructuralChanges)
+NOLINT_TEST_F(
+  PhysicsModuleSyncTest, SoftBodyStructuralChangesAreMadeBeforeAStep)
 {
   EXPECT_EQ(FakeState().soft_body_flush_structural_calls, 0U);
-  RunGameplay();
+  RunFixedSimulation();
   EXPECT_EQ(FakeState().soft_body_flush_structural_calls, 1U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayFlushesDeferredStructuralChanges)
+NOLINT_TEST_F(PhysicsModuleSyncTest, StructuralChangesAreMadeBeforeEachStep)
 {
   EXPECT_EQ(FakeState().flush_structural_calls, 0U);
   EXPECT_EQ(FakeState().aggregate_flush_structural_calls, 0U);
   EXPECT_EQ(FakeState().articulation_flush_structural_calls, 0U);
-  RunGameplay();
+  RunFixedSimulation();
   EXPECT_EQ(FakeState().flush_structural_calls, 1U);
   EXPECT_EQ(FakeState().aggregate_flush_structural_calls, 1U);
   EXPECT_EQ(FakeState().articulation_flush_structural_calls, 1U);
-  RunGameplay();
+  RunFixedSimulation();
   EXPECT_EQ(FakeState().flush_structural_calls, 2U);
   EXPECT_EQ(FakeState().aggregate_flush_structural_calls, 2U);
   EXPECT_EQ(FakeState().articulation_flush_structural_calls, 2U);
@@ -95,14 +97,14 @@ NOLINT_TEST_F(
   auto node = scene_->CreateNode("observed");
   ASSERT_TRUE(node.IsValid());
 
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   body::BodyDesc desc {};
   desc.type = body::BodyType::kDynamic;
   const auto body = ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, node, desc);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 }
 
 NOLINT_TEST_F(
@@ -111,13 +113,13 @@ NOLINT_TEST_F(
   auto node = scene_->CreateNode("observed-character");
   ASSERT_TRUE(node.IsValid());
 
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
     character::CharacterDesc {});
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
   EXPECT_NE(*character, kInvalidCharacterId);
   EXPECT_EQ(FakeState().character_create_calls, 1U);
 }
@@ -127,15 +129,15 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("character-authority");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
     character::CharacterDesc {});
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
-  RunGameplay();
+  RunFixedSimulation();
 
   EXPECT_EQ(FakeState().character_move_calls, 0U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
@@ -147,23 +149,23 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("character-authority-release");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
     character::CharacterDesc {});
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 9.0F, 8.0F, 7.0F }));
   scene_->Update();
   scene_->SyncObservers();
-  RunGameplay();
+  RunFixedSimulation();
 
   EXPECT_EQ(FakeState().character_move_calls, 0U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
   const auto stats = module_->GetSyncDiagnostics();
-  EXPECT_EQ(stats.gameplay_push_attempts, 0U);
+  EXPECT_EQ(stats.kinematic_push_attempts, 0U);
 }
 #endif
 
@@ -172,13 +174,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterNodeTransformWrite_Death)
 {
   auto node = scene_->CreateNode("character-authority-death");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
     character::CharacterDesc {});
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 9.0F, 8.0F, 7.0F }));
   scene_->Update();
@@ -189,24 +191,22 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterNodeTransformWriteAfterMove_Death)
 {
   auto node = scene_->CreateNode("character-authority-post-move-death");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
-      .has_value());
+      node, character::CharacterDesc {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
-  ASSERT_TRUE(ScenePhysics::MoveCharacter(
+  ASSERT_HAS_VALUE(ScenePhysics::MoveCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, *character,
     character::CharacterMoveInput {
       .desired_velocity = Vec3 { 1.0F, 0.0F, 0.0F },
     },
-    1.0F)
-      .has_value());
+    1.0F));
   scene_->Update();
   scene_->SyncObservers();
   RunSceneMutation();
@@ -221,17 +221,17 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, GetCharacterReturnsHandleForAttachedNode)
 {
   auto node = scene_->CreateNode("character-get");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   const auto attached = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
     character::CharacterDesc {});
-  ASSERT_TRUE(attached.has_value());
+  ASSERT_HAS_VALUE(attached);
 
   const auto queried = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
-  ASSERT_TRUE(queried.has_value());
+  ASSERT_HAS_VALUE(queried);
   EXPECT_EQ(*queried, *attached);
 
   const auto move = ScenePhysics::MoveCharacter(
@@ -240,7 +240,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, GetCharacterReturnsHandleForAttachedNode)
       .desired_velocity = Vec3 { 1.0F, 2.0F, 3.0F },
     },
     1.0F / 60.0F);
-  ASSERT_TRUE(move.has_value());
+  ASSERT_HAS_VALUE(move);
   EXPECT_EQ(FakeState().character_move_calls, 1U);
 }
 
@@ -248,16 +248,15 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveUpdatesRootNodeTransform)
 {
   auto node = scene_->CreateNode("character-root-pose");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
-      .has_value());
+      node, character::CharacterDesc {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
   const auto move = ScenePhysics::MoveCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, *character,
@@ -265,10 +264,10 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveUpdatesRootNodeTransform)
       .desired_velocity = Vec3 { 2.0F, 0.0F, -1.0F },
     },
     2.0F);
-  ASSERT_TRUE(move.has_value());
+  ASSERT_HAS_VALUE(move);
 
   const auto local = node.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 4.0F, 0.0F, -2.0F });
 }
 
@@ -278,19 +277,18 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveWithParentUsesWorldToLocal)
   ASSERT_TRUE(parent.IsValid());
   ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F }));
   auto child_opt = scene_->CreateChildNode(parent, "character-child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   ASSERT_TRUE(child.IsValid());
   scene_->Update();
-  RunGameplay();
+  RunFrameStart();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      child, character::CharacterDesc {})
-      .has_value());
+      child, character::CharacterDesc {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, child.GetHandle());
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
   const auto move = ScenePhysics::MoveCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, *character,
@@ -298,10 +296,10 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveWithParentUsesWorldToLocal)
       .desired_velocity = Vec3 { 6.0F, 0.0F, 0.0F },
     },
     1.0F);
-  ASSERT_TRUE(move.has_value());
+  ASSERT_HAS_VALUE(move);
 
   const auto local = child.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 6.0F, 0.0F, 0.0F });
 }
 
@@ -311,19 +309,18 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveWithDirtyParentUsesLocalChain)
   ASSERT_TRUE(parent.IsValid());
   ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ 2.0F, 0.0F, 0.0F }));
   auto child_opt = scene_->CreateChildNode(parent, "character-dirty-child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   ASSERT_TRUE(child.IsValid());
   scene_->Update();
-  RunGameplay();
+  RunFrameStart();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      child, character::CharacterDesc {})
-      .has_value());
+      child, character::CharacterDesc {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, child.GetHandle());
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
   ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ 5.0F, 0.0F, 0.0F }));
 
@@ -333,10 +330,10 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveWithDirtyParentUsesLocalChain)
       .desired_velocity = Vec3 { 4.0F, 0.0F, 0.0F },
     },
     1.0F);
-  ASSERT_TRUE(move.has_value());
+  ASSERT_HAS_VALUE(move);
 
   const auto local = child.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 1.0F, 0.0F, 0.0F });
 }
 
@@ -344,27 +341,25 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveThenSyncObserversIsStable)
 {
   auto node = scene_->CreateNode("character-sync-observers");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
-      .has_value());
+      node, character::CharacterDesc {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
 
-  ASSERT_TRUE(ScenePhysics::MoveCharacter(
+  ASSERT_HAS_VALUE(ScenePhysics::MoveCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, *character,
     character::CharacterMoveInput {
       .desired_velocity = Vec3 { 1.0F, 0.0F, 0.0F },
     },
-    1.0F)
-      .has_value());
+    1.0F));
   scene_->Update();
   scene_->SyncObservers();
-  RunGameplay();
+  RunFixedSimulation();
 
   EXPECT_EQ(FakeState().character_move_calls, 1U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
@@ -375,13 +370,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsWhenCharacterExists)
 {
   auto node = scene_->CreateNode("authority-conflict");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
-      .has_value());
+      node, character::CharacterDesc {}));
 
   body::BodyDesc body_desc {};
   body_desc.type = body::BodyType::kDynamic;
@@ -396,13 +390,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyWhenCharacterExists_Death)
 {
   auto node = scene_->CreateNode("authority-conflict-death");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
-      .has_value());
+      node, character::CharacterDesc {}));
 
   body::BodyDesc body_desc {};
   body_desc.type = body::BodyType::kDynamic;
@@ -418,14 +411,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterFailsWhenRigidBodyExists)
 {
   auto node = scene_->CreateNode("authority-conflict-reverse");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   body::BodyDesc body_desc {};
   body_desc.type = body::BodyType::kDynamic;
-  ASSERT_TRUE(ScenePhysics::AttachRigidBody(
-    observer_ptr<PhysicsModule> { module_.get() }, node, body_desc)
-      .has_value());
+  ASSERT_HAS_VALUE(ScenePhysics::AttachRigidBody(
+    observer_ptr<PhysicsModule> { module_.get() }, node, body_desc));
 
   EXPECT_FALSE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
@@ -439,14 +431,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterWhenRigidBodyExists_Death)
 {
   auto node = scene_->CreateNode("authority-conflict-reverse-death");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   body::BodyDesc body_desc {};
   body_desc.type = body::BodyType::kDynamic;
-  ASSERT_TRUE(ScenePhysics::AttachRigidBody(
-    observer_ptr<PhysicsModule> { module_.get() }, node, body_desc)
-      .has_value());
+  ASSERT_HAS_VALUE(ScenePhysics::AttachRigidBody(
+    observer_ptr<PhysicsModule> { module_.get() }, node, body_desc));
 
   NOLINT_EXPECT_DEATH((void)ScenePhysics::AttachCharacter(
                         observer_ptr<PhysicsModule> { module_.get() }, node,
@@ -460,12 +451,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsWhenAggregateExists)
 {
   auto node = scene_->CreateNode("aggregate-conflict-body");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate.has_value());
+  ASSERT_HAS_VALUE(aggregate);
   module_->RegisterNodeAggregateMapping(node.GetHandle(), aggregate.value(),
     aggregate::AggregateAuthority::kSimulation);
 
@@ -482,12 +473,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyWhenAggregateExists_Death)
 {
   auto node = scene_->CreateNode("aggregate-conflict-body-death");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate.has_value());
+  ASSERT_HAS_VALUE(aggregate);
   module_->RegisterNodeAggregateMapping(node.GetHandle(), aggregate.value(),
     aggregate::AggregateAuthority::kSimulation);
 
@@ -505,12 +496,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterFailsWhenAggregateExists)
 {
   auto node = scene_->CreateNode("aggregate-conflict-character");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate.has_value());
+  ASSERT_HAS_VALUE(aggregate);
   module_->RegisterNodeAggregateMapping(node.GetHandle(), aggregate.value(),
     aggregate::AggregateAuthority::kSimulation);
 
@@ -526,12 +517,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterWhenAggregateExists_Death)
 {
   auto node = scene_->CreateNode("aggregate-conflict-character-death");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate.has_value());
+  ASSERT_HAS_VALUE(aggregate);
   module_->RegisterNodeAggregateMapping(node.GetHandle(), aggregate.value(),
     aggregate::AggregateAuthority::kSimulation);
 
@@ -549,10 +540,10 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsForUnobservedSceneNode)
   auto observed_node = scene_->CreateNode("observed");
   ASSERT_TRUE(observed_node.IsValid());
 
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  auto other_scene = std::make_shared<scene::Scene>("OtherScene", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherScene");
   auto other_node = other_scene->CreateNode("other");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
@@ -572,10 +563,10 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyUnobservedSceneNode_Death)
   auto observed_node = scene_->CreateNode("observed");
   ASSERT_TRUE(observed_node.IsValid());
 
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  auto other_scene = std::make_shared<scene::Scene>("OtherSceneDeath", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherSceneDeath");
   auto other_node = other_scene->CreateNode("other");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
@@ -594,17 +585,17 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyUnobservedSceneNode_Death)
 NOLINT_TEST_F(
   PhysicsModuleSyncTest, RegisterAggregateMappingIgnoresUnobservedSceneNode)
 {
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  auto other_scene = std::make_shared<scene::Scene>("OtherSceneAggregate", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherSceneAggregate");
   auto other_node = other_scene->CreateNode("other-aggregate");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate.has_value());
+  ASSERT_HAS_VALUE(aggregate);
 
   module_->RegisterNodeAggregateMapping(other_node.GetHandle(),
     aggregate.value(), aggregate::AggregateAuthority::kSimulation);
@@ -616,18 +607,17 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(
   PhysicsModuleSyncTest, RegisterAggregateMappingUnobservedSceneNode_Death)
 {
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
-  auto other_scene
-    = std::make_shared<scene::Scene>("OtherSceneAggregateDeath", 32);
+  auto other_scene = std::make_shared<scene::Scene>("OtherSceneAggregateDeath");
   auto other_node = other_scene->CreateNode("other-aggregate");
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate.has_value());
+  ASSERT_HAS_VALUE(aggregate);
 
   NOLINT_EXPECT_DEATH(
     module_->RegisterNodeAggregateMapping(other_node.GetHandle(),
@@ -636,30 +626,30 @@ NOLINT_TEST_F(
 }
 #endif
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayPushesOnlyKinematicBodies)
+NOLINT_TEST_F(PhysicsModuleSyncTest, StepTakesThePlaceOfAKinematicBody)
 {
   auto node = scene_->CreateNode("kinematic");
   ASSERT_TRUE(node.IsValid());
   const auto body = AttachBody(node, body::BodyType::kKinematic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
-  RunGameplay();
+  RunFrameStart();
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 7.0F, 2.0F, -3.0F }));
   scene_->Update();
   scene_->SyncObservers();
 
-  RunGameplay();
+  RunFixedSimulation();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
   EXPECT_EQ(FakeState().last_moved_body, *body);
   ExpectVec3Eq(FakeState().last_moved_position, Vec3(7.0F, 2.0F, -3.0F));
   const auto stats = module_->GetSyncDiagnostics();
-  EXPECT_EQ(stats.gameplay_push_success, 1U);
-  EXPECT_EQ(stats.gameplay_push_skipped_non_kinematic, 0U);
+  EXPECT_EQ(stats.kinematic_push_success, 1U);
+  EXPECT_EQ(stats.kinematic_push_skipped_non_kinematic, 0U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayBatchPushesMultipleKinematicBodies)
+NOLINT_TEST_F(PhysicsModuleSyncTest, StepTakesThePlacesOfSeveralKinematicBodies)
 {
   auto node_a = scene_->CreateNode("kinematic-a");
   auto node_b = scene_->CreateNode("kinematic-b");
@@ -667,36 +657,150 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayBatchPushesMultipleKinematicBodies)
   ASSERT_TRUE(node_b.IsValid());
   const auto body_a = AttachBody(node_a, body::BodyType::kKinematic);
   const auto body_b = AttachBody(node_b, body::BodyType::kKinematic);
-  ASSERT_TRUE(body_a.has_value());
-  ASSERT_TRUE(body_b.has_value());
+  ASSERT_HAS_VALUE(body_a);
+  ASSERT_HAS_VALUE(body_b);
 
   ASSERT_TRUE(node_a.GetTransform().SetLocalPosition({ 1.0F, 2.0F, 3.0F }));
   ASSERT_TRUE(node_b.GetTransform().SetLocalPosition({ 4.0F, 5.0F, 6.0F }));
   scene_->Update();
   scene_->SyncObservers();
 
-  RunGameplay();
+  RunFixedSimulation();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, 2U);
   const auto stats = module_->GetSyncDiagnostics();
-  EXPECT_EQ(stats.gameplay_push_attempts, 2U);
-  EXPECT_EQ(stats.gameplay_push_success, 2U);
-  EXPECT_EQ(stats.gameplay_push_skipped_non_kinematic, 0U);
+  EXPECT_EQ(stats.kinematic_push_attempts, 2U);
+  EXPECT_EQ(stats.kinematic_push_success, 2U);
+  EXPECT_EQ(stats.kinematic_push_skipped_non_kinematic, 0U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, GameplayIgnoresStaticBodies)
+//! What a script writes in one frame counts from the first step after it. A
+//! place that waits is not lost in a frame without a step, and is given once.
+NOLINT_TEST_F(PhysicsModuleSyncTest, PlaceWaitsForTheNextStepAndIsTakenOnce)
+{
+  auto lift = scene_->CreateNode("lift");
+  ASSERT_HAS_VALUE(AttachBody(lift, body::BodyType::kKinematic));
+
+  // Frame N: game code runs after the steps, and then the scene reports it.
+  RunFrameStart();
+  RunFixedSimulation();
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 3.0F }));
+  scene_->SyncObservers();
+  RunSceneMutation();
+  EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
+
+  // Frame N + 1 has no step, frame N + 2 has two.
+  RunFrameStart();
+  RunSceneMutation();
+  RunFrameStart();
+  SetStepsOfFrame(2U);
+  RunFixedSimulation();
+  EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
+  ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
+  RunFixedSimulation();
+  EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
+}
+
+//! A body that has arrived is told once to stay, and then left alone.
+NOLINT_TEST_F(PhysicsModuleSyncTest, KinematicBodyIsStoppedOnceAfterItArrived)
+{
+  auto lift = scene_->CreateNode("lift");
+  ASSERT_HAS_VALUE(AttachBody(lift, body::BodyType::kKinematic));
+  RunFrameStart();
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 3.0F }));
+  scene_->SyncObservers();
+
+  RunFrameStart();
+  RunFixedSimulation();
+  EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
+
+  for (auto frame = 0; frame < 3; ++frame) {
+    RunFrameStart();
+    RunFixedSimulation();
+    EXPECT_EQ(FakeState().move_kinematic_calls, 2U);
+  }
+  ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
+}
+
+//! A body that the game moves goes along when its node gets another parent.
+NOLINT_TEST_F(PhysicsModuleSyncTest, KinematicBodyFollowsItsNewParent)
+{
+  auto crane = scene_->CreateNode("crane");
+  auto hook = scene_->CreateNode("hook");
+  ASSERT_TRUE(crane.GetTransform().SetLocalPosition({ 5.0F, 0.0F, 0.0F }));
+  ASSERT_HAS_VALUE(AttachBody(hook, body::BodyType::kKinematic));
+  scene_->SyncObservers();
+  RunFixedSimulation();
+  const auto moves = FakeState().move_kinematic_calls;
+
+  ASSERT_TRUE(scene_->ReparentNode(hook, crane, false));
+  scene_->SyncObservers();
+  RunFixedSimulation();
+
+  EXPECT_EQ(FakeState().move_kinematic_calls, moves + 1U);
+  ExpectVec3Eq(FakeState().last_moved_position, Vec3(5.0F, 0.0F, 0.0F));
+}
+
+//! What was written before a teleport does not count any more, and what is
+//! written after it takes no way, also when the scene reports it later.
+NOLINT_TEST_F(PhysicsModuleSyncTest, TeleportedBodyIsPutAtItsNode)
+{
+  constexpr auto kUpright = Quat { 1.0F, 0.0F, 0.0F, 0.0F };
+  auto lift = scene_->CreateNode("lift");
+  const auto body = AttachBody(lift, body::BodyType::kKinematic);
+  ASSERT_HAS_VALUE(body);
+  RunFrameStart();
+
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 1.0F }));
+  scene_->SyncObservers();
+  ASSERT_TRUE(lift.GetTransform().Teleport({ 0.0F, 0.0F, 5.0F }, kUpright));
+  scene_->SyncObservers();
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 6.0F }));
+  scene_->SyncObservers();
+  RunFixedSimulation();
+
+  EXPECT_EQ(FakeState().teleport_calls, 1U);
+  EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
+  ExpectVec3Eq(FakeState().bodies.at(*body).position, Vec3(0.0F, 0.0F, 6.0F));
+
+  RunFixedSimulation();
+  EXPECT_EQ(FakeState().teleport_calls, 1U);
+  EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
+}
+
+//! Nobody has written the node of a character when it gets another parent, so
+//! this is no violation of its contract.
+NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMayGetAnotherParent)
+{
+  auto boat = scene_->CreateNode("boat");
+  auto guard = scene_->CreateNode("guard");
+  RunFrameStart();
+  scene_->Update();
+  ASSERT_HAS_VALUE(
+    ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
+      guard, character::CharacterDesc {}));
+
+  ASSERT_TRUE(scene_->ReparentNode(guard, boat, true));
+  scene_->Update();
+  scene_->SyncObservers();
+  RunFixedSimulation();
+
+  EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
+}
+
+NOLINT_TEST_F(PhysicsModuleSyncTest, StepIgnoresThePlaceOfAStaticBody)
 {
   auto node = scene_->CreateNode("static");
   ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(AttachBody(node, body::BodyType::kStatic).has_value());
+  ASSERT_HAS_VALUE(AttachBody(node, body::BodyType::kStatic));
 
-  RunGameplay();
+  RunFrameStart();
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 2.0F, 4.0F, 6.0F }));
   scene_->Update();
   scene_->SyncObservers();
 
-  RunGameplay();
+  RunFixedSimulation();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
   EXPECT_EQ(FakeState().set_body_pose_calls, 0U);
@@ -707,9 +811,9 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationPullsDynamicBodiesToRootLocal)
   auto node = scene_->CreateNode("dynamic-root");
   ASSERT_TRUE(node.IsValid());
   const auto body = AttachBody(node, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
-  RunGameplay();
+  RunFrameStart();
 
   FakeState().active_transforms = {
     system::ActiveBodyTransform {
@@ -722,7 +826,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationPullsDynamicBodiesToRootLocal)
   RunSceneMutation();
 
   const auto local_position = node.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local_position.has_value());
+  ASSERT_HAS_VALUE(local_position);
   ExpectVec3Eq(*local_position, Vec3(11.0F, -2.0F, 5.0F));
   const auto stats = module_->GetSyncDiagnostics();
   EXPECT_EQ(stats.scene_pull_success, 1U);
@@ -736,16 +840,16 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F }));
 
   auto child_opt = scene_->CreateChildNode(parent, "child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   ASSERT_TRUE(child.IsValid());
 
   scene_->Update();
 
   const auto body = AttachBody(child, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
-  RunGameplay();
+  RunFrameStart();
 
   FakeState().active_transforms = {
     system::ActiveBodyTransform {
@@ -758,7 +862,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   RunSceneMutation();
 
   const auto child_local = child.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(child_local.has_value());
+  ASSERT_HAS_VALUE(child_local);
   ExpectVec3Eq(*child_local, Vec3(3.0F, 1.0F, 0.0F));
 }
 
@@ -767,23 +871,23 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneBodies)
   auto scene_a = scene_;
   auto node_a = scene_a->CreateNode("scene-a-node");
   ASSERT_TRUE(node_a.IsValid());
-  ASSERT_TRUE(AttachBody(node_a, body::BodyType::kDynamic).has_value());
+  ASSERT_HAS_VALUE(AttachBody(node_a, body::BodyType::kDynamic));
   EXPECT_EQ(FakeState().bodies.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneB", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneB");
   auto node_b = scene_b->CreateNode("scene-b-node");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
-  RunGameplay();
+  RunFrameStart();
   EXPECT_EQ(FakeState().bodies.size(), 0U);
 
-  ASSERT_TRUE(AttachBody(node_b, body::BodyType::kKinematic).has_value());
+  ASSERT_HAS_VALUE(AttachBody(node_b, body::BodyType::kKinematic));
   EXPECT_EQ(FakeState().bodies.size(), 1U);
 
   SetActiveScene(scene_a);
-  RunGameplay();
+  RunFrameStart();
   EXPECT_EQ(FakeState().bodies.size(), 0U);
-  ASSERT_TRUE(AttachBody(node_a, body::BodyType::kDynamic).has_value());
+  ASSERT_HAS_VALUE(AttachBody(node_a, body::BodyType::kDynamic));
   EXPECT_EQ(FakeState().bodies.size(), 1U);
 }
 
@@ -792,30 +896,28 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneCharacters)
   auto scene_a = scene_;
   auto node_a = scene_a->CreateNode("scene-a-character");
   ASSERT_TRUE(node_a.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_a->Update();
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node_a, character::CharacterDesc {})
-      .has_value());
+      node_a, character::CharacterDesc {}));
   EXPECT_EQ(FakeState().characters.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBCharacter", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBCharacter");
   auto node_b = scene_b->CreateNode("scene-b-character");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
-  RunGameplay();
+  RunFrameStart();
   EXPECT_EQ(FakeState().characters.size(), 0U);
 
   scene_b->Update();
-  ASSERT_TRUE(
+  ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node_b, character::CharacterDesc {})
-      .has_value());
+      node_b, character::CharacterDesc {}));
   EXPECT_EQ(FakeState().characters.size(), 1U);
 
   SetActiveScene(scene_a);
-  RunGameplay();
+  RunFrameStart();
   EXPECT_EQ(FakeState().characters.size(), 0U);
 }
 
@@ -823,13 +925,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, RegisterAggregateMappingRoundTrip)
 {
   auto node = scene_->CreateNode("aggregate-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto created_aggregate
     = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(created_aggregate.has_value());
+  ASSERT_HAS_VALUE(created_aggregate);
   const auto aggregate_id = created_aggregate.value();
 
   module_->RegisterNodeAggregateMapping(
@@ -838,11 +940,11 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, RegisterAggregateMappingRoundTrip)
   EXPECT_TRUE(module_->HasAggregateForNode(node.GetHandle()));
   EXPECT_EQ(module_->GetAggregateIdForNode(node.GetHandle()), aggregate_id);
   const auto mapped_node = module_->GetNodeForAggregateId(aggregate_id);
-  ASSERT_TRUE(mapped_node.has_value());
+  ASSERT_HAS_VALUE(mapped_node);
   EXPECT_EQ(mapped_node.value(), node.GetHandle());
   const auto authority
     = module_->GetAggregateAuthorityForAggregateId(aggregate_id);
-  ASSERT_TRUE(authority.has_value());
+  ASSERT_HAS_VALUE(authority);
   EXPECT_EQ(authority.value(), aggregate::AggregateAuthority::kCommand);
 }
 
@@ -851,13 +953,13 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("articulation-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto created_aggregate
     = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(created_aggregate.has_value());
+  ASSERT_HAS_VALUE(created_aggregate);
   const auto articulation_id = created_aggregate.value();
 
   module_->RegisterNodeAggregateMapping(node.GetHandle(), articulation_id,
@@ -865,7 +967,7 @@ NOLINT_TEST_F(
 
   const auto authority
     = module_->GetAggregateAuthorityForAggregateId(articulation_id);
-  ASSERT_TRUE(authority.has_value());
+  ASSERT_HAS_VALUE(authority);
   EXPECT_EQ(authority.value(), aggregate::AggregateAuthority::kSimulation);
 }
 
@@ -873,7 +975,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleBaselineMappingUsesCommandAuthority)
 {
   auto node = scene_->CreateNode("vehicle-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   body::BodyDesc body_desc {};
@@ -884,9 +986,9 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleBaselineMappingUsesCommandAuthority)
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
   const auto wheel_right
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
-  ASSERT_TRUE(chassis.has_value());
-  ASSERT_TRUE(wheel_left.has_value());
-  ASSERT_TRUE(wheel_right.has_value());
+  ASSERT_HAS_VALUE(chassis);
+  ASSERT_HAS_VALUE(wheel_left);
+  ASSERT_HAS_VALUE(wheel_right);
 
   auto& vehicles = fake_physics_->Vehicles();
   const std::array<vehicle::VehicleWheelDesc, 2> wheel_descs {
@@ -908,7 +1010,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleBaselineMappingUsesCommandAuthority)
       .wheels = wheel_descs,
       .constraint_settings_blob = vehicle_blob,
     });
-  ASSERT_TRUE(created_vehicle.has_value());
+  ASSERT_HAS_VALUE(created_vehicle);
 
   module_->RegisterNodeAggregateMapping(node.GetHandle(),
     created_vehicle.value(), aggregate::AggregateAuthority::kCommand);
@@ -918,12 +1020,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleBaselineMappingUsesCommandAuthority)
     module_->GetAggregateIdForNode(node.GetHandle()), created_vehicle.value());
   const auto mapped_node
     = module_->GetNodeForAggregateId(created_vehicle.value());
-  ASSERT_TRUE(mapped_node.has_value());
+  ASSERT_HAS_VALUE(mapped_node);
   EXPECT_EQ(mapped_node.value(), node.GetHandle());
 
   const auto authority
     = module_->GetAggregateAuthorityForAggregateId(created_vehicle.value());
-  ASSERT_TRUE(authority.has_value());
+  ASSERT_HAS_VALUE(authority);
   EXPECT_EQ(authority.value(), aggregate::AggregateAuthority::kCommand);
 }
 
@@ -932,7 +1034,7 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("soft-body-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& soft_bodies = fake_physics_->SoftBodies();
@@ -943,7 +1045,7 @@ NOLINT_TEST_F(
         .cluster_count = 4U,
         .settings_blob = soft_body_blob,
       });
-  ASSERT_TRUE(created_soft_body.has_value());
+  ASSERT_HAS_VALUE(created_soft_body);
 
   module_->RegisterNodeAggregateMapping(node.GetHandle(),
     created_soft_body.value(), aggregate::AggregateAuthority::kSimulation);
@@ -953,12 +1055,12 @@ NOLINT_TEST_F(
     created_soft_body.value());
   const auto mapped_node
     = module_->GetNodeForAggregateId(created_soft_body.value());
-  ASSERT_TRUE(mapped_node.has_value());
+  ASSERT_HAS_VALUE(mapped_node);
   EXPECT_EQ(mapped_node.value(), node.GetHandle());
 
   const auto authority
     = module_->GetAggregateAuthorityForAggregateId(created_soft_body.value());
-  ASSERT_TRUE(authority.has_value());
+  ASSERT_HAS_VALUE(authority);
   EXPECT_EQ(authority.value(), aggregate::AggregateAuthority::kSimulation);
 }
 
@@ -966,7 +1068,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleControlInputUpdatesBackendState)
 {
   auto node = scene_->CreateNode("vehicle-control-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   body::BodyDesc body_desc {};
@@ -977,9 +1079,9 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleControlInputUpdatesBackendState)
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
   const auto wheel_right
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
-  ASSERT_TRUE(chassis.has_value());
-  ASSERT_TRUE(wheel_left.has_value());
-  ASSERT_TRUE(wheel_right.has_value());
+  ASSERT_HAS_VALUE(chassis);
+  ASSERT_HAS_VALUE(wheel_left);
+  ASSERT_HAS_VALUE(wheel_right);
 
   auto& vehicles = fake_physics_->Vehicles();
   const std::array<vehicle::VehicleWheelDesc, 2> wheel_descs {
@@ -1001,7 +1103,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleControlInputUpdatesBackendState)
       .wheels = wheel_descs,
       .constraint_settings_blob = vehicle_blob,
     });
-  ASSERT_TRUE(created_vehicle.has_value());
+  ASSERT_HAS_VALUE(created_vehicle);
   const auto vehicle_id = created_vehicle.value();
   module_->RegisterNodeAggregateMapping(
     node.GetHandle(), vehicle_id, aggregate::AggregateAuthority::kCommand);
@@ -1030,13 +1132,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyNodeDestroysTrackedAggregate)
 {
   auto node = scene_->CreateNode("aggregate-destroy-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto created_aggregate
     = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(created_aggregate.has_value());
+  ASSERT_HAS_VALUE(created_aggregate);
   module_->RegisterNodeAggregateMapping(node.GetHandle(),
     created_aggregate.value(), aggregate::AggregateAuthority::kSimulation);
   ASSERT_TRUE(module_->HasAggregateForNode(node.GetHandle()));
@@ -1054,7 +1156,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyNodeDestroysTrackedVehicleAggregate)
 {
   auto node = scene_->CreateNode("vehicle-destroy-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   body::BodyDesc body_desc {};
@@ -1065,9 +1167,9 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyNodeDestroysTrackedVehicleAggregate)
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
   const auto wheel_right
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
-  ASSERT_TRUE(chassis.has_value());
-  ASSERT_TRUE(wheel_left.has_value());
-  ASSERT_TRUE(wheel_right.has_value());
+  ASSERT_HAS_VALUE(chassis);
+  ASSERT_HAS_VALUE(wheel_left);
+  ASSERT_HAS_VALUE(wheel_right);
 
   auto& vehicles = fake_physics_->Vehicles();
   const std::array<vehicle::VehicleWheelDesc, 2> wheel_descs {
@@ -1089,7 +1191,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyNodeDestroysTrackedVehicleAggregate)
       .wheels = wheel_descs,
       .constraint_settings_blob = vehicle_blob,
     });
-  ASSERT_TRUE(created_vehicle.has_value());
+  ASSERT_HAS_VALUE(created_vehicle);
   module_->RegisterNodeAggregateMapping(node.GetHandle(),
     created_vehicle.value(), aggregate::AggregateAuthority::kCommand);
 
@@ -1107,7 +1209,7 @@ NOLINT_TEST_F(
 {
   auto node = scene_->CreateNode("soft-body-destroy-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   auto& soft_bodies = fake_physics_->SoftBodies();
@@ -1118,7 +1220,7 @@ NOLINT_TEST_F(
         .cluster_count = 4U,
         .settings_blob = soft_body_blob,
       });
-  ASSERT_TRUE(created_soft_body.has_value());
+  ASSERT_HAS_VALUE(created_soft_body);
   module_->RegisterNodeAggregateMapping(node.GetHandle(),
     created_soft_body.value(), aggregate::AggregateAuthority::kSimulation);
 
@@ -1136,21 +1238,21 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneAggregates)
   auto scene_a = scene_;
   auto node_a = scene_a->CreateNode("scene-a-aggregate");
   ASSERT_TRUE(node_a.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_a->Update();
 
   auto& aggregates = module_->Aggregates();
   const auto aggregate_a = aggregates.CreateAggregate(module_->GetWorldId());
-  ASSERT_TRUE(aggregate_a.has_value());
+  ASSERT_HAS_VALUE(aggregate_a);
   module_->RegisterNodeAggregateMapping(node_a.GetHandle(), aggregate_a.value(),
     aggregate::AggregateAuthority::kSimulation);
   ASSERT_EQ(FakeState().aggregates.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBAggregate", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBAggregate");
   auto node_b = scene_b->CreateNode("scene-b-aggregate");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
-  RunGameplay();
+  RunFrameStart();
 
   EXPECT_TRUE(FakeState().aggregates.empty());
   EXPECT_EQ(FakeState().aggregate_destroy_calls, 1U);
@@ -1162,7 +1264,7 @@ NOLINT_TEST_F(
   auto scene_a = scene_;
   auto node_a = scene_a->CreateNode("scene-a-vehicle");
   ASSERT_TRUE(node_a.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_a->Update();
 
   body::BodyDesc body_desc {};
@@ -1173,9 +1275,9 @@ NOLINT_TEST_F(
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
   const auto wheel_right
     = fake_physics_->Bodies().CreateBody(module_->GetWorldId(), body_desc);
-  ASSERT_TRUE(chassis.has_value());
-  ASSERT_TRUE(wheel_left.has_value());
-  ASSERT_TRUE(wheel_right.has_value());
+  ASSERT_HAS_VALUE(chassis);
+  ASSERT_HAS_VALUE(wheel_left);
+  ASSERT_HAS_VALUE(wheel_right);
 
   auto& vehicles = fake_physics_->Vehicles();
   const std::array<vehicle::VehicleWheelDesc, 2> wheel_descs {
@@ -1197,16 +1299,16 @@ NOLINT_TEST_F(
       .wheels = wheel_descs,
       .constraint_settings_blob = vehicle_blob,
     });
-  ASSERT_TRUE(vehicle.has_value());
+  ASSERT_HAS_VALUE(vehicle);
   module_->RegisterNodeAggregateMapping(node_a.GetHandle(), vehicle.value(),
     aggregate::AggregateAuthority::kCommand);
   ASSERT_EQ(FakeState().vehicles.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBVehicle", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBVehicle");
   auto node_b = scene_b->CreateNode("scene-b-vehicle");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
-  RunGameplay();
+  RunFrameStart();
 
   EXPECT_TRUE(FakeState().vehicles.empty());
   EXPECT_EQ(FakeState().vehicle_destroy_calls, 1U);
@@ -1219,7 +1321,7 @@ NOLINT_TEST_F(
   auto scene_a = scene_;
   auto node_a = scene_a->CreateNode("scene-a-soft-body");
   ASSERT_TRUE(node_a.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_a->Update();
 
   auto& soft_bodies = fake_physics_->SoftBodies();
@@ -1229,16 +1331,16 @@ NOLINT_TEST_F(
       .cluster_count = 4U,
       .settings_blob = soft_body_blob,
     });
-  ASSERT_TRUE(soft_body.has_value());
+  ASSERT_HAS_VALUE(soft_body);
   module_->RegisterNodeAggregateMapping(node_a.GetHandle(), soft_body.value(),
     aggregate::AggregateAuthority::kSimulation);
   ASSERT_EQ(FakeState().soft_bodies.size(), 1U);
 
-  auto scene_b = std::make_shared<scene::Scene>("SceneBSoftBody", 64);
+  auto scene_b = std::make_shared<scene::Scene>("SceneBSoftBody");
   auto node_b = scene_b->CreateNode("scene-b-soft-body");
   ASSERT_TRUE(node_b.IsValid());
   SetActiveScene(scene_b);
-  RunGameplay();
+  RunFrameStart();
 
   EXPECT_TRUE(FakeState().soft_bodies.empty());
   EXPECT_EQ(FakeState().soft_body_destroy_calls, 1U);
@@ -1249,7 +1351,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyAndReattachSameFrameKeepsStateValid)
 {
   auto node = scene_->CreateNode("replace-node");
   ASSERT_TRUE(node.IsValid());
-  ASSERT_TRUE(AttachBody(node, body::BodyType::kDynamic).has_value());
+  ASSERT_HAS_VALUE(AttachBody(node, body::BodyType::kDynamic));
   EXPECT_EQ(FakeState().bodies.size(), 1U);
 
   ASSERT_TRUE(scene_->DestroyNode(node));
@@ -1258,7 +1360,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyAndReattachSameFrameKeepsStateValid)
 
   auto replacement = scene_->CreateNode("replace-node");
   ASSERT_TRUE(replacement.IsValid());
-  ASSERT_TRUE(AttachBody(replacement, body::BodyType::kDynamic).has_value());
+  ASSERT_HAS_VALUE(AttachBody(replacement, body::BodyType::kDynamic));
   EXPECT_EQ(FakeState().bodies.size(), 1U);
 }
 
@@ -1266,12 +1368,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyNodeDestroysTrackedCharacter)
 {
   auto node = scene_->CreateNode("character-node");
   ASSERT_TRUE(node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
     character::CharacterDesc {});
-  ASSERT_TRUE(character.has_value());
+  ASSERT_HAS_VALUE(character);
   ASSERT_EQ(FakeState().characters.size(), 1U);
 
   ASSERT_TRUE(scene_->DestroyNode(node));
@@ -1289,7 +1391,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, BatchAttachDestroyLeavesNoBodies)
   for (size_t i = 0; i < kCount; ++i) {
     auto node = scene_->CreateNode("batch");
     ASSERT_TRUE(node.IsValid());
-    ASSERT_TRUE(AttachBody(node, body::BodyType::kDynamic).has_value());
+    ASSERT_HAS_VALUE(AttachBody(node, body::BodyType::kDynamic));
     nodes.push_back(node);
   }
   EXPECT_EQ(FakeState().bodies.size(), kCount);
@@ -1309,7 +1411,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   ASSERT_TRUE(scene_->DestroyNode(node));
   scene_->SyncObservers();
 
-  RunGameplay();
+  RunFixedSimulation();
   EXPECT_TRUE(FakeState().bodies.empty());
 }
 
@@ -1318,7 +1420,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DynamicConflictSameFrameDynamicWins)
   auto node = scene_->CreateNode("dynamic-conflict");
   ASSERT_TRUE(node.IsValid());
   const auto body = AttachBody(node, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 1.0F, 1.0F, 1.0F }));
   scene_->Update();
@@ -1332,11 +1434,11 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DynamicConflictSameFrameDynamicWins)
     },
   };
 
-  RunGameplay();
+  RunFixedSimulation();
   RunSceneMutation();
 
   const auto local = node.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3(9.0F, 8.0F, 7.0F));
 }
 
@@ -1345,7 +1447,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDoesNotPullKinematicBody)
   auto node = scene_->CreateNode("kinematic-no-pull");
   ASSERT_TRUE(node.IsValid());
   const auto body = AttachBody(node, body::BodyType::kKinematic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 4.0F, 5.0F, 6.0F }));
   scene_->Update();
@@ -1361,7 +1463,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDoesNotPullKinematicBody)
   RunSceneMutation();
 
   const auto local = node.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3(4.0F, 5.0F, 6.0F));
 }
 
@@ -1370,7 +1472,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDoesNotPullStaticBody)
   auto node = scene_->CreateNode("static-no-pull");
   ASSERT_TRUE(node.IsValid());
   const auto body = AttachBody(node, body::BodyType::kStatic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 2.0F, 3.0F, 4.0F }));
   scene_->Update();
@@ -1386,7 +1488,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDoesNotPullStaticBody)
   RunSceneMutation();
 
   const auto local = node.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3(2.0F, 3.0F, 4.0F));
 }
 
@@ -1397,13 +1499,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ParentScaleZeroComponentDoesNotProduceNaN)
   ASSERT_TRUE(parent.GetTransform().SetLocalScale({ 0.0F, 2.0F, 2.0F }));
 
   auto child_opt = scene_->CreateChildNode(parent, "child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   ASSERT_TRUE(child.IsValid());
   scene_->Update();
 
   const auto body = AttachBody(child, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   FakeState().active_transforms = {
     system::ActiveBodyTransform {
@@ -1415,7 +1517,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ParentScaleZeroComponentDoesNotProduceNaN)
 
   RunSceneMutation();
   const auto local = child.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   EXPECT_TRUE(std::isfinite(local->x));
   EXPECT_TRUE(std::isfinite(local->y));
   EXPECT_TRUE(std::isfinite(local->z));
@@ -1429,13 +1531,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ParentRotationConvertsWorldToLocal)
     = glm::angleAxis(glm::half_pi<float>(), Vec3 { 0.0F, 0.0F, 1.0F });
   ASSERT_TRUE(parent.GetTransform().SetLocalRotation(rot90z));
   auto child_opt = scene_->CreateChildNode(parent, "rot-child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   ASSERT_TRUE(child.IsValid());
   scene_->Update();
 
   const auto body = AttachBody(child, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   FakeState().active_transforms = {
     system::ActiveBodyTransform {
@@ -1447,7 +1549,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ParentRotationConvertsWorldToLocal)
 
   RunSceneMutation();
   const auto local = child.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Near(*local, Vec3 { 1.0F, 0.0F, 0.0F });
 }
 
@@ -1458,19 +1560,19 @@ NOLINT_TEST_F(
   ASSERT_TRUE(root.IsValid());
   ASSERT_TRUE(root.GetTransform().SetLocalPosition({ 3.0F, 0.0F, 0.0F }));
   auto p1_opt = scene_->CreateChildNode(root, "p1");
-  ASSERT_TRUE(p1_opt.has_value());
+  ASSERT_HAS_VALUE(p1_opt);
   auto p1 = *p1_opt;
   ASSERT_TRUE(p1.IsValid());
   ASSERT_TRUE(p1.GetTransform().SetLocalPosition({ 2.0F, 0.0F, 0.0F }));
   auto p2_opt = scene_->CreateChildNode(p1, "p2");
-  ASSERT_TRUE(p2_opt.has_value());
+  ASSERT_HAS_VALUE(p2_opt);
   auto p2 = *p2_opt;
   ASSERT_TRUE(p2.IsValid());
   ASSERT_TRUE(p2.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
   scene_->Update();
 
   const auto body = AttachBody(p2, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   FakeState().active_transforms = {
     system::ActiveBodyTransform {
@@ -1482,7 +1584,7 @@ NOLINT_TEST_F(
 
   RunSceneMutation();
   const auto local = p2.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 4.0F, 0.0F, 0.0F });
 }
 
@@ -1492,13 +1594,13 @@ NOLINT_TEST_F(
   auto parent = scene_->CreateNode("dirty-parent");
   ASSERT_TRUE(parent.IsValid());
   auto child_opt = scene_->CreateChildNode(parent, "dirty-child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = *child_opt;
   ASSERT_TRUE(child.IsValid());
   scene_->Update();
 
   const auto body = AttachBody(child, body::BodyType::kDynamic);
-  ASSERT_TRUE(body.has_value());
+  ASSERT_HAS_VALUE(body);
 
   ASSERT_TRUE(parent.GetTransform().SetLocalPosition({ 5.0F, 0.0F, 0.0F }));
 
@@ -1512,7 +1614,7 @@ NOLINT_TEST_F(
 
   RunSceneMutation();
   const auto local = child.GetTransform().GetLocalPosition();
-  ASSERT_TRUE(local.has_value());
+  ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 3.0F, 0.0F, 0.0F });
 }
 
@@ -1524,8 +1626,8 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDrainsAndMapsPhysicsEvents)
   ASSERT_TRUE(node_b.IsValid());
   const auto body_a = AttachBody(node_a, body::BodyType::kDynamic);
   const auto body_b = AttachBody(node_b, body::BodyType::kDynamic);
-  ASSERT_TRUE(body_a.has_value());
-  ASSERT_TRUE(body_b.has_value());
+  ASSERT_HAS_VALUE(body_a);
+  ASSERT_HAS_VALUE(body_b);
 
   FakeState().pending_events = {
     events::PhysicsEvent {
@@ -1538,11 +1640,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDrainsAndMapsPhysicsEvents)
   RunSceneMutation();
   const auto scene_events = module_->ConsumeSceneEvents();
   ASSERT_EQ(scene_events.size(), 1U);
-  EXPECT_EQ(scene_events[0].type, events::PhysicsEventType::kContactBegin);
-  ASSERT_TRUE(scene_events[0].node_a.has_value());
-  ASSERT_TRUE(scene_events[0].node_b.has_value());
-  EXPECT_EQ(scene_events[0].node_a.value(), node_a.GetHandle());
-  EXPECT_EQ(scene_events[0].node_b.value(), node_b.GetHandle());
+  const auto& event = scene_events.front();
+  EXPECT_EQ(event.type, events::PhysicsEventType::kContactBegin);
+  ASSERT_HAS_VALUE(event.node_a);
+  ASSERT_HAS_VALUE(event.node_b);
+  EXPECT_EQ(event.node_a.value(), node_a.GetHandle());
+  EXPECT_EQ(event.node_b.value(), node_b.GetHandle());
 
   const auto stats = module_->GetSyncDiagnostics();
   EXPECT_EQ(stats.event_drain_calls, 1U);
@@ -1557,8 +1660,8 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ConsumeSceneEventsDrainsBuffer)
   ASSERT_TRUE(node_b.IsValid());
   const auto body_a = AttachBody(node_a, body::BodyType::kDynamic);
   const auto body_b = AttachBody(node_b, body::BodyType::kDynamic);
-  ASSERT_TRUE(body_a.has_value());
-  ASSERT_TRUE(body_b.has_value());
+  ASSERT_HAS_VALUE(body_a);
+  ASSERT_HAS_VALUE(body_b);
 
   FakeState().pending_events = {
     events::PhysicsEvent {
@@ -1592,7 +1695,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
 {
   auto soft_node = scene_->CreateNode("soft-event-node");
   ASSERT_TRUE(soft_node.IsValid());
-  RunGameplay();
+  RunFrameStart();
   scene_->Update();
 
   const std::array<uint8_t, 1> soft_body_blob { 1U };
@@ -1604,7 +1707,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   };
   const auto created_soft_body = module_->SoftBodies().CreateSoftBody(
     module_->GetWorldId(), soft_body_desc);
-  ASSERT_TRUE(created_soft_body.has_value());
+  ASSERT_HAS_VALUE(created_soft_body);
   const auto aggregate_id = created_soft_body.value();
   module_->RegisterNodeAggregateMapping(soft_node.GetHandle(), aggregate_id,
     aggregate::AggregateAuthority::kSimulation);
@@ -1622,22 +1725,19 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   RunSceneMutation();
   const auto scene_events = module_->ConsumeSceneEvents();
   ASSERT_EQ(scene_events.size(), 1U);
-  ASSERT_TRUE(scene_events[0].node_a.has_value());
-  EXPECT_EQ(scene_events[0].node_a.value(), soft_node.GetHandle());
-  EXPECT_FALSE(scene_events[0].node_b.has_value());
+  const auto& event = scene_events.front();
+  ASSERT_HAS_VALUE(event.node_a);
+  EXPECT_EQ(event.node_a.value(), soft_node.GetHandle());
+  EXPECT_FALSE(event.node_b.has_value());
 }
 
 #ifndef NDEBUG
-NOLINT_TEST_F(PhysicsModuleSyncTest, OnGameplayWrongPhase_Death)
+NOLINT_TEST_F(PhysicsModuleSyncTest, OnFrameStartWrongPhase_Death)
 {
   frame_.SetCurrentPhase(
     core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
-  NOLINT_EXPECT_DEATH(co::Run(loop_,
-                        [&]() -> co::Co<> {
-                          co_await module_->OnGameplay(
-                            observer_ptr<engine::FrameContext> { &frame_ });
-                          co_return;
-                        }),
+  NOLINT_EXPECT_DEATH(
+    module_->OnFrameStart(observer_ptr<engine::FrameContext> { &frame_ }),
     ".*");
 }
 #endif

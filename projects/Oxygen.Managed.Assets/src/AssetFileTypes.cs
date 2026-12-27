@@ -120,9 +120,8 @@ public static class AssetFileTypes
                 ReferenceFields =
                 [
                     new("contexts/*/mappings/*/action"),
-                    new("contexts/*/mappings/*/triggers/*/chord_action"),
+                    new("contexts/*/mappings/*/triggers/*/linked_action"),
                     new("contexts/*/mappings/*/triggers/*/combo_actions/*/action"),
-                    new("contexts/*/mappings/*/triggers/*/aux/*/action"),
                 ],
             },
             new(BufferContainer, AssetFileCategory.BufferContainer, CookedExtension: null, AssetType.Unknown)

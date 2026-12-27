@@ -474,8 +474,7 @@ NOLINT_TEST_F(BindingDefinitionsTest, ApiTourRunsAndTypeChecks)
     .chunk_name = ScriptChunkName { "api_tour" },
   });
   ASSERT_TRUE(loaded.ok) << loaded.message;
-  auto scene
-    = std::make_shared<scene::Scene>("api_tour", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("api_tour");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });

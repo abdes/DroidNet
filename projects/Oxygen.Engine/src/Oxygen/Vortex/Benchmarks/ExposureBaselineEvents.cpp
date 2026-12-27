@@ -134,11 +134,8 @@ auto ExposureBaselineScenario::ApplyEvent(const unsigned event_frame) -> void
     break;
   case kSunStepFrame:
   case kRestoreSunFrame: {
-    CHECK_F(sun.EditLight<scene::DirectionalLight>(
-      [event_frame](auto& light) -> void {
-        light.SetIntensityLux(
-          event_frame == kSunStepFrame ? kSunStepLux : kSunDefaultLux);
-      }));
+    CHECK_F(sun.GetLight<scene::DirectionalLight>().SetIntensityLux(
+      event_frame == kSunStepFrame ? kSunStepLux : kSunDefaultLux));
     operation = event_frame == kSunStepFrame ? "sun-step" : "restore-sun";
     // UpdatePath normally synchronizes before OnFrameStart; this operation
     // changes authored lighting afterward, so publish its dirty state now.
@@ -182,7 +179,8 @@ auto ExposureBaselineScenario::ApplyEvent(const unsigned event_frame) -> void
       auto viewport = fixture_.view.viewport;
       viewport.width = static_cast<float>(width >> target_indices.at(index));
       viewport.height = static_cast<float>(height >> target_indices.at(index));
-      lens->get().SetViewport(viewport);
+      cameras.at(index).GetCamera<scene::PerspectiveCamera>().SetViewport(
+        viewport);
     }
     operation
       = event_frame == kSwapLayoutFrame ? "swap-layout" : "restore-layout";

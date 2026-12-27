@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include <fmt/format.h>
+
 #include <Oxygen/Base/EnumIndexedArray.h>
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
@@ -51,6 +53,7 @@
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Platform/Platform.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -61,7 +64,6 @@ struct EngineTagFactory {
 using namespace std::chrono_literals;
 using std::chrono::duration_cast;
 using std::chrono::microseconds;
-using std::chrono::milliseconds;
 using std::chrono::nanoseconds;
 namespace t = oxygen::time;
 
@@ -109,7 +111,8 @@ namespace {
     };
   }
 
-  //! Records how long a phase took when it goes out of scope.
+  //! Shows a phase to the profilers, and records how long it took when it goes
+  //! out of scope.
   class PhaseTimer {
   public:
     using StageTimings
@@ -120,6 +123,7 @@ namespace {
       : stage_timings_(&stage_timings)
       , phase_(phase)
       , clock_(&clock)
+      , profile_scope_(fmt::format("Engine.{}", core::detail::PhaseName(phase)))
       , start_(clock.Now())
     {
     }
@@ -137,6 +141,7 @@ namespace {
     observer_ptr<StageTimings> stage_timings_;
     core::PhaseId phase_;
     observer_ptr<const time::PhysicalClock> clock_;
+    profiling::CpuProfileScope profile_scope_;
     time::PhysicalTime start_;
   };
 } // namespace
@@ -182,7 +187,9 @@ AsyncEngine::AsyncEngine(std::shared_ptr<Platform> platform,
   LOG_F(INFO, "AsyncEngine created");
 }
 
-AsyncEngine::~AsyncEngine() = default;
+// An exception that ends the loop skips `Shutdown`. The modules leave first
+// here too, because they still use the services when they do.
+AsyncEngine::~AsyncEngine() { module_manager_.reset(); }
 
 auto AsyncEngine::ActivateAsync(co::TaskStarted<> started) -> co::Co<>
 {
@@ -354,6 +361,12 @@ auto AsyncEngine::EndSession() -> void
   // Ending before a requested session began withdraws the request.
   run_state_requests_.begin_session = false;
   run_state_requests_.end_session = true;
+}
+
+auto AsyncEngine::IsSessionRequested() const -> bool
+{
+  std::scoped_lock lock(run_state_mutex_);
+  return run_state_requests_.begin_session;
 }
 
 auto AsyncEngine::GetSessionState() const -> SessionState
@@ -587,6 +600,7 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
     }
 
     LOG_SCOPE_F(1, "Frame {}", frame_number_.get());
+    profiling::MarkFrame();
 
     // Use persistent frame context (views persist across frames with stable
     // IDs)
@@ -686,13 +700,17 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
 
     // Frame multi-view rendering
     {
-      PhaseTimer timer_pre(
+      PhaseTimer timer(
         working_stage_timings, core::PhaseId::kPreRender, GetPhysicalClock());
       co_await PhasePreRender(context);
-      PhaseTimer timer_render(
+    }
+    {
+      PhaseTimer timer(
         working_stage_timings, core::PhaseId::kRender, GetPhysicalClock());
       co_await PhaseRender(context);
-      PhaseTimer timer_comp(
+    }
+    {
+      PhaseTimer timer(
         working_stage_timings, core::PhaseId::kCompositing, GetPhysicalClock());
       co_await PhaseCompositing(context);
     }
@@ -727,10 +745,14 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
 
     // Yield control to thread pool before pacing so any residual
     // work doesn't skew the next frame start timestamp.
-    co_await platform_->Threads().Run(
-      [](co::ThreadPool::CancelToken) -> void { });
+    {
+      const profiling::CpuProfileScope yield_scope("Engine.YieldToThreadPool");
+      co_await platform_->Threads().Run(
+        [](co::ThreadPool::CancelToken) -> void { });
+    }
 
     // Measure pacing separately
+    const profiling::CpuProfileScope pacing_scope("Engine.Pacing");
     const auto pacing_start = GetPhysicalClock().Now();
 
     // Deadline-based frame pacing for improved accuracy. Even in uncapped
@@ -750,10 +772,10 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
           = t::PhysicalTime { next_frame_deadline_.get() + period_ns };
       }
       const auto now = GetPhysicalClock().Now();
-      // If we fell significantly behind, re-synchronize to avoid accumulating
-      // lag (late by more than one period).
+      // A frame that is late by more than a period has used up its wait: the
+      // next one begins at once, and the periods count from here again.
       if (now.get() > next_frame_deadline_.get() + period_ns) {
-        next_frame_deadline_ = t::PhysicalTime { now.get() + period_ns };
+        next_frame_deadline_ = now;
       }
 
       // Sleep until a little before the deadline to mitigate OS sleep
@@ -1156,7 +1178,7 @@ auto AsyncEngine::PhaseFixedSim(observer_ptr<FrameContext> context) -> co::Co<>
     for (uint32_t s = 0; s < steps; ++s) {
       ModuleTimingData module_timing = context->GetModuleTimingData();
       module_timing.fixed_delta_time = sim.GetFixedTimestep();
-      module_timing.fixed_steps_this_frame = s + 1;
+      module_timing.fixed_steps_this_frame = steps;
       context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
 
       context->SetCurrentPhase(
@@ -1411,27 +1433,18 @@ auto AsyncEngine::PhaseAsyncPoll(observer_ptr<FrameContext> context) -> void
 auto AsyncEngine::PhaseBudgetAdapt(observer_ptr<FrameContext> context) const
   -> void
 {
-  // Set default budget stats based on target FPS
-  FrameContext::BudgetStats budget;
-  if (config_.target_fps > 0) {
-    const auto budget_ms = milliseconds(1000) / config_.target_fps;
-    budget.cpu_budget = budget_ms;
-    budget.gpu_budget = budget_ms;
-  } else {
-    // Uncapped: use a default 16ms budget for metrics
-    budget.cpu_budget = milliseconds(16);
-    budget.gpu_budget = milliseconds(16);
-  }
-
-  // DEBUG: Force non-zero values
-  if (budget.cpu_budget.count() == 0) {
-    budget.cpu_budget = milliseconds(16);
-  }
-  if (budget.gpu_budget.count() == 0) {
-    budget.gpu_budget = milliseconds(16);
-  }
-
-  context->SetBudgetStats(budget, EngineTagFactory::Get());
+  // A frame may take the period of the target frame rate. Without a target,
+  // the metrics compare with 16 ms.
+  constexpr auto kUncappedBudget = microseconds { 16ms };
+  const auto period = config_.target_fps > 0
+    ? microseconds { 1s } / config_.target_fps
+    : kUncappedBudget;
+  context->SetBudgetStats(
+    FrameContext::BudgetStats {
+      .cpu_budget = period,
+      .gpu_budget = period,
+    },
+    EngineTagFactory::Get());
 
   // TODO: Implement adaptive budget management
   // Monitor CPU frame time, GPU idle %, and queue depths

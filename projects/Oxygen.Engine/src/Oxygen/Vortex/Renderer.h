@@ -26,6 +26,7 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Time/SimulationClock.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Graphics/Common/AllocationBudget.h>
@@ -92,10 +93,19 @@ struct CompositingPassConfig;
 class DeformationHistoryCache;
 class GpuTimelineProfiler;
 class PreviousViewHistoryCache;
-class RigidTransformHistoryCache;
 class SurfaceLayers;
 template <typename RendererT> class BasicRenderContextMaterializer;
 } // namespace oxygen::vortex::internal
+
+namespace oxygen::commands {
+struct CommandResult;
+} // namespace oxygen::commands
+
+namespace oxygen::vortex::resources {
+class GeometryResidency;
+class MaterialResidency;
+class TextureResidency;
+} // namespace oxygen::vortex::resources
 
 namespace oxygen::vortex::upload {
 class InlineTransfersCoordinator;
@@ -109,8 +119,10 @@ namespace testing {
   struct RendererPublicationProbe;
 }
 
+class RowWritePass;
 class SceneRenderer;
 struct RendererPublicationState;
+struct LocalShadowSettings;
 
 class Renderer : public engine::EngineModule {
   OXYGEN_TYPED(Renderer)
@@ -570,6 +582,10 @@ public:
     -> bool override;
   OXGN_VRTX_API auto RegisterConsoleBindings(
     observer_ptr<console::Console> console) noexcept -> void override;
+  //! `vtx.residency.stats` tells what the residencies of textures, materials
+  //! and meshes have, and the memory of lighting, as text and as data.
+  OXGN_VRTX_API auto RegisterCommands(
+    observer_ptr<commands::CommandRegistry> commands) noexcept -> void override;
   OXGN_VRTX_API auto ApplyConsoleCVars(
     observer_ptr<const console::Console> console) noexcept -> void override;
   OXGN_VRTX_API auto OnShutdown() noexcept -> void override;
@@ -672,11 +688,6 @@ public:
   //! Takes the pick request waiting for a published view's render, if any.
   [[nodiscard]] OXGN_VRTX_API auto TakePublishedRuntimeViewPick(
     ViewId published_view_id) -> std::shared_ptr<ViewPickRequest>;
-  auto GetRigidTransformHistoryCache() noexcept
-    -> internal::RigidTransformHistoryCache&
-  {
-    return *rigid_transform_history_cache_;
-  }
   auto GetDeformationHistoryCache() noexcept
     -> internal::DeformationHistoryCache&
   {
@@ -699,6 +710,8 @@ public:
   OXGN_VRTX_API auto PruneStalePublishedRuntimeViews(
     engine::FrameContext& frame_context) -> std::vector<ViewId>;
   OXGN_VRTX_API auto UnregisterViewRenderGraph(ViewId view_id) -> void;
+  //! Puts the layers onto the target, in their order. What none of them covers
+  //! is black.
   OXGN_VRTX_API auto RegisterRuntimeComposition(
     const RuntimeCompositionInput& input) -> void;
   OXGN_VRTX_API auto RegisterComposition(CompositionSubmission submission,
@@ -805,6 +818,13 @@ public:
   [[nodiscard]] OXGN_VRTX_API auto
   GetAerialPerspectiveLutSampleCountMaxPerSlice() const noexcept -> float;
   [[nodiscard]] OXGN_VRTX_API auto GetOcclusionEnabled() const noexcept -> bool;
+
+  //! What the console asks of the shadow maps of local lights now.
+  OXGN_VRTX_NDAPI auto GetLocalShadowSettings() const noexcept
+    -> LocalShadowSettings;
+  //! The most memory for lighting and shadows: what the host started with, or
+  //! what the console asks for now.
+  OXGN_VRTX_NDAPI auto GetLightingMemoryLimit() const noexcept -> SizeBytes;
   //! Whether lights that request contact shadows get them
   //! (`vtx.shadows.contact.enable`).
   [[nodiscard]] OXGN_VRTX_API auto GetContactShadowsEnabled() const noexcept
@@ -820,13 +840,24 @@ public:
   OXGN_VRTX_NDAPI auto GetInlineTransfersCoordinator()
     -> upload::InlineTransfersCoordinator&;
   OXGN_VRTX_NDAPI auto GetUploadCoordinator() -> upload::UploadCoordinator&;
-  //! Uploads on the graphics queue, ordered before every later pass of the
-  //! frame by queue order. For data shaders read without waiting on a ticket.
-  OXGN_VRTX_NDAPI auto GetGraphicsUploadCoordinator()
-    -> upload::UploadCoordinator&;
-  OXGN_VRTX_NDAPI auto GetGraphicsStagingProvider() -> upload::StagingProvider&;
   [[nodiscard]] OXGN_VRTX_NDAPI auto GetAssetLoader() const noexcept
     -> observer_ptr<content::IAssetLoader>;
+  //! The textures on the GPU, for all views, scenes and services. None while
+  //! there is no asset loader.
+  OXGN_VRTX_NDAPI auto GetTextureResidency()
+    -> observer_ptr<resources::TextureResidency>;
+  //! The same of materials.
+  OXGN_VRTX_NDAPI auto GetMaterialResidency()
+    -> observer_ptr<resources::MaterialResidency>;
+  //! The same of meshes.
+  OXGN_VRTX_NDAPI auto GetGeometryResidency()
+    -> observer_ptr<resources::GeometryResidency>;
+  //! Writes the rows that changed on the GPU.
+  [[nodiscard]] auto GetRowWritePass() const noexcept
+    -> observer_ptr<RowWritePass>
+  {
+    return observer_ptr { row_write_pass_.get() };
+  }
 
 private:
   friend class SceneRenderer;
@@ -1008,6 +1039,11 @@ private:
     -> DetachedPublishedRuntimeViewState;
   auto ReleasePooledRenderContext(frame::Slot slot) noexcept -> void;
   auto WireContext(RenderContext& context) -> void;
+  //! Has the residencies take away and show what the frame changes. The
+  //! materials come after the textures, whose revisions they read.
+  auto BeginResidencyFrame() -> void;
+  //! What each residency has. One that nobody has used yet is left out.
+  [[nodiscard]] auto ReportResidency() const -> commands::CommandResult;
   //! False, after logging why, when the session does not fit the current
   //! frame.
   [[nodiscard]] auto BeginStandaloneFrameExecution(
@@ -1049,13 +1085,15 @@ private:
   ViewConstants view_const_cpu_;
   std::unique_ptr<upload::UploadCoordinator> uploader_;
   std::shared_ptr<upload::StagingProvider> upload_staging_provider_;
-  std::unique_ptr<upload::UploadCoordinator> graphics_uploader_;
-  std::shared_ptr<upload::StagingProvider> graphics_staging_provider_;
   std::unique_ptr<upload::InlineTransfersCoordinator> inline_transfers_;
   std::shared_ptr<upload::StagingProvider> inline_staging_provider_;
   std::shared_ptr<upload::StagingProvider> lighting_staging_provider_;
   std::shared_ptr<internal::CompositingPass> compositing_pass_;
   std::shared_ptr<internal::CompositingPassConfig> compositing_pass_config_;
+  std::unique_ptr<RowWritePass> row_write_pass_;
+  std::unique_ptr<resources::TextureResidency> texture_residency_;
+  std::unique_ptr<resources::MaterialResidency> material_residency_;
+  std::unique_ptr<resources::GeometryResidency> geometry_residency_;
   std::unique_ptr<DiagnosticsService> diagnostics_service_;
   std::unique_ptr<internal::GpuTimelineProfiler> gpu_timeline_profiler_;
   std::unique_ptr<internal::SurfaceLayers> surface_layers_;
@@ -1065,8 +1103,6 @@ private:
   std::unique_ptr<internal::BasicRenderContextPool<RenderContext>>
     render_context_pool_;
   std::unique_ptr<SceneRenderer> scene_renderer_;
-  std::unique_ptr<internal::RigidTransformHistoryCache>
-    rigid_transform_history_cache_;
   std::unique_ptr<internal::DeformationHistoryCache> deformation_history_cache_;
   std::unique_ptr<internal::PreviousViewHistoryCache>
     previous_view_history_cache_;

@@ -4,24 +4,28 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-// Covers: Import/Internal/Jobs/ScriptAssetImportJob.cpp
+// Covers: Import/Internal/Jobs/ScriptAssetImportJob.cpp,
+// Import/Internal/Pipelines/ScriptAssetImportPipeline.cpp (the pair of
+// script tables)
 
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
-#include <cstring>
 #include <filesystem>
+#include <memory>
 #include <optional>
-#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "ScriptImportTestSupport.h"
 
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/Loaders/ScriptLoader.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
+#include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/AsyncImportService.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
@@ -29,50 +33,33 @@
 #include <Oxygen/Cooker/Import/ImportProgress.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
-#include <Oxygen/Cooker/testing/Descriptors.h>
+#include <Oxygen/Cooker/test/Support/RefusingStorage.h>
+#include <Oxygen/Cooker/testing/ProductLoad.h>
 #include <Oxygen/Data/AssetReferences.h>
-#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
-#include <Oxygen/Serio/ByteReader.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::content::import::test {
 
 namespace {
 
-  auto ReadScriptDescriptor(const std::filesystem::path& descriptor_path)
-    -> data::pak::scripting::ScriptAssetDesc
+  //! The one script `content` holds, as the product loads it.
+  /*!
+   @throw std::logic_error When it does not hold exactly one asset.
+  */
+  auto LoadOnlyScript(const cooked::CookedContent& content)
+    -> std::unique_ptr<data::ScriptAsset>
   {
-    using data::pak::scripting::ScriptAssetDesc;
-
-    const auto bytes = ReadBytes(descriptor_path);
-    return oxygen::serio::CopyAt<ScriptAssetDesc>(std::span { bytes })
-      .value_or(ScriptAssetDesc {});
-  }
-
-  //! The external source path a cooked script descriptor records.
-  auto ReadExternalSourcePath(const std::filesystem::path& descriptor_path)
-    -> std::string
-  {
-    const auto bytes = ReadBytes(descriptor_path);
-    return oxygen::cooker::testing::ReadDescriptorString(
-      bytes, ReadScriptDescriptor(descriptor_path).external_source_path_offset);
-  }
-
-  template <typename T>
-  auto ReadPackedRecords(const std::filesystem::path& path) -> std::vector<T>
-  {
-    static_assert(std::is_trivially_copyable_v<T>);
-    auto bytes = ReadBytes(path);
-    if (bytes.empty() || (bytes.size() % sizeof(T)) != 0U) {
-      return {};
+    const auto assets = content.Assets();
+    if (assets.size() != 1U) {
+      throw std::logic_error("the cooked root does not hold one asset");
     }
-
-    auto records = std::vector<T> {};
-    records.resize(bytes.size() / sizeof(T));
-    std::memcpy(records.data(), bytes.data(), bytes.size());
-    return records;
+    const auto& script = assets.front();
+    return oxygen::cooker::testing::LoadDescriptor(
+      content.Descriptor(script.key), script.references,
+      loaders::LoadScriptAsset);
   }
 
   class ScriptAssetImportJobTest : public ScriptingImportTestBase { };
@@ -176,31 +163,22 @@ namespace {
 
     EXPECT_TRUE(report.success);
 
-    const auto descriptor_path = CookedFile(cooked_root, "hello.oscript");
-    EXPECT_TRUE(std::filesystem::exists(descriptor_path));
-
+    EXPECT_TRUE(HasCookedFile(cooked_root, "hello.oscript"));
     const auto inspection = LoadInspection(cooked_root);
 
     const auto& scripts = inspection.ResourceTable(data::ResourceKind::kScript);
     EXPECT_FALSE(scripts.RowsStored().file.empty());
     EXPECT_FALSE(scripts.DataStored().file.empty());
 
-    const auto assets = inspection.Assets();
-    ASSERT_EQ(assets.size(), 1U);
-    EXPECT_EQ(assets.front().type, AssetType::kScript);
-
-    const auto desc = ReadScriptDescriptor(descriptor_path);
-    EXPECT_NE(desc.source_resource_index, kNoResourceReference);
-    EXPECT_EQ(desc.bytecode_resource_index, kNoResourceReference);
-    EXPECT_EQ(desc.flags, ScriptAssetFlags::kNone);
+    const auto script = LoadOnlyScript(inspection);
+    EXPECT_NE(script->GetSourceResourceIndex(), kNoResourceReference);
+    EXPECT_EQ(script->GetBytecodeResourceIndex(), kNoResourceReference);
+    EXPECT_EQ(script->GetFlags(), ScriptAssetFlags::kNone);
   }
 
   NOLINT_TEST_F(ScriptAssetImportJobTest,
     ExternalScriptImportStoresExternalPathAndNoScriptFiles)
   {
-    using data::kNoResourceReference;
-    using data::pak::scripting::ScriptAssetFlags;
-
     const ScopedTempDir temp;
     const auto cooked_root = temp.Path() / "script_import_external_success";
     const auto source_path = cooked_root.parent_path() / "scripts"
@@ -215,23 +193,19 @@ namespace {
 
     EXPECT_TRUE(report.success);
 
-    const auto descriptor_path = CookedFile(cooked_root, "external.oscript");
-    ASSERT_TRUE(std::filesystem::exists(descriptor_path));
-
+    EXPECT_TRUE(HasCookedFile(cooked_root, "external.oscript"));
     const auto inspection = LoadInspection(cooked_root);
 
     const auto& scripts = inspection.ResourceTable(data::ResourceKind::kScript);
     EXPECT_TRUE(scripts.RowsStored().file.empty());
     EXPECT_TRUE(scripts.DataStored().file.empty());
 
-    const auto desc = ReadScriptDescriptor(descriptor_path);
-    EXPECT_EQ(desc.source_resource_index, kNoResourceReference);
-    EXPECT_EQ(desc.bytecode_resource_index, kNoResourceReference);
-    EXPECT_EQ((desc.flags & ScriptAssetFlags::kAllowExternalSource),
-      ScriptAssetFlags::kAllowExternalSource);
+    const auto script = LoadOnlyScript(inspection);
+    EXPECT_FALSE(script->HasEmbeddedResource());
+    EXPECT_TRUE(script->AllowsExternalSource());
 
     // An external script stores its source's mount path.
-    EXPECT_EQ(ReadExternalSourcePath(descriptor_path), "/Content/external.lua");
+    EXPECT_EQ(script->TryGetExternalSourcePath(), "/Content/external.lua");
   }
 
   //! An external script stores its source's mount path, so a source in no
@@ -280,7 +254,6 @@ namespace {
   NOLINT_TEST_F(ScriptAssetImportJobTest,
     CompileEnabledEmbeddedWritesSourceAndBytecodeResources)
   {
-    using data::kNoResourceReference;
     using data::pak::scripting::ScriptEncoding;
     using data::pak::scripting::ScriptResourceDesc;
     constexpr auto kCompileSentinel = std::byte { 0xAA };
@@ -316,34 +289,24 @@ namespace {
     ASSERT_HAS_VALUE(report);
     ASSERT_TRUE(report->success);
 
-    const auto descriptor_path = CookedFile(cooked_root, "compile_ok.oscript");
-    ASSERT_TRUE(std::filesystem::exists(descriptor_path));
-    const auto desc = ReadScriptDescriptor(descriptor_path);
-    ASSERT_NE(desc.source_resource_index, kNoResourceReference);
-    ASSERT_NE(desc.bytecode_resource_index, kNoResourceReference);
-
     const auto inspection = LoadInspection(cooked_root);
-    const auto& table_file
-      = inspection.ResourceTable(data::ResourceKind::kScript).RowsStored().file;
-    ASSERT_FALSE(table_file.empty())
-      << "Expected the script table to be present";
-    const auto resources = ReadPackedRecords<ScriptResourceDesc>(table_file);
-
-    const auto& references = inspection.Assets().front().references;
-    const auto source_binding = references.ResolveResource(
-      desc.source_resource_index, data::ResourceKind::kScript);
-    const auto bytecode_binding = references.ResolveResource(
-      desc.bytecode_resource_index, data::ResourceKind::kScript);
-    ASSERT_HAS_VALUE(source_binding);
-    ASSERT_HAS_VALUE(*source_binding);
-    ASSERT_HAS_VALUE(bytecode_binding);
-    ASSERT_HAS_VALUE(*bytecode_binding);
-    const auto source_index = (**source_binding).get();
-    const auto bytecode_index = (**bytecode_binding).get();
-    ASSERT_LT(source_index, resources.size());
-    ASSERT_LT(bytecode_index, resources.size());
-    EXPECT_EQ(resources.at(source_index).encoding, ScriptEncoding::kSource);
-    EXPECT_EQ(resources.at(bytecode_index).encoding, ScriptEncoding::kBytecode);
+    const auto script = LoadOnlyScript(inspection);
+    const auto encoding_of
+      = [&inspection](const data::ResourceReferenceIndex reference)
+      -> std::optional<ScriptEncoding> {
+      const auto row = inspection.Assets().front().references.ResolveResource(
+        reference, data::ResourceKind::kScript);
+      if (!row.has_value() || !row->has_value()) {
+        return std::nullopt;
+      }
+      return inspection.ResourceTable(data::ResourceKind::kScript)
+        .Row<ScriptResourceDesc>(**row)
+        .encoding;
+    };
+    EXPECT_EQ(
+      encoding_of(script->GetSourceResourceIndex()), ScriptEncoding::kSource);
+    EXPECT_EQ(encoding_of(script->GetBytecodeResourceIndex()),
+      ScriptEncoding::kBytecode);
   }
 
   NOLINT_TEST_F(
@@ -431,23 +394,18 @@ namespace {
     // Assert
     ASSERT_HAS_VALUE(report);
     ASSERT_TRUE(report->success);
-    const auto desc
-      = ReadScriptDescriptor(CookedFile(cooked_root, "combo.oscript"));
-    EXPECT_NE(desc.bytecode_resource_index, kNoResourceReference);
-    EXPECT_EQ(desc.source_resource_index, kNoResourceReference);
-    EXPECT_EQ(desc.flags, ScriptAssetFlags::kAllowExternalSource);
-    EXPECT_FALSE(
-      ReadExternalSourcePath(CookedFile(cooked_root, "combo.oscript")).empty());
+    const auto script = LoadOnlyScript(LoadInspection(cooked_root));
+    EXPECT_NE(script->GetBytecodeResourceIndex(), kNoResourceReference);
+    EXPECT_EQ(script->GetSourceResourceIndex(), kNoResourceReference);
+    EXPECT_EQ(script->GetFlags(), ScriptAssetFlags::kAllowExternalSource);
+    EXPECT_TRUE(script->TryGetExternalSourcePath().has_value());
   }
 
-  //! Declared parameters cook after the descriptor with their types,
-  //! defaults and asset kinds.
+  //! Declared parameters cook in declaration order, with their types, defaults
+  //! and asset kinds.
   NOLINT_TEST_F(ScriptAssetImportJobTest, DeclaredParametersAreCooked)
   {
-    using data::AssetType;
-    using data::pak::scripting::ScriptAssetDesc;
-    using data::pak::scripting::ScriptParamRecord;
-    using data::pak::scripting::ScriptParamType;
+    using data::ScriptParam;
 
     // Arrange
     const ScopedTempDir temp;
@@ -473,40 +431,21 @@ return Orbit
 
     // Assert
     ASSERT_TRUE(report.success);
-    const auto bytes = ReadBytes(CookedFile(cooked_root, "orbit.oscript"));
-    const auto desc_read
-      = oxygen::serio::CopyAt<ScriptAssetDesc>(std::span { bytes });
-    ASSERT_HAS_VALUE(desc_read);
-    const auto& desc = *desc_read;
-    ASSERT_EQ(desc.params.count, 3U);
-    EXPECT_EQ(desc.params.offset, sizeof(ScriptAssetDesc));
-    EXPECT_EQ(desc.params.entry_size, sizeof(ScriptParamRecord));
-    EXPECT_EQ(desc.header.strings.offset,
-      sizeof(ScriptAssetDesc) + (3U * sizeof(ScriptParamRecord)));
-    ASSERT_EQ(
-      bytes.size(), desc.header.strings.offset + desc.header.strings.size);
-    auto params = std::vector<ScriptParamRecord>(3U);
-    std::memcpy(params.data(),
-      std::span(bytes).subspan(sizeof(ScriptAssetDesc)).data(),
-      params.size() * sizeof(ScriptParamRecord));
-
-    EXPECT_EQ(oxygen::cooker::testing::ReadDescriptorString(
-                bytes, params.at(0).key_offset),
-      "speed");
-    EXPECT_EQ(params.at(0).type, ScriptParamType::kFloat);
-    EXPECT_FLOAT_EQ(params.at(0).value.as_float, kSpeedDefault);
-    EXPECT_EQ(oxygen::cooker::testing::ReadDescriptorString(
-                bytes, params.at(1).key_offset),
-      "orb");
-    EXPECT_EQ(params.at(1).type, ScriptParamType::kAsset);
-    EXPECT_EQ(params.at(1).value.as_asset.asset_type, AssetType::kMaterial);
-    EXPECT_TRUE(params.at(1).value.as_asset.key.IsNil());
-    EXPECT_EQ(oxygen::cooker::testing::ReadDescriptorString(
-                bytes, params.at(2).key_offset),
-      "target");
-    EXPECT_EQ(params.at(2).type, ScriptParamType::kNode);
-    EXPECT_EQ(params.at(2).value.as_node.node_index,
-      data::pak::scripting::kUnsetNodeParam);
+    const auto script = LoadOnlyScript(LoadInspection(cooked_root));
+    auto keys = std::vector<std::string_view> {};
+    for (const auto& parameter : script->Parameters()) {
+      keys.push_back(parameter.key);
+    }
+    EXPECT_EQ(
+      keys, (std::vector<std::string_view> { "speed", "orb", "target" }));
+    EXPECT_EQ(script->GetParameter("speed"), ScriptParam { kSpeedDefault });
+    EXPECT_EQ(script->GetParameter("orb"),
+      (ScriptParam { data::ScriptAssetParam {
+        .key = {},
+        .asset_type = AssetType::kMaterial,
+      } }));
+    EXPECT_EQ(
+      script->GetParameter("target"), ScriptParam { data::ScriptNodeParam {} });
   }
 
   //! A declaration error fails the import with its script diagnostic and
@@ -676,6 +615,99 @@ return Orbit
     }));
     ASSERT_FALSE(report.success);
     ExpectPackagingSummaryMatchesDiagnostics(report);
+  }
+
+  //! Cooks embedded scripts through a storage that can refuse publications.
+  class ScriptTablesPairTest : public ScriptingImportTestBase {
+  protected:
+    void SetUp() override
+    {
+      config_.cooked_storage = make_observer(&storage_);
+      ScriptingImportTestBase::SetUp();
+    }
+
+    //! Cooks the embedded script `name` into `cooked_root`.
+    auto CookEmbedded(const std::filesystem::path& cooked_root,
+      const std::string_view name) -> ImportReport
+    {
+      const auto source = cooked_root / "input" / (std::string(name) + ".luau");
+      WriteText(source, "return 1");
+      return Submit(MakeScriptRequest({
+        .source_path = source,
+        .cooked_root = cooked_root,
+      }));
+    }
+
+    [[nodiscard]] static auto TablePath(const std::filesystem::path& root)
+      -> std::filesystem::path
+    {
+      return root / "Resources" / "scripts.table";
+    }
+
+    [[nodiscard]] static auto DataPath(const std::filesystem::path& root)
+      -> std::filesystem::path
+    {
+      return root / "Resources" / "scripts.data";
+    }
+
+    oxygen::cooker::testing::RefusingStorage storage_ {
+      cooked::RealCookerStorage(),
+    };
+  };
+
+  //! A script whose data cannot be written leaves the table as it was, so the
+  //! pair stays whole and the next cook appends to it.
+  NOLINT_TEST_F(ScriptTablesPairTest, DataWriteFailureKeepsTheTable)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "scripts_data_write_failure";
+    ASSERT_TRUE(CookEmbedded(cooked_root, "first").success);
+    const auto table = ReadBytes(TablePath(cooked_root));
+    storage_.Refuse([](const std::filesystem::path& path) -> bool {
+      return path.filename() == "scripts.data";
+    });
+
+    const auto refused = CookEmbedded(cooked_root, "second");
+    const auto table_after_refusal = ReadBytes(TablePath(cooked_root));
+    storage_.Refuse({});
+    const auto retried = CookEmbedded(cooked_root, "second");
+
+    EXPECT_FALSE(refused.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      refused.diagnostics, import_codes::kScriptAssetScriptsDataWriteFailed));
+    EXPECT_EQ(table_after_refusal, table);
+    EXPECT_TRUE(retried.success);
+  }
+
+  //! A table without its data cannot be appended to: the rows it lists have
+  //! no bytes.
+  NOLINT_TEST_F(ScriptTablesPairTest, TableWithoutDataIsRefused)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "scripts_table_without_data";
+    ASSERT_TRUE(CookEmbedded(cooked_root, "first").success);
+    std::filesystem::remove(DataPath(cooked_root));
+
+    const auto report = CookEmbedded(cooked_root, "second");
+
+    EXPECT_FALSE(report.success);
+    EXPECT_TRUE(HasDiagnosticCode(
+      report.diagnostics, import_codes::kScriptAssetScriptsPairMismatch));
+  }
+
+  //! Data without a table is what an interrupted first write leaves: no row
+  //! names its bytes, so the cook writes the pair anew.
+  NOLINT_TEST_F(ScriptTablesPairTest, DataWithoutTableIsRewritten)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "scripts_data_without_table";
+    WriteText(DataPath(cooked_root), "left by an interrupted write");
+
+    const auto report = CookEmbedded(cooked_root, "first");
+
+    EXPECT_TRUE(report.success);
+    EXPECT_EQ(ReadText(DataPath(cooked_root)), "return 1");
+    EXPECT_TRUE(std::filesystem::exists(TablePath(cooked_root)));
   }
 
   NOLINT_TEST_F(ScriptAssetImportJobTest, ImportsStandaloneScriptWithoutSidecar)

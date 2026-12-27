@@ -20,7 +20,6 @@
 
 #include <Oxygen/Content/Loaders/GeometryLoader.h>
 #include <Oxygen/Cooker/Import/Internal/AssetReferenceBuilder.h>
-#include <Oxygen/Cooker/testing/Descriptors.h>
 #include <Oxygen/Cooker/testing/GeometryBuilder.h>
 #include <Oxygen/Cooker/testing/ProductLoad.h>
 #include <Oxygen/Core/Meta/Data/ResourceIndex.h>
@@ -28,7 +27,7 @@
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/DescriptorHash.h>
-#include <Oxygen/Data/DescriptorStrings.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MeshType.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/ProceduralMeshes.h>
@@ -130,7 +129,6 @@ auto GeometryBuilder::Submesh(const uint32_t lod,
   auto record = geometry::SubMeshDesc {};
   record.surface_id = surface;
   record.material_asset_key = material;
-  record.mesh_view_count = static_cast<uint32_t>(views.size());
   target.submeshes.push_back({
     .record = record,
     .name = std::move(name),
@@ -167,59 +165,46 @@ auto GeometryBuilder::Lods() const -> std::vector<Lod>
 auto GeometryBuilder::Bytes() const -> std::vector<std::byte>
 {
   const auto lods = Lods();
-  auto descriptor = geometry::GeometryAssetDesc {};
-  descriptor.header.asset_type
-    = static_cast<uint8_t>(data::AssetType::kGeometry);
-  descriptor.header.version = geometry::kGeometryAssetVersion;
-  descriptor.lod_count = static_cast<uint32_t>(lods.size());
-  descriptor.default_lod_policy = policy_;
-  auto strings = data::DescriptorStringsBuilder {};
-  descriptor.header.name_offset = strings.Add(name_);
+  auto content = data::GeometryContent {};
+  auto& strings = content.strings;
+  content.record.default_lod_policy = policy_;
+  content.record.header.name_offset = strings.Add(name_);
   auto references = content::import::AssetReferenceBuilder {};
-  auto surfaces = std::vector<geometry::SurfaceDesc> {};
-  auto records = std::vector<std::byte> {};
   auto bounds = lods.front().bounds;
   for (const auto& lod : lods) {
     bounds.min = glm::min(bounds.min, lod.bounds.min);
     bounds.max = glm::max(bounds.max, lod.bounds.max);
-    auto mesh = geometry::MeshDesc {};
-    mesh.name_offset = strings.Add(lod.mesh_name);
-    mesh.mesh_type = static_cast<uint8_t>(lod.type);
+    auto& mesh = content.meshes.emplace_back();
+    mesh.record.name_offset = strings.Add(lod.mesh_name);
+    mesh.record.mesh_type = static_cast<uint8_t>(lod.type);
     if (lod.buffers.has_value()) {
-      mesh.info.standard.vertex_buffer = references.AddResource(
+      auto& standard = mesh.record.info.standard;
+      standard.vertex_buffer = references.AddResource(
         data::ResourceKind::kBuffer, lod.buffers->first);
-      mesh.info.standard.index_buffer = references.AddResource(
+      standard.index_buffer = references.AddResource(
         data::ResourceKind::kBuffer, lod.buffers->second);
-      SetBounds(mesh.info.standard, lod.bounds);
-    } else {
-      mesh.info.procedural = {};
+      SetBounds(standard, lod.bounds);
     }
-    mesh.submesh_count = static_cast<uint32_t>(lod.submeshes.size());
-    for (const auto& submesh : lod.submeshes) {
-      mesh.mesh_view_count += static_cast<uint32_t>(submesh.views.size());
-    }
-    AppendRecord(records, mesh);
-    for (const auto& submesh : lod.submeshes) {
-      auto record = submesh.record;
-      record.name_offset = strings.Add(submesh.name);
+    for (const auto& [submesh, name, submesh_views] : lod.submeshes) {
+      auto record = submesh;
+      record.name_offset = strings.Add(name);
       SetBounds(record, lod.bounds);
       references.AddAsset(
         record.material_asset_key, data::AssetType::kMaterial);
-      AppendRecord(records, record);
-      for (auto view : submesh.views) {
+      auto views = submesh_views;
+      for (auto& view : views) {
         SetBounds(view, lod.bounds);
-        AppendRecord(records, view);
       }
-      const auto listed = std::ranges::any_of(
-        surfaces, [&record](const geometry::SurfaceDesc& surface) -> bool {
-          return surface.surface_id == record.surface_id;
-        });
+      mesh.submeshes.push_back({
+        .record = record,
+        .views = std::move(views),
+      });
+      const auto listed = std::ranges::contains(content.surfaces,
+        record.surface_id, &geometry::SurfaceDesc::surface_id);
       if (!listed) {
-        const auto set = std::ranges::find_if(
-          surface_flags_, [&record](const auto& entry) -> bool {
-            return entry.first == record.surface_id;
-          });
-        surfaces.push_back({
+        const auto set = std::ranges::find(surface_flags_, record.surface_id,
+          [](const auto& entry) -> const auto& { return entry.first; });
+        content.surfaces.push_back({
           .surface_id = record.surface_id,
           .flags
           = set == surface_flags_.end() ? kVisibleAndCastsShadows : set->second,
@@ -227,15 +212,8 @@ auto GeometryBuilder::Bytes() const -> std::vector<std::byte>
       }
     }
   }
-  SetBounds(descriptor, bounds);
-  descriptor.surface_count = static_cast<uint32_t>(surfaces.size());
-  auto bytes = std::vector<std::byte> {};
-  AppendRecord(bytes, descriptor);
-  bytes.insert(bytes.end(), records.begin(), records.end());
-  for (const auto& surface : surfaces) {
-    AppendRecord(bytes, surface);
-  }
-  data::AppendDescriptorStrings(bytes, strings);
+  SetBounds(content.record, bounds);
+  auto bytes = data::EncodeGeometry(content);
   data::StampDescriptorHash(bytes);
   const auto encoded_references = std::move(references).Build();
   detail::CheckWithLoader("geometry '" + name_ + "'", bytes, encoded_references,

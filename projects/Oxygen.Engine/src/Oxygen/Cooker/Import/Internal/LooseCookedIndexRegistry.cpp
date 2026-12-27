@@ -48,13 +48,13 @@ auto LooseCookedIndexRegistry::Storage() const noexcept
 }
 
 auto LooseCookedIndexRegistry::LockDescriptor(std::filesystem::path cooked_root,
-  std::string virtual_path) -> co::Co<DescriptorEditGuard>
+  const data::AssetKey key) -> co::Co<DescriptorEditGuard>
 {
   const auto entry = GetEntry(cooked_root);
   std::shared_ptr<co::Semaphore> semaphore;
   {
     const std::scoped_lock lock(entry->mutex);
-    auto& slot = entry->descriptor_locks[virtual_path];
+    auto& slot = entry->descriptor_locks[key];
     if (!slot) {
       slot = std::make_shared<co::Semaphore>(1);
     }
@@ -62,6 +62,20 @@ auto LooseCookedIndexRegistry::LockDescriptor(std::filesystem::path cooked_root,
   }
   auto lock = co_await semaphore->Lock();
   co_return DescriptorEditGuard(std::move(semaphore), std::move(lock));
+}
+
+auto LooseCookedIndexRegistry::FindCohortAsset(
+  const std::filesystem::path& cooked_root, const data::AssetKey& key)
+  -> std::optional<LooseCookedAssetRecord>
+{
+  const auto state = GetEntry(cooked_root);
+  const std::scoped_lock lock(state->mutex);
+  const auto& entry = *state;
+  const auto cohort_open = entry.active_sessions > 0U && entry.writer;
+  CHECK_F(cohort_open,
+    "only a participant of the cohort of '{}' asks for its assets",
+    NormalizeKey(cooked_root));
+  return entry.writer->FindAsset(key);
 }
 
 auto LooseCookedIndexRegistry::NormalizeKey(

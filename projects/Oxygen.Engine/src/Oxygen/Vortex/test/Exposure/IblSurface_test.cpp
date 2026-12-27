@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -39,6 +40,7 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Format.h>
+#include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/MaterialAsset.h>
@@ -56,12 +58,12 @@
 #include <Oxygen/Graphics/Common/test/CommandRecordingTestSupport.h>
 #include <Oxygen/Graphics/Common/test/HeapAllocationFailure.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
+#include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
@@ -72,18 +74,21 @@
 #include <Oxygen/Vortex/Environment/Internal/IblProcessor.h>
 #include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/Environment/Types/IblProductMetadata.h>
+#include <Oxygen/Vortex/Environment/Types/SkyLightEnvironmentModel.h>
+#include <Oxygen/Vortex/Environment/Types/StaticSkyLightProducts.h>
 #include <Oxygen/Vortex/RendererCapability.h>
-#include <Oxygen/Vortex/Resources/TextureBinder.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
+#include <Oxygen/Vortex/ShaderDebugMode.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
+#include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {
@@ -94,10 +99,10 @@ namespace {
   using environment::IblProductMetadata;
   using environment::internal::IblGpuProducts;
   using graphics::ResourceStates;
-  using scene::environment::Fog;
-  using scene::environment::SkyLight;
+  using scene::FogInterface;
+  using scene::SkyLightInterface;
+  using scene::SkySphereInterface;
   using scene::environment::SkyLightSource;
-  using scene::environment::SkySphere;
   using vortex::testing::CubeShape;
   using vortex::testing::FirstSurfaceOf;
   using vortex::testing::RendererPublicationProbe;
@@ -409,10 +414,11 @@ namespace {
     auto SetUp() -> void override
     {
       ExposureLightingGpuTest::SetUp();
-      auto& sky = scene->GetEnvironment()->AddSystem<SkyLight>();
-      sky.SetEnabled(true);
-      sky.SetSource(SkyLightSource::kSpecifiedCubemap);
-      sky.SetLowerHemisphereIsSolidColor(false);
+      auto sky = scene->GetSkyLight();
+      EXPECT_TRUE(sky.Attach({
+        .source = SkyLightSource::kSpecifiedCubemap,
+        .lower_hemisphere_is_solid_color = false,
+      }));
     }
 
     auto TearDown() -> void override
@@ -427,10 +433,7 @@ namespace {
       ExposureLightingGpuTest::TearDown();
     }
 
-    auto Sky() -> SkyLight&
-    {
-      return *scene->GetEnvironment()->TryGetSystem<SkyLight>();
-    }
+    auto Sky() -> SkyLightInterface { return scene->GetSkyLight(); }
 
     auto SkyState() const -> SkyLightRuntimeState
     {
@@ -537,62 +540,63 @@ namespace {
 
     //! Lights the scene from captures of a height fog the main view does not
     //! render.
-    auto AddCapturedFog(const CapturedFog& authored = {}) -> Fog&
+    auto AddCapturedFog(const CapturedFog& authored = {}) -> FogInterface
     {
       Sky().SetSource(SkyLightSource::kCapturedScene);
-      auto& fog = scene->GetEnvironment()->AddSystem<Fog>();
-      fog.SetEnabled(true);
-      fog.SetEnableHeightFog(true);
-      fog.SetFogDensity(authored.density);
-      fog.SetHeightFalloffPerMeter(authored.falloff_per_meter);
-      fog.SetMaxOpacity(authored.max_opacity);
-      fog.SetFogInscatteringLuminance(authored.luminance);
-      fog.SetRenderInMainPass(false);
-      fog.SetVisibleInRealTimeSkyCaptures(true);
+      auto fog = scene->GetFog();
+      EXPECT_TRUE(fog.Attach({
+        .extinction_sigma_t_per_m = authored.density,
+        .height_falloff_per_m = authored.falloff_per_meter,
+        .max_opacity = authored.max_opacity,
+        .fog_inscattering_luminance = authored.luminance,
+        .render_in_main_pass = false,
+        .visible_in_real_time_sky_captures = true,
+      }));
       return fog;
     }
 
     //! A rough white surface lit only by the irradiance of a captured fog, so
     //! the surface shows the fog luminance.
     auto UseCapturedFogIrradiance(const glm::vec3& luminance = glm::vec3(1.0F))
-      -> Fog&
+      -> FogInterface
     {
-      auto& fog = AddCapturedFog({ .luminance = luminance });
+      auto fog = AddCapturedFog({ .luminance = luminance });
       Sky().SetSpecularIntensity(0.0F);
       Material(MaterialDomain::kOpaque, kRoughDielectric);
       return fog;
     }
 
     //! Publishes a captured-fog IBL generation with GPU validation off.
-    auto PublishUnvalidatedCapturedFog() -> Fog&
+    auto PublishUnvalidatedCapturedFog() -> FogInterface
     {
-      auto& fog = UseCapturedFogIrradiance();
+      auto fog = UseCapturedFogIrradiance();
       Diagnostics().SetEnabledFeatures(DiagnosticsFeature::kNone);
       RenderDeferred();
       return fog;
     }
 
     //! Edits the fog as authoring, which publishes on the next frame.
-    auto AuthorFogLuminance(Fog& fog, const glm::vec3& luminance) -> void
+    auto AuthorFogLuminance(FogInterface& fog, const glm::vec3& luminance)
+      -> void
     {
+      const auto authoring = scene->BeginAuthoring();
       fog.SetFogInscatteringLuminance(luminance);
-      scene->NotifyEnvironmentAuthoringChange();
     }
 
-    auto AddSkySphere() -> SkySphere&
+    auto AddSkySphere() -> SkySphereInterface
     {
-      auto& sphere = scene->GetEnvironment()->AddSystem<SkySphere>();
-      sphere.SetEnabled(true);
+      auto sphere = scene->GetSkySphere();
+      EXPECT_TRUE(sphere.Attach());
       return sphere;
     }
 
     auto AddPrimarySun(const float lux) -> void
     {
       auto sun = scene->CreateNode("IBL sun");
-      auto light = std::make_unique<scene::DirectionalLight>();
-      light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-      light->SetIntensityLux(lux);
-      ASSERT_TRUE(sun.AttachLight(std::move(light)));
+      ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+        .intensity_lux = lux,
+        .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+      }));
     }
 
     //! Records the IBL products published to the surface view on each render.
@@ -804,11 +808,10 @@ namespace {
     {
       view.viewport.width = static_cast<float>(width);
       view.viewport.height = static_cast<float>(height);
-      auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-      ASSERT_HAS_VALUE(lens);
-      lens->get().SetAspectRatio(
-        static_cast<float>(width) / static_cast<float>(height));
-      lens->get().SetViewport(view.viewport);
+      auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+      ASSERT_TRUE(lens.SetAspectRatio(
+        static_cast<float>(width) / static_cast<float>(height)));
+      ASSERT_TRUE(lens.SetViewport(view.viewport));
       framebuffer = Backend().CreateFramebuffer(
         graphics::FramebufferDesc {}.AddColorAttachment(
           CreateRegisteredTexture({
@@ -894,7 +897,7 @@ namespace {
   NOLINT_TEST_F(
     IblDiagnosticsGpuTest, MetadataCollectionFollowsFrameDiagnostics)
   {
-    auto& fog = PublishUnvalidatedCapturedFog();
+    auto fog = PublishUnvalidatedCapturedFog();
     ASSERT_FALSE(HasFatalFailure());
     EXPECT_EQ(SkyState().gpu_validation, SkyLightGpuValidation::kNotRequested);
 
@@ -955,7 +958,7 @@ namespace {
   NOLINT_TEST_F(
     IblDiagnosticsGpuTest, LateInvalidObservationDoesNotRejectNewGeneration)
   {
-    auto& fog = PublishUnvalidatedCapturedFog();
+    auto fog = PublishUnvalidatedCapturedFog();
     ASSERT_FALSE(HasFatalFailure());
     const auto products = IblOwner().GetPublishedProducts();
     ASSERT_TRUE(products);
@@ -1048,7 +1051,8 @@ namespace {
     Sky().SetSource(SkyLightSource::kCapturedScene);
     Sky().SetSpecularIntensity(0.0F);
     Material(MaterialDomain::kOpaque, kRoughDielectric);
-    auto& sphere = AddSkySphere();
+    const auto authoring = scene->BeginAuthoring();
+    auto sphere = AddSkySphere();
     sphere.SetSource(scene::environment::SkySphereSource::kSolidColor);
     sphere.SetSolidColorRgb(glm::vec3(1.0F));
     // Display-only scaling never reaches lighting.
@@ -1065,13 +1069,11 @@ namespace {
 
     sphere.SetIntensity(0.25F);
     sphere.SetTintRgb(glm::vec3(2.0F));
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
     EXPECT_EQ(SkyState().published_revision, solid.published_revision);
 
     sphere.SetSource(scene::environment::SkySphereSource::kCubemap);
     sphere.SetCubemapResource(AddUniformCube({ 2, 2, 2, 1 }));
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     const auto cube = SkyState();
     EXPECT_TRUE(cube.usable);
@@ -1083,7 +1085,6 @@ namespace {
     // The uniform cube delivers 2 pi lux upward; calibrating it to 4 pi lux
     // doubles the radiance that lights the scene.
     sphere.SetIlluminanceLux(4.0F * std::numbers::pi_v<float>);
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     const auto calibrated = SkyState();
     EXPECT_EQ(calibrated.gpu_validation, SkyLightGpuValidation::kValid);
@@ -1111,7 +1112,7 @@ namespace {
     IblDiagnosticsGpuTest, UnmeasurableSkySphereCalibrationIsReported)
   {
     Sky().SetSource(SkyLightSource::kCapturedScene);
-    auto& sphere = AddSkySphere();
+    auto sphere = AddSkySphere();
     sphere.SetSource(scene::environment::SkySphereSource::kCubemap);
     sphere.SetCubemapResource(
       AddUniformCube({ 1, 1, 1, 1 }, Format::kRGBA8UNorm));
@@ -1123,8 +1124,8 @@ namespace {
     // LDR radiance never lights the scene, calibrated or not.
     EXPECT_TRUE(HasIssue("ibl.unavailable"));
 
+    const auto authoring = scene->BeginAuthoring();
     sphere.SetIlluminanceLux(0.0F);
-    scene->NotifyEnvironmentAuthoringChange();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
     EXPECT_FALSE(HasIssue("sky.uncalibrated"));
   }
@@ -1147,7 +1148,7 @@ namespace {
   //! the stage table.
   NOLINT_TEST_F(IblDiagnosticsGpuTest, GpuWorkSummaryReportsIblAsFrameWork)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     // Budget-only collection publishes no summary.
     for (unsigned edit = 0U; edit < 3U; ++edit) {
@@ -1224,7 +1225,7 @@ namespace {
     // Readback storage grows until a full ring of generations is in flight.
     constexpr unsigned kEdits = 24U;
     constexpr unsigned kSteadyEdit = 7U;
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     Diagnostics().SetEnabledFeatures(DiagnosticsFeature::kFrameLedger);
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     std::size_t registrations = 0U;
@@ -1453,7 +1454,7 @@ namespace {
     IblSurfaceGpuTest, CapturedHeightFogLightsSurfacesWithoutMainViewFog)
   {
     constexpr Pixel luminance { 128, 64, 32, 1 };
-    auto& fog = AddCapturedFog(
+    auto fog = AddCapturedFog(
       { .luminance = { luminance[0], luminance[1], luminance[2] } });
     constexpr SkyControls specular_only { .diffuse = 0.0F };
     ApplySky(specular_only);
@@ -1559,9 +1560,7 @@ namespace {
       .max_opacity = 0.75F,
     });
     Sky().SetDiffuseIntensity(0.0F);
-    scene->GetEnvironment()
-      ->AddSystem<scene::environment::SkyAtmosphere>()
-      .SetEnabled(true);
+    EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());
     ASSERT_NO_FATAL_FAILURE(AddPrimarySun(1000.0F));
     Diagnostics().SetHdrFp32ReferenceEnabled(true);
     TrackPublishedProducts();
@@ -1647,7 +1646,7 @@ namespace {
     IblSurfaceGpuTest, RepeatedAuthoringBatchesPublishTheLatestFogSnapshot)
   {
     constexpr unsigned kBatches = 12U;
-    auto& fog = UseCapturedFogIrradiance({ 1, 2, 3 });
+    auto fog = UseCapturedFogIrradiance({ 1, 2, 3 });
     TrackPublishedProducts();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     ASSERT_NE(published_, nullptr);
@@ -1670,7 +1669,7 @@ namespace {
         EXPECT_NEAR(actual[c], component, component * 0.0001F);
       }
       EXPECT_EQ(published_->revision, previous + 1U);
-      EXPECT_EQ(scene->GetEnvironmentAuthoringRevision(), 2U * edit);
+      EXPECT_EQ(scene->GetAuthoredRevision().get(), edit);
     }
     RecordProperty("immediate_authoring_batches", kBatches);
   }
@@ -1679,7 +1678,7 @@ namespace {
   {
     constexpr unsigned kEdits = 16U;
     constexpr unsigned kSettleFrames = 4U;
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     const auto first_snapshot_frame = sequence + 1U;
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     const auto warmup_end = sequence;
@@ -1727,7 +1726,7 @@ namespace {
     const auto current = SkyState();
     EXPECT_EQ(current.source_age_frames, 0U);
     EXPECT_EQ(current.building_revision, 0U);
-    const auto other = std::make_shared<scene::Scene>("Unrendered scene", 8U);
+    const auto other = std::make_shared<scene::Scene>("Unrendered scene");
     EXPECT_FALSE(renderer_->InspectSkyLight(*other).observed);
     RecordProperty("runtime_frames", kEdits + kSettleFrames);
     RecordProperty("runtime_publications", publications);
@@ -1736,7 +1735,7 @@ namespace {
 
   NOLINT_TEST_F(IblSurfaceGpuTest, AuthoringPreemptsRuntimeCandidate)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
     fog.SetFogInscatteringLuminance(glm::vec3(2.0F));
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(2U));
@@ -1752,9 +1751,13 @@ namespace {
 
   NOLINT_TEST_F(IblSurfaceGpuTest, UnchangedKeyConsumesAuthoringIntent)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
-    scene->NotifyEnvironmentAuthoringChange();
+    {
+      // Of the kind that the sky does not care about.
+      const auto authoring = scene->BeginAuthoring();
+      std::ignore = scene->CreateNode("Crate");
+    }
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
     fog.SetFogInscatteringLuminance(glm::vec3(4.0F));
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
@@ -1766,7 +1769,7 @@ namespace {
   NOLINT_TEST_F(
     IblSurfaceGpuTest, WorkBudgetLearnsWithDiagnosticsDisabledThenIdles)
   {
-    auto& fog = UseCapturedFogIrradiance();
+    auto fog = UseCapturedFogIrradiance();
     Diagnostics().SetEnabledFeatures(DiagnosticsFeature::kNone);
     Diagnostics().SetGpuTimelineEnabled(false);
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
@@ -1803,16 +1806,8 @@ namespace {
     Sky().SetCubemapResource(cube);
     Material(MaterialDomain::kOpaque, kRoughDielectric);
     ASSERT_NO_FATAL_FAILURE(RenderDeferred());
-    const auto binder
-      = RendererPublicationProbe::SkyTextureBinder(*SceneRendererOf());
-    ASSERT_TRUE(binder);
-    {
-      auto resident = binder->AcquireReadyTexture(cube);
-      ASSERT_TRUE(resident);
-      const auto weak = std::weak_ptr(resident);
-      resident.reset();
-      ASSERT_TRUE(weak.expired());
-    }
+    const auto textures = renderer_->GetTextureResidency();
+    ASSERT_TRUE(textures);
     for (const auto [replacement, authoring] : {
            std::pair { false, false },
            std::pair { false, true },
@@ -1838,7 +1833,7 @@ namespace {
       };
       const auto refresh = [&] -> env::IblProcessor::RefreshState {
         return processor.RefreshSkyLightProducts(
-          {}, context, state, {}, binder);
+          {}, context, state, {}, textures);
       };
       use_frame(1U);
       ASSERT_TRUE(refresh().refreshed);
@@ -1865,13 +1860,13 @@ namespace {
       sky_light.source = environment::kSkyLightSourceSpecifiedCubemap;
       sky_light.cubemap_resource = cube;
       sky_light.source_cubemap_angle_radians = 0.25F;
-      state.authoring_revision = authoring ? 1U : 0U;
+      state.authored_revision = scene::AuthoredRevision { authoring ? 1U : 0U };
       use_frame(failure_frame);
       env::IblProcessor::RefreshState rejected;
       const auto failures = HeapAllocationFailure::RejectedCount();
       {
-        // GetOrAllocate hits the resident cache; AcquireReadyTexture must
-        // allocate its lease before update policy is fully classified.
+        // The cube is there already, and holding it allocates nothing. The
+        // capture itself cannot start.
         HeapAllocationFailure denied;
         rejected = refresh();
       }
@@ -1979,6 +1974,25 @@ namespace {
     RecordProperty("retained_capture_revision", second.Revision());
   }
 
+  //! Nothing keeps the scene color of the last frame, so it is used again.
+  NOLINT_TEST_F(IblSurfaceGpuTest, NoTextureIsMadeWhenNothingChanges)
+  {
+    constexpr auto kFramesToSettle = 12U;
+    constexpr auto kFrames = 9U;
+    Sky().SetCubemapResource(AddUniformCube({ 0.25F, 0.5F, 1.0F, 1.0F }));
+    ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, kFramesToSettle));
+    ASSERT_TRUE(SkyState().usable);
+
+    auto& backend = FailureBackend();
+    backend.resource_creations.Reset();
+    backend.count_resource_creations = true;
+    ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, kFrames));
+    backend.count_resource_creations = false;
+    const auto made = backend.resource_creations.Snapshot();
+    ASSERT_HAS_VALUE(made);
+    EXPECT_EQ(made->textures, 0U);
+  }
+
   NOLINT_TEST_F(IblSurfaceGpuTest, GainOnlyEditsReachNextFrameWithoutRecapture)
   {
     constexpr Pixel radiance { 0.25F, 0.5F, 1.0F, 1.0F };
@@ -2068,6 +2082,7 @@ namespace {
     // Each source adds to the previous one's environment.
     for (unsigned source = 0; source < 3; ++source) {
       auto ev = 0.0F;
+      const auto authoring = scene->BeginAuthoring();
       if (source == 0) {
         Sky().SetCubemapResource(AddCube(32U,
           [](const std::uint32_t face, const std::uint32_t x,
@@ -2085,20 +2100,16 @@ namespace {
         UseCapturedFogIrradiance({ .25F, .5F, 1.0F });
         ev = 1.0F;
       } else {
-        auto& atmosphere = scene->GetEnvironment()
-                             ->AddSystem<scene::environment::SkyAtmosphere>();
-        atmosphere.SetEnabled(true);
-        atmosphere.SetRenderInMainPass(false);
-        const auto fog = scene->GetEnvironment()->TryGetSystem<Fog>();
-        ASSERT_TRUE(fog);
-        fog->SetFogDensity(.0001F);
-        fog->SetHeightFalloffPerMeter(.001F);
+        EXPECT_TRUE(
+          scene->GetSkyAtmosphere().Attach({ .render_in_main_pass = false }));
+        auto fog = scene->GetFog();
+        fog.SetExtinctionSigmaTPerMeter(.0001F);
+        fog.SetHeightFalloffPerMeter(.001F);
         ASSERT_NO_FATAL_FAILURE(AddPrimarySun(100000.0F));
         ev = 9.0F;
       }
       Sky().SetDiffuseIntensity(1);
       Sky().SetSpecularIntensity(1);
-      scene->NotifyEnvironmentAuthoringChange();
       for (const float metallic : { 0.0F, 1.0F }) {
         for (const float roughness : { .2F, .6F, 1.0F }) {
           const auto capture = source == 2 && metallic == 1 && roughness == .6F
@@ -2347,6 +2358,165 @@ namespace {
     }));
     RecordProperty("image_cases", cases);
     RecordProperty("maximum_image_relative_error", maximum_relative);
+  }
+
+  //! Each view of the sky light shows its own step, from the captured sky to
+  //! the lit surface, also in a view that shades forward.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugViewsShowEachStepOfTheSkyLight)
+  {
+    constexpr Pixel radiance { 0.25F, 0.5F, 1.0F, 1.0F };
+    constexpr SkyControls sky {
+      .intensity = 2.0F,
+      .diffuse = 0.25F,
+      .specular = 1.75F,
+      .tint = { 0.5F, 1.0F, 0.25F },
+    };
+    constexpr SurfaceInputs surface {
+      .color = { 0.8F, 0.4F, 0.2F },
+      .roughness = 0.2F,
+    };
+    // The GBuffer keeps eight bits of the material.
+    constexpr double kTolerance = 0.03;
+    Sky().SetCubemapResource(AddUniformCube(radiance));
+    ApplySky(sky);
+    Material(MaterialDomain::kOpaque,
+      { .roughness = surface.roughness, .metallic = 0.0F }, surface.color);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred());
+
+    auto reflection_only = sky;
+    reflection_only.diffuse = 0.0F;
+    for (const bool forward : { false, true }) {
+      const auto expect_view
+        = [&](const ShaderDebugMode mode, const auto& expected) -> void {
+        SCOPED_TRACE(
+          ::testing::Message() << to_string(mode) << " forward=" << forward);
+        renderer_->SetShaderDebugMode(mode);
+        ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 1U));
+        const auto pixel = SurfaceColor();
+        for (unsigned c = 0; c < 3; ++c) {
+          EXPECT_NEAR(pixel[c], expected(c), expected(c) * kTolerance);
+        }
+      };
+      const auto sky_radiance = [&](const unsigned c) -> double {
+        return static_cast<double>(radiance[c]) * sky.intensity
+          * sky.tint[static_cast<glm::length_t>(c)];
+      };
+      const auto lit = [&](const unsigned c) -> double {
+        return SplitSum(radiance, surface, sky, c);
+      };
+      expect_view(ShaderDebugMode::kIblRawSky, sky_radiance);
+      expect_view(
+        ShaderDebugMode::kIblIrradiance, [&](const unsigned c) -> double {
+          return sky_radiance(c) * sky.diffuse;
+        });
+      expect_view(
+        ShaderDebugMode::kIblNoBrdfLut, [&](const unsigned c) -> double {
+          return sky_radiance(c) * sky.specular;
+        });
+      expect_view(
+        ShaderDebugMode::kIblSpecular, [&](const unsigned c) -> double {
+          return SplitSum(radiance, surface, reflection_only, c);
+        });
+      expect_view(ShaderDebugMode::kIblOnly, lit);
+      expect_view(ShaderDebugMode::kDirectPlusIbl, lit);
+      expect_view(ShaderDebugMode::kDirectLighting,
+        [](const unsigned /*channel*/) -> double { return 0.0; });
+    }
+  }
+
+  //! Light that a surface emits belongs to no term of the lighting.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugLightingLeavesEmittedLightOut)
+  {
+    Sky().SetCubemapResource(AddUniformCube({ 1, 1, 1, 1 }));
+    SetSurface(MaterialDomain::kOpaque, 0.0F);
+    renderer_->SetShaderDebugMode(ShaderDebugMode::kIblOnly);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred());
+    const auto sky_only = SurfaceColor();
+    EXPECT_GT(sky_only[0], 0.1F);
+
+    SetSurface(MaterialDomain::kOpaque, 4.0F);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred());
+    EXPECT_NEAR(SurfaceColor()[0], sky_only[0], 1.0e-4F);
+    renderer_->SetShaderDebugMode(ShaderDebugMode::kDirectLighting);
+    ASSERT_NO_FATAL_FAILURE(RenderDeferred(1U));
+    ExpectUnlit(SurfaceColor());
+  }
+
+  //! What does not exist is magenta, whatever the exposure.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugViewsMarkAMissingSkyLight)
+  {
+    Sky().SetEnabled(false);
+    Material(MaterialDomain::kOpaque, kRoughDielectric);
+    renderer_->SetShaderDebugMode(ShaderDebugMode::kIblRawSky);
+    for (const float ev : { 0.0F, 10.0F }) {
+      SCOPED_TRACE(ev);
+      ASSERT_NO_FATAL_FAILURE(RenderSurface(false, ev, 5U));
+      const auto shown = DisplayImage().at(0);
+      EXPECT_NEAR(shown[0], 1.0F, 0.01F);
+      EXPECT_NEAR(shown[1], 0.0F, 0.01F);
+      EXPECT_NEAR(shown[2], 1.0F, 0.01F);
+    }
+  }
+
+  //! A view of light keeps the exposure of the lit view: its parts can be
+  //! compared with the whole, and the way back needs no adaptation.
+  NOLINT_TEST_F(IblSurfaceGpuTest, DebugViewsOfLightHoldTheAutoExposure)
+  {
+    settings.mode = engine::ExposureMode::kAuto;
+    settings.min_ev = -10.0F;
+    settings.max_ev = 20.0F;
+    settings.low_percentile = 0.0F;
+    settings.high_percentile = 1.0F;
+    ASSERT_TRUE(scene::ResolveExposureSettings(settings).has_value());
+    frame_delta_seconds = 1.0F;
+    Sky().SetCubemapResource(AddUniformCube({ 64, 64, 64, 1 }));
+    Material(MaterialDomain::kOpaque, kRoughDielectric);
+    const auto gain = [&] -> float {
+      return Read<ExposureStateData>(*probe->exposure->current_state->buffer,
+        ResourceStates::kShaderResource)
+        .displayed_scale;
+    };
+    const auto shown = [&] -> float { return DisplayImage().at(0)[0]; };
+    const auto render
+      = [&](const ShaderDebugMode mode, const unsigned frames) -> void {
+      renderer_->SetShaderDebugMode(mode);
+      ASSERT_NO_FATAL_FAILURE(RenderDeferred(frames));
+    };
+
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDisabled, 30U));
+    const auto lit_gain = gain();
+    const auto lit_shown = shown();
+    ASSERT_GT(lit_gain, 0.0F);
+    ASSERT_LT(lit_gain, 0.1F);
+    ASSERT_GT(lit_shown, 0.05F);
+
+    // The reflection alone is dark, and no lamp gives a black picture: a meter
+    // would raise the gain for both.
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kIblSpecular, 10U));
+    EXPECT_EQ(gain(), lit_gain);
+    EXPECT_LT(shown(), lit_shown * 0.5F);
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDirectLighting, 10U));
+    EXPECT_EQ(gain(), lit_gain);
+    // The sky is all the light here, so its view is the lit picture.
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kIblOnly, 10U));
+    EXPECT_EQ(gain(), lit_gain);
+    EXPECT_NEAR(shown(), lit_shown, 0.01F);
+    // A value ignores the exposure, and leaves it alone.
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kRoughness, 10U));
+    EXPECT_NEAR(shown(), 1.0F, 0.01F);
+
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDisabled, 1U));
+    EXPECT_NEAR(gain() / lit_gain, 1.0F, 0.01F);
+    EXPECT_NEAR(shown(), lit_shown, 0.01F);
+
+    // A view that starts with a debug view has no gain to hold: it meters
+    // once, and not again.
+    surface_view_id = 7777U;
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kIblOnly, 2U));
+    const auto first_gain = gain();
+    EXPECT_NEAR(first_gain / lit_gain, 1.0F, 0.05F);
+    ASSERT_NO_FATAL_FAILURE(render(ShaderDebugMode::kDirectLighting, 10U));
+    EXPECT_EQ(gain(), first_gain);
   }
 } // namespace
 } // namespace oxygen::vortex::testing::exposure

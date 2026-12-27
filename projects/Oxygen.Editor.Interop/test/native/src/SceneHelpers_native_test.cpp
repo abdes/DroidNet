@@ -91,7 +91,7 @@ auto MakeNodeId(const std::uint8_t seed) -> NodeId {
 //! registered as node 8.
 struct LampScene {
   std::shared_ptr<oxygen::scene::Scene> scene
-    = std::make_shared<oxygen::scene::Scene>("helpers", 64U);
+    = std::make_shared<oxygen::scene::Scene>("helpers");
   NodeReferenceKey bulb { .node = Id(7), .path = { MakeNodeId(3) } };
 
   LampScene() {
@@ -99,15 +99,12 @@ struct LampScene {
     auto lamp = scene->CreateNode("Lamp");
     auto bulb_node = scene->CreateChildNode(lamp, "Bulb");
     Assert::IsTrue(bulb_node.has_value());
-    (void)bulb_node->AttachLight(std::make_unique<oxygen::scene::PointLight>());
+    (void)bulb_node->GetLight<oxygen::scene::PointLight>().Attach();
     auto desk = scene->CreateNode("Desk");
-    (void)desk.AttachLight(std::make_unique<oxygen::scene::PointLight>());
-    auto impl = lamp.GetImpl();
-    Assert::IsTrue(impl.has_value());
-    impl->get().AddComponent<oxygen::scene::SceneInstanceComponent>(nullptr,
-      nullptr, nullptr, std::vector<oxygen::data::SceneChange> {},
-      std::unordered_map<NodeId, oxygen::scene::NodeHandle> {
-        { MakeNodeId(3), bulb_node->GetHandle() } });
+    (void)desk.GetLight<oxygen::scene::PointLight>().Attach();
+    Assert::IsTrue(lamp.GetInstance().Attach({
+      .nodes = { { MakeNodeId(3), bulb_node->GetHandle() } },
+    }));
     NodeRegistry::Register(Id(7), lamp.GetHandle());
     NodeRegistry::Register(Id(8), desk.GetHandle());
     scene->Update();

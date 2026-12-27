@@ -49,4 +49,13 @@ OXGN_VRTX_API auto CreateBufferAndSrv(
   Graphics& gfx, const StructuredBufferSpec& spec)
   -> std::expected<BufferWithSrv, std::error_code>;
 
+//! Creates a shader-visible UAV of all of `buffer`, whose elements have
+//! `stride` bytes for the shaders that write it.
+/*!
+ The buffer is in the registry, which owns the view.
+*/
+OXGN_VRTX_API auto CreateBufferUav(
+  Graphics& gfx, const graphics::Buffer& buffer, std::uint32_t stride)
+  -> std::expected<ShaderVisibleIndex, std::error_code>;
+
 } // namespace oxygen::vortex::upload::internal

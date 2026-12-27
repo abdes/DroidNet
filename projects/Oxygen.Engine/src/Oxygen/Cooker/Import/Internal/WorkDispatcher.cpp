@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <stop_token>
 #include <string>
@@ -45,7 +46,6 @@
 #include <Oxygen/Cooker/Import/Internal/ImportPlanner.h>
 #include <Oxygen/Cooker/Import/Internal/ImportSession.h>
 #include <Oxygen/Cooker/Import/Internal/MaterialSource.h>
-#include <Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MaterialPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MeshBuildPipeline.h>
@@ -57,6 +57,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/OxCo/Channel.h>
@@ -367,18 +368,6 @@ auto WorkDispatcher::EmitBufferPayload(CookedBufferPayload payload) -> uint32_t
   return emitted;
 }
 
-auto WorkDispatcher::EmitBufferPayload(BufferPipeline::WorkResult result)
-  -> std::optional<uint32_t>
-{
-  if (!result.success) {
-    AddDiagnostics(session_, std::move(result.diagnostics));
-    return std::nullopt;
-  }
-
-  AddDiagnostics(session_, std::move(result.diagnostics));
-  return EmitBufferPayload(std::move(result.cooked));
-}
-
 auto WorkDispatcher::EmitTextureSidecarDescriptor(
   const TextureSidecarDescriptor& sidecar) -> bool
 {
@@ -558,20 +547,6 @@ auto WorkDispatcher::EnsureTexturePipeline(co::Nursery& nursery)
   return *texture_pipeline_;
 }
 
-auto WorkDispatcher::EnsureBufferPipeline(co::Nursery& nursery)
-  -> BufferPipeline&
-{
-  if (!buffer_pipeline_) {
-    buffer_pipeline_ = std::make_unique<BufferPipeline>(*thread_pool_,
-      BufferPipeline::Config {
-        .queue_capacity = concurrency_.buffer.queue_capacity,
-        .worker_count = concurrency_.buffer.workers,
-      });
-    buffer_pipeline_->Start(nursery);
-  }
-  return *buffer_pipeline_;
-}
-
 auto WorkDispatcher::EnsureMaterialPipeline(co::Nursery& nursery)
   -> MaterialPipeline&
 {
@@ -631,9 +606,6 @@ auto WorkDispatcher::ClosePipelines() noexcept -> void
 {
   if (texture_pipeline_) {
     texture_pipeline_->Close();
-  }
-  if (buffer_pipeline_) {
-    buffer_pipeline_->Close();
   }
   if (material_pipeline_) {
     material_pipeline_->Close();
@@ -813,7 +785,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
   std::unordered_map<std::string, PlanItemId> texture_item_ids;
   std::unordered_map<std::string, PlanItemId> texture_item_ids_by_source;
   std::unordered_map<const void*, PlanItemId> texture_item_ids_by_key;
-  std::unordered_map<std::string, PlanItemId> buffer_item_ids_by_source;
   std::unordered_map<std::string, PlanItemId> material_item_ids_by_source;
   std::unordered_map<std::string, PlanItemId> mesh_build_item_ids_by_source;
   std::unordered_map<const void*, PlanItemId> mesh_build_item_ids_by_key;
@@ -826,7 +797,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
   std::unordered_map<std::string, PlanItemId> geometry_item_ids_by_source;
   std::unordered_map<std::string, PlanItemId> scene_item_ids_by_source;
   std::atomic<size_t> pending_textures { 0U };
-  std::atomic<size_t> pending_buffers { 0U };
   std::atomic<size_t> pending_materials { 0U };
   std::atomic<size_t> pending_mesh_builds { 0U };
   std::atomic<size_t> pending_geometries { 0U };
@@ -837,17 +807,15 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
 
   enum class ResultKind : uint8_t {
     kTexture,
-    kBuffer,
     kMaterial,
     kMeshBuild,
     kGeometry,
     kScene,
   };
 
-  using ResultPayload
-    = std::variant<TexturePipeline::WorkResult, BufferPipeline::WorkResult,
-      MaterialPipeline::WorkResult, MeshBuildPipeline::WorkResult,
-      GeometryPipeline::WorkResult, ScenePipeline::WorkResult>;
+  using ResultPayload = std::variant<TexturePipeline::WorkResult,
+    MaterialPipeline::WorkResult, MeshBuildPipeline::WorkResult,
+    GeometryPipeline::WorkResult, ScenePipeline::WorkResult>;
 
   struct ResultEnvelope {
     ResultKind kind;
@@ -863,7 +831,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
 
   auto PendingTotal = [&] -> size_t {
     return pending_textures.load(std::memory_order_acquire)
-      + pending_buffers.load(std::memory_order_acquire)
       + pending_materials.load(std::memory_order_acquire)
       + pending_mesh_builds.load(std::memory_order_acquire)
       + pending_geometries.load(std::memory_order_acquire)
@@ -1097,19 +1064,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
       : 1.0F;
   };
 
-  auto resolve_buffer_item =
-    [&](const BufferPipeline::WorkResult& result) -> std::optional<PlanItemId> {
-    if (!result.source_id.empty()) {
-      const auto it = buffer_item_ids_by_source.find(result.source_id);
-      if (it != buffer_item_ids_by_source.end()) {
-        const auto item_id = it->second;
-        buffer_item_ids_by_source.erase(it);
-        return item_id;
-      }
-    }
-    return std::nullopt;
-  };
-
   auto resolve_material_item =
     [&](
       const MaterialPipeline::WorkResult& result) -> std::optional<PlanItemId> {
@@ -1227,35 +1181,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     MeshBuildPipeline::WorkResult result;
     std::vector<MeshBufferBindings> bindings;
     std::optional<PlanItemId> item_id;
-  };
-
-  auto process_buffer_result
-    = [&](BufferPipeline::WorkResult result, const float input_queue_load,
-        const float output_queue_load) -> co::Co<bool> {
-    AccumulateTelemetry(session_, result.telemetry);
-    const auto emitted = EmitBufferPayload(result);
-    if (!emitted.has_value()) {
-      if (const auto item_id = resolve_buffer_item(result)) {
-        const auto& item = context.planner->Item(*item_id);
-        ReportItemCollected(
-          item.kind, item.debug_name, input_queue_load, output_queue_load);
-      }
-      co_return false;
-    }
-
-    if (const auto item_id = resolve_buffer_item(result)) {
-      const auto& item = context.planner->Item(*item_id);
-      ReportItemCollected(
-        item.kind, item.debug_name, input_queue_load, output_queue_load);
-      mark_complete(*item_id, item.kind, item.debug_name);
-      co_return true;
-    }
-
-    session_.AddDiagnostic(
-      MakeErrorDiagnostic(std::string(import_codes::kPlanBufferUnmapped),
-        "Buffer result could not be mapped to a plan item", result.source_id,
-        ""));
-    co_return false;
   };
 
   auto process_material_result
@@ -1376,6 +1301,12 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
         const float output_queue_load) -> co::Co<bool> {
     AccumulateTelemetry(session_, result.telemetry);
     const auto item_id = resolve_scene_item(result);
+    // The scene keeps the scripts of the scene it replaces
+    // (`EmitScenePayload`), read under the scene's lock until the scene is
+    // registered, so a sidecar of the cohort is not lost.
+    if (result.success && result.cooked.has_value()) {
+      co_await session_.LockDescriptor(result.cooked->scene_key);
+    }
     if (!EmitScenePayload(std::move(result))) {
       if (item_id.has_value()) {
         const auto& item = context.planner->Item(*item_id);
@@ -1405,10 +1336,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     case ResultKind::kTexture:
       co_return co_await process_texture_result(
         std::get<TexturePipeline::WorkResult>(std::move(envelope.payload)),
-        envelope.input_queue_load, envelope.output_queue_load);
-    case ResultKind::kBuffer:
-      co_return co_await process_buffer_result(
-        std::get<BufferPipeline::WorkResult>(std::move(envelope.payload)),
         envelope.input_queue_load, envelope.output_queue_load);
     case ResultKind::kMaterial:
       co_return co_await process_material_result(
@@ -1470,28 +1397,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
                 texture_pipeline_->OutputQueueCapacity());
             envelope = ResultEnvelope {
               .kind = ResultKind::kTexture,
-              .payload = std::move(result),
-              .input_queue_load = input_load,
-              .output_queue_load = output_load,
-            };
-          }
-          break;
-        case PlanItemKind::kBufferResource:
-          if (pending_buffers.load(std::memory_order_acquire) == 0U
-            || !buffer_pipeline_) {
-            continue;
-          }
-          {
-            auto result = co_await buffer_pipeline_->Collect();
-            pending_buffers.fetch_sub(1, std::memory_order_acq_rel);
-            const float input_load
-              = ComputeQueueLoad(buffer_pipeline_->InputQueueSize(),
-                buffer_pipeline_->InputQueueCapacity());
-            const float output_load
-              = ComputeQueueLoad(buffer_pipeline_->OutputQueueSize(),
-                buffer_pipeline_->OutputQueueCapacity());
-            envelope = ResultEnvelope {
-              .kind = ResultKind::kBuffer,
               .payload = std::move(result),
               .input_queue_load = input_load,
               .output_queue_load = output_load,
@@ -1647,28 +1552,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     co_return true;
   };
 
-  auto submit_buffer = [&](const PlanItemId item_id,
-                         std::function<void()> on_started) -> co::Co<bool> {
-    auto& item = context.planner->Item(item_id);
-    auto& payload = context.payloads->Buffer(item.work_handle);
-    if (!payload.item.source_id.empty()) {
-      buffer_item_ids_by_source.insert_or_assign(
-        payload.item.source_id, item_id);
-    }
-
-    auto& pipeline = EnsureBufferPipeline(nursery);
-    const auto total_before = PendingTotal();
-    pending_buffers.fetch_add(1, std::memory_order_acq_rel);
-    auto on_finished = MakeItemFinishedCallback(item.kind, item.debug_name);
-    payload.item.on_started = std::move(on_started);
-    payload.item.on_finished = std::move(on_finished);
-    co_await pipeline.Submit(std::move(payload.item));
-    if (total_before == 0U) {
-      NotifyCollector();
-    }
-    co_return true;
-  };
-
   auto submit_material = [&](const PlanItemId item_id,
                            std::function<void()> on_started) -> co::Co<bool> {
     auto& item = context.planner->Item(item_id);
@@ -1762,13 +1645,14 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     geometry_item.bindings = std::move(pending.bindings);
     bool missing_material = false;
     auto& cooked_payload = *pending.result.cooked;
-    geometry_item.material_patches.reserve(
-      cooked_payload.material_patch_offsets.size());
-    for (const auto& patch_offset : cooked_payload.material_patch_offsets) {
-      const auto surface = patch_offset.surface;
+    auto submeshes = cooked_payload.content.meshes
+      | std::views::transform(&data::GeometryMesh::submeshes)
+      | std::views::join;
+    for (auto&& [submesh, surface] :
+      std::views::zip(submeshes, cooked_payload.submesh_surfaces)) {
       if (surface == context.surfaces.size()) {
         // The separate unassigned declaration already carries the native
-        // default-material sentinel and has no material dependency to patch.
+        // default-material sentinel and has no material dependency.
         continue;
       }
       if (surface >= context.surfaces.size()) {
@@ -1785,17 +1669,13 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
       if (!key.has_value()) {
         session_.AddDiagnostic(MakeErrorDiagnostic(
           std::string(import_codes::kPlanMaterialKeyMissing),
-          "Missing material key for geometry patch", item.debug_name,
+          "Missing material key for geometry surface", item.debug_name,
           std::to_string(surface)));
         missing_material = true;
         continue;
       }
 
-      geometry_item.material_patches.push_back(
-        GeometryPipeline::MaterialKeyPatch {
-          .material_key_offset = patch_offset.material_key_offset,
-          .key = *key,
-        });
+      submesh.record.material_asset_key = *key;
     }
     if (missing_material) {
       co_return false;
@@ -1868,8 +1748,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     switch (item.kind) {
     case PlanItemKind::kTextureResource:
       co_return co_await submit_texture(item_id, std::move(on_started));
-    case PlanItemKind::kBufferResource:
-      co_return co_await submit_buffer(item_id, std::move(on_started));
     case PlanItemKind::kMaterialAsset:
       co_return co_await submit_material(item_id, std::move(on_started));
     case PlanItemKind::kMeshBuild:
@@ -1888,9 +1766,6 @@ auto WorkDispatcher::Run(PlanContext context, co::Nursery& nursery)
     case PlanItemKind::kTextureResource:
       return pending_textures.load(std::memory_order_acquire)
         < concurrency_.texture.queue_capacity;
-    case PlanItemKind::kBufferResource:
-      return pending_buffers.load(std::memory_order_acquire)
-        < concurrency_.buffer.queue_capacity;
     case PlanItemKind::kMaterialAsset:
       return pending_materials.load(std::memory_order_acquire)
         < concurrency_.material.queue_capacity;

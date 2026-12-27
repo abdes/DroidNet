@@ -483,6 +483,18 @@ struct LooseCookedWriter::Impl final {
     written_virtual_paths_.emplace(virtual_path);
   }
 
+  [[nodiscard]] auto FindAsset(const data::AssetKey& key) const
+    -> std::optional<StoredAsset>
+  {
+    const auto asset = assets_.find(key);
+    if (asset == assets_.end()
+      || removed_virtual_paths_.contains(asset->second.virtual_path)
+      || Retired_(asset->second)) {
+      return std::nullopt;
+    }
+    return asset->second;
+  }
+
   auto RemoveAssetDescriptor(const std::string_view virtual_path) -> void
   {
     RequireCanonicalVirtualPath(virtual_path);
@@ -787,6 +799,42 @@ private:
     RetireUnwrittenOutputs_(session_files);
   }
 
+  //! Whether a registered re-cook backs the output of `source` at
+  //! `virtual_path`, or at `relpath` for a file without one. One source may
+  //! back several identities, so a re-cook retires only what lies at or under
+  //! its own identity.
+  [[nodiscard]] auto Recooked_(const std::string& source,
+    const std::string& virtual_path, const std::string& relpath) const -> bool
+  {
+    if (source.empty()) {
+      return false;
+    }
+    const auto at_or_under
+      = [](const std::string& path, const std::string& root) -> bool {
+      return path == root
+        || (path.size() > root.size() && path.starts_with(root)
+          && path.at(root.size()) == '/');
+    };
+    const auto folded_source = FoldIdentity(source);
+    return std::ranges::any_of(recooks_, [&](const auto& recook) -> bool {
+      return recook.source == folded_source
+        && (virtual_path.empty()
+            ? at_or_under(FoldIdentity(relpath), recook.identity_relpath)
+            : at_or_under(FoldIdentity(virtual_path), recook.identity));
+    });
+  }
+
+  //! Whether `Finish()` would retire `asset` now: a registered re-cook backs
+  //! it, and this writer does not write it.
+  [[nodiscard]] auto Retired_(const StoredAsset& asset) const -> bool
+  {
+    // A physics sidecar keeps its scene's producer but comes from a job of
+    // its own, which a re-cook did not run.
+    const auto is_sidecar = asset.asset_type == data::AssetType::kPhysicsScene;
+    return !is_sidecar && Recooked_(asset.source_path, asset.virtual_path, {})
+      && !written_virtual_paths_.contains(asset.virtual_path);
+  }
+
   //! Retires the outputs the index records for a re-cooked source that this
   //! writer does not write. Requires the writer lease.
   auto RetireUnwrittenOutputs_(
@@ -795,38 +843,9 @@ private:
     if (recooks_.empty()) {
       return;
     }
-    // One source may back several identities, so a re-cook retires only what
-    // lies at or under its own identity.
-    const auto at_or_under
-      = [](const std::string& path, const std::string& root) -> bool {
-      return path == root
-        || (path.size() > root.size() && path.starts_with(root)
-          && path.at(root.size()) == '/');
-    };
-    const auto recooked
-      = [&](const std::string& source, const std::string& virtual_path,
-          const std::string& relpath) -> bool {
-      if (source.empty()) {
-        return false;
-      }
-      const auto folded_source = FoldIdentity(source);
-      return std::ranges::any_of(recooks_, [&](const auto& recook) -> bool {
-        return recook.source == folded_source
-          && (virtual_path.empty()
-              ? at_or_under(FoldIdentity(relpath), recook.identity_relpath)
-              : at_or_under(FoldIdentity(virtual_path), recook.identity));
-      });
-    };
-
     auto retired_assets = std::vector<data::AssetKey> {};
     for (const auto& [key, asset] : assets_) {
-      // A physics sidecar keeps its scene's producer but comes from a job of
-      // its own, which this re-cook did not run.
-      if (asset.asset_type == data::AssetType::kPhysicsScene) {
-        continue;
-      }
-      if (recooked(asset.source_path, asset.virtual_path, {})
-        && !written_virtual_paths_.contains(asset.virtual_path)) {
+      if (Retired_(asset)) {
         retired_assets.push_back(key);
       }
     }
@@ -841,7 +860,7 @@ private:
     for (const auto& [relpath, file] : files_) {
       const auto written = session_files.find(relpath);
       if (IsPathKeyed(file.kind)
-        && recooked(file.source_path, file.virtual_path, relpath)
+        && Recooked_(file.source_path, file.virtual_path, relpath)
         && (written == session_files.end() || !written->second.updated)) {
         retired_files.push_back(relpath);
       }
@@ -1391,6 +1410,12 @@ auto LooseCookedWriter::RemoveAssetDescriptor(std::string_view virtual_path)
   -> void
 {
   impl_->RemoveAssetDescriptor(virtual_path);
+}
+
+auto LooseCookedWriter::FindAsset(const data::AssetKey& key) const
+  -> std::optional<LooseCookedAssetRecord>
+{
+  return impl_->FindAsset(key);
 }
 
 auto LooseCookedWriter::RemoveAuxiliaryFile(std::string_view relpath) -> void

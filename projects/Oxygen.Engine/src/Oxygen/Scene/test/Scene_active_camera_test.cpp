@@ -15,22 +15,19 @@ namespace oxygen::scene::testing {
 
 namespace {
 
-  constexpr auto kSceneCapacity = 16U;
-
   class SceneActiveCameraTest : public ::testing::Test {
   protected:
     auto MakeCameraNode(const char* name) -> SceneNode
     {
       auto node = scene_->CreateNode(name);
-      EXPECT_TRUE(node.AttachCamera(std::make_unique<PerspectiveCamera>()));
+      EXPECT_TRUE(node.GetCamera<PerspectiveCamera>().Attach());
       return node;
     }
 
     [[nodiscard]] auto GetScene() const -> Scene& { return *scene_; }
 
   private:
-    std::shared_ptr<Scene> scene_
-      = std::make_shared<Scene>("active-camera", kSceneCapacity);
+    std::shared_ptr<Scene> scene_ = std::make_shared<Scene>("active-camera");
   };
 
 } // namespace
@@ -63,9 +60,9 @@ NOLINT_TEST_F(SceneActiveCameraTest, RejectsNodesThatCannotView)
 {
   auto camera = MakeCameraNode("camera");
   auto plain = GetScene().CreateNode("plain");
-  auto other_scene = std::make_shared<Scene>("other", kSceneCapacity);
+  auto other_scene = std::make_shared<Scene>("other");
   auto foreign = other_scene->CreateNode("foreign");
-  ASSERT_TRUE(foreign.AttachCamera(std::make_unique<PerspectiveCamera>()));
+  ASSERT_TRUE(foreign.GetCamera<PerspectiveCamera>().Attach());
   ASSERT_TRUE(GetScene().SetActiveCamera(camera));
 
   EXPECT_FALSE(GetScene().SetActiveCamera(plain));

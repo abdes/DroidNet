@@ -28,53 +28,6 @@
 
 namespace oxygen::content::loaders {
 
-namespace detail {
-
-  //! Reads the parameter declarations that follow a script descriptor.
-  /*!
-   @param reader Descriptor reader; its position is unspecified afterwards.
-   @param base_pos Reader position of the descriptor's first byte.
-   @param table The descriptor's declaration table.
-   @throw data::CookedFormatError if the table is invalid: `kInconsistent` for
-          an empty table with a nonzero offset, `kWrongRowSize` for another
-          entry size, `kOutOfBounds` for an offset inside the descriptor, or
-          `kTruncated` if a read fails.
-  */
-  inline auto ReadScriptParamDeclarations(serio::AnyReader& reader,
-    const size_t base_pos, const data::pak::scripting::ScriptDataTable& table)
-    -> std::vector<data::pak::scripting::ScriptParamRecord>
-  {
-    using data::pak::scripting::ScriptParamRecord;
-
-    auto declarations = std::vector<ScriptParamRecord> {};
-    if (table.count == 0U) {
-      if (table.offset != 0U) {
-        throw data::CookedFormatError(data::CookedDefect::kInconsistent,
-          "Empty script parameter declarations have nonzero offset");
-      }
-      return declarations;
-    }
-    if (table.entry_size != sizeof(ScriptParamRecord)) {
-      throw data::CookedFormatError(data::CookedDefect::kWrongRowSize,
-        "Script parameter declaration table is invalid");
-    }
-    if (table.offset < sizeof(data::pak::scripting::ScriptAssetDesc)) {
-      throw data::CookedFormatError(data::CookedDefect::kOutOfBounds,
-        "Script parameter declaration table is invalid");
-    }
-
-    CheckLoaderResult(reader.Seek(base_pos + table.offset), "script asset",
-      "Seek(param declarations)");
-    declarations.resize(table.count);
-    for (auto& declaration : declarations) {
-      CheckLoaderResult(reader.ReadInto(declaration), "script asset",
-        "ReadInto(ScriptParamRecord)");
-    }
-    return declarations;
-  }
-
-} // namespace detail
-
 //! Loader for script assets.
 inline auto LoadScriptAsset(const LoaderContext& context)
   -> std::unique_ptr<data::ScriptAsset>
@@ -119,8 +72,12 @@ inline auto LoadScriptAsset(const LoaderContext& context)
   context.ValidateReferences(resource_uses, {});
 
   const auto strings = ReadDescriptorStrings(reader, *base_pos, desc.header);
+  CheckLoaderResult(
+    reader.Seek(*base_pos), "script asset", "Seek(descriptor records)");
+  const auto records = reader.ReadBlob(desc.header.strings.offset);
+  CheckLoaderResult(records, "script asset", "ReadBlob(descriptor records)");
   const auto declared_params
-    = detail::ReadScriptParamDeclarations(reader, *base_pos, desc.params);
+    = data::ReadScriptParamDeclarations(*records, desc.params);
   SkipDescriptorStrings(reader, *base_pos, desc.header);
   auto params = data::ScriptParameters {};
   try {

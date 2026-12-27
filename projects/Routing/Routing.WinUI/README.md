@@ -1,18 +1,26 @@
 # Routing.WinUI
 
-A WinUI 3 implementation of routed navigation for building modern Windows applications with MVVM patterns. This module provides a flexible outlet-based navigation system that integrates with the DroidNet routing framework.
+A WinUI 3 implementation of routed navigation for building modern Windows
+applications with MVVM patterns. This module provides a flexible outlet-based
+navigation system that integrates with the DroidNet routing framework.
 
 ## Project Description
 
-`Routing.WinUI` enables sophisticated, Angular-inspired routing in WinUI 3 applications. It implements a view model-driven navigation pattern where routes are resolved to view models, which are then displayed in designated UI regions called **outlets**. The system supports multiple simultaneous outlets, automatic view resolution, and comprehensive error handling for development.
+`Routing.WinUI` enables sophisticated, Angular-inspired routing in WinUI 3
+applications. It implements a view model-driven navigation pattern where routes
+are resolved to view models, which are then displayed in designated UI regions
+called **outlets**. The system supports multiple simultaneous outlets, automatic
+view resolution, and comprehensive error handling for development.
 
 ## Technology Stack
 
-- **Target Framework:** .NET 9.0 (Windows 10.0.26100.0)
-- **UI Framework:** [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/)
+- **Target Framework:** .NET 10.0 (Windows 10.0.26100.0)
+- **UI Framework:**
+  [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/)
 - **Architecture:** MVVM (Model-View-ViewModel)
 - **Container:** [DryIoc](https://github.com/dadhi/DryIoc) 6.0+
-- **MVVM Toolkit:** [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) 8.4+
+- **MVVM Toolkit:**
+  [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) 8.4+
 - **Language:** C# 13 (preview features)
 
 ### Key Dependencies
@@ -28,12 +36,14 @@ A WinUI 3 implementation of routed navigation for building modern Windows applic
 
 #### RouterOutlet Control
 
-A user control that represents a designated region in the UI where routed content is dynamically loaded. Key responsibilities:
+A user control that represents a designated region in the UI where routed
+content is dynamically loaded. Key responsibilities:
 
-- Automatically resolves view models to views using a configured `IValueConverter`
-- Shows one view per view-model instance: converts its view model once and
-  keeps that view through template re-application and converter changes, and
-  releases the view of a view model that leaves (`DroidNet.Mvvm.HostedViews`)
+- Automatically resolves view models to views using a configured
+  `IValueConverter`
+- Shows one view per view-model instance: converts its view model once and keeps
+  that view through template re-application and converter changes, and releases
+  the view of a view model that leaves (`DroidNet.Mvvm.HostedViews`)
 - Provides visual states (Inactive, Normal, Error) for feedback
 - Handles view resolution failures gracefully with error templates
 
@@ -64,9 +74,9 @@ A base class for view models that host content in multiple outlets:
 
 ### Prerequisites
 
-- .NET 9.0 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10 Build 22000 or later
-- Visual Studio 2022 (recommended)
+- Visual Studio 2026 (recommended)
 
 ### Installation
 
@@ -181,13 +191,18 @@ Routing.WinUI/
 
 ## Key Features
 
-- **Multiple Outlets Support** - Display different content in multiple regions simultaneously
-- **Automatic View Resolution** - Convert view models to views using naming conventions or custom converters
-- **Visual States** - Built-in feedback states (Inactive, Normal, Error) for development
+- **Multiple Outlets Support** - Display different content in multiple regions
+  simultaneously
+- **Automatic View Resolution** - Convert view models to views using naming
+  conventions or custom converters
+- **Visual States** - Built-in feedback states (Inactive, Normal, Error) for
+  development
 - **MVVM Pattern** - Integrates seamlessly with view model-based architectures
 - **Error Handling** - Comprehensive error templates and diagnostic information
-- **Flexible Container** - Support for any ViewModel that implements outlet container pattern
-- **DI Integration** - Seamless integration with DryIoc and Microsoft.Extensions.DependencyInjection
+- **Flexible Container** - Support for any ViewModel that implements outlet
+  container pattern
+- **DI Integration** - Seamless integration with DryIoc and
+  Microsoft.Extensions.DependencyInjection
 
 ## Development Workflow
 
@@ -195,7 +210,7 @@ Routing.WinUI/
 
 Follow the repository workflows in
 [tooling/doc/build.md](../../../tooling/doc/build.md): generate the solution
-with `open.cmd -NoLaunch` and build it with 64-bit MSBuild.
+with `open.cmd -NoLaunch` and build it with `tooling/Build.ps1`.
 
 ### Running Tests
 
@@ -216,17 +231,22 @@ This project adheres to the DroidNet C# coding standards:
 - **Control Statements:** Always use braces, even for single-line statements
 - **Implicit Usings:** Enabled for common namespaces
 
-See [C# Coding Style](../../.github/instructions/csharp_coding_style.instructions.md) for comprehensive guidelines.
+See [C# Coding Style](../../../AGENTS.md#design-and-code) for comprehensive
+guidelines.
 
 ## Coding Standards
 
 ### Key Principles
 
-1. **MVVM Pattern** - Keep code-behind minimal; most logic should reside in ViewModels
-2. **Data Binding** - Use data binding for UI updates instead of code-behind manipulation
-3. **Theme Awareness** - Leverage WinUI theme resources for colors, fonts, and styles
+1. **MVVM Pattern** - Keep code-behind minimal; most logic should reside in
+   ViewModels
+2. **Data Binding** - Use data binding for UI updates instead of code-behind
+   manipulation
+3. **Theme Awareness** - Leverage WinUI theme resources for colors, fonts, and
+   styles
 4. **Explicit Types** - Use explicit access modifiers for all types and members
-5. **Code Clarity** - Always use `this.` for instance members and braces for control statements
+5. **Code Clarity** - Always use `this.` for instance members and braces for
+   control statements
 
 ### View Model Implementation
 
@@ -339,25 +359,28 @@ public class ApplicationShellViewModel : AbstractOutletContainer
 
 When contributing to this project:
 
-1. Follow the C# coding standards defined in [Coding Standards](#coding-standards)
+1. Follow the C# coding standards defined in
+   [Coding Standards](#coding-standards)
 2. Write tests for new functionality using MSTest
 3. Ensure all tests pass before submitting changes
 4. Keep ViewModels focused and separate concerns
 5. Use the MVVM pattern consistently
 6. Document public APIs with XML comments
 
-For detailed contribution guidelines, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
+For detailed contribution guidelines, see [AGENTS.md](../../../AGENTS.md).
 
 ## License
 
-This project is distributed under the MIT License. See [LICENSE](../../LICENSE) for details.
+This project is distributed under the MIT License. See
+[LICENSE](../../../LICENSE) for details.
 
 ## Related Projects
 
 - [Routing.Router](../Routing.Router/) - Core routing engine
-- [Routing.Abstractions](../Routing.Abstractions/) - Routing interfaces and abstractions
-- [Mvvm](../Mvvm/) - MVVM base classes and utilities
-- [Docking](../Docking/) - Docking window framework that works with Routing
+- [Routing.Abstractions](../Routing.Abstractions/) - Routing interfaces and
+  abstractions
+- [Mvvm](../../Mvvm/) - MVVM base classes and utilities
+- [Docking](../../Docking/) - Docking window framework that works with Routing
 
 ## Further Reading
 

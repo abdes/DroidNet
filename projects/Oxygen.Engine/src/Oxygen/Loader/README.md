@@ -2,9 +2,8 @@
 
 The Graphics Backend Loader is a singleton responsible for dynamically loading
 and instantiating a concrete graphics backend implementation (e.g. Direct3D12,
-Headless). It supports two mutually exclusive initialization modes—`strict`
-and `relaxed`—to accommodate both engine runtime and editor / tooling use
-cases.
+Headless). It supports two mutually exclusive initialization modes—`strict` and
+`relaxed`—to accommodate both engine runtime and editor / tooling use cases.
 
 ---
 
@@ -27,18 +26,18 @@ module. Enforcement:
 Use when initialization may legitimately occur from a non-executable module
 (e.g. an editor interop DLL). Behavior:
 
-- First call may come from any module; its module handle becomes the
-  "origin module".
+- First call may come from any module; its module handle becomes the "origin
+  module".
 - All subsequent calls (including resets) must come from the same module; any
   mismatch throws `loader::InvalidOperationError`.
 - Main-module enforcement is skipped in this mode.
-- Backend DLL search base prefers the origin module's directory, falling back
-  to the executable directory if the origin cannot be resolved.
+- Backend DLL search base prefers the origin module's directory, falling back to
+  the executable directory if the origin cannot be resolved.
 
 ### Mutual Exclusivity
 
-Whichever mode is used first locks the loader. Calling the other accessor
-after initialization throws `loader::InvalidOperationError`.
+Whichever mode is used first locks the loader. Calling the other accessor after
+initialization throws `loader::InvalidOperationError`.
 
 ### Choosing a Mode
 
@@ -54,8 +53,8 @@ after initialization throws `loader::InvalidOperationError`.
 ## Backend Module Resolution
 
 When loading a backend, the loader constructs a backend DLL name (e.g.
-`Oxygen.Graphics.Direct3D12.dll`, debug builds receive a `-d` suffix). The
-full path is resolved as follows:
+`Oxygen.Graphics.Direct3D12.dll`, debug builds receive a `-d` suffix). The full
+path is resolved as follows:
 
 1. If in relaxed mode and an origin module directory was captured: use that
    directory as base.
@@ -65,16 +64,30 @@ If the DLL cannot be located or loaded, a `std::runtime_error` is thrown.
 
 ## Listing Adapters
 
-`ListAdapters(backend)` loads the backend module, calls its
-`EnumerateAdapters` entry point and releases the module, without creating a
-backend instance. Each `loader::GraphicsAdapter` carries the name, vendor and
-PCI device ids, dedicated memory, display connection, typed device features
-(none when no device could be created), the requirements it misses and
-whether the backend selects it without hints.
-The D3D12 backend probes each adapter with a short-lived device to report
+`ListAdapters(backend)` loads the backend module, calls its `EnumerateAdapters`
+entry point and releases the module, without creating a backend instance. Each
+`loader::GraphicsAdapter` carries the name, vendor and PCI device ids, dedicated
+memory, display connection, typed device features (none when no device could be
+created), the requirements it misses and whether the backend selects it without
+hints. The D3D12 backend probes each adapter with a short-lived device to report
 capabilities; listing is an explicit diagnostic action, whereas startup creates
 a device only on the selected adapter. The host's `--list-gpus` option prints
 this list.
+
+---
+
+## Unloading a Backend
+
+A backend module really leaves the process, and can be loaded again. The loader
+releases it when the last owner of the backend has gone after `UnloadBackend`,
+and at the end of each `ListAdapters`.
+
+So a backend must not provide a
+[truly global object](../../../design/truly-global-objects/README.md#the-provider-stays):
+the module that provides one is never unloaded, and loading it again would give
+the old code without an error. A backend uses such objects from the DLLs of the
+engine that stay, and has no copy of their code. The Direct3D 12 and Headless
+backends do this.
 
 ---
 

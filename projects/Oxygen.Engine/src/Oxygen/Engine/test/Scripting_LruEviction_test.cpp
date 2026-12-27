@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Core/CachePolicyContract.h>
 #include <Oxygen/Core/LruEviction.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -20,9 +20,10 @@
 
 namespace {
 
+using oxygen::As;
 using oxygen::LruEviction;
 using oxygen::PolicyBudgetStatus;
-using oxygen::TypeId;
+using oxygen::TypeErased;
 using oxygen::scripting::ScriptBlobCanonicalName;
 using oxygen::scripting::ScriptBlobOrigin;
 using oxygen::scripting::ScriptBytecodeBlob;
@@ -43,13 +44,10 @@ auto MakeBlob(const size_t size) -> std::shared_ptr<ScriptBytecodeBlob>
 auto CreatePolicy(const size_t budget) -> LruEviction<uint64_t>
 {
   LruEviction<uint64_t> policy(budget);
-  policy.SetCostFunction(
-    [](const std::shared_ptr<void>& value, const TypeId type_id) -> size_t {
-      if (!value || type_id != ScriptBytecodeBlob::ClassTypeId()) {
-        return 1;
-      }
-      return std::static_pointer_cast<const ScriptBytecodeBlob>(value)->Size();
-    });
+  policy.SetCostFunction([](const TypeErased& value) -> size_t {
+    const auto blob = As<ScriptBytecodeBlob>(value);
+    return blob ? blob->Size() : 1;
+  });
   return policy;
 }
 
@@ -57,16 +55,13 @@ TEST(ScriptingLruEviction, CostUsesConfiguredFunction)
 {
   auto policy = CreatePolicy(kBudget);
   const auto blob = MakeBlob(64);
-  EXPECT_EQ(policy.Cost(std::static_pointer_cast<void>(blob),
-              ScriptBytecodeBlob::ClassTypeId()),
-    64U);
+  EXPECT_EQ(policy.Cost(blob), 64U);
 }
 
 TEST(ScriptingLruEviction, StoreAndCheckInEvictsAtRefcountZero)
 {
   auto policy = CreatePolicy(kBudget);
-  auto it = policy.Store(policy.MakeEntry(7, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(16))));
+  auto it = policy.Store(policy.MakeEntry(7, MakeBlob(16)));
   ASSERT_FALSE(policy.IsEnd(it));
   EXPECT_EQ(policy.RefCountOf(it), 1U);
   EXPECT_EQ(policy.Consumed(), 16U);
@@ -80,38 +75,29 @@ TEST(ScriptingLruEviction, StoreAndCheckInEvictsAtRefcountZero)
 TEST(ScriptingLruEviction, TryReplaceUpdatesConsumed)
 {
   auto policy = CreatePolicy(kBudget);
-  auto it = policy.Store(policy.MakeEntry(1, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(10))));
+  auto it = policy.Store(policy.MakeEntry(1, MakeBlob(10)));
   ASSERT_FALSE(policy.IsEnd(it));
   EXPECT_EQ(policy.Consumed(), 10U);
 
-  EXPECT_TRUE(
-    policy.TryReplace(it, std::static_pointer_cast<void>(MakeBlob(30)),
-      ScriptBytecodeBlob::ClassTypeId()));
+  EXPECT_TRUE(policy.TryReplace(it, MakeBlob(30)));
   EXPECT_EQ(policy.Consumed(), 30U);
 }
 
 TEST(ScriptingLruEviction, TryReplaceFailsWhenOverBudget)
 {
   auto policy = CreatePolicy(20);
-  auto it = policy.Store(policy.MakeEntry(1, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(10))));
+  auto it = policy.Store(policy.MakeEntry(1, MakeBlob(10)));
   ASSERT_FALSE(policy.IsEnd(it));
 
-  EXPECT_FALSE(
-    policy.TryReplace(it, std::static_pointer_cast<void>(MakeBlob(30)),
-      ScriptBytecodeBlob::ClassTypeId()));
+  EXPECT_FALSE(policy.TryReplace(it, MakeBlob(30)));
 }
 
 TEST(ScriptingLruEviction, EnforceBudgetEvictsFromLeastRecent)
 {
   auto policy = CreatePolicy(64);
-  auto it1 = policy.Store(policy.MakeEntry(1, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(16))));
-  auto it2 = policy.Store(policy.MakeEntry(2, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(16))));
-  auto it3 = policy.Store(policy.MakeEntry(3, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(16))));
+  auto it1 = policy.Store(policy.MakeEntry(1, MakeBlob(16)));
+  auto it2 = policy.Store(policy.MakeEntry(2, MakeBlob(16)));
+  auto it3 = policy.Store(policy.MakeEntry(3, MakeBlob(16)));
   ASSERT_FALSE(policy.IsEnd(it1));
   ASSERT_FALSE(policy.IsEnd(it2));
   ASSERT_FALSE(policy.IsEnd(it3));
@@ -129,10 +115,8 @@ TEST(ScriptingLruEviction, EnforceBudgetEvictsFromLeastRecent)
 TEST(ScriptingLruEviction, EnforceBudgetBestEffortWhenAllEntriesPinned)
 {
   auto policy = CreatePolicy(64);
-  auto it1 = policy.Store(policy.MakeEntry(1, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(16))));
-  auto it2 = policy.Store(policy.MakeEntry(2, ScriptBytecodeBlob::ClassTypeId(),
-    std::static_pointer_cast<void>(MakeBlob(16))));
+  auto it1 = policy.Store(policy.MakeEntry(1, MakeBlob(16)));
+  auto it2 = policy.Store(policy.MakeEntry(2, MakeBlob(16)));
   ASSERT_FALSE(policy.IsEnd(it1));
   ASSERT_FALSE(policy.IsEnd(it2));
 

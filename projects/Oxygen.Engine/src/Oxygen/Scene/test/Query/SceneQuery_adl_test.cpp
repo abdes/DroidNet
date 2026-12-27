@@ -8,7 +8,6 @@
 
 #include "SceneQueryTestBase.h"
 
-#include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneQuery.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Traversal.h>
@@ -16,7 +15,6 @@
 
 using oxygen::scene::ConstVisitedNode;
 using oxygen::scene::NodeHandle;
-using oxygen::scene::SceneNode;
 using oxygen::scene::testing::SceneQueryTestBase;
 
 namespace {
@@ -41,7 +39,7 @@ protected:
 
     ConstVisitedNode visited;
     visited.handle = root_handle;
-    visited.node_impl = &(scene_->GetNodeImplRefUnsafe(root_handle));
+    visited.node_impl = scene_->TryGetNodeImpl(root_handle);
     visited.depth = depth;
 
     // Note: We ignore node_name parameter since we're testing ADL behavior

@@ -39,9 +39,9 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
-#include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
-#include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
+#include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/test/Lighting/LightingGpuAbiFixture.h>
 
 namespace oxygen::vortex::testing {
@@ -106,40 +106,63 @@ NOLINT_TEST_F(LightingGpuAbiTest, NativeShadowAllocationRequirements)
       std::uint32_t expected_layers;
     };
     constexpr auto requests = std::array {
-      Request { "directional", Kind::kDirectional, 1024U, 2U, 2U },
-      Request { "low_point", Kind::kPoint, 512U, 2U, 60U },
-      Request { "medium_point", Kind::kPoint, 1024U, 2U, 12U },
-      Request { "appended_point", Kind::kPoint, 1024U, 1U, 12U },
-      Request { "low_spot", Kind::kSpot, 512U, 2U, 64U },
-      Request { "medium_spot", Kind::kSpot, 1024U, 1U, 16U },
+      Request {
+        .name = "directional",
+        .kind = Kind::kDirectional,
+        .resolution = 1024U,
+        .requested_count = 2U,
+        .expected_layers = 2U,
+      },
+      Request {
+        .name = "low_point",
+        .kind = Kind::kPoint,
+        .resolution = 512U,
+        .requested_count = 2U,
+        .expected_layers = 60U,
+      },
+      Request {
+        .name = "medium_point",
+        .kind = Kind::kPoint,
+        .resolution = 1024U,
+        .requested_count = 2U,
+        .expected_layers = 12U,
+      },
+      Request {
+        .name = "appended_point",
+        .kind = Kind::kPoint,
+        .resolution = 1024U,
+        .requested_count = 1U,
+        .expected_layers = 12U,
+      },
+      Request {
+        .name = "low_spot",
+        .kind = Kind::kSpot,
+        .resolution = 512U,
+        .requested_count = 2U,
+        .expected_layers = 64U,
+      },
+      Request {
+        .name = "medium_spot",
+        .kind = Kind::kSpot,
+        .resolution = 1024U,
+        .requested_count = 1U,
+        .expected_layers = 16U,
+      },
     };
     auto total_native_bytes = std::uint64_t { 0U };
     auto surfaces = std::vector<std::shared_ptr<graphics::Texture>> {};
-    auto next_light = std::uint32_t { 1U };
-    const auto input = PreparedViewShadowInput {
-      .view_id = view,
-      .scene_generation = 1U,
-      .shadow_dependencies_available = true,
-    };
+    using Maps
+      = std::vector<std::shared_ptr<shadows::internal::ShadowMapOwner>>;
+    auto all_maps = Maps {};
     for (const auto& request : requests) {
       SCOPED_TRACE(request.name);
-      auto local_requests
-        = std::vector<shadows::internal::LocalShadowRequest> {};
-      if (request.kind != Kind::kDirectional) {
-        for (auto i = 0U; i < request.requested_count; ++i) {
-          const auto light = FrameLocalLightSelection {
-            .source_node = scene::NodeHandle { next_light++, 1U },
-            .kind = request.kind == Kind::kPoint ? LocalLightKind::kPoint
-                                                 : LocalLightKind::kSpot,
-            .range = 5.0F,
-            .luminous_flux_lm = 100.0F,
-            .flags = kLocalLightFlagCastsShadows,
-          };
-          shadows::internal::PrepareLocalShadowRequest(input, light,
-            LightSelectionIndex { i }, request.resolution, 1.0F,
-            local_requests.emplace_back());
-        }
-      }
+      const auto light = LocalLight {
+        .source_node = {},
+        .kind = request.kind == Kind::kSpot ? LocalLightKind::kSpot
+                                            : LocalLightKind::kPoint,
+        .range = 5.0F,
+      };
+      auto maps = Maps(request.requested_count);
       const auto acquire = [&]() -> std::shared_ptr<graphics::Texture> {
         if (request.kind == Kind::kDirectional) {
           return allocator
@@ -148,17 +171,19 @@ NOLINT_TEST_F(LightingGpuAbiTest, NativeShadowAllocationRequirements)
             .surface;
         }
         auto surface = std::shared_ptr<graphics::Texture> {};
-        for (const auto& local : local_requests) {
-          auto acquired = allocator.AcquireLocalMap(view, local);
-          const auto& texture = acquired.owner->version->slot->backing->texture;
+        for (auto& map : maps) {
+          auto acquired = allocator.AcquireLocalMap(
+            shadows::internal::DescribeShadowDepth(light, request.resolution),
+            map);
+          const auto& texture = acquired.Version()->slot->backing->texture;
           if (surface) {
             EXPECT_EQ(texture, surface);
           } else {
             surface = texture;
           }
-          // Exercise physical allocation/replacement only. No submitted depth
-          // content is claimed by this allocation-requirements test.
-          acquired.Commit();
+          // Exercise physical allocation only. No submitted depth content is
+          // claimed by this allocation-requirements test.
+          map = acquired.Commit();
         }
         return surface;
       };
@@ -199,6 +224,7 @@ NOLINT_TEST_F(LightingGpuAbiTest, NativeShadowAllocationRequirements)
         EXPECT_NE(prior, surface);
       }
       surfaces.push_back(std::move(surface));
+      all_maps.append_range(maps);
       report.at("requirements")
         .push_back({
           { "name", request.name },

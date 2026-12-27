@@ -123,6 +123,14 @@ public:
     }
   }
 
+  //! The shared generation lease of `cooked_root`, to mount it with; an
+  //! unlocked lock for a plain root, which has no generation marker.
+  /*!
+   @throw std::system_error if the marker cannot be locked.
+  */
+  OXGN_CNTT_NDAPI static auto LeaseGeneration(
+    const std::filesystem::path& cooked_root) -> serio::FileLock;
+
   ~LooseCookedSource() override = default;
 
   OXYGEN_MAKE_NON_COPYABLE(LooseCookedSource)

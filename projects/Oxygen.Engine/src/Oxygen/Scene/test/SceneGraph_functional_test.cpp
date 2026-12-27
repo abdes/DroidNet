@@ -13,7 +13,6 @@
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/trigonometric.hpp>
 
-#include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
@@ -21,17 +20,17 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
-using oxygen::ObjectMetadata;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::Present;
 
 //------------------------------------------------------------------------------
 // Anonymous namespace for test isolation
@@ -43,8 +42,7 @@ protected:
   auto SetUp() -> void override
   {
     // Arrange: Create scene for functional testing scenarios
-    static constexpr size_t kTestSceneCapacity = 2048;
-    scene_ = std::make_shared<Scene>("FunctionalTestScene", kTestSceneCapacity);
+    scene_ = std::make_shared<Scene>("FunctionalTestScene");
   }
 
   auto TearDown() -> void override
@@ -107,8 +105,8 @@ protected:
     const auto pos = transform.GetLocalPosition();
     const auto scale = transform.GetLocalScale();
 
-    ASSERT_TRUE(pos.has_value());
-    ASSERT_TRUE(scale.has_value());
+    ASSERT_HAS_VALUE(pos);
+    ASSERT_HAS_VALUE(scale);
     EXPECT_EQ(*pos, expected_pos);
     EXPECT_EQ(*scale, expected_scale);
   }
@@ -119,7 +117,7 @@ protected:
     for (const auto root_nodes = scene_->GetRootHandles();
       const auto& root_handle : root_nodes) {
       auto root_opt = scene_->GetNode(root_handle);
-      ASSERT_TRUE(root_opt.has_value());
+      ASSERT_HAS_VALUE(root_opt);
       VerifyNodeHierarchyIntegrity(root_opt.value());
     }
   }
@@ -151,13 +149,13 @@ protected:
     // Verify sibling consistency
     if (auto next_sibling = node.GetNextSibling(); next_sibling.has_value()) {
       auto prev_of_next = next_sibling->GetPrevSibling();
-      ASSERT_TRUE(prev_of_next.has_value());
+      ASSERT_HAS_VALUE(prev_of_next);
       EXPECT_EQ(prev_of_next->GetHandle(), node.GetHandle());
     }
 
     if (auto prev_sibling = node.GetPrevSibling(); prev_sibling.has_value()) {
       auto next_of_prev = prev_sibling->GetNextSibling();
-      ASSERT_TRUE(next_of_prev.has_value());
+      ASSERT_HAS_VALUE(next_of_prev);
       EXPECT_EQ(next_of_prev->GetHandle(), node.GetHandle());
     }
 
@@ -192,16 +190,13 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, NodeLifecycle_CreateModifyDestroy)
     ::oxygen::Vec3 { 1.5F, 1.5F, 1.5F });
 
   // Act: Modify the game object
-  const auto impl_opt = player.GetImpl();
-  ASSERT_TRUE(impl_opt.has_value());
-  auto& impl = impl_opt->get();
-  impl.SetName("MainPlayer");
+  ASSERT_TRUE(player.SetName("MainPlayer"));
 
   auto transform = player.GetTransform();
   transform.SetLocalPosition(::oxygen::Vec3 { 20.0F, 10.0F, 5.0F });
 
   // Assert: Modifications should be preserved
-  EXPECT_EQ(impl.GetName(), "MainPlayer");
+  EXPECT_EQ(player.GetName(), "MainPlayer");
   ExpectTransformValues(player, ::oxygen::Vec3 { 20.0F, 10.0F, 5.0F },
     ::oxygen::Vec3 { 1.5F, 1.5F, 1.5F });
 
@@ -229,8 +224,8 @@ NOLINT_TEST_F(
   const auto retrieved_enemy2_opt = scene_->GetNode(enemy2_handle);
 
   // Assert: Retrieved nodes should be valid and match originals
-  ASSERT_TRUE(retrieved_enemy1_opt.has_value());
-  ASSERT_TRUE(retrieved_enemy2_opt.has_value());
+  ASSERT_HAS_VALUE(retrieved_enemy1_opt);
+  ASSERT_HAS_VALUE(retrieved_enemy2_opt);
   EXPECT_EQ(retrieved_enemy1_opt->GetHandle(), enemy1.GetHandle());
   EXPECT_EQ(retrieved_enemy2_opt->GetHandle(), enemy2.GetHandle());
 
@@ -275,7 +270,7 @@ NOLINT_TEST_F(
     EXPECT_FALSE(part.HasChildren());
 
     auto parent = part.GetParent();
-    ASSERT_TRUE(parent.has_value());
+    ASSERT_HAS_VALUE(parent);
     EXPECT_EQ(parent->GetHandle(), vehicle.GetHandle());
   }
 
@@ -296,7 +291,7 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, ComplexHierarchy_MultiLevelNesting)
 
   // Act: Create Player as child of World
   auto player_opt = scene_->CreateChildNode(world, "Player");
-  ASSERT_TRUE(player_opt.has_value());
+  ASSERT_HAS_VALUE(player_opt);
   auto& player = player_opt.value();
 
   // Act: Create Player's main body parts
@@ -304,9 +299,9 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, ComplexHierarchy_MultiLevelNesting)
   auto body_opt = scene_->CreateChildNode(player, "Body");
   auto legs_opt = scene_->CreateChildNode(player, "Legs");
 
-  ASSERT_TRUE(head_opt.has_value());
-  ASSERT_TRUE(body_opt.has_value());
-  ASSERT_TRUE(legs_opt.has_value());
+  ASSERT_HAS_VALUE(head_opt);
+  ASSERT_HAS_VALUE(body_opt);
+  ASSERT_HAS_VALUE(legs_opt);
 
   auto& head = head_opt.value();
   auto& body = body_opt.value();
@@ -315,14 +310,14 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, ComplexHierarchy_MultiLevelNesting)
   // Act: Create arms under body
   auto left_arm_opt = scene_->CreateChildNode(body, "LeftArm");
   auto right_arm_opt = scene_->CreateChildNode(body, "RightArm");
-  ASSERT_TRUE(left_arm_opt.has_value());
-  ASSERT_TRUE(right_arm_opt.has_value());
+  ASSERT_HAS_VALUE(left_arm_opt);
+  ASSERT_HAS_VALUE(right_arm_opt);
 
   // Act: Create leg parts under legs
   auto left_leg_opt = scene_->CreateChildNode(legs, "LeftLeg");
   auto right_leg_opt = scene_->CreateChildNode(legs, "RightLeg");
-  ASSERT_TRUE(left_leg_opt.has_value());
-  ASSERT_TRUE(right_leg_opt.has_value());
+  ASSERT_HAS_VALUE(left_leg_opt);
+  ASSERT_HAS_VALUE(right_leg_opt);
 
   // Assert: Verify final total node count (World + Player + Head + Body +
   // Legs + LeftArm + RightArm + LeftLeg + RightLeg = 9)
@@ -377,11 +372,11 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, HierarchyDestruction_EntireSceneGraph)
   auto child1 = children[0];
   auto grandchild1_opt = scene_->CreateChildNode(child1, "GrandChild1");
   auto grandchild2_opt = scene_->CreateChildNode(child1, "GrandChild2");
-  ASSERT_TRUE(grandchild1_opt.has_value());
-  ASSERT_TRUE(grandchild2_opt.has_value());
+  ASSERT_HAS_VALUE(grandchild1_opt);
+  ASSERT_HAS_VALUE(grandchild2_opt);
 
-  auto grandchild1 = grandchild1_opt.value();
-  auto grandchild2 = grandchild2_opt.value();
+  const auto& grandchild1 = grandchild1_opt.value();
+  const auto& grandchild2 = grandchild2_opt.value();
 
   EXPECT_EQ(scene_->GetNodeCount(), 6); // root + 3 children + 2 grandchildren
 
@@ -417,11 +412,11 @@ NOLINT_TEST_F(
     = scene_->CreateChildNode(children1[0], "GrandChild1A1");
   auto grandchild1A2_opt
     = scene_->CreateChildNode(children1[0], "GrandChild1A2");
-  ASSERT_TRUE(grandchild1A1_opt.has_value());
-  ASSERT_TRUE(grandchild1A2_opt.has_value());
+  ASSERT_HAS_VALUE(grandchild1A1_opt);
+  ASSERT_HAS_VALUE(grandchild1A2_opt);
 
-  auto grandchild1A1 = grandchild1A1_opt.value();
-  auto grandchild1A2 = grandchild1A2_opt.value();
+  const auto& grandchild1A1 = grandchild1A1_opt.value();
+  const auto& grandchild1A2 = grandchild1A2_opt.value();
 
   // Arrange: Verify initial scene state
   EXPECT_EQ(scene_->GetNodeCount(),
@@ -497,7 +492,7 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, TransformHierarchy_WorldSpaceTransforms)
   auto parent
     = CreateGameObject("Parent", { 10.0F, 20.0F, 30.0F }, { 2.0F, 2.0F, 2.0F });
   const auto child_opt = scene_->CreateChildNode(parent, "Child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = child_opt.value();
 
   auto child_transform = child.GetTransform();
@@ -505,24 +500,11 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, TransformHierarchy_WorldSpaceTransforms)
   child_transform.SetLocalScale(::oxygen::Vec3 { 0.5F, 0.5F, 0.5F });
 
   // Act: Update transforms to compute world space values
-  const auto parent_impl_opt = parent.GetImpl();
-  const auto child_impl_opt = child.GetImpl();
-  ASSERT_TRUE(parent_impl_opt.has_value());
-  ASSERT_TRUE(child_impl_opt.has_value());
-
-  auto& parent_impl = parent_impl_opt->get();
-  auto& child_impl = child_impl_opt->get();
-
-  // Update parent transform first (root)
-  parent_impl.GetComponent<TransformComponent>().UpdateWorldTransformAsRoot();
-
-  // Update child transform with parent matrix
-  const auto& parent_transform_component
-    = parent_impl.GetComponent<TransformComponent>();
-  auto& child_transform_component
-    = child_impl.GetComponent<TransformComponent>();
-  child_transform_component.UpdateWorldTransform(
-    parent_transform_component.GetWorldMatrix());
+  scene_->Update();
+  const auto child_impl = child.GetImpl();
+  ASSERT_HAS_VALUE(child_impl);
+  const auto& child_transform_component
+    = child_impl->get().GetComponent<TransformComponent>();
 
   // Assert: Verify world space computations
   const auto child_world_pos = child_transform_component.GetWorldPosition();
@@ -547,21 +529,16 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, TransformOperations_LocalAndWorldSpace)
   transform.SetLocalPosition(::oxygen::Vec3 { 10.0F, 0.0F, 0.0F });
 
   // Apply local translation (should be in object's local space)
-  const auto impl_opt = object.GetImpl();
-  ASSERT_TRUE(impl_opt.has_value());
-  auto& transform_component
-    = impl_opt->get().GetComponent<TransformComponent>();
-
   // Set rotation first
   const auto rotation = glm::quat(
     glm::radians(glm::vec3(0.0F, 90.0F, 0.0F))); // 90 degrees around Y
-  transform_component.SetLocalRotation(rotation);
+  ASSERT_TRUE(transform.SetLocalRotation(rotation));
 
   // Translate in local space (should be rotated)
-  transform_component.Translate({ 5.0F, 0.0F, 0.0F }, true); // Local space
+  ASSERT_TRUE(transform.Translate({ 5.0F, 0.0F, 0.0F }, true)); // Local space
 
   // Assert: Verify the result accounts for rotation
-  const auto final_position = transform_component.GetLocalPosition();
+  const auto final_position = Present(transform.GetLocalPosition());
   // Original position (10,0,0) + rotated offset (90° Y rotation of (5,0,0) =
   // (0,0,-5)) = (10,0,-5)
   EXPECT_NEAR(final_position.x, 10.0F, 1e-5F);
@@ -585,30 +562,19 @@ NOLINT_TEST_F(
 
   auto parent = scene_->CreateNode("Parent", parent_flags);
   const auto child_opt = scene_->CreateChildNode(parent, "Child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto child = child_opt.value();
 
   // Act: Set child flags to inherit from parent
-  const auto child_impl_opt = child.GetImpl();
-  ASSERT_TRUE(child_impl_opt.has_value());
-  auto& child_impl = child_impl_opt->get();
-
-  auto& child_flags = child_impl.GetFlags();
-  child_flags.SetInherited(SceneNodeFlags::kCastsShadows, true);
-
-  // Simulate parent flag update
-  const auto parent_impl_opt = parent.GetImpl();
-  ASSERT_TRUE(parent_impl_opt.has_value());
-  auto& parent_impl = parent_impl_opt->get();
-  const auto& parent_flags_ref = parent_impl.GetFlags();
-
-  child_flags.UpdateValueFromParent(
-    SceneNodeFlags::kCastsShadows, parent_flags_ref);
-  child_flags.ProcessDirtyFlags();
+  ASSERT_TRUE(
+    child.GetFlags().SetInherited(SceneNodeFlags::kCastsShadows, true));
+  scene_->Update();
+  const auto child_flags = child.GetFlags().Get();
+  ASSERT_HAS_VALUE(child_flags);
 
   // Assert: Child should inherit parent's shadow casting flag
-  EXPECT_TRUE(child_flags.IsInherited(SceneNodeFlags::kCastsShadows));
-  EXPECT_TRUE(child_flags.GetEffectiveValue(SceneNodeFlags::kCastsShadows));
+  EXPECT_TRUE(child_flags->IsInherited(SceneNodeFlags::kCastsShadows));
+  EXPECT_TRUE(child_flags->GetEffectiveValue(SceneNodeFlags::kCastsShadows));
 }
 
 NOLINT_TEST_F(SceneGraphFunctionalTest, FlagModification_DynamicFlagChanges)
@@ -620,24 +586,19 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, FlagModification_DynamicFlagChanges)
     "HiddenObject", { 0.0F, 0.0F, 0.0F }, { 1.0F, 1.0F, 1.0F }, false);
 
   // Act: Toggle visibility flags
-  const auto visible_impl_opt = visible_object.GetImpl();
-  const auto hidden_impl_opt = hidden_object.GetImpl();
-  ASSERT_TRUE(visible_impl_opt.has_value());
-  ASSERT_TRUE(hidden_impl_opt.has_value());
-
-  auto& visible_flags = visible_impl_opt->get().GetFlags();
-  auto& hidden_flags = hidden_impl_opt->get().GetFlags();
-
-  // Toggle visibility
-  visible_flags.SetLocalValue(SceneNodeFlags::kVisible, false);
-  hidden_flags.SetLocalValue(SceneNodeFlags::kVisible, true);
-
-  visible_flags.ProcessDirtyFlags();
-  hidden_flags.ProcessDirtyFlags();
+  ASSERT_TRUE(
+    visible_object.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, false));
+  ASSERT_TRUE(
+    hidden_object.GetFlags().SetLocalValue(SceneNodeFlags::kVisible, true));
+  scene_->Update();
+  const auto visible_flags = visible_object.GetFlags().Get();
+  const auto hidden_flags = hidden_object.GetFlags().Get();
+  ASSERT_HAS_VALUE(visible_flags);
+  ASSERT_HAS_VALUE(hidden_flags);
 
   // Assert: Flags should be updated correctly
-  EXPECT_FALSE(visible_flags.GetEffectiveValue(SceneNodeFlags::kVisible));
-  EXPECT_TRUE(hidden_flags.GetEffectiveValue(SceneNodeFlags::kVisible));
+  EXPECT_FALSE(visible_flags->GetEffectiveValue(SceneNodeFlags::kVisible));
+  EXPECT_TRUE(hidden_flags->GetEffectiveValue(SceneNodeFlags::kVisible));
 }
 
 //------------------------------------------------------------------------------
@@ -650,12 +611,19 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, LargeSceneManagement_ManyObjects)
   constexpr std::size_t object_count = 1000;
   auto objects = std::vector<SceneNode> {};
   objects.reserve(object_count);
+  // A block of rows of a hundred objects each, a hundred rows to a layer
+  const auto place_of = [](const std::size_t number) -> glm::vec3 {
+    constexpr std::size_t kInARow = 100;
+    const auto row = number / kInARow;
+    const auto layer = row / kInARow;
+    return { static_cast<float>(number % kInARow),
+      static_cast<float>(row % kInARow), static_cast<float>(layer) };
+  };
 
   // Act: Create many game objects
   for (std::size_t i = 0; i < object_count; ++i) {
     auto object_name = "GameObject_" + std::to_string(i);
-    auto position = glm::vec3 { static_cast<float>(i % 100),
-      static_cast<float>(i / 100 % 100), static_cast<float>(i / 10000) };
+    const auto position = place_of(i);
     auto object = CreateGameObject(object_name, position);
     objects.push_back(object);
   }
@@ -670,10 +638,7 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, LargeSceneManagement_ManyObjects)
     auto& object = objects[random_index];
     EXPECT_TRUE(object.IsValid());
 
-    auto expected_pos = glm::vec3 { static_cast<float>(random_index % 100),
-      static_cast<float>(random_index / 100 % 100),
-      static_cast<float>(random_index / 10000) };
-    ExpectTransformValues(object, expected_pos, { 1.0F, 1.0F, 1.0F });
+    ExpectTransformValues(object, place_of(random_index), { 1.0F, 1.0F, 1.0F });
   }
 
   // Act: Clean up by destroying all objects
@@ -696,7 +661,7 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, DeepHierarchy_ExtensiveNesting)
   for (int i = 1; i < depth; ++i) {
     auto child_name = "Level_" + std::to_string(i);
     auto child_opt = scene_->CreateChildNode(current_parent, child_name);
-    ASSERT_TRUE(child_opt.has_value());
+    ASSERT_HAS_VALUE(child_opt);
     current_parent = child_opt.value();
     all_nodes.push_back(current_parent);
   }
@@ -709,7 +674,7 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, DeepHierarchy_ExtensiveNesting)
   for (int i = 1; i < depth; ++i) {
     EXPECT_TRUE(current.HasChildren());
     auto child = current.GetFirstChild();
-    ASSERT_TRUE(child.has_value());
+    ASSERT_HAS_VALUE(child);
     current = child.value();
     EXPECT_EQ(current.GetHandle(), all_nodes[i].GetHandle());
   }
@@ -719,7 +684,7 @@ NOLINT_TEST_F(SceneGraphFunctionalTest, DeepHierarchy_ExtensiveNesting)
   for (int i = depth - 2; i >= 0; --i) {
     EXPECT_TRUE(current.HasParent());
     auto parent = current.GetParent();
-    ASSERT_TRUE(parent.has_value());
+    ASSERT_HAS_VALUE(parent);
     current = parent.value();
     EXPECT_EQ(current.GetHandle(), all_nodes[i].GetHandle());
   }
@@ -748,7 +713,7 @@ NOLINT_TEST_F(
 
   // Act: Destroy object and attempt operations on invalid node
   scene_->DestroyNode(valid_object);
-  const auto destroyed_flags = valid_object.GetFlags();
+  const auto destroyed_flags = valid_object.GetFlags().Get();
   const auto destroyed_transform = valid_object.GetTransform();
 
   // Assert: Operations on destroyed nodes should fail gracefully
@@ -757,7 +722,7 @@ NOLINT_TEST_F(
 
   // Assert: Other objects should remain unaffected
   EXPECT_TRUE(another_object.IsValid());
-  EXPECT_TRUE(another_object.GetFlags().has_value());
+  EXPECT_TRUE(another_object.GetFlags().Get().has_value());
 }
 
 NOLINT_TEST_F(
@@ -784,7 +749,7 @@ NOLINT_TEST_F(
 
     // Act: Verify modification worked
     auto position = transform.GetLocalPosition();
-    ASSERT_TRUE(position.has_value());
+    ASSERT_HAS_VALUE(position);
     EXPECT_FLOAT_EQ(position->x, static_cast<float>(i));
 
     // Act: Destroy object immediately

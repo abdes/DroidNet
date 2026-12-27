@@ -26,12 +26,10 @@
 #include <vector>
 
 #include <fmt/format.h>
-#include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/ext/vector_uint3.hpp>
-#include <glm/geometric.hpp>
 #include <glm/matrix.hpp>
 
 #include <Oxygen/Base/Logging.h>
@@ -40,7 +38,6 @@
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Core/Bindless/Generated.RootSignature.D3D12.h>
 #include <Oxygen/Core/Bindless/Types.h>
-#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/Frame.h>
@@ -64,7 +61,6 @@
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
-#include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
@@ -72,41 +68,29 @@
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Light/PointLight.h>
-#include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
-#include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
-#include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
-#include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
-#include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
-#include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
-#include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
-#include <Oxygen/Vortex/Types/LightingIndices.h>
-#include <Oxygen/Vortex/Types/ResidentContentRevision.h>
-#include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
-#include <Oxygen/Vortex/Types/ViewRenderStatus.h>
-// Completes the traversal returned by Scene::Traverse().
-#include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
-#include <Oxygen/Scene/Types/Flags.h>
-#include <Oxygen/Scene/Types/Traversal.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
 #include <Oxygen/Vortex/Diagnostics/Passes/GpuDebugPrimitivePass.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Environment/EnvironmentLightingService.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLightTranslation.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereState.h>
 #include <Oxygen/Vortex/Environment/SceneBackground.h>
 #include <Oxygen/Vortex/Environment/Types/AtmosphereLightModel.h>
+#include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/IndirectLighting/IndirectLightingService.h>
+#include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/PerViewScope.h>
 #include <Oxygen/Vortex/Internal/RetainedTexturePool.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
+#include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
+#include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Passes/GroundGridPass.h>
 #include <Oxygen/Vortex/Passes/SelectionOutlinePass.h>
 #include <Oxygen/Vortex/Passes/ViewOverlayPass.h>
@@ -118,7 +102,10 @@
 #include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
+#include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextureLeasePool.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
@@ -135,7 +122,15 @@
 #include <Oxygen/Vortex/ShaderDebugMode.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
+#include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
+#include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
+#include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
+#include <Oxygen/Vortex/Types/ResidentContentRevision.h>
+#include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
+#include <Oxygen/Vortex/Types/ViewRenderStatus.h>
 #include <Oxygen/Vortex/ViewFeatureProfile.h>
 
 namespace oxygen::vortex {
@@ -422,7 +417,6 @@ namespace {
       + " draws=" + std::to_string(counters.draw_count)
       + " in_frustum=" + std::to_string(counters.in_frustum_count)
       + " coverage_culled=" + std::to_string(counters.coverage_culled_count)
-      + " history_slots=" + std::to_string(counters.history_slot_count)
       + " phase1=" + std::to_string(counters.phase1_drawn_count)
       + " phase2=" + std::to_string(counters.phase2_drawn_count) + " occluded="
       + std::to_string(counters.occluded_count) + " translucent_culled="
@@ -505,45 +499,9 @@ namespace {
       });
   }
 
-  auto ResolveWorldRotation(
-    const scene::Scene& scene, const scene::SceneNodeImpl& node) -> glm::quat
-  {
-    const auto& transform
-      = node.GetComponent<scene::detail::TransformComponent>();
-    const auto ignore_parent = node.GetFlags().GetEffectiveValue(
-      scene::SceneNodeFlags::kIgnoreParentTransform);
-    auto rotation = transform.GetLocalRotation();
-    if (const auto parent = node.AsGraphNode().GetParent();
-      parent.IsValid() && !ignore_parent) {
-      rotation
-        = ResolveWorldRotation(scene, scene.GetNodeImplRef(parent)) * rotation;
-    }
-    return rotation;
-  }
-
-  auto ResolveWorldPosition(const scene::SceneNodeImpl& node) -> glm::vec3
-  {
-    // The caller updates the scene before gathering. Reuse that authoritative
-    // hierarchy result instead of multiplying the ancestor chain per light.
-    return node.GetComponent<scene::detail::TransformComponent>()
-      .GetWorldPosition();
-  }
-
-  auto ComputeDirectionWs(
-    const scene::Scene& scene, const scene::SceneNodeImpl& node) -> glm::vec3
-  {
-    const auto direction
-      = ResolveWorldRotation(scene, node) * space::node::Forward;
-    const auto length_sq = glm::dot(direction, direction);
-    if (length_sq <= math::EpsilonDirection) {
-      return space::node::Forward;
-    }
-    return glm::normalize(direction);
-  }
-
   auto BuildFrameLightSelection(const scene::Scene& scene_ref,
     const scene::DirectionalLightResolver& resolver,
-    const std::uint64_t selection_epoch, FrameLightSelection& selection) -> void
+    FrameLightSelection& selection) -> void
   {
     // Cache the owning label; steady-state scope entry needs no label
     // allocation.
@@ -553,19 +511,16 @@ namespace {
     };
     const auto profile = profiling::CpuProfileScope(kProfile);
     selection.directional_lights.clear();
-    selection.local_lights.clear();
-    selection.selection_epoch = selection_epoch;
     selection.scene_generation = scene_ref.GetLifetimeId().get();
     const auto environment = scene_ref.GetEnvironment();
     const auto* const atmosphere = environment != nullptr
       ? environment->TryGetSystem<scene::environment::SkyAtmosphere>().get()
       : nullptr;
-    const auto& atmosphere_lights = resolver.ResolveAtmosphereLights();
+    const auto atmosphere_lights = resolver.ResolveAtmosphereLights();
     for (const auto& source : resolver.ResolveDirectionalLights()) {
       auto atmosphere_slot = kInvalidAtmosphereLightIndex.get();
-      for (std::uint32_t slot = 0U; slot < atmosphere_lights.slots.size();
-        ++slot) {
-        const auto& assigned = atmosphere_lights.slots.at(slot);
+      for (std::uint32_t slot = 0U; slot < atmosphere_lights.size(); ++slot) {
+        const auto& assigned = atmosphere_lights.at(slot);
         if (assigned && assigned->NodeHandle() == source.NodeHandle()) {
           atmosphere_slot = slot;
           break;
@@ -631,84 +586,44 @@ namespace {
         = source.Light().Common().shadow.resolution_hint,
       });
     }
+  }
 
-    const auto visitor
-      = [&selection, &scene_ref](const scene::ConstVisitedNode& visited,
-          const bool dry_run) -> scene::VisitResult {
-      std::ignore = dry_run;
+  //! What a view asks for of the lights of its scene.
+  struct ViewLightWants {
+    bool lighting { false };
+    bool shadows { false };
+  };
 
-      const auto& node = *visited.node_impl;
-      if (!node.HasComponent<scene::detail::TransformComponent>()) {
-        return scene::VisitResult::kContinue;
-      }
-
-      if (node.HasComponent<scene::DirectionalLight>()) {
-        return scene::VisitResult::kContinue;
-      }
-
-      if (node.HasComponent<scene::PointLight>()) {
-        const auto& light = node.GetComponent<scene::PointLight>();
-        if (!light.Common().affects_world) {
-          return scene::VisitResult::kContinue;
-        }
-
-        selection.local_lights.push_back(FrameLocalLightSelection {
-          .source_node = visited.handle,
-          .kind = LocalLightKind::kPoint,
-          .position = ResolveWorldPosition(node),
-          .range = light.GetRange(),
-          .color = light.Common().color_rgb,
-          .luminous_flux_lm = light.GetLuminousFluxLm(),
-          .exposure_compensation_ev = light.Common().exposure_compensation_ev,
-          // Point emitters and their world-axis cube maps are isotropic.
-          // The evaluation publisher already uses this canonical direction.
-          .direction = space::move::Forward,
-          .source_radius = light.GetSourceRadius(),
-          .flags
-          = (light.Common().casts_shadows ? kLocalLightFlagCastsShadows : 0U)
-            | (light.Common().shadow.contact_shadows ? kLightFlagContactShadows
-                                                     : 0U),
-          .shadow_bias = light.Common().shadow.bias,
-          .shadow_normal_bias = light.Common().shadow.normal_bias,
-          .shadow_resolution_hint = light.Common().shadow.resolution_hint,
-        });
-        return scene::VisitResult::kContinue;
-      }
-
-      if (node.HasComponent<scene::SpotLight>()) {
-        const auto& light = node.GetComponent<scene::SpotLight>();
-        if (!light.Common().affects_world) {
-          return scene::VisitResult::kContinue;
-        }
-
-        selection.local_lights.push_back(FrameLocalLightSelection {
-          .source_node = visited.handle,
-          .kind = LocalLightKind::kSpot,
-          .position = ResolveWorldPosition(node),
-          .range = light.GetRange(),
-          .color = light.Common().color_rgb,
-          .luminous_flux_lm = light.GetLuminousFluxLm(),
-          .exposure_compensation_ev = light.Common().exposure_compensation_ev,
-          .direction = ComputeDirectionWs(scene_ref, node),
-          .inner_cone_half_angle_radians = light.GetInnerConeAngleRadians(),
-          .outer_cone_half_angle_radians = light.GetOuterConeAngleRadians(),
-          .source_radius = light.GetSourceRadius(),
-          .flags
-          = (light.Common().casts_shadows ? kLocalLightFlagCastsShadows : 0U)
-            | (light.Common().shadow.contact_shadows ? kLightFlagContactShadows
-                                                     : 0U),
-          .shadow_bias = light.Common().shadow.bias,
-          .shadow_normal_bias = light.Common().shadow.normal_bias,
-          .shadow_resolution_hint = light.Common().shadow.resolution_hint,
-        });
-      }
-
-      return scene::VisitResult::kContinue;
+  //! Of a view, or of an entry of the view family.
+  template <typename View>
+  auto ResolveLightWants(const View& view) -> ViewLightWants
+  {
+    using Mask = CompositionView::ViewFeatureMask;
+    const auto spec = ResolveViewFeatureProfileSpec(view.feature_profile);
+    return {
+      .lighting = view.feature_mask.Has(Mask::kSceneLighting)
+        && !spec.depth_only && !spec.shadow_only && !spec.diagnostics_only,
+      .shadows = view.feature_mask.Has(Mask::kShadows) || spec.shadow_only,
     };
+  }
 
-    [[maybe_unused]] const auto traversal_result
-      = scene_ref.Traverse().Traverse(
-        visitor, scene::TraversalOrder::kPreOrder, scene::VisibleFilter {});
+  //! What at least one of the views asks for that are drawn together.
+  auto ResolveFamilyLightWants(const RenderContext& ctx) -> ViewLightWants
+  {
+    auto family = ViewLightWants {};
+    const auto add = [&family](const ViewLightWants& view) -> void {
+      family.lighting = family.lighting || view.lighting;
+      family.shadows = family.shadows || view.shadows;
+    };
+    for (const auto& view : ctx.frame_views) {
+      if (view.is_scene_view) {
+        add(ResolveLightWants(view));
+      }
+    }
+    if (ctx.current_view.view_id != kInvalidViewId) {
+      add(ResolveLightWants(ctx.current_view));
+    }
+    return family;
   }
 
   auto CollectLightingViewInputs(const RenderContext& ctx,
@@ -756,7 +671,6 @@ namespace {
     if (ctx.current_view.view_id != kInvalidViewId) {
       out.push_back(PreparedViewShadowInput {
         .view_id = ctx.current_view.view_id,
-        .shadow_caster_dependencies = {},
         .prepared_scene = ctx.current_view.prepared_frame != nullptr
           ? ctx.current_view.prepared_frame
           : observer_ptr<const PreparedSceneFrame> {
@@ -766,48 +680,6 @@ namespace {
         .draw_frame_slot = draw_frame_slot,
         .composition_view = ctx.current_view.composition_view,
       });
-    }
-  }
-
-  auto IsDeferredDebugVisualizationMode(const ShaderDebugMode mode) -> bool
-  {
-    switch (mode) {
-    case ShaderDebugMode::kBaseColor:
-    case ShaderDebugMode::kWorldNormals:
-    case ShaderDebugMode::kRoughness:
-    case ShaderDebugMode::kMetalness:
-    case ShaderDebugMode::kDirectionalShadowMask:
-    case ShaderDebugMode::kSceneDepthRaw:
-    case ShaderDebugMode::kSceneDepthLinear:
-    case ShaderDebugMode::kMaskedAlphaCoverage:
-      return true;
-    default:
-      return false;
-    }
-  }
-
-  auto GetDeferredDebugVisualizationName(const ShaderDebugMode mode)
-    -> std::string_view
-  {
-    switch (mode) {
-    case ShaderDebugMode::kBaseColor:
-      return "BaseColor";
-    case ShaderDebugMode::kWorldNormals:
-      return "WorldNormals";
-    case ShaderDebugMode::kRoughness:
-      return "Roughness";
-    case ShaderDebugMode::kMetalness:
-      return "Metalness";
-    case ShaderDebugMode::kDirectionalShadowMask:
-      return "DirectionalShadowMask";
-    case ShaderDebugMode::kSceneDepthRaw:
-      return "SceneDepthRaw";
-    case ShaderDebugMode::kSceneDepthLinear:
-      return "SceneDepthLinear";
-    case ShaderDebugMode::kMaskedAlphaCoverage:
-      return "MaskedAlphaCoverage";
-    default:
-      return "Disabled";
     }
   }
 
@@ -840,13 +712,14 @@ namespace {
   auto BuildDebugVisualizationPipelineDesc(const SceneTextures& scene_textures,
     const ShaderDebugMode mode) -> graphics::GraphicsPipelineDesc
   {
-    CHECK_F(IsDeferredDebugVisualizationMode(mode),
+    const auto& info = GetShaderDebugModeInfo(mode);
+    CHECK_F(info.path == DiagnosticsDebugPath::kDeferredFullscreen,
       "SceneRenderer: unsupported deferred debug visualization mode '{}'",
       to_string(mode));
 
     auto root_bindings = vortex::internal::BuildVortexRootBindings();
     auto pixel_defines = std::vector<graphics::ShaderDefine> {};
-    AddBooleanDefine(true, GetShaderDebugDefineName(mode), pixel_defines);
+    AddBooleanDefine(true, info.shader_define, pixel_defines);
 
     return graphics::GraphicsPipelineDesc::Builder {}
       .SetVertexShader(graphics::ShaderRequest {
@@ -875,8 +748,8 @@ namespace {
       })
       .SetRootBindings(std::span<const graphics::RootBindingItem>(
         root_bindings.data(), root_bindings.size()))
-      .SetDebugName(fmt::format("Vortex.DebugVisualization.{}",
-        GetDeferredDebugVisualizationName(mode)))
+      .SetDebugName(
+        fmt::format("Vortex.DebugVisualization.{}", to_string(mode)))
       .Build();
   }
 
@@ -1116,30 +989,31 @@ namespace {
     }
     const auto camera_ev = resolved_view != nullptr ? resolved_view->CameraEv()
                                                     : std::optional<float> {};
-    const bool diagnostic
-      = (captured_view ? captured_view->shader_debug_mode_override.value_or(
-                           ctx.shader_debug_mode)
-                       : ctx.shader_debug_mode)
-        != ShaderDebugMode::kDisabled
-      || (captured_view
-             ? captured_view->render_mode_override.value_or(ctx.render_mode)
-             : ctx.render_mode)
-        == RenderMode::kWireframe;
+    const auto exposure_use = ResolveViewExposureUse(captured_view
+        ? captured_view->shader_debug_mode_override.value_or(
+            ctx.shader_debug_mode)
+        : ctx.shader_debug_mode,
+      captured_view
+        ? captured_view->render_mode_override.value_or(ctx.render_mode)
+        : ctx.render_mode);
     std::ignore = service.CaptureViewExposureSettings(
       captured_view ? captured_view->view_id : ctx.current_view.view_id,
       captured_view ? captured_view->view_state_handle
                     : ctx.current_view.view_state_handle,
-      requested, camera_ev, diagnostic, ctx.GetScene());
+      requested, camera_ev, exposure_use == ViewExposureUse::kUnit,
+      ctx.GetScene());
 
-    if (diagnostic) {
-      config.temporary_unit_exposure = true;
-      config.tone_mapper = engine::ToneMapper::kNone;
+    if (exposure_use != ViewExposureUse::kScene) {
       config.enable_bloom = false;
       config.bloom_intensity = 0.0F;
       config.bloom_threshold = 0.0F;
+      config.vignette_intensity = 0.0F;
+    }
+    if (exposure_use == ViewExposureUse::kUnit) {
+      config.temporary_unit_exposure = true;
+      config.tone_mapper = engine::ToneMapper::kNone;
       config.saturation = 1.0F;
       config.contrast = 1.0F;
-      config.vignette_intensity = 0.0F;
     }
     return service.BuildPassConfig(config,
       captured_view ? captured_view->view_id : ctx.current_view.view_id,
@@ -1273,6 +1147,19 @@ SceneRenderer::ExtractArtifact::ExtractArtifact(ExtractArtifact&&) noexcept
 auto SceneRenderer::ExtractArtifact::operator=(ExtractArtifact&&) noexcept
   -> ExtractArtifact& = default;
 
+auto SceneRenderer::NumberLightSelection() -> void
+{
+  auto& selection = frame_light_selection_;
+  selection.selection_epoch = last_light_selection_.selection_epoch;
+  if (selection.scene_generation != last_light_selection_.scene_generation
+    || selection.directional_lights != last_light_selection_.directional_lights
+    || frame_local_lights_.revision != last_local_lights_revision_) {
+    ++selection.selection_epoch;
+    last_light_selection_ = selection;
+    last_local_lights_revision_ = frame_local_lights_.revision;
+  }
+}
+
 auto SceneRenderer::ReportLightingFailure(
   LightingPreparationFailure failure, ViewId fallback_view) -> void
 {
@@ -1283,13 +1170,17 @@ auto SceneRenderer::ReportLightingFailure(
   if (previous == reported_lighting_failures_.end()
     || previous->second.error != failure.error
     || previous->second.selection_index != failure.selection_index
+    || previous->second.local_light_index != failure.local_light_index
     || previous->second.requested_bytes != failure.requested_bytes) {
     LOG_F(ERROR,
-      "Lighting preparation failed: reason={} family={} index={} view={} "
-      "required_bytes={} available_bytes={}",
+      "Lighting preparation failed: reason={} family={} index={} light='{}' "
+      "view={} required_bytes={} available_bytes={}",
       static_cast<unsigned>(failure.error),
-      static_cast<unsigned>(failure.family), failure.selection_index.get(),
-      failure.view_id.get(), failure.requested_bytes.get(),
+      static_cast<unsigned>(failure.family),
+      failure.family == LightingSelectionFamily::kLocal
+        ? failure.local_light_index.get()
+        : failure.selection_index.get(),
+      failure.light_name, failure.view_id.get(), failure.requested_bytes.get(),
       failure.available_bytes.get());
   }
   reported_lighting_failures_.insert_or_assign(failure.view_id, failure);
@@ -1394,6 +1285,10 @@ void SceneRenderer::BeginFrame(const frame::SequenceNumber sequence,
     return sequence.get()
       > entry.second.frame_sequence.get() + frame::kFramesInFlight.get();
   });
+  scene_texture_pool_.OnFrameStart(sequence);
+  if (!scene_texture_pool_.Holds(*inspected_scene_textures_)) {
+    inspected_scene_textures_ = &scene_textures_;
+  }
   scene_color_pool_->OnFrameStart(sequence);
   for (auto* artifact : {
          &resolved_scene_color_artifact_,
@@ -1421,7 +1316,7 @@ void SceneRenderer::BeginFrame(const frame::SequenceNumber sequence,
     screen_hzb_->OnFrameStart();
   }
   if (init_views_ != nullptr) {
-    init_views_->OnFrameStart(sequence, slot);
+    init_views_->OnFrameStart(slot);
   }
 }
 
@@ -1431,9 +1326,10 @@ void SceneRenderer::BeginViewFamily()
   deferred_lighting_state_ = {};
   environment_lighting_state_ = {};
   frame_light_selection_ = {};
+  frame_local_lights_ = {};
   frame_lighting_views_.clear();
   frame_shadow_views_.clear();
-  lighting_grid_built_sequence_.reset();
+  family_lighting_failure_.reset();
 }
 
 void SceneRenderer::OnFrameStart(const engine::FrameContext& frame)
@@ -1475,9 +1371,92 @@ void SceneRenderer::PrimePreparedViews(RenderContext& ctx)
       }
     }
   }
+  // What belongs to the scene comes before the views, and the first view is
+  // drawn when all of this is there.
+  SelectFamilyLights(ctx);
   if (init_views_ != nullptr) {
-    init_views_->Execute(ctx, scene_textures_);
+    init_views_->Execute(ctx);
   }
+  BuildFamilyLightGrid(ctx);
+  PrepareFamilyLocalShadows(ctx);
+}
+
+auto SceneRenderer::SelectFamilyLights(const RenderContext& ctx) -> void
+{
+  frame_light_selection_ = {};
+  frame_local_lights_ = {};
+  const auto wants = ResolveFamilyLightWants(ctx);
+  if (!wants.lighting && !wants.shadows) {
+    return;
+  }
+  if (const auto scene = ctx.GetScene(); scene != nullptr) {
+    BuildFrameLightSelection(
+      *scene, scene->GetDirectionalLightResolver(), frame_light_selection_);
+    if (lighting_ != nullptr) {
+      frame_local_lights_ = lighting_->PrepareLocalLights(*scene);
+    }
+  }
+  NumberLightSelection();
+}
+
+auto SceneRenderer::BuildFamilyLightGrid(const RenderContext& ctx) -> void
+{
+  family_lighting_failure_.reset();
+  if (lighting_ == nullptr || !ResolveFamilyLightWants(ctx).lighting) {
+    return;
+  }
+  CollectLightingViewInputs(ctx, init_views_.get(), frame_lighting_views_);
+  const auto preparation = lighting_->BuildLightGrid(FrameLightingInputs {
+    .frame_light_set = &frame_light_selection_,
+    .active_views = std::span(frame_lighting_views_),
+  });
+  if (!preparation) {
+    family_lighting_failure_ = preparation.error();
+  }
+}
+
+auto SceneRenderer::PrepareFamilyLocalShadows(const RenderContext& ctx) -> void
+{
+  const auto scene = ctx.GetScene();
+  if (shadows_ == nullptr || init_views_ == nullptr || scene == nullptr
+    || !ResolveFamilyLightWants(ctx).shadows) {
+    return;
+  }
+  auto views = std::vector<SceneLocalShadowView> {};
+  auto prepared = observer_ptr<const sceneprep::PreparedScene> {};
+  for (const auto& view : ctx.frame_views) {
+    const auto* const frame
+      = view.is_scene_view && view.resolved_view != nullptr
+      ? init_views_->GetPreparedSceneFrame(view.view_id)
+      : nullptr;
+    if (frame == nullptr) {
+      continue;
+    }
+    auto& input = views.emplace_back(SceneLocalShadowView {
+      .view_id = view.view_id,
+      .camera = view.resolved_view,
+      .lods = {},
+    });
+    if (frame->scene != nullptr) {
+      prepared = frame->scene;
+      input.lods = frame->view->lods.All();
+    }
+  }
+  if (views.empty()) {
+    return;
+  }
+  auto inputs = SceneLocalShadowInputs {
+    .scene = observer_ptr<const scene::Scene> { scene.get() },
+    .lights = frame_local_lights_,
+    .shapes = {},
+    .changed_shapes = nullptr,
+    .views = views,
+  };
+  if (prepared != nullptr) {
+    inputs.shapes = prepared->Shapes().OnCpu();
+    inputs.changed_shapes.reset(&prepared->Changed());
+  }
+  shadows_->PrepareLocalShadows(inputs);
 }
 
 auto SceneRenderer::DescribeExposureProductLayout(const RenderContext& ctx)
@@ -1619,6 +1598,8 @@ void SceneRenderer::PrimePreparedView(RenderContext& ctx)
 
 void SceneRenderer::RenderViewFamily(RenderContext& ctx)
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderViewFamily", profiling::ProfileCategory::kPass);
   struct AuxiliaryProduct {
     std::shared_ptr<graphics::Texture> texture;
   };
@@ -1649,6 +1630,9 @@ void SceneRenderer::RenderViewFamily(RenderContext& ctx)
   }
   const auto allocations_before_frame
     = scene_texture_pool_.GetAllocationCount();
+  scene_texture_pool_.ExpectLeases(
+    static_cast<std::size_t>(std::ranges::count_if(ctx.frame_views,
+      [](const auto& view) -> bool { return view.is_scene_view; })));
   auto rendered_scene_view_count = std::size_t { 0U };
   auto auxiliary_products
     = std::unordered_map<CompositionView::AuxOutputId, AuxiliaryProduct> {};
@@ -1782,7 +1766,7 @@ void SceneRenderer::RenderViewFamily(RenderContext& ctx)
         recorder.RequireResourceStateFinal(
           *target, graphics::ResourceStates::kRenderTarget);
         recorder.FlushBarriers();
-        LOG_F(INFO,
+        LOG_F(2,
           "Vortex.AuxView.Consume frame={} aux_id={} producer_view={} "
           "consumer_view={} texture='{}' target='{}'",
           ctx.frame_sequence.get(), input.input.id.get(),
@@ -1834,7 +1818,7 @@ void SceneRenderer::RenderViewFamily(RenderContext& ctx)
           AuxiliaryProduct {
             .texture = texture,
           });
-        LOG_F(INFO,
+        LOG_F(2,
           "Vortex.AuxView.Extract frame={} aux_id={} producer_view={} "
           "texture='{}' debug_name='{}'",
           ctx.frame_sequence.get(), output.id.get(), entry.view_id.get(),
@@ -1873,13 +1857,9 @@ auto SceneRenderer::GetResidentContentRevision() const noexcept
   -> ResidentContentRevision
 {
   return ResidentContentRevision {
-    .textures = init_views_ ? init_views_->GetTextureContentRevision() : 0U,
-    .geometry = init_views_ ? init_views_->GetGeometryContentRevision() : 0U,
     .environment_probes = environment_
       ? environment_->InspectProbeState().probes.probe_revision
       : 0U,
-    .exposure_masks
-    = post_process_ ? post_process_->GetExposureMaskContentRevision() : 0U,
   };
 }
 
@@ -1931,6 +1911,11 @@ auto SceneRenderer::ResolveViewLightingFrameSlot(ViewId view_id) const
 
 auto SceneRenderer::OnRender(RenderContext& ctx) -> bool
 {
+  if ([[maybe_unused]] const auto scene = ctx.GetScene(); scene != nullptr) {
+    DLOG_IF_F(WARNING, scene->NeedsUpdate(),
+      "the scene changed after it was updated for this frame, so the change is "
+      "drawn in the next one");
+  }
   if (!ctx.frame_views.empty() && ctx.current_view.view_id == kInvalidViewId
     && !ctx.per_view_scope_active_) {
     RenderViewFamily(ctx);
@@ -1954,6 +1939,10 @@ auto SceneRenderer::OnRender(RenderContext& ctx) -> bool
     .required_input_views = {},
   };
   try {
+    if (!ctx.per_view_scope_active_) {
+      // What the context still has of an earlier frame does not count.
+      PrimePreparedView(ctx);
+    }
     auto recording = gfx_.AcquireCommandRecorder(
       gfx_.QueueKeyFor(graphics::QueueRole::kGraphics), "Vortex View",
       graphics::SubmissionPolicy::kExplicit);
@@ -2017,6 +2006,8 @@ auto SceneRenderer::RenderDepthPrepass(RenderContext& ctx,
   graphics::CommandRecorder& recorder, SceneTextures& scene_textures,
   const bool wants_depth_prepass) -> void
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderDepthPrepass", profiling::ProfileCategory::kPass);
   const auto prepass = depth_prepass_ != nullptr && wants_depth_prepass
     && ctx.current_view.depth_prepass_mode != DepthPrePassMode::kDisabled;
   graphics::GpuEventScope stage_scope(recorder, gpu_work::kDepthPrepassLabel,
@@ -2098,6 +2089,8 @@ auto SceneRenderer::ResolveShadowReceivers(
 auto SceneRenderer::RenderCurrentView(
   RenderContext& ctx, graphics::CommandRecorder& recorder) -> bool
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderCurrentView", profiling::ProfileCategory::kPass);
   deferred_lighting_state_ = {};
   auto& scene_textures = ActiveSceneTextures();
   if (!ctx.current_view.frame_exposure) {
@@ -2113,26 +2106,23 @@ auto SceneRenderer::RenderCurrentView(
   // The geometry view (wireframe, or a geometry view debug mode) draws the
   // geometry straight to scene color: no depth prepass, lighting, sky, fog or
   // translucency.
-  const auto geometry_view_only = ctx.render_mode == RenderMode::kWireframe
-    || IsGeometryViewDebugMode(ctx.shader_debug_mode);
+  const auto geometry_view_only
+    = DrawsGeometryView(ctx.shader_debug_mode, ctx.render_mode);
+  // A debug view shows opaque surfaces only: the sky, fog and translucent
+  // surfaces would lie over what it shows.
+  const auto& debug_info = GetShaderDebugModeInfo(ctx.shader_debug_mode);
+  const auto debug_view = ctx.shader_debug_mode != ShaderDebugMode::kDisabled;
   const auto feature_spec
     = ResolveViewFeatureProfileSpec(ctx.current_view.feature_profile);
   const auto feature_mask = ctx.current_view.feature_mask;
   const auto depth_only_variant = feature_spec.depth_only;
-  const auto shadow_only_variant = feature_spec.shadow_only;
   const auto diagnostics_only_variant = feature_spec.diagnostics_only;
-  const auto wants_scene_lighting
-    = feature_mask.Has(CompositionView::ViewFeatureMask::kSceneLighting)
-    && !depth_only_variant && !shadow_only_variant && !diagnostics_only_variant;
-  const auto wants_shadow_products
-    = feature_mask.Has(CompositionView::ViewFeatureMask::kShadows)
-    || shadow_only_variant;
+  const auto [wants_scene_lighting, wants_shadow_products]
+    = ResolveLightWants(ctx.current_view);
   const auto wants_environment = wants_scene_lighting
     && feature_mask.Has(CompositionView::ViewFeatureMask::kEnvironment);
   const auto wants_translucency = wants_scene_lighting
     && feature_mask.Has(CompositionView::ViewFeatureMask::kTranslucency);
-  const auto wants_lighting_selection
-    = wants_scene_lighting || wants_shadow_products;
   const auto wants_depth_prepass = wants_scene_lighting || depth_only_variant;
   const auto wants_resolve = wants_scene_lighting || depth_only_variant;
   const auto wants_scene_texture_publication
@@ -2155,8 +2145,9 @@ auto SceneRenderer::RenderCurrentView(
   // Select initializer lists, not temporary vectors, in diagnostic aggregates.
   // MSVC 19.51 leaks vector proxies for conditional member initializers.
   // Constructing each member directly from the selected list avoids that
-  // lifetime bug and the extra vector move. See the EX07A heap-leak validation
-  // note.
+  // lifetime bug and the extra vector move. Outside the engine, with
+  // /MDd, a vector member initialized by `flag ? Vector {"a"} : Vector {}`
+  // leaks 16 bytes.
 
   // Stage 2: InitViews
   if (ctx.current_view.prepared_frame == nullptr) {
@@ -2201,36 +2192,9 @@ auto SceneRenderer::RenderCurrentView(
       });
   }
 
-  if ((lighting_ != nullptr || shadows_ != nullptr) && wants_lighting_selection
-    && lighting_grid_built_sequence_ != ctx.frame_sequence) {
-    if (auto* scene_mutable = ctx.GetSceneMutable().get();
-      scene_mutable != nullptr) {
-      scene_mutable->Update(false);
-      scene_mutable->SyncObservers();
-      auto& resolver = scene_mutable->GetDirectionalLightResolver();
-      resolver.Validate();
-      BuildFrameLightSelection(*scene_mutable, resolver,
-        ctx.frame_sequence.get(), frame_light_selection_);
-    } else {
-      frame_light_selection_ = FrameLightSelection {
-        .directional_lights = {},
-        .local_lights = {},
-        .selection_epoch = ctx.frame_sequence.get(),
-      };
-    }
-    frame_lighting_views_.clear();
-    if (lighting_ != nullptr && wants_scene_lighting) {
-      CollectLightingViewInputs(ctx, init_views_.get(), frame_lighting_views_);
-      const auto preparation = lighting_->BuildLightGrid(FrameLightingInputs {
-        .frame_light_set = &frame_light_selection_,
-        .active_views = std::span(frame_lighting_views_),
-      });
-      if (!preparation) {
-        ReportLightingFailure(preparation.error(), ctx.current_view.view_id);
-        return false;
-      }
-    }
-    lighting_grid_built_sequence_ = ctx.frame_sequence;
+  if (wants_scene_lighting && family_lighting_failure_) {
+    ReportLightingFailure(*family_lighting_failure_, ctx.current_view.view_id);
+    return false;
   }
   if (lighting_ != nullptr && wants_scene_lighting) {
     published_view_frame_bindings_.lighting_frame_slot
@@ -2406,24 +2370,10 @@ auto SceneRenderer::RenderCurrentView(
         ? lighting_->InspectForwardLightBindings(input.view_id)
         : nullptr;
     }
-    frame_shadow_preparation_views_.clear();
-    for (const auto& view : ctx.frame_views) {
-      if (!view.is_scene_view || !view.resolved_view) {
-        continue;
-      }
-      frame_shadow_preparation_views_.push_back({
-        .view_id = view.view_id,
-        .shadow_caster_dependencies = {},
-        .prepared_scene = observer_ptr<const PreparedSceneFrame> { init_views_
-            ->GetPreparedSceneFrame(view.view_id) },
-        .resolved_view = view.resolved_view,
-        .composition_view = view.composition_view,
-      });
-    }
     shadows_->RenderShadowDepths(FrameShadowInputs {
       .frame_light_set = &frame_light_selection_,
+      .local_lights = frame_local_lights_,
       .active_views = std::span(frame_shadow_views_),
-      .preparation_views = std::span(frame_shadow_preparation_views_),
       .view_recorder = observer_ptr { &recorder },
       .receivers = ResolveShadowReceivers(ctx, scene_textures),
     });
@@ -2629,6 +2579,10 @@ auto SceneRenderer::RenderCurrentView(
   const auto rendered_debug_visualization = wants_scene_lighting
     ? RenderDebugVisualization(ctx, recorder, scene_textures)
     : false;
+  if (wants_scene_lighting && base_pass_published
+    && debug_info.path == DiagnosticsDebugPath::kServicePass) {
+    ClearSceneColorForDebugLighting(recorder, scene_textures);
+  }
   if (!rendered_debug_visualization && wants_scene_lighting
     && !RenderDeferredLighting(ctx, recorder, scene_textures)) {
     LogViewRejection(ctx.current_view.view_id, "deferred lighting failed");
@@ -2653,10 +2607,9 @@ auto SceneRenderer::RenderCurrentView(
   // Stage 13: deferred surface indirect lighting. Forward surfaces already
   // consumed the same products in Stage 9 and are not shaded a second time.
   bool indirect_executed = false;
-  if (indirect_ && environment_ && wants_scene_lighting
-    && !rendered_debug_visualization && !geometry_view_only
-    && !IsNonIblDebugMode(ctx.shader_debug_mode)
-    && shading_mode == ShadingMode::kDeferred && base_pass_published) {
+  if (indirect_ && environment_ && wants_scene_lighting && !geometry_view_only
+    && debug_info.lighting.sky && shading_mode == ShadingMode::kDeferred
+    && base_pass_published) {
     if (const auto* bindings
       = environment_->InspectBindings(ctx.current_view.view_id)) {
       indirect_executed
@@ -2687,7 +2640,7 @@ auto SceneRenderer::RenderCurrentView(
       ctx, recorder, source, source_srv);
   }
   if (environment_ != nullptr && wants_environment && !geometry_view_only
-    && !IsNonIblDebugMode(ctx.shader_debug_mode)) {
+    && !debug_view) {
     environment_->RenderSkyAndFog(ctx, recorder, scene_textures);
     const auto& stage14_state = environment_->GetLastStage14State();
     environment_lighting_state_.stage14_requested = stage14_state.requested;
@@ -2816,7 +2769,7 @@ auto SceneRenderer::RenderCurrentView(
   // Stage 18: Translucency
   auto translucency_result = TranslucencyExecutionResult {};
   if (translucency_ != nullptr && wants_translucency && !geometry_view_only
-    && !IsNonIblDebugMode(ctx.shader_debug_mode)) {
+    && !debug_view) {
     translucency_result = translucency_->Execute(ctx, recorder, scene_textures);
   }
   RecordDiagnosticsPass(renderer_,
@@ -3207,11 +3160,29 @@ void SceneRenderer::OnFrameEnd(const engine::FrameContext& /*frame*/)
 }
 
 void SceneRenderer::PreserveRemovedExposureSource(
-  std::shared_ptr<const ExposureSourceLoss> loss)
+  const std::shared_ptr<const ExposureSourceLoss>& loss)
 {
   if (post_process_) {
-    post_process_->PreserveRemovedExposureSource(std::move(loss));
+    post_process_->PreserveRemovedExposureSource(loss);
   }
+}
+
+auto SceneRenderer::GetShapeStats() const -> resources::ResidencyStats
+{
+  return init_views_ != nullptr ? init_views_->GetShapeStats()
+                                : resources::ResidencyStats {};
+}
+
+auto SceneRenderer::GetLocalLightStats() const -> resources::ResidencyStats
+{
+  return lighting_ != nullptr ? lighting_->GetLocalLightStats()
+                              : resources::ResidencyStats {};
+}
+
+auto SceneRenderer::GetDrawStats() const -> resources::ResidencyStats
+{
+  return init_views_ != nullptr ? init_views_->GetDrawStats()
+                                : resources::ResidencyStats {};
 }
 
 void SceneRenderer::RemoveViewState(const ViewId view_id,
@@ -3219,11 +3190,20 @@ void SceneRenderer::RemoveViewState(const ViewId view_id,
 {
   view_render_status_.erase(view_id);
   reported_lighting_failures_.erase(view_id);
+  if (init_views_) {
+    init_views_->RemoveViewState(view_id);
+  }
   if (selection_outline_pass_) {
     selection_outline_pass_->RemoveView(view_id);
   }
   if (gpu_debug_primitive_pass_) {
     gpu_debug_primitive_pass_->RemoveView(view_id);
+  }
+  if (ground_grid_pass_) {
+    ground_grid_pass_->RemoveView(view_id);
+  }
+  if (shadows_) {
+    shadows_->RemoveViewState(view_id);
   }
   InvalidatePublishedViewFrameBindings();
   exposure_product_layouts_.erase(view_state_handle);
@@ -3726,6 +3706,11 @@ auto SceneRenderer::RegisterSceneTextureView(graphics::Texture& texture,
 auto SceneRenderer::ResolveShadingModeForCurrentView(
   const RenderContext& ctx) const -> ShadingMode
 {
+  // Debug views read the GBuffer, also in a view that shades forward.
+  if (ctx.shader_debug_mode != ShaderDebugMode::kDisabled
+    && renderer_.HasCapability(RendererCapabilityFamily::kDeferredShading)) {
+    return ShadingMode::kDeferred;
+  }
   if (const auto* view = ctx.GetCurrentCompositionView();
     view != nullptr && view->GetShadingMode().has_value()) {
     return view->GetShadingMode().value();
@@ -3741,7 +3726,9 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
   -> bool
 {
   const auto mode = ctx.shader_debug_mode;
-  if (!IsDeferredDebugVisualizationMode(mode)) {
+  const auto& info = GetShaderDebugModeInfo(mode);
+  if (info.path != DiagnosticsDebugPath::kDeferredFullscreen
+    || ctx.render_mode == RenderMode::kWireframe) {
     return false;
   }
   if (ResolveShadingModeForCurrentView(ctx) != ShadingMode::kDeferred) {
@@ -3758,15 +3745,8 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
     return false;
   }
 
-  const auto requires_gbuffer = mode == ShaderDebugMode::kBaseColor
-    || mode == ShaderDebugMode::kWorldNormals
-    || mode == ShaderDebugMode::kRoughness
-    || mode == ShaderDebugMode::kMetalness
-    || mode == ShaderDebugMode::kDirectionalShadowMask
-    || mode == ShaderDebugMode::kMaskedAlphaCoverage;
-  const auto requires_scene_depth = mode == ShaderDebugMode::kSceneDepthRaw
-    || mode == ShaderDebugMode::kSceneDepthLinear
-    || mode == ShaderDebugMode::kDirectionalShadowMask;
+  const auto requires_gbuffer = info.requires_gbuffer;
+  const auto requires_scene_depth = info.requires_scene_depth;
 
   if (requires_gbuffer
     && !HasPublishedGBufferBindings(scene_texture_bindings_)) {
@@ -3777,18 +3757,13 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
     return false;
   }
 
-  if (NeedsDebugVisualizationFramebufferRebuild(
-        debug_visualization_framebuffer_, scene_textures)) {
-    debug_visualization_framebuffer_ = gfx_.CreateFramebuffer(
-      BuildDebugVisualizationFramebuffer(scene_textures));
-  }
+  EnsureDebugVisualizationFramebuffer(scene_textures);
 
   graphics::GpuEventScope debug_scope(recorder,
     gpu_work::kDebugVisualizationLabel,
     profiling::ProfileGranularity::kTelemetry,
     profiling::ProfileCategory::kPass,
-    profiling::Vars(
-      profiling::Var("mode", GetDeferredDebugVisualizationName(mode))));
+    profiling::Vars(profiling::Var("mode", to_string(mode))));
 
   RequireKnownPersistentState(recorder, scene_textures.GetSceneColor());
   if (requires_scene_depth) {
@@ -3805,8 +3780,9 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
   recorder.RequireResourceState(
     scene_textures.GetSceneColor(), graphics::ResourceStates::kRenderTarget);
   if (requires_scene_depth) {
-    recorder.RequireResourceState(
-      scene_textures.GetSceneDepth(), graphics::ResourceStates::kDepthRead);
+    recorder.RequireResourceState(scene_textures.GetSceneDepth(),
+      graphics::ResourceStates::kDepthRead
+        | graphics::ResourceStates::kShaderResource);
   }
   if (requires_gbuffer) {
     recorder.RequireResourceState(scene_textures.GetGBufferNormal(),
@@ -3848,10 +3824,34 @@ auto SceneRenderer::RenderDebugVisualization(RenderContext& ctx,
   return true;
 }
 
+auto SceneRenderer::EnsureDebugVisualizationFramebuffer(
+  const SceneTextures& scene_textures) -> void
+{
+  if (NeedsDebugVisualizationFramebufferRebuild(
+        debug_visualization_framebuffer_, scene_textures)) {
+    debug_visualization_framebuffer_ = gfx_.CreateFramebuffer(
+      BuildDebugVisualizationFramebuffer(scene_textures));
+  }
+}
+
+auto SceneRenderer::ClearSceneColorForDebugLighting(
+  graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
+  -> void
+{
+  EnsureDebugVisualizationFramebuffer(scene_textures);
+  RequireKnownPersistentState(recorder, scene_textures.GetSceneColor());
+  recorder.RequireResourceState(
+    scene_textures.GetSceneColor(), graphics::ResourceStates::kRenderTarget);
+  recorder.FlushBarriers();
+  recorder.ClearFramebuffer(*debug_visualization_framebuffer_);
+}
+
 auto SceneRenderer::RenderDeferredLighting(RenderContext& ctx,
   graphics::CommandRecorder& recorder, const SceneTextures& scene_textures)
   -> bool
 {
+  const profiling::CpuProfileScope cpu_scope(
+    "Vortex.RenderDeferredLighting", profiling::ProfileCategory::kPass);
   deferred_lighting_state_ = {};
   deferred_lighting_state_.published_view_id = published_view_id_;
   deferred_lighting_state_.published_view_frame_bindings_slot
@@ -3913,30 +3913,9 @@ auto SceneRenderer::RenderDeferredLighting(RenderContext& ctx,
   }
   const auto& lighting_state = lighting_->GetLastDeferredLightingState();
   deferred_lighting_state_.owned_by_lighting_service = true;
-  deferred_lighting_state_.used_service_owned_local_light_geometry
-    = lighting_state.used_service_owned_geometry;
   deferred_lighting_state_.directional_light_count
-    = lighting_state.directional_draw_count != 0U
-    ? static_cast<std::uint32_t>(
-        frame_light_selection_.directional_lights.size())
-    : 0U;
-  deferred_lighting_state_.point_light_count = lighting_state.point_light_count;
-  deferred_lighting_state_.spot_light_count = lighting_state.spot_light_count;
+    = lighting_state.directional_light_count;
   deferred_lighting_state_.local_light_count = lighting_state.local_light_count;
-  deferred_lighting_state_.outside_volume_local_light_count
-    = lighting_state.outside_volume_local_light_count;
-  deferred_lighting_state_.camera_inside_local_light_count
-    = lighting_state.camera_inside_local_light_count;
-  deferred_lighting_state_.direct_local_light_pass_count
-    = lighting_state.local_light_draw_count;
-  deferred_lighting_state_.non_perspective_local_light_count
-    = lighting_state.non_perspective_local_light_count;
-  deferred_lighting_state_.used_outside_volume_local_lights
-    = lighting_state.used_outside_volume_local_lights;
-  deferred_lighting_state_.used_camera_inside_local_lights
-    = lighting_state.used_camera_inside_local_lights;
-  deferred_lighting_state_.used_non_perspective_local_lights
-    = lighting_state.used_non_perspective_local_lights;
   deferred_lighting_state_.accumulated_into_scene_color
     = lighting_state.accumulated_into_scene_color;
   deferred_lighting_state_.consumed_directional_shadow_product

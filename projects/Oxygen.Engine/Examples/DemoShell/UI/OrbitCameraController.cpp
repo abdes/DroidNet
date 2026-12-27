@@ -70,11 +70,11 @@ namespace {
 
   auto ParentWorldMatrix(scene::SceneNode& node) -> std::optional<glm::mat4>
   {
-    const auto flags = node.GetFlags();
+    const auto flags = node.GetFlags().Get();
     if (!flags) {
       return std::nullopt;
     }
-    if (flags->get().GetEffectiveValue(
+    if (flags->GetEffectiveValue(
           scene::SceneNodeFlags::kIgnoreParentTransform)) {
       return glm::mat4(1.0F);
     }
@@ -146,7 +146,8 @@ void OrbitCameraController::Update(
       auto ext = ortho->get().GetExtents();
       const float centre_x = 0.5F * (ext.at(0) + ext.at(1));
       const float centre_y = 0.5F * (ext.at(2) + ext.at(3));
-      ortho->get().SetExtents(centre_x + ((ext.at(0) - centre_x) * scale),
+      node.GetCamera<scene::OrthographicCamera>().SetExtents(
+        centre_x + ((ext.at(0) - centre_x) * scale),
         centre_x + ((ext.at(1) - centre_x) * scale),
         centre_y + ((ext.at(2) - centre_y) * scale),
         centre_y + ((ext.at(3) - centre_y) * scale), ext.at(kOrthoNearIndex),

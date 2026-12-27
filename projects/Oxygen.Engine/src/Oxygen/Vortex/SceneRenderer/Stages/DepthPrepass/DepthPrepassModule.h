@@ -26,7 +26,6 @@ struct RenderContext;
 struct SceneTexturesConfig;
 class Renderer;
 class SceneTextures;
-class DepthPrepassMeshProcessor;
 namespace occlusion::internal {
   class IndirectListBuilder;
 } // namespace occlusion::internal
@@ -78,7 +77,6 @@ private:
   bool phase1_recorded_ { false };
   bool has_current_view_payload_ { false };
   bool writes_velocity_ { false };
-  std::unique_ptr<DepthPrepassMeshProcessor> mesh_processor_;
   std::unique_ptr<occlusion::internal::IndirectListBuilder> list_builder_;
   std::shared_ptr<graphics::Framebuffer> depth_framebuffer_;
   std::shared_ptr<graphics::Framebuffer> depth_velocity_framebuffer_;

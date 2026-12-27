@@ -1,6 +1,9 @@
 # Routing.Debugger.UI
 
-A comprehensive UI framework for the DroidNet Routing Debugger application. This project provides views, view models, controls, and visual infrastructure for inspecting, testing, and debugging the DroidNet routing system through an interactive WinUI 3 interface.
+A comprehensive UI framework for the DroidNet Routing Debugger application. This
+project provides views, view models, controls, and visual infrastructure for
+inspecting, testing, and debugging the DroidNet routing system through an
+interactive WinUI 3 interface.
 
 ## Table of Contents
 
@@ -17,7 +20,9 @@ A comprehensive UI framework for the DroidNet Routing Debugger application. This
 
 ## Project Description
 
-Routing.Debugger.UI is a specialized WinUI 3 project that delivers the visual interface and presentation logic for the DroidNet Routing Debugger. It enables developers to:
+Routing.Debugger.UI is a specialized WinUI 3 project that delivers the visual
+interface and presentation logic for the DroidNet Routing Debugger. It enables
+developers to:
 
 - Visualize routing configurations and route patterns in real-time
 - Inspect and debug URL parsing and route matching
@@ -26,12 +31,14 @@ Routing.Debugger.UI is a specialized WinUI 3 project that delivers the visual in
 - Explore the URL tree structure interactively
 - Configure and manage application routes through an intuitive UI
 
-The project follows MVVM patterns with source-generated view-model wiring and integrates with the DroidNet ecosystem including Routing, Hosting, Docking, and Aura components.
+The project follows MVVM patterns with source-generated view-model wiring and
+integrates with the DroidNet ecosystem including Routing, Hosting, Docking, and
+Aura components.
 
 ## Technology Stack
 
 - **Language**: C# 13 (with nullable reference types enabled)
-- **.NET Target Framework**: .NET 9.0 Windows (`net9.0-windows10.0.26100.0`)
+- **.NET Target Framework**: .NET 10.0 Windows (`net10.0-windows10.0.26100.0`)
 - **UI Framework**: WinUI 3 with Microsoft.WindowsAppSDK 1.8+
 - **Architecture Pattern**: MVVM (Model-View-ViewModel)
 
@@ -44,14 +51,17 @@ The project follows MVVM patterns with source-generated view-model wiring and in
 - `Docking`: Flexible docking layout framework for multi-pane workspaces
 - `Hosting`: .NET Generic Host integration with WinUI
 - `Mvvm`: MVVM base classes and utilities
-- `Mvvm.Generators`: Source generators for View-ViewModel wiring (with `[ViewModel]` attribute)
+- `Mvvm.Generators`: Source generators for View-ViewModel wiring (with
+  `[ViewModel]` attribute)
 - `Converters`: Shared value converters
 - `Aura`: Window management and theming services
 
 **NuGet Packages**:
 
-- `CommunityToolkit.Mvvm` 8.4: MVVM framework for bindings and observable objects
-- `CommunityToolkit.WinUI.Controls.LayoutTransformControl`: Layout transformation controls
+- `CommunityToolkit.Mvvm` 8.4: MVVM framework for bindings and observable
+  objects
+- `CommunityToolkit.WinUI.Controls.LayoutTransformControl`: Layout
+  transformation controls
 - `CommunityToolkit.WinUI.Controls.Sizers`: UI sizing utilities
 - `CommunityToolkit.WinUI.Converters`: Common value converters
 - `Microsoft.Xaml.Behaviors.WinUI.Managed`: XAML behaviors for WinUI
@@ -85,7 +95,8 @@ The project follows MVVM patterns with source-generated view-model wiring and in
 - **Config** (`Config/`): Route configuration display and management views
 - **UrlTree** (`UrlTree/`): URL parsing visualization and tree control
 - **State** (`State/`): Router state inspection and display
-- **Workspace** (`WorkSpace/`): Multi-pane debugging workspace with docking integration
+- **Workspace** (`WorkSpace/`): Multi-pane debugging workspace with docking
+  integration
 - **Docks** (`Docks/`): Custom dockable pane implementations
 - **TreeView** (`TreeView/`): Reusable expandable tree control framework
 - **Styles** (`Styles/`): Custom styling and visual converters
@@ -93,14 +104,16 @@ The project follows MVVM patterns with source-generated view-model wiring and in
 
 ### View-ViewModel Wiring
 
-Views use the `[ViewModel(typeof(TViewModel))]` attribute (from `Mvvm.Generators.Attributes`) for source-generated wiring, eliminating manual DataContext binding boilerplate.
+Views use the `[ViewModel(typeof(TViewModel))]` attribute (from
+`Mvvm.Generators.Attributes`) for source-generated wiring, eliminating manual
+DataContext binding boilerplate.
 
 ## Getting Started
 
 ### Prerequisites
 
-- .NET 9.0 or later
-- Visual Studio 2022 (or later) with WinUI development support
+- The .NET SDK that `global.json` selects
+- Visual Studio 2026 with WinUI development support
 - Windows SDK 26100.0 or later
 
 ### Setup Instructions
@@ -116,7 +129,7 @@ Views use the `[ViewModel(typeof(TViewModel))]` attribute (from `Mvvm.Generators
 2. **Build the project**:
 
    ```powershell
-   dotnet build projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
    ```
 
 3. **Open in Visual Studio**:
@@ -190,14 +203,20 @@ src/
 
 ## Key Features
 
-- **Interactive Route Visualization**: Display routing configurations with expandable tree views
+- **Interactive Route Visualization**: Display routing configurations with
+  expandable tree views
 - **URL Parsing**: Visualize URL structure and segment breakdown
 - **State Inspection**: Monitor router state and navigation context in real-time
-- **Multi-Pane Workspace**: Docking-enabled layout for flexible debugger pane arrangement
-- **MVVM Architecture**: Clean separation of concerns using view models and data binding
-- **Source-Generated Wiring**: Compile-time view-model linking via `Mvvm.Generators`
-- **Custom Controls**: Reusable tree control framework with indent converters and expander icons
-- **Styling Framework**: Centralized WinUI styling with property-based item customization
+- **Multi-Pane Workspace**: Docking-enabled layout for flexible debugger pane
+  arrangement
+- **MVVM Architecture**: Clean separation of concerns using view models and data
+  binding
+- **Source-Generated Wiring**: Compile-time view-model linking via
+  `Mvvm.Generators`
+- **Custom Controls**: Reusable tree control framework with indent converters
+  and expander icons
+- **Styling Framework**: Centralized WinUI styling with property-based item
+  customization
 
 ## Development Workflow
 
@@ -206,57 +225,73 @@ src/
 Build only this project for faster iteration:
 
 ```powershell
-dotnet build projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
 ```
 
 Or build the entire Routing module:
 
 ```powershell
-dotnet build projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
+./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
 ```
 
 ### Running the Debugger Application
 
-The Routing.Debugger.UI library is consumed by the Routing.Debugger application. To run the full debugger:
+The Routing.Debugger.UI library is consumed by the Routing.Debugger application.
+To run the full debugger:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
 ```
 
 ### File Organization
 
-- **Source files** go in `src/` organized by feature area (Shell, Config, UrlTree, etc.)
-- **Each feature area** contains Views (`.xaml`), ViewModels (`.cs`), and Adapters (`.cs`)
+- **Source files** go in `src/` organized by feature area (Shell, Config,
+  UrlTree, etc.)
+- **Each feature area** contains Views (`.xaml`), ViewModels (`.cs`), and
+  Adapters (`.cs`)
 - **Shared utilities** are in `TreeView/` and `Styles/`
 
 ## Coding Standards
 
 This project follows the DroidNet repository coding standards:
 
-- **C# 13** with nullable reference types enabled
+- **The latest C#** with nullable reference types enabled
 - **Explicit access modifiers** required (`public`, `private`, `internal`, etc.)
 - **`this.`** prefix for instance members
 - **Composition** over inheritance; small, well-justified APIs
-- **MVVM patterns**: Views are `partial class` with `[ViewModel(typeof(TViewModel))]` attribute
-- **No code-behind**: Minimize code-behind in XAML; use view models and source generators
+- **MVVM patterns**: Views are `partial class` with
+  `[ViewModel(typeof(TViewModel))]` attribute
+- **No code-behind**: Minimize code-behind in XAML; use view models and source
+  generators
 - **Naming conventions**:
   - Views: `*View.xaml` and `*View.xaml.cs` (partial class)
-  - ViewModels: `*ViewModel.cs` inheriting from `ObservableObject` or framework base
+  - ViewModels: `*ViewModel.cs` inheriting from `ObservableObject` or framework
+    base
   - Adapters: `*Adapter.cs` for data transformation between domain and UI
-- **StyleCop & Analyzers**: Code must pass StyleCop.Analyzers, Roslynator, and Meziantou.Analyzer rules
+- **StyleCop & Analyzers**: Code must pass StyleCop.Analyzers, Roslynator, and
+  Meziantou.Analyzer rules
 
-For detailed style guidelines, see [`.github/instructions/csharp_coding_style.instructions.md`](../../.github/instructions/csharp_coding_style.instructions.md) in the repository root.
+For detailed style guidelines, see
+[C# style](../../../AGENTS.md#design-and-code) in the repository root.
 
 ## Contributing
 
-Contributions to Routing.Debugger.UI are welcome! Please follow these guidelines:
+Contributions to Routing.Debugger.UI are welcome! Please follow these
+guidelines:
 
-1. **Understand the architecture**: Review the Shell, Config, and UrlTree modules to understand MVVM wiring and routing integration
-2. **Follow MVVM patterns**: Keep business logic in view models; views should be minimal
-3. **Use source-generated wiring**: Decorate views with `[ViewModel(typeof(TViewModel))]` instead of manual DataContext assignment
-4. **Test thoroughly**: Verify UI interactions and state management work correctly
-5. **Respect the docking framework**: When adding new panes, integrate with `DockViewFactory` and `IDockable`
-6. **Document complex logic**: Comment why, not what; explain router state handling and outlet transitions
+1. **Understand the architecture**: Review the Shell, Config, and UrlTree
+   modules to understand MVVM wiring and routing integration
+2. **Follow MVVM patterns**: Keep business logic in view models; views should be
+   minimal
+3. **Use source-generated wiring**: Decorate views with
+   `[ViewModel(typeof(TViewModel))]` instead of manual DataContext assignment
+4. **Test thoroughly**: Verify UI interactions and state management work
+   correctly
+5. **Respect the docking framework**: When adding new panes, integrate with
+   `DockViewFactory` and `IDockable`
+6. **Document complex logic**: Comment why, not what; explain router state
+   handling and outlet transitions
 
 ### Pull Request Process
 
@@ -266,7 +301,9 @@ Contributions to Routing.Debugger.UI are welcome! Please follow these guidelines
 
 ## License
 
-This project is part of the DroidNet framework and is distributed under the **MIT License**. See the [LICENSE](../../../../LICENSE) file in the repository root for details.
+This project is part of the DroidNet framework and is distributed under the
+**MIT License**. See the [LICENSE](../../../LICENSE) file in the repository root
+for details.
 
 ---
 

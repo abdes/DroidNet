@@ -2,7 +2,9 @@
 
 ## Overview
 
-The Oxygen Graphics Engine implements a modern, modular graphics system supporting Vulkan and Direct3D 12. The architecture consists of 15 specialized components organized into a hierarchical structure.
+The Oxygen Graphics Engine implements a modern, modular graphics system
+supporting Vulkan and Direct3D 12. The architecture consists of 15 specialized
+components organized into a hierarchical structure.
 
 ## Architecture Components
 
@@ -25,10 +27,11 @@ Hardware interface and capability management.
 
 - **Core Responsibilities**:
   - **Physical Device Management**
-    - D3D12: Adapter enumeration and ranking, holds DXGIFactory; each
-      device's capabilities are queried once and checked against the
-      engine's `DeviceRequirements` (feature level, shader model, resource
-      binding tier, wave operations) before it is selected
+    - D3D12: Adapter enumeration and ranking, holds DXGIFactory; each device's
+      capabilities are queried once and checked against the engine's
+      `DeviceRequirements` (feature level, shader model, resource binding tier,
+      wave operations, typed UAV loads, a layer from the vertex shader) before
+      it is selected
     - Vulkan: Physical device selection and queue family mapping
 
   - **Queue Management**
@@ -91,54 +94,50 @@ GPU memory management system.
 #### Core Responsibilities
 
 - **Work Synchronization:**
-  - **Fence Management**
-    In Direct3D 12, create an **ID3D12Fence** for each command queue, then
-    signal or wait on specific fence values to coordinate when tasks begin or
-    end. The Coordinator tracks these fence values to ensure that each
-    subsystem’s work completes in the correct order and avoids unintended
-    overlaps.
+  - **Fence Management** In Direct3D 12, create an **ID3D12Fence** for each
+    command queue, then signal or wait on specific fence values to coordinate
+    when tasks begin or end. The Coordinator tracks these fence values to ensure
+    that each subsystem’s work completes in the correct order and avoids
+    unintended overlaps.
 
-  - **Timeline Semaphores**
-    While D3D12 doesn’t provide native timeline semaphores (as Vulkan does),
-    the Coordinator can mimic timeline behavior by incrementing fence values
-    each submission and waiting on specific thresholds. This keeps multi-queue
-    workloads in sync without explicitly tying into resource operations.
+  - **Timeline Semaphores** While D3D12 doesn’t provide native timeline
+    semaphores (as Vulkan does), the Coordinator can mimic timeline behavior by
+    incrementing fence values each submission and waiting on specific
+    thresholds. This keeps multi-queue workloads in sync without explicitly
+    tying into resource operations.
 
 - **Execution Timeline Coordination:**
-  - **Global Timeline**
-    Maintain a global counter to represent the last completed segment of work.
-    Each time the Coordinator processes submitted tasks, it updates the fence
-    value and checks if any tasks depend on previous completions.
-  - **Dependency Graph**
-    If a subsystem needs other work to finish first, the Coordinator inserts
-    waits on the relevant fence value. This ensures the correct sequence of
-    steps—for instance, finishing a compute pass before a rendering pass that
-    consumes its results.
+  - **Global Timeline** Maintain a global counter to represent the last
+    completed segment of work. Each time the Coordinator processes submitted
+    tasks, it updates the fence value and checks if any tasks depend on previous
+    completions.
+  - **Dependency Graph** If a subsystem needs other work to finish first, the
+    Coordinator inserts waits on the relevant fence value. This ensures the
+    correct sequence of steps—for instance, finishing a compute pass before a
+    rendering pass that consumes its results.
 
 - **Periodic Events Management:**
-  - **RenderFrameBegin**
-    The Coordinator triggers this event at the start of each frame, notifying
-    subsystems that it’s safe to queue up draw commands, refresh dynamic data,
-    or perform any pre-render setup.
-  - **RenderFrameEnd**
-    Once all rendering for the frame is submitted, the Coordinator signals the
-    _end_ event. Higher-level logic may use this signal to handle post-frame
-    operations, like capturing frame stats or triggering GPU-side analytics.
+  - **RenderFrameBegin** The Coordinator triggers this event at the start of
+    each frame, notifying subsystems that it’s safe to queue up draw commands,
+    refresh dynamic data, or perform any pre-render setup.
+  - **RenderFrameEnd** Once all rendering for the frame is submitted, the
+    Coordinator signals the _end_ event. Higher-level logic may use this signal
+    to handle post-frame operations, like capturing frame stats or triggering
+    GPU-side analytics.
 
 - **Frame Buffering and Vsync Management:**
-  - **Buffer Count Configuration**
-    For double or triple buffering, the Coordinator instructs the swap chain
-    (via `DXGI_SWAP_CHAIN_DESC1::BufferCount`) but doesn’t allocate or manage
-    the buffers itself—that remains with the Renderer module.
-  - **In-Flight Frames**
-    The Coordinator tracks fence values associated with each buffer to ensure
-    that the GPU has finished work on a given buffer before reusing it. This
-    prevents overwriting a buffer that’s still in use on the GPU.
-  - **Vsync Coordination**
-    Vsync is handled by specifying the correct swap chain parameters (e.g.,
-    sync interval for `Present`). The Coordinator ensures the present call
-    respects the selected intervals and that fences are signaled so the engine
-    smoothly proceeds to the next frame without tearing.
+  - **Buffer Count Configuration** For double or triple buffering, the
+    Coordinator instructs the swap chain (via
+    `DXGI_SWAP_CHAIN_DESC1::BufferCount`) but doesn’t allocate or manage the
+    buffers itself—that remains with the Renderer module.
+  - **In-Flight Frames** The Coordinator tracks fence values associated with
+    each buffer to ensure that the GPU has finished work on a given buffer
+    before reusing it. This prevents overwriting a buffer that’s still in use on
+    the GPU.
+  - **Vsync Coordination** Vsync is handled by specifying the correct swap chain
+    parameters (e.g., sync interval for `Present`). The Coordinator ensures the
+    present call respects the selected intervals and that fences are signaled so
+    the engine smoothly proceeds to the next frame without tearing.
 
 #### 📦 Resources
 
@@ -413,32 +412,19 @@ Animation processing system.
     - Blend tree computation
     - Instance animation updates
 
-Component Interactions and Data Flow
-Frame Execution Flow
-Graphics Context initiates the frame
-Maestro signals frame begin event
-Renderer acquires the next swapchain image
-Various Subsystems record commands:
-SceneOrganizer updates scene data
-MaterialManager updates material parameters
-LightMaster updates light data
-Animation updates skeletal data
-PipelineArchitect provides pipeline states
-Commander submits command buffers
-Maestro synchronizes between queue submissions
-Renderer presents the completed frame
-Maestro signals frame end event
-Resource Creation Flow
-Graphics Context receives resource creation request
-Resources creates the resource descriptor
-Allocator provides memory for the resource
-Resources finalizes resource creation
-Resources creates necessary views
-Shader Pipeline Flow
-ShaderCompiler compiles shader code
-ShaderLibrary stores compiled shaders
-PipelineArchitect uses shader bytecode for pipeline creation
-Resources creates descriptor views based on shader reflection data
+Component Interactions and Data Flow Frame Execution Flow Graphics Context
+initiates the frame Maestro signals frame begin event Renderer acquires the next
+swapchain image Various Subsystems record commands: SceneOrganizer updates scene
+data MaterialManager updates material parameters LightMaster updates light data
+Animation updates skeletal data PipelineArchitect provides pipeline states
+Commander submits command buffers Maestro synchronizes between queue submissions
+Renderer presents the completed frame Maestro signals frame end event Resource
+Creation Flow Graphics Context receives resource creation request Resources
+creates the resource descriptor Allocator provides memory for the resource
+Resources finalizes resource creation Resources creates necessary views Shader
+Pipeline Flow ShaderCompiler compiles shader code ShaderLibrary stores compiled
+shaders PipelineArchitect uses shader bytecode for pipeline creation Resources
+creates descriptor views based on shader reflection data
 
 ## Implementation Guidelines
 
@@ -530,18 +516,24 @@ tasks, with natural suspension points where operations await GPU completion:
    - Subsystems subscribe to this event and activate their respective coroutines
 
 3. **Resource Acquisition**
-   - **Renderer's** swapchain image acquisition suspends until a buffer is available
-   - Upon resumption, it signals downstream coroutines that surface resources are ready
+   - **Renderer's** swapchain image acquisition suspends until a buffer is
+     available
+   - Upon resumption, it signals downstream coroutines that surface resources
+     are ready
 
 4. **Parallel Command Recording**
    - Multiple subsystem coroutines execute concurrently:
-     - **SceneOrganizer** generates scene data asynchronously, yielding when dependencies arise
-     - **MaterialManager** updates parameter buffers in parallel with other systems
-     - **LightMaster** asynchronously processes light updates and shadow information
+     - **SceneOrganizer** generates scene data asynchronously, yielding when
+       dependencies arise
+     - **MaterialManager** updates parameter buffers in parallel with other
+       systems
+     - **LightMaster** asynchronously processes light updates and shadow
+       information
      - **Animation** transforms skeletal data without blocking other subsystems
 
 5. **Pipeline Resolution**
-   - **PipelineArchitect** awaits shader and state requests, resuming when dependencies resolve
+   - **PipelineArchitect** awaits shader and state requests, resuming when
+     dependencies resolve
    - Caches responses to avoid redundant pipeline creation
 
 6. **Submission Coordination**
@@ -553,12 +545,14 @@ tasks, with natural suspension points where operations await GPU completion:
    - Yields execution until critical GPU operations complete
 
 8. **Presentation**
-   - **Renderer** presentation coroutine suspends until the optimal present moment
+   - **Renderer** presentation coroutine suspends until the optimal present
+     moment
    - Resumes when timing conditions align with VSync requirements
 
 9. **Completion Signaling**
    - **Maestro** signals frame end after presentation completes
-   - New frame coroutines can begin while previous frame finalization continues in parallel
+   - New frame coroutines can begin while previous frame finalization continues
+     in parallel
 
 ### Resource Creation Flow
 

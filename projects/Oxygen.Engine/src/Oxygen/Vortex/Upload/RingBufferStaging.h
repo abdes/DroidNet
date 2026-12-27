@@ -107,7 +107,11 @@ protected:
 private:
   auto OnFrameStartInternal(frame::Slot slot) -> void;
 
-  auto MaybeShrinkAfterIdle(std::string_view debug_name) -> void;
+  //! Gives memory back when the last frames needed only a small part of it.
+  auto ShrinkAfterQuietFrames() -> void;
+  auto ForgetQuietFrames() noexcept -> void;
+  auto ShrinkTo(std::uint64_t bytes_per_partition, std::string_view debug_name)
+    -> bool;
 
   auto RecreateBuffer(std::uint64_t aligned_per_partition,
     std::string_view debug_name) -> std::expected<void, UploadError>;
@@ -138,9 +142,10 @@ private:
   std::vector<std::uint64_t> partition_last_seen_retire_count_;
   FenceValue last_completed_fence_ { 0 };
 
-  // Idle trimming: if no allocations happen for a while, shrink back toward the
-  // initial size to reclaim CPU-visible upload memory after large bursts.
-  std::uint32_t consecutive_idle_frames_ { 0U };
+  // Frames in a row that used only a small part of a large partition, and the
+  // most that one of them used.
+  std::uint32_t quiet_frames_ { 0U };
+  std::uint64_t most_used_ { 0U };
 
   // Stable scenario-based name used for the underlying upload buffer resource
   // (e.g. for PIX). Per-allocation debug labels are still accepted by

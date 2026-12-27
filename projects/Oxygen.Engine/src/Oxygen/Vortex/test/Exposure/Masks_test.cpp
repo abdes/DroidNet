@@ -32,7 +32,8 @@
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace oxygen::vortex::testing::exposure {
 
@@ -64,10 +65,8 @@ NOLINT_TEST_F(
   ExposureGpuTest, CookedMaskUploadAndResidentLeaseReachProductionHistogram)
 {
   auto loader = vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    observer_ptr {
-      &loader,
-    });
+  auto residency = vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
   auto payload = vortex::testing::MakeCookedTexture1x1Rgba8Payload();
   data::pak::render::TexturePayloadHeader header {};
   std::memcpy(&header,
@@ -86,6 +85,7 @@ NOLINT_TEST_F(
     frame::Slot {
       0U,
     });
+  residency->OnFrameStart();
   service.OnFrameStart(
     frame::SequenceNumber {
       1U,
@@ -106,6 +106,7 @@ NOLINT_TEST_F(
       (i + 1U) % 3U,
     };
     renderer_->GetUploadCoordinator().OnFrameStart(tag, slot);
+    residency->OnFrameStart();
     service.OnFrameStart(
       frame::SequenceNumber {
         i + 2U,
@@ -125,7 +126,7 @@ NOLINT_TEST_F(
   ASSERT_NE(accepted.mask, nullptr);
   const auto mask = Signal {
     .texture = accepted.mask->texture,
-    .srv = accepted.mask->srv,
+    .srv = accepted.mask->index,
   };
   const auto result = Run(Uniform(.25F), settings, 0.0F, &mask);
   EXPECT_EQ(result.histogram.at(102), 2056U); // round-half-up(4095*128/255).
@@ -138,10 +139,8 @@ NOLINT_TEST_F(
   ExposureGpuTest, SetConfigLoadsMasksAndRetainsAcceptedReplacementAtomically)
 {
   auto loader = vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    observer_ptr {
-      &loader,
-    });
+  auto residency = vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
   auto payload = vortex::testing::MakeCookedTexture1x1Rgba8Payload();
   data::pak::render::TexturePayloadHeader header {};
   std::memcpy(&header,
@@ -170,6 +169,7 @@ NOLINT_TEST_F(
     };
     renderer_->GetUploadCoordinator().OnFrameStart(
       internal::RendererTagFactory::Get(), ctx_.frame_slot);
+    residency->OnFrameStart();
     service.OnFrameStart(ctx_.frame_sequence, ctx_.frame_slot);
     {
       auto scene_inputs = PostProcessService::Inputs {};
@@ -232,6 +232,7 @@ NOLINT_TEST_F(
   ctx_.current_view.view_id = ViewId {
     902U,
   };
+  residency->OnFrameStart();
   service.OnFrameStart(
     frame::SequenceNumber {
       ++sequence_,
@@ -266,10 +267,8 @@ NOLINT_TEST_F(
   ExposureGpuTest, LockedServiceGainReachesTonemapDespitePendingOrFailedMask)
 {
   auto loader = vortex::testing::FakeAssetLoader {};
-  auto service = PostProcessService(*renderer_,
-    observer_ptr {
-      &loader,
-    });
+  auto residency = vortex::testing::RendererTextures(*renderer_, loader);
+  auto service = PostProcessService(*renderer_);
   const auto signal = Uniform(1.0F, 4U, 4U);
   auto output_desc = TextureDesc {};
   output_desc.width = output_desc.height = 4U;
@@ -297,6 +296,7 @@ NOLINT_TEST_F(
       ctx_.frame_sequence = frame::SequenceNumber {
         ++sequence_,
       };
+      residency->OnFrameStart();
       service.OnFrameStart(ctx_.frame_sequence, ctx_.frame_slot);
       auto requested = scene::ExposureSettings {};
       requested.key = 12.5F;
@@ -313,6 +313,7 @@ NOLINT_TEST_F(
         ctx_.frame_sequence = frame::SequenceNumber {
           ++sequence_,
         };
+        residency->OnFrameStart();
         service.OnFrameStart(ctx_.frame_sequence, ctx_.frame_slot);
         EXPECT_EQ(
           service.ResolveViewExposureSettings(handle, requested).mask_status,

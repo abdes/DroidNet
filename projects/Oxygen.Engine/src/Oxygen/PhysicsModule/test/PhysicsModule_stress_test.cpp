@@ -54,13 +54,13 @@ NOLINT_TEST_F(PhysicsModuleStressTest, BodyAttachDetachChurnOverManyFrames)
 NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
 {
   auto scene_a = scene_;
-  auto scene_b = std::make_shared<scene::Scene>("PhysicsStressSceneB", 128);
+  auto scene_b = std::make_shared<scene::Scene>("PhysicsStressSceneB");
 
   constexpr size_t kIterations = 24;
   for (size_t i = 0; i < kIterations; ++i) {
     {
       SetActiveScene(scene_a);
-      RunGameplay();
+      RunFrameStart();
       auto body_node = scene_a->CreateNode("stress-a-body");
       ASSERT_TRUE(body_node.IsValid());
       ASSERT_TRUE(AttachBody(body_node, body::BodyType::kDynamic).has_value());
@@ -69,7 +69,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
 
     {
       SetActiveScene(scene_b);
-      RunGameplay();
+      RunFrameStart();
       EXPECT_TRUE(FakeState().bodies.empty());
       EXPECT_TRUE(FakeState().characters.empty());
 
@@ -84,8 +84,8 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
     }
   }
 
-  SetActiveScene(std::make_shared<scene::Scene>("PhysicsStressSceneFinal", 64));
-  RunGameplay();
+  SetActiveScene(std::make_shared<scene::Scene>("PhysicsStressSceneFinal"));
+  RunFrameStart();
   EXPECT_TRUE(FakeState().bodies.empty());
   EXPECT_TRUE(FakeState().characters.empty());
 }

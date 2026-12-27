@@ -4,9 +4,10 @@ The editor's application frame: the services every editor part shares. Features
 plug into it and never reference Aura windowing, Docking, window routing or a
 `WindowId` themselves. The Shell references foundation modules only.
 
-Design: [editor-shell.md](../../design/editor/lld/editor-shell.md),
-[document-identity.md](../../design/editor/lld/document-identity.md) and
-[editor-documents.md](../../design/editor/lld/editor-documents.md).
+Design: [editor-shell.md](../Oxygen.Editor/design/application/editor-shell.md),
+[document-identity.md](../Oxygen.Editor/design/documents/document-identity.md)
+and
+[editor-documents.md](../Oxygen.Editor/design/documents/editor-documents.md).
 
 ## Layout
 
@@ -20,14 +21,13 @@ Design: [editor-shell.md](../../design/editor/lld/editor-shell.md),
 | `Desktop`       | Clipboard, File Explorer, Recycle Bin and the external code editor                     |
 
 `ShellModule` registers the close of every window, and the prompts and
-confirmations of documents in the editor scope. Each takes the window it acts
-on with every call.
-`ShellSessionModule` registers the project session's tabs with their close
-coordinator, the input commits of the windows that show them, the document
-service, the editors of its document kinds, its global history and its unsaved
-documents, and creates the document service when the session opens.
-`ShellWindowModule` registers a workspace window's document area, the lending
-of window services to editors, its commands with the panels and commands of the
+confirmations of documents in the editor scope. Each takes the window it acts on
+with every call. `ShellSessionModule` registers the project session's tabs with
+their close coordinator, the input commits of the windows that show them, the
+document service, the editors of its document kinds, its global history and its
+unsaved documents, and creates the document service when the session opens.
+`ShellWindowModule` registers a workspace window's document area, the lending of
+window services to editors, its commands with the panels and commands of the
 features it is given, placement and the external code editor.
 `ShellDocumentWindowModule` registers the same document services for a document
 window, with no features. Both end the window's scope when the window closes.
@@ -41,11 +41,11 @@ workspace window's docking.
 shows, how it closes and how it follows its file.
 
 - `IDocumentService` is the project session's: it owns every open document's
-  editor, created from its kind's `DocumentEditorDescriptor` when the
-  document's tab opens in any window and disposed once the document has closed.
-  It saves documents through their editors, saves before an operation after
-  asking in the window that asked, and reloads, keeps or copies a document
-  whose file changed on disk.
+  editor, created from its kind's `DocumentEditorDescriptor` when the document's
+  tab opens in any window and disposed once the document has closed. It saves
+  documents through their editors, saves before an operation after asking in the
+  window that asked, and reloads, keeps or copies a document whose file changed
+  on disk.
 - It keeps the session's open documents in step with their files: a change the
   catalog reports makes the document check its file (a clean document reloads,
   an edited one is marked changed on disk, a deleted one missing); a relocation
@@ -54,17 +54,17 @@ shows, how it closes and how it follows its file.
   comes through two ports of `Oxygen.Editor.Documents`, `IDocumentFiles` and
   `IDocumentRelocations`.
 - `IDocumentArea` is the document area of the window a part runs in: the
-  documents with a tab there, the active one and its editor. It opens an
-  asset's file once and shows its document there. A kind whose descriptor
-  allows one document per area (scenes) replaces the shown one: its unsaved
-  changes are asked about first, and a file that does not open keeps it. It
-  saves all of its documents, and saves before an operation after asking in
-  its window. `DocumentTab` is the tab of one `Document`.
+  documents with a tab there, the active one and its editor. It opens an asset's
+  file once and shows its document there. A kind whose descriptor allows one
+  document per area (scenes) replaces the shown one: its unsaved changes are
+  asked about first, and a file that does not open keeps it. It saves all of its
+  documents, and saves before an operation after asking in its window.
+  `DocumentTab` is the tab of one `Document`.
 - An editor that needs its window implements `IDocumentWindowEditor`: while its
   document has a tab in a window, `DocumentWindowAttachments` lends it that
   window's `DocumentWindowServices` (area, commands, placement, asset reveal),
-  and withdraws them when the tab leaves. The editor reads them at call time
-  and never keeps them past the withdrawal.
+  and withdraws them when the tab leaves. The editor reads them at call time and
+  never keeps them past the withdrawal.
 - `DocumentAreaView` shows the active document's editor under two banners: the
   file is missing on disk (Save, Close), or it changed on disk while the
   document has unsaved changes (Reload, Keep Mine, Save a Copy).
@@ -74,11 +74,11 @@ shows, how it closes and how it follows its file.
 
 ### Tabs
 
-`DocumentTabs` implements Aura's `IDocumentTabSource` over the tabs of a
-project session's windows: it is the session's, and every window of the session
-is bound to it. A tab is an `IDocumentMetadata`; in the editor it is the
-`DocumentTab` of one `Document`, which raises `PropertyChanged` when the
-document changes, so nothing pushes tab state to the tabs.
+`DocumentTabs` implements Aura's `IDocumentTabSource` over the tabs of a project
+session's windows: it is the session's, and every window of the session is bound
+to it. A tab is an `IDocumentMetadata`; in the editor it is the `DocumentTab` of
+one `Document`, which raises `PropertyChanged` when the document changes, so
+nothing pushes tab state to the tabs.
 
 - A document has at most one tab: opening or attaching a tab for a document that
   has one, in any window, is refused. `FindWindow` says which window has it.
@@ -103,12 +103,12 @@ A close is a transaction: it is prepared, then committed or dropped.
   with and which serves every window. Each editor takes part in the close as an
   `IDocumentCloseParticipant`, which the document service registers with the
   coordinator.
-- The coordinator asks `IDocumentClosePrompt`, in the window that closes them: _Save changes to 2
-  documents?_ with Save, Don't Save and Cancel, each document listed with its
-  asset and, when there are several, a check box. A document whose file changed
-  on disk offers Reload and Save a Copy in the prompt. When a document is still
-  dirty after a save that succeeded, it changed while saving, and the close is
-  refused with a published failure.
+- The coordinator asks `IDocumentClosePrompt`, in the window that closes them:
+  _Save changes to 2 documents?_ with Save, Don't Save and Cancel, each document
+  listed with its asset and, when there are several, a check box. A document
+  whose file changed on disk offers Reload and Save a Copy in the prompt. When a
+  document is still dirty after a save that succeeded, it changed while saving,
+  and the close is refused with a published failure.
 - Committing closes each participant, then the tab. The area then closes the
   document in `OpenDocuments`; editors never do. The document service disposes
   the editor after the document closed.
@@ -128,8 +128,8 @@ A close is a transaction: it is prepared, then committed or dropped.
 
 Commands are the editor's automation surface. A command takes no arguments: it
 acts on the window's active document and its selection, so a script runs it by
-id without focus, as a key does. Behavior that needs arguments is a service
-call on a port, never a command.
+id without focus, as a key does. Behavior that needs arguments is a service call
+on a port, never a command.
 
 Each feature contributes its commands, with stable ids and key gestures, through
 `IFeatureModule.Commands` (the scene editor's `Scene.FrameAll`, the Scene
@@ -143,10 +143,10 @@ the user last pressed or focused whose view model is an `ICommandHandler` that
 runs it, then to the active document's editor, then to the handlers that parts
 registered with `Register` while they live, in the order they registered. When
 that control has left the window, such as a list's row, the views around it
-still name the part. Undo and Redo that no part runs go to the active
-document's history, or to the global history when no document is active. A
-control that handles a key itself keeps it, text entry keeps its own Undo, and a
-menu or flyout with the focus keeps the keys while it is open.
+still name the part. Undo and Redo that no part runs go to the active document's
+history, or to the global history when no document is active. A control that
+handles a key itself keeps it, text entry keeps its own Undo, and a menu or
+flyout with the focus keeps the keys while it is open.
 
 ## Closing windows
 

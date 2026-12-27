@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,10 +24,12 @@
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/Internal/ImportManifest_schema.h>
 #include <Oxygen/Cooker/Import/Internal/InputSource.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/JsonSchemaValidation.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/VirtualPathResolution.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
+#include <Oxygen/Data/InputTriggerDuration.h>
 #include <Oxygen/Data/PakFormat.h>
 
 namespace oxygen::content::import {
@@ -75,6 +77,20 @@ namespace {
         + std::string(extension);
     }
 
+    //! The authored number `value` as the float a cooked record stores, or
+    //! nothing, reported with `code`, when a float cannot hold it.
+    [[nodiscard]] auto ReadFloat(const json& value, const std::string_view code,
+      const json::json_pointer& path) -> std::optional<float>
+    {
+      const auto cooked = internal::ToCookedFloat(value.get<double>());
+      if (!cooked.has_value()) {
+        Error(std::string(code),
+          "Value " + value.dump() + " is outside the range of a float",
+          path.to_string());
+      }
+      return cooked;
+    }
+
     //! Refuses a product name that gives a virtual path the engine refuses.
     [[nodiscard]] auto RefuseProductName(
       const std::string_view virtual_path, std::string json_pointer) -> bool
@@ -114,19 +130,24 @@ namespace {
       });
   }
 
-  [[nodiscard]] auto SecondsToNanoseconds(const float seconds, uint64_t& out)
-    -> bool
+  //! Whether the authored `seconds` is a duration a cooked trigger holds:
+  //! not negative, not NaN, and at most the longest the runtime converts.
+  [[nodiscard]] auto IsTriggerDuration(const double seconds) -> bool
   {
-    if (!std::isfinite(seconds) || seconds < 0.0F) {
-      return false;
+    return seconds >= 0.0
+      && seconds <= static_cast<double>(data::kMaxInputTriggerDurationSeconds);
+  }
+
+  //! The whole nanoseconds of `seconds`, or nothing when it is not a trigger
+  //! duration.
+  [[nodiscard]] auto SecondsToNanoseconds(const double seconds)
+    -> std::optional<uint64_t>
+  {
+    if (!IsTriggerDuration(seconds)) {
+      return std::nullopt;
     }
-    constexpr long double kNsPerSecond = 1000000000.0L;
-    const auto raw = static_cast<long double>(seconds) * kNsPerSecond;
-    if (raw > static_cast<long double>(std::numeric_limits<uint64_t>::max())) {
-      return false;
-    }
-    out = static_cast<uint64_t>(std::llround(raw));
-    return true;
+    constexpr auto kNsPerSecond = 1.0e9;
+    return static_cast<uint64_t>(std::llround(seconds * kNsPerSecond));
   }
 
   [[nodiscard]] auto ParseActionType(const std::string_view value)
@@ -239,34 +260,74 @@ namespace {
     return true;
   }
 
-  auto ReadTriggerAuxArray(const json& node, const json::json_pointer& path,
-    Reader& reader, std::vector<TriggerAuxSource>& trigger_aux) -> bool
+  auto ReadComboSteps(const json& node, const json::json_pointer& path,
+    Reader& reader, std::vector<ComboStepSource>& steps) -> bool
   {
     auto ok = true;
     for (size_t i = 0; i < node.size(); ++i) {
       const auto& entry = node[i];
       const auto entry_path = path / i;
-      auto aux = TriggerAuxSource {};
-      aux.action_name = entry.at("action").get<std::string>();
-      aux.json_pointer = entry_path.to_string();
+      auto step = ComboStepSource {};
+      step.action_name = entry.at("action").get<std::string>();
+      step.json_pointer = entry_path.to_string();
 
       if (entry.contains("completion_states")) {
-        aux.completion_states = entry.at("completion_states").get<uint32_t>();
+        step.completion_states = entry.at("completion_states").get<uint32_t>();
       }
 
       if (entry.contains("time_to_complete")) {
-        const auto seconds = entry.at("time_to_complete").get<float>();
-        if (!SecondsToNanoseconds(seconds, aux.time_to_complete_ns)) {
+        const auto ns
+          = SecondsToNanoseconds(entry.at("time_to_complete").get<double>());
+        if (!ns.has_value()) {
           reader.Error(std::string(import_codes::kInputContextTriggerInvalid),
             "'time_to_complete' exceeds supported range",
             (entry_path / "time_to_complete").to_string());
           ok = false;
           continue;
         }
+        step.time_to_complete_ns = *ns;
       }
-      trigger_aux.push_back(std::move(aux));
+      steps.push_back(std::move(step));
     }
     return ok;
+  }
+
+  //! Reads the number `field` of the trigger `node`, when authored, into
+  //! `out`; false when a float cannot hold it.
+  auto ReadTriggerFloat(const json& node, const std::string_view field,
+    const json::json_pointer& path, Reader& reader, float& out) -> bool
+  {
+    const auto found = node.find(field);
+    if (found == node.end()) {
+      return true;
+    }
+    const auto value = reader.ReadFloat(*found,
+      import_codes::kInputContextTriggerInvalid, path / std::string(field));
+    if (!value.has_value()) {
+      return false;
+    }
+    out = *value;
+    return true;
+  }
+
+  //! Reads the duration `field` of the trigger `node`, when authored, into
+  //! `out`; false when it is longer than a cooked trigger holds.
+  auto ReadTriggerDuration(const json& node, const std::string_view field,
+    const json::json_pointer& path, Reader& reader, float& out) -> bool
+  {
+    const auto found = node.find(field);
+    if (found == node.end()) {
+      return true;
+    }
+    const auto seconds = found->get<double>();
+    if (!IsTriggerDuration(seconds)) {
+      reader.Error(std::string(import_codes::kInputContextTriggerInvalid),
+        "'" + std::string(field) + "' exceeds supported range",
+        (path / std::string(field)).to_string());
+      return false;
+    }
+    out = static_cast<float>(seconds);
+    return true;
   }
 
   auto ReadTriggerKind(const json& node, const json::json_pointer& path,
@@ -303,37 +364,54 @@ namespace {
       return false;
     }
 
-    if (node.contains("actuation_threshold")) {
-      trigger.actuation_threshold = node.at("actuation_threshold").get<float>();
-    }
-    if (node.contains("hold_time")) {
-      trigger.has_hold_time = true;
-      trigger.hold_time = node.at("hold_time").get<float>();
-    }
-    if (node.contains("interval")) {
-      trigger.has_interval = true;
-      trigger.interval = node.at("interval").get<float>();
-    }
-    if (node.contains("chord_action")) {
-      trigger.linked_action_name = node.at("chord_action").get<std::string>();
-    }
-    if (node.contains("combo_actions")
-      && !ReadTriggerAuxArray(
-        node["combo_actions"], path / "combo_actions", reader, trigger.aux)) {
+    // The schema admits only the fields of the trigger's type.
+    trigger.has_hold_time = node.contains("hold_time");
+    trigger.has_interval = node.contains("interval");
+    if (!ReadTriggerFloat(node, "actuation_threshold", path, reader,
+          trigger.actuation_threshold)
+      || !ReadTriggerDuration(
+        node, "hold_time", path, reader, trigger.hold_time)
+      || !ReadTriggerDuration(node, "interval", path, reader, trigger.interval)
+      || !ReadTriggerDuration(
+        node, "max_delay", path, reader, trigger.max_delay)) {
       return false;
     }
-    if (node.contains("aux")
-      && !ReadTriggerAuxArray(node["aux"], path / "aux", reader, trigger.aux)) {
-      return false;
+    if (node.contains("linked_action")) {
+      trigger.linked_action_name = node.at("linked_action").get<std::string>();
     }
+    trigger.require_prerequisite_held
+      = node.value("require_prerequisite_held", false);
+    return !node.contains("combo_actions")
+      || ReadComboSteps(node["combo_actions"], path / "combo_actions", reader,
+        trigger.combo_steps);
+  }
 
-    if (trigger.type != InputTriggerType::kCombo && !trigger.aux.empty()) {
-      reader.Report(ImportSeverity::kWarning,
-        std::string(import_codes::kInputContextTriggerAuxIgnored),
-        "Aux records are ignored for non-combo triggers", path.to_string());
-      trigger.aux.clear();
+  //! Reads the pair `field` of the mapping `node`, when authored, into `out`;
+  //! false when a float cannot hold one of its numbers.
+  auto ReadMappingPair(const json& node, const std::string_view field,
+    const json::json_pointer& path, Reader& reader, std::array<float, 2>& out)
+    -> bool
+  {
+    const auto found = node.find(field);
+    if (found == node.end()) {
+      return true;
     }
-    return true;
+    auto pair = out;
+    auto ok = true;
+    for (size_t i = 0; i < pair.size(); ++i) {
+      const auto value = reader.ReadFloat(found->at(i),
+        import_codes::kInputSchemaContractMismatch,
+        path / std::string(field) / i);
+      if (value.has_value()) {
+        pair.at(i) = *value;
+      } else {
+        ok = false;
+      }
+    }
+    if (ok) {
+      out = pair;
+    }
+    return ok;
   }
 
   auto ReadMapping(const json& node, const json::json_pointer& path,
@@ -344,13 +422,9 @@ namespace {
     // The schema admits only the slot names the platform registers.
     mapping.slot_name = node.at("slot").get<std::string>();
 
-    if (node.contains("scale")) {
-      mapping.scale[0] = node["scale"][0].get<float>();
-      mapping.scale[1] = node["scale"][1].get<float>();
-    }
-    if (node.contains("bias")) {
-      mapping.bias[0] = node["bias"][0].get<float>();
-      mapping.bias[1] = node["bias"][1].get<float>();
+    if (!ReadMappingPair(node, "scale", path, reader, mapping.scale)
+      || !ReadMappingPair(node, "bias", path, reader, mapping.bias)) {
+      return false;
     }
 
     if (node.contains("trigger")) {
@@ -462,12 +536,12 @@ namespace {
         for (const auto& trigger : mapping.triggers) {
           if (trigger.linked_action_name.has_value()) {
             ok = CheckLocalAction(*trigger.linked_action_name,
-                   trigger.json_pointer + "/chord_action", reader)
+                   trigger.json_pointer + "/linked_action", reader)
               && ok;
           }
-          for (const auto& aux : trigger.aux) {
+          for (const auto& step : trigger.combo_steps) {
             ok = CheckLocalAction(
-                   aux.action_name, aux.json_pointer + "/action", reader)
+                   step.action_name, step.json_pointer + "/action", reader)
               && ok;
           }
         }

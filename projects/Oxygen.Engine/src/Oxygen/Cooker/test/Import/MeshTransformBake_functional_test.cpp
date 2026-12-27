@@ -75,8 +75,15 @@ using oxygen::content::import::SurfaceProvenance;
 using oxygen::content::import::test::ModelImportTestBase;
 namespace data = oxygen::data;
 
+//! A geometry an import cooked, of one mesh with one submesh.
+struct CookedGeometry {
+  data::AssetKey key;
+  data::AssetKey material;
+  MeshBuildPipeline::CookedMeshPayload mesh;
+};
+
 struct CookedImport {
-  std::vector<MeshBuildPipeline::CookedGeometryPayload> geometries;
+  std::vector<CookedGeometry> geometries;
   std::vector<ImportDiagnostic> diagnostics;
   SceneBuild scene;
 };
@@ -129,10 +136,10 @@ auto ReadPayload(const CookedBufferPayload& buffer) -> std::vector<T>
 }
 
 auto GeometryFor(const CookedImport& imported, const data::AssetKey& key)
-  -> const MeshBuildPipeline::CookedGeometryPayload&
+  -> const CookedGeometry&
 {
-  const auto found = std::ranges::find(imported.geometries, key,
-    &MeshBuildPipeline::CookedGeometryPayload::geometry_key);
+  const auto found
+    = std::ranges::find(imported.geometries, key, &CookedGeometry::key);
   EXPECT_NE(found, imported.geometries.end());
   return *found;
 }
@@ -209,14 +216,15 @@ protected:
       if (asset.type != data::AssetType::kGeometry) {
         continue;
       }
-      MeshBuildPipeline::CookedGeometryPayload geometry;
-      geometry.geometry_key = asset.key;
-      geometry.descriptor_bytes = oxygen::cooker::test::ReadBytes(
+      using data::pak::geometry::GeometryAssetDesc;
+      using data::pak::geometry::MeshDesc;
+      using data::pak::geometry::SubMeshDesc;
+      const auto bytes = oxygen::cooker::test::ReadBytes(
         inspection.DescriptorStored(asset.key).file);
-      const auto descriptor
-        = oxygen::cooker::test::ReadRecord<data::pak::geometry::MeshDesc>(
-          geometry.descriptor_bytes,
-          sizeof(data::pak::geometry::GeometryAssetDesc));
+      const auto descriptor = oxygen::cooker::test::ReadRecord<MeshDesc>(
+        bytes, sizeof(GeometryAssetDesc));
+      const auto submesh = oxygen::cooker::test::ReadRecord<SubMeshDesc>(
+        bytes, sizeof(GeometryAssetDesc) + sizeof(MeshDesc));
       MeshBuildPipeline::CookedMeshPayload mesh;
       const auto resolve_buffer =
         [&](
@@ -236,8 +244,11 @@ protected:
         descriptor.info.standard.bounding_box_min, mesh.bounds.min.begin());
       std::ranges::copy(
         descriptor.info.standard.bounding_box_max, mesh.bounds.max.begin());
-      geometry.lods.push_back(std::move(mesh));
-      result.geometries.push_back(std::move(geometry));
+      result.geometries.push_back({
+        .key = asset.key,
+        .material = submesh.material_asset_key,
+        .mesh = std::move(mesh),
+      });
     }
     return result;
   }
@@ -256,9 +267,8 @@ protected:
         = WorldMatrix(retained.scene, original_draw.node_index);
       const auto baked_world = WorldMatrix(baked.scene, baked_draw.node_index);
       const auto& original
-        = GeometryFor(retained, original_draw.geometry_key).lods.front();
-      const auto& cooked
-        = GeometryFor(baked, baked_draw.geometry_key).lods.front();
+        = GeometryFor(retained, original_draw.geometry_key).mesh;
+      const auto& cooked = GeometryFor(baked, baked_draw.geometry_key).mesh;
       const auto original_vertices
         = ReadPayload<data::Vertex>(original.vertex_buffer);
       const auto vertices = ReadPayload<data::Vertex>(cooked.vertex_buffer);
@@ -324,7 +334,7 @@ NOLINT_TEST_F(
         < 0,
       scale_x < 0);
     EXPECT_EQ(
-      ReadPayload<uint32_t>(retained.geometries.at(0).lods.at(0).index_buffer),
+      ReadPayload<uint32_t>(retained.geometries.at(0).mesh.index_buffer),
       (std::vector<uint32_t> { 0, 1, 2 }));
     ASSERT_EQ(baked.geometries.size(), 1U);
     ASSERT_EQ(baked.scene.renderables.size(), 1U);
@@ -568,16 +578,7 @@ NOLINT_TEST_F(MeshTransformBakeTest, FbxMapsSharedVariantsAndPerNodeMaterials)
     = GeometryFor(baked, baked.scene.renderables.at(0).geometry_key);
   const auto& second
     = GeometryFor(baked, baked.scene.renderables.at(2).geometry_key);
-  const auto material_key
-    = [](const MeshBuildPipeline::CookedGeometryPayload& geometry)
-    -> data::AssetKey {
-    return oxygen::cooker::test::ReadRecord<data::pak::geometry::SubMeshDesc>(
-      geometry.descriptor_bytes,
-      sizeof(data::pak::geometry::GeometryAssetDesc)
-        + sizeof(data::pak::geometry::MeshDesc))
-      .material_asset_key;
-  };
-  EXPECT_NE(material_key(first), material_key(second));
+  EXPECT_NE(first.material, second.material);
   ExpectEquivalentWorldGeometry(retained, baked);
 }
 } // namespace

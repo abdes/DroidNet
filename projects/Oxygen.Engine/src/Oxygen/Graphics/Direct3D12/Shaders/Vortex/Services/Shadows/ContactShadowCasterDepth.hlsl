@@ -11,18 +11,14 @@
 // view's draw publication.
 
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/VelocityPublications.hlsli"
-#include "Vortex/Contracts/Draw/Vertex.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowPassContracts.hlsli"
-
-#define BX_VERTEX_TYPE Vertex
-#include "Core/Bindless/BindlessHelpers.hlsl"
+#include "Vortex/Shared/MeshVertex.hlsli"
 
 // Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli); they read only the pass constants
+// Vortex/Shared/MeshVertex.hlsli); they read only the pass constants
 // root constant.
 cbuffer RootConstants : register(b2, space0)
 {
@@ -50,8 +46,9 @@ static inline bool TryLoadPassConstants(
 ContactShadowCasterDepthVSOutput VortexContactShadowCasterDepthVS(
     uint vertex_id : SV_VertexID,
     uint instance_id : SV_InstanceID,
-    uint draw_index : SV_StartInstanceLocation)
+    uint start_instance : SV_StartInstanceLocation)
 {
+    const uint draw_index = ResolveDrawIndex(start_instance, instance_id);
     ContactShadowCasterDepthVSOutput output
         = (ContactShadowCasterDepthVSOutput)0;
     output.position = float4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -64,26 +61,13 @@ ContactShadowCasterDepthVSOutput VortexContactShadowCasterDepthVS(
     const DrawFrameBindings draw_bindings
         = LoadDrawFrameBindings(pass_constants.draw_frame_slot);
 
-    DrawMetadata metadata;
-    if (!BX_LoadDrawMetadata(
-            draw_bindings.draw_metadata_slot, draw_index, metadata)) {
+    MeshVertex mesh;
+    if (!TryLoadMeshVertex(draw_bindings, draw_index, vertex_id, mesh)) {
         return output;
     }
-
-    const uint actual_vertex_index
-        = BX_ResolveVertexIndex(metadata, vertex_id);
-    const Vertex vertex
-        = BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
-    output.uv = float4(vertex.texcoord, vertex.texcoord1);
-
-    float4x4 world_matrix;
-    if (!BX_TryLoadInstanceWorldMatrix(
-            draw_bindings.current_worlds_slot, draw_bindings.instance_data_slot,
-            metadata, instance_id, world_matrix)) {
-        return output;
-    }
-    output.position = ComputeMeshClipPosition(world_matrix, vertex.position,
-        ResolveDrawWorldOffset(draw_bindings, draw_index),
+    output.uv = float4(mesh.vertex.texcoord, mesh.vertex.texcoord1);
+    output.position = ComputeMeshClipPosition(mesh.shape.world,
+        mesh.vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index),
         pass_constants.view_matrix, pass_constants.projection_matrix);
     return output;
 }
@@ -98,8 +82,7 @@ void VortexContactShadowCasterDepthPS(ContactShadowCasterDepthVSOutput input)
     }
     const DrawFrameBindings draw_bindings
         = LoadDrawFrameBindings(pass_constants.draw_frame_slot);
-    ApplyMaskedAlphaClip(EvaluateMaskedAlphaTestFromSlots(input.uv,
-        draw_bindings.draw_metadata_slot,
-        draw_bindings.material_shading_constants_slot, input.draw_index));
+    ApplyMaskedAlphaClip(EvaluateMaskedAlphaTestForDraw(
+        input.uv, draw_bindings, input.draw_index));
 #endif
 }

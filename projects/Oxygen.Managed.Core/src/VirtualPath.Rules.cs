@@ -8,7 +8,7 @@ using System.Text;
 namespace Oxygen.Managed.Core;
 
 /// <summary>
-/// The virtual path rules of the engine's <c>Content/Docs/virtual_paths.md</c>, implemented to agree with the engine's
+/// The virtual path rules of the engine's <c>design/content/virtual-paths.md</c>, implemented to agree with the engine's
 /// <c>VirtualPath.h</c> exactly: both run the engine's <c>VirtualPathCases.json</c> in their tests.
 /// </summary>
 public static class VirtualPath

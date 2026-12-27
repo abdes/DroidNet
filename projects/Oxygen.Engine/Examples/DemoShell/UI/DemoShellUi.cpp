@@ -256,6 +256,11 @@ auto DemoShellUi::RegisterCustomPanel(std::shared_ptr<DemoPanel> panel) -> bool
   return true;
 }
 
+auto DemoShellUi::GetSideBarWidth() const -> float
+{
+  return impl_->side_bar.GetWidth();
+}
+
 auto DemoShellUi::GetContentVm() const -> observer_ptr<ContentVm>
 {
   return observer_ptr { impl_->content_vm.get() };

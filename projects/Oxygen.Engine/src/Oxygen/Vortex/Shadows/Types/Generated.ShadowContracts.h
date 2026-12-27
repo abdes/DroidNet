@@ -93,7 +93,7 @@ static_assert(offsetof(DirectionalShadowRecord, first_cascade) == 4U);
 static_assert(offsetof(DirectionalShadowRecord, cascade_count) == 8U);
 static_assert(offsetof(DirectionalShadowRecord, reserved) == 12U);
 
-//! Per-view association from an immutable light selection to its shadow record.
+//! Which shadow record of a view a light has. At the index of the light.
 struct alignas(16) LightShadowReference {
   std::uint32_t projection_kind { kShadowProjectionNone };
   ShadowRecordIndex record_index { kInvalidShadowRecordIndex };
@@ -122,7 +122,7 @@ struct alignas(16) ProjectedLocalShadowRecord {
   float world_texel_size { 0.0F };
   ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
   ShadowArrayLayer array_layer { kInvalidShadowArrayLayer };
-  LightSelectionIndex selection_index { kInvalidLightSelectionIndex };
+  LocalLightIndex light_index { kInvalidLocalLightIndex };
   float shadow_strength { 1.0F };
   glm::vec2 inverse_resolution { 0.0F };
   glm::uvec2 reserved1 { 0U };
@@ -142,7 +142,7 @@ static_assert(offsetof(ProjectedLocalShadowRecord, depth_bias) == 88U);
 static_assert(offsetof(ProjectedLocalShadowRecord, world_texel_size) == 92U);
 static_assert(offsetof(ProjectedLocalShadowRecord, surface_srv) == 96U);
 static_assert(offsetof(ProjectedLocalShadowRecord, array_layer) == 100U);
-static_assert(offsetof(ProjectedLocalShadowRecord, selection_index) == 104U);
+static_assert(offsetof(ProjectedLocalShadowRecord, light_index) == 104U);
 static_assert(offsetof(ProjectedLocalShadowRecord, shadow_strength) == 108U);
 static_assert(offsetof(ProjectedLocalShadowRecord, inverse_resolution) == 112U);
 static_assert(offsetof(ProjectedLocalShadowRecord, reserved1) == 120U);
@@ -161,7 +161,7 @@ struct alignas(16) CubeLocalShadowRecord {
   //! Cube array.
   ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
   ShadowArrayLayer first_array_layer { kInvalidShadowArrayLayer };
-  LightSelectionIndex selection_index { kInvalidLightSelectionIndex };
+  LocalLightIndex light_index { kInvalidLocalLightIndex };
   float shadow_strength { 1.0F };
   glm::vec2 inverse_resolution { 0.0F };
   std::uint32_t pcf_sample_count { 29U };
@@ -182,7 +182,7 @@ static_assert(offsetof(CubeLocalShadowRecord, depth_bias) == 408U);
 static_assert(offsetof(CubeLocalShadowRecord, world_texel_size) == 412U);
 static_assert(offsetof(CubeLocalShadowRecord, surface_srv) == 416U);
 static_assert(offsetof(CubeLocalShadowRecord, first_array_layer) == 420U);
-static_assert(offsetof(CubeLocalShadowRecord, selection_index) == 424U);
+static_assert(offsetof(CubeLocalShadowRecord, light_index) == 424U);
 static_assert(offsetof(CubeLocalShadowRecord, shadow_strength) == 428U);
 static_assert(offsetof(CubeLocalShadowRecord, inverse_resolution) == 432U);
 static_assert(offsetof(CubeLocalShadowRecord, pcf_sample_count) == 440U);

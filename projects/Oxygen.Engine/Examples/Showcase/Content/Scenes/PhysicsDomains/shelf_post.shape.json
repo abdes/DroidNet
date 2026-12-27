@@ -1,0 +1,6 @@
+{
+  "name": "shelf_post",
+  "shape_type": "box",
+  "material_ref": "ground.opmat",
+  "half_extents": [0.2, 0.2, 1.0]
+}

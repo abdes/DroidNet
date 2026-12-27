@@ -13,10 +13,12 @@
 #include <string>
 #include <string_view>
 
+#include <Commands/EditRefusal.h>
 #include <Commands/IComponentPropertyApplier.h>
 #include <Commands/PropertyKeys.h>
 #include <Commands/SchemaEnums.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/SceneNode.h>
 
 namespace oxygen::interop::module {
@@ -55,52 +57,35 @@ namespace oxygen::interop::module {
       if (!camera_ref) {
         throw std::invalid_argument("The node has no perspective camera");
       }
-      auto& camera = camera_ref->get();
-
-      // The whole run is checked before the camera changes: each value
-      // against its field, then the candidate's planes against each other.
-      float near_plane = camera.GetNearPlane();
-      float far_plane = camera.GetFarPlane();
+      // The camera changes only when all entries are valid, each for its field
+      // and all together.
+      auto camera = camera_ref->get().GetSettings();
       for (const auto& entry : entries) {
         const auto field = static_cast<PerspectiveCameraField>(entry.field);
         if (!IsInRange(entry)) {
           throw std::invalid_argument(std::string { to_string(field) }
             + ": camera property value is not valid for its field");
         }
-        if (field == PerspectiveCameraField::kNearPlane) {
-          near_plane = entry.Float();
-        } else if (field == PerspectiveCameraField::kFarPlane) {
-          far_plane = entry.Float();
-        }
-      }
-      if (!(far_plane > near_plane)) {
-        throw std::invalid_argument(
-          "The perspective camera far plane must be beyond its near plane");
-      }
-
-      for (const auto& entry : entries) {
-        const auto field = static_cast<PerspectiveCameraField>(entry.field);
         switch (field) {
         case PerspectiveCameraField::kAspectMode:
-          camera.SetAspectMode(
-            ValidatedMember(ToCameraAspectMode(entry.Int32())));
+          camera.aspect_mode = ValidatedMember(ToCameraAspectMode(entry.Int32()));
           break;
         case PerspectiveCameraField::kFieldOfViewYRadians:
-          camera.SetFieldOfView(entry.Float());
+          camera.fov_y = entry.Float();
           break;
         case PerspectiveCameraField::kAspectRatio:
-          camera.SetAspectRatio(entry.Float());
+          camera.aspect_ratio = entry.Float();
           break;
         case PerspectiveCameraField::kNearPlane:
-          camera.SetNearPlane(entry.Float());
+          camera.near_plane = entry.Float();
           break;
         case PerspectiveCameraField::kFarPlane:
-          camera.SetFarPlane(entry.Float());
+          camera.far_plane = entry.Float();
           break;
         case PerspectiveCameraField::kApertureF:
         case PerspectiveCameraField::kShutterRate:
         case PerspectiveCameraField::kIso: {
-          auto exposure = camera.Exposure();
+          auto& exposure = camera.exposure;
           if (field == PerspectiveCameraField::kApertureF) {
             exposure.aperture_f = entry.Float();
           } else if (field == PerspectiveCameraField::kShutterRate) {
@@ -108,12 +93,16 @@ namespace oxygen::interop::module {
           } else {
             exposure.iso = entry.Float();
           }
-          camera.SetExposure(exposure);
           break;
         }
         case PerspectiveCameraField::kCount:
           break;
         }
+      }
+      oxygen::scene::EditError error;
+      if (!node.GetCamera<oxygen::scene::PerspectiveCamera>().Set(
+            camera, &error)) {
+        ThrowRefused(error);
       }
     }
   };

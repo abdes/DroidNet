@@ -152,6 +152,8 @@ public:
   //! sources; false when either row is not an added source.
   auto Move(RowMove move) -> bool;
 
+  //! The row of a source. It resolves paths on the disk, so nobody may ask
+  //! while a frame is drawn for each thing that it shows.
   [[nodiscard]] auto IndexOf(const std::filesystem::path& path) const
     -> std::optional<std::size_t>;
 

@@ -28,6 +28,7 @@
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Data/PakFormat.h>
 #include <Oxygen/Data/TextureResource.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
@@ -54,6 +55,15 @@ namespace {
       return CubeMapImageLayout::kUnknown;
     }
     return CubeMapImageLayout::kUnknown;
+  }
+
+  auto SetSkyLightColor(scene::SkyLightInterface& sky_light,
+    const SkyboxService::SkyLightParams& params) -> void
+  {
+    sky_light.SetIntensityMul(params.intensity_mul);
+    sky_light.SetDiffuseIntensity(params.diffuse_intensity);
+    sky_light.SetSpecularIntensity(params.specular_intensity);
+    sky_light.SetTintRgb(params.tint_rgb);
   }
 
 } // namespace
@@ -295,62 +305,22 @@ auto SkyboxService::ApplyToScene(const SkyLightParams& params) -> void
     return;
   }
 
-  auto env = scene->GetEnvironment();
-  if (!env) {
-    auto new_env = std::make_unique<scene::SceneEnvironment>();
-
-    if (params.enable_sky_sphere) {
-      auto& sky = new_env->AddSystem<scene::environment::SkySphere>();
-      sky.SetEnabled(true);
-      sky.SetSource(scene::environment::SkySphereSource::kCubemap);
-      sky.SetCubemapResource(current_resource_key_);
-      sky.SetIntensity(params.sky_sphere_intensity);
-    }
-
-    if (params.enable_sky_light) {
-      auto& sky_light = new_env->AddSystem<scene::environment::SkyLight>();
-      sky_light.SetEnabled(true);
-      sky_light.SetSource(
-        scene::environment::SkyLightSource::kSpecifiedCubemap);
-      sky_light.SetCubemapResource(current_resource_key_);
-      sky_light.SetIntensityMul(params.intensity_mul);
-      sky_light.SetDiffuseIntensity(params.diffuse_intensity);
-      sky_light.SetSpecularIntensity(params.specular_intensity);
-      sky_light.SetTintRgb(params.tint_rgb);
-    }
-
-    scene->SetEnvironment(std::move(new_env));
-  } else {
-    if (params.enable_sky_sphere) {
-      auto sky = env->TryGetSystem<scene::environment::SkySphere>();
-      if (!sky) {
-        auto& sky_ref = env->AddSystem<scene::environment::SkySphere>();
-        sky = observer_ptr(&sky_ref);
-      }
-      sky->SetEnabled(true);
-      sky->SetSource(scene::environment::SkySphereSource::kCubemap);
-      sky->SetCubemapResource(current_resource_key_);
-      sky->SetIntensity(params.sky_sphere_intensity);
-    }
-
-    if (params.enable_sky_light) {
-      auto sky_light = env->TryGetSystem<scene::environment::SkyLight>();
-      if (!sky_light) {
-        auto& sky_light_ref = env->AddSystem<scene::environment::SkyLight>();
-        sky_light = observer_ptr(&sky_light_ref);
-      }
-      sky_light->SetEnabled(true);
-      sky_light->SetSource(
-        scene::environment::SkyLightSource::kSpecifiedCubemap);
-      sky_light->SetCubemapResource(current_resource_key_);
-      sky_light->SetIntensityMul(params.intensity_mul);
-      sky_light->SetDiffuseIntensity(params.diffuse_intensity);
-      sky_light->SetSpecularIntensity(params.specular_intensity);
-      sky_light->SetTintRgb(params.tint_rgb);
-    }
+  const auto authoring = scene->BeginAuthoring();
+  if (params.enable_sky_sphere) {
+    auto sky = scene->GetSkySphere();
+    sky.Ensure();
+    sky.SetEnabled(true);
+    sky.SetSource(scene::environment::SkySphereSource::kCubemap);
+    sky.SetCubemapResource(current_resource_key_);
+    sky.SetIntensity(params.sky_sphere_intensity);
   }
   if (params.enable_sky_light) {
-    scene->NotifyEnvironmentAuthoringChange();
+    auto sky_light = scene->GetSkyLight();
+    sky_light.Ensure();
+    sky_light.SetEnabled(true);
+    sky_light.SetSource(scene::environment::SkyLightSource::kSpecifiedCubemap);
+    sky_light.SetCubemapResource(current_resource_key_);
+    SetSkyLightColor(sky_light, params);
   }
 }
 
@@ -381,18 +351,11 @@ auto SkyboxService::UpdateSkyLightParams(const SkyLightParams& params) -> void
     return;
   }
 
-  auto env = scene->GetEnvironment();
-  if (!env) {
-    return;
-  }
-
-  auto sky_light = env->TryGetSystem<scene::environment::SkyLight>();
-  if (sky_light) {
-    sky_light->SetIntensityMul(params.intensity_mul);
-    sky_light->SetDiffuseIntensity(params.diffuse_intensity);
-    sky_light->SetSpecularIntensity(params.specular_intensity);
-    sky_light->SetTintRgb(params.tint_rgb);
-    scene->NotifyEnvironmentAuthoringChange();
+  const auto env = scene->GetEnvironment();
+  if (env != nullptr && env->HasSystem<scene::environment::SkyLight>()) {
+    const auto authoring = scene->BeginAuthoring();
+    auto sky_light = scene->GetSkyLight();
+    SetSkyLightColor(sky_light, params);
   }
 }
 

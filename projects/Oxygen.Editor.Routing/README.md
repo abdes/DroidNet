@@ -2,27 +2,38 @@
 
 Local (embedded) routed navigation for the Oxygen Editor.
 
-This project adapts the shared `DroidNet.Routing` router to work as a **child router** hosted inside an existing editor view model tree (rather than as a top-level, window-targeted router).
+This project adapts the shared `DroidNet.Routing` router to work as a **child
+router** hosted inside an existing editor view model tree (rather than as a
+top-level, window-targeted router).
 
 In other words:
 
-- **Global/WinUI routing** typically selects a navigation _target_ (often a `Window`) and loads the root route into that target.
-- **Local editor routing** always routes **inside the currently active target** and loads content into **outlets owned by view models**.
+- **Global/WinUI routing** typically selects a navigation _target_ (often a
+  `Window`) and loads the root route into that target.
+- **Local editor routing** always routes **inside the currently active target**
+  and loads content into **outlets owned by view models**.
 
 ## What this module provides
 
 - `LocalRouterContext` / `ILocalRouterContext`
   - A navigation context specialized for child routing.
-  - Designed so that local routing is always scoped to `Target.Self` (this is the point of “local”).
+  - Designed so that local routing is always scoped to `Target.Self` (this is
+    the point of “local”).
 - `LocalRouteActivator`
   - Loads activated route view models into the correct `IOutletContainer`.
-  - Uses the nearest parent route view model that implements `IOutletContainer`, or falls back to the context’s `RootViewModel`.
+  - Uses the nearest parent route view model that implements `IOutletContainer`,
+    or falls back to the context’s `RootViewModel`.
 - `LocalRouterContextProvider`
   - A context provider for local routers.
-  - Always returns the same local context and treats it as “created” once `LocalRouter` is assigned.
+  - Always returns the same local context and treats it as “created” once
+    `LocalRouter` is assigned.
 - `RouterScopeModule`
-  - The `DroidNet.Composition` module that gives a window or panel scope its own local router and view location (`IViewLocator`, `ViewModelToView`).
-  - Declares the services it shadows: the router and view location over the application root, and the local router context over an enclosing routed scope (a panel inside a window). It binds the scope's `LocalRouterContext.LocalRouter` to the scope's router when the scope opens.
+  - The `DroidNet.Composition` module that gives a window or panel scope its own
+    local router and view location (`IViewLocator`, `ViewModelToView`).
+  - Declares the services it shadows: the router and view location over the
+    application root, and the local router context over an enclosing routed
+    scope (a panel inside a window). It binds the scope's
+    `LocalRouterContext.LocalRouter` to the scope's router when the scope opens.
 
 ## How local route activation works
 
@@ -47,13 +58,17 @@ Activation behavior in `LocalRouteActivator`:
 
 ## How local navigation contexts work
 
-Local routing intentionally does **not** model multi-window / multi-target navigation:
+Local routing intentionally does **not** model multi-window / multi-target
+navigation:
 
 - `LocalRouterContext` uses `Target.Self` as its `NavigationTargetKey`.
-- `LocalRouterContextProvider` ignores the requested target and always returns the same context.
-- `ActivateContext(...)` is a no-op because the local router does not “activate a target” (there is no window/tab to foreground).
+- `LocalRouterContextProvider` ignores the requested target and always returns
+  the same context.
+- `ActivateContext(...)` is a no-op because the local router does not “activate
+  a target” (there is no window/tab to foreground).
 
-If you need to navigate to a different target (e.g., open/activate a different window), use the parent/global router.
+If you need to navigate to a different target (e.g., open/activate a different
+window), use the parent/global router.
 
 ## Using it (scopes)
 
@@ -89,15 +104,18 @@ Notes:
 
 ## Relationship to Routing.WinUI
 
-This module reuses WinUI routing primitives (notably `IOutletContainer`) for outlet-based content loading, but it is **not** a window context provider.
+This module reuses WinUI routing primitives (notably `IOutletContainer`) for
+outlet-based content loading, but it is **not** a window context provider.
 
-- `Routing.WinUI` (`WindowContextProvider` / `WindowRouteActivator`) is oriented around Windows (`Window`) as navigation targets.
-- `Oxygen.Editor.Routing` (`LocalRouterContextProvider` / `LocalRouteActivator`) is oriented around an already-active editor view model tree as the host.
+- `Routing.WinUI` (`WindowContextProvider` / `WindowRouteActivator`) is oriented
+  around Windows (`Window`) as navigation targets.
+- `Oxygen.Editor.Routing` (`LocalRouterContextProvider` / `LocalRouteActivator`)
+  is oriented around an already-active editor view model tree as the host.
 
 ## Build & test
 
 ```powershell
-dotnet build projects/Oxygen.Editor.Routing/src/Oxygen.Editor.Routing.csproj
+./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Routing/src/Oxygen.Editor.Routing.csproj
 
-dotnet test --project projects/Oxygen.Editor.Routing/tests/Oxygen.Editor.Routing.Tests.csproj
+traverse Invoke-Tests --start projects/Oxygen.Editor.Routing/tests
 ```

@@ -23,7 +23,7 @@
 #include <Oxygen/Data/ProceduralMeshes.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/Types/ActiveMesh.h>
+#include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::testing::SceneNodeTestBase;
@@ -302,64 +302,40 @@ NOLINT_TEST_F(
   EXPECT_EQ(r.GetGeometry(), geometry);
 }
 
-//! Test that GetActiveMesh returns empty when no geometry is attached.
-NOLINT_TEST_F(SceneNodeGeometryTest, GetActiveMesh_NoGeometry_ReturnsEmpty)
+//! Without a geometry there is no level to show.
+NOLINT_TEST_F(SceneNodeGeometryTest, FixedLodIsEmptyWithoutGeometry)
 {
   auto node = scene_->CreateNode("Node");
-  auto r = node.GetRenderable();
-  EXPECT_FALSE(r.HasGeometry());
-  EXPECT_FALSE(r.GetActiveMesh());
+  EXPECT_FALSE(node.GetRenderable().GetFixedLod().has_value());
 }
 
-//! Test that GetActiveMesh returns LOD 0 mesh for single-LOD geometry.
-NOLINT_TEST_F(
-  SceneNodeGeometryTest, GetActiveMesh_SingleLodGeometry_ReturnsLod0)
+//! Every view shows the only level there is, whatever the policy.
+NOLINT_TEST_F(SceneNodeGeometryTest, TheOnlyLodIsFixed)
 {
-  // Arrange
   auto node = scene_->CreateNode("Node");
-  auto r = node.GetRenderable();
-  std::shared_ptr<oxygen::data::Mesh> mesh
-    = oxygen::data::GenerateMesh("Cube/Mesh1", {});
-  auto geometry = MakeSingleLodGeometry(mesh);
-  r.SetGeometry(geometry);
+  auto renderable = node.GetRenderable();
+  renderable.SetGeometry(
+    MakeSingleLodGeometry(oxygen::data::GenerateMesh("Cube/Mesh1", {})));
+  EXPECT_EQ(renderable.GetFixedLod(), oxygen::data::LodIndex {});
 
-  // Act
-  auto active_opt = r.GetActiveMesh();
-
-  // Assert
-  if (!active_opt.has_value()) {
-    ADD_FAILURE() << "the renderable has no active mesh";
-    return;
-  }
-  const auto& active = *active_opt;
-  EXPECT_EQ(active.lod, oxygen::data::LodIndex {});
-  EXPECT_EQ(active.mesh, geometry->MeshAt(oxygen::data::LodIndex {}));
+  renderable.SetLodPolicyOverride(
+    oxygen::scene::DistancePolicy { .thresholds = { 2.0F } });
+  EXPECT_EQ(renderable.GetFixedLod(), oxygen::data::LodIndex {});
 }
 
-//! Test that with two LODs, default policy selects LOD 0.
-NOLINT_TEST_F(SceneNodeGeometryTest, GetActiveMesh_TwoLods_DefaultsToLod0)
+//! With a policy by distance, each view chooses, and the shape does not know.
+NOLINT_TEST_F(SceneNodeGeometryTest, TheLodIsNotFixedWhenViewsChoose)
 {
-  // Arrange
   auto node = scene_->CreateNode("Node");
-  auto r = node.GetRenderable();
-  std::shared_ptr<oxygen::data::Mesh> lod0
-    = oxygen::data::GenerateMesh("Cube/LOD0", {});
-  std::shared_ptr<oxygen::data::Mesh> lod1
-    = oxygen::data::GenerateMesh("Cube/LOD1", {});
-  auto geometry = MakeTwoLodGeometry(lod0, lod1);
-  r.SetGeometry(geometry);
+  auto renderable = node.GetRenderable();
+  renderable.SetGeometry(
+    MakeTwoLodGeometry(oxygen::data::GenerateMesh("Cube/LOD0", {}),
+      oxygen::data::GenerateMesh("Cube/LOD1", {})));
+  EXPECT_EQ(renderable.GetFixedLod(), oxygen::data::LodIndex {});
 
-  // Act
-  auto active_opt = r.GetActiveMesh();
-
-  // Assert
-  if (!active_opt.has_value()) {
-    ADD_FAILURE() << "the renderable has no active mesh";
-    return;
-  }
-  const auto& active = *active_opt;
-  EXPECT_EQ(active.lod, oxygen::data::LodIndex {});
-  EXPECT_EQ(active.mesh, geometry->MeshAt(oxygen::data::LodIndex {}));
+  renderable.SetLodPolicyOverride(
+    oxygen::scene::DistancePolicy { .thresholds = { 2.0F } });
+  EXPECT_FALSE(renderable.GetFixedLod().has_value());
 }
 
 NOLINT_TEST_F(SceneNodeGeometryTest,

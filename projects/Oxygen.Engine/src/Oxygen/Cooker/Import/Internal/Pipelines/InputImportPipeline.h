@@ -26,18 +26,27 @@ namespace oxygen::content::import {
 
 class ImportSession;
 
-//! Pipeline for importing input source JSON files.
+//! Pipeline that cooks one input source (`*.input.json`) per work item.
 /*!
- Supports both source document structures:
- - standalone action (`*.input-action.json`)
- - primary format (`*.input.json`) emitting actions + contexts
+ The source declares actions and mapping contexts. Each one is cooked under
+ the source's identity, its path without `.json`: the action `Jump` of
+ `/Content/Input/Player.input.json` becomes
+ `/Content/Input/Player.input/Jump.oiact`, and contexts get `.oimap`.
+
+ A mapping names its action by a name this source declares, or by a virtual
+ path ending in `.oiact` that resolves through the request's cooked root and
+ its cooked context roots. Every trigger of a mapping is cooked into the
+ context, including the action a chord or chain trigger links to.
+
+ The item fails, with the reason in the session's diagnostics, when the
+ request has no input payload, the source breaks its schema or contract, a
+ referenced action does not resolve or is not an action, or a descriptor
+ cannot be written. Nothing is written when an action does not resolve.
 */
 class InputImportPipeline final : public Object {
   OXYGEN_TYPED(InputImportPipeline)
 
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kSceneAsset;
-
   struct Config final {
     size_t queue_capacity = 64;
     uint32_t worker_count = 2;

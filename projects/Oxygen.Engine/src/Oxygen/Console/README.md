@@ -2,37 +2,42 @@
 
 `Oxygen.Console` provides runtime CVars and a text front end over
 [`Oxygen.Commands`](../Commands/README.md): parsing, history, completion and
-persistence for engine and module settings. It does not store commands; it
-binds console lines to commands in the command registry it is given.
+persistence for engine and module settings. It does not store commands; it binds
+console lines to commands in the command registry it is given.
 
-This module is UI-agnostic by design. It does not depend on ImGui or editor code.
+This module is UI-agnostic by design. It does not depend on ImGui or editor
+code.
 
 ## Goals
 
 - Deterministic runtime configuration at engine-defined sync points.
 - Pluggable registration from multiple engine modules.
-- CVar policy by command source (`local_console`, `config`, `remote`, `automation`, `ui`, `key`).
+- CVar policy by command source (`local_console`, `config`, `remote`,
+  `automation`, `ui`, `key`).
 - Safe persistence for archived CVars and command history.
-- Good UX primitives (history, completion, built-ins) without forcing a UI framework.
+- Good UX primitives (history, completion, built-ins) without forcing a UI
+  framework.
 
 ## Public API Surface
 
-Primary entry point: `oxygen::console::Console` in `src/Oxygen/Console/Console.h`.
+Primary entry point: `oxygen::console::Console` in
+`src/Oxygen/Console/Console.h`.
 
 Key operations:
 
 - `RegisterCVar(...)`
 - `ApplyStartupPlan(...)`
-- `Parse(line)`: bind a whole line (commands separated by `;`) to
-  invocations, or return the first error without running anything
-- `Execute(line, context)`: parse and run a line synchronously (startup,
-  `exec`, configuration); an asynchronous command returns `kPending`, because
-  only a dispatcher can run it
-- `RecordHistory(line)`, `RecordExecution(line, result)`: used by a
-  dispatcher that runs lines itself
+- `Parse(line)`: bind a whole line (commands separated by `;`) to invocations,
+  or return the first error without running anything
+- `Execute(line, context)`: parse and run a line synchronously (startup, `exec`,
+  configuration); an asynchronous command returns `kPending`, because only a
+  dispatcher can run it
+- `RecordHistory(line)`, `RecordExecution(line, result)`: used by a dispatcher
+  that runs lines itself
 - `Complete(prefix)` and completion cycling helpers
 - `ApplyLatchedCVars()`
-- `SaveArchiveCVars(path_finder, mode)` / `LoadArchiveCVars(path_finder, context)`
+- `SaveArchiveCVars(path_finder, mode)` /
+  `LoadArchiveCVars(path_finder, context)`
 - `SaveHistory(path_finder)` / `LoadHistory(path_finder)`
 - `ApplyCommandLineOverrides(args, context)`
 - `SetSourcePolicy(...)`: CVar mutation, `DevOnly` and `Cheat` allowance per
@@ -56,7 +61,8 @@ Core flags (`CVarFlags`):
 - `kDevOnly`: gated by source policy/shipping mode.
 - `kRequiresRestart`: stores pending restart value semantics.
 - `kLatched`: stage value and apply on `ApplyLatchedCVars()`.
-- `kRenderThreadSafe`: explicitly marked safe for render-thread visibility contracts.
+- `kRenderThreadSafe`: explicitly marked safe for render-thread visibility
+  contracts.
 - `kHidden`: excluded from normal discovery APIs unless explicitly requested.
 
 Each CVar is represented as a `CVarSnapshot`:
@@ -77,18 +83,23 @@ Value provenance is tracked internally with this precedence ladder:
 
 Terms:
 
-- `AppDefault`: the app/module baseline default or startup-effective value when it is not an explicit override.
-- `StartupExplicit`: explicit startup intent for this session, typically from CLI/options/bootstrap code.
+- `AppDefault`: the app/module baseline default or startup-effective value when
+  it is not an explicit override.
+- `StartupExplicit`: explicit startup intent for this session, typically from
+  CLI/options/bootstrap code.
 - `RuntimeExplicit`: interactive or programmatic runtime mutation after startup.
 - `PersistedPreference`: a cached archive preference loaded from disk.
-- `AppForced`: a host-owned value that must not be overridden or promoted into the archive.
+- `AppForced`: a host-owned value that must not be overridden or promoted into
+  the archive.
 
 Registration keeps the default path simple:
 
 - `RegisterCVar(definition)` for normal CVars.
-- `RegisterCVar(definition, options)` when a module needs to supply a startup-effective app default or forced value.
+- `RegisterCVar(definition, options)` when a module needs to supply a
+  startup-effective app default or forced value.
 
-Startup-only overrides should be passed through `ConsoleStartupPlan`, not by calling `SetCVarFromText()` during bootstrap.
+Startup-only overrides should be passed through `ConsoleStartupPlan`, not by
+calling `SetCVarFromText()` during bootstrap.
 
 Handle type:
 
@@ -97,9 +108,8 @@ Handle type:
 ## Commands
 
 Commands, their parameters, results and command policy belong to
-[`Oxygen.Commands`](../Commands/README.md). The console registers its
-built-ins into the command registry it is given and unregisters them when it
-is destroyed:
+[`Oxygen.Commands`](../Commands/README.md). The console registers its built-ins
+into the command registry it is given and unregisters them when it is destroyed:
 
 - `help [name]`
 - `find <pattern>`
@@ -122,12 +132,13 @@ Completion:
 
 - Case-insensitive prefix completion for commands and CVars.
 - Ranking blends prefix quality with usage frequency/recency.
-- Cycling APIs for UI adapters (`BeginCompletionCycle`, `NextCompletion`, `PreviousCompletion`).
+- Cycling APIs for UI adapters (`BeginCompletionCycle`, `NextCompletion`,
+  `PreviousCompletion`).
 
 History:
 
-- In-memory bounded history with adjacent dedupe behavior; only lines typed
-  in the console (`local_console`) are recorded.
+- In-memory bounded history with adjacent dedupe behavior; only lines typed in
+  the console (`local_console`) are recorded.
 - JSON persistence support via `SaveHistory`/`LoadHistory`.
 - Execution record buffer for UI/log adapters.
 
@@ -146,8 +157,10 @@ Formats:
 Archive load is passive:
 
 - loading records persisted preferences in the registry
-- a persisted value only becomes live if no higher-precedence source already owns the CVar
-- late-registered archived CVars still receive cached startup and persisted values in precedence order
+- a persisted value only becomes live if no higher-precedence source already
+  owns the CVar
+- late-registered archived CVars still receive cached startup and persisted
+  values in precedence order
 
 Archive save modes:
 
@@ -167,8 +180,30 @@ Runtime logging:
 ## Source Policy
 
 Each command source has a CVar policy: whether it may set CVars, and whether
-`DevOnly` and `Cheat` CVars are allowed. Command policy and the audit hook
-are per source in the command registry.
+`DevOnly` and `Cheat` CVars are allowed. Command policy and the audit hook are
+per source in the command registry.
+
+## Console CVar precedence
+
+Archived CVars are provenance-aware. Live values follow this precedence ladder:
+
+1. `AppForced`
+2. `RuntimeExplicit`
+3. `StartupExplicit`
+4. `PersistedPreference`
+5. `AppDefault`
+
+Important rules:
+
+- Archive load is passive. It records persisted preferences and only applies
+  them when no higher-precedence source already owns the live value.
+- App and module config objects carry operational values, not parallel
+  provenance metadata.
+- Explicit startup intent should be passed through
+  `oxygen::console::ConsoleStartupPlan`, not by calling `SetCVarFromText()`
+  during startup.
+- Automatic archive save does not promote startup-only overrides; explicit save
+  does, except for `AppForced` values.
 
 ## Engine Integration Pattern
 
@@ -178,8 +213,8 @@ Recommended orchestration (already used by `AsyncEngine`):
 2. Apply `ConsoleStartupPlan`.
 3. Load persisted archive preferences.
 4. Register service/module console bindings.
-5. At deterministic frame boundary (FrameStart):
-   `ApplyLatchedCVars()` then apply module-owned runtime CVars.
+5. At deterministic frame boundary (FrameStart): `ApplyLatchedCVars()` then
+   apply module-owned runtime CVars.
 
 Inversion-of-control pattern for modules:
 
@@ -197,7 +232,8 @@ Keep module layering clean:
 - Host: posts console and palette lines to the command dispatcher
   (`Oxygen.Control`), and owns layout and persistence of panel geometry.
 
-This keeps runtime console functionality usable in non-ImGui and non-editor builds.
+This keeps runtime console functionality usable in non-ImGui and non-editor
+builds.
 
 ## Minimal Example
 
@@ -243,5 +279,7 @@ Tests live under `src/Oxygen/Console/test` and cover:
 
 ## Notes
 
-- If a setter has side effects, make it idempotent. `ApplyConsoleCVars()` is expected to run at a fixed frame sync point.
-- Prefer module-scoped naming prefixes for symbols (for example `ngin.*`, `gfx.*`, `nput.*`, `cntt.*`).
+- If a setter has side effects, make it idempotent. `ApplyConsoleCVars()` is
+  expected to run at a fixed frame sync point.
+- Prefer module-scoped naming prefixes for symbols (for example `ngin.*`,
+  `gfx.*`, `nput.*`, `cntt.*`).

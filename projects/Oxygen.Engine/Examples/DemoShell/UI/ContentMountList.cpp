@@ -250,8 +250,10 @@ auto ContentMountList::IndexOf(const std::filesystem::path& path) const
   if (path.empty()) {
     return std::nullopt;
   }
+  const auto wanted = runtime::NormalizePath(path);
   for (std::size_t index = 0; index < rows_.size(); ++index) {
-    if (!rows_.at(index).path.empty() && SamePath(rows_.at(index).path, path)) {
+    const auto& row = rows_.at(index);
+    if (!row.path.empty() && runtime::NormalizePath(row.path) == wanted) {
       return index;
     }
   }

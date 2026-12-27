@@ -49,9 +49,9 @@ constexpr ModulePriority kRendererModulePriority { kModulePriorityLowest };
 constexpr ModulePriority kImGuiModulePriority { 1000U };
 // Scripting should run early so gameplay modules observe script state.
 constexpr ModulePriority kScriptingModulePriority { 1U };
-// Physics sync should run late in the frame (after gameplay/scripts) to push
-// kinematic updates, and before scene observer sync so dynamic physics
-// transforms are propagated to the renderer.
+// Physics steps after scripts have pushed in the same fixed step. In scene
+// mutation, it runs before scene observer sync, so that observers hear of the
+// places that it writes.
 constexpr ModulePriority kPhysicsModulePriority {
   (std::numeric_limits<std::uint32_t>::max)() - 2U
 };

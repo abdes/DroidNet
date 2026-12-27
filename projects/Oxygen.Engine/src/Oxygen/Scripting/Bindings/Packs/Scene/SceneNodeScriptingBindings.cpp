@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -14,12 +15,12 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <lua.h>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -83,7 +84,7 @@ namespace {
 
   auto ParseSlotRef(
     lua_State* state, const int index, scene::SceneNode::Scripting& scripting)
-    -> const scene::ScriptingComponent::Slot*
+    -> observer_ptr<const scene::ScriptingComponent::Slot>
   {
     const ScopedLuaStackTop stack_guard(state, "ParseSlotRef");
     if (lua_type(state, index) != LUA_TTABLE) {
@@ -115,7 +116,7 @@ namespace {
     if (ptr != slot) {
       return nullptr;
     }
-    return slot;
+    return observer_ptr { slot };
   }
 
   auto ParseScriptParam(
@@ -207,7 +208,7 @@ namespace {
 
   auto SceneNodeScripting(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -222,7 +223,7 @@ namespace {
 
   auto SceneNodeAttachScripting(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -233,7 +234,7 @@ namespace {
 
   auto SceneNodeDetachScripting(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -244,7 +245,7 @@ namespace {
 
   auto SceneNodeHasScripting(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -255,7 +256,7 @@ namespace {
 
   auto SceneNodeScriptingSlotsCount(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushinteger(state, 0);
       return 1;
@@ -272,7 +273,7 @@ namespace {
   auto SceneNodeScriptingSlots(lua_State* state) -> int
   {
     const int entry_top = lua_gettop(state);
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_newtable(state);
       CHECK_F(lua_gettop(state) == entry_top + 1, "stack imbalance");
@@ -296,7 +297,7 @@ namespace {
   auto SceneNodeScriptingAddSlot(lua_State* state) -> int
   {
     const int entry_top = lua_gettop(state);
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       CHECK_F(lua_gettop(state) == entry_top + 1, "stack imbalance");
@@ -336,7 +337,7 @@ namespace {
 
   auto SceneNodeScriptingRemoveSlot(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -346,7 +347,7 @@ namespace {
       return 1;
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -369,7 +370,7 @@ namespace {
       return 1;
     };
 
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       return push_and_check_bool(false);
     }
@@ -377,7 +378,7 @@ namespace {
       return push_and_check_bool(false);
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       return push_and_check_bool(false);
     }
@@ -400,7 +401,7 @@ namespace {
 
   auto SceneNodeScriptingGetParam(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -410,7 +411,7 @@ namespace {
       return 1;
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -432,7 +433,7 @@ namespace {
 
   auto SceneNodeScriptingParams(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_newtable(state);
       return 1;
@@ -442,7 +443,7 @@ namespace {
       return 1;
     }
     auto scripting = node->GetScripting();
-    const auto* slot = ParseSlotRef(state, 2, scripting);
+    const auto slot = ParseSlotRef(state, 2, scripting);
     if (slot == nullptr) {
       lua_newtable(state);
       return 1;

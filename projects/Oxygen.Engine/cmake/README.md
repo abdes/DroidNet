@@ -1,8 +1,8 @@
 # CMake Helper Notes
 
 For ownership, rationale and change-review principles, see
-[Build System Design](../design/BUILD_SYSTEM.md). This reference documents the
-concrete helper APIs and workflows.
+[Build System Design](../BUILD_SYSTEM.md). This reference documents the concrete
+helper APIs and workflows.
 
 ## Module declarations, diagnostics and IDE headers
 
@@ -230,7 +230,7 @@ workspace inputs now affect tooling but remain outside the component Git scope;
 their lock-derived exported requirements are tracked separately by Conan
 revisions. This is not a complete build-input identity. Extending the scope
 requires matching CMake and Conan changes and their parity tests; see the
-[provenance boundary](../design/BUILD_SYSTEM.md#11-report-provenance-without-inventing-release-policy).
+[provenance boundary](../BUILD_SYSTEM.md#11-report-provenance-without-inventing-release-policy).
 
 The existing string API reports:
 
@@ -347,11 +347,10 @@ configured by the parent through
 `CMAKE_C_COMPILER_LAUNCHER`/`CMAKE_CXX_COMPILER_LAUNCHER`; `OXYGEN_USE_CCACHE`
 is a standalone option and is rejected when embedded.
 
-Composition's existing `oxygen::cs-init` target remains available in static
-builds for applications that need its cross-module registry initialization
-contract. The same six modules are available through the Conan recipe and native
-installed exports; see
-[Conan package consumption](#consume-oxygen-through-conan).
+Composition is always built as a DLL, also where the rest of the engine is
+linked statically: the registry of types that it holds exists once in a program.
+The same six modules are available through the Conan recipe and native installed
+exports; see [Conan package consumption](#consume-oxygen-through-conan).
 
 ## Compiler policy and instrumentation
 

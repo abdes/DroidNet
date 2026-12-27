@@ -1,98 +1,388 @@
 {
   "actions": [
     {
-      "name": "VehicleForwardAction",
+      "name": "Walk",
+      "type": "axis2d",
+      "consumes_input": true,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "Turn",
+      "type": "axis1d",
+      "consumes_input": true,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "Jump",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Drive",
+      "type": "axis2d",
+      "consumes_input": true,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "Brake",
       "type": "axis1d",
       "consumes_input": true
     },
     {
-      "name": "VehicleReverseAction",
+      "name": "HandBrake",
       "type": "axis1d",
       "consumes_input": true
     },
     {
-      "name": "VehicleSteerLeftAction",
+      "name": "HoldLook",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "LookOnFoot",
+      "type": "axis2d",
+      "consumes_input": true
+    },
+    {
+      "name": "LookInVehicle",
+      "type": "axis2d",
+      "consumes_input": true
+    },
+    {
+      "name": "KeepMouse",
+      "type": "axis2d",
+      "consumes_input": true
+    },
+    {
+      "name": "Zoom",
       "type": "axis1d",
       "consumes_input": true
     },
     {
-      "name": "VehicleSteerRightAction",
-      "type": "axis1d",
+      "name": "ChangeControl",
+      "type": "bool",
       "consumes_input": true
     },
     {
-      "name": "VehicleBrakeAction",
-      "type": "axis1d",
+      "name": "ChangeCamera",
+      "type": "bool",
       "consumes_input": true
     },
     {
-      "name": "VehicleHandbrakeAction",
-      "type": "axis1d",
+      "name": "TurnSun",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "HandOver",
+      "type": "bool",
       "consumes_input": true
     }
   ],
   "contexts": [
     {
-      "name": "PhysicsDomainsVehicleContext",
+      "name": "Walking",
       "priority": 120,
       "mappings": [
         {
-          "action": "VehicleForwardAction",
+          "action": "Walk",
+          "slot": "W",
+          "scale": [0.0, 1.0],
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Walk",
+          "slot": "S",
+          "scale": [0.0, -1.0],
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Walk",
+          "slot": "A",
+          "scale": [-1.0, 0.0],
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Walk",
+          "slot": "D",
+          "scale": [1.0, 0.0],
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Turn",
+          "slot": "Q",
+          "scale": [1.0, 1.0],
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Turn",
+          "slot": "E",
+          "scale": [-1.0, -1.0],
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Jump",
+          "slot": "Space",
+          "triggers": [
+            {
+              "type": "pressed",
+              "behavior": "explicit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Driving",
+      "priority": 120,
+      "mappings": [
+        {
+          "action": "Drive",
           "slot": "Up",
+          "scale": [0.0, 1.0],
           "triggers": [
             {
               "type": "down",
-              "behavior": "implicit"
+              "behavior": "explicit"
             }
           ]
         },
         {
-          "action": "VehicleReverseAction",
+          "action": "Drive",
           "slot": "Down",
+          "scale": [0.0, -1.0],
           "triggers": [
             {
               "type": "down",
-              "behavior": "implicit"
+              "behavior": "explicit"
             }
           ]
         },
         {
-          "action": "VehicleSteerLeftAction",
+          "action": "Drive",
           "slot": "Left",
+          "scale": [-1.0, 0.0],
           "triggers": [
             {
               "type": "down",
-              "behavior": "implicit"
+              "behavior": "explicit"
             }
           ]
         },
         {
-          "action": "VehicleSteerRightAction",
+          "action": "Drive",
           "slot": "Right",
+          "scale": [1.0, 0.0],
           "triggers": [
             {
               "type": "down",
-              "behavior": "implicit"
+              "behavior": "explicit"
             }
           ]
         },
         {
-          "action": "VehicleBrakeAction",
+          "action": "Brake",
           "slot": "Space",
           "triggers": [
             {
               "type": "down",
-              "behavior": "implicit"
+              "behavior": "explicit"
             }
           ]
         },
         {
-          "action": "VehicleHandbrakeAction",
-          "slot": "LeftShift",
+          "action": "HandBrake",
+          "slot": "H",
           "triggers": [
             {
               "type": "down",
-              "behavior": "implicit"
+              "behavior": "explicit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FollowingOnFoot",
+      "priority": 125,
+      "mappings": [
+        {
+          "action": "HoldLook",
+          "slot": "RightMouseButton",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "LookOnFoot",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            },
+            {
+              "type": "action_chain",
+              "behavior": "implicit",
+              "linked_action": "HoldLook",
+              "require_prerequisite_held": true
+            }
+          ]
+        },
+        {
+          "action": "KeepMouse",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            }
+          ]
+        },
+        {
+          "action": "Zoom",
+          "slot": "MouseWheelY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FollowingInVehicle",
+      "priority": 125,
+      "mappings": [
+        {
+          "action": "HoldLook",
+          "slot": "RightMouseButton",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "LookInVehicle",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            },
+            {
+              "type": "action_chain",
+              "behavior": "implicit",
+              "linked_action": "HoldLook",
+              "require_prerequisite_held": true
+            }
+          ]
+        },
+        {
+          "action": "KeepMouse",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            }
+          ]
+        },
+        {
+          "action": "Zoom",
+          "slot": "MouseWheelY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Demo",
+      "priority": 130,
+      "mappings": [
+        {
+          "action": "ChangeControl",
+          "slot": "F",
+          "triggers": [
+            {
+              "type": "pressed",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "ChangeCamera",
+          "slot": "C",
+          "triggers": [
+            {
+              "type": "pressed",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "TurnSun",
+          "slot": "G",
+          "triggers": [
+            {
+              "type": "pressed",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "HandOver",
+          "slot": "T",
+          "triggers": [
+            {
+              "type": "pressed",
+              "behavior": "explicit"
             }
           ]
         }

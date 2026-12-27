@@ -7,7 +7,6 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -15,7 +14,6 @@
 
 #include <lua.h>
 
-#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
@@ -150,9 +148,49 @@ namespace {
     return any && std::isfinite(out.GetEv());
   }
 
+  //! Reads what the table has into \p camera. False when it is no good.
+  auto TryReadPerspective(lua_State* state, const int table_index,
+    scene::PerspectiveCameraSettings& camera) -> bool
+  {
+    const auto mode = ReadAspectMode(state, table_index, camera.aspect_mode);
+    if (!mode) {
+      return false;
+    }
+    camera.aspect_mode = *mode;
+    (void)TryGetNumberField(state, table_index, "fov_y", camera.fov_y);
+    (void)TryGetNumberField(state, table_index, "aspect", camera.aspect_ratio);
+    (void)TryGetNumberField(
+      state, table_index, "near_plane", camera.near_plane);
+    (void)TryGetNumberField(state, table_index, "far_plane", camera.far_plane);
+    return true;
+  }
+
+  //! Reads the box into \p camera. A plane that the table does not have gets
+  //! its default. False, and nothing is read, when a side is missing.
+  auto TryReadExtents(lua_State* state, const int table_index,
+    scene::OrthographicCameraSettings& camera) -> bool
+  {
+    constexpr auto kDefaults = scene::OrthographicCameraSettings {};
+    auto box = camera;
+    box.near_plane = kDefaults.near_plane;
+    box.far_plane = kDefaults.far_plane;
+    const bool has_sides
+      = TryGetNumberField(state, table_index, "left", box.left)
+      && TryGetNumberField(state, table_index, "right", box.right)
+      && TryGetNumberField(state, table_index, "bottom", box.bottom)
+      && TryGetNumberField(state, table_index, "top", box.top);
+    if (!has_sides) {
+      return false;
+    }
+    (void)TryGetNumberField(state, table_index, "near_plane", box.near_plane);
+    (void)TryGetNumberField(state, table_index, "far_plane", box.far_plane);
+    camera = box;
+    return true;
+  }
+
   auto SceneNodeCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -167,69 +205,32 @@ namespace {
 
   auto SceneNodeAttachPerspectiveCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    auto camera = std::make_unique<scene::PerspectiveCamera>();
-    if (lua_istable(state, 2) != 0) {
-      const auto mode = ReadAspectMode(state, 2, camera->GetAspectMode());
-      if (!mode) {
-        lua_pushboolean(state, 0);
-        return 1;
-      }
-      camera->SetAspectMode(*mode);
-      float value = 0.0F;
-      if (TryGetNumberField(state, 2, "fov_y", value)) {
-        camera->SetFieldOfView(value);
-      }
-      if (TryGetNumberField(state, 2, "aspect", value)) {
-        camera->SetAspectRatio(value);
-      }
-      if (TryGetNumberField(state, 2, "near_plane", value)) {
-        camera->SetNearPlane(value);
-      }
-      if (TryGetNumberField(state, 2, "far_plane", value)) {
-        camera->SetFarPlane(value);
-      }
-    }
-    lua_pushboolean(state, node->AttachCamera(std::move(camera)) ? 1 : 0);
+    const auto node = TryCheckSceneNode(state, 1);
+    auto camera = scene::PerspectiveCameraSettings {};
+    const bool valid = node != nullptr
+      && (lua_istable(state, 2) == 0 || TryReadPerspective(state, 2, camera));
+    const bool attached
+      = valid && node->GetCamera<scene::PerspectiveCamera>().Attach(camera);
+    lua_pushboolean(state, attached ? 1 : 0);
     return 1;
   }
 
   auto SceneNodeAttachOrthographicCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    auto camera = std::make_unique<scene::OrthographicCamera>();
+    const auto node = TryCheckSceneNode(state, 1);
+    auto camera = scene::OrthographicCameraSettings {};
     if (lua_istable(state, 2) != 0) {
-      float left = 0.0F;
-      float right = 0.0F;
-      float bottom = 0.0F;
-      float top = 0.0F;
-      float near_plane = 0.1F;
-      float far_plane = 1000.0F;
-      const bool has_extents = TryGetNumberField(state, 2, "left", left)
-        && TryGetNumberField(state, 2, "right", right)
-        && TryGetNumberField(state, 2, "bottom", bottom)
-        && TryGetNumberField(state, 2, "top", top);
-      (void)TryGetNumberField(state, 2, "near_plane", near_plane);
-      (void)TryGetNumberField(state, 2, "far_plane", far_plane);
-      if (has_extents) {
-        camera->SetExtents(left, right, bottom, top, near_plane, far_plane);
-      }
+      (void)TryReadExtents(state, 2, camera);
     }
-    lua_pushboolean(state, node->AttachCamera(std::move(camera)) ? 1 : 0);
+    const bool attached = node != nullptr
+      && node->GetCamera<scene::OrthographicCamera>().Attach(camera);
+    lua_pushboolean(state, attached ? 1 : 0);
     return 1;
   }
 
   auto SceneNodeDetachCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -240,7 +241,7 @@ namespace {
 
   auto SceneNodeHasCamera(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
@@ -251,7 +252,7 @@ namespace {
 
   auto SceneNodeCameraType(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -270,7 +271,7 @@ namespace {
 
   auto SceneNodeCameraGetPerspective(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -298,53 +299,22 @@ namespace {
 
   auto SceneNodeCameraSetPerspective(lua_State* state) -> int
   {
-    const int entry_top = lua_gettop(state);
-    if (entry_top < 2) {
-      lua_pushboolean(state, 0);
-      return 1;
+    const auto node = TryCheckSceneNode(state, 1);
+    bool accepted = false;
+    if (node != nullptr && lua_istable(state, 2) != 0) {
+      if (const auto camera = node->GetCameraAs<scene::PerspectiveCamera>()) {
+        auto settings = camera->get().GetSettings();
+        accepted = TryReadPerspective(state, 2, settings)
+          && node->GetCamera<scene::PerspectiveCamera>().Set(settings);
+      }
     }
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    const auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
-    if (!cam.has_value()) {
-      lua_pushboolean(state, 0);
-      CHECK_F(lua_gettop(state) == entry_top + 1, "stack imbalance");
-      return 1;
-    }
-    const auto mode = ReadAspectMode(state, 2, cam->get().GetAspectMode());
-    if (!mode) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    cam->get().SetAspectMode(*mode);
-    float value = 0.0F;
-    if (TryGetNumberField(state, 2, "fov_y", value)) {
-      cam->get().SetFieldOfView(value);
-    }
-    if (TryGetNumberField(state, 2, "aspect", value)) {
-      cam->get().SetAspectRatio(value);
-    }
-    if (TryGetNumberField(state, 2, "near_plane", value)) {
-      cam->get().SetNearPlane(value);
-    }
-    if (TryGetNumberField(state, 2, "far_plane", value)) {
-      cam->get().SetFarPlane(value);
-    }
-    lua_pushboolean(state, 1);
-    CHECK_F(lua_gettop(state) == entry_top + 1, "stack imbalance");
+    lua_pushboolean(state, accepted ? 1 : 0);
     return 1;
   }
 
   auto SceneNodeCameraGetOrthographic(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -373,176 +343,79 @@ namespace {
 
   auto SceneNodeCameraSetOrthographic(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
+    const auto node = TryCheckSceneNode(state, 1);
+    bool accepted = false;
+    if (node != nullptr && lua_istable(state, 2) != 0) {
+      if (const auto camera = node->GetCameraAs<scene::OrthographicCamera>()) {
+        auto settings = camera->get().GetSettings();
+        accepted = TryReadExtents(state, 2, settings)
+          && node->GetCamera<scene::OrthographicCamera>().Set(settings);
+      }
     }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    const auto cam = node->GetCameraAs<scene::OrthographicCamera>();
-    if (!cam.has_value()) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    float left = 0.0F;
-    float right = 0.0F;
-    float bottom = 0.0F;
-    float top = 0.0F;
-    float near_plane = 0.1F;
-    float far_plane = 1000.0F;
-    if (!(TryGetNumberField(state, 2, "left", left)
-          && TryGetNumberField(state, 2, "right", right)
-          && TryGetNumberField(state, 2, "bottom", bottom)
-          && TryGetNumberField(state, 2, "top", top))) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    (void)TryGetNumberField(state, 2, "near_plane", near_plane);
-    (void)TryGetNumberField(state, 2, "far_plane", far_plane);
-    cam->get().SetExtents(left, right, bottom, top, near_plane, far_plane);
-    lua_pushboolean(state, 1);
+    lua_pushboolean(state, accepted ? 1 : 0);
     return 1;
   }
 
   auto SceneNodeCameraGetViewport(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
+    const auto node = TryCheckSceneNode(state, 1);
+    const bool pushed = node != nullptr
+      && node->VisitCamera([state](auto /*camera*/, const auto& now) -> bool {
+           const auto& viewport = now.GetViewport();
+           return viewport && PushViewport(state, *viewport) == 1;
+         });
+    if (!pushed) {
       lua_pushnil(state);
-      return 1;
     }
-    if (const auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
-      cam.has_value()) {
-      const auto vp = cam->get().GetViewport();
-      if (!vp.has_value()) {
-        lua_pushnil(state);
-        return 1;
-      }
-      return PushViewport(state, *vp);
-    }
-    if (const auto cam = node->GetCameraAs<scene::OrthographicCamera>();
-      cam.has_value()) {
-      const auto vp = cam->get().GetViewport();
-      if (!vp.has_value()) {
-        lua_pushnil(state);
-        return 1;
-      }
-      return PushViewport(state, *vp);
-    }
-    lua_pushnil(state);
     return 1;
   }
 
   auto SceneNodeCameraSetViewport(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
+    const auto node = TryCheckSceneNode(state, 1);
+    auto viewport = std::optional<ViewPort> {};
+    bool valid = node != nullptr;
+    if (lua_isnil(state, 2) == 0) {
+      valid = valid && lua_type(state, 2) == LUA_TTABLE
+        && TryReadViewport(state, 2, viewport.emplace());
     }
-    if (lua_isnil(state, 2) != 0) {
-      if (auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
-        cam.has_value()) {
-        cam->get().ResetViewport();
-        lua_pushboolean(state, 1);
-        return 1;
-      }
-      if (auto cam = node->GetCameraAs<scene::OrthographicCamera>();
-        cam.has_value()) {
-        cam->get().ResetViewport();
-        lua_pushboolean(state, 1);
-        return 1;
-      }
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    ViewPort vp {};
-    if (!TryReadViewport(state, 2, vp)) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
-      cam.has_value()) {
-      cam->get().SetViewport(vp);
-      lua_pushboolean(state, 1);
-      return 1;
-    }
-    if (auto cam = node->GetCameraAs<scene::OrthographicCamera>();
-      cam.has_value()) {
-      cam->get().SetViewport(vp);
-      lua_pushboolean(state, 1);
-      return 1;
-    }
-    lua_pushboolean(state, 0);
+    const bool accepted = valid
+      && node->VisitCamera([&](auto camera, const auto& /*now*/) -> bool {
+           return camera.SetViewport(viewport);
+         });
+    lua_pushboolean(state, accepted ? 1 : 0);
     return 1;
   }
 
   auto SceneNodeCameraGetExposure(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
+    const auto node = TryCheckSceneNode(state, 1);
+    const bool pushed = node != nullptr
+      && node->VisitCamera([state](auto /*camera*/, const auto& now) -> bool {
+           return PushExposure(state, now.Exposure()) == 1;
+         });
+    if (!pushed) {
       lua_pushnil(state);
-      return 1;
     }
-    if (const auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
-      cam.has_value()) {
-      return PushExposure(state, cam->get().Exposure());
-    }
-    if (const auto cam = node->GetCameraAs<scene::OrthographicCamera>();
-      cam.has_value()) {
-      return PushExposure(state, cam->get().Exposure());
-    }
-    lua_pushnil(state);
     return 1;
   }
 
   auto SceneNodeCameraSetExposure(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
-    if (node == nullptr) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (lua_type(state, 2) != LUA_TTABLE) {
-      lua_pushboolean(state, 0);
-      return 1;
-    }
-    if (auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
-      cam.has_value()) {
-      auto exposure = cam->get().Exposure();
-      if (!TryReadExposure(state, 2, exposure)) {
-        lua_pushboolean(state, 0);
-        return 1;
-      }
-      cam->get().SetExposure(exposure);
-      lua_pushboolean(state, 1);
-      return 1;
-    }
-    if (auto cam = node->GetCameraAs<scene::OrthographicCamera>();
-      cam.has_value()) {
-      auto exposure = cam->get().Exposure();
-      if (!TryReadExposure(state, 2, exposure)) {
-        lua_pushboolean(state, 0);
-        return 1;
-      }
-      cam->get().SetExposure(exposure);
-      lua_pushboolean(state, 1);
-      return 1;
-    }
-    lua_pushboolean(state, 0);
+    const auto node = TryCheckSceneNode(state, 1);
+    const bool accepted = node != nullptr && lua_type(state, 2) == LUA_TTABLE
+      && node->VisitCamera([state](auto camera, const auto& now) -> bool {
+           auto exposure = now.Exposure();
+           return TryReadExposure(state, 2, exposure)
+             && camera.SetExposure(exposure);
+         });
+    lua_pushboolean(state, accepted ? 1 : 0);
     return 1;
   }
 
   template <auto Getter> auto CameraGetPerspectiveFloat(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -556,14 +429,14 @@ namespace {
     return 1;
   }
 
-  template <auto Setter> auto CameraSetPerspectiveFloat(lua_State* state) -> int
+  template <auto Field> auto CameraSetPerspectiveFloat(lua_State* state) -> int
   {
-    auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
-    auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
+    const auto cam = node->GetCameraAs<scene::PerspectiveCamera>();
     if (!cam.has_value()) {
       lua_pushboolean(state, 0);
       return 1;
@@ -573,8 +446,11 @@ namespace {
       return 1;
     }
     const auto v = static_cast<float>(lua_tonumber(state, 2));
-    (cam->get().*Setter)(v);
-    lua_pushboolean(state, 1);
+    auto settings = cam->get().GetSettings();
+    settings.*Field = v;
+    const bool accepted
+      = node->GetCamera<scene::PerspectiveCamera>().Set(settings);
+    lua_pushboolean(state, accepted ? 1 : 0);
     return 1;
   }
 
@@ -668,7 +544,8 @@ namespace {
     },
     {
       .name = "camera_set_fov_y_radians",
-      .function = CameraSetPerspectiveFloat<&spc::SetFieldOfView>,
+      .function
+      = CameraSetPerspectiveFloat<&scene::PerspectiveCameraSettings::fov_y>,
       .signature = "(radians: number) -> boolean",
     },
     {
@@ -678,7 +555,8 @@ namespace {
     },
     {
       .name = "camera_set_aspect_ratio",
-      .function = CameraSetPerspectiveFloat<&spc::SetAspectRatio>,
+      .function = CameraSetPerspectiveFloat<
+        &scene::PerspectiveCameraSettings::aspect_ratio>,
       .signature = "(ratio: number) -> boolean",
     },
     {
@@ -688,7 +566,8 @@ namespace {
     },
     {
       .name = "camera_set_near_plane",
-      .function = CameraSetPerspectiveFloat<&spc::SetNearPlane>,
+      .function = CameraSetPerspectiveFloat<
+        &scene::PerspectiveCameraSettings::near_plane>,
       .signature = "(distance: number) -> boolean",
     },
     {
@@ -698,7 +577,8 @@ namespace {
     },
     {
       .name = "camera_set_far_plane",
-      .function = CameraSetPerspectiveFloat<&spc::SetFarPlane>,
+      .function
+      = CameraSetPerspectiveFloat<&scene::PerspectiveCameraSettings::far_plane>,
       .signature = "(distance: number) -> boolean",
     },
     {

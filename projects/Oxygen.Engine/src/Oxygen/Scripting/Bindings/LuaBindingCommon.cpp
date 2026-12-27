@@ -42,7 +42,8 @@ namespace {
     lua_pop(state, 1);
   }
 
-  auto FindRuntimeContext(lua_State* state) noexcept -> LuaRuntimeContext*
+  auto FindRuntimeContext(lua_State* state) noexcept
+    -> observer_ptr<LuaRuntimeContext>
   {
     if (state == nullptr) {
       return nullptr;
@@ -56,16 +57,16 @@ namespace {
     auto* runtime_context
       = static_cast<LuaRuntimeContext*>(lua_touserdata(state, -1));
     lua_pop(state, 1);
-    return runtime_context;
+    return observer_ptr { runtime_context };
   }
 
-  auto EnsureRuntimeContext(lua_State* state) -> LuaRuntimeContext*
+  auto EnsureRuntimeContext(lua_State* state) -> observer_ptr<LuaRuntimeContext>
   {
     if (state == nullptr) {
       return nullptr;
     }
 
-    if (auto* existing = FindRuntimeContext(state); existing != nullptr) {
+    if (const auto existing = FindRuntimeContext(state); existing != nullptr) {
       return existing;
     }
 
@@ -79,7 +80,7 @@ namespace {
     luaL_getmetatable(state, kRuntimeContextMetatableName);
     lua_setmetatable(state, -2);
     lua_setfield(state, LUA_REGISTRYINDEX, kRuntimeContextFieldName);
-    return runtime_context;
+    return observer_ptr { runtime_context };
   }
 
   auto NormalizeStackIndex(lua_State* state, const int index) -> int
@@ -96,7 +97,7 @@ namespace {
 auto SetActiveFrameContext(lua_State* state,
   const observer_ptr<engine::FrameContext> frame_context) noexcept -> void
 {
-  if (auto* runtime_context = EnsureRuntimeContext(state);
+  if (const auto runtime_context = EnsureRuntimeContext(state);
     runtime_context != nullptr) {
     runtime_context->frame_context = frame_context;
   }
@@ -105,7 +106,7 @@ auto SetActiveFrameContext(lua_State* state,
 auto GetActiveFrameContext(lua_State* state) noexcept
   -> observer_ptr<engine::FrameContext>
 {
-  const auto* runtime_context = FindRuntimeContext(state);
+  const auto runtime_context = FindRuntimeContext(state);
   if (runtime_context == nullptr) {
     return {};
   }
@@ -115,7 +116,7 @@ auto GetActiveFrameContext(lua_State* state) noexcept
 auto SetActiveEngine(
   lua_State* state, const observer_ptr<IAsyncEngine> engine) noexcept -> void
 {
-  if (auto* runtime_context = EnsureRuntimeContext(state);
+  if (const auto runtime_context = EnsureRuntimeContext(state);
     runtime_context != nullptr) {
     runtime_context->engine = engine;
   }
@@ -123,7 +124,7 @@ auto SetActiveEngine(
 
 auto GetActiveEngine(lua_State* state) noexcept -> observer_ptr<IAsyncEngine>
 {
-  const auto* runtime_context = FindRuntimeContext(state);
+  const auto runtime_context = FindRuntimeContext(state);
   if (runtime_context == nullptr) {
     return {};
   }

@@ -57,7 +57,7 @@ public:
   auto GetBodyPosition(WorldId world_id, BodyId body_id) const
     -> PhysicsResult<Vec3> override
   {
-    const auto* body = TryBody(world_id, body_id);
+    const auto body = TryBody(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -67,7 +67,7 @@ public:
   auto GetBodyRotation(WorldId world_id, BodyId body_id) const
     -> PhysicsResult<Quat> override
   {
-    const auto* body = TryBody(world_id, body_id);
+    const auto body = TryBody(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -77,7 +77,7 @@ public:
   auto SetBodyPosition(WorldId world_id, BodyId body_id, const Vec3& position)
     -> PhysicsResult<void> override
   {
-    auto* body = TryBodyMutable(world_id, body_id);
+    const auto body = TryBodyMutable(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -88,7 +88,7 @@ public:
   auto SetBodyRotation(WorldId world_id, BodyId body_id, const Quat& rotation)
     -> PhysicsResult<void> override
   {
-    auto* body = TryBodyMutable(world_id, body_id);
+    const auto body = TryBodyMutable(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -99,13 +99,28 @@ public:
   auto SetBodyPose(WorldId world_id, BodyId body_id, const Vec3& position,
     const Quat& rotation) -> PhysicsResult<void> override
   {
-    auto* body = TryBodyMutable(world_id, body_id);
+    const auto body = TryBodyMutable(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
     body->position = position;
     body->rotation = rotation;
     state_->set_body_pose_calls += 1;
+    return PhysicsResult<void>::Ok();
+  }
+
+  auto TeleportBody(WorldId world_id, BodyId body_id, const Vec3& position,
+    const Quat& rotation) -> PhysicsResult<void> override
+  {
+    const auto body = TryBodyMutable(world_id, body_id);
+    if (body == nullptr) {
+      return Err(PhysicsError::kBodyNotFound);
+    }
+    body->position = position;
+    body->rotation = rotation;
+    body->linear_velocity = Vec3 { 0.0F };
+    body->angular_velocity = Vec3 { 0.0F };
+    state_->teleport_calls += 1;
     return PhysicsResult<void>::Ok();
   }
 
@@ -119,7 +134,7 @@ public:
     }
 
     for (size_t i = 0; i < body_ids.size(); ++i) {
-      const auto* body = TryBody(world_id, body_ids[i]);
+      const auto body = TryBody(world_id, body_ids[i]);
       if (body == nullptr) {
         return Err(PhysicsError::kBodyNotFound);
       }
@@ -132,7 +147,7 @@ public:
   auto GetLinearVelocity(WorldId world_id, BodyId body_id) const
     -> PhysicsResult<Vec3> override
   {
-    const auto* body = TryBody(world_id, body_id);
+    const auto body = TryBody(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -142,7 +157,7 @@ public:
   auto GetAngularVelocity(WorldId world_id, BodyId body_id) const
     -> PhysicsResult<Vec3> override
   {
-    const auto* body = TryBody(world_id, body_id);
+    const auto body = TryBody(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -152,7 +167,7 @@ public:
   auto SetLinearVelocity(WorldId world_id, BodyId body_id, const Vec3& velocity)
     -> PhysicsResult<void> override
   {
-    auto* body = TryBodyMutable(world_id, body_id);
+    const auto body = TryBodyMutable(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -163,7 +178,7 @@ public:
   auto SetAngularVelocity(WorldId world_id, BodyId body_id,
     const Vec3& velocity) -> PhysicsResult<void> override
   {
-    auto* body = TryBodyMutable(world_id, body_id);
+    const auto body = TryBodyMutable(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -171,7 +186,7 @@ public:
     return PhysicsResult<void>::Ok();
   }
 
-  auto AddForce(WorldId world_id, BodyId body_id, const Vec3&)
+  auto AddForce(WorldId world_id, BodyId body_id, const Vec3& /*force*/)
     -> PhysicsResult<void> override
   {
     if (TryBody(world_id, body_id) == nullptr) {
@@ -180,7 +195,7 @@ public:
     return PhysicsResult<void>::Ok();
   }
 
-  auto AddImpulse(WorldId world_id, BodyId body_id, const Vec3&)
+  auto AddImpulse(WorldId world_id, BodyId body_id, const Vec3& /*impulse*/)
     -> PhysicsResult<void> override
   {
     if (TryBody(world_id, body_id) == nullptr) {
@@ -189,7 +204,7 @@ public:
     return PhysicsResult<void>::Ok();
   }
 
-  auto AddTorque(WorldId world_id, BodyId body_id, const Vec3&)
+  auto AddTorque(WorldId world_id, BodyId body_id, const Vec3& /*torque*/)
     -> PhysicsResult<void> override
   {
     if (TryBody(world_id, body_id) == nullptr) {
@@ -199,10 +214,10 @@ public:
   }
 
   auto MoveKinematic(WorldId world_id, BodyId body_id,
-    const Vec3& target_position, const Quat& target_rotation, float)
-    -> PhysicsResult<void> override
+    const Vec3& target_position, const Quat& target_rotation,
+    float /*delta_time*/) -> PhysicsResult<void> override
   {
-    auto* body = TryBodyMutable(world_id, body_id);
+    const auto body = TryBodyMutable(world_id, body_id);
     if (body == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
     }
@@ -229,7 +244,7 @@ public:
     }
 
     for (size_t i = 0; i < body_ids.size(); ++i) {
-      auto* body = TryBodyMutable(world_id, body_ids[i]);
+      const auto body = TryBodyMutable(world_id, body_ids[i]);
       if (body == nullptr) {
         return Err(PhysicsError::kBodyNotFound);
       }
@@ -243,8 +258,9 @@ public:
     return PhysicsResult<size_t>::Ok(body_ids.size());
   }
 
-  auto AddBodyShape(WorldId world_id, BodyId body_id, ShapeId, const Vec3&,
-    const Quat&) -> PhysicsResult<ShapeInstanceId> override
+  auto AddBodyShape(WorldId world_id, BodyId body_id, ShapeId /*shape_id*/,
+    const Vec3& /*local_position*/, const Quat& /*local_rotation*/)
+    -> PhysicsResult<ShapeInstanceId> override
   {
     if (TryBody(world_id, body_id) == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
@@ -255,8 +271,8 @@ public:
     return PhysicsResult<ShapeInstanceId>::Ok(shape_instance_id);
   }
 
-  auto RemoveBodyShape(WorldId world_id, BodyId body_id, ShapeInstanceId)
-    -> PhysicsResult<void> override
+  auto RemoveBodyShape(WorldId world_id, BodyId body_id,
+    ShapeInstanceId /*shape_instance_id*/) -> PhysicsResult<void> override
   {
     if (TryBody(world_id, body_id) == nullptr) {
       return Err(PhysicsError::kBodyNotFound);
@@ -276,23 +292,23 @@ public:
 
 private:
   [[nodiscard]] auto TryBody(WorldId world_id, BodyId body_id) const
-    -> const BodyState*
+    -> observer_ptr<const BodyState>
   {
     if (world_id != state_->world_id || !state_->world_created) {
       return nullptr;
     }
     const auto it = state_->bodies.find(body_id);
-    return it != state_->bodies.end() ? &it->second : nullptr;
+    return it != state_->bodies.end() ? observer_ptr { &it->second } : nullptr;
   }
 
   [[nodiscard]] auto TryBodyMutable(WorldId world_id, BodyId body_id)
-    -> BodyState*
+    -> observer_ptr<BodyState>
   {
     if (world_id != state_->world_id || !state_->world_created) {
       return nullptr;
     }
     const auto it = state_->bodies.find(body_id);
-    return it != state_->bodies.end() ? &it->second : nullptr;
+    return it != state_->bodies.end() ? observer_ptr { &it->second } : nullptr;
   }
 
   observer_ptr<BackendState> state_;

@@ -474,7 +474,7 @@ auto MakeLayeredPhysics(const ShapeKind kind = ShapeKind::kSolid)
 }
 
 //! Expects `plan` to carry exactly one physics payload, `payload`, read from
-//! `library`.
+//! the physics data file of `library`.
 auto ExpectPhysicsPayloadFrom(const pak::PakPlan& plan,
   const data::CookedSource& library, const std::span<const std::byte> payload)
   -> void
@@ -489,7 +489,8 @@ auto ExpectPhysicsPayloadFrom(const pak::PakPlan& plan,
     }
   }
   ASSERT_EQ(payloads.size(), 1U);
-  EXPECT_EQ(payloads.front().source_path.parent_path(), library.path);
+  EXPECT_EQ(payloads.front().source_path,
+    library.path / "Physics/Resources/physics.data");
   EXPECT_EQ(payloads.front().size_bytes, payload.size());
 }
 

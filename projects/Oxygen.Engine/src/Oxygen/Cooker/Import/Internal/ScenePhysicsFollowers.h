@@ -23,9 +23,10 @@ namespace oxygen::content::import::internal {
 
 //! A physics sidecar a re-cook of its scene cooks again.
 /*!
- A scene and its physics sidecar are one regeneration unit (`physics.md`): a
- scene re-cooked with other nodes takes along each sidecar the cooked root
- lists for it that was cooked from a file of its own.
+ A scene and its physics sidecar are one regeneration unit
+ (`design/cooking/physics.md`): a scene re-cooked with other nodes takes along
+ each sidecar the cooked root lists for it that was cooked from a file of its
+ own.
 */
 struct ScenePhysicsFollower final {
   //! The cooked sidecar, such as `/Content/Scenes/Hall.opscene`.

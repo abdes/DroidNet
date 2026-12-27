@@ -18,6 +18,7 @@
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/Data/PhysicsSceneAsset.h>
+#include <Oxygen/Data/PhysicsSceneEncoder.h>
 
 namespace oxygen::cooker::testing {
 
@@ -102,7 +103,7 @@ public:
   /*!
    @throw std::invalid_argument When a binding names a node the scene does not
    hold, or a wheel names a node without a vehicle.
-   @throw std::logic_error When the product reader refuses the sidecar.
+   @throw std::logic_error When the sidecar loader refuses the sidecar.
   */
   [[nodiscard]] auto Bytes(const data::AssetKey& scene_key,
     std::span<const std::byte> scene_bytes, std::string_view name) const
@@ -113,12 +114,6 @@ public:
     -> data::AssetReferences;
 
 private:
-  //! A soft body record and the vertex lists that follow it.
-  struct SoftBodyBinding final {
-    data::pak::physics::SoftBodyBindingRecord record;
-    data::SoftBodyVertexLists vertices;
-  };
-
   auto Claim(SceneNode node) -> data::pak::world::SceneNodeIndexT;
 
   std::optional<SceneBuilderId> owner_;
@@ -128,9 +123,11 @@ private:
   std::vector<data::pak::physics::RigidBodyBindingRecord> rigid_bodies_;
   std::vector<data::pak::physics::ColliderBindingRecord> colliders_;
   std::vector<data::pak::physics::CharacterBindingRecord> characters_;
-  std::vector<SoftBodyBinding> soft_bodies_;
+  std::vector<data::SoftBodyBinding> soft_bodies_;
   std::vector<data::pak::physics::JointBindingRecord> joints_;
-  std::vector<data::pak::physics::VehicleBindingRecord> vehicles_;
+  //! The vehicles, without the wheels.
+  std::vector<data::VehicleBinding> vehicles_;
+  //! The wheels, each naming its vehicle's node.
   std::vector<data::pak::physics::VehicleWheelBindingRecord> wheels_;
   std::vector<data::pak::physics::AggregateBindingRecord> aggregates_;
 };

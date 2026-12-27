@@ -19,7 +19,6 @@
 #include <ranges>
 #include <set>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -33,6 +32,9 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/LoaderContext.h>
+#include <Oxygen/Content/Loaders/ScriptLoader.h>
+#include <Oxygen/Content/VirtualPath.h>
 #include <Oxygen/Cooker/Cooked/CookedContent.h>
 #include <Oxygen/Cooker/Cooked/CookerStorage.h>
 #include <Oxygen/Cooker/Import/ImportCodes.h>
@@ -62,7 +64,8 @@
 #include <Oxygen/Data/StableId.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
-#include <Oxygen/Serio/ByteReader.h>
+#include <Oxygen/Serio/MemoryStream.h>
+#include <Oxygen/Serio/Reader.h>
 
 namespace oxygen::content::import {
 namespace {
@@ -128,10 +131,29 @@ namespace {
   using SceneMap = std::unordered_map<data::AssetKey,
     std::shared_ptr<const data::SceneAsset>>;
 
-  //! Parameter declarations of each script a sidecar references or a slot of
-  //! an instanced scene runs.
-  using ScriptDeclarationMap
-    = std::map<data::AssetKey, std::vector<SidecarParam>>;
+  //! The scenes a scene's instances bring in, as the mounted cooked roots
+  //! hold them.
+  struct InstancedScenes final {
+    SceneMap scenes;
+    //! The mounted scenes that cannot be read, with the reason.
+    std::map<data::AssetKey, std::string> unreadable;
+  };
+
+  //! What a script declares of one parameter: its key and the kind of value
+  //! it takes, with the asset kind of an asset parameter.
+  struct ScriptDeclaration final {
+    std::string key;
+    script::ScriptParamType type = script::ScriptParamType::kNone;
+    data::AssetType asset_type = data::AssetType::kUnknown;
+  };
+
+  //! The parameter declarations of a script, or why they cannot be read.
+  using ScriptDeclarations
+    = std::expected<std::vector<ScriptDeclaration>, std::string>;
+
+  //! The declarations of each mounted script a sidecar references or a slot
+  //! of an instanced scene runs. A script that is not mounted is absent.
+  using ScriptDeclarationMap = std::map<data::AssetKey, ScriptDeclarations>;
 
   struct MountedAsset final {
     observer_ptr<const internal::MountedCookedSource> context;
@@ -158,63 +180,76 @@ namespace {
     return std::nullopt;
   }
 
-  //! Reads the parameter declarations of a cooked script descriptor.
-  auto DecodeScriptDeclarations(std::span<const std::byte> bytes)
-    -> std::optional<std::vector<SidecarParam>>
+  //! Reads the parameter declarations of the mounted script `mounted`
+  //! through the runtime's parse-only loader, which owns the descriptor's
+  //! format.
+  auto ReadScriptDeclarations(const MountedAsset& mounted) -> ScriptDeclarations
   {
-    const auto desc_read = serio::CopyAt<script::ScriptAssetDesc>(bytes);
-    if (!desc_read) {
-      return std::nullopt;
+    const auto& entry = *mounted.entry;
+    if (entry.type != data::AssetType::kScript) {
+      return std::unexpected("it is a "
+        + std::string(data::to_string(entry.type)) + " asset, not a script");
     }
-    const auto& desc = *desc_read;
-    if (static_cast<data::AssetType>(desc.header.asset_type)
-        != data::AssetType::kScript
-      || desc.header.version != script::kScriptAssetVersion) {
-      return std::nullopt;
+    const auto bytes
+      = detail::ReadCookedDescriptor(*mounted.context, entry.key);
+    if (!bytes.has_value()) {
+      return std::unexpected(std::string("its descriptor cannot be read"));
     }
-
-    auto strings = data::DescriptorStrings {};
+    auto script_asset = std::unique_ptr<data::ScriptAsset> {};
     try {
-      strings
-        = data::DescriptorStrings::FromDescriptor(bytes, desc.header.strings);
-    } catch (const std::invalid_argument&) {
-      return std::nullopt;
+      serio::ReadOnlyMemoryStream stream(*bytes);
+      serio::Reader reader(stream);
+      script_asset = loaders::LoadScriptAsset(LoaderContext {
+        .current_asset_key = entry.key,
+        .desc_reader = &reader,
+        .asset_references = observer_ptr { &entry.references },
+        .work_offline = true,
+        .parse_only = true,
+      });
+    } catch (const std::exception& error) {
+      return std::unexpected(std::string(error.what()));
     }
 
-    const auto& table = desc.params;
-    auto declarations = std::vector<SidecarParam> {};
-    if (table.count == 0U) {
-      return declarations;
-    }
-    if (table.entry_size != sizeof(script::ScriptParamRecord)
-      || table.offset < sizeof(desc) || table.offset > bytes.size()
-      || (bytes.size() - table.offset) / sizeof(script::ScriptParamRecord)
-        < table.count) {
-      return std::nullopt;
-    }
-    auto records = std::vector<script::ScriptParamRecord>(table.count);
-    std::memcpy(records.data(), bytes.subspan(table.offset).data(),
-      records.size() * sizeof(script::ScriptParamRecord));
-    declarations.reserve(records.size());
-    for (const auto& record : records) {
-      auto declaration = internal::DecodeScriptParam(record, strings);
-      if (!declaration) {
-        return std::nullopt;
+    auto declarations = std::vector<ScriptDeclaration> {};
+    for (const auto& [key, value] : script_asset->Parameters()) {
+      // The record a declaration is cooked as names the kind of its value.
+      auto strings = data::DescriptorStringsBuilder {};
+      const auto record
+        = data::MakeScriptParamRecord(key, value.get(), strings);
+      if (!record.has_value()) {
+        return std::unexpected(
+          "its parameter '" + std::string(key) + "' has no cooked form");
       }
-      declarations.push_back(std::move(*declaration));
+      const auto is_asset = record->type == script::ScriptParamType::kAsset;
+      declarations.push_back(ScriptDeclaration {
+        .key = std::string(key),
+        .type = record->type,
+        .asset_type = is_asset ? record->value.as_asset.asset_type
+                               : data::AssetType::kUnknown,
+      });
     }
     return declarations;
   }
 
-  //! Loads the declarations of every script the sidecar binds.
-  /*!
-   Rows whose script does not resolve are skipped here; the scene builder
-   reports them with their JSON paths.
-  */
-  auto LoadScriptDeclarations(ImportSession& session,
-    const ImportRequest& request,
+  //! Adds the declarations of the script `key`, or why they cannot be read,
+  //! unless the script is not mounted or already added.
+  auto AddScriptDeclarations(
     std::span<const internal::MountedCookedSource> cooked_contexts,
-    const SidecarDocument& parsed) -> std::optional<ScriptDeclarationMap>
+    const data::AssetKey& key, ScriptDeclarationMap& declarations) -> void
+  {
+    if (declarations.contains(key)) {
+      return;
+    }
+    if (const auto mounted = FindMountedAsset(cooked_contexts, key)) {
+      declarations.emplace(key, ReadScriptDeclarations(*mounted));
+    }
+  }
+
+  //! The declarations of every script the sidecar's rows bind. A row whose
+  //! script does not resolve adds nothing; the scene builder reports it.
+  auto CollectScriptDeclarations(const ImportRequest& request,
+    std::span<const internal::MountedCookedSource> cooked_contexts,
+    const SidecarDocument& parsed) -> ScriptDeclarationMap
   {
     auto declarations = ScriptDeclarationMap {};
     for (const auto& row : parsed.rows) {
@@ -225,50 +260,23 @@ namespace {
       }
       const auto found = internal::LookupReference(
         cooked_contexts, request, *reference, data::AssetType::kScript);
-      if (!found.has_value() || declarations.contains(found->key)) {
-        continue;
+      if (found.has_value()) {
+        AddScriptDeclarations(cooked_contexts, found->key, declarations);
       }
-      const auto key = found->key;
-      const auto mounted = FindMountedAsset(cooked_contexts, key);
-      if (!mounted) {
-        continue;
-      }
-
-      const auto location = JsonPointer {} / "bindings" / row.source_index
-        / "script_virtual_path";
-      const auto read
-        = detail::ReadCookedDescriptor(*mounted->context, mounted->entry->key);
-      if (!read.has_value()) {
-        AddDiagnosticAtPath(session, request, ImportSeverity::kError,
-          std::string(import_codes::kScriptSidecarScriptDeclarationsUnreadable),
-          "Failed to read the script descriptor", location);
-        continue;
-      }
-      auto decoded = DecodeScriptDeclarations(read.value());
-      if (!decoded) {
-        AddDiagnosticAtPath(session, request, ImportSeverity::kError,
-          std::string(import_codes::kScriptSidecarScriptDeclarationsUnreadable),
-          "Script descriptor is invalid or not in the current format; recook "
-          "the script",
-          location);
-        continue;
-      }
-      declarations.emplace(key, std::move(*decoded));
-    }
-    if (session.HasErrors()) {
-      return std::nullopt;
     }
     return declarations;
   }
 
   //! The cooked scenes reachable through `scene`'s instances. A scene that is
-  //! not mounted or cannot be read is absent, and changes below it are not
-  //! checked: its own cook reports it.
+  //! not mounted is absent, and changes below it are checked when the scene
+  //! is instantiated; a mounted scene that cannot be read is listed with the
+  //! reason.
   auto ReadInstancedScenes(
     std::span<const internal::MountedCookedSource> cooked_contexts,
-    const data::SceneAsset& scene) -> SceneMap
+    const data::SceneAsset& scene) -> InstancedScenes
   {
-    auto scenes = SceneMap {};
+    auto instanced_scenes = InstancedScenes {};
+    auto& scenes = instanced_scenes.scenes;
     auto pending = std::vector<data::AssetKey> {};
     for (const auto& record :
       scene.GetComponents<world::SceneInstanceRecord>()) {
@@ -285,8 +293,16 @@ namespace {
       if (!mounted) {
         continue;
       }
+      auto& unreadable = instanced_scenes.unreadable;
+      if (mounted->entry->type != data::AssetType::kScene) {
+        unreadable.emplace(key,
+          "it is a " + std::string(data::to_string(mounted->entry->type))
+            + " asset, not a scene");
+        continue;
+      }
       auto read = detail::ReadCookedDescriptor(*mounted->context, key);
       if (!read.has_value()) {
+        unreadable.emplace(key, "its descriptor cannot be read");
         continue;
       }
       try {
@@ -297,18 +313,16 @@ namespace {
           pending.push_back(record.scene_key);
         }
         scenes.emplace(key, std::move(instanced));
-      } catch (const std::exception&) {
-        continue;
+      } catch (const std::exception& error) {
+        unreadable.emplace(key, error.what());
       }
     }
-    return scenes;
+    return instanced_scenes;
   }
 
-  //! Adds the declarations of the scripts the slots of `instanced` run.
-  /*!
-   A script that is not mounted, or cannot be read, is left out; a change that
-   reaches its slot is reported then.
-  */
+  //! Adds the declarations of the scripts the slots of `instanced` run. A
+  //! script that is not mounted is left out; a change that reaches its slot
+  //! is reported then.
   auto AddInstancedScriptDeclarations(
     std::span<const internal::MountedCookedSource> cooked_contexts,
     const SceneMap& instanced, ScriptDeclarationMap& declarations) -> void
@@ -318,22 +332,8 @@ namespace {
         scene->GetComponents<script::ScriptingComponentRecord>()) {
         for (const auto& slot : scene->ReadScriptSlots(
                component.slot_start_index, component.slot_count)) {
-          const auto& key = slot.script_asset_key;
-          if (declarations.contains(key)) {
-            continue;
-          }
-          const auto mounted = FindMountedAsset(cooked_contexts, key);
-          if (!mounted || mounted->entry->type != data::AssetType::kScript) {
-            continue;
-          }
-          const auto read
-            = detail::ReadCookedDescriptor(*mounted->context, key);
-          if (!read.has_value()) {
-            continue;
-          }
-          if (auto decoded = DecodeScriptDeclarations(read.value())) {
-            declarations.emplace(key, std::move(*decoded));
-          }
+          AddScriptDeclarations(
+            cooked_contexts, slot.script_asset_key, declarations);
         }
       }
     }
@@ -345,7 +345,7 @@ namespace {
       const SidecarDocument& parsed, const uint32_t node_count,
       std::span<const internal::MountedCookedSource> cooked_contexts,
       const data::SceneAsset& scene, const ScriptDeclarationMap& declarations,
-      const SceneMap& instanced)
+      const InstancedScenes& instanced)
       : session_(&session)
       , request_(&request)
       , parsed_(&parsed)
@@ -398,16 +398,12 @@ namespace {
         }
         const auto resolved_script_key = found->key;
 
-        const auto declared = declarations_->find(resolved_script_key);
-        if (declared == declarations_->end()) {
-          AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
-            std::string(
-              import_codes::kScriptSidecarScriptDeclarationsUnreadable),
-            "Script parameter declarations are unavailable",
-            location / "script_virtual_path");
+        const auto* declared = ReadableDeclarations(resolved_script_key,
+          row.script_virtual_path, location / "script_virtual_path");
+        if (declared == nullptr) {
           continue;
         }
-        auto params = ValidateOverrides(row, location, declared->second);
+        auto params = ValidateOverrides(row, location, *declared);
         if (!params) {
           continue;
         }
@@ -559,8 +555,8 @@ namespace {
     {
       const auto resolve = [this](const data::AssetKey& key)
         -> std::shared_ptr<const data::SceneAsset> {
-        const auto found = instanced_->find(key);
-        return found != instanced_->end() ? found->second : nullptr;
+        const auto found = instanced_->scenes.find(key);
+        return found != instanced_->scenes.end() ? found->second : nullptr;
       };
       const auto ancestors = std::array { scene_->GetAssetKey() };
       auto valid = true;
@@ -615,19 +611,30 @@ namespace {
           continue;
         }
         const auto* slot = AppliedSlot(composed, change);
-        DCHECK_NOTNULL_F(slot);
-        const auto declared = declarations_->find(slot->script);
-        if (declared == declarations_->end()) {
+        if (slot == nullptr) {
+          // Composition stopped at an instanced scene before the change's
+          // slot.
+          if (!ReportUncomposedChange(composed, location)) {
+            valid = false;
+          }
+          continue;
+        }
+        const auto script_name = data::to_string(slot->script);
+        if (!declarations_->contains(slot->script)) {
           AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kWarning,
             std::string(import_codes::kScriptSidecarInstanceScriptUnavailable),
-            "The script of the slot the change reaches is not in the mounted "
-            "cooked content; the change is checked when the scene is "
-            "instantiated",
+            "The script " + script_name
+              + " of the slot the change reaches is not in the mounted cooked "
+                "content; the change is checked when the scene is "
+                "instantiated",
             location);
           continue;
         }
-        if (!CheckInstanceDeclaration(change.param, declared->second,
-              data::to_string(slot->script), location)) {
+        const auto* declared
+          = ReadableDeclarations(slot->script, script_name, location);
+        if (declared == nullptr
+          || !CheckInstanceDeclaration(
+            change.param, *declared, script_name, location)) {
           valid = false;
         }
       }
@@ -655,12 +662,13 @@ namespace {
     //! null after reporting an undeclared key or a value of another type at
     //! `param_location`.
     auto FindDeclaration(const SidecarParam& param,
-      std::span<const SidecarParam> declared, const std::string& script_name,
-      const JsonPointer& param_location) -> const SidecarParam*
+      std::span<const ScriptDeclaration> declared,
+      const std::string& script_name, const JsonPointer& param_location)
+      -> const ScriptDeclaration*
     {
       const auto& key = param.key;
       const auto declaration
-        = std::ranges::find(declared, key, &SidecarParam::key);
+        = std::ranges::find(declared, key, &ScriptDeclaration::key);
       if (declaration == declared.end()) {
         AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
           std::string(import_codes::kScriptSidecarParamUndeclared),
@@ -668,11 +676,11 @@ namespace {
           param_location / "key");
         return nullptr;
       }
-      if (declaration->record.type != param.record.type) {
+      if (declaration->type != param.record.type) {
         AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
           std::string(import_codes::kScriptSidecarParamTypeMismatch),
           "Parameter '" + key + "' is declared "
-            + std::string(script::to_string(declaration->record.type))
+            + std::string(script::to_string(declaration->type))
             + " but the override is "
             + std::string(script::to_string(param.record.type)),
           param_location / "type");
@@ -685,19 +693,22 @@ namespace {
     //! declarations of the slot's script, as an override of the slot itself
     //! is checked; reports every violation at `param_location`.
     auto CheckInstanceDeclaration(const SidecarParam& param,
-      std::span<const SidecarParam> declared, const std::string& script_name,
-      const JsonPointer& param_location) -> bool
+      std::span<const ScriptDeclaration> declared,
+      const std::string& script_name, const JsonPointer& param_location) -> bool
     {
       const auto* declaration
         = FindDeclaration(param, declared, script_name, param_location);
       if (declaration == nullptr) {
         return false;
       }
-      const auto declared_type = declaration->record.value.as_asset.asset_type;
+      // Only an asset value holds an asset kind; the declaration's type
+      // matches the change's.
+      if (param.record.type != script::ScriptParamType::kAsset) {
+        return true;
+      }
+      const auto declared_type = declaration->asset_type;
       const auto changed_type = param.record.value.as_asset.asset_type;
-      const auto other_asset_type
-        = param.record.type == script::ScriptParamType::kAsset
-        && declared_type != data::AssetType::kUnknown
+      const auto other_asset_type = declared_type != data::AssetType::kUnknown
         && changed_type != declared_type;
       if (other_asset_type) {
         AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
@@ -709,6 +720,78 @@ namespace {
           param_location / "value");
         return false;
       }
+      return true;
+    }
+
+    //! The declarations of the mounted script `script`, or null after
+    //! reporting at `location` why they cannot be read.
+    auto ReadableDeclarations(const data::AssetKey& script,
+      const std::string& script_name, const JsonPointer& location)
+      -> const std::vector<ScriptDeclaration>*
+    {
+      const auto declared = declarations_->find(script);
+      CHECK_F(declared != declarations_->end(),
+        "the builder checks only against mounted scripts, whose declarations "
+        "are collected");
+      if (declared->second.has_value()) {
+        return &*declared->second;
+      }
+      AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
+        std::string(import_codes::kScriptSidecarScriptDeclarationsUnreadable),
+        "The parameter declarations of script '" + script_name
+          + "' cannot be read: " + declared->second.error()
+          + "; recook the script",
+        location);
+      return nullptr;
+    }
+
+    //! Reports a change composition stopped short of, at an instanced scene
+    //! that is not mounted, cannot be read, or instances its own ancestors.
+    //! Returns false for the last two, which no instantiation can compose.
+    auto ReportUncomposedChange(
+      const data::ComposedScene& composed, const JsonPointer& location) -> bool
+    {
+      const auto issue_of = [&composed](const data::CompositionIssueCode code)
+        -> const data::CompositionIssue* {
+        const auto found = std::ranges::find(
+          composed.issues, code, &data::CompositionIssue::code);
+        return found != composed.issues.end() ? &*found : nullptr;
+      };
+      if (const auto* cycle = issue_of(data::CompositionIssueCode::kCycle)) {
+        AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
+          std::string(import_codes::kSceneDescriptorInstanceCycle),
+          "The change goes through scene " + data::to_string(cycle->scene)
+            + ", which instances a scene that instances it",
+          location);
+        return false;
+      }
+      auto unmounted = std::string {};
+      for (const auto& issue : composed.issues) {
+        if (issue.code != data::CompositionIssueCode::kSceneMissing) {
+          continue;
+        }
+        const auto unreadable = instanced_->unreadable.find(issue.scene);
+        if (unreadable != instanced_->unreadable.end()) {
+          AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
+            std::string(import_codes::kSceneDescriptorInstanceUnreadable),
+            "The instanced scene " + data::to_string(issue.scene)
+              + " cannot be read: " + unreadable->second,
+            location);
+          return false;
+        }
+        unmounted
+          += (unmounted.empty() ? "" : ", ") + data::to_string(issue.scene);
+      }
+      CHECK_F(!unmounted.empty(),
+        "composition stops before a change's slot only at a missing scene or "
+        "a cycle");
+      AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kWarning,
+        std::string(import_codes::kScriptSidecarInstanceSceneUnavailable),
+        "The change goes through an instanced scene that is not in the mounted "
+        "cooked content ("
+          + unmounted
+          + "); the change is checked when the scene is instantiated",
+        location);
       return true;
     }
 
@@ -736,7 +819,7 @@ namespace {
     //! Checks each override of `row` against the script's declarations and
     //! resolves asset values; reports every violation at its JSON path.
     auto ValidateOverrides(const SidecarBindingRow& row,
-      const JsonPointer& location, std::span<const SidecarParam> declared)
+      const JsonPointer& location, std::span<const ScriptDeclaration> declared)
       -> std::optional<std::vector<SidecarParam>>
     {
       auto records = std::vector<SidecarParam> {};
@@ -755,9 +838,8 @@ namespace {
         auto resolved = param;
         auto& record = resolved.record;
         if (record.type == script::ScriptParamType::kAsset) {
-          const auto asset = ResolveAssetParam(param, key,
-            declaration->record.value.as_asset.asset_type,
-            param_location / "value");
+          const auto asset = ResolveAssetParam(
+            param, key, declaration->asset_type, param_location / "value");
           if (!asset) {
             valid = false;
             continue;
@@ -856,16 +938,14 @@ namespace {
     std::span<const internal::MountedCookedSource> cooked_contexts_;
     observer_ptr<const data::SceneAsset> scene_;
     observer_ptr<const ScriptDeclarationMap> declarations_;
-    observer_ptr<const SceneMap> instanced_;
+    observer_ptr<const InstancedScenes> instanced_;
   };
 
   auto BuildPatchedSceneDescriptor(ImportSession& session,
-    const ImportRequest& request, const SidecarResolvedSceneState& scene_state,
-    const data::SceneAsset& scene, const SceneScriptData& scripts)
-    -> std::optional<std::vector<std::byte>>
+    const ImportRequest& request, const data::SceneAsset& scene,
+    const SceneScriptData& scripts) -> std::optional<std::vector<std::byte>>
   {
-    auto patched = internal::PatchSceneScripts(
-      scene_state.source_scene_descriptor, scene, scripts);
+    auto patched = internal::PatchSceneScripts(scene, scripts);
     if (!patched.has_value()) {
       AddDiagnostic(session, request, ImportSeverity::kError,
         std::string(import_codes::kScriptSidecarScenePatchFailed),
@@ -1010,24 +1090,22 @@ namespace {
     const SidecarResolvedSceneState& resolved_scene_state) -> co::Co<bool>
   {
     auto declarations
-      = LoadScriptDeclarations(session, request, cooked_contexts, parsed);
-    if (!declarations) {
-      co_return false;
-    }
+      = CollectScriptDeclarations(request, cooked_contexts, parsed);
 
     const data::SceneAsset scene(resolved_scene_state.scene_key,
       std::span<const std::byte>(resolved_scene_state.source_scene_descriptor));
     const auto instanced = ReadInstancedScenes(cooked_contexts, scene);
-    AddInstancedScriptDeclarations(cooked_contexts, instanced, *declarations);
+    AddInstancedScriptDeclarations(
+      cooked_contexts, instanced.scenes, declarations);
     const auto scripts = SceneScriptBuilder(session, request, parsed,
-      resolved_scene_state.node_count, cooked_contexts, scene, *declarations,
+      resolved_scene_state.node_count, cooked_contexts, scene, declarations,
       instanced)
                            .Build();
     if (!scripts) {
       co_return false;
     }
-    const auto patched = BuildPatchedSceneDescriptor(
-      session, request, resolved_scene_state, scene, *scripts);
+    const auto patched
+      = BuildPatchedSceneDescriptor(session, request, scene, *scripts);
     if (!patched) {
       co_return false;
     }
@@ -1223,8 +1301,14 @@ auto ScriptingSidecarImportPipeline::Process(WorkItem& item) -> co::Co<bool>
     co_return false;
   }
 
-  auto descriptor_edit = co_await item.index_registry->LockDescriptor(
-    session->CookedRoot(), req.options.scripting.target_scene_virtual_path);
+  // The scene is read to be written again: the session holds its lock until
+  // the patched scene is in the cohort's writer, and reads the cohort's
+  // scene, so no edit of the cohort is lost. A path that is not one is
+  // reported by the resolution.
+  const auto& target = req.options.scripting.target_scene_virtual_path;
+  if (content::IsCanonicalVirtualPath(target)) {
+    co_await session->LockDescriptor(data::AssetKey::FromVirtualPath(target));
+  }
 
   const auto resolved_scene_state = detail::ResolveTargetSceneState(*session,
     req, cooked_contexts, req.options.scripting.target_scene_virtual_path,

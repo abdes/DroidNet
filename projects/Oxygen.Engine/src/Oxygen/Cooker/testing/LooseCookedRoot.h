@@ -43,8 +43,9 @@ struct LooseAsset final {
   data::AssetType type = data::AssetType::kUnknown;
   //! Its virtual path below the mount, such as `Props/Wood.omat`.
   std::string leaf;
-  //! Its mount, for a root whose content lies in several mounts; empty for
-  //! the root's own.
+  //! Its mount, for a root whose content lies in several mounts, which a
+  //! reader accepts and `LooseCookedWriter` never writes; empty for the
+  //! root's own. Its layout path then starts with the mount's name.
   std::string mount;
   std::vector<std::byte> descriptor;
   data::AssetReferences references;
@@ -77,7 +78,11 @@ enum class ResourceTable : uint8_t {
 
  `Files()` encodes the root with the product's encoders: the descriptor
  structs, `AssetReferences::Encode`, the resource descriptor structs and the
- loose index encoder.
+ loose index encoder. Its files lie where `LooseCookedWriter` places them: a
+ descriptor at its virtual path below the mount, the resource tables in their
+ folders, each file but the index and the data files under the name of its
+ content (`data::loose_cooked::ContentRelPath`). A test names a file by its
+ layout path, without the digest, and finds it with `StoredPath`.
 
  ```cpp
  auto game = LooseCookedRoot { "Game" };
@@ -199,10 +204,14 @@ public:
   auto DescribeTexture(std::string_view leaf, ResourceIndexT row)
     -> std::string;
 
-  //! Adds the buffer descriptor file `relpath` that names buffer `row`, with
-  //! only its whole-buffer view.
+  //! Adds the buffer descriptor file of layout path `relpath` that names
+  //! buffer `row`, with only its whole-buffer view.
   auto DescribeBuffer(std::string relpath, ResourceIndexT row)
     -> LooseCookedRoot&;
+
+  //! The texture row `row`, with where its payload lies in the data file.
+  [[nodiscard]] auto TextureRow(ResourceIndexT row) const
+    -> data::pak::core::TextureResourceDesc;
 
   //! The buffer row `row`, with where its payload lies in the data file.
   [[nodiscard]] auto BufferRow(ResourceIndexT row) const
@@ -211,7 +220,8 @@ public:
   //! Keeps `table` with only its reserved row zero.
   auto AddEmptyTable(ResourceTable table) -> LooseCookedRoot&;
 
-  //! Adds a member file as is, such as a texture descriptor or a sidecar.
+  //! Adds a member file of layout path `relpath` with `bytes` as they are,
+  //! such as a texture descriptor or a sidecar.
   auto AddFile(data::loose_cooked::FileKind kind, std::string relpath,
     std::vector<std::byte> bytes, std::string virtual_path = {})
     -> LooseCookedRoot&;
@@ -225,6 +235,14 @@ public:
   //! The files of the loose root, by path relative to it.
   [[nodiscard]] auto Files() const
     -> std::map<std::string, std::vector<std::byte>>;
+
+  //! The path in `Files()` of the file whose layout path is `layout_relpath`,
+  //! such as `Materials/Red.omat` or `Resources/buffers.table`.
+  /*!
+   @throw std::invalid_argument When the root holds no such file.
+  */
+  [[nodiscard]] auto StoredPath(std::string_view layout_relpath) const
+    -> std::string;
 
   //! A 1x1 RGBA8 texture row with no payload position yet.
   [[nodiscard]] static auto OnePixelTexture()

@@ -35,7 +35,6 @@ protected:
     std::uint32_t first_element { 0U };
     std::uint32_t count { 0U };
     ShaderVisibleIndex indices_srv { kInvalidShaderVisibleIndex };
-    bool constant_buffer_records { false };
     std::function<void(graphics::CommandRecorder&)> prepare;
     //! Run `MaterialSurfaceProbe.hlsl`, which ignores `record_kind`.
     bool material_surface_probe { false };

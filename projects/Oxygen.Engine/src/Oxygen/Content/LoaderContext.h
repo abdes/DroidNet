@@ -82,7 +82,7 @@ struct LoaderContext {
     return *resolved;
   }
 
-  //! Key of the current asset being loaded (for dependency registration)
+  //! Key of the current asset being loaded, the identity of what is decoded.
   data::AssetKey current_asset_key;
 
   //! Opaque token representing the mounted source being decoded.
@@ -126,11 +126,10 @@ struct LoaderContext {
   //! Optional dependency collector for async decode pipelines.
   /*!
    When non-null, loader implementations MAY record dependency identities into
-   this collector instead of mutating the loader dependency graph directly.
+   this collector; they never bind a dependency themselves.
 
    This is intended for "pure decode" loaders used by the async pipeline,
-   where dependency graph mutation is deferred to an owning-thread publish
-   step.
+   where binding dependencies is deferred to an owning-thread publish step.
 
   @note The collector is shared to provide strong lifetime guarantees across
   thread-pool execution and cancellation paths.

@@ -24,7 +24,7 @@ float3 ResolveDrawWorldOffset(DrawFrameBindings draw_bindings, uint draw_index)
 {
     VelocityDrawMetadata velocity_metadata = MakeInvalidVelocityDrawMetadata();
     LoadVelocityDrawMetadata(
-        draw_bindings.velocity_draw_metadata_slot, draw_index, velocity_metadata);
+        draw_bindings.draw_motion_slot, draw_index, velocity_metadata);
     return ResolveCurrentMaterialWpoOffset(draw_bindings, velocity_metadata);
 }
 

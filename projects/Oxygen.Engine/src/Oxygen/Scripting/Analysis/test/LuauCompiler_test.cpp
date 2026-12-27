@@ -56,7 +56,7 @@ NOLINT_TEST(LuauCompilerTest, ReportsEverySyntaxErrorWithItsSpan)
   ASSERT_FALSE(output.diagnostics.empty());
   for (const auto& diagnostic : output.diagnostics) {
     EXPECT_EQ(diagnostic.code, DiagnosticCode::kSyntaxError);
-    const auto* const span = diagnostic.PrimarySpan();
+    const auto span = diagnostic.PrimarySpan();
     ASSERT_NE(span, nullptr);
     EXPECT_EQ(span->source_name, kSourceName);
     EXPECT_GE(span->begin.line, 1U);
@@ -80,7 +80,7 @@ NOLINT_TEST(LuauCompilerTest, ReportsCompileErrorWithItsSpan)
   const auto& diagnostic = output.diagnostics.front();
   EXPECT_EQ(diagnostic.code, DiagnosticCode::kCompileError);
   EXPECT_FALSE(diagnostic.message.empty());
-  const auto* const span = diagnostic.PrimarySpan();
+  const auto span = diagnostic.PrimarySpan();
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(span->source_name, kSourceName);
   EXPECT_GE(span->begin.line, 1U);
@@ -93,7 +93,7 @@ NOLINT_TEST(LuauCompilerTest, ReportsEmptySource)
   EXPECT_FALSE(output.Succeeded());
   ASSERT_EQ(output.diagnostics.size(), 1U);
   EXPECT_EQ(output.diagnostics.front().code, DiagnosticCode::kEmptySource);
-  const auto* const span = output.diagnostics.front().PrimarySpan();
+  const auto span = output.diagnostics.front().PrimarySpan();
   ASSERT_NE(span, nullptr);
   EXPECT_EQ(span->source_name, kSourceName);
 }

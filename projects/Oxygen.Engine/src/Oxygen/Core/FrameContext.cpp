@@ -21,6 +21,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
@@ -28,9 +29,9 @@
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/View.h>
 
-using oxygen::engine::FrameContext;
-using PhaseId = oxygen::core::PhaseId;
+using oxygen::core::PhaseId;
 using oxygen::core::meta::PhaseCanMutateGameState;
+using oxygen::engine::FrameContext;
 
 namespace {
 template <typename Dst, typename Src>
@@ -45,7 +46,6 @@ auto ReconstructFromMove(Dst& dst, Src& src) noexcept -> void
 FrameContext::FrameContext()
 {
   // Unified snapshot slots initialize their gameSnapshot by default constructor
-  visible_snapshot_index_ = 0U;
   std::atomic_store(&atomic_input_snapshot_, InputBlobPtr {});
 }
 
@@ -53,7 +53,6 @@ FrameContext::FrameContext(const Immutable& imm)
   : immutable_(imm)
 {
   // Unified snapshot slots initialize their gameSnapshot by default constructor
-  visible_snapshot_index_ = 0U;
   std::atomic_store(&atomic_input_snapshot_, InputBlobPtr {});
 }
 
@@ -64,7 +63,8 @@ auto FrameContext::SetScene(observer_ptr<scene::Scene> s) noexcept -> void
   scene_ = s;
 }
 
-auto FrameContext::PublishSnapshots(EngineTag) noexcept -> UnifiedSnapshot&
+auto FrameContext::PublishSnapshots(EngineTag /*unused*/) noexcept
+  -> UnifiedSnapshot&
 {
   // Only during PhaseId::kSnapshot
   CHECK_F(engine_state_.current_phase == PhaseId::kSnapshot);
@@ -91,8 +91,8 @@ auto FrameContext::PublishSnapshots(EngineTag) noexcept -> UnifiedSnapshot&
   return unified;
 }
 
-auto FrameContext::SetInputSnapshot(InputBlobPtr inp, EngineTag) noexcept
-  -> void
+auto FrameContext::SetInputSnapshot(
+  InputBlobPtr inp, EngineTag /*unused*/) noexcept -> void
 {
   CHECK_F(engine_state_.current_phase == PhaseId::kInput);
   // Coordinator-only: publish the input snapshot atomically for readers.
@@ -154,7 +154,7 @@ auto FrameContext::SetViewRenderTarget(
 
   std::unique_lock lock(views_mutex_);
   if (auto it = views_.find(id); it != views_.end()) {
-    it->second.render_target = std::move(render_target);
+    it->second.render_target = render_target;
   } else {
     LOG_F(WARNING, "SetViewRenderTarget: ViewId {} not found", id.get());
   }
@@ -170,7 +170,7 @@ auto FrameContext::GetViewContext(ViewId id) const -> const ViewContext&
   return it->second;
 }
 
-auto FrameContext::ClearViews(EngineTag) noexcept -> void
+auto FrameContext::ClearViews(EngineTag /*unused*/) noexcept -> void
 {
   // Clearing views is only allowed before Snapshot phase (exclusive).
   CHECK_F(engine_state_.current_phase < PhaseId::kSnapshot);
@@ -179,25 +179,20 @@ auto FrameContext::ClearViews(EngineTag) noexcept -> void
   views_.clear();
 }
 
-auto FrameContext::SetCurrentPhase(core::PhaseId p, EngineTag) noexcept -> void
+auto FrameContext::SetCurrentPhase(
+  core::PhaseId p, EngineTag /*unused*/) noexcept -> void
 {
   engine_state_.current_phase = p;
 }
 
-auto FrameContext::SetFrameTiming(const FrameTiming& t, EngineTag) noexcept
-  -> void
+auto FrameContext::SetFrameTiming(
+  const FrameTiming& t, EngineTag /*unused*/) noexcept -> void
 {
   metrics_.timing = t;
 }
 
-auto FrameContext::SetPhaseDuration(core::PhaseId phase,
-  std::chrono::microseconds duration, EngineTag) noexcept -> void
-{
-  metrics_.timing.stage_timings.at(phase) = duration;
-}
-
-auto FrameContext::SetFrameStartTime(
-  std::chrono::steady_clock::time_point t, EngineTag) noexcept -> void
+auto FrameContext::SetFrameStartTime(std::chrono::steady_clock::time_point t,
+  EngineTag /*unused*/) noexcept -> void
 {
   frame_start_time_ = t;
 }
@@ -205,7 +200,7 @@ auto FrameContext::SetFrameStartTime(
 //=== Professional Timing System Implementation ===-------------------------//
 
 auto FrameContext::SetModuleTimingData(
-  const ModuleTimingData& timing, EngineTag) noexcept -> void
+  const ModuleTimingData& timing, EngineTag /*unused*/) noexcept -> void
 {
   module_timing_ = timing;
 }
@@ -246,14 +241,14 @@ auto FrameContext::GetCurrentFPS() const noexcept -> float
   return module_timing_.current_fps;
 }
 
-auto FrameContext::SetBudgetStats(const BudgetStats& stats, EngineTag) noexcept
-  -> void
+auto FrameContext::SetBudgetStats(
+  const BudgetStats& stats, EngineTag /*unused*/) noexcept -> void
 {
   metrics_.budget = stats;
 }
 
-auto FrameContext::SetMetrics(const Metrics& metrics, EngineTag) noexcept
-  -> void
+auto FrameContext::SetMetrics(
+  const Metrics& metrics, EngineTag /*unused*/) noexcept -> void
 {
   metrics_ = metrics;
 }
@@ -297,7 +292,7 @@ auto FrameContext::RemoveSurfaceAt(size_t index) noexcept -> bool
   return true;
 }
 
-auto FrameContext::ClearSurfaces(EngineTag) noexcept -> void
+auto FrameContext::ClearSurfaces(EngineTag /*unused*/) noexcept -> void
 {
   // Clearing all surfaces mutates GameState topology; enforce Snapshot bound.
   CHECK_F(engine_state_.current_phase < PhaseId::kSnapshot);
@@ -363,7 +358,7 @@ auto FrameContext::GetPresentableSurfaces() const noexcept
   return presentable_surfaces;
 }
 
-auto FrameContext::ClearPresentableFlags(EngineTag) noexcept -> void
+auto FrameContext::ClearPresentableFlags(EngineTag /*unused*/) noexcept -> void
 {
   // Presentable flags are frame-state and per the header can be mutated up to
   // (but not including) the Present phase. Use an explicit PhaseId ordering
@@ -472,9 +467,7 @@ auto FrameContext::PopulateFrameSnapshot(FrameSnapshot& frame_snapshot,
   frame_snapshot.frame_index = frame_index_;
   frame_snapshot.epoch = engine_state_.epoch;
   frame_snapshot.frame_start_time = GetFrameStartTime();
-  frame_snapshot.frame_budget
-    = std::chrono::duration_cast<std::chrono::microseconds>(
-      metrics_.budget.cpu_budget);
+  frame_snapshot.frame_budget = metrics_.budget.cpu_budget;
 
   // Enhanced timing data for parallel tasks
   frame_snapshot.timing = module_timing_;
@@ -504,8 +497,7 @@ auto FrameContext::GetStagingModuleData() noexcept -> ModuleDataMutable&
   return staged_module_data_;
 }
 
-auto FrameContext::StageModuleDataErased(
-  TypeId type_id, std::shared_ptr<void> data) -> void
+auto FrameContext::StageModuleDataErased(TypeErased data) -> void
 {
   // Allow staging during mutation phases, or during the Snapshot phase where
   // modules may contribute to the snapshot.
@@ -515,10 +507,10 @@ auto FrameContext::StageModuleDataErased(
   std::unique_lock lock(staged_module_mutex_);
 
   // Check for duplicates
+  const auto type_id = data.GetTypeId();
   if (staged_module_data_.data_.contains(type_id)) {
     throw std::invalid_argument("TypeId already staged");
   }
 
-  // Store an owning pointer without RTTI; value already allocated by caller.
   staged_module_data_.data_[type_id] = std::move(data);
 }

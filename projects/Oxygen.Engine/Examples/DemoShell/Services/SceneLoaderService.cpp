@@ -35,6 +35,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Content/CollisionShapeData.h>
@@ -54,8 +55,6 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
-#include <Oxygen/Input/Action.h>
-#include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
@@ -64,11 +63,12 @@
 #include <Oxygen/Physics/Joint/JointDesc.h>
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/Shape/PlacedShape.h>
 #include <Oxygen/Physics/SoftBody/SoftBodyDesc.h>
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
-#include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Camera/Orthographic.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -296,7 +296,6 @@ namespace {
 SceneLoaderService::SceneLoaderService(content::IAssetLoader& loader,
   const Extent<uint32_t> viewport, std::filesystem::path source_pak_path,
   const observer_ptr<AsyncEngine> engine,
-  const observer_ptr<engine::InputSystem> input_system,
   observer_ptr<scripting::IScriptCompilationService> compilation_service,
   PathFinder path_finder)
   : loader_(observer_ptr { &loader })
@@ -304,7 +303,6 @@ SceneLoaderService::SceneLoaderService(content::IAssetLoader& loader,
   , source_pak_path_(std::move(source_pak_path))
   , path_finder_(std::move(path_finder))
   , engine_(engine)
-  , input_system_(input_system)
   , compilation_service_(compilation_service)
   , source_resolver_(
       std::make_unique<scripting::ScriptSourceResolver>(path_finder_))
@@ -493,13 +491,9 @@ void SceneLoaderService::OnPhysicsSceneLoaded(
 
 void SceneLoaderService::OnModuleAttached(const engine::ModuleEvent& event)
 {
-  if (event.type_id != physics::PhysicsModule::ClassTypeId()) {
-    return;
+  if (const auto physics = As<physics::PhysicsModule>(event.module)) {
+    physics_module_ = physics;
   }
-  physics_module_ = observer_ptr<physics::PhysicsModule> {
-    // NOLINTNEXTLINE(*-static-cast-downcast)
-    static_cast<physics::PhysicsModule*>(event.module.get()),
-  };
 }
 
 auto SceneLoaderService::ResolvePhysicsModule()
@@ -1300,6 +1294,27 @@ void SceneLoaderService::HydrateCharacterBindings(
   physics::PhysicsModule& physics_module,
   const std::span<const data::pak::physics::CharacterBindingRecord> bindings)
 {
+  if (bindings.empty()) {
+    return;
+  }
+  const auto backend = ResolveActiveBackend(engine_, "character hydration");
+  const auto place_shape
+    = [this](const data::AssetKey& key, const std::string_view binding_kind,
+        const std::uint32_t node_index) -> physics::PlacedShape {
+    const auto shape
+      = ResolveCollisionShapeAsset(key, binding_kind, node_index);
+    const auto& placed = shape.descriptor;
+    return physics::PlacedShape {
+      .geometry
+      = BuildCollisionShapeFromDescriptor(shape, binding_kind, node_index),
+      .position = Vec3(placed.local_position[0], placed.local_position[1],
+        placed.local_position[2]),
+      .rotation = Quat(placed.local_rotation[3], placed.local_rotation[0],
+        placed.local_rotation[1], placed.local_rotation[2]),
+      .scale = Vec3(
+        placed.local_scale[0], placed.local_scale[1], placed.local_scale[2]),
+    };
+  };
   for (const auto& record : bindings) {
     const auto node_index = static_cast<size_t>(record.node_index);
     if (node_index >= runtime_nodes_.size()) {
@@ -1311,25 +1326,36 @@ void SceneLoaderService::HydrateCharacterBindings(
     physics::character::CharacterDesc desc {};
     desc.mass_kg = record.mass;
     desc.max_slope_angle_radians = record.max_slope_angle;
+    desc.step_height = record.step_height;
+    desc.step_down_distance = record.step_down_distance;
     desc.max_strength = record.max_strength;
-    desc.predictive_contact_distance = record.step_height;
+    // Zero leaves the value to the backend.
+    if (record.skin_width != 0.0F) {
+      desc.character_padding = record.skin_width;
+    }
+    if (record.predictive_contact_distance != 0.0F) {
+      desc.predictive_contact_distance = record.predictive_contact_distance;
+    }
+    if (backend == EnginePhysicsBackend::kJolt) {
+      const auto& scalars = record.backend_scalars.jolt;
+      if (scalars.penetration_recovery_speed != 0.0F) {
+        desc.penetration_recovery_speed = scalars.penetration_recovery_speed;
+      }
+      desc.jolt.max_num_hits = scalars.max_num_hits;
+      desc.jolt.hit_reduction_cos_max_angle
+        = scalars.hit_reduction_cos_max_angle;
+    }
     desc.collision_layer = physics::CollisionLayer { static_cast<uint32_t>(
       record.collision_layer) };
     desc.collision_mask
       = physics::CollisionMask { static_cast<uint32_t>(record.collision_mask) };
     if (!record.shape_asset_key.IsNil()) {
-      const auto shape = ResolveCollisionShapeAsset(
-        record.shape_asset_key, "character", record.node_index);
-      const auto& shape_desc = shape.descriptor;
-      desc.shape = BuildCollisionShapeFromDescriptor(
-        shape, "character", record.node_index);
-      desc.shape_local_position = Vec3(shape_desc.local_position[0],
-        shape_desc.local_position[1], shape_desc.local_position[2]);
-      desc.shape_local_rotation
-        = Quat(shape_desc.local_rotation[3], shape_desc.local_rotation[0],
-          shape_desc.local_rotation[1], shape_desc.local_rotation[2]);
-      desc.shape_local_scale = Vec3(shape_desc.local_scale[0],
-        shape_desc.local_scale[1], shape_desc.local_scale[2]);
+      desc.shape
+        = place_shape(record.shape_asset_key, "character", record.node_index);
+    }
+    if (!record.inner_shape_asset_key.IsNil()) {
+      desc.inner_shape = place_shape(record.inner_shape_asset_key,
+        "character inner shape", record.node_index);
     }
 
     const auto [initial_position, initial_rotation]
@@ -2143,7 +2169,7 @@ void SceneLoaderService::ClearGeometryReadiness()
 // NOLINTBEGIN(*-avoid-reference-coroutine-parameters)
 // The caller awaits at once and owns the referenced arguments.
 auto SceneLoaderService::BuildSceneAsync(scene::Scene& scene,
-  std::shared_ptr<const data::SceneAsset> asset) -> co::Co<scene::SceneNode>
+  std::shared_ptr<const data::SceneAsset> asset) -> co::Co<BuiltScene>
 // NOLINTEND(*-avoid-reference-coroutine-parameters)
 {
   LOG_F(INFO, "SceneLoader: Instantiating runtime scene '{}'", kSceneName);
@@ -2163,7 +2189,6 @@ auto SceneLoaderService::BuildSceneAsync(scene::Scene& scene,
       .asset = std::move(asset),
       .target = observer_ptr { &scene },
       .scripts = observer_ptr { &scripts },
-      .input = input_system_,
     },
     *loader_);
   // Instantiation has already logged each issue.
@@ -2177,7 +2202,10 @@ auto SceneLoaderService::BuildSceneAsync(scene::Scene& scene,
   LogSceneHierarchy(scene);
 
   LOG_F(INFO, "SceneLoader: Runtime scene instantiation complete.");
-  co_return std::move(active_camera_);
+  co_return BuiltScene {
+    .camera = std::move(active_camera_),
+    .input_contexts = std::move(instance.input_contexts),
+  };
 }
 
 auto SceneLoaderService::FindHydrationPayload(
@@ -2351,23 +2379,14 @@ void SceneLoaderService::EnsureCameraAndViewport(scene::Scene& scene)
   }
 
   if (!active_camera_.HasCamera()) {
-    auto camera = std::make_unique<scene::PerspectiveCamera>();
-    active_camera_.AttachCamera(std::move(camera));
+    active_camera_.GetCamera<scene::PerspectiveCamera>().Attach();
   }
   // The demo views through its fallback camera like an authored one.
   (void)scene.SetActiveCamera(active_camera_);
 
-  if (auto cam_ref = active_camera_.GetCameraAs<scene::PerspectiveCamera>();
-    cam_ref) {
-    auto& cam = cam_ref->get();
-    cam.SetViewport(viewport);
-    return;
-  }
-
-  if (auto ortho_ref = active_camera_.GetCameraAs<scene::OrthographicCamera>();
-    ortho_ref) {
-    ortho_ref->get().SetViewport(viewport);
-  }
+  active_camera_.VisitCamera([&](auto camera, const auto& /*now*/) -> bool {
+    return camera.SetViewport(viewport);
+  });
 }
 
 void SceneLoaderService::LogSceneHierarchy(const scene::Scene& scene)

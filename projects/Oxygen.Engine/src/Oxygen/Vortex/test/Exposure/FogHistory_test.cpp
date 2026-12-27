@@ -52,9 +52,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
@@ -577,35 +575,39 @@ NOLINT_TEST_F(
     commands::ExecutionStatus::kOk);
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("Fog error bounds", 4U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetVolumetricFogDistance(1000.0F);
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkySphereSource::kSolidColor);
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  // Without a history, the fog adds up this many samples of a froxel. The
+  // brightest finite emission then leaves the range of FP32.
+  ASSERT_EQ(
+    console.Execute("vtx.volumetric_fog.history_miss_supersample_count 16")
+      .status,
+    commands::ExecutionStatus::kOk);
+  auto scene = std::make_shared<scene::Scene>("Fog error bounds");
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .01F,
+    .height_falloff_per_m = 0.0F,
+    .volumetric_fog_distance = 1000.0F,
+  }));
+  auto sky = scene->GetSkySphere();
+  EXPECT_TRUE(
+    sky.Attach({ .source = scene::environment::SkySphereSource::kSolidColor }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   settings.mode = engine::ExposureMode::kManual;
   settings.manual_ev = 0.0F;
   post.SetExposureSettings(settings);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto color = CreateRegisteredTexture({
@@ -628,6 +630,7 @@ NOLINT_TEST_F(
     bool use_half {
       true,
     };
+    bool camera_cut { false };
     bool history_used { false };
     bool discontinuity { false };
     postprocess::ExposurePass::FrameLease frame;
@@ -649,6 +652,9 @@ NOLINT_TEST_F(
       const auto old_format = ctx.current_view.hdr_color_format;
       ctx.current_view.hdr_color_format
         = use_half ? Format::kRGBA16Float : Format::kRGBA32Float;
+      if (camera_cut) {
+        ctx.current_view.history_discontinuity = true;
+      }
       producer.OnFrameStart(ctx.frame_sequence, ctx.frame_slot);
       std::ignore = producer.PublishEnvironmentBindings(ctx, hook.recorder);
       if (ctx.frame_sequence.get() == 1U) {
@@ -771,17 +777,14 @@ NOLINT_TEST_F(
       = 1.0 + (static_cast<double>(step % 7U) / 4096.0) + (1.0 / 4194304.0);
     if (step == 1U) {
       fresh = 1.0;
-    } else if (step == 73U) {
-      fresh = std::numeric_limits<double>::infinity();
     } else if (step == 74U) {
       fresh = .25;
     }
-    const float emissive = static_cast<float>(std::max(fresh, 0.0) / opacity);
-    fog.SetVolumetricFogEmissive({
-      emissive,
-      emissive,
-      emissive,
-    });
+    probe->camera_cut = step == 73U;
+    const auto emissive = probe->camera_cut
+      ? std::numeric_limits<float>::max()
+      : static_cast<float>(fresh / opacity);
+    EXPECT_TRUE(fog.SetVolumetricFogEmissive(glm::vec3 { emissive }));
     probe->use_half = step <= 64U;
     scene->Update();
     const auto slot = frame::Slot {
@@ -810,9 +813,11 @@ NOLINT_TEST_F(
       942U,
     });
     auto facade = renderer_->ForOffscreenScene();
-    facade.SetFrameSession({ .frame_slot = slot,
-      .frame_sequence = frame::SequenceNumber { step, },
-      .delta_time_seconds = 0.0F, });
+    facade.SetFrameSession({
+      .frame_slot = slot,
+      .frame_sequence = frame::SequenceNumber { step },
+      .delta_time_seconds = 0.0F,
+    });
     facade.SetSceneSource({ .scene = observer_ptr {
                               scene.get(),
                             }, });
@@ -841,7 +846,7 @@ NOLINT_TEST_F(
       *probe->frame->current_state->status_buffer, ResourceStates::kCopySource);
     const auto& bounds = storage.producer_errors.at(2);
     if (step == 73U) {
-      // A non-finite input is a producer failure and leaves the product
+      // A non-finite result is a producer failure and leaves the product
       // without a finite error bound.
       EXPECT_TRUE(std::isinf(bounds.rgb_absolute));
       EXPECT_NE(storage.completed.flags & 16U, 0U);

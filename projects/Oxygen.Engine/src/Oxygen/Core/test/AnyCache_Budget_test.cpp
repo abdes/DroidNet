@@ -13,7 +13,7 @@
 #include <vector>
 
 #include <Oxygen/Composition/Object.h>
-#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/AnyCache.h>
 #include <Oxygen/Core/CachePolicyContract.h>
@@ -25,7 +25,6 @@ namespace {
 
 using oxygen::AnyCache;
 using oxygen::PolicyBudgetStatus;
-using oxygen::TypeId;
 
 struct MockValue final : public oxygen::Object {
   OXYGEN_TYPED(MockValue)
@@ -44,10 +43,9 @@ private:
   size_t size_in_bytes_ { 0 };
 };
 
-auto LruByteCost(const std::shared_ptr<void>& value, const TypeId /*unused*/)
-  -> size_t
+auto LruByteCost(const oxygen::TypeErased& value) -> size_t
 {
-  return std::static_pointer_cast<const MockValue>(value)->ByteSize();
+  return oxygen::As<MockValue>(value)->ByteSize();
 }
 
 NOLINT_TEST(AnyCacheBudgetTest, PublicationOwnsUsageBeforeEvictionCallbacks)

@@ -8,8 +8,10 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <latch>
 #include <memory>
 #include <span>
@@ -52,6 +54,7 @@ using oxygen::co::testing::TestEventLoop;
 using oxygen::content::AssetLoader;
 using oxygen::content::AssetLoaderConfig;
 using oxygen::content::testing::AssetLoaderBasicTest;
+using oxygen::content::testing::AssetLoaderPoolTest;
 
 using oxygen::data::BufferResource;
 using oxygen::data::MaterialAsset;
@@ -102,11 +105,10 @@ auto CheckCallbackCompletion(TestEventLoop* loop, std::filesystem::path root,
   config.thread_pool = observer_ptr { &pool };
   AssetLoader loader(oxygen::engine::internal::EngineTagFactory::Get(), config);
   SuspendedDecode decode;
-  loader.RegisterLoader([&](oxygen::content::LoaderContext context)
+  loader.RegisterLoader([&](const oxygen::content::LoaderContext& context)
                           -> std::unique_ptr<MaterialAsset> {
     decode.Wait(*loop);
-    auto asset
-      = oxygen::content::loaders::LoadMaterialAsset(std::move(context));
+    auto asset = oxygen::content::loaders::LoadMaterialAsset(context);
     decode.finished.store(true);
     return asset;
   });
@@ -200,11 +202,10 @@ auto ExpectStopDrainsDirectLoad(TestEventLoop* loop, std::filesystem::path root,
   config.thread_pool = observer_ptr { &pool };
   AssetLoader loader(oxygen::engine::internal::EngineTagFactory::Get(), config);
   SuspendedDecode decode;
-  loader.RegisterLoader([&](oxygen::content::LoaderContext context)
+  loader.RegisterLoader([&](const oxygen::content::LoaderContext& context)
                           -> std::unique_ptr<MaterialAsset> {
     decode.Wait(*loop);
-    auto result
-      = oxygen::content::loaders::LoadMaterialAsset(std::move(context));
+    auto result = oxygen::content::loaders::LoadMaterialAsset(context);
     decode.finished.store(true);
     return result;
   });
@@ -373,10 +374,10 @@ auto ExpectLoadAfterCancelledWaiter(TestEventLoop* loop,
   config.thread_pool = observer_ptr { &pool };
   AssetLoader loader(oxygen::engine::internal::EngineTagFactory::Get(), config);
   SuspendedDecode decode;
-  loader.RegisterLoader([&](oxygen::content::LoaderContext context)
+  loader.RegisterLoader([&](const oxygen::content::LoaderContext& context)
                           -> std::unique_ptr<MaterialAsset> {
     decode.Wait(*loop);
-    return oxygen::content::loaders::LoadMaterialAsset(std::move(context));
+    return oxygen::content::loaders::LoadMaterialAsset(context);
   });
   loader.RegisterLoader([&](const oxygen::content::LoaderContext& context)
                           -> std::unique_ptr<TextureResource> {
@@ -521,6 +522,86 @@ NOLINT_TEST_F(
   EXPECT_THROW(run(), std::runtime_error);
   EXPECT_EQ(callback_count, 1U);
   EXPECT_TRUE(callback_lifetime.expired());
+}
+
+//! Starts a load; the callback it takes says whether the load gave an object.
+using StartLoadWith = std::function<void(std::function<void(bool)>)>;
+
+//! Starts one load twice, stops the loader while its only operation decodes,
+//! and returns how often each callback was called without an object.
+auto StopWhileTwoCallbacksWait(AssetLoader* loader, SuspendedDecode* decode,
+  const StartLoadWith start) -> Co<std::array<unsigned int, 2>>
+{
+  auto cancelled = std::array<unsigned int, 2> {};
+  for (auto& calls : cancelled) {
+    start([&calls](const bool loaded) -> void {
+      EXPECT_FALSE(loaded);
+      ++calls;
+    });
+  }
+  co_await decode->entered;
+  loader->Stop();
+  decode->release.count_down();
+  co_await loader->WaitForPendingLoadsAsync();
+  co_return cancelled;
+}
+
+//! Every callback that waits for one asset is called once when the loader
+//! stops, not only the last one.
+NOLINT_TEST_F(AssetLoaderPoolTest, StopCallsEveryCallbackOfASharedAssetLoad)
+{
+  const auto root = TempDir() / "source";
+  const auto key
+    = oxygen::data::AssetKey::FromVirtualPath("/test/Surface.omat");
+  oxygen::content::testing::WriteMaterialSource(
+    root, key, { 1.0F, 0.0F, 0.0F, 1.0F });
+  loader_.AddLooseCookedRoot(root);
+  SuspendedDecode decode;
+  loader_.RegisterLoader([&](const oxygen::content::LoaderContext& context)
+                           -> std::unique_ptr<MaterialAsset> {
+    decode.Wait(loop_);
+    return oxygen::content::loaders::LoadMaterialAsset(context);
+  });
+
+  const auto calls = WhileActive(StopWhileTwoCallbacksWait(
+    &loader_, &decode, [&](std::function<void(bool)> done) -> void {
+      loader_.StartLoadAsset<MaterialAsset>(key,
+        [done = std::move(done)](const std::shared_ptr<MaterialAsset>& asset)
+          -> void { done(asset != nullptr); });
+    }));
+
+  ASSERT_HAS_VALUE(calls);
+  EXPECT_EQ(*calls, (std::array { 1U, 1U }));
+}
+
+//! Every callback that waits for one resource is called once when the loader
+//! stops, not only the last one.
+NOLINT_TEST_F(AssetLoaderPoolTest, StopCallsEveryCallbackOfASharedResourceLoad)
+{
+  constexpr auto kSize = std::size_t { 12U };
+  const auto bytes
+    = oxygen::content::testing::CookedVertexBuffer(kSize, std::byte { 1U });
+  const auto key = loader_.MintSyntheticBufferKey();
+  SuspendedDecode decode;
+  loader_.RegisterLoader([&](const oxygen::content::LoaderContext& context)
+                           -> std::unique_ptr<BufferResource> {
+    decode.Wait(loop_);
+    return oxygen::content::loaders::LoadBufferResource(context);
+  });
+
+  const auto calls = WhileActive(StopWhileTwoCallbacksWait(
+    &loader_, &decode, [&](std::function<void(bool)> done) -> void {
+      loader_.StartLoadResource<BufferResource>(
+        oxygen::content::CookedResourceData<BufferResource> {
+          .key = key,
+          .bytes = bytes,
+        },
+        [done = std::move(done)](const std::shared_ptr<BufferResource>& buffer)
+          -> void { done(buffer != nullptr); });
+    }));
+
+  ASSERT_HAS_VALUE(calls);
+  EXPECT_EQ(*calls, (std::array { 1U, 1U }));
 }
 
 } // namespace

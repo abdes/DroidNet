@@ -10,23 +10,32 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/Texture.h>
+#include <Oxygen/Vortex/Lighting/Types/DeferredLightingState.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
+#include <Oxygen/Vortex/Lighting/Types/LocalLightTables.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::graphics {
 class CommandRecorder;
 class AllocationBudget;
+}
+
+namespace oxygen::scene {
+class Scene;
 }
 
 namespace oxygen::vortex {
@@ -38,9 +47,9 @@ class SceneTextures;
 namespace lighting {
   class DeferredLightPass;
   namespace internal {
-    class DeferredLightPacketBuilder;
     class ForwardLightPublisher;
     class LightGridBuilder;
+    class SceneLocalLights;
     struct BuiltLightGridFrame;
   } // namespace internal
 } // namespace lighting
@@ -57,36 +66,6 @@ public:
     std::uint64_t selection_epoch { 0U };
   };
 
-  struct DeferredLightingState {
-    bool consumed_packets { false };
-    bool accumulated_into_scene_color { false };
-    bool used_service_owned_geometry { false };
-    bool used_outside_volume_local_lights { false };
-    bool used_camera_inside_local_lights { false };
-    bool used_non_perspective_local_lights { false };
-    std::uint32_t directional_draw_count { 0U };
-    std::uint32_t point_light_count { 0U };
-    std::uint32_t spot_light_count { 0U };
-    std::uint32_t local_light_count { 0U };
-    std::uint32_t outside_volume_local_light_count { 0U };
-    std::uint32_t camera_inside_local_light_count { 0U };
-    std::uint32_t local_light_draw_count { 0U };
-    std::uint32_t punctual_point_light_draw_count { 0U };
-    std::uint32_t pipeline_bind_count { 0U };
-    std::uint32_t non_perspective_local_light_count { 0U };
-    bool consumed_directional_shadow_product { false };
-    bool directional_shadow_vsm_active { false };
-    std::uint32_t directional_shadow_cascade_count { 0U };
-    std::vector<ShaderVisibleIndex> directional_shadow_surface_srvs;
-    bool consumed_spot_shadow_product { false };
-    std::uint32_t spot_shadow_count { 0U };
-    ShaderVisibleIndex spot_shadow_surface_srv { kInvalidShaderVisibleIndex };
-    bool consumed_point_shadow_product { false };
-    std::uint32_t point_shadow_count { 0U };
-    ShaderVisibleIndex point_shadow_surface_srv { kInvalidShaderVisibleIndex };
-    std::uint64_t selection_epoch { 0U };
-  };
-
   OXGN_VRTX_API explicit LightingService(Renderer& renderer);
   OXGN_VRTX_API ~LightingService();
 
@@ -100,6 +79,17 @@ public:
   //! Pin immutable lighting products and their producer dependencies.
   OXGN_VRTX_NDAPI auto AttachResources(
     ViewId view_id, graphics::CommandRecorder& recorder) const -> bool;
+  //! Brings the point and spot lights of a scene up to date.
+  /*!
+   Nothing is sent yet: `BuildLightGrid` does that.
+
+   \param scene It was updated.
+   \return The lights. They are there until this scene is prepared again.
+  */
+  OXGN_VRTX_NDAPI auto PrepareLocalLights(const scene::Scene& scene)
+    -> LocalLights;
+  //! \pre `PrepareLocalLights` ran for the scene of the inputs, if there is
+  //! one.
   [[nodiscard]] OXGN_VRTX_API auto BuildLightGrid(
     const FrameLightingInputs& inputs)
     -> std::expected<void, LightingPreparationFailure>;
@@ -129,18 +119,27 @@ public:
   {
     return last_deferred_lighting_state_;
   }
+  //! The point and spot lights of all scenes that are drawn.
+  OXGN_VRTX_NDAPI auto GetLocalLightStats() const -> resources::ResidencyStats;
 
 private:
+  //! Sends what changed of the lights of a scene.
+  auto SendLocalLights(std::uint64_t scene_generation)
+    -> std::expected<LocalLightTables, LightingPreparationFailure>;
+
+  Renderer& renderer_;
   std::shared_ptr<graphics::AllocationBudget> allocation_budget_;
   frame::SequenceNumber current_sequence_ { 0U };
   frame::Slot current_slot_ { frame::kInvalidSlot };
   GridBuildState last_grid_build_state_ {};
   DeferredLightingState last_deferred_lighting_state_ {};
+  //! One for each scene that is drawn, at its lifetime.
+  std::unordered_map<std::uint64_t,
+    std::unique_ptr<lighting::internal::SceneLocalLights>>
+    scene_local_lights_;
   std::unique_ptr<lighting::internal::LightGridBuilder> light_grid_builder_;
   std::unique_ptr<lighting::internal::BuiltLightGridFrame> prepared_lighting_;
   std::unique_ptr<lighting::internal::ForwardLightPublisher> publisher_;
-  std::unique_ptr<lighting::internal::DeferredLightPacketBuilder>
-    deferred_packets_;
   std::unique_ptr<lighting::DeferredLightPass> deferred_pass_;
 };
 

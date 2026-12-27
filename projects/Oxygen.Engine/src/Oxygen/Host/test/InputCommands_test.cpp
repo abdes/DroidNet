@@ -1,0 +1,270 @@
+//===----------------------------------------------------------------------===//
+// Distributed under the 3-Clause BSD License. See accompanying file LICENSE or
+// copy at https://opensource.org/licenses/BSD-3-Clause.
+// SPDX-License-Identifier: BSD-3-Clause
+//===----------------------------------------------------------------------===//
+
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <asio/steady_timer.hpp>
+#include <nlohmann/json.hpp>
+
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Composition/TypeQueries.h>
+#include <Oxygen/Config/PlatformConfig.h>
+#include <Oxygen/Control/CommandDispatcher.h>
+#include <Oxygen/Control/test/TestEngine.h>
+#include <Oxygen/Core/Time/Types.h>
+#include <Oxygen/Host/InputCommands.h>
+#include <Oxygen/OxCo/Co.h>
+#include <Oxygen/OxCo/Nursery.h>
+#include <Oxygen/OxCo/Run.h>
+#include <Oxygen/OxCo/asio.h>
+#include <Oxygen/Platform/Input.h>
+#include <Oxygen/Platform/InputEvent.h>
+#include <Oxygen/Platform/Platform.h>
+#include <Oxygen/Platform/Types.h>
+#include <Oxygen/Testing/GTest.h>
+
+namespace {
+
+using namespace std::chrono_literals;
+using nlohmann::json;
+using oxygen::observer_ptr;
+using oxygen::Platform;
+using oxygen::PlatformConfig;
+using oxygen::co::Co;
+using oxygen::commands::CommandResult;
+using oxygen::commands::ExecutionStatus;
+using oxygen::control::CommandDispatcher;
+using oxygen::platform::ButtonState;
+using oxygen::platform::Key;
+using oxygen::platform::KeyEvent;
+using oxygen::platform::MouseMotionEvent;
+
+//! A key event and the frame whose input phase read it.
+struct SeenKey {
+  std::uint64_t frame;
+  Key key;
+  ButtonState state;
+
+  auto operator==(const SeenKey&) const -> bool = default;
+};
+
+//! Runs input commands over frames that only start and read the input.
+class InputCommandsTest : public testing::Test {
+protected:
+  InputCommandsTest()
+  {
+    oxygen::host::RegisterInputCommands(
+      engine_.GetCommands(), platform_, observer_ptr { &dispatcher_ });
+  }
+
+  //! Runs the command for `frames` frames, cancelling it at the start of
+  //! `cancel_at` when given.
+  auto Play(const std::string& command, const json& arguments,
+    const std::uint64_t frames,
+    const std::optional<std::uint64_t> cancel_at = std::nullopt) -> void
+  {
+    auto invocation = engine_.GetCommands().BindJson(command, arguments);
+    ASSERT_TRUE(invocation.has_value()) << invocation.error().error;
+    auto& io = platform_->Async().IoContext();
+    oxygen::co::Run(io, [&] -> Co<> {
+      OXCO_WITH_NURSERY(n)
+      {
+        co_await n.Start(&CommandDispatcher::ActivateAsync, &dispatcher_);
+        n.Start(
+          [&] -> Co<> { result_ = co_await dispatcher_.Run(*invocation, {}); });
+        // The command is queued before the first frame starts.
+        co_await LoopTurn();
+        for (std::uint64_t frame = 1U; frame <= frames; ++frame) {
+          if (crowded_frame_ == frame) {
+            FillInputEvents();
+          }
+          if (cancel_at == frame) {
+            dispatcher_.Cancel(oxygen::commands::JobId { 1U });
+          }
+          dispatcher_.OnFrameStart(frame, true);
+          // The commands advance before the input is read, as they do between
+          // the phases of a frame.
+          co_await LoopTurn();
+          ReadInput(frame);
+          if (result_ && !finished_) {
+            finished_ = frame;
+          }
+        }
+        co_return oxygen::co::kCancel;
+      };
+    });
+  }
+
+  //! How the command ended; none while it runs.
+  [[nodiscard]] auto Outcome() const -> std::optional<ExecutionStatus>
+  {
+    return result_.transform(
+      [](const CommandResult& result) -> ExecutionStatus {
+        return result.status;
+      });
+  }
+
+  //! Lets everything that is ready to run do so.
+  auto LoopTurn() -> Co<>
+  {
+    auto timer = asio::steady_timer(platform_->Async().IoContext(), 1ms);
+    co_await timer.async_wait(oxygen::co::asio_awaitable);
+  }
+
+  //! Leaves no room for another event, as a fast mouse does in a long frame.
+  auto FillInputEvents() -> void
+  {
+    auto& writer = platform_->Input().ForWrite();
+    while (!writer.Full()) {
+      ASSERT_TRUE(writer.TrySend(std::make_shared<MouseMotionEvent>(
+        oxygen::time::PhysicalTime {}, oxygen::platform::kInvalidWindowId,
+        oxygen::SubPixelPosition {}, oxygen::SubPixelMotion {})));
+    }
+  }
+
+  auto ReadInput(const std::uint64_t frame) -> void
+  {
+    while (const auto event = reader_.TryReceive()) {
+      if (const auto key = oxygen::As<KeyEvent>(event)) {
+        keys_.push_back({
+          .frame = frame,
+          .key = key->GetKeyCode(),
+          .state = key->GetKeyState(),
+        });
+      } else if (const auto motion = oxygen::As<MouseMotionEvent>(event)) {
+        motions_.push_back(motion->GetMotion());
+      }
+    }
+  }
+
+  std::shared_ptr<Platform> platform_
+    = std::make_shared<Platform>(PlatformConfig { .headless = true });
+  oxygen::control::testing::TestEngine engine_;
+  CommandDispatcher dispatcher_ {
+    observer_ptr<oxygen::IAsyncEngine> { &engine_ }, {}
+  };
+  decltype(platform_->Input().ForRead()) reader_ = platform_->Input().ForRead();
+  //! The frame that starts with as many input events as fit.
+  std::optional<std::uint64_t> crowded_frame_;
+  std::vector<SeenKey> keys_;
+  std::vector<oxygen::SubPixelMotion> motions_;
+  std::optional<CommandResult> result_;
+  std::optional<std::uint64_t> finished_;
+};
+
+//! A tap of three frames is down in frames 1 to 3, and up in frame 4.
+NOLINT_TEST_F(InputCommandsTest, TapHoldsTheKeyForItsFrames)
+{
+  Play("input.key", { { "key", "Space" }, { "frames", 3 } }, 8U);
+
+  EXPECT_EQ(keys_,
+    (std::vector<SeenKey> {
+      { 1U, Key::kSpace, ButtonState::kPressed },
+      { 4U, Key::kSpace, ButtonState::kReleased },
+    }));
+  EXPECT_EQ(Outcome(), ExecutionStatus::kOk);
+  // The reply comes after the frame that saw the release.
+  EXPECT_GT(finished_.value_or(0U), 4U);
+}
+
+//! A press stays down until somebody releases the key.
+NOLINT_TEST_F(InputCommandsTest, PressLeavesTheKeyDown)
+{
+  Play("input.key", { { "key", "W" }, { "action", "press" } }, 4U);
+
+  EXPECT_EQ(
+    keys_, (std::vector<SeenKey> { { 1U, Key::kW, ButtonState::kPressed } }));
+}
+
+//! Calling off a long tap releases the key.
+NOLINT_TEST_F(InputCommandsTest, CancelledTapReleasesTheKey)
+{
+  Play("input.key", { { "key", "W" }, { "frames", 100 } }, 6U, 3U);
+
+  ASSERT_EQ(keys_.size(), 2U);
+  EXPECT_EQ(keys_.back().state, ButtonState::kReleased);
+  EXPECT_EQ(Outcome(), ExecutionStatus::kCancelled);
+}
+
+//! The key comes up although no other event fits in when the tap ends.
+NOLINT_TEST_F(InputCommandsTest, TapReleasesTheKeyInACrowdedFrame)
+{
+  crowded_frame_ = 4U;
+
+  Play("input.key", { { "key", "W" }, { "frames", 3 } }, 8U);
+
+  ASSERT_EQ(keys_.size(), 2U);
+  EXPECT_EQ(keys_.back().state, ButtonState::kReleased);
+  EXPECT_EQ(Outcome(), ExecutionStatus::kOk);
+}
+
+//! The same for a tap that is called off.
+NOLINT_TEST_F(InputCommandsTest, CancelledTapReleasesTheKeyInACrowdedFrame)
+{
+  crowded_frame_ = 3U;
+
+  Play("input.key", { { "key", "W" }, { "frames", 100 } }, 6U, 3U);
+
+  ASSERT_EQ(keys_.size(), 2U);
+  EXPECT_EQ(keys_.back().state, ButtonState::kReleased);
+}
+
+//! A command that finds no room for its event waits, and then goes on.
+NOLINT_TEST_F(InputCommandsTest, MouseMoveWaitsForRoom)
+{
+  crowded_frame_ = 1U;
+
+  Play("input.mouse.move", { { "dx", 12.0 } }, 6U);
+
+  EXPECT_FLOAT_EQ(motions_.back().dx, 12.0F);
+  EXPECT_TRUE(result_.has_value());
+}
+
+//! A distance that no mouse travels is refused: as a number of the game it
+//! would be infinite.
+NOLINT_TEST_F(InputCommandsTest, EndlessDistancesAreRefused)
+{
+  for (const auto* const command :
+    { "input.mouse.move", "input.mouse.wheel" }) {
+    for (const auto distance : { 1.0e300, -1.0e300 }) {
+      const auto invocation
+        = engine_.GetCommands().BindJson(command, { { "dy", distance } });
+
+      ASSERT_FALSE(invocation.has_value()) << command << ' ' << distance;
+      EXPECT_EQ(invocation.error().status, ExecutionStatus::kInvalidArguments);
+    }
+  }
+}
+
+//! The mouse moves by the distance asked for.
+NOLINT_TEST_F(InputCommandsTest, MouseMovesByTheDistance)
+{
+  Play("input.mouse.move", { { "dx", 12.0 }, { "dy", -3.0 } }, 4U);
+
+  ASSERT_EQ(motions_.size(), 1U);
+  EXPECT_FLOAT_EQ(motions_.front().dx, 12.0F);
+  EXPECT_FLOAT_EQ(motions_.front().dy, -3.0F);
+}
+
+//! A key that no input asset could name is refused before anything runs.
+NOLINT_TEST_F(InputCommandsTest, UnknownKeyIsRefused)
+{
+  const auto invocation
+    = engine_.GetCommands().BindJson("input.key", { { "key", "Banana" } });
+
+  ASSERT_FALSE(invocation.has_value());
+  EXPECT_EQ(invocation.error().status, ExecutionStatus::kInvalidArguments);
+}
+
+} // namespace

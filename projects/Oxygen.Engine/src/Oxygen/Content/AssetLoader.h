@@ -29,6 +29,8 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypeErased.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Content/ContentId.h>
 #include <Oxygen/Content/ContentMounts.h>
@@ -60,6 +62,7 @@
 #include <Oxygen/Data/ScriptResource.h>
 #include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
+#include <Oxygen/OxCo/Awaitables.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/LiveObject.h>
 #include <Oxygen/OxCo/Nursery.h>
@@ -439,7 +442,7 @@ public:
   auto GetAsset(const data::AssetKey& key) -> std::shared_ptr<T>
   {
     const auto identity = ResolveAssetIdentityForKey(key);
-    return identity ? std::static_pointer_cast<T>(AcquireCached(
+    return identity ? As<T>(AcquireCached(
                         T::ClassTypeId(), ContentId { identity->cache_key }))
                     : nullptr;
   }
@@ -450,8 +453,7 @@ public:
   auto GetAsset(const data::AssetKey& key, const data::Asset& context)
     -> std::shared_ptr<T>
   {
-    return std::static_pointer_cast<T>(
-      AcquireBoundAsset(T::ClassTypeId(), key, context));
+    return As<T>(AcquireBoundAsset(T::ClassTypeId(), key, context));
   }
 
   //! Borrow until the next loader mutation or suspension; creates no control.
@@ -533,7 +535,7 @@ public:
   {
     auto decoded = co_await LoadResourceAsyncFromCookedErased(
       T::ClassTypeId(), cooked.key, cooked.bytes, request);
-    co_return std::static_pointer_cast<T>(std::move(decoded));
+    co_return As<T>(decoded);
   }
 
   //! Coroutine-based convenience for texture loads.
@@ -776,7 +778,9 @@ public:
         std::shared_ptr<T> result;
         try {
           EnsureLoadEpoch(epoch);
-          result = co_await LoadResourceAsync<T>(key, request);
+          // Not cancelled, so that the callback is always called.
+          result
+            = co_await co::NonCancellable(LoadResourceAsync<T>(key, request));
         } catch (const std::exception& e) {
           LOG_F(ERROR, "StartLoadResource failed: {}", e.what());
         }
@@ -832,12 +836,13 @@ public:
         try {
           EnsureLoadEpoch(epoch);
           std::span<const uint8_t> span(bytes.data(), bytes.size());
-          result = co_await LoadResourceAsync<T>(
-            {
+          // Not cancelled, so that the callback is always called.
+          result = co_await co::NonCancellable(LoadResourceAsync<T>(
+            CookedResourceData<T> {
               .key = key,
               .bytes = span,
             },
-            request);
+            request));
         } catch (const std::exception& e) {
           LOG_F(ERROR, "StartLoadResource (cooked) failed: {}", e.what());
         }
@@ -1038,8 +1043,7 @@ public:
   template <PakResource T>
   auto GetResource(ResourceKey key) -> std::shared_ptr<T>
   {
-    return std::static_pointer_cast<T>(
-      AcquireCached(T::ClassTypeId(), ContentId { key.get() }));
+    return As<T>(AcquireCached(T::ClassTypeId(), ContentId { key.get() }));
   }
 
   //! Borrow until the next loader mutation or suspension; creates no control.
@@ -1125,16 +1129,15 @@ public:
     auto type_id = T::ClassTypeId();
     auto type_name = T::ClassTypeNamePretty();
 
-    LoadFnErased loader_erased
-      = [load_fn = std::forward<LF>(load_fn)](
-          LoaderContext context) -> std::shared_ptr<void> {
+    LoadFnErased loader_erased = [load_fn = std::forward<LF>(load_fn)](
+                                   LoaderContext context) -> TypeErased {
       // The decode reads its whole descriptor from the start.
       const auto descriptor_size = context.desc_reader != nullptr
         ? context.desc_reader->Remaining().get()
         : 0U;
       auto result = load_fn(context);
       if (!result) {
-        return nullptr;
+        return {};
       }
       if constexpr (std::derived_from<T, data::Asset>) {
         result->SetDescriptorSize(descriptor_size);
@@ -1150,10 +1153,10 @@ public:
         }
       }
       if (!context.source_content) {
-        return std::shared_ptr<void>(std::move(result));
+        return std::shared_ptr<T>(std::move(result));
       }
       auto* pointer = result.get();
-      return std::shared_ptr<void>(pointer,
+      return std::shared_ptr<T>(pointer,
         [source = std::move(context.source_content), owned = std::move(result)](
           T*) mutable -> auto {
           owned.reset();
@@ -1191,7 +1194,7 @@ private:
     -> void;
   struct DecodedAssetAsyncResult final {
     data::SourceInstanceId source_id;
-    std::shared_ptr<void> asset;
+    TypeErased asset;
     std::shared_ptr<internal::DependencyCollector> dependency_collector;
     data::AssetReferences references;
   };
@@ -1228,22 +1231,26 @@ private:
     EnsureLoadEpoch(epoch);
     BeginAcceptedLoad();
     auto completion = Finally([this]() noexcept -> auto { EndAcceptedLoad(); });
-    nursery_->Start([this, key, request, origin, exact_source, epoch,
-                      completion = std::move(completion),
-                      on_complete
-                      = std::move(on_complete)]() mutable -> co::Co<> {
-      static_cast<void>(completion);
-      static_cast<void>(origin);
-      std::shared_ptr<T> result;
-      try {
-        EnsureLoadEpoch(epoch);
-        result = co_await ExecuteAssetLoadAsync<T>(key, exact_source, request);
-      } catch (const std::exception& e) {
-        LOG_F(ERROR, "StartLoadAsset failed: {}", e.what());
-      }
-      on_complete(std::move(result));
-      co_return;
-    });
+    nursery_->Start(
+      [this, key, request, origin, exact_source, epoch,
+        completion = std::move(completion),
+        on_complete = std::move(on_complete)]() mutable -> co::Co<> {
+        static_cast<void>(completion);
+        static_cast<void>(origin);
+        std::shared_ptr<T> result;
+        try {
+          EnsureLoadEpoch(epoch);
+          // `Stop()` cancels the nursery, and a cancelled wait may never
+          // resume. The callback is always called: wait until the operation has
+          // ended.
+          result = co_await co::NonCancellable(
+            ExecuteAssetLoadAsync<T>(key, exact_source, request));
+        } catch (const std::exception& e) {
+          LOG_F(ERROR, "StartLoadAsset failed: {}", e.what());
+        }
+        on_complete(std::move(result));
+        co_return;
+      });
   }
 
   template <IsTyped T>
@@ -1314,7 +1321,7 @@ private:
 
   OXGN_CNTT_API auto LoadResourceAsyncFromCookedErased(TypeId type_id,
     ResourceKey key, std::span<const uint8_t> bytes, LoadRequest request = {})
-    -> co::Co<std::shared_ptr<void>>;
+    -> co::Co<TypeErased>;
 
   struct Impl;
   struct OperationLifetime;
@@ -1333,10 +1340,9 @@ private:
   std::shared_ptr<internal::ContentReleaseQueue> releases_;
 
   //! Find an existing asset ID without allocating locator metadata.
-  OXGN_CNTT_API auto AcquireCached(TypeId type, ContentId key)
-    -> std::shared_ptr<void>;
+  OXGN_CNTT_API auto AcquireCached(TypeId type, ContentId key) -> TypeErased;
   OXGN_CNTT_API auto AcquireBoundAsset(TypeId type, const data::AssetKey& key,
-    const data::Asset& context) -> std::shared_ptr<void>;
+    const data::Asset& context) -> TypeErased;
 
   OXGN_CNTT_API auto FindAssetId(const data::AssetKey& key,
     data::SourceInstanceId source_id) const noexcept -> uint64_t;
@@ -1447,11 +1453,7 @@ private:
 
   //=== Type-erased Loading/Unloading ===-------------------------------------//
 
-  using LoadFnErased = std::function<std::shared_ptr<void>(LoaderContext)>;
-
-  // Type-erased unload function signature
-  using UnloadFnErased
-    = std::function<void(std::shared_ptr<void>, AssetLoader&)>;
+  using LoadFnErased = std::function<TypeErased(LoaderContext)>;
 
   std::unordered_map<TypeId, LoadFnErased> asset_loaders_;
   std::unordered_map<TypeId, LoadFnErased> resource_loaders_;

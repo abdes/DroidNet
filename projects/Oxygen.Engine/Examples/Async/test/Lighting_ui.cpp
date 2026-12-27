@@ -29,6 +29,7 @@
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/ImGui/Icons/IconsOxygenIcons.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
@@ -71,10 +72,12 @@ auto MainModule::RegisterUiTests(ImGuiTestEngine* engine) -> void
     IM_CHECK(camera);
     const auto original_fov = camera->get().GetFieldOfView();
     constexpr float kEditedFovRadians = 1.0F;
-    camera->get().SetFieldOfView(kEditedFovRadians);
+    app.main_camera_.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+      kEditedFovRadians);
     ctx->Yield(3);
     IM_CHECK_EQ(camera->get().GetFieldOfView(), kEditedFovRadians);
-    camera->get().SetFieldOfView(original_fov);
+    app.main_camera_.GetCamera<scene::PerspectiveCamera>().SetFieldOfView(
+      original_fov);
 
     const auto scene = app.GetShell().TryGetScene();
     const auto renderer = app.ResolveRenderer();
@@ -88,7 +91,7 @@ auto MainModule::RegisterUiTests(ImGuiTestEngine* engine) -> void
     constexpr float kDaylightEv = 13.0F;
     constexpr float kSpotlightEv = 5.0F;
     exposure.manual_ev = kDaylightEv;
-    post->SetExposureSettings(exposure);
+    IM_CHECK(scene->GetPostProcessVolume().SetExposureSettings(exposure));
     ctx->Yield(3);
     const auto view
       = renderer->ResolvePublishedRuntimeViewId(app.main_view_id_);
@@ -125,7 +128,7 @@ auto MainModule::RegisterUiTests(ImGuiTestEngine* engine) -> void
     IM_CHECK(!scene->GetDirectionalLightResolver().ResolvePrimarySun());
 
     exposure.manual_ev = kSpotlightEv;
-    post->SetExposureSettings(exposure);
+    IM_CHECK(scene->GetPostProcessVolume().SetExposureSettings(exposure));
     constexpr float kTestFluxLm = 30000.0F;
     constexpr float kTestRangeMeters = 60.0F;
     app.vm_->SetSpotlightIntensity(kTestFluxLm);

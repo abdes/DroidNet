@@ -240,21 +240,6 @@ message(STATUS "")
 # Project modules and Solution Virtual Folders
 # ------------------------------------------------------------------------------
 
-# Show the repo .github folder inside the IDE under a virtual folder named
-# ".github".
-file(GLOB_RECURSE _github_files "${PROJECT_SOURCE_DIR}/.github/*")
-
-if(PROJECT_IS_TOP_LEVEL AND _github_files)
-  source_group(
-    TREE "${PROJECT_SOURCE_DIR}/.github"
-    PREFIX ".github"
-    FILES
-      ${_github_files}
-  )
-  # Convenience target listing them (keeps them in IDE but not part of build)
-  add_custom_target(GitHub SOURCES ${_github_files})
-endif()
-
 if(OXYGEN_BUILD_FULL_ENGINE)
   include(Dxc)
 endif()

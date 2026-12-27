@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <cstdint>
 #include <exception>
 #include <expected>
 #include <memory>
@@ -109,6 +110,39 @@ auto CreateBufferAndSrv(Graphics& gfx, const StructuredBufferSpec& spec)
   }
 
   return BufferWithSrv { .buffer = std::move(buffer), .srv = srv };
+}
+
+auto CreateBufferUav(
+  Graphics& gfx, const graphics::Buffer& buffer, const std::uint32_t stride)
+  -> std::expected<ShaderVisibleIndex, std::error_code>
+{
+  constexpr auto kViewType = graphics::ResourceViewType::kStructuredBuffer_UAV;
+  constexpr auto kVisibility = graphics::DescriptorVisibility::kShaderVisible;
+  auto& allocator = gfx.GetDescriptorAllocator();
+  try {
+    auto handle = allocator.AllocateRaw(kViewType, kVisibility);
+    if (!handle.IsValid()) {
+      return std::unexpected(
+        make_error_code(GraphicsError::kDescriptorAllocationFailed));
+    }
+    const auto uav = allocator.GetShaderVisibleIndex(handle);
+    const auto view
+      = gfx.GetResourceRegistry().RegisterView(buffer, std::move(handle),
+        graphics::BufferViewDescription {
+          .view_type = kViewType,
+          .visibility = kVisibility,
+          .range = { 0U, buffer.GetSize() },
+          .stride = stride,
+        });
+    if (view->IsValid()) {
+      return uav;
+    }
+  } catch (const std::exception& e) {
+    LOG_F(ERROR, "-failed- to create the UAV of '{}': {}", buffer.GetName(),
+      e.what());
+  }
+  return std::unexpected(
+    make_error_code(GraphicsError::kResourceRegistrationFailed));
 }
 
 } // namespace oxygen::vortex::upload::internal

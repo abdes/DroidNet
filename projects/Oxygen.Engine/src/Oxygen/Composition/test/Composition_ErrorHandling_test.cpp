@@ -5,10 +5,11 @@
 //===----------------------------------------------------------------------===//
 
 #include <functional>
+#include <memory>
+#include <utility>
 
 #include "./BaseCompositionTest.h"
 
-#include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/Composition.h>
@@ -18,20 +19,15 @@
 using oxygen::TypeId;
 
 namespace {
-// Forward declare pooled type
-class PooledComponent;
-// TestResourceTypeList after forward declaration
-using TestResourceTypeList = oxygen::TypeList<PooledComponent>;
-// Full definition of pooled type
 class PooledComponent final : public oxygen::Component {
-  OXYGEN_POOLED_COMPONENT(PooledComponent, TestResourceTypeList)
+  OXYGEN_POOLED_COMPONENT(PooledComponent)
 public:
   PooledComponent() = default;
   explicit PooledComponent(int v)
     : value_(v)
   {
   }
-  int value_;
+  int value_ { 0 };
 };
 
 class ErrorHandlingTest
@@ -145,6 +141,62 @@ NOLINT_TEST_F(
     << "Replacing a component with a different type (both non-pooled) should "
        "throw if required "
        "by others";
+}
+
+//! A replacement whose own dependency is missing is refused, and the old
+//! component stays.
+NOLINT_TEST_F(ErrorHandlingTest, ReplaceWithMissingDependencyThrows)
+{
+  // Arrange
+  composition_.AddComponent<AnotherSimpleComponent>();
+  // Act & Assert
+  EXPECT_THROW(
+    (composition_
+        .ReplaceComponent<AnotherSimpleComponent, DependentComponent>()),
+    oxygen::ComponentError);
+  EXPECT_TRUE(composition_.HasComponent<AnotherSimpleComponent>());
+  EXPECT_FALSE(composition_.HasComponent<DependentComponent>());
+}
+
+//! A component handed over by its base type must be of the requested type.
+NOLINT_TEST_F(ErrorHandlingTest, AddComponentOfAnotherTypeThrows)
+{
+  // Arrange
+  std::unique_ptr<oxygen::Component> other
+    = std::make_unique<AnotherSimpleComponent>();
+  // Act & Assert
+  EXPECT_THROW(composition_.AddComponent<SimpleComponent>(std::move(other)),
+    oxygen::ComponentError);
+  EXPECT_FALSE(composition_.HasComponent<SimpleComponent>());
+  EXPECT_FALSE(composition_.HasComponent<AnotherSimpleComponent>());
+}
+
+//! A replacement handed over by its base type must be of the requested type.
+NOLINT_TEST_F(ErrorHandlingTest, ReplaceWithComponentOfAnotherTypeThrows)
+{
+  // Arrange
+  composition_.AddComponent<SimpleComponent>();
+  std::unique_ptr<oxygen::Component> other
+    = std::make_unique<AnotherSimpleComponent>();
+  // Act & Assert
+  EXPECT_THROW(composition_.ReplaceComponent<SimpleComponent>(std::move(other)),
+    oxygen::ComponentError);
+  EXPECT_TRUE(composition_.HasComponent<SimpleComponent>());
+  EXPECT_FALSE(composition_.HasComponent<AnotherSimpleComponent>());
+}
+
+//! A null component is refused, local or pooled.
+NOLINT_TEST_F(ErrorHandlingTest, AddNullComponentThrows)
+{
+  // Act & Assert
+  EXPECT_THROW(composition_.AddComponent<SimpleComponent>(
+                 std::unique_ptr<oxygen::Component> {}),
+    oxygen::ComponentError);
+  EXPECT_THROW(composition_.AddComponent<PooledComponent>(
+                 std::unique_ptr<PooledComponent> {}),
+    oxygen::ComponentError);
+  EXPECT_FALSE(composition_.HasComponent<SimpleComponent>());
+  EXPECT_FALSE(composition_.HasComponent<PooledComponent>());
 }
 
 //! Adding a dependent with missing dependency should throw.

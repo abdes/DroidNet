@@ -6,84 +6,38 @@
 
 #pragma once
 
+#include <optional>
+#include <string>
+#include <utility>
+
+#include <fmt/format.h>
+
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/SafeCall.h>
+#include <Oxygen/Scene/Environment/EnvironmentSystem.h>
+#include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Scene.h>
 
-// =============================================================================
-// Scene Validator Implementations
-// =============================================================================
-
-using oxygen::scene::Scene;
+namespace oxygen::scene {
 
 /*!
- Core implementation of the SafeCall mechanism for Scene operations.
+ Runs an operation of the scene after its validation.
 
- This template method provides a robust execution framework for Scene operations
- that require validation before execution. It integrates with the
- oxygen::SafeCall infrastructure to ensure operations are performed safely with
- proper error handling and state management.
+ @param validator Checks the preconditions, and fills in the state. Returns
+ std::nullopt on success, or an error message.
+ @param func Works with the state. It may throw.
 
- @tparam Self The type of the Scene instance (const Scene* or Scene*)
- @tparam Validator A callable that validates preconditions
- @tparam Func A callable that performs the actual operation
+ @return What \p func returned. When the validation failed or an exception
+ occurred, that is logged, and the result is a default one.
 
- @param self Pointer to the Scene instance
- @param validator Validation function that checks preconditions and populates
- state. Must return std::nullopt on success or error message on failure
- @param func Operation function that performs the actual work using the
- validated state. Executed only if validation succeeds
-
- @return The result of the operation function, or a default-constructed value if
- validation fails or an exception occurs
-
- @note This method is exception-safe and will catch and log any exceptions
- thrown by the operation function, returning a default-constructed result
- instead.
+ @see oxygen::SafeCallWithState
 */
-template <typename Self, typename Validator, typename Func>
-auto Scene::SafeCallImpl(
-  Self* self, Validator validator, Func&& func) const noexcept
-{
-  SafeCallState state;
-  auto result = oxygen::SafeCall(
-    *self,
-    [&](auto&& /*self_ref*/) -> std::optional<std::string> {
-      // Invoke the validator to populate the state
-      return validator(state);
-    },
-    [func = std::forward<Func>(func), &state](
-      auto&& /*self_ref*/) mutable noexcept {
-      try {
-        return func(state);
-      } catch ([[maybe_unused]] const std::exception& ex) {
-        DLOG_F(ERROR, "scene operation failed due to exception: {}", ex.what());
-        return decltype(func(state)) {}; // Return default-constructed type
-      } catch (...) {
-        DLOG_F(ERROR, "scene operation failed due to unknown error");
-        return decltype(func(state)) {}; // Return default-constructed type
-      }
-    });
-
-  // Extract the actual value from the oxygen::SafeCall result. This would
-  // work with operations that return std::options<T> or bool.
-  if (result.has_value()) {
-    return result.value();
-  }
-  return decltype(func(state)) {}; // Return default-constructed type
-}
-
 template <typename Validator, typename Func>
 auto Scene::SafeCall(Validator&& validator, Func&& func) const noexcept
 {
-  return SafeCallImpl(
-    this, std::forward<Validator>(validator), std::forward<Func>(func));
-}
-
-template <typename Validator, typename Func>
-auto Scene::SafeCall(Validator&& validator, Func&& func) noexcept
-{
-  return SafeCallImpl(
-    this, std::forward<Validator>(validator), std::forward<Func>(func));
+  return SafeCallWithState<SafeCallState>(
+    *this, std::forward<Validator>(validator), std::forward<Func>(func));
 }
 
 /*!
@@ -111,7 +65,8 @@ public:
 
 protected:
   //! Returns the target scene pointer for validation operations.
-  [[nodiscard]] auto GetScene() const noexcept -> const Scene*
+  [[nodiscard]] auto GetScene() const noexcept
+    -> oxygen::observer_ptr<const Scene>
   {
     return scene_;
   }
@@ -138,8 +93,8 @@ protected:
   auto PopulateStateWithNodeImpl(SafeCallState& state) -> bool;
 
 private:
-  std::optional<std::string> result_ {};
-  const Scene* scene_;
+  std::optional<std::string> result_;
+  oxygen::observer_ptr<const Scene> scene_;
   SceneNode* node_;
 };
 
@@ -154,7 +109,7 @@ public:
 
   auto operator()(SafeCallState& state) -> std::optional<std::string>
   {
-    state.node = const_cast<SceneNode*>(&GetNode());
+    state.node = (&GetNode());
     if (CheckNodeIsValid() && EnsureScene() && EnsureSceneOwnsNode()
       && PopulateStateWithNodeImpl(state)) [[likely]] {
       // All validations passed
@@ -185,3 +140,64 @@ public:
     return GetResult();
   }
 };
+
+//=== Environment ===---------------------------------------------------------//
+
+//! Works with one system of the environment.
+template <EnvironmentSystemType T> struct Scene::ComponentCallState {
+  SceneEnvironment* environment { nullptr };
+
+  //! What has the components.
+  [[nodiscard]] auto GetHolder() const -> SceneEnvironment&
+  {
+    return *environment;
+  }
+  [[nodiscard]] auto GetComponent() const -> T&
+  {
+    return environment->GetComponent<T>();
+  }
+};
+
+//! Asks nothing: every scene has room for systems.
+class Scene::EnvironmentIsThere {
+public:
+  explicit EnvironmentIsThere(SceneEnvironment& environment) noexcept
+    : environment_(&environment)
+  {
+  }
+
+  template <typename State>
+  auto operator()(State& state) const -> std::optional<std::string>
+  {
+    state.environment = environment_;
+    return std::nullopt;
+  }
+
+private:
+  SceneEnvironment* environment_;
+};
+
+//! Asks that the environment has this system.
+template <EnvironmentSystemType T>
+class Scene::EnvironmentHas : public EnvironmentIsThere {
+public:
+  using EnvironmentIsThere::EnvironmentIsThere;
+
+  template <typename State>
+  auto operator()(State& state) const -> std::optional<std::string>
+  {
+    static_cast<void>(EnvironmentIsThere::operator()(state));
+    if (!state.environment->template HasSystem<T>()) {
+      return fmt::format("the scene has no {}", T::ClassTypeNamePretty());
+    }
+    return std::nullopt;
+  }
+};
+
+template <EnvironmentSystemType T>
+auto Scene::MustHave() const -> EnvironmentHas<T>
+{
+  return EnvironmentHas<T> { *environment_ };
+}
+
+} // namespace oxygen::scene

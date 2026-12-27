@@ -49,4 +49,17 @@ static inline float3 ReconstructWorldPosition(float2 screen_uv, float device_dep
     return world_position.xyz * inv_w;
 }
 
+// Unit direction from the camera through a pixel, toward the far plane.
+static inline float3 ReconstructCameraRayDirection(float2 uv, float far_device_depth,
+    float3 camera_world_position, float4x4 inverse_view_projection)
+{
+    const float3 far_world_position = ReconstructWorldPosition(
+        uv, far_device_depth, inverse_view_projection);
+    const float3 view_vector = far_world_position - camera_world_position;
+    const float distance_to_sample = length(view_vector);
+    return distance_to_sample > 1.0e-4f
+        ? view_vector / distance_to_sample
+        : normalize(float3(uv - 0.5f, 1.0f));
+}
+
 #endif // OXYGEN_D3D12_SHADERS_VORTEX_SHARED_POSITIONRECONSTRUCTION_HLSLI

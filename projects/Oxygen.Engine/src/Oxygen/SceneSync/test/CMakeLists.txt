@@ -13,3 +13,15 @@ m_gtest_program(
   SOURCES
     "RuntimeMotionProducerModule_test.cpp"
 )
+
+# Runs the module among others, by the rules of the engine loop.
+m_gtest_program(
+  SceneObserverSyncModule
+  SOURCES
+    "SceneObserverSyncModule_test.cpp"
+)
+target_link_libraries(
+  ${META_MODULE_NAME}.SceneObserverSyncModule.Tests
+  PRIVATE
+    oxygen::engine
+)

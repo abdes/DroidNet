@@ -15,10 +15,10 @@
 
 #include <Oxygen/Cooker/testing/DescriptorDefects.h>
 #include <Oxygen/Cooker/testing/PhysicsSidecarBuilder.h>
+#include <Oxygen/Cooker/testing/ProductRefusal.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/CookedFormatError.h>
-#include <Oxygen/Data/PhysicsSceneAsset.h>
 #include <Oxygen/Data/SceneAsset.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -29,6 +29,7 @@ using data::CookedDefect;
 using oxygen::cooker::testing::DescriptorDefects;
 using oxygen::cooker::testing::PhysicsSidecarBuilder;
 using oxygen::cooker::testing::SceneBuilder;
+using oxygen::cooker::testing::SidecarTargetRefusal;
 
 auto Key(const std::string_view path) -> AssetKey
 {
@@ -59,21 +60,6 @@ auto SceneOf(const std::span<const std::byte> bytes) -> data::SceneAsset
   return { Key("/Game/Main.oscene"), bytes };
 }
 
-//! The rule the sidecar `sidecar` breaks against `scene`; empty when it
-//! targets that scene.
-auto TargetDefect(const data::SceneAsset& scene,
-  const std::span<const std::byte> sidecar) -> std::optional<CookedDefect>
-{
-  const auto sidecar_asset
-    = data::PhysicsSceneAsset(Key("/Game/Main.opscene"), sidecar);
-  try {
-    sidecar_asset.CheckTarget(scene);
-  } catch (const data::CookedFormatError& error) {
-    return error.Defect();
-  }
-  return std::nullopt;
-}
-
 //! A sidecar targets the scene of its key, with its node count, as it was
 //! when the sidecar was cooked.
 NOLINT_TEST(PhysicsSidecarTargetTest, RefusesASceneOtherThanItsTarget)
@@ -90,11 +76,12 @@ NOLINT_TEST(PhysicsSidecarTargetTest, RefusesASceneOtherThanItsTarget)
   const auto recooked_bytes = recooked.Bytes();
   const auto scene = SceneOf(paired.scene_bytes);
 
-  EXPECT_EQ(TargetDefect(scene, paired.sidecar_bytes), std::nullopt);
-  EXPECT_EQ(TargetDefect(scene, moved), CookedDefect::kInvalidReference);
-  EXPECT_EQ(TargetDefect(scene, counted), CookedDefect::kInconsistent);
-  EXPECT_EQ(TargetDefect(scene, hashed), CookedDefect::kDigestMismatch);
-  EXPECT_EQ(TargetDefect(SceneOf(recooked_bytes), paired.sidecar_bytes),
+  EXPECT_EQ(SidecarTargetRefusal(scene, paired.sidecar_bytes), std::nullopt);
+  EXPECT_EQ(
+    SidecarTargetRefusal(scene, moved), CookedDefect::kInvalidReference);
+  EXPECT_EQ(SidecarTargetRefusal(scene, counted), CookedDefect::kInconsistent);
+  EXPECT_EQ(SidecarTargetRefusal(scene, hashed), CookedDefect::kDigestMismatch);
+  EXPECT_EQ(SidecarTargetRefusal(SceneOf(recooked_bytes), paired.sidecar_bytes),
     CookedDefect::kDigestMismatch);
 }
 
@@ -109,8 +96,8 @@ NOLINT_TEST(PhysicsSidecarTargetTest, AcceptsItsSceneWithOtherContent)
   const auto edited_bytes = edited.Bytes();
 
   EXPECT_NE(edited_bytes, paired.scene_bytes);
-  EXPECT_EQ(
-    TargetDefect(SceneOf(edited_bytes), paired.sidecar_bytes), std::nullopt);
+  EXPECT_EQ(SidecarTargetRefusal(SceneOf(edited_bytes), paired.sidecar_bytes),
+    std::nullopt);
 }
 
 } // namespace

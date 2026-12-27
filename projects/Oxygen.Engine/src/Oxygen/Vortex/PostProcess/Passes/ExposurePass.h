@@ -109,6 +109,10 @@ namespace postprocess {
       float one_over_pre_exposure { 1.0F };
       const FrameResources* frame_exposure { nullptr };
       bool metering_available { true };
+      //! Keep the gain the view already has: the signal shows a part of the
+      //! light, which must not drive the exposure. A view without a gain still
+      //! meters the signal once.
+      bool hold_gain { false };
       //! Record the final FP32 range guard in the same submission as this
       //! solve.
       bool require_scene_range { false };

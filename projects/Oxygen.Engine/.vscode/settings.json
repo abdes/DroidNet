@@ -40,12 +40,6 @@
     "editor.formatOnSave": true
   },
   "black-formatter.args": ["--line-length", "80"],
-  "github.copilot.chat.codesearch.enabled": true,
-  "github.copilot.chat.commitMessageGeneration.instructions": [
-    {
-      "text": "Use conventional commit message format. Write concise commit messages that describe the changes made rather than the implementation details."
-    }
-  ],
   "powershell.codeFormatting.preset": "OTBS",
   "terminal.integrated.defaultProfile.windows": "PowerShell",
   "terminal.integrated.profiles.windows": {

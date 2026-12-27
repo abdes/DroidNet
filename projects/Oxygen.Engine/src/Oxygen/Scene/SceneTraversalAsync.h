@@ -29,17 +29,11 @@ namespace oxygen::scene {
 //=== Concept for Async Visitors ===------------------------------------------//
 
 //! Concept for an async visitor that can be used in scene traversal.
-//! Automatically deduces the constness of the VisitedNode based on the Scene
-//! type.
-template <typename Visitor, typename SceneT>
-concept AsyncSceneVisitorT = requires(Visitor v,
-  const VisitedNodeT<std::is_const_v<SceneT>>& visited_node, bool dry_run) {
-  { v(visited_node, dry_run) } -> std::same_as<co::Co<VisitResult>>;
-};
 template <typename Visitor>
-concept MutatingAsyncSceneVisitor = AsyncSceneVisitorT<Visitor, Scene>;
-template <typename Visitor>
-concept NonMutatingAsyncSceneVisitor = AsyncSceneVisitorT<Visitor, const Scene>;
+concept AsyncSceneVisitor
+  = requires(Visitor v, const ConstVisitedNode& visited_node, bool dry_run) {
+      { v(visited_node, dry_run) } -> std::same_as<co::Co<VisitResult>>;
+    };
 
 //=== High-Performance Scene Graph Async Traversal ===------------------------//
 
@@ -51,8 +45,7 @@ concept NonMutatingAsyncSceneVisitor = AsyncSceneVisitorT<Visitor, const Scene>;
 
  ### Key features
 
- - Supports mutating and non-mutating visitors and filters, with auto-deduction
-   of the VisitedNode constness based on the Scene type
+ - Visitors and filters read the nodes; a node is edited through `SceneNode`
  - Non-recursive to avoid stack overflow on deep hierarchies
  - Direct implementation access bypassing SceneNode wrapper creation
  - Efficient with pre-allocated containers and minimal allocation
@@ -71,15 +64,14 @@ concept NonMutatingAsyncSceneVisitor = AsyncSceneVisitorT<Visitor, const Scene>;
  parent/child relationships) during traversal is undefined behavior and
  may result in crashes or inconsistent results.
 */
-template <typename SceneT>
-class AsyncSceneTraversal : public detail::SceneTraversalBase<SceneT> {
-  using Base = detail::SceneTraversalBase<SceneT>;
+class AsyncSceneTraversal : public detail::SceneTraversalBase {
+  using Base = detail::SceneTraversalBase;
 
 public:
-  using Node = typename Base::Node;
-  using VisitedNode = typename Base::VisitedNode;
+  using Base::Node;
+  using Base::VisitedNode;
 
-  explicit AsyncSceneTraversal(const std::shared_ptr<SceneT>& scene)
+  explicit AsyncSceneTraversal(const std::shared_ptr<const Scene>& scene)
     : Base(scene)
   {
   }
@@ -94,31 +86,27 @@ public:
   //! Traverse the entire scene graph from root nodes, using by default, a
   //! depth-first, pre-order traversal.
   template <typename VisitorFunc, typename FilterFunc = AcceptAllFilter>
-    requires AsyncSceneVisitorT<VisitorFunc, SceneT>
-    && SceneFilterT<FilterFunc, SceneT>
-  [[nodiscard]] co::Co<TraversalResult> TraverseAsync(VisitorFunc&& visitor,
+    requires AsyncSceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+  [[nodiscard]] auto TraverseAsync(VisitorFunc&& visitor,
     TraversalOrder order = TraversalOrder::kPreOrder,
-    FilterFunc&& filter = AcceptAllFilter {}) const;
+    FilterFunc&& filter = AcceptAllFilter {}) const -> co::Co<TraversalResult>;
 
   //! Traverse from a single hierarchy starting at \p starting_node, using by
   //! default, a depth-first, pre-order traversal.
   template <typename VisitorFunc, typename FilterFunc = AcceptAllFilter>
-    requires AsyncSceneVisitorT<VisitorFunc, SceneT>
-    && SceneFilterT<FilterFunc, SceneT>
-  [[nodiscard]] TraversalResult TraverseHierarchyAsync(
-    const Node& starting_node, VisitorFunc&& visitor,
-    TraversalOrder order = TraversalOrder::kPreOrder,
-    FilterFunc&& filter = AcceptAllFilter {}) const;
+    requires AsyncSceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+  [[nodiscard]] auto TraverseHierarchyAsync(const Node& starting_node,
+    VisitorFunc&& visitor, TraversalOrder order = TraversalOrder::kPreOrder,
+    FilterFunc&& filter = AcceptAllFilter {}) const -> co::Co<TraversalResult>;
 
   //! Traverse multiple hierarchies, starting at the nodes provided in \p
   //! starting_nodes, using by default, a depth-first, pre-order traversal.
   template <typename VisitorFunc, typename FilterFunc = AcceptAllFilter>
-    requires AsyncSceneVisitorT<VisitorFunc, SceneT>
-    && SceneFilterT<FilterFunc, SceneT>
-  [[nodiscard]] co::Co<TraversalResult> TraverseHierarchiesAsync(
+    requires AsyncSceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+  [[nodiscard]] auto TraverseHierarchiesAsync(
     std::span<const Node> starting_nodes, VisitorFunc&& visitor,
     TraversalOrder order = TraversalOrder::kPreOrder,
-    FilterFunc&& filter = AcceptAllFilter {}) const;
+    FilterFunc&& filter = AcceptAllFilter {}) const -> co::Co<TraversalResult>;
 
 private:
   using Base::ApplyNodeFilter;
@@ -130,39 +118,31 @@ private:
   using Base::QueueChildrenForTraversal;
   using Base::UpdateNodeImpl;
 
-  using TraversalEntry = typename Base::TraversalEntry;
+  using Base::TraversalEntry;
 
   //=== Private Helper Methods ===--------------------------------------------//
 
   template <TraversalOrder Order, typename VisitorFunc, typename Container>
-  co::Co<VisitResult> PerformNodeVisitAsync(VisitorFunc& visitor,
-    Container& container, TraversalResult& result, bool dry_run = false) const;
+  auto PerformNodeVisitAsync(VisitorFunc& visitor, Container& container,
+    TraversalResult& result, bool dry_run = false) const -> co::Co<VisitResult>;
 
   //! Unified traversal implementation
   template <TraversalOrder Order, typename VisitorFunc, typename FilterFunc>
-  co::Co<TraversalResult> TraverseImplAsync(std::span<VisitedNode> roots,
-    VisitorFunc&& visitor, FilterFunc&& filter) const;
+  auto TraverseImplAsync(std::span<VisitedNode> roots, VisitorFunc&& visitor,
+    FilterFunc&& filter) const -> co::Co<TraversalResult>;
 
   template <typename VisitorFunc, typename FilterFunc>
-  co::Co<TraversalResult> TraverseDispatchAsync(
-    std::span<VisitedNode> root_impl_nodes, VisitorFunc&& visitor,
-    TraversalOrder order, FilterFunc&& filter) const;
+  auto TraverseDispatchAsync(std::span<VisitedNode> root_impl_nodes,
+    VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+    -> co::Co<TraversalResult>;
 };
-
-//=== Template Deduction Guides ===-------------------------------------------//
-
-AsyncSceneTraversal(std::shared_ptr<Scene>) -> AsyncSceneTraversal<Scene>;
-AsyncSceneTraversal(std::shared_ptr<const Scene>)
-  -> AsyncSceneTraversal<const Scene>;
 
 //=== Template Implementations ===--------------------------------------------//
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-  requires AsyncSceneVisitorT<VisitorFunc, SceneT>
-  && SceneFilterT<FilterFunc, SceneT>
-co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseAsync(
-  VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+  requires AsyncSceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+auto AsyncSceneTraversal::TraverseAsync(VisitorFunc&& visitor,
+  TraversalOrder order, FilterFunc&& filter) const -> co::Co<TraversalResult>
 {
   if (IsSceneExpired()) [[unlikely]] {
     DLOG_F(ERROR, "SceneTraversal called on an expired scene");
@@ -192,46 +172,41 @@ co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseAsync(
     std::forward<FilterFunc>(filter));
 }
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-  requires AsyncSceneVisitorT<VisitorFunc, SceneT>
-  && SceneFilterT<FilterFunc, SceneT>
-TraversalResult AsyncSceneTraversal<SceneT>::TraverseHierarchyAsync(
-  const Node& starting_node, VisitorFunc&& visitor, TraversalOrder order,
-  FilterFunc&& filter) const
+  requires AsyncSceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+auto AsyncSceneTraversal::TraverseHierarchyAsync(const Node& starting_node,
+  VisitorFunc&& visitor, TraversalOrder order, FilterFunc&& filter) const
+  -> co::Co<TraversalResult>
 {
   if (IsSceneExpired()) [[unlikely]] {
     DLOG_F(ERROR, "SceneTraversal called on an expired scene");
-    return TraversalResult {};
+    co_return TraversalResult {};
   }
 
   if (!starting_node.IsValid()) {
     DLOG_F(WARNING, "TraverseHierarchy starting from an invalid node.");
-    return TraversalResult {};
+    co_return TraversalResult {};
   }
   CHECK_F(GetScene().Contains(starting_node),
     "Starting node for traversal must be part of this scene");
-  using VisitorNode = VisitedNodeT<std::is_const_v<SceneT>>;
   std::array root_impl_nodes {
-    VisitorNode {
+    ConstVisitedNode {
       .handle = starting_node.GetHandle(),
       .node_impl = this->GetNodeImpl(starting_node.GetHandle()),
       .depth = 0,
     },
   };
 
-  return TraverseDispatchAsync(root_impl_nodes,
+  co_return co_await TraverseDispatchAsync(root_impl_nodes,
     std::forward<VisitorFunc>(visitor), order,
     std::forward<FilterFunc>(filter));
 }
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-  requires AsyncSceneVisitorT<VisitorFunc, SceneT>
-  && SceneFilterT<FilterFunc, SceneT>
-co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseHierarchiesAsync(
+  requires AsyncSceneVisitor<VisitorFunc> && SceneFilter<FilterFunc>
+auto AsyncSceneTraversal::TraverseHierarchiesAsync(
   std::span<const Node> starting_nodes, VisitorFunc&& visitor,
-  TraversalOrder order, FilterFunc&& filter) const
+  TraversalOrder order, FilterFunc&& filter) const -> co::Co<TraversalResult>
 {
   if (IsSceneExpired()) [[unlikely]] {
     DLOG_F(ERROR, "SceneTraversal called on an expired scene");
@@ -260,11 +235,10 @@ co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseHierarchiesAsync(
     std::forward<FilterFunc>(filter));
 }
 
-template <typename SceneT>
 template <TraversalOrder Order, typename VisitorFunc, typename Container>
-co::Co<VisitResult> AsyncSceneTraversal<SceneT>::PerformNodeVisitAsync(
-  VisitorFunc& visitor, Container& container, TraversalResult& result,
-  bool dry_run) const
+auto AsyncSceneTraversal::PerformNodeVisitAsync(VisitorFunc& visitor,
+  Container& container, TraversalResult& result, bool dry_run) const
+  -> co::Co<VisitResult>
 {
   using Traits = ContainerTraits<Order>;
 
@@ -277,7 +251,7 @@ co::Co<VisitResult> AsyncSceneTraversal<SceneT>::PerformNodeVisitAsync(
   DLOG_SCOPE_FUNCTION(2);
   DLOG_F(2, "node : {}", entry_ref.visited_node.node_impl->GetName());
 
-  VisitResult visit_result;
+  VisitResult visit_result { VisitResult::kStop };
   if (dry_run) {
     DLOG_SCOPE_F(2, "Dry-Run");
 
@@ -307,11 +281,9 @@ co::Co<VisitResult> AsyncSceneTraversal<SceneT>::PerformNodeVisitAsync(
 }
 
 // NOLINTBEGIN(*-missing-std-forward) - used inside loop
-template <typename SceneT>
 template <TraversalOrder Order, typename VisitorFunc, typename FilterFunc>
-co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseImplAsync(
-  std::span<VisitedNode> roots, VisitorFunc&& visitor,
-  FilterFunc&& filter) const
+auto AsyncSceneTraversal::TraverseImplAsync(std::span<VisitedNode> roots,
+  VisitorFunc&& visitor, FilterFunc&& filter) const -> co::Co<TraversalResult>
 // NOLINTEND(*-missing-std-forward)
 {
   if (roots.empty()) [[unlikely]] {
@@ -347,7 +319,7 @@ co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseImplAsync(
     // Keep the direct pointer to the node implementation and the current depth.
     // Visitors may mutate the scene graph while we traverse it, and make the
     // entry_ref invalid.
-    auto* node = entry_ref.visited_node.node_impl;
+    const auto node = entry_ref.visited_node.node_impl;
     auto current_depth = entry_ref.visited_node.depth;
 
     const auto filter_result = ApplyNodeFilter(local_filter, entry_ref, result);
@@ -421,11 +393,11 @@ co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseImplAsync(
   co_return result;
 }
 
-template <typename SceneT>
 template <typename VisitorFunc, typename FilterFunc>
-co::Co<TraversalResult> AsyncSceneTraversal<SceneT>::TraverseDispatchAsync(
+auto AsyncSceneTraversal::TraverseDispatchAsync(
   std::span<VisitedNode> root_impl_nodes, VisitorFunc&& visitor,
   const TraversalOrder order, FilterFunc&& filter) const
+  -> co::Co<TraversalResult>
 {
   if (root_impl_nodes.empty()) [[unlikely]] {
     co_return TraversalResult {};

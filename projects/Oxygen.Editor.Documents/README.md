@@ -4,15 +4,16 @@ What the editor edits, independent of the window that shows it: documents, the
 files they read and write, and the kinds that decode them. Where documents show
 and how they close is the [Shell](../Oxygen.Editor.Shell/README.md)'s.
 
-Design: [document-kinds.md](../../design/editor/review/document-kinds.md) and
-[document-identity.md](../../design/editor/review/document-identity.md).
+Design: [document-kinds.md](../Oxygen.Editor/design/documents/document-kinds.md)
+and
+[document-identity.md](../Oxygen.Editor/design/documents/document-identity.md).
 
 ## Documents and document kinds
 
 What a document is, independent of where it shows, is in `Document`,
 `OpenDocuments` and the kind contract
-([document-kinds.md](../../design/editor/review/document-kinds.md)). None of it
-knows windows or tabs.
+([document-kinds.md](../Oxygen.Editor/design/documents/document-kinds.md)). None
+of it knows windows or tabs.
 
 - A `Document` edits one file. It holds the `FileVersion` it read or last saved,
   and every save writes only over that version, through `IAtomicFileStore`, so
@@ -47,8 +48,8 @@ modules that know it; ContentPipeline implements both.
 
 - `IDocumentFiles` finds the file an authored asset is edited in, and the
   document file at a path inside the project's content folders.
-- `IDocumentRelocations` follows the relocations the editor makes: what each open
-  document follows, before the relocation completes, and the files a change
+- `IDocumentRelocations` follows the relocations the editor makes: what each
+  open document follows, before the relocation completes, and the files a change
   deleted.
 
 ## Identity

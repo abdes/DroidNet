@@ -26,6 +26,7 @@
 #include <Oxygen/Cooker/Import/Internal/GeometryDefaults.h>
 #include <Oxygen/Cooker/Import/Internal/GeometrySource.h>
 #include <Oxygen/Cooker/Import/Internal/ImportManifest_schema.h>
+#include <Oxygen/Cooker/Import/Internal/Utils/CookedNumbers.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/JsonSchemaValidation.h>
 #include <Oxygen/Cooker/Import/SourceMounts.h>
 #include <Oxygen/Data/ProceduralMeshDefaults.h>
@@ -120,9 +121,11 @@ namespace {
     };
     const auto write_f32 = [&writer](const std::string& key, const json& obj,
                              const float default_value) -> bool {
-      const auto value
-        = obj.contains(key) ? obj.at(key).get<float>() : default_value;
-      return WritePod(writer, value);
+      if (!obj.contains(key)) {
+        return WritePod(writer, default_value);
+      }
+      const auto value = ToCookedFloat(obj.at(key).get<double>());
+      return value.has_value() && WritePod(writer, *value);
     };
 
     auto ok = true;
@@ -176,14 +179,44 @@ namespace {
     return true;
   }
 
-  auto ReadBounds(const json& document) -> GeometrySource::Bounds
+  //! Reads `document` as bounds; nothing when a corner holds a number a float
+  //! cannot hold.
+  auto ReadBounds(const json& document) -> std::optional<GeometrySource::Bounds>
   {
     auto bounds = GeometrySource::Bounds {};
     for (size_t axis = 0; axis < bounds.min.size(); ++axis) {
-      bounds.min.at(axis) = document.at("min").at(axis).get<float>();
-      bounds.max.at(axis) = document.at("max").at(axis).get<float>();
+      const auto min = ToCookedFloat(document.at("min").at(axis).get<double>());
+      const auto max = ToCookedFloat(document.at("max").at(axis).get<double>());
+      if (!min.has_value() || !max.has_value()) {
+        return std::nullopt;
+      }
+      bounds.min.at(axis) = *min;
+      bounds.max.at(axis) = *max;
     }
     return bounds;
+  }
+
+  //! Reads the `bounds` of `owner` into `out`, or takes `inherited` when it has
+  //! none. Refuses with `code` when they hold a number a float cannot hold.
+  auto ReadOptionalBounds(const json& owner,
+    const json::json_pointer& owner_pointer,
+    const std::optional<GeometrySource::Bounds>& inherited,
+    const std::filesystem::path& source_path, const std::string_view code,
+    std::vector<ImportDiagnostic>& diagnostics,
+    std::optional<GeometrySource::Bounds>& out) -> bool
+  {
+    if (!owner.contains("bounds")) {
+      out = inherited;
+      return true;
+    }
+    out = ReadBounds(owner.at("bounds"));
+    if (out.has_value()) {
+      return true;
+    }
+    AddDiagnostic(diagnostics, source_path, ImportSeverity::kError,
+      std::string(code), "Bounds must be numbers within the range of a float",
+      owner_pointer / "bounds");
+    return false;
   }
 
   //! Reads `surfaces` and `lod_policy` into `source`, whose LODs are read.
@@ -232,7 +265,7 @@ namespace {
           std::string(import_codes::kGeometryDescriptorLodPolicyInvalid),
           "LOD policy distance thresholds must not decrease, its "
           "screen-space error lists must not increase and must have equal "
-          "lengths",
+          "lengths, and every number must lie within the range of a float",
           json::json_pointer { "/lod_policy" });
         return false;
       }
@@ -247,8 +280,10 @@ namespace {
   {
     auto source = GeometrySource {};
     source.name = document.at("name").get<std::string>();
-    if (document.contains("bounds")) {
-      source.bounds = ReadBounds(document.at("bounds"));
+    if (!ReadOptionalBounds(document, json::json_pointer {}, std::nullopt,
+          source_path, import_codes::kGeometryDescriptorBoundsInvalid,
+          diagnostics, source.bounds)) {
+      return std::nullopt;
     }
     if (document.contains("buffers")) {
       auto buffers = BufferSource::FromDeclarations(
@@ -267,7 +302,11 @@ namespace {
       lod.name = lod_doc.at("name").get<std::string>();
       const auto type = lod_doc.at("mesh_type").get<std::string>();
       if (type == "standard" || type == "skinned") {
-        lod.bounds = ReadBounds(lod_doc.at("bounds"));
+        if (!ReadOptionalBounds(lod_doc, lod_pointer, std::nullopt, source_path,
+              import_codes::kGeometryDescriptorBoundsInvalid, diagnostics,
+              lod.bounds)) {
+          return std::nullopt;
+        }
         auto buffers = GeometrySource::Buffers {
           .vertex = lod_doc.at("buffers").at("vb_ref").get<std::string>(),
           .index = lod_doc.at("buffers").at("ib_ref").get<std::string>(),
@@ -299,7 +338,8 @@ namespace {
               lod_doc, procedural.name, procedural.parameters)) {
           AddDiagnostic(diagnostics, source_path, ImportSeverity::kError,
             std::string(import_codes::kGeometryProceduralParamsInvalid),
-            "Failed encoding procedural parameter blob",
+            "Failed encoding procedural parameter blob; a parameter may be "
+            "outside the range of a float",
             lod_pointer / "procedural" / "params");
           return std::nullopt;
         }
@@ -325,11 +365,15 @@ namespace {
             "name", "submesh_" + std::to_string(submesh_index)),
           .surface_id = surface.value(),
           .material = submesh_doc.at("material_ref").get<std::string>(),
-          .bounds = submesh_doc.contains("bounds")
-            ? ReadBounds(submesh_doc.at("bounds"))
-            : lod.bounds,
+          .bounds = std::nullopt,
           .views = {},
         };
+        if (!ReadOptionalBounds(submesh_doc, submesh_pointer, lod.bounds,
+              source_path,
+              import_codes::kGeometryDescriptorSubmeshBoundsInvalid,
+              diagnostics, submesh.bounds)) {
+          return std::nullopt;
+        }
         if (lod.bounds.has_value() && submesh.bounds.has_value()
           && !lod.bounds->Contains(*submesh.bounds)) {
           AddDiagnostic(diagnostics, source_path, ImportSeverity::kError,
@@ -345,10 +389,13 @@ namespace {
           const auto view_pointer = submesh_pointer / "views" / view_index;
           auto view = GeometrySource::View {
             .view_ref = view_doc.at("view_ref").get<std::string>(),
-            .bounds = view_doc.contains("bounds")
-              ? ReadBounds(view_doc.at("bounds"))
-              : submesh.bounds,
+            .bounds = std::nullopt,
           };
+          if (!ReadOptionalBounds(view_doc, view_pointer, submesh.bounds,
+                source_path, import_codes::kGeometryDescriptorViewBoundsInvalid,
+                diagnostics, view.bounds)) {
+            return std::nullopt;
+          }
           if (std::holds_alternative<GeometrySource::Procedural>(lod.mesh)
             && view.view_ref != data::kWholeBufferViewName) {
             AddDiagnostic(diagnostics, source_path, ImportSeverity::kError,

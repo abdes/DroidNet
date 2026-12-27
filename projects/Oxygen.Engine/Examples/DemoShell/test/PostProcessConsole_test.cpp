@@ -7,7 +7,6 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 #include "DemoShell/Internal/PostProcessConsoleBindings.h"
 #include "DemoShell/Runtime/SceneActivationPolicy.h"
@@ -26,8 +25,7 @@
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -50,18 +48,15 @@ namespace {
       config.upload_queue_key
         = graphics->QueueKeyFor(graphics::QueueRole::kGraphics).get();
       renderer = std::make_unique<vortex::Renderer>(graphics, config);
-      world = std::make_shared<scene::Scene>("Console owner", 16);
-      auto environment = std::make_unique<scene::SceneEnvironment>();
-      auto& post
-        = environment->AddSystem<scene::environment::PostProcessVolume>();
-      auto exposure = scene::ExposureSettings {};
-      exposure.mode = engine::ExposureMode::kManual;
-      exposure.metering_mask = content::ResourceKey { 41U };
-      post.SetExposureSettings(exposure);
-      world->SetEnvironment(std::move(environment));
+      world = std::make_shared<scene::Scene>("Console owner");
+      ASSERT_TRUE(world->GetPostProcessVolume().Attach({
+        .exposure = {
+          .mode = engine::ExposureMode::kManual,
+          .metering_mask = content::ResourceKey { 41U },
+        },
+      }));
       auto camera = world->CreateNode("ConsoleCamera");
-      ASSERT_TRUE(
-        camera.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+      ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach());
       cameras.SetSceneActivationPolicy(SceneActivationPolicy::kExperimentOwned);
       cameras.OnMainViewReady(ViewId { 1U }, camera, ViewPort {});
       settings.SetSceneActivationPolicy(

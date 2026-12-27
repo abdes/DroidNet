@@ -15,6 +15,7 @@
 
 #include <glm/ext/vector_float2.hpp>
 
+#include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Lighting/Types/ClusterLightRange.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridMetadata.h>
@@ -35,7 +36,7 @@ namespace {
   struct alignas(16) LightIterationProbeInput {
     ClusterLightRange range;
     std::uint32_t local_count { 0U };
-    std::uint32_t reserved { 0U };
+    ShaderVisibleIndex active_lights_srv { kInvalidShaderVisibleIndex };
   };
 
   // Test-input transport mirrors the probe declarations, not the lookup math.
@@ -45,7 +46,7 @@ namespace {
   static_assert(offsetof(GridLookupProbeInput, reserved) == 76U);
   static_assert(sizeof(LightIterationProbeInput) == 16U);
   static_assert(offsetof(LightIterationProbeInput, local_count) == 8U);
-  static_assert(offsetof(LightIterationProbeInput, reserved) == 12U);
+  static_assert(offsetof(LightIterationProbeInput, active_lights_srv) == 12U);
 
   NOLINT_TEST_F(LightingGpuAbiTest, LookupSubtractsOriginAndKeepsSignedDepth)
   {
@@ -199,7 +200,7 @@ namespace {
     for (const auto clip : clips) {
       const auto params
         = LightCullingConfig::ComputeLightGridZParams(clip.x, clip.y);
-      ASSERT_TRUE(params.has_value());
+      ASSERT_HAS_VALUE(params);
       const auto grid = LightGridMetadata {
         .grid_size = { 1U, 1U, LightCullingConfig::kLightGridSizeZ },
         .pixel_size_shift = LightCullingConfig::kLightGridPixelSizeShift,
@@ -220,7 +221,7 @@ namespace {
                 .record_kind = 6U,
                 .decoded_words = 1U,
                 .count = static_cast<std::uint32_t>(cases.size()) }),
-      (std::vector<std::uint32_t> { 0U, 31U, 0U, 31U, 0U, 31U }));
+      (std::vector<std::uint32_t> { 0U, 63U, 0U, 63U, 0U, 63U }));
   }
 
   NOLINT_TEST_F(LightingGpuAbiTest,
@@ -235,15 +236,15 @@ namespace {
     };
     auto cases = std::vector<GridLookupProbeInput> {};
     auto expected = std::vector<std::uint32_t> {};
-    // Independent double reference for the documented 32-slice, 4.05 mapping.
-    constexpr auto kSliceScale = static_cast<double>(4.05F);
-    const double curve = std::exp2(32.0 / kSliceScale) - 1.0;
+    // Independent double reference for the documented 64-slice, 8.1 mapping.
+    constexpr auto kSliceScale = static_cast<double>(8.1F);
+    const double curve = std::exp2(64.0 / kSliceScale) - 1.0;
     for (const auto clip : clips) {
       const auto params
         = LightCullingConfig::ComputeLightGridZParams(clip.x, clip.y);
-      ASSERT_TRUE(params.has_value());
+      ASSERT_HAS_VALUE(params);
       const auto grid = LightGridMetadata {
-        .grid_size = { 1U, 1U, 32U },
+        .grid_size = { 1U, 1U, 64U },
         .pixel_size_shift = 6U,
         .content_extent_px = { 64.0F, 64.0F },
         .grid_z_params
@@ -253,7 +254,7 @@ namespace {
         .projection_kind = kLightGridPerspective,
       };
       const double span = static_cast<double>(clip.y) - clip.x;
-      for (unsigned index = 0U; index < 32U; ++index) {
+      for (unsigned index = 0U; index < 64U; ++index) {
         const double unit
           = (std::exp2((static_cast<double>(index) + 0.5) / kSliceScale) - 1.0)
           / curve;
@@ -264,7 +265,7 @@ namespace {
         cases.push_back(
           GridLookupProbeInput { .grid = grid, .view_depth = depth });
         expected.push_back(
-          static_cast<std::uint32_t>(std::clamp(slice, 0.0, 31.0)));
+          static_cast<std::uint32_t>(std::clamp(slice, 0.0, 63.0)));
       }
       cases.push_back(GridLookupProbeInput {
         .grid = grid,
@@ -275,7 +276,7 @@ namespace {
         .grid = grid,
         .view_depth = std::numeric_limits<float>::max(),
       });
-      expected.push_back(31U);
+      expected.push_back(63U);
     }
     EXPECT_EQ(Decode({ .records = std::as_bytes(std::span(cases)),
                 .stride = 80U,
@@ -285,29 +286,29 @@ namespace {
       expected);
   }
 
-  NOLINT_TEST_F(LightingGpuAbiTest, CompleteAndEmptyRangesNeedNoIndexDescriptor)
+  NOLINT_TEST_F(LightingGpuAbiTest, CompleteCellsGoThroughAllActiveLights)
   {
+    // Lights that shine need not be at the first rows.
+    auto active = std::vector<std::uint32_t>(33U);
+    std::ranges::generate(
+      active, [row = 66U]() mutable -> std::uint32_t { return row -= 2U; });
+    const auto slot = PublishIndices(active);
     const auto cases = std::array {
       LightIterationProbeInput { .range = {}, .local_count = 33U },
       LightIterationProbeInput {
         .range = { .offset = kCompleteLightListOffset, .count = 1U },
         .local_count = 1U,
-      },
-      LightIterationProbeInput {
-        .range = { .offset = kCompleteLightListOffset, .count = 31U },
-        .local_count = 31U,
-      },
-      LightIterationProbeInput {
-        .range = { .offset = kCompleteLightListOffset, .count = 32U },
-        .local_count = 32U,
+        .active_lights_srv = slot,
       },
       LightIterationProbeInput {
         .range = { .offset = kCompleteLightListOffset, .count = 33U },
         .local_count = 33U,
+        .active_lights_srv = slot,
       },
+      // Without the list, there is nothing to go through.
       LightIterationProbeInput {
-        .range = { .offset = kCompleteLightListOffset, .count = 4096U },
-        .local_count = 4096U,
+        .range = { .offset = kCompleteLightListOffset, .count = 33U },
+        .local_count = 33U,
       },
     };
     EXPECT_EQ(Decode({
@@ -315,7 +316,7 @@ namespace {
                 .stride = 16U,
                 .record_kind = 7U,
                 .decoded_words = 5U,
-                .count = 6U,
+                .count = 4U,
               }),
       (std::vector<std::uint32_t> {
         1U,
@@ -325,29 +326,19 @@ namespace {
         0U,
         1U,
         1U,
+        64U,
         0U,
-        1U,
-        0U,
-        1U,
-        31U,
-        465U,
-        0x7FFFFFFFU,
-        0U,
-        1U,
-        32U,
-        496U,
-        0xFFFFFFFFU,
         0U,
         1U,
         33U,
-        528U,
-        0xFFFFFFFFU,
-        1U,
-        1U,
-        4096U,
-        8386560U,
-        0xFFFFFFFFU,
-        0xFFFFFFFFU,
+        1056U,
+        0x55555555U,
+        0x55555555U,
+        0U,
+        0U,
+        0U,
+        0U,
+        0U,
       }));
   }
 
@@ -364,6 +355,7 @@ namespace {
       LightIterationProbeInput {
         .range = { .offset = kCompleteLightListOffset, .count = 6U },
         .local_count = 6U,
+        .active_lights_srv = slot,
       },
       LightIterationProbeInput { .range = {}, .local_count = 6U },
       LightIterationProbeInput {
@@ -373,6 +365,7 @@ namespace {
       LightIterationProbeInput {
         .range = { .offset = kCompleteLightListOffset, .count = 5U },
         .local_count = 6U,
+        .active_lights_srv = slot,
       },
     };
     EXPECT_EQ(Decode({

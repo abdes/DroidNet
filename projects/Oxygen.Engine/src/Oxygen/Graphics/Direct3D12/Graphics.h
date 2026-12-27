@@ -98,6 +98,11 @@ public:
 
   OXGN_D3D12_API auto SetVSyncEnabled(bool enabled) -> void override;
 
+  //! Adds `gfx.memory.stats`, which tells how much memory resources take, and
+  //! how much the allocator keeps for them, as text and as data.
+  OXGN_D3D12_API auto RegisterCommands(
+    observer_ptr<commands::CommandRegistry> registry) noexcept -> void override;
+
   //=== D3D12 specific factories ===----------------------------------------//
 
   OXGN_D3D12_NDAPI auto CreateSurface(

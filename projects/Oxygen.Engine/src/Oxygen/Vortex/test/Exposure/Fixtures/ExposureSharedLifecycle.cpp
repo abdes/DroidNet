@@ -7,7 +7,6 @@
 #include <array>
 #include <chrono>
 #include <memory>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Core/Constants.h>
@@ -23,6 +22,7 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
+#include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -65,9 +65,9 @@ auto ExposureLightingGpuTest::QualifySharedSceneLifecycle(bool forward) -> void
   SetSurface(data::MaterialDomain::kOpaque, 1);
   mesh_node = source_mesh;
   auto consumer_camera = scene->CreateNode("Consumer camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(consumer_camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(consumer_camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   consumer_camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   consumer_camera.GetTransform().SetLocalPosition({
@@ -75,22 +75,15 @@ auto ExposureLightingGpuTest::QualifySharedSceneLifecycle(bool forward) -> void
     0,
     0,
   });
-  const auto consumer_lens
-    = consumer_camera.GetCameraAs<scene::PerspectiveCamera>();
-  const auto source_lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-  if (!consumer_lens.has_value() || !source_lens.has_value()) {
-    FAIL() << "Expected both perspective cameras";
-  }
-  consumer_lens->get().SetExposure({
+  constexpr auto kExposure = scene::CameraExposure {
     .aperture_f = 2,
     .shutter_rate = 4,
     .iso = 100,
-  });
-  source_lens->get().SetExposure({
-    .aperture_f = 2,
-    .shutter_rate = 4,
-    .iso = 100,
-  });
+  };
+  ASSERT_TRUE(consumer_camera.GetCamera<scene::PerspectiveCamera>().SetExposure(
+    kExposure));
+  ASSERT_TRUE(
+    camera.GetCamera<scene::PerspectiveCamera>().SetExposure(kExposure));
   // Prepared metadata includes both meshes; per-view pixels verify visibility.
   expected_draws = 2;
   surface_view_id = 9000;
@@ -244,6 +237,9 @@ auto ExposureLightingGpuTest::QualifySharedSceneLifecycle(bool forward) -> void
     // co::Run completes synchronously before this closure and its captured
     // fixture state leave scope.
     co::Run(loop, [&] -> co::Co<void> {
+      co_await renderer_->OnTransformPropagation(observer_ptr {
+        &frame,
+      });
       co_await renderer_->OnPreRender(observer_ptr {
         &frame,
       });

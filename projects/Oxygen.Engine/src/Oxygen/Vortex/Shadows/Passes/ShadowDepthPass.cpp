@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -13,9 +12,6 @@
 #include <optional>
 #include <ranges>
 #include <span>
-#include <stdexcept>
-#include <string>
-#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -32,7 +28,6 @@
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/Scissors.h>
-#include <Oxygen/Core/Types/ShaderType.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Graphics/Common/CommandQueue.h>
@@ -41,10 +36,7 @@
 #include <Oxygen/Graphics/Common/DescriptorAllocator.h>
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
-#include <Oxygen/Graphics/Common/PipelineState.h>
 #include <Oxygen/Graphics/Common/ResourceRegistry.h>
-#include <Oxygen/Graphics/Common/Shaders.h>
-#include <Oxygen/Graphics/Common/SubmissionCallback.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/ClearFlags.h>
 #include <Oxygen/Graphics/Common/Types/DescriptorVisibility.h>
@@ -55,7 +47,6 @@
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
-#include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/Internal/TextureViews.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
@@ -65,14 +56,14 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/CullingViewHistory.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionConfig.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
-#include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
+#include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
 #include <Oxygen/Vortex/Shadows/Passes/Generated.ShadowPassContracts.h>
 #include <Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
-#include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace oxygen::vortex::shadows {
 
@@ -83,16 +74,15 @@ struct ShadowDepthPass::SurfaceViews {
 
 //! Two-phase culling state of the shadow slices.
 /*!
- Each slice is a culling view keyed by its surface, target slice, light and
- allocation generation. Pyramids are transient: one per extent, reused by the
- slices in recording order.
+ Each slice is a culling view keyed by its surface, target slice and light.
+ Pyramids are transient: one per extent, reused by the slices in recording
+ order.
 */
 struct ShadowDepthPass::Culling {
   struct Key {
     const graphics::Texture* surface { nullptr };
     std::uint32_t target_slice { 0U };
     scene::NodeHandle light;
-    std::uint32_t generation { 0U };
 
     auto operator==(const Key&) const -> bool = default;
   };
@@ -103,7 +93,6 @@ struct ShadowDepthPass::Culling {
       auto seed = std::hash<const void*> {}(key.surface);
       HashCombine(seed, key.target_slice);
       HashCombine(seed, std::hash<scene::NodeHandle> {}(key.light));
-      HashCombine(seed, key.generation);
       return seed;
     }
   };
@@ -130,37 +119,28 @@ struct ShadowDepthPass::Culling {
     std::weak_ptr<const graphics::Texture> surface;
   };
 
-  //! Frames a slice's history outlives its last use, so cached local maps
-  //! that render again soon keep it.
+  //! Frames a slice's history outlives its last use.
   static constexpr std::uint64_t kHistoryLifetime = 240U;
 
   explicit Culling(Renderer& renderer)
     : cull(renderer, "Vortex.Stage8.ShadowDepths.Occlusion")
     , lists(renderer, "Vortex.Stage8.ShadowDepths.Lists")
     , pyramids(renderer, "Vortex.Stage8.ShadowDepths.Pyramid")
-    , slot_words(observer_ptr { renderer.GetGraphics().get() },
-        renderer.GetLightingStagingProvider(),
-        static_cast<std::uint32_t>(sizeof(std::uint32_t)),
-        observer_ptr { &renderer.GetInlineTransfersCoordinator() },
-        "Vortex.Stage8.ShadowDepths.HistorySlots")
   {
   }
 
   occlusion::internal::DrawCullPass cull;
   occlusion::internal::IndirectListBuilder lists;
   HzbPyramidBuilder pyramids;
-  upload::TransientStructuredBuffer slot_words;
   std::unordered_map<Key, HistoryEntry, KeyHash> histories;
   std::map<std::pair<std::uint32_t, std::uint32_t>,
     std::unique_ptr<HzbPyramidTexture>>
     pyramid_textures;
   frame::SequenceNumber sequence { 0U };
 
-  auto OnFrameStart(const frame::SequenceNumber frame_sequence,
-    const frame::Slot frame_slot) -> void
+  auto OnFrameStart(const frame::SequenceNumber frame_sequence) -> void
   {
     sequence = frame_sequence;
-    slot_words.OnFrameStart(frame_sequence, frame_slot);
     std::erase_if(histories, [&](const auto& entry) -> bool {
       return entry.second.last_used.get() + kHistoryLifetime
         < frame_sequence.get();
@@ -175,7 +155,6 @@ struct ShadowDepthPass::Culling {
       .surface = &surface,
       .target_slice = slice.target_slice,
       .light = slice.light_source,
-      .generation = slice.slot_generation,
     };
     const auto owner = surface.shared_from_this();
     if (const auto found = histories.find(key);
@@ -211,15 +190,6 @@ namespace {
   constexpr std::uint32_t kShadowPassConstantsStride
     = sizeof(ShadowPassConstants);
 
-  auto AddBooleanDefine(const bool enabled, std::string_view name,
-    std::vector<graphics::ShaderDefine>& defines) -> void
-  {
-    if (enabled) {
-      defines.push_back(
-        graphics::ShaderDefine { .name = std::string(name), .value = "1" });
-    }
-  }
-
   auto AdoptOrBeginPersistentState(graphics::CommandRecorder& recorder,
     const graphics::Texture& texture) -> void
   {
@@ -231,93 +201,6 @@ namespace {
       }
       recorder.BeginTrackingResourceState(texture, initial);
     }
-  }
-
-  auto BuildShadowPipelineDesc(const graphics::Texture& shadow_surface,
-    const vortex::internal::MeshRasterState raster_state)
-    -> graphics::GraphicsPipelineDesc
-  {
-    static const auto root_bindings
-      = vortex::internal::BuildVortexRootBindings();
-    auto defines = std::vector<graphics::ShaderDefine> {};
-    AddBooleanDefine(raster_state.alpha_test, "ALPHA_TEST", defines);
-    AddBooleanDefine(shadow_surface.GetDescriptor().texture_type
-        == TextureType::kTextureCubeArray,
-      "CUBE_SHADOW", defines);
-
-    return graphics::GraphicsPipelineDesc::Builder {}
-      .SetVertexShader(graphics::ShaderRequest {
-        .stage = ShaderType::kVertex,
-        .source_path = "Vortex/Services/Shadows/DirectionalShadowDepth.hlsl",
-        .entry_point = "VortexShadowDepthVS",
-        .defines = defines,
-      })
-      .SetPixelShader(graphics::ShaderRequest {
-        .stage = ShaderType::kPixel,
-        .source_path = "Vortex/Services/Shadows/DirectionalShadowDepth.hlsl",
-        .entry_point = "VortexShadowDepthMaskedPS",
-        .defines = defines,
-      })
-      .SetPrimitiveTopology(graphics::PrimitiveType::kTriangleList)
-      .SetRasterizerState(raster_state.Rasterizer())
-      .SetDepthStencilState(graphics::DepthStencilStateDesc {
-        .depth_test_enable = true,
-        .depth_write_enable = true,
-        .depth_func = graphics::CompareOp::kGreaterOrEqual,
-        .stencil_enable = false,
-      })
-      .SetFramebufferLayout(graphics::FramebufferLayoutDesc {
-        .color_target_formats = {},
-        .depth_stencil_format = shadow_surface.GetDescriptor().format,
-        .sample_count = shadow_surface.GetDescriptor().sample_count,
-        .sample_quality = shadow_surface.GetDescriptor().sample_quality,
-      })
-      .SetRootBindings(std::span<const graphics::RootBindingItem>(
-        root_bindings.data(), root_bindings.size()))
-      .SetDebugName(raster_state.alpha_test ? "Vortex.ShadowDepth.Masked"
-                                            : "Vortex.ShadowDepth.Opaque")
-      .Build();
-  }
-
-  //! Every shadow-caster draw, in draw order; the GPU culls them per slice.
-  auto MakeCasterCandidates(const PreparedSceneFrame& prepared_scene)
-    -> std::vector<occlusion::internal::IndirectDrawCandidate>
-  {
-    const auto metadata = prepared_scene.GetDrawMetadata();
-    auto candidates
-      = std::vector<occlusion::internal::IndirectDrawCandidate> {};
-    candidates.reserve(metadata.size());
-    for (const auto& [position, draw] : std::views::enumerate(metadata)) {
-      if (!draw.flags.IsSet(PassMaskBit::kShadowCaster)) {
-        continue;
-      }
-      const auto draw_index = static_cast<std::uint32_t>(position);
-      candidates.push_back(occlusion::internal::IndirectDrawCandidate {
-        .draw_index = draw_index,
-        .vertex_count
-        = draw.is_indexed != 0U ? draw.index_count : draw.vertex_count,
-        .instance_count = (std::max)(draw.instance_count, 1U),
-        .raster_state
-        = vortex::internal::ResolveMeshRasterState(metadata, draw_index),
-      });
-    }
-    return candidates;
-  }
-
-  //! How the slice's depth is stored. Cube faces rasterize projected depth;
-  //! other maps with a light range store linear axial depth
-  //! (`DirectionalShadowDepth.hlsl`); cascades store orthographic depth.
-  auto SliceDepth(
-    const graphics::Texture& surface, const ShadowDepthPass::DepthSlice& slice)
-    -> occlusion::internal::DrawCullDepth
-  {
-    const auto inverse_range = slice.light_position_and_inv_range.w;
-    if (surface.GetDescriptor().texture_type != TextureType::kTextureCubeArray
-      && inverse_range > 0.0F) {
-      return occlusion::internal::DrawCullDepth::AxialLinear(inverse_range);
-    }
-    return occlusion::internal::DrawCullDepth::ForProjection(
-      slice.light_view_projection);
   }
 
   auto EnsureDepthStencilViewForCascade(Graphics& gfx,
@@ -394,7 +277,7 @@ auto ShadowDepthPass::OnFrameStart(
   current_slot_ = slot;
   last_render_state_ = {};
   pass_constants_buffer_.OnFrameStart(sequence, slot);
-  culling_->OnFrameStart(sequence, slot);
+  culling_->OnFrameStart(sequence);
   std::erase_if(surface_views_,
     [](const auto& item) -> auto { return item.second->surface.expired(); });
 }
@@ -419,7 +302,6 @@ auto ShadowDepthPass::Record(const PreparedViewShadowInput& view_input,
       .light_direction_to_source = glm::vec4(light_direction, 0.0F),
       .target_slice = cascade.array_layer.get(),
       .light_source = light_source,
-      .slot_generation = 0U,
       .cascade_records_srv
       = fitted ? fitted->records_srv : kInvalidShaderVisibleIndex,
       .cascade_index
@@ -430,13 +312,12 @@ auto ShadowDepthPass::Record(const PreparedViewShadowInput& view_input,
   }
 
   return RecordSlices(
-    view_input, shadow_surface, std::span(depth_slices), {}, view_recorder);
+    view_input, shadow_surface, std::span(depth_slices), view_recorder);
 }
 
 auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
   const std::shared_ptr<graphics::Texture>& shadow_surface,
   const std::span<const DepthSlice> depth_slices,
-  const std::shared_ptr<internal::ShadowMapVersion>& local_map,
   const observer_ptr<graphics::CommandRecorder> view_recorder) -> RenderState
 {
   last_render_state_ = {};
@@ -448,28 +329,18 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
     return last_render_state_;
   }
 
-  std::shared_ptr<SurfaceViews> views;
-  if (local_map) {
-    if (local_map->slot->backing->texture != shadow_surface) {
-      throw std::logic_error(
-        "Shadow writer target does not match its managed allocation");
-    }
-  } else {
-    auto& cached = surface_views_[{
-      shadow_surface.get(), depth_slices.front().target_slice }];
-    if (!cached || cached->surface.lock() != shadow_surface) {
-      cached = std::make_shared<SurfaceViews>();
-      cached->surface = shadow_surface;
-    }
-    views = cached;
+  auto& views = surface_views_[{
+    shadow_surface.get(), depth_slices.front().target_slice }];
+  if (!views || views->surface.lock() != shadow_surface) {
+    views = std::make_shared<SurfaceViews>();
+    views->surface = shadow_surface;
   }
 
-  const auto candidates = view_input.prepared_scene != nullptr
-    ? MakeCasterCandidates(*view_input.prepared_scene)
-    : std::vector<occlusion::internal::IndirectDrawCandidate> {};
-  last_render_state_.shadow_caster_draw_count
-    = static_cast<std::uint32_t>(candidates.size());
-  const auto has_draws = !candidates.empty();
+  const auto caster_count = view_input.prepared_scene != nullptr
+    ? occlusion::internal::DrawCountOf(view_input.prepared_scene->opaque_runs)
+    : 0U;
+  last_render_state_.shadow_caster_draw_count = caster_count;
+  const auto has_draws = caster_count != 0U;
 
   auto pass_constants_srvs = std::vector<ShaderVisibleIndex>(
     depth_slices.size(), kInvalidShaderVisibleIndex);
@@ -494,10 +365,7 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
     }
   }
 
-  // A view's own cascades record after its earlier work; maps shared across
-  // views record and submit on their own.
-  CHECK_F(view_recorder == nullptr || !local_map,
-    "ShadowDepthPass: shared local maps never record on a view's list");
+  // A view's cascades record after its earlier work, or on their own.
   auto owned_recorder = graphics::CommandRecording {};
   if (view_recorder == nullptr) {
     owned_recorder = gfx->AcquireCommandRecorder(
@@ -512,35 +380,23 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
   const auto recorder = view_recorder != nullptr
     ? view_recorder
     : observer_ptr<graphics::CommandRecorder> { &*owned_recorder };
-  if (local_map) {
-    internal::AttachShadowUse(local_map, internal::ShadowUseMode::kWrite,
-      *recorder, gfx->GetResourceRegistry());
-  }
 
   {
     graphics::GpuEventScope stage_scope(*recorder, gpu_work::kShadowDepthsLabel,
       profiling::ProfileGranularity::kTelemetry,
       profiling::ProfileCategory::kPass);
-    if (!local_map) {
-      AdoptOrBeginPersistentState(*recorder, *shadow_surface);
-    }
+    AdoptOrBeginPersistentState(*recorder, *shadow_surface);
 
     const auto occlusion = has_draws && renderer_.GetOcclusionEnabled();
     for (const auto& [slice, pass_constants] :
       std::views::zip(depth_slices, pass_constants_srvs)) {
-      const auto dsv = local_map
-        ? local_map->slot->backing->dsvs.at(slice.target_slice)
-        : EnsureDepthStencilViewForCascade(
-            *gfx, views->dsvs, *shadow_surface, slice.target_slice);
-      // A local map is a managed registration: its owner made the views.
-      auto depth_srv = kInvalidShaderVisibleIndex;
-      if (occlusion) {
-        depth_srv = local_map
-          ? local_map->slot->backing->layer_srvs.at(slice.target_slice)
-          : vortex::internal::EnsureTextureView(*gfx, *shadow_surface,
-              vortex::internal::ArraySliceSrvDesc(
-                *shadow_surface, slice.target_slice));
-      }
+      const auto dsv = EnsureDepthStencilViewForCascade(
+        *gfx, views->dsvs, *shadow_surface, slice.target_slice);
+      const auto depth_srv = occlusion
+        ? vortex::internal::EnsureTextureView(*gfx, *shadow_surface,
+            vortex::internal::ArraySliceSrvDesc(
+              *shadow_surface, slice.target_slice))
+        : kInvalidShaderVisibleIndex;
       const auto target = SliceTarget {
         .surface
         = observer_ptr<const graphics::Texture> { shadow_surface.get() },
@@ -556,10 +412,8 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
       recorder->ClearDepthStencilView(
         *shadow_surface, dsv, graphics::ClearFlags::kDepth, 0.0F, 0U);
       if (has_draws) {
-        last_render_state_.submitted_draw_count
-          += static_cast<std::uint32_t>(candidates.size());
-        RecordSliceDraws(*recorder, view_input, slice, target,
-          std::span(candidates), occlusion);
+        last_render_state_.submitted_draw_count += caster_count;
+        RecordSliceDraws(*recorder, view_input, slice, target, occlusion);
       }
       ++last_render_state_.rendered_cascade_count;
     }
@@ -567,15 +421,9 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
     recorder->RequireResourceStateFinal(
       *shadow_surface, graphics::ResourceStates::kShaderResource);
   }
-  if (view_recorder != nullptr) {
-    // Submitted with the view.
-    last_render_state_.recording_succeeded = true;
-  } else {
-    last_render_state_.recording_succeeded = local_map
-      ? owned_recorder.SubmitWithReceipt().outcome
-        == graphics::SubmissionOutcome::kSubmitted
-      : owned_recorder.Submit();
-  }
+  // The list of the view is submitted with it.
+  last_render_state_.recording_succeeded
+    = view_recorder != nullptr || owned_recorder.Submit();
   return last_render_state_;
 }
 
@@ -587,7 +435,6 @@ auto ShadowDepthPass::PublishPassConstants(
     .light_view_projection = slice.light_view_projection,
     .shadow_bias_parameters = slice.shadow_bias_parameters,
     .light_direction_to_source = slice.light_direction_to_source,
-    .light_position_and_inv_range = slice.light_position_and_inv_range,
     .draw_frame_slot = draw_frame_slot,
     .cascade_records_srv = slice.cascade_records_srv,
     .cascade_index = slice.cascade_index,
@@ -602,11 +449,10 @@ auto ShadowDepthPass::PublishPassConstants(
 
 auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
   const PreparedViewShadowInput& view_input, const DepthSlice& slice,
-  const SliceTarget& target,
-  const std::span<const occlusion::internal::IndirectDrawCandidate> candidates,
-  const bool occlusion) -> void
+  const SliceTarget& target, const bool occlusion) -> void
 {
   const auto& prepared_scene = *view_input.prepared_scene;
+  const auto casters = internal::CasterDraws(prepared_scene);
   const auto& surface = *target.surface;
   const auto& desc = surface.GetDescriptor();
   const auto viewport = ViewPort {
@@ -628,8 +474,11 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
     .frame_sequence = current_sequence_,
     .frame_slot = current_slot_,
     .prepared_frame = view_input.prepared_scene,
+    .runs = casters.runs,
+    .needed_passes = casters.needed_passes,
     .view_projection = slice.light_view_projection,
-    .depth = SliceDepth(surface, slice),
+    .depth = occlusion::internal::DrawCullDepth::ForProjection(
+      slice.light_view_projection),
     .viewport = viewport,
     .scissors = scissors,
     .occlusion_enabled = occlusion,
@@ -640,10 +489,8 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
   };
   auto* history = occlusion ? &culling_->History(surface, slice) : nullptr;
   if (history != nullptr) {
-    const auto binding = history->Prepare(recorder, renderer_.GetGraphics(),
-      culling_->slot_words, prepared_scene.draw_sources,
-      static_cast<std::uint32_t>(prepared_scene.GetDrawMetadata().size()),
-      false);
+    const auto binding = history->Prepare(
+      recorder, renderer_.GetGraphics(), prepared_scene.draw_row_count, false);
     if (binding.has_value()) {
       inputs.history = *binding;
     } else {
@@ -655,7 +502,7 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
   const auto draw = [&](const DrawVisibilityProducts& visibility,
                       const DrawVisibilityBit phase) -> void {
     const auto list = culling_->lists.Build(recorder, current_sequence_,
-      current_slot_, candidates, visibility, DrawVisibilityPredicate { phase });
+      current_slot_, casters, visibility, DrawVisibilityPredicate { phase });
     recorder.RequireResourceState(
       surface, graphics::ResourceStates::kDepthWrite);
     recorder.FlushBarriers();
@@ -664,8 +511,8 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
     recorder.SetScissors(scissors);
     occlusion::internal::IndirectListBuilder::Draw(recorder, list,
       [&](const vortex::internal::MeshRasterState& raster_state) -> void {
-        recorder.SetPipelineState(
-          BuildShadowPipelineDesc(surface, raster_state));
+        recorder.SetPipelineState(internal::MakeShadowDepthPipeline(
+          desc, raster_state, internal::ShadowDepthSource::kCascade));
         recorder.SetGraphicsRoot32BitConstant(
           static_cast<std::uint32_t>(bindless_d3d12::RootParam::kRootConstants),
           target.pass_constants.get(), 1U);

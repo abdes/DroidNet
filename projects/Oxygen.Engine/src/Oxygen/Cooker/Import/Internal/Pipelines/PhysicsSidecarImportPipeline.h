@@ -30,8 +30,6 @@ class ImportSession;
 class PhysicsSidecarImportPipeline final : public Object {
   OXYGEN_TYPED(PhysicsSidecarImportPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kSceneAsset;
-
   struct Config final {
     size_t queue_capacity = 16;
     uint32_t worker_count = 1;

@@ -9,25 +9,18 @@
 //!
 //! This vertex shader is used by both the main ForwardMesh_PS.hlsl and any
 //! debug visualizations. It handles:
-//! - Bindless vertex/index buffer access via DrawMetadata
+//! - Bindless vertex/index buffer access via DrawRow
 //! - World/view/projection transforms
 //! - Normal matrix transforms for correct lighting
-//! - Per-instance transform lookups for instanced rendering
 
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
-#include "Vortex/Contracts/Draw/Vertex.hlsli"
-
-#include "Core/Bindless/BindlessHelpers.hlsl"
-#include "Vortex/Services/Diagnostics/GpuDebugView.hlsli"
+#include "Vortex/Shared/MeshVertexView.hlsli"
 #include "Vortex/Stages/Translucency/ForwardPbr.hlsli"
 
-// Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli); they read only the pass constants
-// root constant.
+// Mesh shaders read only the pass constants of the root constants.
 cbuffer RootConstants : register(b2, space0)
 {
     uint g_PassConstantsIndex : packoffset(c0.y);
@@ -42,43 +35,29 @@ struct VSOutput {
     float3 world_normal : NORMAL;
     float3 world_tangent : TANGENT;
     float3 world_bitangent : BINORMAL;
-    // Mesh draws carry their draw index as StartInstanceLocation.
     nointerpolation uint draw_index : DRAW_INDEX;
 };
 
 [shader("vertex")]
 VSOutput VS(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID,
-    uint draw_index : SV_StartInstanceLocation) {
+    uint start_instance : SV_StartInstanceLocation) {
+    const uint draw_index = ResolveDrawIndex(start_instance, instanceID);
     VSOutput output = (VSOutput)0;
     output.draw_index = draw_index;
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
 
-    // A draw whose metadata or transforms cannot be loaded produces no
-    // primitives (every vertex collapses to one point).
-    DrawMetadata meta;
-    if (!BX_LoadDrawMetadata(draw_bindings.draw_metadata_slot, draw_index, meta)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.draw_metadata_slot);
+    // A draw whose rows cannot be loaded produces no primitives (every vertex
+    // collapses to one point).
+    MeshVertex mesh;
+    if (!TryLoadMeshVertexOfView(draw_bindings, draw_index, vertexID, mesh)) {
         return output;
     }
-    const Vertex vertex = BX_LoadVertex(
-        meta.vertex_buffer_index, BX_ResolveVertexIndex(meta, vertexID));
-
-    uint transform_index = 0u;
-    float4x4 world_matrix;
-    float4x4 normal_transform;
-    if (!BX_TryResolveTransformIndex(
-            meta, draw_bindings.instance_data_slot, instanceID, transform_index)
-        || !BX_TryLoadMatrix(
-            draw_bindings.current_worlds_slot, transform_index, world_matrix)
-        || !BX_TryLoadMatrix(draw_bindings.normal_matrices_slot,
-            transform_index, normal_transform)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.current_worlds_slot);
-        return output;
-    }
-    const float4 world_pos = ComputeMeshWorldPosition(world_matrix,
+    const Vertex vertex = mesh.vertex;
+    const ShapeRow shape = mesh.shape;
+    const float4 world_pos = ComputeMeshWorldPosition(shape.world,
         vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index));
-    const float3x3 normal_mat = (float3x3)normal_transform;
-    const float3x3 world_3x3 = (float3x3)world_matrix;
+    const float3x3 normal_mat = (float3x3)shape.normals;
+    const float3x3 world_3x3 = (float3x3)shape.world;
     float3 n_ws = SafeNormalize(mul(normal_mat, vertex.normal));
     // Tangent-space basis (TBN): transform tangent/bitangent as direction
     // vectors with the world matrix, then orthonormalize here so the pixel

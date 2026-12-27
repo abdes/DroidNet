@@ -16,7 +16,8 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Core/Types/ViewPort.h>
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Data/GeometryIndices.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Types/ViewPick.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -29,12 +30,15 @@ namespace oxygen::vortex {
 
 struct RenderContext;
 class Renderer;
+namespace occlusion::internal {
+  class IndirectListBuilder;
+} // namespace occlusion::internal
 
 //! Renders on-demand pick requests and resolves their readbacks.
 /*!
- A request draws the current view's pickable draws (main-view-visible opaque,
- masked and translucent geometry, alpha-tested where masked) into an RG32 UINT
- target the size of the pick rectangle: draw index plus one and device depth,
+ A request draws all draws in the frustum of the current view (opaque, masked
+ and translucent geometry, alpha-tested where masked) into an RG32 UINT target
+ the size of the pick rectangle: draw index plus one and device depth,
  depth-tested so each pixel keeps the nearest surface. The target is copied to
  a readback and resolved into per-node hits when it lands, a few frames later.
 */
@@ -56,6 +60,14 @@ public:
   //! Completes every request whose readback has landed.
   OXGN_VRTX_API auto Poll() -> void;
 
+  //! The part of a node that a draw draws.
+  struct DrawSource {
+    scene::NodeHandle node;
+    data::LodIndex lod_index;
+    data::SubmeshIndex submesh_index;
+    data::MeshViewIndex mesh_view_index;
+  };
+
   //! Pick texels, row by row (draw index plus one, raw depth bits), resolved
   //! into the hits of a result. Exposed for focused tests.
   struct PickImage {
@@ -72,18 +84,19 @@ public:
     bool reverse_z { true };
   };
   [[nodiscard]] OXGN_VRTX_API static auto ResolveHits(const PickImage& image,
-    std::span<const PreparedSceneFrame::DrawSource> sources,
-    const PickGeometry& geometry) -> ViewPickResult;
+    std::span<const DrawSource> sources, const PickGeometry& geometry)
+    -> ViewPickResult;
 
 private:
   struct PendingPick {
     std::shared_ptr<ViewPickRequest> request;
     std::shared_ptr<graphics::GpuTextureReadback> readback;
-    std::vector<PreparedSceneFrame::DrawSource> sources;
+    std::vector<DrawSource> sources;
     PickGeometry geometry {};
   };
 
   Renderer& renderer_;
+  std::unique_ptr<occlusion::internal::IndirectListBuilder> list_builder_;
   std::vector<PendingPick> pending_;
 };
 

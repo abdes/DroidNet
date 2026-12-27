@@ -40,7 +40,8 @@ struct alignas(16) LightingFrameBindings {
   std::uint32_t publication_state { 0U };
   ShaderVisibleIndex brdf_energy_srv { kInvalidShaderVisibleIndex };
   std::uint32_t brdf_model_revision { 0U };
-  std::uint32_t reserved { 0U };
+  //! Which rows of `local_records_srv` shine now: `local_count` indices.
+  ShaderVisibleIndex active_lights_srv { kInvalidShaderVisibleIndex };
 };
 
 static_assert(sizeof(LightingFrameBindings) == 96U);
@@ -67,6 +68,6 @@ static_assert(offsetof(LightingFrameBindings, view_generation) == 72U);
 static_assert(offsetof(LightingFrameBindings, publication_state) == 80U);
 static_assert(offsetof(LightingFrameBindings, brdf_energy_srv) == 84U);
 static_assert(offsetof(LightingFrameBindings, brdf_model_revision) == 88U);
-static_assert(offsetof(LightingFrameBindings, reserved) == 92U);
+static_assert(offsetof(LightingFrameBindings, active_lights_srv) == 92U);
 
 } // namespace oxygen::vortex

@@ -781,8 +781,8 @@ NOLINT_TEST_F(
   ExposureGpuTest, WorldReplacementRemetersButOrdinaryImageChangesAdapt)
 {
   auto service = PostProcessService(*renderer_);
-  auto first = std::make_shared<scene::Scene>("FirstExposureWorld", 4U);
-  auto second = std::make_shared<scene::Scene>("SecondExposureWorld", 4U);
+  auto first = std::make_shared<scene::Scene>("FirstExposureWorld");
+  auto second = std::make_shared<scene::Scene>("SecondExposureWorld");
   ctx_.scene = observer_ptr {
     first.get(),
   };
@@ -929,12 +929,11 @@ NOLINT_TEST_F(
 {
   auto service = PostProcessService(*renderer_);
   auto frame = engine::FrameContext {};
-  auto scene = std::make_shared<scene::Scene>("CameraSelection", 8U);
+  auto scene = std::make_shared<scene::Scene>("CameraSelection");
   auto first = scene->CreateNode("First");
   auto second = scene->CreateNode("Second");
-  ASSERT_TRUE(first.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
-  ASSERT_TRUE(
-    second.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+  ASSERT_TRUE(first.GetCamera<scene::PerspectiveCamera>().Attach());
+  ASSERT_TRUE(second.GetCamera<scene::PerspectiveCamera>().Attach());
   auto texture_desc = TextureDesc {};
   texture_desc.width = texture_desc.height = 4U;
   texture_desc.format = Format::kRGBA32Float;

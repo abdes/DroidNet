@@ -196,7 +196,7 @@ private:
   //! Reports effective flag values, so inheritance is observable.
   static void ReadFlags(scene::SceneNode& node, NodeObservation& result)
   {
-    const auto flags = node.GetFlags();
+    const auto flags = node.GetFlags().Get();
     if (!flags) {
       return;
     }
@@ -205,7 +205,7 @@ private:
            NodeField::kRayCastingSelectable,
            NodeField::kIgnoreParentTransform }) {
       const bool effective
-        = flags->get().GetEffectiveValue(*ToSceneNodeFlag(field));
+        = flags->GetEffectiveValue(*ToSceneNodeFlag(field));
       if (HasSourceMode(field)) {
         result.properties.push_back({ ComponentId::kNode,
           static_cast<std::uint16_t>(field), effective });

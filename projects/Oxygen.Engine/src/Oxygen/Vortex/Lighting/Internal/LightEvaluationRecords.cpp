@@ -11,6 +11,7 @@
 #include <expected>
 #include <limits>
 #include <optional>
+#include <vector>
 
 #include <glm/ext/vector_double3.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -24,7 +25,9 @@
 #include <Oxygen/Vortex/Lighting/Types/ForwardLocalLightRecord.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex::lighting::internal {
 using oxygen::lighting::LightPhotometryError;
@@ -65,8 +68,9 @@ namespace {
 
 } // namespace
 
-auto ResolveLightEvaluationRecords(const FrameLightSelection& input)
-  -> std::expected<LightEvaluationRecords, LightingPreparationFailure>
+auto ResolveDirectionalLightRecords(const FrameLightSelection& input)
+  -> std::expected<std::vector<DirectionalLightForwardData>,
+    LightingPreparationFailure>
 {
   // Cache the owning label; steady-state scope entry needs no label allocation.
   static const auto kProfile = profiling::CpuProfileScopeDesc {
@@ -74,14 +78,14 @@ auto ResolveLightEvaluationRecords(const FrameLightSelection& input)
     .category = profiling::ProfileCategory::kPass,
   };
   const auto profile = profiling::CpuProfileScope(kProfile);
-  auto records = LightEvaluationRecords {};
+  auto records = std::vector<DirectionalLightForwardData> {};
   if (input.directional_lights.size() >= kInvalidLightingArrayIndexValue) {
     return std::unexpected(LightingPreparationFailure {
       .error = LightingPreparationError::kUnrepresentable,
       .family = LightingSelectionFamily::kDirectional,
     });
   }
-  records.directional.reserve(input.directional_lights.size());
+  records.reserve(input.directional_lights.size());
   auto atmosphere_claimed = std::array<bool, 2> {};
   for (std::size_t index = 0U; index < input.directional_lights.size();
     ++index) {
@@ -127,7 +131,7 @@ auto ResolveLightEvaluationRecords(const FrameLightSelection& input)
       failure.error = ConvertError(illuminance.error());
       return std::unexpected(failure);
     }
-    records.directional.push_back(DirectionalLightForwardData {
+    records.push_back(DirectionalLightForwardData {
       .direction_to_source_ws = *direction,
       .atmosphere_light_slot
       = AtmosphereLightIndex { source.atmosphere_light_slot },
@@ -139,80 +143,68 @@ auto ResolveLightEvaluationRecords(const FrameLightSelection& input)
     });
   }
 
-  if (input.local_lights.size() >= kInvalidLightingArrayIndexValue) {
-    return std::unexpected(LightingPreparationFailure {
-      .error = LightingPreparationError::kUnrepresentable,
-      .family = LightingSelectionFamily::kLocal,
-    });
-  }
-  records.local.reserve(input.local_lights.size());
-  for (std::size_t index = 0; index < input.local_lights.size(); ++index) {
-    const auto& source = input.local_lights.at(index);
-    auto failure = LightingPreparationFailure {
-      .family = LightingSelectionFamily::kLocal,
-      .selection_index
-      = LightSelectionIndex { static_cast<std::uint32_t>(index) },
-    };
-    const auto point = source.kind == LocalLightKind::kPoint;
-    if ((!point && source.kind != LocalLightKind::kSpot)
-      || !IsFinite(source.position) || !std::isfinite(source.range)
-      || source.range < 0.0F || !std::isfinite(source.source_radius)
-      || source.source_radius < 0.0F
-      || (source.flags & ~kLightRequestFlags) != 0U) {
-      return std::unexpected(failure);
-    }
-    const auto inverse_range
-      = source.range == 0.0F ? 0.0 : 1.0 / static_cast<double>(source.range);
-    if (inverse_range > std::numeric_limits<float>::max()
-      || (inverse_range > 0.0
-        && inverse_range < std::numeric_limits<float>::min())
-      || static_cast<double>(source.range) + source.source_radius
-        > std::numeric_limits<float>::max()) {
-      failure.error = LightingPreparationError::kUnrepresentable;
-      return std::unexpected(failure);
-    }
-    auto direction = glm::vec3 { 0.0F, -1.0F, 0.0F };
-    auto cone = SpotConeProfile {};
-    if (!point) {
-      const auto normalized = NormalizeDirection(source.direction);
-      const auto cone_profile
-        = ResolveSpotConeProfile(source.inner_cone_half_angle_radians,
-          source.outer_cone_half_angle_radians);
-      if (!normalized || !cone_profile) {
-        if (!cone_profile) {
-          failure.error = ConvertError(cone_profile.error());
-        }
-        return std::unexpected(failure);
-      }
-      direction = *normalized;
-      cone = *cone_profile;
-    }
-    const auto modifiers = LightPhotometryModifiers {
-      .color_rgb = source.color,
-      .exposure_compensation_ev = source.exposure_compensation_ev,
-    };
-    const auto intensity = point
-      ? ResolvePointIntensityRgb(source.luminous_flux_lm, modifiers)
-      : ResolveSpotIntensityRgb(source.luminous_flux_lm, cone, modifiers);
-    if (!intensity) {
-      failure.error = ConvertError(intensity.error());
-      return std::unexpected(failure);
-    }
-    records.local.push_back(ForwardLocalLightRecord {
-      .position_ws = source.position,
-      .range_m = source.range,
-      .intensity_rgb_cd = *intensity,
-      .source_radius_m = source.source_radius,
-      .emitted_direction_ws = direction,
-      .inverse_range_m = static_cast<float>(inverse_range),
-      .outer_cone_cosine = cone.outer_cosine,
-      .inverse_cone_cosine_width = cone.inverse_cosine_width,
-      .kind = static_cast<std::uint32_t>(source.kind),
-      .flags = source.flags,
-      .selection_index = failure.selection_index,
-    });
-  }
   return records;
+}
+
+auto ResolveLocalLightRecord(
+  const LocalLight& light, const LocalLightIndex index)
+  -> std::expected<ForwardLocalLightRecord, LightingPreparationError>
+{
+  const auto point = light.kind == LocalLightKind::kPoint;
+  if ((!point && light.kind != LocalLightKind::kSpot)
+    || !IsFinite(light.position) || !std::isfinite(light.range)
+    || light.range < 0.0F || !std::isfinite(light.source_radius)
+    || light.source_radius < 0.0F
+    || (light.flags & ~kLightRequestFlags) != 0U) {
+    return std::unexpected(LightingPreparationError::kInvalidInput);
+  }
+  const auto inverse_range
+    = light.range == 0.0F ? 0.0 : 1.0 / static_cast<double>(light.range);
+  if (inverse_range > std::numeric_limits<float>::max()
+    || (inverse_range > 0.0
+      && inverse_range < std::numeric_limits<float>::min())
+    || static_cast<double>(light.range) + light.source_radius
+      > std::numeric_limits<float>::max()) {
+    return std::unexpected(LightingPreparationError::kUnrepresentable);
+  }
+  auto direction = glm::vec3 { 0.0F, -1.0F, 0.0F };
+  auto cone = SpotConeProfile {};
+  if (!point) {
+    const auto normalized = NormalizeDirection(light.direction);
+    const auto cone_profile = ResolveSpotConeProfile(
+      light.inner_cone_half_angle_radians, light.outer_cone_half_angle_radians);
+    if (!cone_profile) {
+      return std::unexpected(ConvertError(cone_profile.error()));
+    }
+    if (!normalized) {
+      return std::unexpected(LightingPreparationError::kInvalidInput);
+    }
+    direction = *normalized;
+    cone = *cone_profile;
+  }
+  const auto modifiers = LightPhotometryModifiers {
+    .color_rgb = light.color,
+    .exposure_compensation_ev = light.exposure_compensation_ev,
+  };
+  const auto intensity = point
+    ? ResolvePointIntensityRgb(light.luminous_flux_lm, modifiers)
+    : ResolveSpotIntensityRgb(light.luminous_flux_lm, cone, modifiers);
+  if (!intensity) {
+    return std::unexpected(ConvertError(intensity.error()));
+  }
+  return ForwardLocalLightRecord {
+    .position_ws = light.position,
+    .range_m = light.range,
+    .intensity_rgb_cd = *intensity,
+    .source_radius_m = light.source_radius,
+    .emitted_direction_ws = direction,
+    .inverse_range_m = static_cast<float>(inverse_range),
+    .outer_cone_cosine = cone.outer_cosine,
+    .inverse_cone_cosine_width = cone.inverse_cosine_width,
+    .kind = static_cast<std::uint32_t>(light.kind),
+    .flags = light.flags,
+    .light_index = index,
+  };
 }
 
 } // namespace oxygen::vortex::lighting::internal

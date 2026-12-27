@@ -86,8 +86,6 @@ m_gtest_program(
 
 m_gtest_program(RenderContext SOURCES "RenderContext_test.cpp")
 
-m_gtest_program(AcceptedDrawView SOURCES "Types/AcceptedDrawView_test.cpp")
-
 m_gtest_program(ViewPickPass SOURCES "Passes/ViewPickPass_test.cpp")
 
 m_gtest_program(
@@ -106,6 +104,7 @@ m_gtest_program(RetainedTexturePool SOURCES "RetainedTexturePool_test.cpp")
 m_gtest_program(
   LightingService
   SOURCES
+    "Fixtures/LitScene.h"
     "LightingService_test.cpp"
     "Lighting/LightPhotometry_test.cpp"
     "Lighting/LightEvaluationRecords_test.cpp"
@@ -117,15 +116,48 @@ target_sources(
     "../Lighting/Internal/LightEvaluationRecords.cpp"
 )
 
+m_gtest_program(
+  SceneLocalLights
+  SOURCES
+    "Fakes/GpuRows.h"
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fixtures/LitScene.h"
+    "Fixtures/SceneLocalLightsTest.cpp"
+    "Fixtures/SceneLocalLightsTest.h"
+    "Lighting/LightStages_test.cpp"
+    "Lighting/SceneLocalLights_edits_test.cpp"
+    "Lighting/SceneLocalLights_test.cpp"
+)
+target_sources(
+  Oxygen.Vortex.SceneLocalLights.Tests
+  PRIVATE
+    "../Lighting/Internal/LightEvaluationRecords.cpp"
+)
+
 m_gtest_program(PostProcessService SOURCES "PostProcessService_test.cpp")
+
+m_gtest_program(
+  SceneLocalShadows
+  SOURCES
+    "Fakes/GpuRows.h"
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fixtures/CasterScene.h"
+    "Fixtures/TestLights.h"
+    "Shadows/LightReach_test.cpp"
+    "Shadows/LocalShadowProjection_test.cpp"
+    "Shadows/SceneLocalShadows_test.cpp"
+)
 
 m_gtest_program(
   ShadowService
   SOURCES
+    "Fixtures/CasterScene.h"
     "Fixtures/MeshRasterStateTest.h"
+    "Fixtures/TestLights.h"
     "ShadowService_test.cpp"
     "ShadowRetirement_test.cpp"
-    "CanonicalShadowRequests_test.cpp"
 )
 target_compile_definitions(
   Oxygen.Vortex.ShadowService.Tests
@@ -161,7 +193,6 @@ m_gtest_program(
   OcclusionModule
   SOURCES
     "Fakes/Graphics.h"
-    "Occlusion/HistorySlotAllocator_test.cpp"
     "OcclusionModule_test.cpp"
 )
 
@@ -310,6 +341,8 @@ m_gtest_program(
     "Internal/DeformationHistoryCache_test.cpp"
 )
 
+m_gtest_program(MaterialMotion SOURCES "Internal/MaterialMotion_test.cpp")
+
 m_gtest_program(
   PreviousViewHistoryCache
   SOURCES
@@ -351,7 +384,13 @@ m_gtest_program(
 
 m_gtest_program(UploadTracker SOURCES "Upload/UploadTracker_basic_test.cpp")
 
-m_gtest_program(AtlasBuffer SOURCES "Upload/AtlasBuffer_basic_test.cpp")
+m_gtest_program(
+  RowWritePass
+  SOURCES
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Passes/RowWritePass_test.cpp"
+)
 
 m_gtest_program(
   UploadPlanner
@@ -382,84 +421,82 @@ m_gtest_program(
 )
 
 m_gtest_program(
-  TextureBinder
+  TextureResidency
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/TextureBinderTest.cpp"
-    "Fixtures/TextureBinderTest.h"
-    "Fixtures/TextureBinderPayloads.h"
-    "Resources/TextureBinder_basic_test.cpp"
-    "Resources/TextureBinder_upload_test.cpp"
-    "Resources/TextureBinder_eviction_test.cpp"
-    "Resources/TextureBinder_failures_test.cpp"
+    "Fixtures/TextureResidencyTest.cpp"
+    "Fixtures/TextureResidencyTest.h"
+    "Fixtures/TexturePayloads.h"
+    "Resources/TextureResidency_basic_test.cpp"
+    "Resources/TextureResidency_upload_test.cpp"
+    "Resources/TextureResidency_eviction_test.cpp"
+    "Resources/TextureResidency_failures_test.cpp"
     "Resources/CubeIlluminance_test.cpp"
 )
 target_link_libraries(
-  Oxygen.Vortex.TextureBinder.Tests
+  Oxygen.Vortex.TextureResidency.Tests
   PRIVATE
     oxygen::serio::testing
 )
 
 m_gtest_program(
-  MaterialBinder
+  MaterialResidency
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/MaterialBinderTest.cpp"
-    "Fixtures/MaterialBinderTest.h"
-    "Resources/MaterialBinder_basic_test.cpp"
-    "Resources/MaterialBinder_edge_test.cpp"
-    "Resources/MaterialBinder_binding_test.cpp"
-    "Resources/MaterialBinder_placeholder_test.cpp"
-    "Resources/MaterialBinder_lifecycle_test.cpp"
-    "Resources/MaterialBinder_error_stress_test.cpp"
+    "Fakes/StagingProvider.h"
+    "Fakes/TextureResidency.h"
+    "Fixtures/MaterialResidencyTest.cpp"
+    "Fixtures/MaterialResidencyTest.h"
+    "Resources/MaterialResidency_lifetime_test.cpp"
+    "Resources/MaterialResidency_values_test.cpp"
 )
 
-m_gtest_program(
-  TransformUploader
-  SOURCES
-    "Fakes/Graphics.h"
-    "Resources/TransformUploader_test.cpp"
-)
+m_gtest_program(DrawPasses SOURCES "Resources/DrawPasses_test.cpp")
 
 m_gtest_program(
-  DrawMetadataEmitter
+  GeometryResidency
   SOURCES
     "Fakes/Graphics.h"
-    "Fixtures/GeometryUploaderTest.h"
-    "Resources/DrawMetadataEmitter_test.cpp"
-)
-
-m_gtest_program(
-  GeometryUploader
-  SOURCES
-    "Fakes/Graphics.h"
-    "Fixtures/GeometryUploaderTest.cpp"
-    "Fixtures/GeometryUploaderTest.h"
-    "Resources/GeometryUploader_basic_test.cpp"
-    "Resources/GeometryUploader_lifecycle_test.cpp"
-    "Resources/GeometryUploader_residency_test.cpp"
-    "Resources/GeometryUploader_upload_test.cpp"
-    "Resources/GeometryUploader_retire_test.cpp"
-    "Resources/GeometryUploader_update_test.cpp"
-    "Resources/GeometryUploader_eviction_test.cpp"
-    "Resources/GeometryUploader_failures_test.cpp"
-    "Resources/GeometryUploader_edge_test.cpp"
+    "Fakes/StagingProvider.h"
+    "Fixtures/GeometryResidencyTest.cpp"
+    "Fixtures/GeometryResidencyTest.h"
+    "Resources/GeometryResidency_lifetime_test.cpp"
+    "Resources/GeometryResidency_sending_test.cpp"
     "Resources/GeometryMaintenance_bench.cpp"
+)
+target_link_libraries(
+  Oxygen.Vortex.GeometryResidency.Tests
+  PRIVATE
+    oxygen::serio::testing
+)
+
+m_gtest_program(
+  SceneDraws
+  SOURCES
+    "Fakes/GpuRows.h"
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fakes/TextureResidency.h"
+    "Fixtures/GeometryResidencyTest.cpp"
+    "Fixtures/GeometryResidencyTest.h"
+    "Fixtures/SceneDrawsTest.cpp"
+    "Fixtures/SceneDrawsTest.h"
+    "ScenePrep/SceneDraws_edits_test.cpp"
+    "ScenePrep/SceneDraws_test.cpp"
 )
 
 m_gtest_program(
   ScenePrep
   SOURCES
     "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
     "ScenePrep/ScenePrepHelpers.h"
-    "Fixtures/ScenePrepTestFixture.h"
-    "ScenePrep/CollectionConfig_test.cpp"
-    "ScenePrep/EmitPerVisibleSubmesh_test.cpp"
-    "ScenePrep/ExtractionPreFilter_test.cpp"
-    "ScenePrep/MeshResolver_test.cpp"
-    "ScenePrep/RenderItemProto_test.cpp"
-    "ScenePrep/ScenePrepPipeline_collection_test.cpp"
-    "ScenePrep/SubMeshVisibilityFilter_test.cpp"
+    "ScenePrep/ChooseLods_test.cpp"
+    "ScenePrep/DrawBins_test.cpp"
+    "ScenePrep/PreparedScene_test.cpp"
+    "ScenePrep/PreparedShapes_test.cpp"
+    "ScenePrep/ShapeRows_test.cpp"
+    "ScenePrep/Stages_test.cpp"
 )
 
 # Production exposure compute against controlled RGBA32 inputs on native D3D12.
@@ -521,12 +558,14 @@ if(WIN32)
       "Exposure/Fp32Only_test.cpp"
       "Exposure/ProceduralGridMaterial_test.cpp"
       "Exposure/SceneDepthDebugMode_test.cpp"
+      "Exposure/EditorAids_test.cpp"
       "Exposure/GpuDebugPrimitives_test.cpp"
       "Exposure/Fp32Reference_test.cpp"
       "Exposure/FrameDomain_test.cpp"
       "Exposure/IblSurface_test.cpp"
       "Exposure/ImmutableLutUpload_test.cpp"
       "Exposure/GpuFeedback_test.cpp"
+      "Exposure/LargeMesh_test.cpp"
       "Exposure/LightingRadiance_test.cpp"
       "Exposure/LocalFog_test.cpp"
       "Exposure/Masks_test.cpp"
@@ -538,9 +577,12 @@ if(WIN32)
       "Exposure/ProducerPublication_test.cpp"
       "Exposure/QueuedConsumers_test.cpp"
       "Exposure/RangeGuards_test.cpp"
+      "Exposure/ResidencyStats_test.cpp"
+      "Exposure/RowWrite_test.cpp"
       "Exposure/SceneLifecycle_test.cpp"
       "Exposure/ScenePrecision_test.cpp"
       "Exposure/ScenePreparation_test.cpp"
+      "Exposure/ShapeRows_test.cpp"
       "Exposure/SceneSharing_test.cpp"
       "Exposure/Sharing_test.cpp"
       "Exposure/SkyRadiance_test.cpp"

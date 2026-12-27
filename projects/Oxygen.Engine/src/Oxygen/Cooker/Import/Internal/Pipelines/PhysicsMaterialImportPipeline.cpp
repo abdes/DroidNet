@@ -9,16 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <stop_token>
-#include <string_view>
 #include <utility>
-#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/PhysicsMaterialImportPipeline.h>
-#include <Oxygen/Data/DescriptorStrings.h>
-#include <Oxygen/Data/PakFormat_physics.h>
+#include <Oxygen/Data/PhysicsMaterialEncoder.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 
@@ -30,15 +27,6 @@ namespace {
     -> bool
   {
     return token.stop_possible() && token.stop_requested();
-  }
-
-  [[nodiscard]] auto SerializeDescriptor(
-    data::pak::physics::PhysicsMaterialAssetDesc descriptor,
-    const std::string_view name) -> std::vector<std::byte>
-  {
-    auto strings = data::DescriptorStringsBuilder {};
-    descriptor.header.name_offset = strings.Add(name);
-    return data::MakeDescriptorBytes(descriptor, strings);
   }
 
 } // namespace
@@ -153,7 +141,7 @@ auto PhysicsMaterialImportPipeline::Worker() -> co::Co<>
     }
 
     const auto cook_start = std::chrono::steady_clock::now();
-    auto descriptor_bytes = SerializeDescriptor(item.descriptor, item.name);
+    auto descriptor_bytes = data::EncodePhysicsMaterial(item.content);
 
     auto result = WorkResult {
       .source_id = std::move(item.source_id),

@@ -12,11 +12,11 @@
 #include <fstream>
 #include <ios>
 #include <memory>
+#include <optional>
 #include <ratio>
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <utility>
 
 // MSVC's nonstandard _dupenv_s is declared by the platform C header.
 #include <stdlib.h> // NOLINT(modernize-deprecated-headers)
@@ -38,8 +38,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -63,11 +62,6 @@ namespace {
   protected:
     enum class Mode { kStatic, kRuntime, kAuthoring };
     auto RunScene(Mode mode) -> void;
-    auto SetUp() -> void override
-    {
-      initial_scene_capacity = 64U;
-      ExposureLightingGpuTest::SetUp();
-    }
     auto AdditionalCapabilities() const -> CapabilitySet override
     {
       return RendererCapabilityFamily::kDiagnosticsAndProfiling
@@ -122,31 +116,24 @@ namespace {
     camera = recipe.main_camera;
     view.viewport.width = static_cast<float>(width);
     view.viewport.height = static_cast<float>(height);
-    auto lens = camera.GetCameraAs<scene::PerspectiveCamera>();
-    if (!lens) {
-      FAIL() << "Expected benchmark camera";
-    }
-    lens->get().SetViewport(view.viewport);
-    lens->get().SetAspectRatio(
-      static_cast<float>(width) / static_cast<float>(height));
+    auto lens = camera.GetCamera<scene::PerspectiveCamera>();
+    ASSERT_TRUE(lens.SetViewport(view.viewport));
+    ASSERT_TRUE(lens.SetAspectRatio(
+      static_cast<float>(width) / static_cast<float>(height)));
     auto second = scene->CreateNode("IBL benchmark secondary atmosphere light");
-    auto light = std::make_unique<scene::DirectionalLight>();
-    light->SetIntensityLux(1000.0F);
-    light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kSecondary);
-    ASSERT_TRUE(second.AttachLight(std::move(light)));
-    auto& sky
-      = *scene->GetEnvironment()->TryGetSystem<scene::environment::SkyLight>();
+    ASSERT_TRUE(second.GetLight<scene::DirectionalLight>().Attach({
+      .intensity_lux = 1000.0F,
+      .atmosphere_light_slot = scene::AtmosphereLightSlot::kSecondary,
+    }));
+    auto sky = scene->GetSkyLight();
     sky.SetSource(scene::environment::SkyLightSource::kCapturedScene);
     sky.SetSpecularIntensity(1.0F);
     sky.SetLowerHemisphereIsSolidColor(false);
-    auto& fog
-      = *scene->GetEnvironment()->TryGetSystem<scene::environment::Fog>();
+    auto fog = scene->GetFog();
     fog.SetEnableVolumetricFog(false);
     fog.SetVisibleInRealTimeSkyCaptures(true);
     settings.manual_ev = 12.0F;
-    scene->GetEnvironment()
-      ->TryGetSystem<scene::environment::PostProcessVolume>()
-      ->SetExposureSettings(settings);
+    scene->GetPostProcessVolume().SetExposureSettings(settings);
     auto target = CreateRegisteredTexture({
       .width = width,
       .height = height,
@@ -215,6 +202,9 @@ namespace {
           renderer_->OnFrameEnd(observer_ptr { &frame });
           Backend().EndFrame(current, slot);
         });
+        const auto authoring = mode == Mode::kAuthoring
+          ? std::optional { scene->BeginAuthoring() }
+          : std::nullopt;
         const auto phase = mode == Mode::kStatic ? 0U : index;
         const auto angle = 0.2F + (static_cast<float>(phase) * 0.0003F);
         ASSERT_TRUE(recipe.sun.GetTransform().SetLocalRotation(
@@ -223,10 +213,8 @@ namespace {
         ASSERT_TRUE(
           second.GetTransform().SetLocalRotation(glm::quat(space::move::Forward,
             glm::normalize(glm::vec3(-0.4F, 0.1F, -0.5F)))));
-        fog.SetFogDensity(0.001F + (static_cast<float>(phase) * 0.0000001F));
-        if (mode == Mode::kAuthoring) {
-          scene->NotifyEnvironmentAuthoringChange();
-        }
+        fog.SetExtinctionSigmaTPerMeter(
+          0.001F + (static_cast<float>(phase) * 0.0000001F));
         scene->Update();
         scene->SyncObservers();
         if (index == 0U) {
@@ -251,6 +239,7 @@ namespace {
         auto loop = co::testing::TestEventLoop {};
         // Run finishes while its coroutine closure remains alive.
         co::Run(loop, [&] -> co::Co<void> {
+          co_await renderer_->OnTransformPropagation(observer_ptr { &frame });
           co_await renderer_->OnPreRender(observer_ptr { &frame });
           co_await renderer_->OnRender(observer_ptr { &frame });
           co_await renderer_->OnCompositing(observer_ptr { &frame });

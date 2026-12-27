@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,8 @@
 #include <lualib.h>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/IAssetLoader.h>
+#include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -89,6 +92,10 @@ namespace {
   const auto kPlainTableHash = SlotTestHash(7);
   const auto kSessionEndHash = SlotTestHash(8);
   const auto kSessionDiagnosticHash = SlotTestHash(9);
+  const auto kLoadCallbackHash = SlotTestHash(10);
+  const auto kLoadListenerHash = SlotTestHash(11);
+  const auto kLoadErrorHash = SlotTestHash(12);
+  const auto kLoadEndedHash = SlotTestHash(13);
 
   //! A script that probes its lifecycle and listener ownership.
   constexpr std::string_view kLifecycleScript = R"lua(
@@ -137,6 +144,37 @@ return script
       = std::make_shared<std::vector<std::string>>();
   };
 
+  //! Holds the material loads that scripts ask for until the test ends them.
+  class PendingLoader final : public content::testing::StubAssetLoader {
+  public:
+    using StubAssetLoader::StartLoadMaterialAsset;
+
+    void StartLoadMaterialAsset(
+      const data::AssetKey& /*key*/, MaterialCallback on_complete) override
+    {
+      pending_.push_back(std::move(on_complete));
+    }
+
+    auto FinishLoads() -> void
+    {
+      for (auto& on_complete : std::exchange(pending_, {})) {
+        on_complete(nullptr);
+      }
+    }
+
+  private:
+    std::vector<MaterialCallback> pending_;
+  };
+
+  //! Runs the frame start and the gameplay of one frame.
+  auto RunGameplayFrame(ScriptingModule& module, engine::FrameContext& frame)
+    -> void
+  {
+    co::testing::TestEventLoop loop;
+    module.OnFrameStart(observer_ptr { &frame });
+    co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
+  }
+
   //! Adds a ready slot with the given order and `tag` override to `node`.
   auto AddTaggedSlot(scene::SceneNode& node, const int32_t execution_order,
     const std::string& tag,
@@ -177,7 +215,7 @@ return script
 )lua",
     SlotTestHash(1));
   ASSERT_NE(executable, nullptr);
-  auto scene = std::make_shared<scene::Scene>("order", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("order");
   auto first = scene->CreateNode("first");
   auto second = scene->CreateNode("second");
   ASSERT_TRUE(AddTaggedSlot(first, 5, "late", executable));
@@ -202,6 +240,57 @@ local expected = table.concat({
   "fixed:first", "fixed:second", "fixed:late",
   "gameplay:first", "gameplay:second", "gameplay:late",
   "mutation:first", "mutation:second", "mutation:late",
+}, ",")
+local actual = table.concat(_G.__log, ",")
+assert(actual == expected, actual)
+)lua");
+}
+
+//! Removing a script leaves the other ones of its node running: they are not
+//! started again, and miss no hook.
+NOLINT_TEST_F(ScriptInstanceTest, RemovedScriptLeavesTheOthersRunning)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto executable = CompileSlotExecutable(R"lua(
+local script = oxygen.script {
+  params = { tag = oxygen.param.string {} },
+}
+local function log(what, self)
+  table.insert(_G.__log, what .. ":" .. self.params.tag)
+end
+function script.on_start(self) log("start", self) end
+function script.on_gameplay(self, _dt) log("gameplay", self) end
+function script.on_destroy(self) log("destroy", self) end
+return script
+)lua",
+    SlotTestHash(2));
+  ASSERT_NE(executable, nullptr);
+  auto scene = std::make_shared<scene::Scene>("remove-first");
+  auto node = scene->CreateNode("node");
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "a", executable));
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "b", executable));
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "c", executable));
+  ExpectLua(module, "_G.__log = {}");
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunGameplayFrame(module, frame);
+  scene->SyncObservers();
+
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  RunGameplayFrame(module, frame); // Before the scene has reported it.
+  scene->SyncObservers();
+  RunGameplayFrame(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  ExpectLua(module, R"lua(
+local expected = table.concat({
+  "start:a", "start:b", "start:c",
+  "gameplay:a", "gameplay:b", "gameplay:c",
+  "gameplay:b", "gameplay:c",
+  "destroy:a",
+  "gameplay:b", "gameplay:c",
 }, ",")
 local actual = table.concat(_G.__log, ",")
 assert(actual == expected, actual)
@@ -243,7 +332,7 @@ return script
   ASSERT_NE(executable, nullptr);
   const auto declarations
     = data::ScriptParameters { FloatDeclaration("speed", 1.5F) };
-  auto scene = std::make_shared<scene::Scene>("self", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("self");
   auto node = scene->CreateNode("script-node");
   ASSERT_TRUE(node.AttachScripting());
   auto scripting = node.GetScripting();
@@ -264,6 +353,72 @@ return script
 
   EXPECT_FALSE(frame.HasErrors());
   ExpectLua(module, "assert(_G.__self_checked == true)");
+}
+
+//! A potion makes the runner faster while it runs. The script of the runner
+//! reads the new speed the next time, and has not started again.
+NOLINT_TEST_F(ScriptInstanceTest, ChangedParameterReachesTheRunningScript)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto runner_code = CompileSlotExecutable(R"lua(
+local script = oxygen.script {
+  params = { speed = oxygen.param.float { default = 1 } },
+}
+function script.on_start(self)
+  _G.__runner = self.node
+  table.insert(_G.__log, "start")
+end
+function script.on_gameplay(self, _dt)
+  local listed = 0
+  for name, value in self.params do
+    assert(name == "speed" and value == self.params.speed, "wrong listing")
+    listed += 1
+  end
+  assert(listed == 1, "the listing misses a parameter")
+  table.insert(_G.__log, tostring(self.params.speed))
+end
+return script
+)lua",
+    SlotTestHash(4));
+  const auto potion_code = CompileSlotExecutable(R"lua(
+local script = oxygen.script {}
+function script.on_scene_mutation(_self, _dt)
+  local slot = _G.__runner:scripting_slots()[1]
+  assert(_G.__runner:scripting_set_param(slot, "speed", 3), "not set")
+end
+return script
+)lua",
+    SlotTestHash(5));
+  ASSERT_NE(runner_code, nullptr);
+  ASSERT_NE(potion_code, nullptr);
+  auto scene = std::make_shared<scene::Scene>("potion");
+  auto runner = scene->CreateNode("runner");
+  auto potion = scene->CreateNode("potion");
+  const auto declarations
+    = data::ScriptParameters { FloatDeclaration("speed", 1.0F) };
+  for (const auto& [node, asset, code] : {
+         std::tuple { &runner, MakeScriptAsset(declarations), runner_code },
+         std::tuple { &potion, MakeScriptAsset(), potion_code },
+       }) {
+    ASSERT_TRUE(node->AttachScripting());
+    auto scripting = node->GetScripting();
+    ASSERT_TRUE(scripting.AddSlot(asset));
+    ASSERT_TRUE(scripting.MarkSlotReady(scripting.Slots().front(), code));
+  }
+  ExpectLua(module, "_G.__log = {}");
+
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunSlotHooks(module, frame);
+  scene->SyncObservers();
+  RunSlotHooks(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  ExpectLua(module, R"lua(
+local actual = table.concat(_G.__log, ",")
+assert(actual == "start,1,3", actual)
+)lua");
 }
 
 //! A node parameter is the scene node it is bound to, and nil when unbound.
@@ -288,7 +443,7 @@ return script
 )lua",
     SlotTestHash(3));
   ASSERT_NE(executable, nullptr);
-  auto scene = std::make_shared<scene::Scene>("nodes", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("nodes");
   auto node = scene->CreateNode("script-node");
   const auto target = scene->CreateNode("target-node");
   ASSERT_TRUE(node.AttachScripting());
@@ -341,8 +496,7 @@ NOLINT_TEST_F(ScriptInstanceTest, StartedInstanceEndsWithOnDestroy)
 
         auto node = scene->GetRootNodes().front();
         auto scripting = node.GetScripting();
-        auto other_scene
-          = std::make_shared<scene::Scene>("other", kDefaultSceneCapacity);
+        auto other_scene = std::make_shared<scene::Scene>("other");
         switch (end) {
         case End::kSlotRemoved:
           ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
@@ -514,6 +668,159 @@ return script
   EXPECT_EQ(diagnostics, 1);
   EXPECT_THAT(Log(), ::testing::ElementsAre("start"));
   EXPECT_TRUE(module.RemoveDiagnosticHandler(handler));
+}
+
+//! What a script asked to load is handed over in gameplay, after the hooks,
+//! where the script finds the scene and the time.
+NOLINT_TEST_F(ScriptInstanceTest, LoadedAssetIsHandedOverInGameplay)
+{
+  auto loader = PendingLoader {};
+  auto module = MakeModule();
+  AttachWithProbe(module);
+  FakeEngine().AddModule(module);
+  FakeEngine().SetAssetLoader(observer_ptr { &loader });
+  auto scene = MakeSceneWithExecutableSlot("load-callback",
+    CompileSlotExecutable(R"lua(
+local script = oxygen.script {}
+function script.on_start(self)
+  oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
+    function()
+      assert(oxygen.time.delta_seconds() ~= nil)
+      assert(oxygen.scene.find_one("script-node") ~= nil, "no scene")
+      oxygen.events.test_probe("loaded")
+    end)
+end
+function script.on_gameplay(self, _dt) oxygen.events.test_probe("gameplay") end
+return script
+)lua",
+      kLoadCallbackHash));
+  ASSERT_NE(scene, nullptr);
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunGameplayFrame(module, frame);
+
+  loader.FinishLoads();
+  RunGameplayFrame(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  EXPECT_THAT(Log(), ::testing::ElementsAre("gameplay", "gameplay", "loaded"));
+}
+
+//! A listener that is made in the function of a load belongs to the instance
+//! that asked for the load: when it fails, only this instance stops, and the
+//! module is not to blame.
+NOLINT_TEST_F(ScriptInstanceTest, FailingListenerOfALoadStopsItsInstanceOnly)
+{
+  auto loader = PendingLoader {};
+  auto module = MakeModule();
+  AttachWithProbe(module);
+  FakeEngine().AddModule(module);
+  FakeEngine().SetAssetLoader(observer_ptr { &loader });
+  auto scene = MakeSceneWithExecutableSlot("load-listener",
+    CompileSlotExecutable(R"lua(
+local script = oxygen.script {}
+function script.on_start(self)
+  oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
+    function()
+      oxygen.events.on("probe.event", function() error("listener failed") end,
+        { phase = "gameplay" })
+    end)
+end
+function script.on_gameplay(self, _dt)
+  oxygen.events.test_probe("gameplay")
+  oxygen.events.emit("probe.event")
+end
+return script
+)lua",
+      kLoadListenerHash));
+  ASSERT_NE(scene, nullptr);
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunGameplayFrame(module, frame);
+
+  loader.FinishLoads();
+  RunGameplayFrame(module, frame);
+  RunGameplayFrame(module, frame);
+
+  const auto errors = frame.GetErrors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors.front().kind, engine::FrameErrorKind::kContentFailure);
+  EXPECT_THAT(Log(), ::testing::ElementsAre("gameplay", "gameplay"));
+}
+
+//! An error in the function of a load is a diagnostic of its instance, which
+//! gets no further hooks.
+NOLINT_TEST_F(ScriptInstanceTest, ErrorInALoadCallbackStopsItsInstance)
+{
+  auto loader = PendingLoader {};
+  auto module = MakeModule();
+  AttachWithProbe(module);
+  FakeEngine().AddModule(module);
+  FakeEngine().SetAssetLoader(observer_ptr { &loader });
+  auto diagnostics = std::vector<ScriptDiagnostic> {};
+  static_cast<void>(module.AddDiagnosticHandler(
+    [&diagnostics](const ScriptDiagnostic& diagnostic) -> void {
+      diagnostics.push_back(diagnostic);
+    }));
+  auto scene = MakeSceneWithExecutableSlot("load-error",
+    CompileSlotExecutable(R"lua(
+local script = oxygen.script {}
+function script.on_start(self)
+  oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
+    function() error("callback failed") end)
+end
+function script.on_gameplay(self, _dt) oxygen.events.test_probe("gameplay") end
+return script
+)lua",
+      kLoadErrorHash));
+  ASSERT_NE(scene, nullptr);
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunGameplayFrame(module, frame);
+
+  loader.FinishLoads();
+  RunGameplayFrame(module, frame);
+  RunGameplayFrame(module, frame);
+
+  ASSERT_EQ(diagnostics.size(), 1U);
+  const auto& slot = diagnostics.front().slot;
+  ASSERT_HAS_VALUE(slot);
+  EXPECT_EQ(slot->node, "script-node");
+  EXPECT_THAT(Log(), ::testing::ElementsAre("gameplay", "gameplay"));
+}
+
+//! The function of a load goes with its instance.
+NOLINT_TEST_F(ScriptInstanceTest, EndedInstanceHearsNoLoad)
+{
+  auto loader = PendingLoader {};
+  auto module = MakeModule();
+  AttachWithProbe(module);
+  FakeEngine().AddModule(module);
+  FakeEngine().SetAssetLoader(observer_ptr { &loader });
+  auto scene = MakeSceneWithExecutableSlot("load-ended",
+    CompileSlotExecutable(R"lua(
+local script = oxygen.script {}
+function script.on_start(self)
+  oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
+    function() oxygen.events.test_probe("loaded") end)
+end
+return script
+)lua",
+      kLoadEndedHash));
+  ASSERT_NE(scene, nullptr);
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  RunGameplayFrame(module, frame);
+  auto node = scene->GetRootNodes().front();
+  auto scripting = node.GetScripting();
+  ASSERT_TRUE(scripting.RemoveSlot(scripting.Slots().front()));
+  scene->SyncObservers();
+
+  loader.FinishLoads();
+  RunGameplayFrame(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  EXPECT_TRUE(Log().empty());
 }
 
 } // namespace oxygen::scripting::test

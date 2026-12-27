@@ -4,9 +4,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <chrono>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,23 +19,31 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/AssetLoader.h>
+#include <Oxygen/Content/ContentLoadError.h>
 #include <Oxygen/Content/InputContextHydration.h>
 #include <Oxygen/Content/Loaders/MaterialLoader.h>
 #include <Oxygen/Content/Loaders/TextureLoader.h>
 #include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Cooker/testing/AssetDescriptors.h>
 #include <Oxygen/Cooker/testing/CookedBytes.h>
+#include <Oxygen/Cooker/testing/DescriptorDefects.h>
 #include <Oxygen/Cooker/testing/LooseCookedRoot.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
+#include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Cooker/testing/Seeds.h>
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
+#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/PakFormat.h>
+#include <Oxygen/Data/SceneAsset.h>
 #include <Oxygen/Data/TextureResource.h>
+#include <Oxygen/Input/ActionTriggers.h>
+#include <Oxygen/Input/InputActionMapping.h>
 #include <Oxygen/Input/InputMappingContext.h>
 #include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/BroadcastChannel.h>
@@ -168,6 +179,30 @@ NOLINT_TEST_F(AssetLoaderPoolTest, MountedInputContextsFollowMountPrecedence)
   EXPECT_EQ(contexts.front().default_priority, 2);
 }
 
+//! A context that cannot be read is left out; the others are still listed.
+NOLINT_TEST_F(AssetLoaderPoolTest, UnreadableInputContextIsLeftOut)
+{
+  using oxygen::cooker::testing::InputContextBuilder;
+  auto root = LooseCookedRoot { "test" };
+  auto damaged = InputContextBuilder { "Damaged" }.Bytes();
+  oxygen::cooker::testing::DescriptorDefects::CorruptContentHash(damaged);
+  root.Add({
+    .type = oxygen::data::AssetType::kInputMappingContext,
+    .leaf = "Damaged.oimap",
+    .descriptor = std::move(damaged),
+  });
+  root.InputContext("Readable.oimap", InputContextBuilder { "Readable" });
+  const auto cooked_root = TempDir() / "contexts";
+  oxygen::cooker::testing::Materialize(root.Files(), cooked_root);
+  loader_.AddLooseCookedRoot(cooked_root);
+
+  const auto contexts
+    = oxygen::co::Run(loop_, loader_.EnumerateMountedInputContextsAsync());
+
+  ASSERT_EQ(contexts.size(), 1U);
+  EXPECT_EQ(contexts.front().name, "Readable");
+}
+
 NOLINT_TEST_F(AssetLoaderBasicTest,
   HydrateInputContextExpectedToRegisterActionsAndBuildMappingContext)
 {
@@ -296,6 +331,60 @@ NOLINT_TEST_F(
   EXPECT_THAT(input_system.GetActionByKey(first), IsNull());
   EXPECT_THAT(input_system.GetActionByKey(second), IsNull());
   EXPECT_THAT(input_system.GetMappingContextByKey(context_key), IsNull());
+}
+
+//! An action chain hydrates with the delay and the held prerequisite its
+//! record holds.
+NOLINT_TEST_F(
+  AssetLoaderPoolTest, HydrateInputContextAppliesTheOptionsOfAnActionChain)
+{
+  using oxygen::data::pak::input::InputTriggerRecord;
+  using oxygen::data::pak::input::InputTriggerType;
+
+  const auto cooked_root = TempDir() / "hydrate_action_chain";
+  auto root = LooseCookedRoot { "Game" };
+  const auto aim = root.InputAction("Input/Aim.oiact");
+  const auto fire = root.InputAction("Input/Fire.oiact");
+  auto chain = InputTriggerRecord {};
+  chain.type = InputTriggerType::kActionChain;
+  chain.linked_action_asset_key = aim;
+  chain.fparams[2] = 0.25F;
+  chain.uparams[0] = 1U;
+  auto context = oxygen::cooker::testing::InputContextBuilder { "Combat" };
+  context.Mapping(aim, "RightMouseButton").Mapping(fire, "Space", { chain });
+  const auto context_key = root.InputContext("Input/Combat.oimap", context);
+  oxygen::cooker::testing::Materialize(root.Files(), cooked_root);
+  loader_.AddLooseCookedRoot(cooked_root);
+  oxygen::co::BroadcastChannel<oxygen::platform::InputEvent> input_channel;
+  oxygen::engine::InputSystem input_system(input_channel.ForRead());
+
+  const auto hydrated_run = WhileActive(
+    [&] -> Co<std::shared_ptr<oxygen::input::InputMappingContext>> {
+      const auto asset
+        = co_await loader_.LoadAssetAsync<InputMappingContextAsset>(
+          context_key);
+      if (!asset) {
+        ADD_FAILURE() << "the context did not load";
+        co_return nullptr;
+      }
+      co_return oxygen::content::HydrateInputContext(
+        *asset, loader_, input_system);
+    }());
+  ASSERT_HAS_VALUE(hydrated_run);
+  const auto& hydrated = *hydrated_run;
+
+  ASSERT_THAT(hydrated, NotNull());
+  ASSERT_EQ(hydrated->GetMappings().size(), 2U);
+  const auto& triggers = hydrated->GetMappings()[1]->GetTriggers();
+  ASSERT_EQ(triggers.size(), 1U);
+  ASSERT_EQ(triggers.front()->GetType(),
+    oxygen::input::ActionTriggerType::kActionChain);
+  const auto hydrated_chain
+    = std::static_pointer_cast<oxygen::input::ActionTriggerChain>(
+      triggers.front());
+  EXPECT_EQ(hydrated_chain->GetMaxDelay(),
+    oxygen::time::CanonicalDuration { std::chrono::milliseconds(250) });
+  EXPECT_TRUE(hydrated_chain->RequiresPrerequisiteHeld());
 }
 
 //! StartLoadInputMappingContextAsset loads a context with the actions it maps
@@ -550,6 +639,41 @@ NOLINT_TEST_F(AssetLoaderBasicTest, LoadAssetNonExistentReturnsNull)
         co_return oxygen::co::kJoin;
       };
     }(non_existent_key, &el));
+}
+
+//! A load asked for before the loader is active is refused, also when no mount
+//! holds the asset.
+NOLINT_TEST_F(AssetLoaderPoolTest, LoadBeforeActivationIsRefused)
+{
+  const auto absent
+    = oxygen::data::AssetKey::FromVirtualPath("/test/Absent.omat");
+
+  const auto error = oxygen::co::Run(loop_,
+    oxygen::content::testing::ThrownBy(
+      loader_.LoadAssetAsync<MaterialAsset>(absent)));
+
+  ASSERT_TRUE(error != nullptr);
+  EXPECT_THROW(std::rethrow_exception(error), std::runtime_error);
+}
+
+//! A dependency that the mounts hold as another kind of asset fails the load as
+//! an invalid reference, not as damaged content.
+NOLINT_TEST_F(AssetLoaderPoolTest, DependencyOfAnotherKindIsAnInvalidReference)
+{
+  auto root = LooseCookedRoot { "test" };
+  auto level = oxygen::cooker::testing::SceneBuilder { "Level" };
+  level.Renderable(level.Node("Crate"), root.Material("Surface.omat"));
+  const auto scene = root.Scene("Level.oscene", level);
+  const auto cooked_root = TempDir() / "root";
+  oxygen::cooker::testing::Materialize(root.Files(), cooked_root);
+  loader_.AddLooseCookedRoot(cooked_root);
+
+  const auto error = WhileActive(oxygen::content::testing::ThrownBy(
+    loader_.LoadAssetAsync<oxygen::data::SceneAsset>(scene)));
+
+  ASSERT_HAS_VALUE(error);
+  EXPECT_EQ(oxygen::content::testing::LoadFailureOf(*error),
+    oxygen::content::ContentLoadFailure::kReferenceInvalid);
 }
 
 } // namespace

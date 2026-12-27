@@ -82,7 +82,7 @@
       },
       "required": ["name", "type"]
     },
-    "trigger_aux": {
+    "combo_step": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -98,10 +98,12 @@
         "time_to_complete": {
           "type": "number",
           "minimum": 0,
-          "default": 0.0
+          "default": 0.0,
+          "description": "Seconds the step has to complete; 0 waits without limit."
         }
       },
-      "required": ["action"]
+      "required": ["action"],
+      "description": "A step of a combo: the action to complete, the states that complete it, and the time it has to complete."
     },
     "trigger": {
       "type": "object",
@@ -133,27 +135,36 @@
         },
         "hold_time": {
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Seconds the input is held: the hold of `hold` and `hold_and_release`, the longest press of `tap`."
         },
         "interval": {
           "type": "number",
-          "minimum": 0
-        },
-        "chord_action": {
-          "$ref": "#/definitions/action_reference"
+          "minimum": 0,
+          "description": "Seconds between the pulses of `pulse`."
         },
         "combo_actions": {
           "type": "array",
+          "minItems": 1,
           "items": {
-            "$ref": "#/definitions/trigger_aux"
-          }
-        },
-        "aux": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/trigger_aux"
+            "$ref": "#/definitions/combo_step"
           },
-          "default": []
+          "description": "The steps of a `combo`, in order."
+        },
+        "linked_action": {
+          "$ref": "#/definitions/action_reference",
+          "description": "The action a `chord` waits on, or the action an `action_chain` follows."
+        },
+        "max_delay": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Seconds an `action_chain` waits for its input once its linked action triggered; 0 waits without limit."
+        },
+        "require_prerequisite_held": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether an `action_chain` triggers only when its linked action is still ongoing as its input is pressed."
         }
       },
       "required": ["type"],
@@ -162,7 +173,7 @@
           "if": {
             "properties": {
               "type": {
-                "const": "hold"
+                "enum": ["hold", "hold_and_release"]
               }
             }
           },
@@ -174,12 +185,16 @@
           "if": {
             "properties": {
               "type": {
-                "const": "hold_and_release"
+                "not": {
+                  "enum": ["hold", "hold_and_release", "tap"]
+                }
               }
             }
           },
           "then": {
-            "required": ["hold_time"]
+            "not": {
+              "required": ["hold_time"]
+            }
           }
         },
         {
@@ -198,12 +213,44 @@
           "if": {
             "properties": {
               "type": {
-                "const": "chord"
+                "not": {
+                  "const": "pulse"
+                }
               }
             }
           },
           "then": {
-            "required": ["chord_action"]
+            "not": {
+              "required": ["interval"]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["chord", "action_chain"]
+              }
+            }
+          },
+          "then": {
+            "required": ["linked_action"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "not": {
+                  "enum": ["chord", "action_chain"]
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": ["linked_action"]
+            }
           }
         },
         {
@@ -215,17 +262,50 @@
             }
           },
           "then": {
-            "anyOf": [
-              {
-                "required": ["combo_actions"]
-              },
-              {
-                "required": ["aux"]
+            "required": ["combo_actions"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "not": {
+                  "const": "combo"
+                }
               }
-            ]
+            }
+          },
+          "then": {
+            "not": {
+              "required": ["combo_actions"]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "not": {
+                  "const": "action_chain"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["max_delay"]
+                },
+                {
+                  "required": ["require_prerequisite_held"]
+                }
+              ]
+            }
           }
         }
-      ]
+      ],
+      "description": "A trigger of a mapping. Each type takes only its own fields."
     },
     "mapping": {
       "type": "object",
@@ -386,18 +466,8 @@
         },
         "trigger": {
           "type": "string",
-          "enum": [
-            "pressed",
-            "released",
-            "down",
-            "hold",
-            "hold_and_release",
-            "pulse",
-            "tap",
-            "chord",
-            "action_chain",
-            "combo"
-          ]
+          "enum": ["pressed", "released", "down", "tap"],
+          "description": "A trigger that needs no other field, with the default actuation threshold. Any other trigger is authored in `triggers`."
         },
         "triggers": {
           "type": "array",

@@ -36,10 +36,7 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Scene.h>
@@ -246,25 +243,17 @@ NOLINT_TEST_F(
   });
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("OffscreenRetirement", 8U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  scene->GetEnvironment()
-    ->AddSystem<scene::environment::SkyAtmosphere>()
-    .SetEnabled(true);
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetVolumetricFogDistance(1000.0F);
-  fog.SetVolumetricFogEmissive({
-    .125F,
-    .25F,
-    .5F,
-  });
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto scene = std::make_shared<scene::Scene>("OffscreenRetirement");
+  EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .01F,
+    .height_falloff_per_m = 0.0F,
+    .volumetric_fog_emissive = { .125F, .25F, .5F },
+    .volumetric_fog_distance = 1000.0F,
+  }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.mode = engine::ExposureMode::kManual;
   settings.manual_ev = 4.0F;
@@ -274,11 +263,10 @@ NOLINT_TEST_F(
   post.SetDisplayGamma(1.0F);
   post.SetBloomIntensity(0.0F);
   auto sun = scene->CreateNode("Sun");
-  auto light = std::make_unique<scene::DirectionalLight>();
-  light->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-  light->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  light->SetIntensityLux(1000.0F);
-  ASSERT_TRUE(sun.AttachLight(std::move(light)));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   auto view = View {};
   view.viewport = {
     .width = 16.0F,
@@ -289,9 +277,9 @@ NOLINT_TEST_F(
   std::array<std::shared_ptr<Framebuffer>, 2> targets;
   for (unsigned i = 0U; i < 2U; ++i) {
     cameras.at(i) = scene->CreateNode((i != 0U) ? "High camera" : "Low camera");
-    auto lens = std::make_unique<scene::PerspectiveCamera>();
-    lens->SetViewport(view.viewport);
-    ASSERT_TRUE(cameras.at(i).AttachCamera(std::move(lens)));
+    ASSERT_TRUE(cameras.at(i).GetCamera<scene::PerspectiveCamera>().Attach({
+      .viewport = view.viewport,
+    }));
     cameras.at(i).GetTransform().SetLocalRotation(transforms::LookRotation(
       { .forward = space::move::Down, .up = space::move::Back }));
     cameras.at(i).GetTransform().SetLocalPosition({
@@ -533,9 +521,7 @@ NOLINT_TEST_F(
                                                         })
                                                         ->current_state->buffer,
     ResourceStates::kShaderResource);
-  scene->GetEnvironment()
-    ->TryGetSystem<scene::environment::SkyAtmosphere>()
-    ->SetAerialScatteringStrength(2.0F);
+  scene->GetSkyAtmosphere().SetAerialScatteringStrength(2.0F);
   scene->Update();
   reclaimer.OnBeginFrame(frame::Slot {
     2U,

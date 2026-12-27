@@ -141,7 +141,7 @@ NOLINT_TEST_F(LifecycleScenario, AbortedHoldIsCanceled)
 
 //! Auto-fire: hold LMB with a Pulse every 0.1 s and release between pulses
 //! after three shots. The activation succeeded: it completes, it is not
-//! canceled. (Unreal documents Canceled here; see Docs/Triggers/Pulse.md.)
+//! canceled. (Unreal documents Canceled here; see Docs/Triggers/pulse.md.)
 NOLINT_TEST_F(LifecycleScenario, AutoFireReleasedBetweenPulsesCompletes)
 {
   oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {

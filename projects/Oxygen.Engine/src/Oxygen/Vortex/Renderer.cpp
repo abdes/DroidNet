@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -15,10 +16,12 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <shared_mutex>
-#include <sstream>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <tuple>
 #include <unordered_map>
@@ -27,18 +30,24 @@
 #include <vector>
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/gtc/matrix_access.hpp>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/ScopeGuard.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Commands/Params.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/Scissors.h>
@@ -69,6 +78,7 @@
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
+#include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/Internal/CompositingPass.h>
 #include <Oxygen/Vortex/Internal/DeformationHistoryCache.h>
@@ -77,14 +87,20 @@
 #include <Oxygen/Vortex/Internal/PreviousViewHistoryCache.h>
 #include <Oxygen/Vortex/Internal/RenderContextMaterializer.h>
 #include <Oxygen/Vortex/Internal/RenderContextPool.h>
-#include <Oxygen/Vortex/Internal/RigidTransformHistoryCache.h>
 #include <Oxygen/Vortex/Internal/SurfaceLayers.h>
+#include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/MaterialResidency.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
+#include <Oxygen/Vortex/Resources/ResidentMeshes.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneCameraViewResolver.h>
 #include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderBuilder.h>
@@ -92,6 +108,7 @@
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/SurfaceLayerSource.h>
 #include <Oxygen/Vortex/Types/CompositingTask.h>
 #include <Oxygen/Vortex/Types/EnvironmentLightingState.h>
@@ -151,6 +168,18 @@ struct RendererPublicationState {
 };
 
 namespace {
+  //! Makes a scene ready to be drawn. From here on it is only read.
+  /*!
+   The two belong together: an update that changes the flags of a light only
+   notes it for those who watch the scene, and the resolver that knows the sun
+   is one of them.
+  */
+  auto PrepareSceneForDrawing(scene::Scene& scene) -> void
+  {
+    scene.Update();
+    scene.SyncObservers();
+  }
+
   constexpr auto kLightingStagingPartitionBytes = SizeBytes { 64ULL * 1024ULL };
 
   constexpr auto kCVarVortexLocalFogEnabled = "vtx.local_fog.enable";
@@ -187,9 +216,18 @@ namespace {
     = "vtx.sky_atmosphere.aerial_perspective_lut.depth_km";
   constexpr auto kCVarVortexAerialPerspectiveLutSampleCountMaxPerSlice
     = "vtx.sky_atmosphere.aerial_perspective_lut.sample_count_max_per_slice";
+  constexpr auto kCommandVortexResidencyStats = "vtx.residency.stats";
   constexpr auto kCVarVortexOcclusionEnabled = "vtx.occlusion.enable";
   constexpr auto kCVarVortexContactShadowsEnabled
     = "vtx.shadows.contact.enable";
+  constexpr auto kCVarVortexLightingMemoryLimit
+    = "vtx.lighting.memory_limit_mib";
+  constexpr auto kCVarVortexLocalShadowsMaxResolution
+    = "vtx.local_shadows.max_resolution";
+  constexpr auto kCVarVortexLocalShadowsRefinedSides
+    = "vtx.local_shadows.refined_sides_per_frame";
+  constexpr auto kCVarVortexLocalShadowsStillMaps
+    = "vtx.local_shadows.still_maps";
 
   //! Default and accepted range of a numeric tuning variable. The console
   //! definition and the getter that clamps its value share one instance.
@@ -198,6 +236,35 @@ namespace {
     T min;
     T max;
   };
+
+  constexpr auto kDefaultLocalShadows = LocalShadowSettings {};
+  constexpr CVarRange<std::int64_t> kLocalShadowResolutionRange {
+    .fallback = kDefaultLocalShadows.max_resolution,
+    .min = 32,
+    .max = kDefaultLocalShadows.max_resolution,
+  };
+  constexpr CVarRange<std::int64_t> kLocalShadowRefinedSidesRange {
+    .fallback = kDefaultLocalShadows.refined_sides_per_frame,
+    .min = 6, // One point light, or nothing would ever get finer.
+    .max = 6'000,
+  };
+
+  constexpr auto kBytesPerMebibyte = std::uint64_t { 1024U } * 1024U;
+
+  //! In MiB. A host can start with less or more than the console allows else.
+  auto LightingMemoryRange(const RendererConfig& config)
+    -> CVarRange<std::int64_t>
+  {
+    constexpr auto kLeast = std::int64_t { 64 };
+    constexpr auto kMost = std::int64_t { 65'536 };
+    const auto by_host = static_cast<std::int64_t>(
+      config.lighting_allocation_limit_bytes / kBytesPerMebibyte);
+    return {
+      .fallback = by_host,
+      .min = (std::min)(kLeast, by_host),
+      .max = (std::max)(kMost, by_host),
+    };
+  }
 
   constexpr CVarRange<double> kLocalFogMaxDensityRange {
     .fallback = 0.01,
@@ -282,6 +349,20 @@ namespace {
       return glm::uvec2 { texture_desc.width, texture_desc.height };
     }
     return std::nullopt;
+  }
+
+  //! Whether one of the layers hides all that was in an image of this size.
+  auto IsCovered(const glm::uvec2& extent,
+    const std::span<const Renderer::RuntimeCompositionLayer> layers) -> bool
+  {
+    return std::ranges::any_of(
+      layers, [&](const Renderer::RuntimeCompositionLayer& layer) -> bool {
+        const auto& place = layer.viewport;
+        return layer.intent_view_id != kInvalidViewId && layer.opacity >= 1.0F
+          && place.top_left_x <= 0.0F && place.top_left_y <= 0.0F
+          && place.top_left_x + place.width >= static_cast<float>(extent.x)
+          && place.top_left_y + place.height >= static_cast<float>(extent.y);
+      });
   }
 
   auto IsSameRect(const ViewPort& a, const ViewPort& b) -> bool
@@ -649,7 +730,7 @@ namespace {
 
         edges.at(producer_index).push_back(consumer_index);
         ++indegree.at(consumer_index);
-        LOG_F(INFO,
+        LOG_F(2,
           "Vortex.AuxView.Dependency frame={} aux_id={} producer_view={} "
           "consumer_view={} kind={} valid=true",
           frame_sequence.get(), input.id.get(), producer.view_id.get(),
@@ -679,19 +760,15 @@ namespace {
 
     auto ordered_entries = std::vector<RenderContext::ViewExecutionEntry> {};
     ordered_entries.reserve(entries.size());
-    auto order_stream = std::ostringstream {};
-    auto first = true;
     for (const auto index : ordered_indices) {
-      if (!first) {
-        order_stream << ",";
-      }
-      first = false;
-      order_stream << entries.at(index).view_id.get();
       ordered_entries.push_back(std::move(entries.at(index)));
     }
     entries = std::move(ordered_entries);
-    LOG_F(INFO, "Vortex.AuxView.Order frame={} view_ids={}",
-      frame_sequence.get(), order_stream.str());
+    LOG_F(2, "Vortex.AuxView.Order frame={} view_ids={}", frame_sequence.get(),
+      fmt::join(entries | std::views::transform([](const auto& entry) -> auto {
+        return entry.view_id.get();
+      }),
+        ","));
   }
 
 } // namespace
@@ -1172,15 +1249,6 @@ Renderer::Renderer(std::weak_ptr<Graphics> graphics, RendererConfig config,
     frame::kFramesInFlight, kRendererStagingAlignment,
     upload::kDefaultRingBufferStagingSlack, "Vortex.UploadStaging");
 
-  auto graphics_policy = upload::DefaultUploadPolicy();
-  graphics_policy.upload_queue_key
-    = gfx->QueueKeyFor(graphics::QueueRole::kGraphics);
-  graphics_uploader_ = std::make_unique<upload::UploadCoordinator>(
-    observer_ptr { gfx.get() }, graphics_policy);
-  graphics_staging_provider_ = graphics_uploader_->CreateRingBufferStaging(
-    frame::kFramesInFlight, kRendererStagingAlignment,
-    upload::kDefaultRingBufferStagingSlack, "Vortex.GraphicsUploadStaging");
-
   inline_transfers_ = std::make_unique<upload::InlineTransfersCoordinator>(
     observer_ptr { gfx.get() });
   inline_staging_provider_ = std::make_shared<upload::RingBufferStaging>(
@@ -1195,6 +1263,8 @@ Renderer::Renderer(std::weak_ptr<Graphics> graphics, RendererConfig config,
     graphics::AllocationBudgetTag { .owner = lighting_allocation_budget_ },
     kLightingStagingPartitionBytes);
   inline_transfers_->RegisterProvider(lighting_staging_provider_);
+  row_write_pass_ = std::make_unique<RowWritePass>(observer_ptr { gfx.get() },
+    *upload_staging_provider_, observer_ptr { inline_transfers_.get() });
 
   diagnostics_service_
     = std::make_unique<DiagnosticsService>(capability_families_);
@@ -1204,8 +1274,6 @@ Renderer::Renderer(std::weak_ptr<Graphics> graphics, RendererConfig config,
     observer_ptr { gpu_timeline_profiler_.get() });
   render_context_pool_
     = std::make_unique<internal::BasicRenderContextPool<RenderContext>>();
-  rigid_transform_history_cache_
-    = std::make_unique<internal::RigidTransformHistoryCache>();
   deformation_history_cache_
     = std::make_unique<internal::DeformationHistoryCache>();
   previous_view_history_cache_
@@ -1434,6 +1502,129 @@ auto Renderer::RegisterConsoleBindings(
     .min_value = std::nullopt,
     .max_value = std::nullopt,
   });
+
+  const auto memory_range = LightingMemoryRange(config_);
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLightingMemoryLimit),
+    .help = "The most memory for lighting and shadows, in MiB. The host says "
+            "with how much it starts",
+    .default_value = memory_range.fallback,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = static_cast<double>(memory_range.min),
+    .max_value = static_cast<double>(memory_range.max),
+  });
+
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLocalShadowsMaxResolution),
+    .help = "Pixels along the edge of the largest shadow map of a local "
+            "light. The next lower power of two counts",
+    .default_value = kLocalShadowResolutionRange.fallback,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = static_cast<double>(kLocalShadowResolutionRange.min),
+    .max_value = static_cast<double>(kLocalShadowResolutionRange.max),
+  });
+
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLocalShadowsRefinedSides),
+    .help = "Sides of shadow maps of local lights that are drawn in one frame "
+            "only for a better resolution or LOD. A point light has six",
+    .default_value = kLocalShadowRefinedSidesRange.fallback,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = static_cast<double>(kLocalShadowRefinedSidesRange.min),
+    .max_value = static_cast<double>(kLocalShadowRefinedSidesRange.max),
+  });
+
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLocalShadowsStillMaps),
+    .help = "Keep what never moved in shadow maps of its own, so that it is "
+            "not drawn again when something else moves near a local light",
+    .default_value = kDefaultLocalShadows.has_still_maps,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = std::nullopt,
+    .max_value = std::nullopt,
+  });
+}
+
+namespace {
+
+  auto ToJson(const resources::ResidencyStats& stats) -> nlohmann::json
+  {
+    return {
+      { "ready", stats.ready },
+      { "coming", stats.coming },
+      { "failed", stats.failed },
+      { "bytes", stats.bytes },
+      { "most", stats.most },
+      { "added", stats.added },
+      { "evicted", stats.evicted },
+      { "sent_bytes", stats.sent_bytes },
+    };
+  }
+
+} // namespace
+
+auto Renderer::RegisterCommands(
+  const observer_ptr<commands::CommandRegistry> commands) noexcept -> void
+{
+  if (commands == nullptr) {
+    return;
+  }
+  static_cast<void>(commands->Register(commands::CommandDefinition {
+    .name = std::string { kCommandVortexResidencyStats },
+    .label = "Residency Statistics",
+    .help
+    = "Tell which textures, materials, meshes, places of shapes and lights "
+      "are on the GPU, what was sent there, and the memory of lighting",
+    .flags = commands::CommandFlags::kDevOnly,
+    .handler = [this](const commands::CommandArgs&,
+                 const commands::CommandContext&) -> commands::CommandResult {
+      return ReportResidency();
+    },
+  }));
+}
+
+auto Renderer::ReportResidency() const -> commands::CommandResult
+{
+  auto lines = std::vector<std::string> {};
+  auto data = nlohmann::json::object();
+  const auto add = [&](const char* const name,
+                     const resources::ResidencyStats& stats) -> void {
+    lines.push_back(fmt::format("{}: {}", name, to_string(stats)));
+    LOG_F(INFO, "{}", lines.back());
+    data[name] = ToJson(stats);
+  };
+  if (texture_residency_ != nullptr) {
+    add("textures", texture_residency_->GetStats());
+  }
+  if (material_residency_ != nullptr) {
+    add("materials", material_residency_->GetStats());
+  }
+  if (geometry_residency_ != nullptr) {
+    add("meshes", geometry_residency_->GetStats());
+  }
+  if (scene_renderer_ != nullptr) {
+    add("shapes", scene_renderer_->GetShapeStats());
+    add("draws", scene_renderer_->GetDrawStats());
+    add("local lights", scene_renderer_->GetLocalLightStats());
+  }
+  const auto lighting = lighting_allocation_budget_->Snapshot();
+  const auto mebibytes = [](const SizeBytes bytes) -> double {
+    return static_cast<double>(bytes.get())
+      / static_cast<double>(kBytesPerMebibyte);
+  };
+  lines.push_back(fmt::format(
+    "lighting and shadows: {:.1f} MiB in use, {:.1f} MiB at most so far, and "
+    "{:.1f} MiB allowed",
+    mebibytes(lighting.allocated), mebibytes(lighting.peak_allocated),
+    mebibytes(lighting.limits.total)));
+  LOG_F(INFO, "{}", lines.back());
+  data["lighting and shadows"] = {
+    { "bytes", lighting.allocated.get() },
+    { "most_bytes", lighting.peak_allocated.get() },
+    { "limit_bytes", lighting.limits.total.get() },
+  };
+  return commands::CommandResult::Success(
+    fmt::format("{}", fmt::join(lines, "\n")), std::move(data));
 }
 
 auto Renderer::ApplyConsoleCVars(
@@ -1479,12 +1670,15 @@ auto Renderer::OnShutdown() noexcept -> void
 
   ResetPublicationState();
   scene_renderer_.reset();
+  // After all that use them, and before what they send with. Materials hold
+  // textures.
+  geometry_residency_.reset();
+  material_residency_.reset();
+  texture_residency_.reset();
+  row_write_pass_.reset();
   surface_layers_->Clear();
   if (uploader_) {
     [[maybe_unused]] const auto result = uploader_->Shutdown();
-  }
-  if (graphics_uploader_) {
-    [[maybe_unused]] const auto result = graphics_uploader_->Shutdown();
   }
   render_context_pool_.reset();
   gpu_timeline_profiler_.reset();
@@ -1494,8 +1688,6 @@ auto Renderer::OnShutdown() noexcept -> void
   inline_transfers_.reset();
   lighting_staging_provider_.reset();
   inline_staging_provider_.reset();
-  graphics_staging_provider_.reset();
-  graphics_uploader_.reset();
   upload_staging_provider_.reset();
   uploader_.reset();
   render_graphs_.clear();
@@ -1587,14 +1779,8 @@ namespace {
     -> DrawFrameBindings
   {
     return DrawFrameBindings {
-      .draw_metadata_slot
-      = BindlessDrawMetadataSlot { prepared_frame.bindless_draw_metadata_slot },
-      .current_worlds_slot
-      = BindlessWorldsSlot { prepared_frame.bindless_worlds_slot },
-      .previous_worlds_slot
-      = BindlessWorldsSlot { prepared_frame.bindless_previous_worlds_slot },
-      .normal_matrices_slot
-      = BindlessNormalsSlot { prepared_frame.bindless_normals_slot },
+      .shape_rows_slot
+      = BindlessShapeRowsSlot { prepared_frame.bindless_shape_rows_slot },
       .material_shading_constants_slot = BindlessMaterialShadingConstantsSlot {
         prepared_frame.bindless_material_shading_slot,
       },
@@ -1602,8 +1788,6 @@ namespace {
       = BindlessProceduralGridMaterialConstantsSlot {
           prepared_frame.bindless_procedural_grid_material_slot,
         },
-      .instance_data_slot
-      = BindlessInstanceDataSlot { prepared_frame.bindless_instance_data_slot },
       .current_material_wpo_slot = BindlessMaterialWpoPublicationsSlot {
         prepared_frame.bindless_current_material_wpo_slot,
       },
@@ -1618,15 +1802,11 @@ namespace {
       = BindlessMotionVectorStatusPublicationsSlot {
         prepared_frame.bindless_previous_motion_vector_status_slot,
       },
-      .velocity_draw_metadata_slot = BindlessVelocityDrawMetadataSlot {
-        prepared_frame.bindless_velocity_draw_metadata_slot,
+      .draw_rows_slot
+      = BindlessDrawRowsSlot { prepared_frame.bindless_draw_rows_slot },
+      .draw_motion_slot = BindlessVelocityDrawMetadataSlot {
+        prepared_frame.bindless_draw_motion_slot,
       },
-      .cull_records_slot = BindlessDrawCullRecordsSlot {
-        prepared_frame.bindless_draw_cull_records_slot,
-      },
-      ._pad0 = 0U,
-      ._pad1 = 0U,
-      ._pad2 = 0U,
     };
   }
 } // namespace
@@ -1945,7 +2125,6 @@ auto Renderer::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void
 
   frame_slot_ = context->GetFrameSlot();
   frame_seq_num_ = context->GetFrameSequenceNumber().get();
-  rigid_transform_history_cache_->BeginFrame(frame_seq_num_);
   deformation_history_cache_->BeginFrame(frame_seq_num_,
     observer_ptr<const scene::Scene> { context->GetScene().get() });
   previous_view_history_cache_->BeginFrame(frame_seq_num_,
@@ -1970,14 +2149,12 @@ auto Renderer::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void
     uploader_->OnFrameStart(
       tag, context->GetFrameSequenceNumber(), frame_slot_);
   }
-  if (graphics_uploader_) {
-    graphics_uploader_->OnFrameStart(
-      tag, context->GetFrameSequenceNumber(), frame_slot_);
-  }
   if (inline_transfers_) {
     inline_transfers_->OnFrameStart(
       tag, context->GetFrameSequenceNumber(), frame_slot_);
   }
+  BeginResidencyFrame();
+  lighting_allocation_budget_->SetTotalLimit(GetLightingMemoryLimit());
 
   if (scene_renderer_) {
     scene_renderer_->OnFrameStart(*context);
@@ -1990,7 +2167,7 @@ auto Renderer::OnTransformPropagation(
 {
   if (context != nullptr) {
     if (auto scene = context->GetScene()) {
-      scene->Update();
+      PrepareSceneForDrawing(*scene);
     }
   }
   co_return;
@@ -2335,7 +2512,6 @@ auto Renderer::OnFrameEnd(observer_ptr<engine::FrameContext> context) -> void
   if (diagnostics_service_ != nullptr) {
     diagnostics_service_->EndFrame();
   }
-  rigid_transform_history_cache_->EndFrame();
   deformation_history_cache_->EndFrame();
   previous_view_history_cache_->EndFrame();
   resolved_views_.clear();
@@ -2858,10 +3034,11 @@ auto Renderer::GetExposureSourceIntent(const ViewId source_view_id) const
     .settings = root->exposure_override,
     .camera_ev = view != resolved_views_.end() ? view->second.CameraEv()
                                                : std::optional<float> {},
-    .diagnostic = root->shader_debug_mode_override.value_or(default_debug_mode)
-        != ShaderDebugMode::kDisabled
-      || root->render_mode_override.value_or(default_mode)
-        == RenderMode::kWireframe
+    .diagnostic
+    = ResolveViewExposureUse(
+        root->shader_debug_mode_override.value_or(default_debug_mode),
+        root->render_mode_override.value_or(default_mode))
+        == ViewExposureUse::kUnit
       || root->feature_profile
         == CompositionView::ViewFeatureProfile::kDiagnosticsOnly,
     .source_loss = root->pending_source_loss,
@@ -2893,10 +3070,10 @@ auto Renderer::GetRegisteredExposureIntents() const
       .camera_ev = view != resolved_views_.end() ? view->second.CameraEv()
                                                  : std::optional<float> {},
       .diagnostic
-      = state.shader_debug_mode_override.value_or(default_debug_mode)
-          != ShaderDebugMode::kDisabled
-        || state.render_mode_override.value_or(default_mode)
-          == RenderMode::kWireframe
+      = ResolveViewExposureUse(
+          state.shader_debug_mode_override.value_or(default_debug_mode),
+          state.render_mode_override.value_or(default_mode))
+          == ViewExposureUse::kUnit
         || state.feature_profile
           == CompositionView::ViewFeatureProfile::kDiagnosticsOnly,
       .source_loss = state.pending_source_loss,
@@ -3121,7 +3298,23 @@ auto Renderer::RegisterRuntimeComposition(const RuntimeCompositionInput& input)
 
   auto submission = CompositionSubmission {};
   submission.composite_target = input.composite_target;
-  submission.tasks.reserve(input.layers.size() + input.texture_layers.size());
+  submission.tasks.reserve(
+    input.layers.size() + input.texture_layers.size() + 1U);
+
+  // What no layer covers would show an older frame.
+  const auto extent = ResolveFramebufferExtent(*input.composite_target);
+  if (extent.has_value() && !IsCovered(*extent, input.layers)) {
+    submission.tasks.push_back(CompositingTask::MakeFill(
+      ViewPort {
+        .top_left_x = 0.0F,
+        .top_left_y = 0.0F,
+        .width = static_cast<float>(extent->x),
+        .height = static_cast<float>(extent->y),
+        .min_depth = 0.0F,
+        .max_depth = 1.0F,
+      },
+      graphics::Color { 0.0F, 0.0F, 0.0F, 1.0F }, "Composite Clear"));
+  }
 
   for (const auto& layer : input.layers) {
     if (layer.intent_view_id == kInvalidViewId || layer.opacity <= 0.0F) {
@@ -3164,24 +3357,8 @@ auto Renderer::RegisterRuntimeComposition(const RuntimeCompositionInput& input)
   }
 
   if (submission.tasks.empty()) {
-    // Nothing to show (no scene yet, or a session ended): clear the target so
-    // the surface layers (UI) still draw and the window keeps presenting.
-    const auto extent = ResolveFramebufferExtent(*input.composite_target);
-    if (!extent.has_value()) {
-      return;
-    }
-    submission.tasks.push_back(CompositingTask::MakeFill(
-      ViewPort {
-        .top_left_x = 0.0F,
-        .top_left_y = 0.0F,
-        .width = static_cast<float>(extent->x),
-        .height = static_cast<float>(extent->y),
-        .min_depth = 0.0F,
-        .max_depth = 1.0F,
-      },
-      graphics::Color { 0.0F, 0.0F, 0.0F, 1.0F }, "Composite Clear"));
+    return;
   }
-
   RegisterComposition(std::move(submission), input.target_surface);
 }
 
@@ -3481,6 +3658,48 @@ auto Renderer::GetOcclusionEnabled() const noexcept -> bool
   return true;
 }
 
+auto Renderer::GetLocalShadowSettings() const noexcept -> LocalShadowSettings
+{
+  auto settings = kDefaultLocalShadows;
+  settings.tier = GetShadowQualityTier();
+  if (console_ == nullptr) {
+    return settings;
+  }
+  const auto read
+    = [this](const std::string_view name,
+        const CVarRange<std::int64_t>& range) noexcept -> std::uint32_t {
+    auto value = range.fallback;
+    std::ignore = console_->TryGetCVarValue<std::int64_t>(name, value);
+    return static_cast<std::uint32_t>(std::clamp(value, range.min, range.max));
+  };
+  settings.max_resolution = std::bit_floor(
+    read(kCVarVortexLocalShadowsMaxResolution, kLocalShadowResolutionRange));
+  settings.refined_sides_per_frame
+    = read(kCVarVortexLocalShadowsRefinedSides, kLocalShadowRefinedSidesRange);
+  std::ignore = console_->TryGetCVarValue<bool>(
+    kCVarVortexLocalShadowsStillMaps, settings.has_still_maps);
+  return settings;
+}
+
+auto Renderer::GetLightingMemoryLimit() const noexcept -> SizeBytes
+{
+  const auto by_host = SizeBytes { config_.lighting_allocation_limit_bytes };
+  if (console_ == nullptr) {
+    return by_host;
+  }
+  const auto range = LightingMemoryRange(config_);
+  auto value = range.fallback;
+  std::ignore = console_->TryGetCVarValue<std::int64_t>(
+    kCVarVortexLightingMemoryLimit, value);
+  // The host can ask for a part of a MiB.
+  return value == range.fallback
+    ? by_host
+    : SizeBytes {
+        static_cast<std::uint64_t>(std::clamp(value, range.min, range.max))
+          * kBytesPerMebibyte,
+      };
+}
+
 auto Renderer::GetContactShadowsEnabled() const noexcept -> bool
 {
   if (console_ != nullptr) {
@@ -3521,20 +3740,6 @@ auto Renderer::GetUploadCoordinator() -> upload::UploadCoordinator&
   return *uploader_;
 }
 
-auto Renderer::GetGraphicsUploadCoordinator() -> upload::UploadCoordinator&
-{
-  CHECK_NOTNULL_F(graphics_uploader_.get(),
-    "Renderer graphics upload coordinator is unavailable");
-  return *graphics_uploader_;
-}
-
-auto Renderer::GetGraphicsStagingProvider() -> upload::StagingProvider&
-{
-  CHECK_NOTNULL_F(graphics_staging_provider_.get(),
-    "Renderer graphics staging provider is unavailable");
-  return *graphics_staging_provider_;
-}
-
 auto Renderer::AcquireIblCapture(const ViewId view)
   -> Result<environment::IblCaptureLease, environment::IblCaptureError>
 {
@@ -3547,8 +3752,16 @@ auto Renderer::AcquireIblCapture(const ViewId view)
 auto Renderer::GetResidentContentRevision() const noexcept
   -> ResidentContentRevision
 {
-  return scene_renderer_ ? scene_renderer_->GetResidentContentRevision()
-                         : ResidentContentRevision {};
+  auto revision = scene_renderer_
+    ? scene_renderer_->GetResidentContentRevision()
+    : ResidentContentRevision {};
+  if (texture_residency_) {
+    revision.textures = texture_residency_->LatestRevision();
+  }
+  if (geometry_residency_) {
+    revision.geometry = geometry_residency_->Meshes().LatestRevision();
+  }
+  return revision;
 }
 
 auto Renderer::InspectViewRenderStatus(ViewId view_id) const
@@ -3569,6 +3782,65 @@ auto Renderer::GetAssetLoader() const noexcept
   -> observer_ptr<content::IAssetLoader>
 {
   return engine_ != nullptr ? engine_->GetAssetLoader() : nullptr;
+}
+
+auto Renderer::GetTextureResidency()
+  -> observer_ptr<resources::TextureResidency>
+{
+  if (texture_residency_ == nullptr) {
+    const auto gfx = GetGraphics();
+    const auto loader = GetAssetLoader();
+    if (gfx != nullptr && loader != nullptr) {
+      texture_residency_ = std::make_unique<resources::TextureResidency>(
+        observer_ptr { gfx.get() }, observer_ptr { &GetStagingProvider() },
+        observer_ptr { &GetUploadCoordinator() }, loader);
+    }
+  }
+  return observer_ptr { texture_residency_.get() };
+}
+
+auto Renderer::GetMaterialResidency()
+  -> observer_ptr<resources::MaterialResidency>
+{
+  if (material_residency_ == nullptr) {
+    const auto textures = GetTextureResidency();
+    const auto loader = GetAssetLoader();
+    if (textures != nullptr && loader != nullptr) {
+      material_residency_ = std::make_unique<resources::MaterialResidency>(
+        observer_ptr { GetGraphics().get() },
+        observer_ptr { row_write_pass_.get() }, textures, loader);
+    }
+  }
+  return observer_ptr { material_residency_.get() };
+}
+
+auto Renderer::GetGeometryResidency()
+  -> observer_ptr<resources::GeometryResidency>
+{
+  if (geometry_residency_ == nullptr) {
+    const auto gfx = GetGraphics();
+    const auto loader = GetAssetLoader();
+    if (gfx != nullptr && loader != nullptr) {
+      geometry_residency_ = std::make_unique<resources::GeometryResidency>(
+        observer_ptr { gfx.get() }, observer_ptr { &GetUploadCoordinator() },
+        observer_ptr { &GetStagingProvider() }, loader);
+    }
+  }
+  return observer_ptr { geometry_residency_.get() };
+}
+
+auto Renderer::BeginResidencyFrame() -> void
+{
+  const auto tag = internal::RendererTagFactory::Get();
+  if (texture_residency_) {
+    texture_residency_->OnFrameStart();
+  }
+  if (material_residency_) {
+    material_residency_->OnFrameStart(tag, frame_slot_);
+  }
+  if (geometry_residency_) {
+    geometry_residency_->OnFrameStart(tag, frame_slot_);
+  }
 }
 
 auto Renderer::PopulateRenderContextViewState(RenderContext& render_context,
@@ -3927,8 +4199,8 @@ auto Renderer::BeginStandaloneFrameExecution(const FrameSessionInput& session)
   if (uploader_ && !frame_already_started) {
     uploader_->OnFrameStart(tag, session.frame_sequence, frame_slot_);
   }
-  if (graphics_uploader_ && !frame_already_started) {
-    graphics_uploader_->OnFrameStart(tag, session.frame_sequence, frame_slot_);
+  if (!frame_already_started) {
+    BeginResidencyFrame();
   }
   // Re-entering the same frame repeats its sequence, so transient buffers on
   // the inline providers keep every view published earlier in the frame.
@@ -4565,7 +4837,7 @@ auto Renderer::ValidatedOffscreenSceneSession::ExecuteNow() -> bool
       });
 
   auto& scene = *scene_source_.scene;
-  scene.Update();
+  PrepareSceneForDrawing(scene);
 
   auto camera_node = view_intent.camera.value();
   auto resolver = SceneCameraViewResolver {
@@ -4658,7 +4930,7 @@ auto Renderer::ValidatedOffscreenSceneSession::ExecuteInsideFrame(
   }
 
   auto& scene = *scene_source_.scene;
-  scene.Update();
+  PrepareSceneForDrawing(scene);
 
   auto camera_node = view_intent.camera.value();
   auto resolver = SceneCameraViewResolver {

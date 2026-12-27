@@ -109,6 +109,7 @@ oxygen_cooker_test(
     "Import/TextureCooker_test.cpp"
     "Import/TextureImportPresets_test.cpp"
     "Import/TexturePackingPolicy_test.cpp"
+    "Import/TexturePayloadEncoder_test.cpp"
     "Import/TextureSourceAssembly_test.cpp"
 )
 # The cooker's embedded schemas, which the schema validation helper loads.
@@ -242,11 +243,13 @@ oxygen_cooker_test(
     "Import/Jobs/GeometryDescriptorImportJob_procedural_functional_test.cpp"
     "Import/Jobs/GeometryDescriptorImportJobTestSupport.h"
     "Import/Jobs/ImporterRevision_functional_test.cpp"
+    "Import/Jobs/InputImportJob_functional_test.cpp"
     "Import/Jobs/MaterialDescriptorImportJob_functional_test.cpp"
     "Import/Jobs/PhysicsMaterialDescriptorImportJob_functional_test.cpp"
     "Import/Jobs/PhysicsSidecarBindings_functional_test.cpp"
     "Import/Jobs/PhysicsSidecarImportJob_functional_test.cpp"
     "Import/Jobs/SceneDescriptorImportJob_functional_test.cpp"
+    "Import/Jobs/SceneEditCohort_functional_test.cpp"
     "Import/Jobs/ScenePhysicsFollow_functional_test.cpp"
     "Import/Jobs/SceneScriptsFollow_functional_test.cpp"
     "Import/Jobs/ScriptAssetImportJob_functional_test.cpp"

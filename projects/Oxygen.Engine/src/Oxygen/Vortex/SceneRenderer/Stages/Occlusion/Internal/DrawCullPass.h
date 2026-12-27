@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include <glm/mat4x4.hpp>
@@ -22,6 +23,8 @@
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/Generated.OcclusionContracts.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::graphics {
@@ -37,32 +40,25 @@ class Renderer;
 
 namespace oxygen::vortex::occlusion::internal {
 
-//! How a culling view's depth target stores depth, for the occlusion test.
+//! Turns the device depth of a culling view into linear depth.
 /*!
  The test compares a box's nearest depth with the furthest depth of the
- occlusion pyramid, both in the target's encoding, and applies its bias in
- linear depth.
+ occlusion pyramid, and applies its bias in linear depth.
 */
 struct DrawCullDepth {
-  //! A clip-space point encodes as x * z / w + y * w + z.
-  glm::vec4 encoding { 1.0F, 0.0F, 0.0F, 0.0F };
-  //! An encoded depth e linearizes as |(x + y * e) / (z + w * e)|.
+  //! A device depth e linearizes as |(x + y * e) / (z + w * e)|.
   glm::vec4 linearize { 1.0F, -1.0F, 1.0F, 0.0F };
 
   //! Rasterized reversed-Z depth of `view_projection`, perspective or
   //! orthographic.
   OXGN_VRTX_NDAPI static auto ForProjection(const glm::mat4& view_projection)
     -> DrawCullDepth;
-  //! Linear depth along the light axis, `1 - distance * inverse_range`, as
-  //! spot shadow maps store it.
-  OXGN_VRTX_NDAPI static auto AxialLinear(float inverse_range) -> DrawCullDepth;
 };
 
 //! A culling view's visibility history and counters, owned by the caller.
 struct DrawCullHistory {
-  //! One slot word per draw, from `HistorySlotAllocator::Assignment`.
-  ShaderVisibleIndex slots_srv { kInvalidShaderVisibleIndex };
-  //! One `uint` per slot: 1 when the draw was visible after the last phase 2.
+  //! One `uint` at the index of each draw: 1 when it was visible after the last
+  //! phase 2.
   observer_ptr<const graphics::Buffer> history;
   ShaderVisibleIndex history_uav { kInvalidShaderVisibleIndex };
   //! False after a history reset: phase 1 then draws every draw in the
@@ -78,6 +74,10 @@ struct DrawCullInputs {
   frame::SequenceNumber frame_sequence { 0U };
   frame::Slot frame_slot { frame::kInvalidSlot };
   observer_ptr<const PreparedSceneFrame> prepared_frame;
+  //! The draws to test. Those at another LOD than the view shows are left out.
+  std::span<const DrawRun> runs;
+  //! Draws with none of these passes are left out too. Empty leaves out none.
+  PassMask needed_passes;
   //! The matrix the rasterizer uses, jitter included. Occlusion requires
   //! reversed-Z.
   glm::mat4 view_projection { 1.0F };

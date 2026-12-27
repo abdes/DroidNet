@@ -110,6 +110,7 @@ public:
   auto Resume() -> void override { paused_ = false; }
   auto IsPaused() const -> bool override { return paused_; }
   auto Step(std::uint32_t /*frames*/) -> void override { paused_ = true; }
+  auto IsSessionRequested() const -> bool override { return false; }
   auto GetPendingSteps() const -> std::uint32_t override { return 0U; }
   auto BeginSession() -> bool override
   {

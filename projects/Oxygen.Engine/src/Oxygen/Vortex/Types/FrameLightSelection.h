@@ -28,16 +28,6 @@ inline constexpr std::uint32_t
 inline constexpr std::uint32_t kDirectionalLightShadowFlagCastsShadows = 1U
   << 0U;
 inline constexpr std::uint32_t kFrameDirectionalLightMaxCascades = 4U;
-inline constexpr std::uint32_t kLocalLightFlagCastsShadows = 1U << 0U;
-inline constexpr std::uint32_t kLightFlagContactShadows = 1U << 1U;
-inline constexpr std::uint32_t kLightRequestFlags
-  = kLocalLightFlagCastsShadows | kLightFlagContactShadows;
-
-enum class LocalLightKind : std::uint8_t {
-  kPoint = 0U,
-  kSpot = 1U,
-};
-
 enum class FrameDirectionalCsmSplitMode : std::uint8_t {
   kGenerated = 0U,
   kManualDistances = 1U,
@@ -80,40 +70,15 @@ struct FrameDirectionalLightSelection {
   scene::ShadowResolutionHint shadow_resolution_hint {
     scene::ShadowResolutionHint::kMedium,
   };
+
+  auto operator==(const FrameDirectionalLightSelection&) const -> bool
+    = default;
 };
 
-struct FrameLocalLightSelection {
-  scene::NodeHandle source_node;
-  LocalLightKind kind { LocalLightKind::kPoint };
-
-  glm::vec3 position { 0.0F };
-  float range { 0.0F };
-
-  glm::vec3 color { 1.0F, 1.0F, 1.0F };
-  float luminous_flux_lm { 0.0F };
-  float exposure_compensation_ev { 0.0F };
-
-  glm::vec3 direction { 0.0F, -1.0F, 0.0F };
-
-  float inner_cone_half_angle_radians {
-    scene::SpotLight::kDefaultInnerConeAngle,
-  };
-  float outer_cone_half_angle_radians {
-    scene::SpotLight::kDefaultOuterConeAngle,
-  };
-  float source_radius { 0.0F };
-  std::uint32_t flags { 0U };
-
-  float shadow_bias { 0.0F };
-  float shadow_normal_bias { 0.02F };
-  scene::ShadowResolutionHint shadow_resolution_hint {
-    scene::ShadowResolutionHint::kMedium,
-  };
-};
-
+//! The directional lights of a frame. Point and spot lights are in `LightRows`.
 struct FrameLightSelection {
   std::vector<FrameDirectionalLightSelection> directional_lights;
-  std::vector<FrameLocalLightSelection> local_lights;
+  //! Another one when any light of the scene is different, of either kind.
   std::uint64_t selection_epoch { 0U };
   std::uint64_t scene_generation { 0U };
 
@@ -122,14 +87,9 @@ struct FrameLightSelection {
     return static_cast<std::uint32_t>(directional_lights.size());
   }
 
-  [[nodiscard]] auto local_light_count() const noexcept -> std::uint32_t
-  {
-    return static_cast<std::uint32_t>(local_lights.size());
-  }
-
   [[nodiscard]] auto empty() const noexcept -> bool
   {
-    return directional_lights.empty() && local_lights.empty();
+    return directional_lights.empty();
   }
 };
 

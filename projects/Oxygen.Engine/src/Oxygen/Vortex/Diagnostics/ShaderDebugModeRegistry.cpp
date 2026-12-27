@@ -9,8 +9,10 @@
 #include <span>
 #include <string_view>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
+#include <Oxygen/Vortex/RenderMode.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
 
@@ -23,71 +25,110 @@ namespace {
   constexpr auto kLightingCapabilities
     = RendererCapabilityFamily::kLightingData;
   constexpr auto kShadowCapabilities = RendererCapabilityFamily::kShadowing;
-  constexpr auto kIblUnavailableReason
-    = "This IBL diagnostic view has no Vortex visualization pass.";
-  constexpr auto kLightCullingUnavailableReason
-    = "Light-culling debug views are disabled until the deferred light-grid "
-      "visualization path is implemented";
+  constexpr auto kSkyCapabilities
+    = RendererCapabilityFamily::kEnvironmentLighting;
 
   constexpr auto kShaderDebugModeRegistry = std::array {
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kDisabled,
       .canonical_name = "disabled",
       .display_name = "Disabled",
+      .lighting = { .directional = true, .local = true, .sky = true },
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kLightCullingHeatMap,
       .canonical_name = "light-culling-heat-map",
       .display_name = "Light Culling Heat Map",
       .family = ShaderDebugModeFamily::kLightCulling,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kLightCullingUnavailableReason,
+      .shader_define = "DEBUG_LIGHT_HEATMAP",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
+      .requires_lighting_products = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kDepthSlice,
       .canonical_name = "depth-slice",
       .display_name = "Depth Slice",
       .family = ShaderDebugModeFamily::kLightCulling,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kLightCullingUnavailableReason,
+      .shader_define = "DEBUG_DEPTH_SLICE",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
+      .requires_lighting_products = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kClusterIndex,
       .canonical_name = "cluster-index",
       .display_name = "Cluster Index",
       .family = ShaderDebugModeFamily::kLightCulling,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kLightCullingUnavailableReason,
-    },
-    ShaderDebugModeInfo {
-      .mode = ShaderDebugMode::kIblSpecular,
-      .canonical_name = "ibl-specular",
-      .display_name = "IBL Specular",
-      .family = ShaderDebugModeFamily::kIbl,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kIblUnavailableReason,
+      .shader_define = "DEBUG_CLUSTER_INDEX",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
+      .requires_lighting_products = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kIblRawSky,
       .canonical_name = "ibl-raw-sky",
       .display_name = "IBL Raw Sky",
       .family = ShaderDebugModeFamily::kIbl,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kIblUnavailableReason,
+      .shader_define = "DEBUG_IBL_RAW_SKY",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .content = DebugViewContent::kLight,
+      .required_capabilities = kDeferredCapabilities | kSkyCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kIblIrradiance,
       .canonical_name = "ibl-irradiance",
       .display_name = "IBL Irradiance",
       .family = ShaderDebugModeFamily::kIbl,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kIblUnavailableReason,
+      .shader_define = "DEBUG_IBL_IRRADIANCE",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .content = DebugViewContent::kLight,
+      .required_capabilities = kDeferredCapabilities | kSkyCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
+    },
+    ShaderDebugModeInfo {
+      .mode = ShaderDebugMode::kIblNoBrdfLut,
+      .canonical_name = "ibl-no-brdf-lut",
+      .display_name = "IBL No BRDF LUT",
+      .family = ShaderDebugModeFamily::kIbl,
+      .shader_define = "DEBUG_IBL_NO_BRDF_LUT",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .content = DebugViewContent::kLight,
+      .required_capabilities = kDeferredCapabilities | kSkyCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
+    },
+    ShaderDebugModeInfo {
+      .mode = ShaderDebugMode::kIblSpecular,
+      .canonical_name = "ibl-specular",
+      .display_name = "IBL Specular",
+      .family = ShaderDebugModeFamily::kIbl,
+      .shader_define = "DEBUG_IBL_SPECULAR",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .content = DebugViewContent::kLight,
+      .required_capabilities = kDeferredCapabilities | kSkyCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
+    },
+    ShaderDebugModeInfo {
+      .mode = ShaderDebugMode::kIblFaceIndex,
+      .canonical_name = "ibl-face-index",
+      .display_name = "IBL Face Index",
+      .family = ShaderDebugModeFamily::kIbl,
+      .shader_define = "DEBUG_IBL_FACE_INDEX",
+      .path = DiagnosticsDebugPath::kDeferredFullscreen,
+      .required_capabilities = kDeferredCapabilities,
+      .requires_scene_depth = true,
+      .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kBaseColor,
@@ -97,6 +138,7 @@ namespace {
       .shader_define = "DEBUG_BASE_COLOR",
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
+      .requires_scene_depth = true,
       .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
@@ -107,6 +149,7 @@ namespace {
       .shader_define = "DEBUG_WORLD_NORMALS",
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
+      .requires_scene_depth = true,
       .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
@@ -117,6 +160,7 @@ namespace {
       .shader_define = "DEBUG_ROUGHNESS",
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
+      .requires_scene_depth = true,
       .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
@@ -127,34 +171,17 @@ namespace {
       .shader_define = "DEBUG_METALNESS",
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
+      .requires_scene_depth = true,
       .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
-      .mode = ShaderDebugMode::kIblFaceIndex,
-      .canonical_name = "ibl-face-index",
-      .display_name = "IBL Face Index",
-      .family = ShaderDebugModeFamily::kIbl,
-      .path = DiagnosticsDebugPath::kNone,
-      .supported = false,
-      .unsupported_reason = kIblUnavailableReason,
-    },
-    ShaderDebugModeInfo {
-      .mode = ShaderDebugMode::kIblNoBrdfLut,
-      .canonical_name = "ibl-no-brdf-lut",
-      .display_name = "IBL No BRDF LUT",
-      .family = ShaderDebugModeFamily::kIbl,
-      .path = DiagnosticsDebugPath::kNone,
-      .requires_lighting_products = true,
-      .supported = false,
-      .unsupported_reason = kIblUnavailableReason,
-    },
-    ShaderDebugModeInfo {
-      .mode = ShaderDebugMode::kDirectLightingOnly,
-      .canonical_name = "direct-lighting-only",
-      .display_name = "Direct Lighting Only",
+      .mode = ShaderDebugMode::kDirectLighting,
+      .canonical_name = "direct-lighting",
+      .display_name = "Direct Lighting",
       .family = ShaderDebugModeFamily::kDirectLighting,
-      .shader_define = "DEBUG_DIRECT_LIGHTING_ONLY",
       .path = DiagnosticsDebugPath::kServicePass,
+      .content = DebugViewContent::kLight,
+      .lighting = { .directional = true, .local = true },
       .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
       .requires_scene_depth = true,
       .requires_gbuffer = true,
@@ -165,33 +192,24 @@ namespace {
       .canonical_name = "ibl-only",
       .display_name = "IBL Only",
       .family = ShaderDebugModeFamily::kIbl,
-      .shader_define = "DEBUG_IBL_ONLY",
       .path = DiagnosticsDebugPath::kServicePass,
-      .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
+      .content = DebugViewContent::kLight,
+      .lighting = { .sky = true },
+      .required_capabilities
+      = kDeferredCapabilities | kLightingCapabilities | kSkyCapabilities,
       .requires_scene_depth = true,
       .requires_gbuffer = true,
-      .requires_lighting_products = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kDirectPlusIbl,
       .canonical_name = "direct-plus-ibl",
       .display_name = "Direct + IBL",
       .family = ShaderDebugModeFamily::kDirectLighting,
-      .shader_define = "DEBUG_DIRECT_PLUS_IBL",
       .path = DiagnosticsDebugPath::kServicePass,
-      .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
-      .requires_scene_depth = true,
-      .requires_gbuffer = true,
-      .requires_lighting_products = true,
-    },
-    ShaderDebugModeInfo {
-      .mode = ShaderDebugMode::kDirectLightingFull,
-      .canonical_name = "direct-lighting-full",
-      .display_name = "Direct Lighting Full",
-      .family = ShaderDebugModeFamily::kDirectLighting,
-      .shader_define = "DEBUG_DIRECT_LIGHTING_FULL",
-      .path = DiagnosticsDebugPath::kServicePass,
-      .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
+      .content = DebugViewContent::kLight,
+      .lighting = { .directional = true, .local = true, .sky = true },
+      .required_capabilities
+      = kDeferredCapabilities | kLightingCapabilities | kSkyCapabilities,
       .requires_scene_depth = true,
       .requires_gbuffer = true,
       .requires_lighting_products = true,
@@ -203,6 +221,7 @@ namespace {
       .family = ShaderDebugModeFamily::kDirectLighting,
       .shader_define = "DEBUG_DIRECT_LIGHT_GATES",
       .path = DiagnosticsDebugPath::kServicePass,
+      .lighting = { .directional = true },
       .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
       .requires_scene_depth = true,
       .requires_gbuffer = true,
@@ -215,6 +234,7 @@ namespace {
       .family = ShaderDebugModeFamily::kDirectLighting,
       .shader_define = "DEBUG_DIRECT_BRDF_CORE",
       .path = DiagnosticsDebugPath::kServicePass,
+      .lighting = { .directional = true },
       .required_capabilities = kDeferredCapabilities | kLightingCapabilities,
       .requires_scene_depth = true,
       .requires_gbuffer = true,
@@ -241,6 +261,7 @@ namespace {
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
       .requires_scene_depth = true,
+      .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kSceneDepthLinear,
@@ -251,15 +272,7 @@ namespace {
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
       .requires_scene_depth = true,
-    },
-    ShaderDebugModeInfo {
-      .mode = ShaderDebugMode::kSceneDepthMismatch,
-      .canonical_name = "scene-depth-mismatch",
-      .display_name = "Scene Depth Mismatch",
-      .family = ShaderDebugModeFamily::kSceneDepth,
-      .shader_define = "DEBUG_SCENE_DEPTH_MISMATCH",
-      .path = DiagnosticsDebugPath::kForwardMeshVariant,
-      .requires_scene_depth = true,
+      .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
       .mode = ShaderDebugMode::kMaskedAlphaCoverage,
@@ -269,6 +282,7 @@ namespace {
       .shader_define = "DEBUG_MASKED_ALPHA_COVERAGE",
       .path = DiagnosticsDebugPath::kDeferredFullscreen,
       .required_capabilities = kDeferredCapabilities,
+      .requires_scene_depth = true,
       .requires_gbuffer = true,
     },
     ShaderDebugModeInfo {
@@ -289,7 +303,7 @@ namespace {
     },
   };
 
-  static_assert(kShaderDebugModeRegistry.size() == 26U);
+  static_assert(kShaderDebugModeRegistry.size() == 24U);
 
 } // namespace
 
@@ -308,6 +322,15 @@ auto FindShaderDebugModeInfo(const ShaderDebugMode mode) noexcept
     }
   }
   return nullptr;
+}
+
+auto GetShaderDebugModeInfo(const ShaderDebugMode mode)
+  -> const ShaderDebugModeInfo&
+{
+  const auto* info = FindShaderDebugModeInfo(mode);
+  CHECK_F(info != nullptr, "{} is not a shader debug mode",
+    static_cast<unsigned>(mode));
+  return *info;
 }
 
 auto FindShaderDebugModeInfo(const std::string_view canonical_name) noexcept
@@ -329,6 +352,28 @@ auto ResolveShaderDebugMode(const std::string_view canonical_name) noexcept
     return std::nullopt;
   }
   return info->mode;
+}
+
+auto DrawsGeometryView(
+  const ShaderDebugMode debug_mode, const RenderMode render_mode) -> bool
+{
+  return render_mode == RenderMode::kWireframe
+    || GetShaderDebugModeInfo(debug_mode).path
+    == DiagnosticsDebugPath::kGeometryView;
+}
+
+auto ResolveViewExposureUse(const ShaderDebugMode debug_mode,
+  const RenderMode render_mode) -> ViewExposureUse
+{
+  if (render_mode == RenderMode::kWireframe) {
+    return ViewExposureUse::kUnit;
+  }
+  if (debug_mode == ShaderDebugMode::kDisabled) {
+    return ViewExposureUse::kScene;
+  }
+  return GetShaderDebugModeInfo(debug_mode).content == DebugViewContent::kLight
+    ? ViewExposureUse::kHeld
+    : ViewExposureUse::kUnit;
 }
 
 } // namespace oxygen::vortex

@@ -6,10 +6,13 @@
 
 #pragma once
 
-#include <functional>
+#include <memory>
+#include <optional>
 
 #include <Oxygen/Composition/Component.h>
+#include <Oxygen/Scene/Detail/LightSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -18,12 +21,49 @@ namespace oxygen::scene {
 // TODO(post-v0.1, EV01-ATM-COUNT): More than two atmosphere contributors need
 // coordinated scene, GPU payload, LUT and shader changes. Keep
 // Primary/Secondary. Scope:
-// design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-atm-count
+// ROADMAP.md#ev01-atm-count
 enum class AtmosphereLightSlot : std::uint8_t {
   kNone,
   kPrimary,
   kSecondary,
 };
+
+//! What an author says about a directional light.
+struct DirectionalLightSettings {
+  CommonLightProperties common {};
+
+  //! Full source angle / angular diameter of the light source in radians.
+  //! Scale: 0 to pi (radians).
+  //! Variation: Changes the analytic atmosphere disk's apparent diameter. It
+  //! does not control the current conventional shadow filter or finite-source
+  //! surface highlights.
+  // TODO(post-v0.1, EV01-LIGHT-FINITE-SOURCE): Add finite-source surface
+  // shading and variable shadow softness under an explicit renderer contract.
+  // Scope:
+  // ROADMAP.md#ev01-light-finite-source
+  float angular_size_radians = 0.0F;
+
+  //! Illuminance in lux (lm/m^2).
+  //! Scale: linear (base 10). Typical: 100,000 (sun), 1,000 (office).
+  //! Variation: Large strides (e.g. 10x) are needed for significant shifts in
+  //! mood or time-of-day.
+  float intensity_lux = 100000.0F;
+
+  AtmosphereLightSlot atmosphere_light_slot = AtmosphereLightSlot::kNone;
+  bool use_per_pixel_atmosphere_transmittance = false;
+  Vec3 atmosphere_disk_luminance_scale { 1.0F, 1.0F, 1.0F };
+  CascadedShadowSettings cascaded_shadows {};
+
+  auto operator==(const DirectionalLightSettings&) const -> bool = default;
+};
+
+//! Why these settings are not valid together; empty when they are.
+/*!
+ Whether another light of a scene has the same atmosphere slot is for the
+ interface of the node to say, which knows the scene.
+*/
+OXGN_SCN_NDAPI auto ValidateSettings(const DirectionalLightSettings& settings)
+  -> std::optional<EditError>;
 
 //! Directional light component for scene nodes.
 /*!
@@ -31,156 +71,83 @@ enum class AtmosphereLightSlot : std::uint8_t {
  from the owning node's transform (see `oxygen::space::node::Forward` in the
  lighting design).
 
- The component stores authored properties and caches a pointer to the owning
- node's TransformComponent via the Composition dependency mechanism.
+ It is read here, and set through `SceneNode::GetLight<DirectionalLight>()`.
 */
 // TODO(post-v0.1, EV01-CELESTIAL-MOTION): Celestial orbit/calendar controllers
 // should drive node transforms; the light resolver is not an orbital simulator.
 // Scope:
-// design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-celestial-motion
-class DirectionalLight final : public Component {
+// ROADMAP.md#ev01-celestial-motion
+class DirectionalLight final
+  : public Component,
+    public detail::LightSettingsOwner<DirectionalLight,
+      DirectionalLightSettings> {
   OXYGEN_COMPONENT(DirectionalLight)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
+  OXYGEN_COMPONENT_LISTED
 
 public:
-  //! Creates a default directional light.
   DirectionalLight() = default;
+  explicit DirectionalLight(const DirectionalLightSettings& settings)
+    : LightSettingsOwner(settings)
+  {
+  }
 
-  //! Virtual destructor.
   ~DirectionalLight() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(DirectionalLight)
-  OXYGEN_DEFAULT_MOVABLE(DirectionalLight)
+  DirectionalLight(const DirectionalLight&) = default;
+  DirectionalLight(DirectionalLight&&) = default;
+  // To assign would change it without the scene knowing.
+  auto operator=(const DirectionalLight&) -> DirectionalLight& = delete;
+  auto operator=(DirectionalLight&&) -> DirectionalLight& = delete;
 
-  //! Gets the common light properties.
-  OXGN_SCN_NDAPI auto Common() noexcept -> CommonLightProperties&
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
-    return common_;
+    return true;
   }
-
-  //! Gets the common light properties.
-  OXGN_SCN_NDAPI auto Common() const noexcept -> const CommonLightProperties&
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
   {
-    return common_;
-  }
-
-  //! Sets the light source angle in radians.
-  //!
-  //! This is the full angular diameter, not the half-apex angle used internally
-  //! by atmosphere disk shading. It does not control the current conventional
-  //! shadow filter or finite-source surface highlights.
-  auto SetAngularSizeRadians(const float angular_size_radians) noexcept -> void
-  {
-    angular_size_radians_ = angular_size_radians;
+    return std::make_unique<DirectionalLight>(GetSettings());
   }
 
   //! Gets the light source angle in radians.
-  OXGN_SCN_NDAPI auto GetAngularSizeRadians() const noexcept -> float
+  [[nodiscard]] auto GetAngularSizeRadians() const noexcept -> float
   {
-    return angular_size_radians_;
-  }
-
-  //! Sets the light's intensity in lux (lm/m²).
-  auto SetIntensityLux(const float intensity_lux) noexcept -> void
-  {
-    intensity_lux_ = intensity_lux;
+    return GetSettings().angular_size_radians;
   }
 
   //! Gets the light's intensity in lux (lm/m²).
-  //! Typical values: 100,000 lux (bright sun), 10,000 lux (overcast).
-  OXGN_SCN_NDAPI auto GetIntensityLux() const noexcept -> float
+  [[nodiscard]] auto GetIntensityLux() const noexcept -> float
   {
-    return intensity_lux_;
+    return GetSettings().intensity_lux;
   }
 
-  auto SetAtmosphereLightSlot(const AtmosphereLightSlot slot) noexcept -> void
-  {
-    atmosphere_light_slot_ = slot;
-  }
+  //! Which light of the sky it is, if any.
   [[nodiscard]] auto GetAtmosphereLightSlot() const noexcept
     -> AtmosphereLightSlot
   {
-    return atmosphere_light_slot_;
+    return GetSettings().atmosphere_light_slot;
   }
 
-  auto SetUsePerPixelAtmosphereTransmittance(const bool enabled) noexcept
-    -> void
-  {
-    use_per_pixel_atmosphere_transmittance_ = enabled;
-  }
+  //! Whether each pixel looks up how much light the air lets through.
   [[nodiscard]] auto GetUsePerPixelAtmosphereTransmittance() const noexcept
     -> bool
   {
-    return use_per_pixel_atmosphere_transmittance_;
+    return GetSettings().use_per_pixel_atmosphere_transmittance;
   }
 
-  auto SetAtmosphereDiskLuminanceScale(const Vec3& rgb) noexcept -> void
-  {
-    atmosphere_disk_luminance_scale_ = rgb;
-  }
+  //! Gets the scale of the luminance of its disk in the sky.
   [[nodiscard]] auto GetAtmosphereDiskLuminanceScale() const noexcept
     -> const Vec3&
   {
-    return atmosphere_disk_luminance_scale_;
+    return GetSettings().atmosphere_disk_luminance_scale;
   }
 
   //! Gets the cascaded shadow settings.
-  OXGN_SCN_NDAPI auto CascadedShadows() noexcept -> CascadedShadowSettings&
-  {
-    return csm_;
-  }
-
-  //! Gets the cascaded shadow settings.
-  OXGN_SCN_NDAPI auto CascadedShadows() const noexcept
+  [[nodiscard]] auto CascadedShadows() const noexcept
     -> const CascadedShadowSettings&
   {
-    return csm_;
+    return GetSettings().cascaded_shadows;
   }
-
-protected:
-  OXGN_SCN_API auto UpdateDependencies(
-    const std::function<Component&(TypeId)>& get_component) noexcept
-    -> void override;
-
-private:
-  friend class SceneNode;
-  // Commit only authored values; composition dependencies retain their
-  // identity.
-  void CopyPropertiesFrom(const DirectionalLight& candidate) noexcept
-  {
-    common_ = candidate.common_;
-    angular_size_radians_ = candidate.angular_size_radians_;
-    intensity_lux_ = candidate.intensity_lux_;
-    atmosphere_light_slot_ = candidate.atmosphere_light_slot_;
-    use_per_pixel_atmosphere_transmittance_
-      = candidate.use_per_pixel_atmosphere_transmittance_;
-    atmosphere_disk_luminance_scale_
-      = candidate.atmosphere_disk_luminance_scale_;
-    csm_ = candidate.csm_;
-  }
-
-  CommonLightProperties common_ {};
-
-  //! Full source angle / angular diameter of the light source in radians.
-  //! Scale: 0 to pi (radians).
-  //! Variation: Changes the analytic atmosphere disk's apparent diameter.
-  // TODO(post-v0.1, EV01-LIGHT-FINITE-SOURCE): Add finite-source surface
-  // shading and variable shadow softness under an explicit renderer contract.
-  // Scope:
-  // design/vortex/milestones/ED-M08/deferred-capabilities.md#ev01-light-finite-source
-  float angular_size_radians_ = 0.0F;
-
-  //! Illuminance in lux (lm/m^2).
-  //! Scale: linear (base 10). Typical: 100,000 (sun), 1,000 (office).
-  //! Variation: Large strides (e.g. 10x) are needed for significant shifts in
-  //! mood or time-of-day.
-  float intensity_lux_ = 100000.0F;
-
-  AtmosphereLightSlot atmosphere_light_slot_ = AtmosphereLightSlot::kNone;
-  bool use_per_pixel_atmosphere_transmittance_ = false;
-  Vec3 atmosphere_disk_luminance_scale_ { 1.0F, 1.0F, 1.0F };
-  CascadedShadowSettings csm_ {};
-  detail::TransformComponent* transform_ { nullptr };
 };
 
 } // namespace oxygen::scene

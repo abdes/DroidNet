@@ -98,8 +98,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "canonical_procedural_routes", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("canonical_procedural_routes");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -157,8 +156,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene
-    = std::make_shared<scene::Scene>("node_rotations", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("node_rotations");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -204,8 +202,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "procedural_named_options", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("procedural_named_options");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -267,8 +264,7 @@ end
     .chunk_name = ScriptChunkName { "unknown_geometry_rejection" },
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
-  auto scene = std::make_shared<scene::Scene>(
-    "unknown_geometry_rejection", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("unknown_geometry_rejection");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -442,14 +438,28 @@ function on_scene_mutation()
   assert(pp:get().auto_exposure_metering_mask == "0")
   assert(#pp:get().auto_exposure_compensation_curve == 0)
 
+  assert(fog:set_model("volumetric") and fog:get_model() == "volumetric")
+  assert(not fog:set_model("smoke"))
+  assert(not fog:set_max_opacity(-1), "a value out of its range is refused")
+  assert(math.abs(fog:get_max_opacity() - 0.5) < 0.0001)
+  assert(not clouds:set({ coverage = 2, wind_speed_mps = 3 }))
+  assert(clouds:get().wind_speed_mps ~= 3, "a refused table sets nothing")
+
+  assert(#env:systems() == 6 and env:has_system("clouds"))
+  assert(env:remove_system("clouds") and not env:remove_system("clouds"))
+  assert(not env:has_system("clouds") and clouds:get() == nil)
+  assert(not clouds:set({ coverage = 0.1 }))
+  assert(scene.clear_environment())
+  assert(not scene.has_environment() and scene.get_environment() == nil)
+  assert(env:fog() == nil and env:ensure_fog() ~= nil)
+  assert(scene.has_environment())
 end
 )lua" },
     .chunk_name = ScriptChunkName { "scene_environment_roundtrip" },
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -508,8 +518,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -560,8 +569,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -681,8 +689,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -742,8 +749,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -802,8 +808,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -853,8 +858,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene_a
-    = std::make_shared<scene::Scene>("scene_a", kDefaultSceneCapacity);
+  auto scene_a = std::make_shared<scene::Scene>("scene_a");
   engine::FrameContext frame_a;
   frame_a.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   frame_a.SetScene(observer_ptr<scene::Scene> { scene_a.get() });
@@ -867,8 +871,7 @@ end
 
   scene_a.reset();
 
-  auto scene_b
-    = std::make_shared<scene::Scene>("scene_b", kDefaultSceneCapacity);
+  auto scene_b = std::make_shared<scene::Scene>("scene_b");
   engine::FrameContext frame_b;
   frame_b.SetFrameSequenceNumber(frame::SequenceNumber { 2 }, Tag::Get());
   frame_b.SetScene(observer_ptr<scene::Scene> { scene_b.get() });
@@ -951,8 +954,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1035,12 +1037,54 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
 
+  RunSceneMutationPhase(
+    module, observer_ptr<engine::FrameContext> { &context });
+  if (context.HasErrors()) {
+    const auto errors = context.GetErrors();
+    FAIL() << (errors.empty() ? std::string("unknown scripting error")
+                              : errors.front().message);
+  }
+}
+
+NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationNodeCanBeTeleported)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+
+  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+function on_scene_mutation()
+  local vec3 = oxygen.math.vec3
+  local node = oxygen.scene.create_node("Lift", nil)
+  local turned = oxygen.math.quat_from_euler_xyz(0.0, 0.0, 1.0)
+
+  assert(node:teleport(vec3(1, 2, 3), turned))
+  assert(node:get_local_position() == vec3(1, 2, 3))
+  assert(math.abs(node:get_local_rotation().z - turned.z) < 0.0001)
+
+  -- Without a rotation, it keeps the one that it has.
+  assert(node:teleport(vec3(4, 5, 6)))
+  assert(node:get_local_position() == vec3(4, 5, 6))
+  assert(math.abs(node:get_local_rotation().z - turned.z) < 0.0001)
+
+  assert(not node:teleport(vec3(0, 0, 0), "turned"))
+  assert(not node:teleport(vec3(0 / 0, 0, 0)))
+  assert(node:get_local_position() == vec3(4, 5, 6))
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "scene_node_teleport" },
+  });
+  ASSERT_TRUE(hook_result.ok) << hook_result.message;
+
+  auto scene = std::make_shared<scene::Scene>("teleport");
+  engine::FrameContext context;
+  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
+  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
   RunSceneMutationPhase(
     module, observer_ptr<engine::FrameContext> { &context });
   if (context.HasErrors()) {
@@ -1086,8 +1130,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1141,8 +1184,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene = std::make_shared<scene::Scene>(
-    "scene_binding_test", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   context.SetScene(observer_ptr<scene::Scene> { scene.get() });
@@ -1189,8 +1231,7 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene_a
-    = std::make_shared<scene::Scene>("scene_a", kDefaultSceneCapacity);
+  auto scene_a = std::make_shared<scene::Scene>("scene_a");
   engine::FrameContext frame_a;
   frame_a.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
   frame_a.SetScene(observer_ptr<scene::Scene> { scene_a.get() });
@@ -1204,8 +1245,7 @@ end
 
   scene_a.reset();
 
-  auto scene_b
-    = std::make_shared<scene::Scene>("scene_b", kDefaultSceneCapacity);
+  auto scene_b = std::make_shared<scene::Scene>("scene_b");
   engine::FrameContext frame_b;
   frame_b.SetFrameSequenceNumber(frame::SequenceNumber { 2 }, Tag::Get());
   frame_b.SetScene(observer_ptr<scene::Scene> { scene_b.get() });
@@ -1243,14 +1283,12 @@ end
   });
   ASSERT_TRUE(hook_result.ok) << hook_result.message;
 
-  auto scene
-    = std::make_shared<scene::Scene>("active_camera", kDefaultSceneCapacity);
+  auto scene = std::make_shared<scene::Scene>("active_camera");
   auto first = scene->CreateNode("First");
   auto second = scene->CreateNode("Second");
   (void)scene->CreateNode("Plain");
-  ASSERT_TRUE(first.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
-  ASSERT_TRUE(
-    second.AttachCamera(std::make_unique<scene::PerspectiveCamera>()));
+  ASSERT_TRUE(first.GetCamera<scene::PerspectiveCamera>().Attach());
+  ASSERT_TRUE(second.GetCamera<scene::PerspectiveCamera>().Attach());
   ASSERT_TRUE(scene->SetActiveCamera(first));
   engine::FrameContext context;
   context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());

@@ -1,8 +1,7 @@
-# Clustered terrain proof and terrain boundaries
+# Terrain
 
-Status: proposal. Part of [virtual geometry](README.md). The proof workload
-that exercises every module, plus the boundary of the separate, later terrain
-system.
+Status: proposal. Part of [virtual geometry](README.md). The proof workload that
+exercises every module, plus the boundary of the separate, later terrain system.
 
 Last updated: 2026-10-24
 
@@ -15,23 +14,23 @@ Read: [scope](#scope), [fixture](#content-and-runtime-fixture),
 Render terrain through paged adaptive triangle clusters compiled from a
 heightfield, and render an accompanying cliff or rock mesh through the same
 geometry resources. The workload proves the infrastructure's coverage,
-dependency, publication and pressure contracts. A runtime-displaced regular
-grid is only a synthetic page producer for pool tests, never the terrain
+dependency, publication and pressure contracts. A runtime-displaced regular grid
+is only a synthetic page producer for pool tests, never the terrain
 implementation.
 
-There is no terrain asset, importer or sample in the engine today. The
-workload therefore adds a deterministic heightfield source to the geometry
-import settings (see [compilation](geometry-compilation.md)), and a runnable
-example following the existing conventions: an `Oxygen.Examples.VirtualGeometry`
-module under `Examples/` (one `add_subdirectory` line, `DemoModuleBase`-derived
-module, `DemoShell` panels and console commands), plus native offscreen
-fixtures. The example owns camera and scripted controls; it owns no allocator,
-loader or renderer of its own.
+There is no terrain asset, importer or sample in the engine today. The workload
+therefore adds a deterministic heightfield source to the geometry import
+settings (see [compilation](geometry-compilation.md)), and a runnable example
+following the existing conventions: an `Oxygen.Examples.VirtualGeometry` module
+under `Examples/` (one `add_subdirectory` line, `DemoModuleBase`-derived module,
+`DemoShell` panels and console commands), plus native offscreen fixtures. The
+example owns camera and scripted controls; it owns no allocator, loader or
+renderer of its own.
 
 ### Public API and reuse
 
-The example adds no stable terrain SDK and no public engine page-control API.
-It reuses DemoShell, the supported scene and cooker configuration, existing
+The example adds no stable terrain SDK and no public engine page-control API. It
+reuses DemoShell, the supported scene and cooker configuration, existing
 diagnostics and profiling, and the owning resource interfaces. Script and debug
 controls stay example-local; not every allocator knob becomes a renderer
 setting. Test adapters use Data and Core identities and the
@@ -41,11 +40,11 @@ justifies exporting internals.
 ## Content and runtime fixture
 
 A finite region of about one kilometre square with a flat area, a ridge, a
-curved area, a material boundary and an authored hole, plus one ordinary
-cliff or rock mesh through the same compile, load and render path. The source
-terrain is generated deterministically during fixture construction and the
-runtime consumes cooked geometry. Small analytic or hand-verified graphs for
-unit tests are kept separately.
+curved area, a material boundary and an authored hole, plus one ordinary cliff
+or rock mesh through the same compile, load and render path. The source terrain
+is generated deterministically during fixture construction and the runtime
+consumes cooked geometry. Small analytic or hand-verified graphs for unit tests
+are kept separately.
 
 | Property        | Requirement                                                                                                           |
 | --------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -70,20 +69,18 @@ compatibility are satisfied. Pages may arrive out of order. The workload
 exercises the resource owner's single completion permit with reserved logical
 capacity, pre-eviction dependency protection and dependency-first immutable
 install batches, with production slots GPU-selected. A consumed decode-only
-input may be evicted without withdrawing its installed output's
-selectability.
+input may be evicted without withdrawing its installed output's selectability.
 
 It uses the v1 partition/recluster incidence DAG and bounded rank-round
-selection, including coarse siblings split across higher groups, not just a
-tree fixture. The conservative local-shadow policy refreshes products that
-intersect virtual casters even when their cut is stable, while classic-only
-disjoint lights keep reuse.
+selection, including coarse siblings split across higher groups, not just a tree
+fixture. The conservative local-shadow policy refreshes products that intersect
+virtual casters even when their cut is stable, while classic-only disjoint
+lights keep reuse.
 
 ## Runnable workflow
 
-The first runnable proof is a synthetic buffer and texture pool loop; the
-final workflow uses the real cooker, Content page loading and virtual
-geometry:
+The first runnable proof is a synthetic buffer and texture pool loop; the final
+workflow uses the real cooker, Content page loading and virtual geometry:
 
 1. Cook the deterministic terrain and mesh through the supported tools.
 2. Load the scene and manifest; admit coarse region coverage asynchronously.
@@ -92,8 +89,8 @@ geometry:
    delay page arrivals. Existing coarse coverage stays usable.
 5. Move the camera so a caster is off camera while its shadow stays visible.
 6. Relocate resident pages without changing content, then publish a prepared
-   changed approximation or revision fixture and observe distinct
-   invalidation behavior.
+   changed approximation or revision fixture and observe distinct invalidation
+   behavior.
 7. Close and reopen the view and destroy the scene with deliberately pending
    work.
 
@@ -144,18 +141,18 @@ triangles or sky-coloured gaps.
 Heightfields, source layers, holes and authored displacement are authoring and
 simulation inputs. Rendering uses compiled adaptive triangle and cluster
 hierarchies with compressed pages and guaranteed coarse coverage. Rock, cliff
-and cave meshes share virtual geometry; the heightfield does not constrain
-their topology or create a scene object per cluster.
+and cave meshes share virtual geometry; the heightfield does not constrain their
+topology or create a scene object per cluster.
 
-Terrain owns source topology, authoring semantics, compilation settings,
-spatial materials, terrain-specific LOD policy and collision coordination.
-Nexus and Graphics own the shared paging and lifetime mechanisms, not those
-policies. The selected surface is a valid compatible cut; page residency alone
-does not make a group selectable. Cluster size, page capacity and authoring
-region size stay independent. Baked displacement participates in geometry,
-bounds and error, and quantization reconstructs shared boundaries
-compatibly. Compilation can increase storage and edit cost and is not assumed
-cheaper than a regular heightfield representation.
+Terrain owns source topology, authoring semantics, compilation settings, spatial
+materials, terrain-specific LOD policy and collision coordination. Nexus and
+Graphics own the shared paging and lifetime mechanisms, not those policies. The
+selected surface is a valid compatible cut; page residency alone does not make a
+group selectable. Cluster size, page capacity and authoring region size stay
+independent. Baked displacement participates in geometry, bounds and error, and
+quantization reconstructs shared boundaries compatibly. Compilation can increase
+storage and edit cost and is not assumed cheaper than a regular heightfield
+representation.
 
 ### Edits and revisions
 
@@ -164,8 +161,8 @@ neighbourhood and the dependent hierarchy ancestors. Replacement data is built
 under a new immutable revision, and cancelled or superseded builds cannot
 publish. Its boundary cohort is validated against adjacent retained regions
 before representations switch. Rendering keeps the old coherent revision until
-replacement readiness and memory-overlap admission are satisfied. Publication
-is a region or cohort transaction, not a whole-world atomic rebuild and not
+replacement readiness and memory-overlap admission are satisfied. Publication is
+a region or cohort transaction, not a whole-world atomic rebuild and not
 independent arbitrary page swaps. Source surface identity survives packing;
 `ClusterId` need not survive recooking.
 
@@ -183,13 +180,13 @@ complete together before editor authoring can be called delivered.
 Material coordinates are stable in source or surface space across topology
 changes. Virtual texture residency manages source material data. A composed
 surface cache can store sufficiently stable expensive combinations of layers,
-roads and contributors. Their resolution, update cadence, pages and budgets
-are independent of geometry.
+roads and contributors. Their resolution, update cadence, pages and budgets are
+independent of geometry.
 
 Time-varying displacement or deformation needs bounded movement, conservative
 bounds and error, previous-state evaluation, and matching geometry in depth,
-GBuffer and shadow passes. Arbitrary vertex-shader motion is not compatible
-with a precomputed hierarchy or cone bounds, and unsupported deformation is an
+GBuffer and shadow passes. Arbitrary vertex-shader motion is not compatible with
+a precomputed hierarchy or cone bounds, and unsupported deformation is an
 explicit failure. Mesh shaders are an optional execution profile; a visibility
 buffer or software micropolygon rasterizer is a separate renderer decision;
 neither is a prerequisite for GPU residency or clustered selection. Terrain
@@ -209,5 +206,5 @@ publication contracts.
 | Sparse backing and driver residency      | Pressure evidence that justifies reserved resources                                 | Graphics, Nexus         |
 | GPU-driven VSM                           | The shared page kernels; VSM keeps its own pool resource and shadow policy          | Shadows                 |
 
-Each of these needs its own design, user workflow and measurable exit before
-it is built; none is absorbed into this design.
+Each of these needs its own design, user workflow and measurable exit before it
+is built; none is absorbed into this design.

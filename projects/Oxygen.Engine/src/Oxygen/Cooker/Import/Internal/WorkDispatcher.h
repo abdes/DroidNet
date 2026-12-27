@@ -19,12 +19,12 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Cooker/Import/BufferImportTypes.h>
 #include <Oxygen/Cooker/Import/ImportConcurrency.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportProgress.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPlanner.h>
 #include <Oxygen/Cooker/Import/Internal/ImportSession.h>
-#include <Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MaterialPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/ScenePipeline.h>
@@ -114,9 +114,6 @@ private:
 
   [[nodiscard]] auto EmitBufferPayload(CookedBufferPayload payload) -> uint32_t;
 
-  [[nodiscard]] auto EmitBufferPayload(BufferPipeline::WorkResult result)
-    -> std::optional<uint32_t>;
-
   //! Emits the descriptor of a model's texture, named `name` in the model.
   struct TextureSidecarDescriptor final {
     data::pak::core::ResourceIndexT resource_index;
@@ -163,7 +160,6 @@ private:
     std::vector<ImportDiagnostic>& diagnostics) -> void;
 
   auto EnsureTexturePipeline(co::Nursery& nursery) -> TexturePipeline&;
-  auto EnsureBufferPipeline(co::Nursery& nursery) -> BufferPipeline&;
   auto EnsureMaterialPipeline(co::Nursery& nursery) -> MaterialPipeline&;
   auto EnsureMeshBuildPipeline(co::Nursery& nursery) -> MeshBuildPipeline&;
   auto EnsureGeometryPipeline(co::Nursery& nursery) -> GeometryPipeline&;
@@ -178,7 +174,6 @@ private:
   std::optional<ProgressReporter> progress_;
 
   std::unique_ptr<TexturePipeline> texture_pipeline_;
-  std::unique_ptr<BufferPipeline> buffer_pipeline_;
   std::unique_ptr<MaterialPipeline> material_pipeline_;
   std::unique_ptr<MeshBuildPipeline> mesh_build_pipeline_;
   std::unique_ptr<GeometryPipeline> geometry_pipeline_;

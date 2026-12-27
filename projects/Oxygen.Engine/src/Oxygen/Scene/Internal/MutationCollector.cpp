@@ -13,7 +13,7 @@
 #include <Oxygen/Scene/Internal/MutationCollector.h>
 #include <Oxygen/Scene/Internal/MutationTypes.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 namespace oxygen::scene::internal {
 
@@ -36,7 +36,7 @@ namespace {
     auto ClearMutations() -> void override { mutations_.clear(); }
 
     auto CollectScriptSlotActivated(const NodeHandle& node_handle,
-      const ScriptSlotIndex slot_index) -> void override
+      const RuntimeScriptSlotId slot_id) -> void override
     {
       if (!enabled_) {
         return;
@@ -46,13 +46,13 @@ namespace {
         .payload = ScriptSlotMutation {
           .type = ScriptSlotMutationType::kActivated,
           .node_handle = node_handle,
-          .slot_index = slot_index,
+          .slot_id = slot_id,
         },
       });
     }
 
     auto CollectScriptSlotChanged(const NodeHandle& node_handle,
-      const ScriptSlotIndex slot_index) -> void override
+      const RuntimeScriptSlotId slot_id) -> void override
     {
       if (!enabled_) {
         return;
@@ -62,13 +62,13 @@ namespace {
         .payload = ScriptSlotMutation {
           .type = ScriptSlotMutationType::kChanged,
           .node_handle = node_handle,
-          .slot_index = slot_index,
+          .slot_id = slot_id,
         },
       });
     }
 
     auto CollectScriptSlotDeactivated(const NodeHandle& node_handle,
-      const ScriptSlotIndex slot_index) -> void override
+      const RuntimeScriptSlotId slot_id) -> void override
     {
       if (!enabled_) {
         return;
@@ -78,7 +78,7 @@ namespace {
         .payload = ScriptSlotMutation {
           .type = ScriptSlotMutationType::kDeactivated,
           .node_handle = node_handle,
-          .slot_index = slot_index,
+          .slot_id = slot_id,
         },
       });
     }
@@ -95,18 +95,6 @@ namespace {
       });
     }
 
-    auto CollectCameraChanged(const NodeHandle& node_handle) -> void override
-    {
-      if (!enabled_) {
-        return;
-      }
-      mutations_.push_back(MutationRecord {
-        .sequence = next_sequence_++,
-        .payload = CameraMutation { .type = CameraMutationType::kChanged,
-          .node_handle = node_handle, },
-      });
-    }
-
     auto CollectTransformChanged(const NodeHandle& node_handle) -> void override
     {
       if (!enabled_) {
@@ -115,6 +103,30 @@ namespace {
       mutations_.push_back(MutationRecord {
         .sequence = next_sequence_++,
         .payload = TransformMutation { .type = TransformMutationType::kChanged,
+          .node_handle = node_handle, },
+      });
+    }
+
+    auto CollectTeleported(const NodeHandle& node_handle) -> void override
+    {
+      if (!enabled_) {
+        return;
+      }
+      mutations_.push_back(MutationRecord {
+        .sequence = next_sequence_++,
+        .payload = TransformMutation { .type = TransformMutationType::kTeleported,
+          .node_handle = node_handle, },
+      });
+    }
+
+    auto CollectParentChanged(const NodeHandle& node_handle) -> void override
+    {
+      if (!enabled_) {
+        return;
+      }
+      mutations_.push_back(MutationRecord {
+        .sequence = next_sequence_++,
+        .payload = ParentMutation { .type = ParentMutationType::kChanged,
           .node_handle = node_handle, },
       });
     }

@@ -101,20 +101,9 @@ namespace oxygen::interop::module {
 
     const auto& handle = node.GetHandle();
 
-    // If requested, initialize this node's world transform as root
+    // Give the node its place in the world at once, when that was asked for.
     if (initialize_world_as_root_ && node.IsValid()) {
-      try {
-        auto impl_opt = context.Scene->GetNodeImpl(node);
-        if (impl_opt.has_value()) {
-          auto& impl = impl_opt->get();
-          auto& tf =
-            impl.GetComponent<oxygen::scene::detail::TransformComponent>();
-          tf.UpdateWorldTransformAsRoot();
-        }
-      }
-      catch (...) {
-        // Swallow any errors - initialization is best-effort
-      }
+      context.Scene->Update();
     }
 
     // If a registration key was provided, register native handle BEFORE

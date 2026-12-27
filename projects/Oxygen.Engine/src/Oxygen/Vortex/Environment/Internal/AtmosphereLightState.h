@@ -8,13 +8,12 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Environment/Types/AtmosphereLightModel.h>
-
-namespace oxygen::scene {
-class Scene;
-}
 
 namespace oxygen::vortex::environment::internal {
 
@@ -22,16 +21,7 @@ struct ResolvedAtmosphereLightState {
   environment::AtmosphereLightSlots atmosphere_lights {};
   std::array<scene::NodeHandle, environment::kAtmosphereLightSlotCount>
     source_nodes {};
-  std::array<bool, environment::kAtmosphereLightSlotCount>
-    explicit_slot_claims {
-      false,
-      false,
-    };
   std::uint32_t active_light_count { 0U };
-  std::uint32_t conflict_count { 0U };
-  std::uint32_t first_conflict_slot {
-    environment::kInvalidAtmosphereLightSlot,
-  };
   std::uint64_t authored_hash { 0U };
   std::uint64_t revision { 0U };
 };
@@ -48,6 +38,16 @@ public:
   }
 
 private:
+  //! What the state was made from.
+  struct Source {
+    scene::Scene::LifetimeId scene;
+    scene::LightRevision lights;
+    scene::EnvironmentRevision atmosphere;
+
+    auto operator==(const Source&) const -> bool = default;
+  };
+
+  std::optional<Source> source_;
   ResolvedAtmosphereLightState state_ {};
 };
 

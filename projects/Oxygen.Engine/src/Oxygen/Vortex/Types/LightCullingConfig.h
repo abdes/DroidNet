@@ -23,8 +23,9 @@ struct LightCullingConfig {
   static constexpr uint32_t kLightGridPixelSizeShift = 6U;
   static constexpr uint32_t kLightGridPixelSize = 1U
     << kLightGridPixelSizeShift;
-  static constexpr uint32_t kLightGridSizeZ = 32U;
-  static constexpr float kSliceDistributionScale = 4.05F;
+  static constexpr uint32_t kLightGridSizeZ = 64U;
+  //! Slices for each doubling of the depth, away from the near plane.
+  static constexpr float kSliceDistributionScale = 8.1F;
 
   //! Compute grid dimensions for a given screen resolution.
   struct GridDimensions {

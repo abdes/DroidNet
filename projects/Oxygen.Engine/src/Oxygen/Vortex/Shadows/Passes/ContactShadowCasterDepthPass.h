@@ -21,7 +21,6 @@ class Texture;
 
 namespace oxygen::vortex {
 class Renderer;
-class DepthPrepassMeshProcessor;
 namespace occlusion::internal {
   class DrawCullPass;
   class IndirectListBuilder;
@@ -59,7 +58,6 @@ namespace shadows {
     frame::Slot slot_ { frame::kInvalidSlot };
     upload::TransientStructuredBuffer pass_constants_buffer_;
     std::unique_ptr<vortex::internal::RetainedTexturePool> textures_;
-    std::unique_ptr<DepthPrepassMeshProcessor> mesh_processor_;
     std::unique_ptr<occlusion::internal::DrawCullPass> draw_cull_;
     std::unique_ptr<occlusion::internal::IndirectListBuilder> list_builder_;
   };

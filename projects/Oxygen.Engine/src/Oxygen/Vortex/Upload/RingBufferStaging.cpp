@@ -43,7 +43,9 @@ constexpr auto AlignUp(std::uint64_t v, std::uint64_t a) -> std::uint64_t
   return (v + (a - 1)) & ~(a - 1);
 }
 
-constexpr std::uint32_t kIdleFramesBeforeShrink = 120U;
+//! A frame is quiet when it uses at most this part of a partition.
+constexpr std::uint64_t kQuietDivisor = 4U;
+constexpr std::uint32_t kQuietFramesBeforeShrink = 120U;
 
 template <typename Resource>
 auto RegisterResourceIfNeeded(const oxygen::observer_ptr<oxygen::Graphics> gfx,
@@ -187,35 +189,45 @@ auto RingBufferStaging::OnFrameStart(UploaderTag /*tag*/, frame::Slot slot)
 
 auto RingBufferStaging::OnFrameStartInternal(const frame::Slot slot) -> void
 {
-  // Observe whether the previous frame used the staging buffer.
-  if (Stats().allocations_this_frame == 0U) {
-    ++consecutive_idle_frames_;
-  } else {
-    consecutive_idle_frames_ = 0U;
-  }
-
+  ShrinkAfterQuietFrames();
   SetActivePartition(slot);
   Stats().active_partition = active_partition_;
   Stats().partitions_count = partitions_count_;
   Stats().allocations_this_frame = 0; // Reset frame counter
-
-  MaybeShrinkAfterIdle("RingBufferStaging.IdleTrim");
 }
 
-auto RingBufferStaging::MaybeShrinkAfterIdle(const std::string_view debug_name)
-  -> void
+/*!
+ The ring serves the small data of each frame as well as the loading of a scene,
+ so it is never without any use. What counts is how much of it a frame needs.
+
+ It keeps twice of what the quiet frames needed at most. So it does not grow
+ again at once, and the next frame is not quiet for it.
+*/
+auto RingBufferStaging::ShrinkAfterQuietFrames() -> void
 {
-  // Only trim after sustained idleness, and only if the buffer is meaningfully
-  // above the baseline. This avoids shrink/grow thrash.
-  if (consecutive_idle_frames_ < kIdleFramesBeforeShrink) {
+  // Of the frame that ends.
+  const auto used = heads_[active_partition_];
+  const auto is_large
+    = capacity_per_partition_ > 2U * initial_partition_bytes_.get();
+  const auto is_quiet = used <= capacity_per_partition_ / kQuietDivisor;
+  if (!is_large || !is_quiet) {
+    ForgetQuietFrames();
     return;
   }
-  if (capacity_per_partition_ <= 2ULL * initial_partition_bytes_.get()) {
+  most_used_ = (std::max)(most_used_, used);
+  ++quiet_frames_;
+  if (quiet_frames_ < kQuietFramesBeforeShrink) {
     return;
   }
-  if (TrimExcessCapacity(debug_name)) {
-    consecutive_idle_frames_ = 0U;
-  }
+  ShrinkTo((std::max)(initial_partition_bytes_.get(), 2U * most_used_),
+    "RingBufferStaging.Quiet");
+  ForgetQuietFrames();
+}
+
+auto RingBufferStaging::ForgetQuietFrames() noexcept -> void
+{
+  quiet_frames_ = 0U;
+  most_used_ = 0U;
 }
 
 auto RingBufferStaging::RecreateBuffer(
@@ -343,6 +355,7 @@ auto RingBufferStaging::EnsureCapacity(std::uint64_t required,
   const auto result = RecreateBuffer(aligned_per_partition, debug_name);
   if (result) {
     ++Stats().buffer_growth_count;
+    ForgetQuietFrames();
   }
   return result;
 }
@@ -381,12 +394,14 @@ auto RingBufferStaging::OnFrameStart(
 auto RingBufferStaging::TrimExcessCapacity(const std::string_view debug_name)
   -> bool
 {
-  if (capacity_per_partition_ <= initial_partition_bytes_.get()) {
-    return false;
-  }
+  return capacity_per_partition_ > initial_partition_bytes_.get()
+    && ShrinkTo(initial_partition_bytes_.get(), debug_name);
+}
 
-  const auto aligned_per_partition
-    = AlignUp(initial_partition_bytes_.get(), alignment_);
+auto RingBufferStaging::ShrinkTo(const std::uint64_t bytes_per_partition,
+  const std::string_view debug_name) -> bool
+{
+  const auto aligned_per_partition = AlignUp(bytes_per_partition, alignment_);
   const auto old_total_capacity = capacity_;
   const auto old_per_partition = capacity_per_partition_;
 
@@ -394,14 +409,15 @@ auto RingBufferStaging::TrimExcessCapacity(const std::string_view debug_name)
   if (!result) {
     const auto error_code
       = oxygen::vortex::upload::make_error_code(result.error());
-    LOG_F(WARNING, "Explicit trim failed: {}", error_code.message());
+    LOG_F(WARNING, "Upload buffer '{}' cannot be made smaller: {}", debug_name_,
+      error_code.message());
     return false;
   }
 
   LOG_F(INFO,
     "Trimmed upload buffer '{}': total {} -> {} bytes, per-partition {} -> {} "
     "bytes",
-    debug_name, old_total_capacity, capacity_, old_per_partition,
+    debug_name_, old_total_capacity, capacity_, old_per_partition,
     capacity_per_partition_);
   return true;
 }

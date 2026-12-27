@@ -25,6 +25,7 @@
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridMetadata.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
+#include <Oxygen/Vortex/Lighting/Types/LocalLightTables.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightCullingConfig.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
@@ -124,7 +125,8 @@ auto LightGridBuilder::OnFrameStart(
   last_build_stats_.selection_epoch = 0U;
 }
 
-auto LightGridBuilder::Build(const FrameLightingInputs& inputs)
+auto LightGridBuilder::Build(
+  const FrameLightingInputs& inputs, const LocalLightTables& local_lights)
   -> std::expected<BuiltLightGridFrame, LightingPreparationFailure>
 {
   // Cache the owning label; steady-state scope entry needs no label allocation.
@@ -139,7 +141,7 @@ auto LightGridBuilder::Build(const FrameLightingInputs& inputs)
   }
 
   if (inputs.frame_light_set->scene_generation == 0U
-    && !inputs.frame_light_set->empty()) {
+    && (!inputs.frame_light_set->empty() || local_lights.active_count != 0U)) {
     return std::unexpected(LightingPreparationFailure {
       .error = LightingPreparationError::kGenerationMismatch,
     });
@@ -160,11 +162,12 @@ auto LightGridBuilder::Build(const FrameLightingInputs& inputs)
   }
 
   built.selection_epoch = inputs.frame_light_set->selection_epoch;
-  auto evaluation = ResolveLightEvaluationRecords(*inputs.frame_light_set);
-  if (!evaluation) {
-    return std::unexpected(evaluation.error());
+  auto directional = ResolveDirectionalLightRecords(*inputs.frame_light_set);
+  if (!directional) {
+    return std::unexpected(directional.error());
   }
-  built.evaluation = std::move(*evaluation);
+  built.directional_lights = std::move(*directional);
+  built.local_lights = local_lights;
 
   built.per_view.reserve(inputs.active_views.size());
   for (const auto& view_input : inputs.active_views) {
@@ -184,7 +187,7 @@ auto LightGridBuilder::Build(const FrameLightingInputs& inputs)
       return std::unexpected(failure);
     }
     const auto resolved_metadata
-      = BuildGridMetadata(view_input, !built.evaluation.local.empty());
+      = BuildGridMetadata(view_input, local_lights.active_count != 0U);
     if (!resolved_metadata) {
       failure.error = LightingPreparationError::kUnrepresentable;
       return std::unexpected(failure);
@@ -198,9 +201,12 @@ auto LightGridBuilder::Build(const FrameLightingInputs& inputs)
     }
     auto bindings = LightingFrameBindings {};
     bindings.directional_count
-      = static_cast<std::uint32_t>(built.evaluation.directional.size());
-    bindings.local_count
-      = static_cast<std::uint32_t>(built.evaluation.local.size());
+      = static_cast<std::uint32_t>(built.directional_lights.size());
+    bindings.local_count = local_lights.active_count;
+    if (local_lights.active_count != 0U) {
+      bindings.local_records_srv = local_lights.records;
+      bindings.active_lights_srv = local_lights.active;
+    }
     bindings.cluster_count = static_cast<std::uint32_t>(cluster_count);
     bindings.scene_generation
       = SplitGeneration(inputs.frame_light_set->scene_generation);
@@ -228,8 +234,7 @@ auto LightGridBuilder::Build(const FrameLightingInputs& inputs)
     = static_cast<std::uint32_t>(built.per_view.size());
   last_build_stats_.directional_light_count
     = inputs.frame_light_set->directional_light_count();
-  last_build_stats_.local_light_count
-    = inputs.frame_light_set->local_light_count();
+  last_build_stats_.local_light_count = local_lights.active_count;
   last_build_stats_.selection_epoch = built.selection_epoch;
   return built;
 }

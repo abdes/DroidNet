@@ -108,12 +108,16 @@ namespace {
       if (!loaded.has_value()) {
         return std::nullopt;
       }
-      auto requests = loaded->BuildRequests(errors);
-      EXPECT_EQ(requests.size(), 1U) << DiagnosticSummary(errors);
-      if (requests.size() != 1U) {
+      EXPECT_EQ(loaded->jobs.size(), 1U);
+      if (loaded->jobs.size() != 1U) {
         return std::nullopt;
       }
-      return Import(std::move(requests.front()));
+      auto request = loaded->jobs.front().BuildRequest(errors);
+      EXPECT_TRUE(request.has_value()) << DiagnosticSummary(errors);
+      if (!request.has_value()) {
+        return std::nullopt;
+      }
+      return Import(std::move(*request));
     }
 
     [[nodiscard]] auto RecordedSource(const std::string_view identity) const
@@ -188,12 +192,13 @@ namespace {
         json::array({ MaterialJob("Content/Materials/ground.omat.json") })),
       errors);
     ASSERT_HAS_VALUE(loaded) << DiagnosticSummary(errors);
-    auto requests = loaded->BuildRequests(errors);
-    ASSERT_EQ(requests.size(), 1U);
-    requests.front().source_mount_path.clear();
+    ASSERT_EQ(loaded->jobs.size(), 1U);
+    auto request = loaded->jobs.front().BuildRequest(errors);
+    ASSERT_HAS_VALUE(request) << DiagnosticSummary(errors);
+    request->source_mount_path.clear();
 
     // Act
-    const auto report = Import(std::move(requests.front()));
+    const auto report = Import(std::move(*request));
 
     // Assert
     ASSERT_HAS_VALUE(report);

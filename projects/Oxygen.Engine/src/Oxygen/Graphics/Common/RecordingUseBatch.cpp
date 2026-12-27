@@ -91,18 +91,28 @@ auto RecordingUseBatch::RetainOpaque(std::shared_ptr<const void> owner,
   if (resolved_ || !owner) {
     throw std::logic_error("Invalid opaque recording use");
   }
-  if (std::ranges::any_of(opaque_, [&](const auto& pin) -> bool {
-        return pin.owner.get() == owner.get() && pin.kind == kind;
-      })) {
-    return;
-  }
   if (opaque_.size() == opaque_.capacity()) {
     opaque_.reserve((std::max)(std::size_t { 8 }, opaque_.capacity() * 2));
   }
-  if (hooks.prepare) {
-    hooks.prepare(context, queue_);
+  const auto [key, is_new]
+    = opaque_keys_.insert({ .owner = owner.get(), .kind = kind });
+  if (!is_new) {
+    return;
   }
-  opaque_.push_back({ std::move(owner), kind, context, hooks });
+  try {
+    if (hooks.prepare) {
+      hooks.prepare(context, queue_);
+    }
+  } catch (...) {
+    opaque_keys_.erase(key);
+    throw;
+  }
+  opaque_.push_back({
+    .owner = std::move(owner),
+    .kind = kind,
+    .context = context,
+    .hooks = hooks,
+  });
 }
 auto RecordingUseBatch::RecordDependency(CompletionReceipt receipt) -> void
 {
@@ -122,20 +132,12 @@ auto RecordingUseBatch::RecordDependency(CompletionReceipt receipt) -> void
 }
 auto RecordingUseBatch::Validate() const noexcept -> bool
 {
-  if (resolved_) {
-    return false;
-  }
-  for (const auto& pin : registrations_) {
-    if (!pin.CanSubmit()) {
-      return false;
-    }
-  }
-  for (const auto& pin : opaque_) {
-    if (pin.hooks.valid && !pin.hooks.valid(pin.context)) {
-      return false;
-    }
-  }
-  return true;
+  return !resolved_
+    && std::ranges::all_of(
+      registrations_, [](const auto& pin) -> bool { return pin.CanSubmit(); })
+    && std::ranges::all_of(opaque_, [](const auto& pin) -> bool {
+         return !pin.hooks.valid || pin.hooks.valid(pin.context);
+       });
 }
 auto RecordingUseBatch::ResolveSubmission(
   const SubmissionResult& result) noexcept -> void
@@ -170,6 +172,7 @@ auto RecordingUseBatch::Release(UseReleaseReason reason) noexcept -> void
     }
   }
   opaque_.clear();
+  opaque_keys_.clear();
   registrations_.clear();
   dependencies_.clear();
   resolved_ = false;

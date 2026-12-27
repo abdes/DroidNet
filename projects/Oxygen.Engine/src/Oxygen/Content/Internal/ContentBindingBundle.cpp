@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <Oxygen/Composition/Object.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Content/Internal/ContentBindingBundle.h>
 #include <Oxygen/Content/Internal/ContentIdentity.h>
 #include <Oxygen/Content/Internal/PhysicsBindings.h>
@@ -83,10 +84,8 @@ auto ContentBindingBundle::FindAssetBinding(
     return &*found;
   }
   for (const auto& asset : assets_) {
-    const auto& retained = asset.owner->GetRuntimeBindings();
-    if (retained && retained->GetTypeId() == ClassTypeId()) {
-      const auto child
-        = std::static_pointer_cast<const ContentBindingBundle>(retained);
+    if (const auto child
+      = As<ContentBindingBundle>(asset.owner->GetRuntimeBindings())) {
       if (const auto* binding = child->FindAssetBinding(key)) {
         return binding;
       }

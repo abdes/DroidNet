@@ -1,20 +1,30 @@
 # DroidNet Application Bootstrapper
 
-![Bootstrap](https://img.shields.io/badge/module-Bootstrap-informational) ![C# 13](https://img.shields.io/badge/language-C%2313-green) ![.NET 9+](https://img.shields.io/badge/.NET-9%2B-blue) ![WinUI 3](https://img.shields.io/badge/platform-WinUI%203-orange)
+![Bootstrap](https://img.shields.io/badge/module-Bootstrap-informational)
+![C# 13](https://img.shields.io/badge/language-C%2313-green)
+![.NET 10+](https://img.shields.io/badge/.NET-10-blue)
+![WinUI 3](https://img.shields.io/badge/platform-WinUI%203-orange)
 
-An opinionated, reusable bootstrapping module that manages the application initialization process for WinUI 3 applications. The Bootstrap module provides a fluent configuration API for setting up dependency injection, logging, routing, MVVM infrastructure, and other core application services.
+An opinionated, reusable bootstrapping module that manages the application
+initialization process for WinUI 3 applications. The Bootstrap module provides a
+fluent configuration API for setting up dependency injection, logging, routing,
+MVVM infrastructure, and other core application services.
 
 ## Project Name and Description
 
-**DroidNet Application Bootstrapper** is part of the DroidNet WinUI/.NET ecosystem. It simplifies the startup and initialization of WinUI applications by orchestrating the configuration of multiple interdependent subsystems in a clean, predictable order.
+**DroidNet Application Bootstrapper** is part of the DroidNet WinUI/.NET
+ecosystem. It simplifies the startup and initialization of WinUI applications by
+orchestrating the configuration of multiple interdependent subsystems in a
+clean, predictable order.
 
 ## Technology Stack
 
 - **Language:** C# 13 (preview features enabled)
 - **Platform:** Windows (WinUI 3)
-- **Target Framework:** .NET 9.0
+- **Target Framework:** .NET 10.0
 - **Runtime Requirements:** Windows 10.0.26100.0 or later
-- **Dependency Injection:** DryIoc 6.0 (preview), Microsoft.Extensions.DependencyInjection/Hosting 10.0
+- **Dependency Injection:** DryIoc 6.0 (preview),
+  Microsoft.Extensions.DependencyInjection/Hosting 10.0
 - **Logging:** Serilog with multiple sinks:
   - Console output
   - Debug output
@@ -22,13 +32,17 @@ An opinionated, reusable bootstrapping module that manages the application initi
   - Expression-based filtering
   - Configuration-based settings
   - Integration with Microsoft.Extensions.Logging
-- **Configuration Management:** JSON-based configuration with environment-specific overrides
-- **Code Quality:** StyleCop.Analyzers, Roslynator, Meziantou.Analyzer, nullable reference types enabled
-- **Testing Framework:** MSTest 4.0 with AwesomeAssertions, Moq, Testably.Abstractions
+- **Configuration Management:** JSON-based configuration with
+  environment-specific overrides
+- **Code Quality:** StyleCop.Analyzers, Roslynator, Meziantou.Analyzer, nullable
+  reference types enabled
+- **Testing Framework:** MSTest 4.0 with AwesomeAssertions, Moq,
+  Testably.Abstractions
 
 ## Project Architecture
 
-The Bootstrap module orchestrates the initialization of a WinUI application through a layered, composable architecture:
+The Bootstrap module orchestrates the initialization of a WinUI application
+through a layered, composable architecture:
 
 ```text
 Application Entry Point
@@ -44,17 +58,23 @@ Bootstrapper.Run()            [Start Application]
 
 ### Key Components
 
-- **`Bootstrapper`** - Main orchestrator class managing the startup sequence and fluent API
-- **`BootstrapOptions`** - Configuration object for bootstrap-time settings (logging sinks, format providers, log levels)
-- **`PathFinderService`** - Resolves application-specific file paths (config, logs, data directories)
-- **`IHostBuilder`** - Underlying .NET Generic Host builder for service configuration
-- **`IContainer`** - DryIoc dependency injection container (accessible after `Build()`)
+- **`Bootstrapper`** - Main orchestrator class managing the startup sequence and
+  fluent API
+- **`BootstrapOptions`** - Configuration object for bootstrap-time settings
+  (logging sinks, format providers, log levels)
+- **`PathFinderService`** - Resolves application-specific file paths (config,
+  logs, data directories)
+- **`IHostBuilder`** - Underlying .NET Generic Host builder for service
+  configuration
+- **`IContainer`** - DryIoc dependency injection container (accessible after
+  `Build()`)
 
 ### Integration with DroidNet Subsystems
 
 The Bootstrap module orchestrates these core DroidNet subsystems:
 
-- **Hosting** - `.NET Generic Host` integration with `UserInterfaceHostedService` for UI lifecycle management
+- **Hosting** - `.NET Generic Host` integration with
+  `UserInterfaceHostedService` for UI lifecycle management
 - **Config** - JSON-based configuration with environment-specific files
 - **MVVM** - View locators and view-model binding converters
 - **Routing** - Angular-inspired URL-based navigation system
@@ -64,9 +84,9 @@ The Bootstrap module orchestrates these core DroidNet subsystems:
 
 ### Prerequisites
 
-- .NET 9 SDK or later
+- The .NET SDK that `global.json` selects
 - Windows 10 version 22H2 or later (Windows 10.0.26100.0+)
-- Visual Studio 2022 or VS Code with C# support
+- Visual Studio 2026 or VS Code with C# support
 
 ### Installation
 
@@ -76,7 +96,8 @@ Add the NuGet package reference to your project:
 <PackageReference Include="DroidNet.Bootstrap" />
 ```
 
-Package versions are centrally managed in `Directory.Packages.props`. Do not manually specify versions in individual project files.
+Package versions are centrally managed in `Directory.Packages.props`. Do not
+manually specify versions in individual project files.
 
 ### Basic Setup
 
@@ -166,7 +187,8 @@ var bootstrap = new Bootstrapper(args)
 
 - **Provider:** Serilog with Microsoft.Extensions.Logging integration
 - **Multiple Sinks:** Console, Debug, File, and optional UI controls
-- **Dynamic Control:** Optional `LoggingLevelSwitch` for runtime log level adjustments
+- **Dynamic Control:** Optional `LoggingLevelSwitch` for runtime log level
+  adjustments
 - **Templating:** Expression-based filtering and output customization
 
 ### MVVM Infrastructure
@@ -210,19 +232,21 @@ This sets up the .NET SDK, restores tools, and configures pre-commit hooks.
 #### Build the specific Bootstrap module
 
 ```powershell
-dotnet build projects/Bootstrap/src/Bootstrap.csproj
+./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj
 ```
 
 #### Build entire Bootstrap solution
 
 ```powershell
-dotnet build projects/Bootstrap/Bootstrap.sln
+./tooling/GenerateSolution.ps1 -Scope projects/Bootstrap -NoLaunch
+./tooling/Build.ps1 -Solution projects/Bootstrap/Bootstrap.sln
 ```
 
 #### Build all projects (from repository root)
 
 ```powershell
-dotnet build AllProjects.sln
+./tooling/GenerateSolution.ps1 -NoLaunch
+./tooling/Build.ps1 -Solution AllProjects.sln
 ```
 
 ### Running Tests
@@ -230,21 +254,17 @@ dotnet build AllProjects.sln
 #### Run Bootstrap tests only
 
 ```powershell
-dotnet test --project projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Bootstrap/tests
 ```
 
 #### Run with code coverage
 
-```powershell
-dotnet test --project projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj `
-    /p:CollectCoverage=true `
-    /p:CoverletOutputFormat=lcov
-```
+See [coverage](../../tooling/doc/build.md#coverage).
 
 #### Run all tests
 
 ```powershell
-dotnet test
+traverse Invoke-Tests --start projects/Bootstrap/tests
 ```
 
 ### Preferred Development Commands
@@ -253,10 +273,10 @@ For faster iteration, use targeted commands rather than full solution builds:
 
 ```powershell
 # Quick rebuild
-dotnet build projects/Bootstrap/src/Bootstrap.csproj
+./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj
 
 # Quick test run
-dotnet test --project projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Bootstrap/tests
 
 # Clean build artifacts (all projects)
 .\clean.ps1
@@ -282,7 +302,8 @@ The Bootstrap module adheres to the DroidNet repository coding standards:
 - **Version:** C# 13 with preview features enabled
 - **Nullable References:** Enabled (`#nullable enable`)
 - **Implicit Usings:** Enabled to reduce boilerplate
-- **Access Modifiers:** Always explicit (`public`, `private`, `protected`, `internal`)
+- **Access Modifiers:** Always explicit (`public`, `private`, `protected`,
+  `internal`)
 - **This Reference:** Always use `this.` for instance member access
 - **Braces:** Required for all control structures, even single-line statements
 
@@ -311,10 +332,11 @@ The Bootstrap module adheres to the DroidNet repository coding standards:
 
 - Minimal code-behind; favor ViewModels for logic
 - Use data binding over direct UI manipulation
-- Follow the `[ViewModel(typeof(TViewModel))]` attribute pattern for view-viewmodel association
+- Follow the `[ViewModel(typeof(TViewModel))]` attribute pattern for
+  view-viewmodel association
 - Leverage source-generated wiring from `Mvvm.Generators`
 
-For complete styling details, see [`.github/instructions/csharp_coding_style.instructions.md`](../../.github/instructions/csharp_coding_style.instructions.md).
+For complete styling details, see [C# style](../../AGENTS.md#design-and-code).
 
 ## Testing
 
@@ -363,14 +385,13 @@ Examples:
 
 ```powershell
 # Run all Bootstrap tests
-dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj
+traverse Invoke-Tests --start projects/Bootstrap/tests
 
 # Run specific test class
-dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj `
-    --filter "ClassName=DroidNet.Bootstrap.Tests.BootstrapperTests"
+traverse Invoke-Tests --start projects/Bootstrap/tests -- --filter ClassName~BootstrapperTests
 
 # With detailed output
-dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj -v detailed
+traverse Invoke-Tests --start projects/Bootstrap/tests -- --output Detailed
 ```
 
 ### Test Project Conventions
@@ -380,7 +401,8 @@ dotnet test projects/Bootstrap/tests/Bootstrap.UI.Tests.csproj -v detailed
 - No regions or complex organization; flat test class structure
 - Shared test utilities are in `projects/TestHelpers/`
 
-For comprehensive testing guidelines, see [`.github/prompts/csharp-mstest.prompt.md`](../../.github/prompts/csharp-mstest.prompt.md).
+For comprehensive testing guidelines, see
+[rules/csharp-tests.md](../../rules/csharp-tests.md).
 
 ## API Reference
 
@@ -389,7 +411,8 @@ For comprehensive testing guidelines, see [`.github/prompts/csharp-mstest.prompt
 #### Methods
 
 - **`Configure(Action<BootstrapOptions>? configure = null)`**
-  - Performs initial bootstrap configuration including logging, DI, and early services
+  - Performs initial bootstrap configuration including logging, DI, and early
+    services
   - Must be called first (or automatically called by `Build()`)
   - Returns: `Bootstrapper` instance for chaining
 
@@ -425,16 +448,21 @@ For comprehensive testing guidelines, see [`.github/prompts/csharp-mstest.prompt
 
 #### Properties
 
-- **`PathFinderService`** - File path resolution service (available after `Configure()`)
-- **`FileSystemService`** - File system abstraction (available after `Configure()`)
-- **`Container`** - DryIoc container for service resolution (available after `Build()`)
+- **`PathFinderService`** - File path resolution service (available after
+  `Configure()`)
+- **`FileSystemService`** - File system abstraction (available after
+  `Configure()`)
+- **`Container`** - DryIoc container for service resolution (available after
+  `Build()`)
 
 ### BootstrapOptions Class
 
 Passed to `Configure()` method for logging customization:
 
 - **`WithLoggingAbstraction()`** - Integrate Serilog with MEL abstraction
-- **`WithOutputConsole(object subsystems, int capacity, LogEventLevel restrictedToMinimumLevel, LoggingLevelSwitch? levelSwitch)`** - Register OutputConsole sink; `subsystems` is the application's `SubsystemMap` (required, no default)
+- **`WithOutputConsole(object subsystems, int capacity, LogEventLevel restrictedToMinimumLevel, LoggingLevelSwitch? levelSwitch)`** -
+  Register OutputConsole sink; `subsystems` is the application's `SubsystemMap`
+  (required, no default)
 
 ## Best Practices
 
@@ -460,7 +488,8 @@ bootstrap.Run();
 ### DI and Service Registration
 
 - For simple scenarios, let Bootstrap handle DI setup
-- For advanced registration, access `bootstrap.Container` after `Build()` to add custom services
+- For advanced registration, access `bootstrap.Container` after `Build()` to add
+  custom services
 
 ### Logging Configuration
 
@@ -472,10 +501,13 @@ bootstrap.Run();
 
 ### Code Changes
 
-1. Follow the C# coding standards in [`.github/instructions/csharp_coding_style.instructions.md`](../../.github/instructions/csharp_coding_style.instructions.md)
-2. Write tests for new functionality following AAA pattern and naming conventions
-3. Ensure all tests pass: `dotnet test`
-4. Build without warnings: `dotnet build`
+1. Follow the C# coding standards in [C# style](../../AGENTS.md#design-and-code)
+2. Write tests for new functionality following AAA pattern and naming
+   conventions
+3. Ensure all tests pass:
+   `traverse Invoke-Tests --start projects/Bootstrap/tests`
+4. Build without warnings:
+   `./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj`
 
 ### Adding New Features
 
@@ -495,14 +527,15 @@ bootstrap.Run();
 
 ## License
 
-This project is part of the DroidNet repository. See [LICENSE](../../LICENSE) for details.
+This project is part of the DroidNet repository. See [LICENSE](../../LICENSE)
+for details.
 
 ## References
 
 - [DroidNet Main Repository](../../)
-- [DroidNet Copilot Instructions](../../.github/copilot-instructions.md)
-- [C# Coding Style Guide](../../.github/instructions/csharp_coding_style.instructions.md)
-- [MSTest Conventions](../../.github/prompts/csharp-mstest.prompt.md)
+- [Repository rules](../../AGENTS.md)
+- [C# Coding Style Guide](../../AGENTS.md#design-and-code)
+- [MSTest Conventions](../../rules/csharp-tests.md)
 - [Hosting Module](../Hosting/README.md)
-- [Routing Module](../Routing/README.md)
+- [Routing Module](../Routing/Routing.WinUI/README.md)
 - [MVVM Module](../Mvvm/README.md)

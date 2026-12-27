@@ -65,6 +65,7 @@ namespace ui {
     auto Draw(observer_ptr<engine::FrameContext> fc, float top_inset) -> void;
     auto RegisterCustomPanel(std::shared_ptr<DemoPanel> panel) -> bool;
 
+    [[nodiscard]] auto GetSideBarWidth() const -> float;
     [[nodiscard]] auto GetContentVm() const -> observer_ptr<ContentVm>;
     [[nodiscard]] auto GetEnvironmentVm() const -> observer_ptr<EnvironmentVm>;
 

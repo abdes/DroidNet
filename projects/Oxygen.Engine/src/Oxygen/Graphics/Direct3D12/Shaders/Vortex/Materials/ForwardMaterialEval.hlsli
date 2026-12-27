@@ -8,7 +8,7 @@
 #define OXYGEN_PASSES_FORWARD_FORWARDMATERIALEVAL_HLSLI
 
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 #include "Vortex/Services/Diagnostics/GpuDebugView.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
@@ -325,9 +325,8 @@ MaterialSurface EvaluateMaterialSurface(
 {
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
     DrawMaterial draw_material;
-    const bool has_material = TryLoadDrawMaterialFromSlots(
-        draw_bindings.draw_metadata_slot,
-        draw_bindings.material_shading_constants_slot, draw_index, draw_material);
+    const bool has_material
+        = TryLoadDrawMaterial(draw_bindings, draw_index, draw_material);
     // A draw without its material is reported and never drawn.
     if (!has_material) {
         ReportGpuDebugInvalidMaterial(

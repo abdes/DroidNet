@@ -54,7 +54,7 @@ namespace {
 
     lua_getfield(state, desc_index, "local_rotation");
     if (lua_isnil(state, -1) == 0) {
-      const auto* q = TryCheckQuat(state, -1);
+      const auto q = TryCheckQuat(state, -1);
       if (q == nullptr) {
         luaL_error(state, "local_rotation must be a quaternion");
       }
@@ -294,7 +294,7 @@ namespace {
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
@@ -322,13 +322,13 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto* id = CheckShapeId(state, 1);
-    const auto result = physics_module->Shapes().DestroyShape(id->shape_id);
+    const auto& id = CheckShapeId(state, 1);
+    const auto result = physics_module->Shapes().DestroyShape(id.shape_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -338,13 +338,13 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
-    const auto* id = CheckShapeId(state, 1);
-    const auto result = physics_module->Shapes().GetShapeDesc(id->shape_id);
+    const auto& id = CheckShapeId(state, 1);
+    const auto result = physics_module->Shapes().GetShapeDesc(id.shape_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -354,8 +354,8 @@ namespace {
 
   auto LuaShapeIdGetId(lua_State* state) -> int
   {
-    const auto* id = CheckShapeId(state, 1);
-    lua_pushinteger(state, static_cast<lua_Integer>(id->shape_id.get()));
+    const auto& id = CheckShapeId(state, 1);
+    lua_pushinteger(state, static_cast<lua_Integer>(id.shape_id.get()));
     return 1;
   }
 

@@ -25,7 +25,6 @@ struct OcclusionCounters {
   std::uint32_t in_frustum_count { 0U };
   //! Inside the clip volume but covering no pixel center.
   std::uint32_t coverage_culled_count { 0U };
-  std::uint32_t history_slot_count { 0U };
   std::uint32_t phase1_drawn_count { 0U };
   std::uint32_t phase2_drawn_count { 0U };
   //! In the frustum and behind the phase 1 depth.
@@ -35,7 +34,7 @@ struct OcclusionCounters {
 
   auto operator==(const OcclusionCounters&) const -> bool = default;
 };
-static_assert(sizeof(OcclusionCounters) == 32U);
+static_assert(sizeof(OcclusionCounters) == 28U);
 
 //! The latest counters read back for a culling view.
 struct OcclusionStats {

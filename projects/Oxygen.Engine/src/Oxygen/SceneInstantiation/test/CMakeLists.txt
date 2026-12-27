@@ -13,5 +13,4 @@ target_link_libraries(
   "${META_MODULE_NAME}.SceneInstantiation.Tests"
   PRIVATE
     oxygen::cooker::testing
-    oxygen::input
 )

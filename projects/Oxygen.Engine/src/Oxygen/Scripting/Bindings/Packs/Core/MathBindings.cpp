@@ -20,6 +20,7 @@
 #include <lua.h>
 #include <lualib.h>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Span.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
@@ -92,67 +93,67 @@ namespace {
     return 1;
   }
 
-  auto CheckVec4(lua_State* state, int index) -> Vec4Userdata*
+  auto CheckVec4(lua_State* state, int index) -> Vec4Userdata&
   {
     if (lua_userdatatag(state, index) != kTagVec4) {
       luaL_typeerror(state, index, kVec4MetatableName);
     }
-    return static_cast<Vec4Userdata*>(lua_touserdata(state, index));
+    return *static_cast<Vec4Userdata*>(lua_touserdata(state, index));
   }
 
-  auto CheckQuat(lua_State* state, int index) -> QuatUserdata*
+  auto CheckQuat(lua_State* state, int index) -> QuatUserdata&
   {
     if (lua_userdatatag(state, index) != kTagQuat) {
       luaL_typeerror(state, index, kQuatMetatableName);
     }
-    return static_cast<QuatUserdata*>(lua_touserdata(state, index));
+    return *static_cast<QuatUserdata*>(lua_touserdata(state, index));
   }
 
-  auto CheckMat4(lua_State* state, int index) -> Mat4Userdata*
+  auto CheckMat4(lua_State* state, int index) -> Mat4Userdata&
   {
     if (lua_userdatatag(state, index) != kTagMat4) {
       luaL_typeerror(state, index, kMat4MetatableName);
     }
-    return static_cast<Mat4Userdata*>(lua_touserdata(state, index));
+    return *static_cast<Mat4Userdata*>(lua_touserdata(state, index));
   }
 
-  auto ToGlmQuat(const QuatUserdata* u) -> Quat
+  auto ToGlmQuat(const QuatUserdata& u) -> Quat
   {
     // GLM uses w, x, y, z constructor
-    return { u->w, u->x, u->y, u->z };
+    return { u.w, u.x, u.y, u.z };
   }
 
-  auto ToGlmMat4(const Mat4Userdata* u) -> Mat4
+  auto ToGlmMat4(const Mat4Userdata& u) -> Mat4
   {
-    return glm::make_mat4(u->m.data());
+    return glm::make_mat4(u.m.data());
   }
 
   // --- Metamethods ---
 
   auto Vec4ToString(lua_State* state) -> int
   {
-    auto* v = CheckVec4(state, 1);
-    std::string s = "Vec4(" + std::to_string(v->x) + ", " + std::to_string(v->y)
-      + ", " + std::to_string(v->z) + ", " + std::to_string(v->w) + ")";
+    auto& v = CheckVec4(state, 1);
+    std::string s = "Vec4(" + std::to_string(v.x) + ", " + std::to_string(v.y)
+      + ", " + std::to_string(v.z) + ", " + std::to_string(v.w) + ")";
     lua_pushlstring(state, s.c_str(), s.size());
     return 1;
   }
 
   auto Vec4Index(lua_State* state) -> int
   {
-    auto* v = CheckVec4(state, 1);
+    auto& v = CheckVec4(state, 1);
     size_t len = 0;
     const char* key_ptr = luaL_checklstring(state, 2, &len);
     const std::string_view key(key_ptr, len);
 
     if (key == "x") {
-      lua_pushnumber(state, v->x);
+      lua_pushnumber(state, v.x);
     } else if (key == "y") {
-      lua_pushnumber(state, v->y);
+      lua_pushnumber(state, v.y);
     } else if (key == "z") {
-      lua_pushnumber(state, v->z);
+      lua_pushnumber(state, v.z);
     } else if (key == "w") {
-      lua_pushnumber(state, v->w);
+      lua_pushnumber(state, v.w);
     } else {
       lua_pushnil(state);
     }
@@ -161,28 +162,28 @@ namespace {
 
   auto QuatToString(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
-    std::string s = "Quat(" + std::to_string(q->x) + ", " + std::to_string(q->y)
-      + ", " + std::to_string(q->z) + ", " + std::to_string(q->w) + ")";
+    auto& q = CheckQuat(state, 1);
+    std::string s = "Quat(" + std::to_string(q.x) + ", " + std::to_string(q.y)
+      + ", " + std::to_string(q.z) + ", " + std::to_string(q.w) + ")";
     lua_pushlstring(state, s.c_str(), s.size());
     return 1;
   }
 
   auto QuatIndex(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
+    auto& q = CheckQuat(state, 1);
     size_t len = 0;
     const char* key_ptr = luaL_checklstring(state, 2, &len);
     const std::string_view key(key_ptr, len);
 
     if (key == "x") {
-      lua_pushnumber(state, q->x);
+      lua_pushnumber(state, q.x);
     } else if (key == "y") {
-      lua_pushnumber(state, q->y);
+      lua_pushnumber(state, q.y);
     } else if (key == "z") {
-      lua_pushnumber(state, q->z);
+      lua_pushnumber(state, q.z);
     } else if (key == "w") {
-      lua_pushnumber(state, q->w);
+      lua_pushnumber(state, q.w);
     } else {
       lua_pushnil(state);
     }
@@ -191,13 +192,13 @@ namespace {
 
   auto QuatUnm(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
+    auto& q = CheckQuat(state, 1);
     return PushQuat(state, -ToGlmQuat(q));
   }
 
   auto QuatMul(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
+    auto& q = CheckQuat(state, 1);
 
     void* data = lua_touserdata(state, 2);
     if ((data != nullptr) && (lua_getmetatable(state, 2) != 0))
@@ -208,7 +209,7 @@ namespace {
       lua_pop(state, 2);
       if (is_quat) {
         auto* q2 = static_cast<QuatUserdata*>(data);
-        return PushQuat(state, ToGlmQuat(q) * ToGlmQuat(q2));
+        return PushQuat(state, ToGlmQuat(q) * ToGlmQuat(*q2));
       }
     }
 
@@ -244,7 +245,7 @@ namespace {
 
   auto LuaMathQuatNormalize(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
+    auto& q = CheckQuat(state, 1);
     return PushQuat(state, glm::normalize(ToGlmQuat(q)));
   }
 
@@ -326,13 +327,13 @@ namespace {
 
   auto LuaMathEulerXyzFromQuat(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
+    auto& q = CheckQuat(state, 1);
     return PushVec3(state, glm::eulerAngles(ToGlmQuat(q)));
   }
 
   auto LuaMathRotateVec3(lua_State* state) -> int
   {
-    auto* q = CheckQuat(state, 1);
+    auto& q = CheckQuat(state, 1);
     if (!lua_isvector(state, 2)) {
       (void)luaL_error(
         state, "oxygen.math.rotate_vec3 expects vector as arg #2");
@@ -366,7 +367,7 @@ namespace {
         base::CheckedAt(span, kVecIndexY), base::CheckedAt(span, kVecIndexZ));
     }
     if (lua_gettop(state) >= 2) {
-      auto* q = CheckQuat(state, 2);
+      auto& q = CheckQuat(state, 2);
       r = ToGlmQuat(q);
     }
     if (lua_gettop(state) >= 3) {
@@ -387,14 +388,14 @@ namespace {
 
   auto LuaMathMat4Mul(lua_State* state) -> int
   {
-    auto* lhs = CheckMat4(state, 1);
-    auto* rhs = CheckMat4(state, 2);
+    auto& lhs = CheckMat4(state, 1);
+    auto& rhs = CheckMat4(state, 2);
     return PushMat4(state, ToGlmMat4(lhs) * ToGlmMat4(rhs));
   }
 
   auto LuaMathMat4TransformPoint(lua_State* state) -> int
   {
-    auto* m = CheckMat4(state, 1);
+    auto& m = CheckMat4(state, 1);
     if (!lua_isvector(state, 2)) {
       (void)luaL_error(
         state, "oxygen.math.mat4_transform_point expects vector as arg #2");
@@ -410,7 +411,7 @@ namespace {
 
   auto LuaMathMat4TransformDirection(lua_State* state) -> int
   {
-    auto* m = CheckMat4(state, 1);
+    auto& m = CheckMat4(state, 1);
     if (!lua_isvector(state, 2)) {
       (void)luaL_error(
         state, "oxygen.math.mat4_transform_direction expects vector as arg #2");
@@ -797,13 +798,15 @@ auto DescribeMathBindings() -> std::span<const BindingNamespaceDescription>
   return kMathDescription;
 }
 
-auto TryCheckQuat(lua_State* state, const int index) -> QuatUserdata*
+auto TryCheckQuat(lua_State* state, const int index)
+  -> observer_ptr<QuatUserdata>
 {
   if (lua_type(state, index) != LUA_TUSERDATA
     || lua_userdatatag(state, index) != kTagQuat) {
     return nullptr;
   }
-  return static_cast<QuatUserdata*>(lua_touserdata(state, index));
+  return observer_ptr { static_cast<QuatUserdata*>(
+    lua_touserdata(state, index)) };
 }
 
 auto PushQuat(lua_State* state, const Quat& value) -> int

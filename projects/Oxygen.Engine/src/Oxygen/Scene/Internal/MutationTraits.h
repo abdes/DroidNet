@@ -31,22 +31,6 @@ template <> struct MutationTraits<LightMutation> {
   }
 };
 
-template <> struct MutationTraits<CameraMutation> {
-  static constexpr bool kCoalescible = true;
-  using KeyType = NodeHandle;
-
-  [[nodiscard]] static auto Key(const CameraMutation& mutation) -> KeyType
-  {
-    return mutation.node_handle;
-  }
-
-  static auto Merge(CameraMutation& existing, const CameraMutation& next)
-    -> void
-  {
-    existing = next;
-  }
-};
-
 template <> struct MutationTraits<TransformMutation> {
   // Transform notifications are coalesced by node per sync.
   static constexpr bool kCoalescible = true;
@@ -57,7 +41,27 @@ template <> struct MutationTraits<TransformMutation> {
     return mutation.node_handle;
   }
 
+  //! What was moved before a teleport does not count any more, and what is
+  //! moved after it belongs to the new start.
   static auto Merge(TransformMutation& existing, const TransformMutation& next)
+    -> void
+  {
+    if (next.type == TransformMutationType::kTeleported) {
+      existing.type = TransformMutationType::kTeleported;
+    }
+  }
+};
+
+template <> struct MutationTraits<ParentMutation> {
+  static constexpr bool kCoalescible = true;
+  using KeyType = NodeHandle;
+
+  [[nodiscard]] static auto Key(const ParentMutation& mutation) -> KeyType
+  {
+    return mutation.node_handle;
+  }
+
+  static auto Merge(ParentMutation& existing, const ParentMutation& next)
     -> void
   {
     existing = next;

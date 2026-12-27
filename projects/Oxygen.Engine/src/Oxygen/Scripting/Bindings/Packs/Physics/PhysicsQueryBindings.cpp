@@ -158,9 +158,9 @@ namespace {
 
       lua_getfield(state, desc_index, "shape_id");
       if (lua_isnil(state, -1) == 0) {
-        const auto* shape_id = CheckShapeId(state, -1);
+        const auto& shape_id = CheckShapeId(state, -1);
         const auto shape_result
-          = physics_module.Shapes().GetShapeDesc(shape_id->shape_id);
+          = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
         if (!shape_result.has_value()) {
           lua_pop(state, 1);
           luaL_error(state, "invalid shape_id in sweep descriptor");
@@ -214,9 +214,9 @@ namespace {
 
       lua_getfield(state, desc_index, "shape_id");
       if (lua_isnil(state, -1) == 0) {
-        const auto* shape_id = CheckShapeId(state, -1);
+        const auto& shape_id = CheckShapeId(state, -1);
         const auto shape_result
-          = physics_module.Shapes().GetShapeDesc(shape_id->shape_id);
+          = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
         if (!shape_result.has_value()) {
           lua_pop(state, 1);
           luaL_error(state, "invalid shape_id in overlap descriptor");
@@ -253,7 +253,7 @@ namespace {
     if (lua_isnoneornil(state, arg_index) != 0) {
       return 64;
     }
-    const auto max_hits = static_cast<int>(luaL_checkinteger(state, arg_index));
+    const auto max_hits = luaL_checkinteger(state, arg_index);
     if (max_hits <= 0) {
       luaL_error(state, "max_hits must be > 0");
     }
@@ -305,7 +305,7 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "raycast")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -332,7 +332,7 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "sweep")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -375,7 +375,7 @@ namespace {
     if (RejectFixedSimulationWithNilPair(state, "overlap")) {
       return 2;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);

@@ -54,8 +54,7 @@ set(
   OXYGEN_NEXUS_HEADERS
   "api_export.h"
   "DomainIndexMapper.h"
-  "FrameDrivenSlotReuse.h"
-  "FrameDrivenIndexReuse.h"
+  "IndexPool.h"
   "GenerationTracker.h"
   "IndexReuse.h"
   "RetirementState.h"
@@ -65,7 +64,6 @@ set(
 set(
   OXYGEN_NEXUS_PRIVATE_SOURCES
   "DomainIndexMapper.cpp"
-  "FrameDrivenSlotReuse.cpp"
   "TimelineGatedSlotReuse.cpp"
 )
 
@@ -104,6 +102,9 @@ target_link_libraries(
 
 if(OXYGEN_BUILD_TESTS)
   add_subdirectory("test")
+endif()
+if(OXYGEN_BUILD_BENCHMARKS)
+  add_subdirectory("Benchmarks")
 endif()
 
 # ==============================================================================

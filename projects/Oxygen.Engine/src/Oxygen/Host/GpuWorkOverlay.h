@@ -57,7 +57,7 @@ public:
   //! Draws the overlay when `shown`, else releases the lease. Call inside an
   //! ImGui frame. A null renderer draws nothing.
   OXGN_HOST_API auto Draw(observer_ptr<vortex::Renderer> renderer, bool shown,
-    std::optional<ViewId> main_view, std::chrono::milliseconds budget,
+    std::optional<ViewId> main_view, std::chrono::microseconds budget,
     float top_margin) -> void;
 
   //! Where the overlay was last dropped; none until it is first moved.

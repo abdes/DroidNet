@@ -43,22 +43,4 @@ static bool TryLoadAtmosphereDirectionalLight(uint atmosphere_slot,
     return false;
 }
 
-static uint3 GetClusterDimensions()
-{
-    return LoadLightGridMetadata(LoadResolvedLightingFrameBindings().grid_metadata_srv).grid_size;
-}
-static uint GetClusterGridSlot()
-{
-    return LoadResolvedLightingFrameBindings().cluster_ranges_srv;
-}
-static uint GetClusterIndexListSlot()
-{
-    return LoadResolvedLightingFrameBindings().local_indices_srv;
-}
-static uint GetClusterIndex(float2 screen_pos, float linear_depth)
-{
-    return ComputeClusterIndex(screen_pos, linear_depth,
-        LoadLightGridMetadata(LoadResolvedLightingFrameBindings().grid_metadata_srv));
-}
-
 #endif

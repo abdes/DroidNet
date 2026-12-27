@@ -34,10 +34,8 @@ static inline BasePassMaterial LoadClippedBasePassMaterial(
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
     material.procedural_grid_material_constants_slot
         = draw_bindings.procedural_grid_material_constants_slot;
-    material.has_material = TryLoadDrawMaterialFromSlots(
-        draw_bindings.draw_metadata_slot,
-        draw_bindings.material_shading_constants_slot, draw_index,
-        material.draw_material);
+    material.has_material = TryLoadDrawMaterial(
+        draw_bindings, draw_index, material.draw_material);
     // A draw without its material is reported and never drawn.
     if (!material.has_material) {
         ReportGpuDebugInvalidMaterial(
@@ -70,6 +68,16 @@ static inline uint ResolveVortexShadingModel(BasePassMaterial material)
         : SHADING_MODEL_DEFAULT_LIT;
 }
 
+// The light that a surface sends out without being lit: its emission, and for
+// an unlit surface its base color too. No light pass adds to that one.
+static inline float3 ResolveSelfLitRadiance(
+    MaterialSurface surface, uint shading_model)
+{
+    return shading_model == SHADING_MODEL_UNLIT
+        ? surface.emissive + surface.base_rgb
+        : surface.emissive;
+}
+
 static inline GBufferOutput PackGBufferOutput(MaterialSurface surface,
     uint shading_model, MaskedAlphaTestResult alpha_test,
     float3 geometric_normal)
@@ -91,12 +99,13 @@ static inline GBufferOutput PackGBufferOutput(MaterialSurface surface,
     const float2 geometric_oct = EncodeGBufferGeometricNormal(geometric_normal);
     output.gbuffer_normal.z = geometric_oct.x;
     output.gbuffer_custom_data.w = geometric_oct.y;
+    const float3 radiance = ResolveSelfLitRadiance(surface, shading_model);
     // Surviving opaque/masked fragments have full foreground coverage.
 #if defined(OXYGEN_DEPTH_COMPLETE)
-    CheckHdrStoreRange(float4(surface.emissive, 1.0f), 1u,
+    CheckHdrStoreRange(float4(radiance, 1.0f), 1u,
         GetExposureStatusUav(), 0u, 1.0f);
 #endif
-    output.emissive_scene_color = float4(surface.emissive * GetPreExposure(), 1.0f);
+    output.emissive_scene_color = float4(radiance * GetPreExposure(), 1.0f);
 #if defined(HAS_VELOCITY)
     output.velocity = float2(0.0f, 0.0f);
 #endif

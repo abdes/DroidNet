@@ -11,24 +11,27 @@
 #include <functional>
 #include <iterator>
 #include <list>
-#include <memory>
 #include <optional>
-#include <tuple>
+#include <utility>
 
-#include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Core/CachePolicyContract.h>
 
 namespace oxygen {
 
 template <typename K> struct LruEviction {
   using KeyType = K;
-  using ValueType = std::shared_ptr<void>;
+  using ValueType = TypeErased;
   using RefcountType = std::size_t;
-  using EntryType = std::tuple<KeyType, TypeId, ValueType, RefcountType>;
+  struct EntryType {
+    KeyType key;
+    ValueType value;
+    RefcountType ref_count { 0 };
+  };
   using ContainerType = std::list<EntryType>;
   using IteratorType = typename ContainerType::iterator;
   using CostType = std::size_t;
-  using CostFunc = std::function<CostType(const ValueType&, const TypeId)>;
+  using CostFunc = std::function<CostType(const ValueType&)>;
 
   LruEviction() = default;
 
@@ -49,10 +52,9 @@ template <typename K> struct LruEviction {
     consumed_ = 0;
   }
 
-  auto MakeEntry(const KeyType& key, const TypeId type_id,
-    const ValueType& value) const -> EntryType
+  auto MakeEntry(const KeyType& key, const ValueType& value) const -> EntryType
   {
-    return std::make_tuple(key, type_id, value, 0);
+    return { .key = key, .value = value };
   }
 
   [[nodiscard]] auto IsEnd(const IteratorType& it) const noexcept -> bool
@@ -60,19 +62,18 @@ template <typename K> struct LruEviction {
     return it == eviction_list_.end();
   }
 
-  [[nodiscard]] auto Cost(
-    const std::shared_ptr<void>& value, const TypeId type_id) const -> size_t
+  [[nodiscard]] auto Cost(const ValueType& value) const -> size_t
   {
     if (cost_func_) {
-      return cost_func_(value, type_id);
+      return cost_func_(value);
     }
     return 1;
   }
 
   auto Store(EntryType&& entry) -> IteratorType
   {
-    std::get<3>(entry) = 1;
-    const auto item_cost = Cost(std::get<2>(entry), std::get<1>(entry));
+    entry.ref_count = 1;
+    const auto item_cost = Cost(entry.value);
     if (consumed_ + item_cost > budget_) {
       return eviction_list_.end();
     }
@@ -81,30 +82,28 @@ template <typename K> struct LruEviction {
     return eviction_list_.begin();
   }
 
-  auto TryReplace(IteratorType& it, const std::shared_ptr<void>& value,
-    const TypeId type_id) -> bool
+  auto TryReplace(IteratorType& it, const ValueType& value) -> bool
   {
-    if (std::get<3>(*it) != 1) {
+    if (it->ref_count != 1) {
       return false;
     }
-    const auto old_cost = Cost(std::get<2>(*it), std::get<1>(*it));
-    const auto new_cost = Cost(value, type_id);
+    const auto old_cost = Cost(it->value);
+    const auto new_cost = Cost(value);
     if ((consumed_ - old_cost + new_cost) > budget_) {
       return false;
     }
     consumed_ = consumed_ - old_cost + new_cost;
-    std::get<1>(*it) = type_id;
-    std::get<2>(*it) = value;
+    it->value = value;
     eviction_list_.splice(eviction_list_.begin(), eviction_list_, it);
     return true;
   }
 
   auto Evict(IteratorType& it) -> std::optional<EntryType>
   {
-    if (std::get<3>(*it) != 1) {
+    if (it->ref_count != 1) {
       return std::nullopt;
     }
-    consumed_ -= Cost(std::get<2>(*it), std::get<1>(*it));
+    consumed_ -= Cost(it->value);
     auto evicted = *it;
     it = eviction_list_.erase(it);
     return evicted;
@@ -112,7 +111,7 @@ template <typename K> struct LruEviction {
 
   auto CheckOut(IteratorType& it) -> void
   {
-    ++std::get<3>(*it);
+    ++it->ref_count;
     eviction_list_.splice(eviction_list_.begin(), eviction_list_, it);
   }
 
@@ -120,21 +119,20 @@ template <typename K> struct LruEviction {
   auto Erase(IteratorType& it) -> EntryType
   {
     auto retired = *it;
-    const auto cost = Cost(std::get<2>(retired), std::get<1>(retired));
-    consumed_ -= cost;
+    consumed_ -= Cost(retired.value);
     it = eviction_list_.erase(it);
     return retired;
   }
 
   auto CheckIn(IteratorType& it) -> std::optional<EntryType>
   {
-    auto& refcount = std::get<3>(*it);
+    auto& refcount = it->ref_count;
     if (refcount == 0) {
       return std::nullopt;
     }
     --refcount;
     if (refcount == 0) {
-      consumed_ -= Cost(std::get<2>(*it), std::get<1>(*it));
+      consumed_ -= Cost(it->value);
       auto evicted = *it;
       it = eviction_list_.erase(it);
       return evicted;
@@ -150,10 +148,10 @@ template <typename K> struct LruEviction {
       auto evicted_this_pass = false;
       for (auto it = eviction_list_.rbegin(); it != eviction_list_.rend();) {
         auto base_it = std::prev(it.base());
-        if (std::get<3>(*base_it) == 1) {
-          const auto key = std::get<0>(*base_it);
+        if (base_it->ref_count == 1) {
+          const auto key = base_it->key;
           erase_map(key);
-          consumed_ -= Cost(std::get<2>(*base_it), std::get<1>(*base_it));
+          consumed_ -= Cost(base_it->value);
           it = std::make_reverse_iterator(eviction_list_.erase(base_it));
           evicted_this_pass = true;
           break;
@@ -170,33 +168,24 @@ template <typename K> struct LruEviction {
 
   [[nodiscard]] auto KeyOf(const IteratorType& it) const -> const KeyType&
   {
-    return std::get<0>(*it);
+    return it->key;
   }
-  [[nodiscard]] auto TypeOf(const IteratorType& it) const -> TypeId
+  [[nodiscard]] auto ValueOf(const IteratorType& it) const -> const ValueType&
   {
-    return std::get<1>(*it);
-  }
-  [[nodiscard]] auto ValueOf(const IteratorType& it) const
-    -> const std::shared_ptr<void>&
-  {
-    return std::get<2>(*it);
+    return it->value;
   }
   [[nodiscard]] auto RefCountOf(const IteratorType& it) const -> std::size_t
   {
-    return std::get<3>(*it);
+    return it->ref_count;
   }
   [[nodiscard]] auto EntryKey(const EntryType& entry) const -> const KeyType&
   {
-    return std::get<0>(entry);
-  }
-  [[nodiscard]] auto EntryTypeId(const EntryType& entry) const -> TypeId
-  {
-    return std::get<1>(entry);
+    return entry.key;
   }
   [[nodiscard]] auto EntryValue(const EntryType& entry) const
-    -> const std::shared_ptr<void>&
+    -> const ValueType&
   {
-    return std::get<2>(entry);
+    return entry.value;
   }
 
 private:

@@ -39,9 +39,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/PostProcessVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
@@ -653,6 +651,7 @@ NOLINT_TEST_F(
     = [this](const LightingFrameBindings& lighting) -> ShaderVisibleIndex {
     auto view = ViewFrameBindings {};
     view.lighting_frame_slot = PublishFixtureData(lighting);
+    view.lighting_view_generation = lighting.view_generation;
     return PublishFixtureData(view);
   };
   auto settings = scene::ExposureSettings {};
@@ -664,11 +663,11 @@ NOLINT_TEST_F(
   auto grid = LightGridBuildStatus {
     .state = kLightGridBuildFailed,
     .reason = kLightGridReasonGenerationMismatch,
-    .selection_revision = { 7U, 0U },
+    .view_generation = { 7U, 0U },
   };
   auto lighting = LightingFrameBindings {};
   lighting.publication_state = kLightingPublicationRecorded;
-  lighting.selection_revision = grid.selection_revision;
+  lighting.view_generation = grid.view_generation;
   lighting.build_status_srv = PublishFixtureData(grid);
   ctx_.current_view.view_frame_bindings_slot = publish_view_lighting(lighting);
   const auto failed = Run(bright, settings, 1.0F).state;
@@ -712,40 +711,44 @@ NOLINT_TEST_F(
     &console,
   });
   ASSERT_EQ(
-    console.Execute("vtx.volumetric_fog.temporal_reprojection false").status,
+    console.Execute("vtx.volumetric_fog.temporal_reprojection true").status,
     commands::ExecutionStatus::kOk);
   ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
-  auto scene = std::make_shared<scene::Scene>("Producer range", 4U);
-  scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetVolumetricFogDistance(1000.0F);
+  // Without a history, the fog adds up this many samples of a froxel. The
+  // brightest finite emission then leaves the range of FP32.
+  ASSERT_EQ(
+    console.Execute("vtx.volumetric_fog.history_miss_supersample_count 16")
+      .status,
+    commands::ExecutionStatus::kOk);
+  auto scene = std::make_shared<scene::Scene>("Producer range");
+  auto fog = scene->GetFog();
+  EXPECT_TRUE(fog.Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .01F,
+    .height_falloff_per_m = 0.0F,
+    .volumetric_fog_distance = 1000.0F,
+  }));
   // Every pixel is sky, and the visible sky receives distant height fog. An
   // opacity cap keeps the sky radiance metered through the unbounded layer.
   fog.SetMaxOpacity(.5F);
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkySphere>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkySphereSource::kSolidColor);
-  auto& post = scene->GetEnvironment()
-                 ->AddSystem<scene::environment::PostProcessVolume>();
+  auto sky = scene->GetSkySphere();
+  EXPECT_TRUE(
+    sky.Attach({ .source = scene::environment::SkySphereSource::kSolidColor }));
+  auto post = scene->GetPostProcessVolume();
+  EXPECT_TRUE(post.Attach());
   auto settings = scene::ExposureSettings {};
   settings.key = 12.5F;
   post.SetExposureSettings(settings);
   auto camera = scene->CreateNode("Camera");
-  auto lens = std::make_unique<scene::PerspectiveCamera>();
   auto view = View {};
   view.viewport = {
     .width = 4.0F,
     .height = 4.0F,
   };
-  lens->SetViewport(view.viewport);
-  ASSERT_TRUE(camera.AttachCamera(std::move(lens)));
+  ASSERT_TRUE(camera.GetCamera<scene::PerspectiveCamera>().Attach({
+    .viewport = view.viewport,
+  }));
   camera.GetTransform().SetLocalRotation(transforms::LookRotation(
     { .forward = space::move::Down, .up = space::move::Back }));
   auto color = CreateRegisteredTexture({
@@ -827,15 +830,12 @@ NOLINT_TEST_F(
     if (step == 1U) {
       emissive = .125F;
     } else if (step == 3U) {
-      emissive = std::numeric_limits<float>::infinity();
+      // Step 2 failed, so this step has no history and adds up its samples.
+      emissive = std::numeric_limits<float>::max();
     } else if (step == 4U) {
       emissive = 0x1p36F;
     }
-    fog.SetVolumetricFogEmissive({
-      emissive,
-      emissive,
-      emissive,
-    });
+    EXPECT_TRUE(fog.SetVolumetricFogEmissive(glm::vec3 { emissive }));
     probe->inject_half = step == 2U;
     scene->Update();
     const auto slot = frame::Slot {
@@ -859,9 +859,11 @@ NOLINT_TEST_F(
       941U,
     });
     auto facade = renderer_->ForOffscreenScene();
-    facade.SetFrameSession({ .frame_slot = slot,
-      .frame_sequence = frame::SequenceNumber { step, },
-      .delta_time_seconds = 1.0F, });
+    facade.SetFrameSession({
+      .frame_slot = slot,
+      .frame_sequence = frame::SequenceNumber { step },
+      .delta_time_seconds = 1.0F,
+    });
     facade.SetSceneSource({ .scene = observer_ptr {
                               scene.get(),
                             }, });
@@ -917,8 +919,10 @@ NOLINT_TEST_F(
         ASSERT_TRUE(recorder->AdoptKnownResourceState(*probe->half_texture));
         ASSERT_TRUE(readback
             ->EnqueueCopy(*recorder, *probe->half_texture,
-              { .src_slice
-                = { .z = 31U, .width = 1U, .height = 1U, .depth = 1U, }, })
+              {
+                .src_slice
+                = { .z = 31U, .width = 1U, .height = 1U, .depth = 1U },
+              })
             .has_value());
       }
       const auto mapped = readback->MapNow();

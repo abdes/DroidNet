@@ -4,15 +4,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <exception>
-
 #include <fmt/format.h>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Base/ResourceTable.h>
 #include <Oxygen/Core/SafeCall.h>
-#include <Oxygen/Scene/Detail/Scene_safecall_impl.h>
+#include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 
@@ -32,6 +30,27 @@ void Scene::LogSafeCallError([[maybe_unused]] const char* reason) noexcept
   }
 }
 static_assert(oxygen::HasLogSafeCallError<Scene>);
+
+auto Scene::SafeCallReport::LogSafeCallError(
+  const char* const reason) const noexcept -> void
+{
+  static_assert(oxygen::HasLogSafeCallError<SafeCallReport>);
+  try {
+    DLOG_F(ERROR, "Edit of the environment of '{}' failed: {}",
+      owner->GetName(), reason);
+    if (error != nullptr) {
+      *error = { .field = "environment", .message = reason };
+    }
+  } catch (...) {
+    // If reporting fails, we can do nothing about it
+    (void)0;
+  }
+}
+
+auto Scene::MustExist() const -> EnvironmentIsThere
+{
+  return EnvironmentIsThere { *environment_ };
+}
 
 auto Scene::NodeIsValidAndMine(SceneNode& node) const
   -> NodeIsValidAndInSceneValidator
@@ -144,17 +163,16 @@ auto Scene::BaseNodeValidator::PopulateStateWithNodeImpl(SafeCallState& state)
 
   // Then check if the node is still in the scene node table, and retrieve
   // its implementation object.
-  try {
-    auto& impl = GetScene()->nodes_->ItemAt(GetNode().GetHandle());
-    state.node_impl = &impl;
+  if (auto* const impl
+    = GetScene()->nodes_->FindExclusive(GetNode().GetHandle())) {
+    state.node_impl = impl;
     result_.reset();
     return true;
-  } catch (const std::exception&) {
-    // Invalidate the node (lazy invalidation)
-    state.node->Invalidate();
-    result_
-      = fmt::format("node({}) is no longer in scene `{}` -> lazily invalidated",
-        nostd::to_string(GetNode().GetHandle()), GetScene()->GetName());
-    return false;
   }
+  // Invalidate the node (lazy invalidation)
+  state.node->Invalidate();
+  result_
+    = fmt::format("node({}) is no longer in scene `{}` -> lazily invalidated",
+      nostd::to_string(GetNode().GetHandle()), GetScene()->GetName());
+  return false;
 }

@@ -70,9 +70,12 @@ public:
       oxygen::co::asio_awaitable);
   }
 
-  auto Send(const json& message) -> Co<>
+  auto Send(const json& message) -> Co<> { co_await SendLine(message.dump()); }
+
+  //! Sends text as it is, for messages that no JSON library would write.
+  auto SendLine(std::string line) -> Co<>
   {
-    const auto line = message.dump() + "\n";
+    line += '\n';
     co_await asio::async_write(
       socket_, asio::buffer(line), oxygen::co::asio_awaitable);
   }
@@ -215,6 +218,163 @@ NOLINT_TEST_F(ControlServerTest, RefusesAWrongToken)
 
     EXPECT_EQ(refusal["error"]["code"], -32600);
     EXPECT_TRUE(closed.is_null());
+  });
+}
+
+//! Whatever a program sends before it has shown the token costs it the
+//! connection and nothing else: the next client is served.
+NOLINT_TEST_F(ControlServerTest, SurvivesMalformedMessagesBeforeTheHello)
+{
+  // Far deeper than any request; reading or writing it must not recurse.
+  constexpr auto kDepth = 200'000U;
+  const auto lines = std::vector<std::string> {
+    R"({"jsonrpc":"2.0","id":1,"method":5})",
+    R"({"jsonrpc":"2.0","id":1,"method":"rpc.hello","params":5})",
+    R"({"jsonrpc":"2.0","id":1,"method":"rpc.hello","params":{"token":5}})",
+    R"({"jsonrpc":"2.0","id":{"a":1},"method":"rpc.hello"})",
+    R"({"id":)" + std::string(kDepth, '[') + std::string(kDepth, ']') + "}",
+    "not json",
+  };
+  RunServing([&] -> Co<> {
+    for (const auto& line : lines) {
+      auto intruder = Client(io_);
+      co_await intruder.Connect(server_->Port());
+      co_await intruder.SendLine(line);
+      const auto refusal = co_await intruder.Receive();
+      const auto closed = co_await intruder.Receive();
+
+      EXPECT_EQ(refusal["error"]["code"], -32600) << line.substr(0U, 80U);
+      EXPECT_TRUE(closed.is_null());
+    }
+
+    auto client = Client(io_);
+    co_await client.Connect(server_->Port());
+    const auto hello
+      = co_await client.Call(1, "rpc.hello", { { "token", Token() } });
+    EXPECT_TRUE(hello.contains("result"));
+  });
+}
+
+//! The client's name and claim must have their types; the connection ends.
+NOLINT_TEST_F(ControlServerTest, RefusesAHelloWithWrongTypes)
+{
+  RunServing([&] -> Co<> {
+    for (const auto& wrong :
+      { json { { "client", 5 } }, json { { "owner", "yes" } } }) {
+      auto params = wrong;
+      params["token"] = Token();
+      auto client = Client(io_);
+      co_await client.Connect(server_->Port());
+
+      const auto refusal = co_await client.Call(1, "rpc.hello", params);
+      const auto closed = co_await client.Receive();
+
+      EXPECT_EQ(refusal["error"]["code"], -32600);
+      EXPECT_TRUE(closed.is_null());
+    }
+  });
+}
+
+//! A request with values of the wrong type gets its error, and the connection
+//! goes on.
+NOLINT_TEST_F(ControlServerTest, AnswersMalformedRequestsAndGoesOn)
+{
+  struct Case {
+    std::string line;
+    int code;
+  };
+  const auto cases = std::vector<Case> {
+    {
+      .line = R"({"jsonrpc":2,"id":7,"method":"ngin.pause"})",
+      .code = -32600,
+    },
+    {
+      .line = R"({"jsonrpc":"2.0","id":7,"method":5})",
+      .code = -32600,
+    },
+    {
+      .line = R"({"jsonrpc":"2.0","id":[7],"method":"ngin.pause"})",
+      .code = -32600,
+    },
+    {
+      .line
+      = R"({"jsonrpc":"2.0","id":7,"method":"rpc.events","params":{"since":"a"}})",
+      .code = -32602,
+    },
+    {
+      .line
+      = R"({"jsonrpc":"2.0","id":7,"method":"rpc.events","params":{"since":-1}})",
+      .code = -32602,
+    },
+    {
+      .line
+      = R"({"jsonrpc":"2.0","id":7,"method":"rpc.events","params":{"limit":"a"}})",
+      .code = -32602,
+    },
+    {
+      .line = R"({"jsonrpc":"2.0","id":7,"method":"rpc.events","params":5})",
+      .code = -32602,
+    },
+    {
+      .line
+      = R"({"jsonrpc":"2.0","id":7,"method":"rpc.subscribe","params":{"topics":"log"}})",
+      .code = -32602,
+    },
+    {
+      .line
+      = R"({"jsonrpc":"2.0","id":7,"method":"rpc.subscribe","params":{"topics":[5]}})",
+      .code = -32602,
+    },
+    {
+      .line
+      = R"({"jsonrpc":"2.0","id":7,"method":"rpc.cancel","params":{"id":[1]}})",
+      .code = -32602,
+    },
+  };
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    co_await client.Connect(server_->Port());
+    static_cast<void>(
+      co_await client.Call(1, "rpc.hello", { { "token", Token() } }));
+
+    for (const auto& [line, code] : cases) {
+      co_await client.SendLine(line);
+      const auto reply = co_await client.Receive();
+      EXPECT_EQ(reply["error"]["code"], code) << line;
+    }
+
+    const auto pause = co_await client.Call(8, "ngin.pause");
+    EXPECT_TRUE(pause.contains("result"));
+  });
+}
+
+//! A command may fail and still return data that is a list.
+NOLINT_TEST_F(ControlServerTest, ReportsAFailureWhoseDataIsAList)
+{
+  static_cast<void>(
+    engine_.GetCommands().Register(oxygen::commands::CommandDefinition {
+      .name = "test.fail",
+      .label = "Fail",
+      .help = "Fails with a list",
+      .handler = [](const oxygen::commands::CommandArgs&,
+                   const oxygen::commands::CommandContext&)
+        -> oxygen::commands::CommandResult {
+        auto result = oxygen::commands::CommandResult::Failure(
+          oxygen::commands::ExecutionStatus::kError, "two things are wrong");
+        result.data = json::array({ "one", "two" });
+        return result;
+      },
+    }));
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    co_await client.Connect(server_->Port());
+    static_cast<void>(
+      co_await client.Call(1, "rpc.hello", { { "token", Token() } }));
+
+    const auto reply = co_await client.Call(2, "test.fail");
+
+    EXPECT_EQ(reply["error"]["message"], "two things are wrong");
+    EXPECT_EQ(reply["error"]["data"]["details"], json::array({ "one", "two" }));
   });
 }
 

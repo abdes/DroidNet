@@ -1,6 +1,9 @@
 # Routing.Debugger
 
-A comprehensive debugging and visualization tool for the DroidNet routing system. This WinUI 3 application provides an interactive interface to inspect, test, and debug URL-based navigation, route recognition, and application state in real-time.
+A comprehensive debugging and visualization tool for the DroidNet routing
+system. This WinUI 3 application provides an interactive interface to inspect,
+test, and debug URL-based navigation, route recognition, and application state
+in real-time.
 
 ## Table of Contents
 
@@ -18,7 +21,12 @@ A comprehensive debugging and visualization tool for the DroidNet routing system
 
 ## Project Description
 
-Routing.Debugger is a specialized WinUI application designed to help developers understand and debug the DroidNet routing system. It visualizes the routing configuration, allows real-time navigation testing, and displays detailed information about route recognition, URL parsing, and router state. The application is built using the DroidNet framework components including Routing, Hosting, MVVM, Aura windowing, and Docking.
+Routing.Debugger is a specialized WinUI application designed to help developers
+understand and debug the DroidNet routing system. It visualizes the routing
+configuration, allows real-time navigation testing, and displays detailed
+information about route recognition, URL parsing, and router state. The
+application is built using the DroidNet framework components including Routing,
+Hosting, MVVM, Aura windowing, and Docking.
 
 This tool is essential for:
 
@@ -32,7 +40,7 @@ This tool is essential for:
 ## Technology Stack
 
 - **Language**: C# 13 (with nullable reference types enabled)
-- **.NET Target Framework**: .NET 9.0 Windows (`net9.0-windows10.0.26100.0`)
+- **.NET Target Framework**: .NET 10.0 Windows (`net10.0-windows10.0.26100.0`)
 - **UI Framework**: WinUI 3 with Microsoft.WindowsAppSDK 1.8+
 - **Key DroidNet Components**:
   - `Routing.Router`: Core routing engine
@@ -92,7 +100,8 @@ The Routing.Debugger application follows a modular, layered architecture:
 - **Workspace**: Multi-pane debugging workspace with docking
 - **Docks**: Custom docking pane implementations
 
-**Entry Navigation**: Complex multi-outlet navigation configured in `App.OnLaunched()`:
+**Entry Navigation**: Complex multi-outlet navigation configured in
+`App.OnLaunched()`:
 
 ```text
 /workspace(
@@ -116,7 +125,8 @@ The Routing.Debugger application follows a modular, layered architecture:
 ### MVVM & View Wiring
 
 - ViewModels inherit from `ObservableObject` (CommunityToolkit.Mvvm)
-- Views use `[ViewModel(typeof(TViewModel))]` attribute for source-generated wiring
+- Views use `[ViewModel(typeof(TViewModel))]` attribute for source-generated
+  wiring
 - Value converters registered in DI and injected into views
 - ViewModel-to-View converter available as XAML static resource
 
@@ -126,14 +136,15 @@ The Routing.Debugger application follows a modular, layered architecture:
 - Supports named outlets: `primary`, `modal`, `popup`
 - Complex URL patterns with docking parameters
 - Outlets bound to specific panes in the docking layout
-- Navigation failures trigger application shutdown (`IHostApplicationLifetime.StopApplication()`)
+- Navigation failures trigger application shutdown
+  (`IHostApplicationLifetime.StopApplication()`)
 
 ## Getting Started
 
 ### Prerequisites
 
-- **.NET 9.0 SDK** or later
-- **Visual Studio 2022** 17.12 or later (recommended)
+- The .NET SDK that `global.json` selects
+- **Visual Studio 2026** (recommended)
 - **Windows 10 Build 26100** or later for WinUI 3
 - **PowerShell 7+** for build scripts
 
@@ -145,7 +156,8 @@ The Routing.Debugger application follows a modular, layered architecture:
    pwsh ./init.ps1
    ```
 
-   This runs only once and installs the .NET SDK, restores tools, and configures pre-commit hooks.
+   This runs only once and installs the .NET SDK, restores tools, and configures
+   pre-commit hooks.
 
 2. **Open the solution**:
 
@@ -159,18 +171,20 @@ The Routing.Debugger application follows a modular, layered architecture:
 3. **Build the project**:
 
    ```powershell
-   dotnet build projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
    ```
 
 4. **Run the application**:
 
    ```powershell
-   dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
    ```
 
 ### Configuration
 
-The application reads configuration from standard .NET configuration sources (appsettings.json, environment variables, etc.). Logging is configured via Serilog with sinks for Console, Debug, and File output.
+The application reads configuration from standard .NET configuration sources
+(appsettings.json, environment variables, etc.). Logging is configured via
+Serilog with sinks for Console, Debug, and File output.
 
 ## Project Structure
 
@@ -202,7 +216,9 @@ Routing.Debugger/
 │       └── WelcomeViewModel.cs
 ```
 
-The bulk of UI components and view models reside in the separate `Routing.Debugger.UI` project (not shown above), which is referenced by this project and contains:
+The bulk of UI components and view models reside in the separate
+`Routing.Debugger.UI` project (not shown above), which is referenced by this
+project and contains:
 
 - Config, Shell, UrlTree, State, Workspace UI modules
 - Associated ViewModels for each module
@@ -252,13 +268,14 @@ The bulk of UI components and view models reside in the separate `Routing.Debugg
 **Targeted build** (recommended for iterative development):
 
 ```powershell
-dotnet build projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
 ```
 
 **Full solution build**:
 
 ```powershell
-dotnet build projects/Projects.sln
+./tooling/GenerateSolution.ps1 -Scope projects -NoLaunch
+./tooling/Build.ps1 -Solution projects/Projects.sln
 ```
 
 ### Running
@@ -266,13 +283,13 @@ dotnet build projects/Projects.sln
 **Debug run**:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
 ```
 
 **Release run**:
 
 ```powershell
-dotnet run --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj --configuration Release
+dotnet run --no-build --project projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj --configuration Release
 ```
 
 ### Debugging
@@ -298,8 +315,10 @@ This project follows the DroidNet repository C# coding standards:
 
 ### C# Style Requirements
 
-- **C# 13 preview** features with nullable reference types enabled (`nullable=enable`)
-- **Explicit access modifiers**: Always use `public`, `private`, `protected`, etc.
+- **C# 13 preview** features with nullable reference types enabled
+  (`nullable=enable`)
+- **Explicit access modifiers**: Always use `public`, `private`, `protected`,
+  etc.
 - **Instance member prefix**: Use `this.` for all instance member access
 - **Code analyzers**: StyleCop.Analyzers, Roslynator, Meziantou.Analyzer enabled
 - **Implicit usings**: Use project-level `ImplicitUsings` imports
@@ -307,7 +326,8 @@ This project follows the DroidNet repository C# coding standards:
 ### MVVM Conventions
 
 - **ViewModels**: Inherit from `ObservableObject` or framework base classes
-- **View wiring**: Use `[ViewModel(typeof(TViewModel))]` attribute on View classes
+- **View wiring**: Use `[ViewModel(typeof(TViewModel))]` attribute on View
+  classes
 - **Code-behind**: Minimize code-behind; use ViewModels for business logic
 - **Binding**: Prefer data binding over code-behind event handlers
 
@@ -325,11 +345,13 @@ This project follows the DroidNet repository C# coding standards:
 - Include parameter descriptions and return type documentation
 - Add `<remarks>` sections for non-obvious implementation details
 
-For detailed coding style guidelines, see `.github/instructions/csharp_coding_style.instructions.md`.
+For detailed coding style guidelines, see
+[C# style](../../../AGENTS.md#design-and-code).
 
 ## Testing
 
-This project currently has minimal unit tests. Testing the debugger application typically involves:
+This project currently has minimal unit tests. Testing the debugger application
+typically involves:
 
 1. **Manual functional testing** of routing scenarios
 2. **Visual verification** of UI rendering and layout
@@ -367,11 +389,8 @@ public class UrlParsingTests
 }
 ```
 
-To run tests:
-
-```powershell
-dotnet test projects/Routing/Routing.Debugger.Tests/Routing.Debugger.Tests.csproj
-```
+The debugger has no test project yet. Create one with
+[the WinUI test template](../../../tooling/samples/AppSdkWinUITestProject/README.md).
 
 ## Contributing
 
@@ -385,7 +404,7 @@ When contributing to this project:
 6. **Run tests** before submitting changes:
 
    ```powershell
-   dotnet build projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
    ```
 
 ### Adding New Debug Features
@@ -400,14 +419,17 @@ When adding new debugging capabilities:
 
 ## License
 
-Distributed under the MIT License. See the LICENSE file in the repository root for details.
+Distributed under the MIT License. See the LICENSE file in the repository root
+for details.
 
 ---
 
 **References**:
 
-- [.github/copilot-instructions.md](../../.github/copilot-instructions.md) - Repository architecture and patterns
-- [.github/instructions/csharp_coding_style.instructions.md](../../.github/instructions/csharp_coding_style.instructions.md) - C# coding standards
-- [projects/Routing/](../Routing/) - Core routing system documentation
-- [projects/Hosting/README.md](../Hosting/README.md) - Hosting and DI setup patterns
-- [projects/Mvvm.Generators/README.md](../Mvvm.Generators/README.md) - MVVM source generator documentation
+- [AGENTS.md](../../../AGENTS.md) - Repository architecture and patterns
+- [C# style](../../../AGENTS.md#design-and-code) - C# coding standards
+- [projects/Routing/](../) - Core routing system documentation
+- [projects/Hosting/README.md](../../Hosting/README.md) - Hosting and DI setup
+  patterns
+- [projects/Mvvm.Generators/README.md](../../Mvvm.Generators/README.md) - MVVM
+  source generator documentation

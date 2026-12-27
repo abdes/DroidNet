@@ -35,6 +35,7 @@
 #include <Oxygen/Core/Types/Atmosphere.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
@@ -42,10 +43,10 @@
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
-#include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -141,8 +142,8 @@ namespace {
     if (!local_rotation.has_value()) {
       return std::nullopt;
     }
-    if (const auto flags = node.GetFlags(); flags.has_value()
-      && flags->get().GetEffectiveValue(
+    if (const auto flags = node.GetFlags().Get(); flags.has_value()
+      && flags->GetEffectiveValue(
         scene::SceneNodeFlags::kIgnoreParentTransform)) {
       return local_rotation;
     }
@@ -162,8 +163,8 @@ namespace {
   {
     const glm::quat desired_world_rotation
       = RotationFromDirection(direction_ws);
-    if (const auto flags = node.GetFlags(); flags.has_value()
-      && flags->get().GetEffectiveValue(
+    if (const auto flags = node.GetFlags().Get(); flags.has_value()
+      && flags->GetEffectiveValue(
         scene::SceneNodeFlags::kIgnoreParentTransform)) {
       return desired_world_rotation;
     }
@@ -190,41 +191,20 @@ namespace {
       ComputeLocalRotationForWorldDirection(node, direction_ws));
   }
 
-  auto FindTaggedSunLightNodeIncludingDisabled(scene::Scene& scene_ref)
+  //! The light that has the role of the sun, also when it is off.
+  auto FindPrimarySun(const scene::Scene& scene)
     -> std::optional<scene::SceneNode>
   {
-    std::optional<scene::SceneNode> candidate;
-    auto candidate_count = 0U;
-    auto stack = scene_ref.GetRootNodes();
-
-    while (!stack.empty()) {
-      auto node = stack.back();
-      stack.pop_back();
-      if (!node.IsAlive()) {
-        continue;
-      }
-
-      if (const auto light = node.GetLightAs<scene::DirectionalLight>();
-        light.has_value()
-        && light->get().GetAtmosphereLightSlot()
+    std::optional<scene::SceneNode> sun;
+    scene.ForEachNodeWith<scene::DirectionalLight>(
+      [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& /*node*/,
+        const scene::DirectionalLight& light) -> void {
+        if (light.GetAtmosphereLightSlot()
           == scene::AtmosphereLightSlot::kPrimary) {
-        candidate = candidate.value_or(node);
-        ++candidate_count;
-      }
-
-      auto child = node.GetFirstChild();
-      while (child.has_value()) {
-        stack.push_back(*child);
-        child = child->GetNextSibling();
-      }
-    }
-
-    if (candidate_count > 1U) {
-      throw scene::DirectionalLightContractError(
-        "scene has more than one Primary atmosphere light");
-    }
-
-    return candidate;
+          sun = scene.GetNode(handle);
+        }
+      });
+    return sun;
   }
 
   template <typename Record>
@@ -486,6 +466,33 @@ namespace {
     return std::bit_cast<std::uint32_t>(v);
   }
 
+  template <typename System>
+  auto FindSystem(const scene::Scene& scene) -> observer_ptr<const System>
+  {
+    const auto environment = scene.GetEnvironment();
+    return environment != nullptr ? environment->TryGetSystem<System>()
+                                  : nullptr;
+  }
+
+  //! Gives the scene what the panel has for a system of its environment. A
+  //! system that is switched off keeps its other settings, and is not made for
+  //! that.
+  template <typename System, typename Assign>
+  auto ApplySystem(System system, const bool enabled, const Assign& assign)
+    -> void
+  {
+    const auto now = system.GetSettings();
+    if (!now && !enabled) {
+      return;
+    }
+    auto settings = now.value_or(typename System::Settings {});
+    settings.enabled = enabled;
+    if (enabled) {
+      assign(settings);
+    }
+    system.Replace(settings);
+  }
+
 } // namespace
 
 EnvironmentSettingsService::~EnvironmentSettingsService()
@@ -540,7 +547,6 @@ auto EnvironmentSettingsService::SetRuntimeConfig(
   NormalizeSkySystems();
 
   if (scene_changed) {
-    preview_authoring_pending_ = false;
     BindPreviewObserver(SupportsPreviewSun() ? config_.scene.get() : nullptr);
     preview_sun_.Reset();
     scene_snapshot_.Reset();
@@ -598,7 +604,6 @@ auto EnvironmentSettingsService::OnSceneActivated(scene::Scene& scene) -> void
   PersistSettingsIfDirty();
   BindPreviewObserver(nullptr);
   config_.scene = observer_ptr { &scene };
-  preview_authoring_pending_ = false;
   preview_sun_.Reset();
   last_logged_preview_sun_active_.reset();
   last_logged_preview_sun_requested_.reset();
@@ -779,13 +784,13 @@ auto EnvironmentSettingsService::GetPreviewSunHelpText() const -> std::string
   if (sources.authored_sun.IsAlive()) {
     return "Preview is unavailable: '"
       + std::string(sources.authored_sun.GetName())
-      + "' is already designated as a scene sun. RenderScene leaves that "
-        "assignment in place.";
+      + "' is already designated as a scene sun. That assignment "
+        "stays in place.";
   }
   if (auto preview = preview_sun_.GetSun(); preview.IsAlive()) {
     std::string text = preview_sun_.IsInjected()
-      ? "RenderScene created a temporary '" + std::string(preview.GetName())
-        + "'. Uncheck to remove this light."
+      ? "'" + std::string(preview.GetName())
+        + "' is a temporary light. Uncheck to remove it."
       : "Using scene light '" + std::string(preview.GetName())
         + "' as the preview sun. "
         + (preset_index_ == kPresetUseScene
@@ -819,7 +824,6 @@ auto EnvironmentSettingsService::SetPreviewSunEnabled(const bool enabled)
   }
   preview_sun_enabled_ = enabled;
   preview_reconcile_pending_ = true;
-  preview_authoring_pending_ = true;
   if (const auto settings = SettingsService::ForDemoApp()) {
     settings->SetBool("render_scene.preview_sun.enabled", enabled);
   }
@@ -895,9 +899,6 @@ auto EnvironmentSettingsService::ReconcilePreviewSun() -> void
   preview_sun_.Update(*config_.scene,
     SupportsPreviewSun() && config_.preview_scene_ready
       && preview_sun_enabled_);
-  if (std::exchange(preview_authoring_pending_, false)) {
-    config_.scene->NotifyEnvironmentAuthoringChange();
-  }
   UpdateSunLightCandidate();
   if (preset_index_ == kPresetUseScene) {
     BindSceneSun(true);
@@ -2376,25 +2377,21 @@ auto EnvironmentSettingsService::AddLocalFogVolume() -> void
 
   auto node = config_.scene->CreateNode(
     "Local Fog Volume " + std::to_string(local_fog_volumes_.size() + 1));
-  const auto impl_opt = node.GetImpl();
-  if (!impl_opt.has_value()) {
+  const auto local_fog = scene::environment::LocalFogVolumeSettings {};
+  if (!node.GetLocalFog().Attach(local_fog)) {
     return;
   }
-
-  impl_opt->get().AddComponent<scene::environment::LocalFogVolume>();
-  const auto& local_fog
-    = impl_opt->get().GetComponent<scene::environment::LocalFogVolume>();
   local_fog_volumes_.push_back(LocalFogVolumeUiState {
     .node = node,
-    .enabled = local_fog.IsEnabled(),
-    .radial_fog_extinction = local_fog.GetRadialFogExtinction(),
-    .height_fog_extinction = local_fog.GetHeightFogExtinction(),
-    .height_fog_falloff = local_fog.GetHeightFogFalloff(),
-    .height_fog_offset = local_fog.GetHeightFogOffset(),
-    .fog_phase_g = local_fog.GetFogPhaseG(),
-    .fog_albedo = local_fog.GetFogAlbedo(),
-    .fog_emissive = local_fog.GetFogEmissive(),
-    .sort_priority = local_fog.GetSortPriority(),
+    .enabled = local_fog.enabled,
+    .radial_fog_extinction = local_fog.radial_fog_extinction,
+    .height_fog_extinction = local_fog.height_fog_extinction,
+    .height_fog_falloff = local_fog.height_fog_falloff,
+    .height_fog_offset = local_fog.height_fog_offset,
+    .fog_phase_g = local_fog.fog_phase_g,
+    .fog_albedo = local_fog.fog_albedo,
+    .fog_emissive = local_fog.fog_emissive,
+    .sort_priority = local_fog.sort_priority,
   });
   selected_local_fog_volume_index_
     = static_cast<int>(local_fog_volumes_.size()) - 1;
@@ -2936,19 +2933,19 @@ auto EnvironmentSettingsService::CaptureSunShadowSettingsFromLight(
 }
 
 auto EnvironmentSettingsService::ApplySunShadowSettingsToLight(
-  scene::DirectionalLight& light) const -> void
+  scene::DirectionalLightSettings& light) const -> void
 {
-  light.SetAngularSizeRadians(
-    std::max(sun_source_angle_deg_ * kDegToRad, 0.0F));
-  light.SetAtmosphereLightSlot(static_cast<scene::AtmosphereLightSlot>(
+  light.angular_size_radians
+    = std::max(sun_source_angle_deg_ * kDegToRad, 0.0F);
+  light.atmosphere_light_slot = static_cast<scene::AtmosphereLightSlot>(
     std::clamp(GetSunAtmosphereLightSlot(),
       static_cast<int>(scene::AtmosphereLightSlot::kNone),
-      static_cast<int>(scene::AtmosphereLightSlot::kSecondary))));
-  light.SetUsePerPixelAtmosphereTransmittance(
-    sun_use_per_pixel_atmosphere_transmittance_);
-  light.SetAtmosphereDiskLuminanceScale(sun_atmosphere_disk_luminance_scale_);
+      static_cast<int>(scene::AtmosphereLightSlot::kSecondary)));
+  light.use_per_pixel_atmosphere_transmittance
+    = sun_use_per_pixel_atmosphere_transmittance_;
+  light.atmosphere_disk_luminance_scale = sun_atmosphere_disk_luminance_scale_;
 
-  auto& shadow = light.Common().shadow;
+  auto& shadow = light.common.shadow;
   shadow.bias = sun_shadow_bias_;
   shadow.normal_bias = sun_shadow_normal_bias_;
   shadow.resolution_hint = static_cast<scene::ShadowResolutionHint>(
@@ -2966,7 +2963,7 @@ auto EnvironmentSettingsService::ApplySunShadowSettingsToLight(
   csm.distribution_exponent = sun_shadow_distribution_exponent_;
   csm.transition_fraction = sun_shadow_transition_fraction_;
   csm.distance_fadeout_fraction = sun_shadow_distance_fadeout_fraction_;
-  light.CascadedShadows() = scene::CanonicalizeCascadedShadowSettings(csm);
+  light.cascaded_shadows = scene::CanonicalizeCascadedShadowSettings(csm);
 }
 
 auto EnvironmentSettingsService::ApplyPendingChanges() -> void
@@ -2974,17 +2971,19 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
   if (force_scene_rebind_ && config_.restore_environment_profile) {
     return;
   }
-  if (SupportsPreviewSun() && !config_.preview_scene_ready) {
+  if (!config_.scene
+    || (SupportsPreviewSun() && !config_.preview_scene_ready)) {
     return;
   }
-  if (restore_scene_pending_ && config_.scene) {
+  // Whoever works with the panel is a person.
+  const auto authoring = config_.scene->BeginAuthoring();
+  if (restore_scene_pending_) {
     {
       preview_reconciling_ = true;
       const ScopeGuard finish_restore(
         [this] noexcept { preview_reconciling_ = false; });
       preview_sun_.Update(*config_.scene, false);
       scene_snapshot_.Restore(*config_.scene);
-      config_.scene->NotifyEnvironmentAuthoringChange();
     }
     restore_scene_pending_ = false;
     preview_reconcile_pending_ = true;
@@ -2992,7 +2991,7 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
     SyncFromSceneIfNeeded();
   }
   ReconcilePreviewSun();
-  if (!pending_changes_ || !config_.scene) {
+  if (!pending_changes_) {
     return;
   }
   if (dirty_domains_ == ToMask(DirtyDomain::kNone)) {
@@ -3028,29 +3027,25 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
                                     : 0ULL);
   }
 
-  auto env = config_.scene->GetEnvironment();
-  if (!env) {
-    config_.scene->SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    env = config_.scene->GetEnvironment();
-  }
-
   if (apply_sun) {
     preview_reconciling_ = true;
     const ScopeGuard finish_apply_sun(
       [this] noexcept { preview_reconciling_ = false; });
     UpdateSunLightCandidate();
-    if (sun_light_available_) {
-      const bool accepted = sun_light_node_.EditLight<scene::DirectionalLight>(
-        [this](auto& light) {
-          ApplySunShadowSettingsToLight(light);
-          auto& common = light.Common();
-          common.affects_world = sun_enabled_;
-          common.casts_shadows = sun_enabled_;
-          light.SetIntensityLux(sun_illuminance_lx_);
-          common.color_rgb = sun_use_temperature_
-            ? KelvinToLinearRgb(sun_temperature_kelvin_)
-            : sun_color_rgb_;
-        });
+    if (const auto current
+      = sun_light_node_.GetLightAs<scene::DirectionalLight>();
+      sun_light_available_ && current.has_value()) {
+      auto light = current->get().GetSettings();
+      ApplySunShadowSettingsToLight(light);
+      auto& common = light.common;
+      common.affects_world = sun_enabled_;
+      common.casts_shadows = sun_enabled_;
+      light.intensity_lux = sun_illuminance_lx_;
+      common.color_rgb = sun_use_temperature_
+        ? KelvinToLinearRgb(sun_temperature_kelvin_)
+        : sun_color_rgb_;
+      const bool accepted
+        = sun_light_node_.GetLight<scene::DirectionalLight>().Set(light);
       if (accepted && sun_enabled_) {
         const auto sun_dir
           = DirectionFromAzimuthElevation(sun_azimuth_deg_, sun_elevation_deg_);
@@ -3058,120 +3053,108 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
       }
     }
   }
-  auto atmo = env->TryGetSystem<scene::environment::SkyAtmosphere>();
-  if (apply_atmosphere && sky_atmo_enabled_ && !atmo) {
-    atmo
-      = observer_ptr { &env->AddSystem<scene::environment::SkyAtmosphere>() };
-  }
-  if (apply_atmosphere && atmo) {
-    atmo->SetEnabled(sky_atmo_enabled_);
-  }
-  if (apply_atmosphere && sky_atmo_enabled_ && atmo) {
-    const auto atmosphere_state = CaptureAtmosphereCanonicalState();
-    atmo->SetTransformMode(
-      static_cast<scene::environment::SkyAtmosphereTransformMode>(
-        atmosphere_state.transform_mode));
-    atmo->SetPlanetRadiusMeters(
-      atmosphere_state.planet_radius_km * kKmToMeters);
-    atmo->SetAtmosphereHeightMeters(
-      atmosphere_state.atmosphere_height_km * kKmToMeters);
-    atmo->SetGroundAlbedoRgb(atmosphere_state.ground_albedo);
-    atmo->SetRayleighScaleHeightMeters(
-      atmosphere_state.rayleigh_scale_height_km * kKmToMeters);
-    atmo->SetMieScaleHeightMeters(
-      atmosphere_state.mie_scale_height_km * kKmToMeters);
-    atmo->SetMieAnisotropy(atmosphere_state.mie_anisotropy);
-    atmo->SetMieAbsorptionRgb(atmosphere_state.mie_absorption_scale
-      * engine::atmos::kDefaultMieAbsorptionRgb);
-    // We now control absorption explicitly via the new parameters.
-    atmo->SetOzoneAbsorptionRgb(atmosphere_state.ozone_rgb);
+  if (apply_atmosphere) {
+    ApplySystem(config_.scene->GetSkyAtmosphere(), sky_atmo_enabled_,
+      [&](scene::environment::SkyAtmosphereSettings& to) -> void {
+        const auto atmosphere_state = CaptureAtmosphereCanonicalState();
+        to.transform_mode
+          = static_cast<scene::environment::SkyAtmosphereTransformMode>(
+            atmosphere_state.transform_mode);
+        to.planet_radius_m = atmosphere_state.planet_radius_km * kKmToMeters;
+        to.atmosphere_height_m
+          = atmosphere_state.atmosphere_height_km * kKmToMeters;
+        to.ground_albedo_rgb = atmosphere_state.ground_albedo;
+        to.rayleigh_scale_height_m
+          = atmosphere_state.rayleigh_scale_height_km * kKmToMeters;
+        to.mie_scale_height_m
+          = atmosphere_state.mie_scale_height_km * kKmToMeters;
+        to.mie_anisotropy = atmosphere_state.mie_anisotropy;
+        to.mie_absorption_rgb = atmosphere_state.mie_absorption_scale
+          * engine::atmos::kDefaultMieAbsorptionRgb;
+        // We now control absorption explicitly via the new parameters.
+        to.ozone_absorption_rgb = atmosphere_state.ozone_rgb;
 
-    // Apply the 2-layer ozone density profile as-authored (UI/settings).
-    atmo->SetOzoneDensityProfile(atmosphere_state.ozone_profile);
+        // Apply the 2-layer ozone density profile as-authored (UI/settings).
+        to.ozone_density = atmosphere_state.ozone_profile;
 
-    atmo->SetMultiScatteringFactor(atmosphere_state.multi_scattering);
-    atmo->SetSkyLuminanceFactorRgb(atmosphere_state.sky_luminance_factor);
-    atmo->SetSkyAndAerialPerspectiveLuminanceFactorRgb(
-      atmosphere_state.sky_and_aerial_luminance_factor);
-    atmo->SetSunDiskEnabled(atmosphere_state.sun_disk_enabled);
-    atmo->SetAerialPerspectiveDistanceScale(
-      atmosphere_state.aerial_perspective_scale);
-    atmo->SetAerialPerspectiveStartDepthMeters(
-      atmosphere_state.aerial_perspective_start_depth_m);
-    atmo->SetAerialScatteringStrength(
-      atmosphere_state.aerial_scattering_strength);
-    atmo->SetHeightFogContribution(atmosphere_state.height_fog_contribution);
-    atmo->SetTraceSampleCountScale(atmosphere_state.trace_sample_count_scale);
-    atmo->SetTransmittanceMinLightElevationDeg(
-      atmosphere_state.transmittance_min_light_elevation_deg);
-    atmo->SetHoldout(atmosphere_state.holdout);
-    atmo->SetRenderInMainPass(atmosphere_state.render_in_main_pass);
+        to.multi_scattering_factor = atmosphere_state.multi_scattering;
+        to.sky_luminance_factor_rgb = atmosphere_state.sky_luminance_factor;
+        to.sky_and_aerial_perspective_luminance_factor_rgb
+          = atmosphere_state.sky_and_aerial_luminance_factor;
+        to.sun_disk_enabled = atmosphere_state.sun_disk_enabled;
+        to.aerial_perspective_distance_scale
+          = atmosphere_state.aerial_perspective_scale;
+        to.aerial_perspective_start_depth_m
+          = atmosphere_state.aerial_perspective_start_depth_m;
+        to.aerial_scattering_strength
+          = atmosphere_state.aerial_scattering_strength;
+        to.height_fog_contribution = atmosphere_state.height_fog_contribution;
+        to.trace_sample_count_scale = atmosphere_state.trace_sample_count_scale;
+        to.transmittance_min_light_elevation_deg
+          = atmosphere_state.transmittance_min_light_elevation_deg;
+        to.holdout = atmosphere_state.holdout;
+        to.render_in_main_pass = atmosphere_state.render_in_main_pass;
+      });
   }
 
-  auto fog = env->TryGetSystem<scene::environment::Fog>();
   const bool volumetric_enabled
     = fog_model_ == static_cast<int>(scene::environment::FogModel::kVolumetric);
-  const bool any_fog_enabled = fog_enabled_ || volumetric_enabled;
-  if (apply_fog && any_fog_enabled && !fog) {
-    fog = observer_ptr { &env->AddSystem<scene::environment::Fog>() };
-  }
-  if (apply_fog && fog) {
-    fog->SetEnabled(any_fog_enabled);
-  }
-  if (apply_fog && any_fog_enabled && fog) {
-    fog->SetModel(static_cast<scene::environment::FogModel>(fog_model_));
-    fog->SetEnableHeightFog(fog_enabled_);
-    fog->SetExtinctionSigmaTPerMeter(fog_extinction_sigma_t_per_m_);
-    fog->SetHeightFalloffPerMeter(fog_height_falloff_per_m_);
-    fog->SetHeightOffsetMeters(fog_height_offset_m_);
-    fog->SetStartDistanceMeters(fog_start_distance_m_);
-    fog->SetSecondFogDensity(second_fog_density_);
-    fog->SetSecondFogHeightFalloff(second_fog_height_falloff_);
-    fog->SetSecondFogHeightOffset(second_fog_height_offset_);
-    fog->SetMaxOpacity(fog_max_opacity_);
-    fog->SetSingleScatteringAlbedoRgb(fog_single_scattering_albedo_rgb_);
-    fog->SetFogInscatteringLuminance(fog_inscattering_luminance_);
-    fog->SetSkyAtmosphereAmbientContributionColorScale(
-      sky_atmosphere_ambient_contribution_color_scale_);
-    fog->SetInscatteringColorCubemapAngle(inscattering_color_cubemap_angle_);
-    fog->SetInscatteringTextureTint(inscattering_texture_tint_);
-    fog->SetFullyDirectionalInscatteringColorDistance(
-      fully_directional_inscattering_color_distance_);
-    fog->SetNonDirectionalInscatteringColorDistance(
-      non_directional_inscattering_color_distance_);
-    fog->SetDirectionalInscatteringLuminance(
-      directional_inscattering_luminance_);
-    fog->SetDirectionalInscatteringExponent(directional_inscattering_exponent_);
-    fog->SetDirectionalInscatteringStartDistance(
-      directional_inscattering_start_distance_);
-    fog->SetEndDistanceMeters(fog_end_distance_m_);
-    fog->SetFogCutoffDistanceMeters(fog_cutoff_distance_m_);
-    fog->SetVolumetricFogScatteringDistribution(
-      volumetric_fog_scattering_distribution_);
-    fog->SetVolumetricFogAlbedo(volumetric_fog_albedo_);
-    fog->SetVolumetricFogEmissive(volumetric_fog_emissive_);
-    fog->SetVolumetricFogExtinctionScale(volumetric_fog_extinction_scale_);
-    fog->SetVolumetricFogDistance(volumetric_fog_distance_m_);
-    fog->SetVolumetricFogStartDistance(volumetric_fog_start_distance_m_);
-    fog->SetVolumetricFogNearFadeInDistance(
-      volumetric_fog_near_fade_in_distance_m_);
-    fog->SetVolumetricFogStaticLightingScatteringIntensity(
-      volumetric_fog_static_lighting_scattering_intensity_);
-    fog->SetOverrideLightColorsWithFogInscatteringColors(
-      override_light_colors_with_fog_inscattering_colors_);
-    fog->SetHoldout(fog_holdout_);
-    fog->SetRenderInMainPass(fog_render_in_main_pass_);
-    fog->SetVisibleInReflectionCaptures(fog_visible_in_reflection_captures_);
-    fog->SetVisibleInRealTimeSkyCaptures(
-      fog_visible_in_real_time_sky_captures_);
+  if (apply_fog) {
+    ApplySystem(config_.scene->GetFog(), fog_enabled_ || volumetric_enabled,
+      [&](scene::environment::FogSettings& to) -> void {
+        to.enable_volumetric_fog = volumetric_enabled;
+        to.enable_height_fog = fog_enabled_;
+        to.extinction_sigma_t_per_m = fog_extinction_sigma_t_per_m_;
+        to.height_falloff_per_m = fog_height_falloff_per_m_;
+        to.height_offset_m = fog_height_offset_m_;
+        to.start_distance_m = fog_start_distance_m_;
+        to.second_fog_density = second_fog_density_;
+        to.second_fog_height_falloff = second_fog_height_falloff_;
+        to.second_fog_height_offset = second_fog_height_offset_;
+        to.max_opacity = fog_max_opacity_;
+        to.single_scattering_albedo_rgb = fog_single_scattering_albedo_rgb_;
+        to.fog_inscattering_luminance = fog_inscattering_luminance_;
+        to.sky_atmosphere_ambient_contribution_color_scale
+          = sky_atmosphere_ambient_contribution_color_scale_;
+        to.inscattering_color_cubemap_angle = inscattering_color_cubemap_angle_;
+        to.inscattering_texture_tint = inscattering_texture_tint_;
+        to.fully_directional_inscattering_color_distance
+          = fully_directional_inscattering_color_distance_;
+        to.non_directional_inscattering_color_distance
+          = non_directional_inscattering_color_distance_;
+        to.directional_inscattering_luminance
+          = directional_inscattering_luminance_;
+        to.directional_inscattering_exponent
+          = directional_inscattering_exponent_;
+        to.directional_inscattering_start_distance
+          = directional_inscattering_start_distance_;
+        to.end_distance_m = fog_end_distance_m_;
+        to.fog_cutoff_distance_m = fog_cutoff_distance_m_;
+        to.volumetric_fog_scattering_distribution
+          = volumetric_fog_scattering_distribution_;
+        to.volumetric_fog_albedo = volumetric_fog_albedo_;
+        to.volumetric_fog_emissive = volumetric_fog_emissive_;
+        to.volumetric_fog_extinction_scale = volumetric_fog_extinction_scale_;
+        to.volumetric_fog_distance = volumetric_fog_distance_m_;
+        to.volumetric_fog_start_distance = volumetric_fog_start_distance_m_;
+        to.volumetric_fog_near_fade_in_distance
+          = volumetric_fog_near_fade_in_distance_m_;
+        to.volumetric_fog_static_lighting_scattering_intensity
+          = volumetric_fog_static_lighting_scattering_intensity_;
+        to.override_light_colors_with_fog_inscattering_colors
+          = override_light_colors_with_fog_inscattering_colors_;
+        to.holdout = fog_holdout_;
+        to.render_in_main_pass = fog_render_in_main_pass_;
+        to.visible_in_reflection_captures = fog_visible_in_reflection_captures_;
+        to.visible_in_real_time_sky_captures
+          = fog_visible_in_real_time_sky_captures_;
+      });
   }
 
   if (apply_local_fog && config_.scene) {
     for (const auto& removed_handle : removed_local_fog_nodes_) {
-      if (auto* node_impl = config_.scene->TryGetNodeImpl(removed_handle);
-        node_impl
-        && node_impl->HasComponent<scene::environment::LocalFogVolume>()) {
-        node_impl->RemoveComponent<scene::environment::LocalFogVolume>();
+      if (const auto node = config_.scene->GetNode(removed_handle)) {
+        node->GetLocalFog().Detach();
       }
     }
     removed_local_fog_nodes_.clear();
@@ -3180,90 +3163,69 @@ auto EnvironmentSettingsService::ApplyPendingChanges() -> void
       if (!entry.node.IsAlive()) {
         continue;
       }
-      const auto impl_opt = entry.node.GetImpl();
-      if (!impl_opt.has_value()) {
-        continue;
-      }
-
-      auto& node_impl = impl_opt->get();
-      if (!node_impl.HasComponent<scene::environment::LocalFogVolume>()) {
-        node_impl.AddComponent<scene::environment::LocalFogVolume>();
-      }
-
-      auto& local_fog
-        = node_impl.GetComponent<scene::environment::LocalFogVolume>();
-      local_fog.SetEnabled(entry.enabled);
-      local_fog.SetRadialFogExtinction(entry.radial_fog_extinction);
-      local_fog.SetHeightFogExtinction(entry.height_fog_extinction);
-      local_fog.SetHeightFogFalloff(entry.height_fog_falloff);
-      local_fog.SetHeightFogOffset(entry.height_fog_offset);
-      local_fog.SetFogPhaseG(entry.fog_phase_g);
-      local_fog.SetFogAlbedo(entry.fog_albedo);
-      local_fog.SetFogEmissive(entry.fog_emissive);
-      local_fog.SetSortPriority(entry.sort_priority);
+      entry.node.GetLocalFog().Replace({
+        .enabled = entry.enabled,
+        .radial_fog_extinction = entry.radial_fog_extinction,
+        .height_fog_extinction = entry.height_fog_extinction,
+        .height_fog_falloff = entry.height_fog_falloff,
+        .height_fog_offset = entry.height_fog_offset,
+        .fog_phase_g = entry.fog_phase_g,
+        .fog_albedo = entry.fog_albedo,
+        .fog_emissive = entry.fog_emissive,
+        .sort_priority = entry.sort_priority,
+      });
     }
   }
 
-  auto sky = env->TryGetSystem<scene::environment::SkySphere>();
-  if (apply_sky_sphere && sky_sphere_enabled_ && !sky) {
-    sky = observer_ptr { &env->AddSystem<scene::environment::SkySphere>() };
-  }
-  if (apply_sky_sphere && sky) {
-    sky->SetEnabled(sky_sphere_enabled_);
-  }
-  if (apply_sky_sphere && sky_sphere_enabled_ && sky) {
-    sky->SetSource(
-      static_cast<scene::environment::SkySphereSource>(sky_sphere_source_));
-    sky->SetSolidColorRgb(sky_sphere_solid_color_);
-    sky->SetIntensity(sky_intensity_);
-    sky->SetIlluminanceLux(sky_sphere_illuminance_lux_);
-    sky->SetRotationRadians(sky_sphere_rotation_deg_ * kDegToRad);
-    // Equip the loaded skybox, also after a source switch made since the load.
-    if (sky_sphere_cubemap_resource_key_.get() != 0U) {
-      sky->SetCubemapResource(sky_sphere_cubemap_resource_key_);
-    }
+  if (apply_sky_sphere) {
+    ApplySystem(config_.scene->GetSkySphere(), sky_sphere_enabled_,
+      [&](scene::environment::SkySphereSettings& to) -> void {
+        to.source = static_cast<scene::environment::SkySphereSource>(
+          sky_sphere_source_);
+        to.solid_color_rgb = sky_sphere_solid_color_;
+        to.intensity = sky_intensity_;
+        to.illuminance_lux = sky_sphere_illuminance_lux_;
+        to.rotation_radians = sky_sphere_rotation_deg_ * kDegToRad;
+        // Equip the loaded skybox, also after a source switch made since the
+        // load.
+        if (sky_sphere_cubemap_resource_key_.get() != 0U) {
+          to.cubemap_resource = sky_sphere_cubemap_resource_key_;
+        }
+      });
   }
 
-  auto light = env->TryGetSystem<scene::environment::SkyLight>();
-  if (apply_sky_light && sky_light_enabled_ && !light) {
-    light = observer_ptr { &env->AddSystem<scene::environment::SkyLight>() };
-  }
-  if (apply_sky_light && light) {
-    light->SetEnabled(sky_light_enabled_);
-  }
-  if (apply_sky_light && sky_light_enabled_ && light) {
-    light->SetSource(
-      static_cast<scene::environment::SkyLightSource>(sky_light_source_));
-    light->SetTintRgb(sky_light_tint_);
-    light->SetIntensityMul(sky_light_intensity_mul_);
-    light->SetIlluminanceLux(sky_light_illuminance_lux_);
-    light->SetDiffuseIntensity(sky_light_diffuse_);
-    light->SetSpecularIntensity(sky_light_specular_);
-    light->SetSourceCubemapAngleRadians(
-      sky_light_source_cubemap_angle_radians_);
-    light->SetLowerHemisphereColor(sky_light_lower_hemisphere_color_);
-    light->SetLowerHemisphereIsSolidColor(
-      sky_light_lower_hemisphere_is_solid_color_);
-    light->SetLowerHemisphereBlendAlpha(
-      sky_light_lower_hemisphere_blend_alpha_);
-    light->SetVolumetricScatteringIntensity(
-      sky_light_volumetric_scattering_intensity_);
-    light->SetAffectReflections(sky_light_affect_reflections_);
-    if (sky_light_cubemap_resource_key_.get() != 0U) {
-      light->SetCubemapResource(sky_light_cubemap_resource_key_);
-    }
+  if (apply_sky_light) {
+    ApplySystem(config_.scene->GetSkyLight(), sky_light_enabled_,
+      [&](scene::environment::SkyLightSettings& to) -> void {
+        to.source
+          = static_cast<scene::environment::SkyLightSource>(sky_light_source_);
+        to.tint_rgb = sky_light_tint_;
+        to.intensity_mul = sky_light_intensity_mul_;
+        to.illuminance_lux = sky_light_illuminance_lux_;
+        to.diffuse_intensity = sky_light_diffuse_;
+        to.specular_intensity = sky_light_specular_;
+        to.source_cubemap_angle_radians
+          = sky_light_source_cubemap_angle_radians_;
+        to.lower_hemisphere_color = sky_light_lower_hemisphere_color_;
+        to.lower_hemisphere_is_solid_color
+          = sky_light_lower_hemisphere_is_solid_color_;
+        to.lower_hemisphere_blend_alpha
+          = sky_light_lower_hemisphere_blend_alpha_;
+        to.volumetric_scattering_intensity
+          = sky_light_volumetric_scattering_intensity_;
+        to.affect_reflections = sky_light_affect_reflections_;
+        if (sky_light_cubemap_resource_key_.get() != 0U) {
+          to.cubemap_resource = sky_light_cubemap_resource_key_;
+        }
+      });
   }
 
   if (apply_skybox || apply_sky_sphere || apply_sky_light) {
     MaybeAutoLoadSkybox();
   }
 
-  config_.scene->Update(false);
+  config_.scene->Update();
 
-  if (apply_atmosphere || apply_sun || apply_sky_light
-    || HasDirty(dirty_domains_, DirtyDomain::kHeightFog)) {
-    config_.scene->NotifyEnvironmentAuthoringChange();
-  }
   settings_persist_dirty_ = true;
   applied_changes_this_frame_ = true;
   pending_changes_ = false;
@@ -3277,16 +3239,7 @@ auto EnvironmentSettingsService::SyncFromScene() -> void
     return;
   }
 
-  // Directional lights belong to scene nodes and do not require a scene
-  // environment block. Bind before the environment-only early return.
   BindSceneSun();
-  auto env = config_.scene->GetEnvironment();
-  if (!env) {
-    pending_changes_ = false;
-    dirty_domains_ = ToMask(DirtyDomain::kNone);
-    epoch_++;
-    return;
-  }
 
   if (const auto atmosphere_from_scene = CaptureSceneAtmosphereCanonicalState();
     atmosphere_from_scene.has_value()) {
@@ -3322,7 +3275,7 @@ auto EnvironmentSettingsService::SyncFromScene() -> void
     sky_atmo_enabled_ = false;
   }
 
-  if (auto fog = env->TryGetSystem<scene::environment::Fog>()) {
+  if (auto fog = FindSystem<scene::environment::Fog>(*config_.scene)) {
     fog_enabled_ = fog->GetEnableHeightFog();
     fog_model_ = static_cast<int>(fog->GetModel());
     fog_extinction_sigma_t_per_m_ = fog->GetExtinctionSigmaTPerMeter();
@@ -3375,7 +3328,7 @@ auto EnvironmentSettingsService::SyncFromScene() -> void
 
   SyncLocalFogVolumesFromScene();
 
-  if (auto sky = env->TryGetSystem<scene::environment::SkySphere>()) {
+  if (auto sky = FindSystem<scene::environment::SkySphere>(*config_.scene)) {
     sky_sphere_enabled_ = sky->IsEnabled();
     sky_sphere_source_ = static_cast<int>(sky->GetSource());
     sky_sphere_solid_color_ = sky->GetSolidColorRgb();
@@ -3388,7 +3341,7 @@ auto EnvironmentSettingsService::SyncFromScene() -> void
     sky_sphere_cubemap_resource_key_ = content::ResourceKey { 0U };
   }
 
-  if (auto light = env->TryGetSystem<scene::environment::SkyLight>()) {
+  if (auto light = FindSystem<scene::environment::SkyLight>(*config_.scene)) {
     sky_light_enabled_ = light->IsEnabled();
     sky_light_source_ = static_cast<int>(light->GetSource());
     sky_light_cubemap_resource_key_ = light->GetCubemapResource();
@@ -3540,11 +3493,8 @@ auto EnvironmentSettingsService::CaptureSceneAtmosphereCanonicalState() const
   if (!config_.scene) {
     return std::nullopt;
   }
-  auto env = config_.scene->GetEnvironment();
-  if (!env) {
-    return std::nullopt;
-  }
-  auto atmo = env->TryGetSystem<scene::environment::SkyAtmosphere>();
+  const auto atmo
+    = FindSystem<scene::environment::SkyAtmosphere>(*config_.scene);
   if (!atmo) {
     return std::nullopt;
   }
@@ -3570,7 +3520,7 @@ auto EnvironmentSettingsService::CaptureSceneAtmosphereCanonicalState() const
   state.sky_luminance_factor = atmo->GetSkyLuminanceFactorRgb();
   state.sky_and_aerial_luminance_factor
     = atmo->GetSkyAndAerialPerspectiveLuminanceFactorRgb();
-  state.ozone_rgb = atmo->GetAbsorptionRgb();
+  state.ozone_rgb = atmo->GetOzoneAbsorptionRgb();
   state.ozone_profile = atmo->GetOzoneDensityProfile();
   state.sun_disk_enabled = atmo->GetSunDiskEnabled();
   state.aerial_perspective_scale = atmo->GetAerialPerspectiveDistanceScale();
@@ -4422,27 +4372,17 @@ auto EnvironmentSettingsService::BindSceneSun(const bool adopt_scene_values)
       sun_illuminance_lx_ = light->get().GetIntensityLux();
       sun_source_angle_deg_ = light->get().GetAngularSizeRadians() * kRadToDeg;
       sun_use_temperature_ = false;
-      const auto& resolver = config_.scene->GetDirectionalLightResolver();
-      std::optional<glm::vec3> direction_to_light;
-      if (const auto primary = resolver.ResolvePrimarySun(); primary.has_value()
-        && primary->NodeHandle() == sun_light_node_.GetHandle()) {
-        direction_to_light = primary->DirectionToLightWs();
-      } else if (const auto world_rotation
+      if (const auto world_rotation
         = WorldRotationFromLocalTransforms(sun_light_node_)) {
-        // Disabled tagged lights are excluded from the active resolver, but
-        // their authored orientation must survive selection and re-enabling.
-        direction_to_light
-          = glm::normalize(-(*world_rotation * space::move::Forward));
-      }
-      if (direction_to_light.has_value()) {
+        const auto direction_to_light
+          = glm::normalize(-(*world_rotation * space::node::Forward));
         sun_azimuth_deg_
-          = std::atan2(direction_to_light->y, direction_to_light->x)
-          * kRadToDeg;
+          = std::atan2(direction_to_light.y, direction_to_light.x) * kRadToDeg;
         if (sun_azimuth_deg_ < 0.0F) {
           sun_azimuth_deg_ += 360.0F;
         }
         sun_elevation_deg_
-          = std::asin(std::clamp(direction_to_light->z, -1.0F, 1.0F))
+          = std::asin(std::clamp(direction_to_light.z, -1.0F, 1.0F))
           * kRadToDeg;
       }
       CaptureSunShadowSettingsFromLight(light->get());
@@ -4466,27 +4406,7 @@ auto EnvironmentSettingsService::FindSunLightCandidate() const
     return preview;
   }
 
-  const auto& resolver = config_.scene->GetDirectionalLightResolver();
-  resolver.Validate();
-  if (const auto primary = resolver.ResolvePrimarySun(); primary.has_value()) {
-    DLOG_F(1, "resolved scene sun candidate '{}' in scene '{}'",
-      primary->Node().GetName(), config_.scene->GetName());
-    return config_.scene->GetNode(primary->NodeHandle());
-  }
-
-  if (const auto disabled_candidate
-    = FindTaggedSunLightNodeIncludingDisabled(*config_.scene);
-    disabled_candidate.has_value()) {
-    DLOG_F(1,
-      "resolved disabled scene sun candidate '{}' in scene '{}' for "
-      "environment-panel lifecycle control",
-      disabled_candidate->GetName(), config_.scene->GetName());
-    return disabled_candidate;
-  }
-
-  DLOG_F(1, "resolved no scene sun candidate in scene '{}'",
-    config_.scene->GetName());
-  return std::nullopt;
+  return FindPrimarySun(*config_.scene);
 }
 
 } // namespace oxygen::examples

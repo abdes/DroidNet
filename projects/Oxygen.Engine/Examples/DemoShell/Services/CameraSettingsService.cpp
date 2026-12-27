@@ -41,6 +41,7 @@
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Scene.h>
@@ -130,6 +131,23 @@ namespace {
   auto SceneKey(const std::string_view scene) -> std::string
   {
     return std::string(kScenesKey) + "." + KeySegment(scene);
+  }
+
+  //! Reads the exposure that was saved with a camera, when it was enabled.
+  auto RestoreExposure(const SettingsService& settings,
+    const std::string& prefix, scene::CameraExposure& exposure) -> void
+  {
+    if (!settings.GetBool(prefix + ".camera.exposure.enabled")
+          .value_or(false)) {
+      return;
+    }
+    const auto restore = [&](const char* const key, float& value) -> void {
+      value
+        = settings.GetFloat(prefix + ".camera.exposure." + key).value_or(value);
+    };
+    restore("aperture_f", exposure.aperture_f);
+    restore("shutter_rate", exposure.shutter_rate);
+    restore("iso", exposure.iso);
   }
 
 } // namespace
@@ -1071,47 +1089,31 @@ auto CameraSettingsService::RestoreActiveCameraSettings() -> bool
     has_persp && *has_persp) {
     if (auto cam_ref = active_camera_.GetCameraAs<scene::PerspectiveCamera>();
       cam_ref) {
-      auto& cam = cam_ref->get();
+      auto cam = cam_ref->get().GetSettings();
       if (const auto fov
         = settings->GetFloat(prefix + ".camera.perspective.fov")) {
-        cam.SetFieldOfView(*fov);
+        cam.fov_y = *fov;
       }
       if (const auto near_plane
         = settings->GetFloat(prefix + ".camera.perspective.near")) {
-        cam.SetNearPlane(*near_plane);
+        cam.near_plane = *near_plane;
       }
       if (const auto far_plane
         = settings->GetFloat(prefix + ".camera.perspective.far")) {
-        cam.SetFarPlane(*far_plane);
+        cam.far_plane = *far_plane;
       }
       if (const auto fixed
         = settings->GetBool(prefix + ".camera.perspective.aspect_fixed")) {
-        cam.SetAspectMode(
-          *fixed ? CameraAspectMode::kFixed : CameraAspectMode::kAuto);
+        cam.aspect_mode
+          = *fixed ? CameraAspectMode::kFixed : CameraAspectMode::kAuto;
       }
       if (const auto ratio
         = settings->GetFloat(prefix + ".camera.perspective.aspect_ratio")) {
-        cam.SetAspectRatio(*ratio);
+        cam.aspect_ratio = *ratio;
       }
 
-      auto& exposure = cam.Exposure();
-      if (const auto enabled
-        = settings->GetBool(prefix + ".camera.exposure.enabled")) {
-        if (*enabled) {
-          if (const auto aperture_f
-            = settings->GetFloat(prefix + ".camera.exposure.aperture_f")) {
-            exposure.aperture_f = *aperture_f;
-          }
-          if (const auto shutter_rate
-            = settings->GetFloat(prefix + ".camera.exposure.shutter_rate")) {
-            exposure.shutter_rate = *shutter_rate;
-          }
-          if (const auto iso
-            = settings->GetFloat(prefix + ".camera.exposure.iso")) {
-            exposure.iso = *iso;
-          }
-        }
-      }
+      RestoreExposure(*settings, prefix, cam.exposure);
+      active_camera_.GetCamera<scene::PerspectiveCamera>().Set(cam);
     }
   }
 
@@ -1120,7 +1122,7 @@ auto CameraSettingsService::RestoreActiveCameraSettings() -> bool
     has_ortho && *has_ortho) {
     if (auto cam_ref = active_camera_.GetCameraAs<scene::OrthographicCamera>();
       cam_ref) {
-      auto& cam = cam_ref->get();
+      auto cam = cam_ref->get().GetSettings();
       const auto left = settings->GetFloat(prefix + ".camera.ortho.left");
       const auto right = settings->GetFloat(prefix + ".camera.ortho.right");
       const auto bottom = settings->GetFloat(prefix + ".camera.ortho.bottom");
@@ -1128,32 +1130,21 @@ auto CameraSettingsService::RestoreActiveCameraSettings() -> bool
       const auto near_plane = settings->GetFloat(prefix + ".camera.ortho.near");
       const auto far_plane = settings->GetFloat(prefix + ".camera.ortho.far");
       if (left && right && bottom && top && near_plane && far_plane) {
-        cam.SetExtents(*left, *right, *bottom, *top, *near_plane, *far_plane);
+        cam.left = *left;
+        cam.right = *right;
+        cam.bottom = *bottom;
+        cam.top = *top;
+        cam.near_plane = *near_plane;
+        cam.far_plane = *far_plane;
       }
       if (const auto fixed
         = settings->GetBool(prefix + ".camera.ortho.aspect_fixed")) {
-        cam.SetAspectMode(
-          *fixed ? CameraAspectMode::kFixed : CameraAspectMode::kAuto);
+        cam.aspect_mode
+          = *fixed ? CameraAspectMode::kFixed : CameraAspectMode::kAuto;
       }
 
-      auto& exposure = cam.Exposure();
-      if (const auto enabled
-        = settings->GetBool(prefix + ".camera.exposure.enabled")) {
-        if (*enabled) {
-          if (const auto aperture_f
-            = settings->GetFloat(prefix + ".camera.exposure.aperture_f")) {
-            exposure.aperture_f = *aperture_f;
-          }
-          if (const auto shutter_rate
-            = settings->GetFloat(prefix + ".camera.exposure.shutter_rate")) {
-            exposure.shutter_rate = *shutter_rate;
-          }
-          if (const auto iso
-            = settings->GetFloat(prefix + ".camera.exposure.iso")) {
-            exposure.iso = *iso;
-          }
-        }
-      }
+      RestoreExposure(*settings, prefix, cam.exposure);
+      active_camera_.GetCamera<scene::OrthographicCamera>().Set(cam);
     }
   }
 
@@ -1270,18 +1261,9 @@ auto CameraSettingsService::CaptureActiveCameraState() -> PersistedCameraState
 
 void CameraSettingsService::ApplyViewportToActive(const ViewPort& viewport)
 {
-  if (auto cam_ref = active_camera_.GetCameraAs<scene::PerspectiveCamera>();
-    cam_ref) {
-    auto& cam = cam_ref->get();
-    cam.SetViewport(viewport);
-    return;
-  }
-
-  if (auto ortho_ref = active_camera_.GetCameraAs<scene::OrthographicCamera>();
-    ortho_ref) {
-    ortho_ref->get().SetViewport(viewport);
-    return;
-  }
+  active_camera_.VisitCamera([&](auto camera, const auto& /*now*/) -> bool {
+    return camera.SetViewport(viewport);
+  });
 }
 
 auto CameraSettingsService::GetEpoch() const noexcept -> std::uint64_t

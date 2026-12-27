@@ -11,6 +11,7 @@
 #include "Fixtures/PhysicsLoaderTestFixtures.h"
 
 #include <Oxygen/Base/Span.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Content/Loaders/PhysicsSceneLoader.h>
 #include <Oxygen/Cooker/testing/PhysicsSidecarBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -284,7 +285,7 @@ NOLINT_TEST_F(PhysicsSceneLoaderTypeTest, LoadAssetTypeIsPhysicsScene)
 
   auto asset = LoadPhysicsSceneAsset(MakeContext());
   ASSERT_NE(asset, nullptr);
-  EXPECT_EQ(asset->GetTypeId(), oxygen::data::PhysicsSceneAsset::ClassTypeId());
+  EXPECT_TRUE(oxygen::Is<oxygen::data::PhysicsSceneAsset>(*asset));
 }
 
 } // namespace

@@ -925,29 +925,16 @@ NOLINT_TEST_F(
 {
   ASSERT_TRUE(error_.empty()) << error_;
 
-  const auto shape_bytes = oxygen::cooker::test::ReadBytes(
-    Path("Physics/Shapes/chassis_compound.ocshape"));
-  const auto shape_desc = oxygen::serio::CopyAt<phys::CollisionShapeAssetDesc>(
-    std::span { shape_bytes });
-  ASSERT_HAS_VALUE(shape_desc) << "Expected shape_desc to contain a value";
-  EXPECT_EQ(shape_desc->shape_type, phys::ShapeType::kCompound);
-  EXPECT_EQ(shape_desc->shape_params.compound.child_count, 2U);
+  const auto shape
+    = oxygen::cooker::test::ReadCollisionShape(OpenCooked(cooked_root_),
+      data::AssetKey::FromVirtualPath(kShapeVirtualPath));
 
-  const auto child0 = oxygen::serio::CopyAt<phys::CompoundShapeChildDesc>(
-    std::span { shape_bytes },
-    oxygen::serio::ByteOffset {
-      shape_desc->shape_params.compound.child_byte_offset });
-  const auto child1 = oxygen::serio::CopyAt<phys::CompoundShapeChildDesc>(
-    std::span { shape_bytes },
-    oxygen::serio::ByteOffset {
-      static_cast<size_t>(shape_desc->shape_params.compound.child_byte_offset)
-      + sizeof(phys::CompoundShapeChildDesc) });
-  ASSERT_HAS_VALUE(child0) << "Expected child0 to contain a value";
-  ASSERT_HAS_VALUE(child1) << "Expected child1 to contain a value";
-  EXPECT_EQ(
-    static_cast<phys::ShapeType>(child0->shape_type), phys::ShapeType::kBox);
-  EXPECT_EQ(
-    static_cast<phys::ShapeType>(child1->shape_type), phys::ShapeType::kSphere);
+  EXPECT_EQ(shape.descriptor.shape_type, phys::ShapeType::kCompound);
+  ASSERT_EQ(shape.children.size(), 2U);
+  EXPECT_EQ(shape.children.front().shape_type,
+    static_cast<uint32_t>(phys::ShapeType::kBox));
+  EXPECT_EQ(shape.children.back().shape_type,
+    static_cast<uint32_t>(phys::ShapeType::kSphere));
 }
 
 NOLINT_TEST_F(PhysicsComplexSceneTest,

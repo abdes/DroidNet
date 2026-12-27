@@ -163,7 +163,7 @@ struct LooseCookedWriteResult final {
  ### Commits
 
  It writes the root by the [loose root
- publication](../../../../../design/proposals/cooked-sources/root-publication.md)
+ publication](../../../../../design/cooking/cooked-sources/root-publication.md)
  protocol. The index it publishes at `Finish` is the root's next commit, and
  nothing else commits anything:
 
@@ -393,6 +393,13 @@ public:
   */
   OXGN_COOK_API auto RemoveAssetDescriptor(std::string_view virtual_path)
     -> void;
+
+  //! The record of the asset `key` as this writer's commit would list it now:
+  //! the published index's, or the one registered since. None when neither
+  //! lists it, when it was removed, or when a registered re-cook retires it
+  //! (`RetireUnwrittenOutputs`).
+  OXGN_COOK_NDAPI auto FindAsset(const data::AssetKey& key) const
+    -> std::optional<LooseCookedAssetRecord>;
 
   //! Remove an auxiliary file or texture descriptor record and the file.
   /*!

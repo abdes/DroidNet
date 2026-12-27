@@ -232,11 +232,6 @@ struct ImportManifest {
   OXGN_COOK_API auto AddBaseCookedContextRoots(
     std::span<const std::filesystem::path> roots) -> void;
 
-  //! Builds the request of every job the settings of which it accepts.
-  OXGN_COOK_NDAPI auto BuildRequests(std::vector<ImportDiagnostic>& diagnostics,
-    const std::shared_ptr<const CapturedInputSet>& captured_inputs = {}) const
-    -> std::vector<ImportRequest>;
-
   //! Load a manifest from a JSON file.
   /*!
    Parses the manifest, validates it against the schema, builds its mount

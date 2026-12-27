@@ -62,7 +62,6 @@ target_link_libraries(
   ${META_MODULE_TARGET}
   PUBLIC
     oxygen::host-main
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:oxygen::cs-init>
     glm::glm
     oxygen::base
     oxygen::oxco

@@ -74,7 +74,6 @@ target_link_libraries(
     oxygen::scene
     oxygen::scripting
   PRIVATE
-    oxygen::input
     fmt::fmt-header-only
     glm::glm
 )

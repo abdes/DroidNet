@@ -7,14 +7,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Core/Types/AssetKey.h>
-#include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
@@ -23,20 +23,20 @@
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
 namespace oxygen::vortex::testing::exposure {
@@ -72,16 +72,13 @@ NOLINT_TEST_F(
   ExposureLightingGpuTest, DirectLightRadiancePreservesSupportedRange)
 {
   auto sun = scene->CreateNode("Directional");
-  auto directional = std::make_unique<scene::DirectionalLight>();
-  directional->Common().casts_shadows = false;
-  directional->Common().color_rgb = {
-    .25F,
-    .5F,
-    1.0F,
-  };
-  directional->SetAtmosphereLightSlot(
-    oxygen::scene::AtmosphereLightSlot::kPrimary);
-  ASSERT_TRUE(sun.AttachLight(std::move(directional)));
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .color_rgb = { .25F, .5F, 1.0F },
+      .casts_shadows = false,
+    },
+    .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
+  }));
   sun.GetTransform().SetLocalRotation(glm::quat {
     .70710678F,
     .70710678F,
@@ -89,25 +86,21 @@ NOLINT_TEST_F(
     0,
   });
   auto point_node = scene->CreateNode("Point");
-  auto point = std::make_unique<scene::PointLight>();
-  point->Common().casts_shadows = false;
-  point->Common().color_rgb = {
-    .25F,
-    .5F,
-    1.0F,
-  };
-  point->SetRange(100);
-  ASSERT_TRUE(point_node.AttachLight(std::move(point)));
+  ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .color_rgb = { .25F, .5F, 1.0F },
+      .casts_shadows = false,
+    },
+    .range = 100,
+  }));
   auto spot_node = scene->CreateNode("Spot");
-  auto spot = std::make_unique<scene::SpotLight>();
-  spot->Common().casts_shadows = false;
-  spot->Common().color_rgb = {
-    .25F,
-    .5F,
-    1.0F,
-  };
-  spot->SetRange(100);
-  ASSERT_TRUE(spot_node.AttachLight(std::move(spot)));
+  ASSERT_TRUE(spot_node.GetLight<scene::SpotLight>().Attach({
+    .common = {
+      .color_rgb = { .25F, .5F, 1.0F },
+      .casts_shadows = false,
+    },
+    .range = 100,
+  }));
   spot_node.GetTransform().SetLocalRotation(glm::quat {
     .70710678F,
     .70710678F,
@@ -154,17 +147,11 @@ NOLINT_TEST_F(
           FAIL() << "Expected spot_light to contain a value";
         }
         ASSERT_TRUE(
-          sun.EditLight<scene::DirectionalLight>([kind](auto& light) -> void {
-            light.Common().affects_world = kind == 0;
-          }));
+          sun.GetLight<scene::DirectionalLight>().SetAffectsWorld(kind == 0));
         ASSERT_TRUE(
-          point_node.EditLight<scene::PointLight>([kind](auto& light) -> void {
-            light.Common().affects_world = kind == 1;
-          }));
+          point_node.GetLight<scene::PointLight>().SetAffectsWorld(kind == 1));
         ASSERT_TRUE(
-          spot_node.EditLight<scene::SpotLight>([kind](auto& light) -> void {
-            light.Common().affects_world = kind == 2;
-          }));
+          spot_node.GetLight<scene::SpotLight>().SetAffectsWorld(kind == 2));
         directional_light = sun.GetLightAs<scene::DirectionalLight>();
         point_light = point_node.GetLightAs<scene::PointLight>();
         spot_light = spot_node.GetLightAs<scene::SpotLight>();
@@ -207,15 +194,14 @@ NOLINT_TEST_F(
             SCOPED_TRACE(radiance);
             SCOPED_TRACE(ev);
             const auto intensity = static_cast<float>(radiance / coefficient);
-            ASSERT_TRUE(sun.EditLight<scene::DirectionalLight>(
-              [intensity](
-                auto& light) -> void { light.SetIntensityLux(intensity); }));
-            ASSERT_TRUE(point_node.EditLight<scene::PointLight>(
-              [intensity](
-                auto& light) -> void { light.SetLuminousFluxLm(intensity); }));
-            ASSERT_TRUE(spot_node.EditLight<scene::SpotLight>(
-              [intensity](
-                auto& light) -> void { light.SetLuminousFluxLm(intensity); }));
+            ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().SetIntensityLux(
+              intensity));
+            ASSERT_TRUE(
+              point_node.GetLight<scene::PointLight>().SetLuminousFluxLm(
+                intensity));
+            ASSERT_TRUE(
+              spot_node.GetLight<scene::SpotLight>().SetLuminousFluxLm(
+                intensity));
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, ev));
             const auto pixels = ReadFloatTexture(*probe->color);
             ASSERT_EQ(pixels.size(), 1U);
@@ -250,17 +236,24 @@ NOLINT_TEST_F(
 NOLINT_TEST_F(ExposureLightingGpuTest,
   SourceFailureSurvivesPositiveLightingAndPreservesAutoHistory)
 {
-  auto point_node = scene->CreateNode("Cancellation control");
-  auto light = std::make_unique<scene::PointLight>();
-  light->Common().casts_shadows = false;
-  light->SetRange(100);
-  light->SetLuminousFluxLm(100);
-  ASSERT_TRUE(point_node.AttachLight(std::move(light)));
+  auto carrier = scene->CreateNode("Carrier");
+  auto carried = scene->CreateChildNode(carrier, "Cancellation control");
+  ASSERT_HAS_VALUE(carried);
+  auto& point_node = *carried;
+  ASSERT_TRUE(point_node.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .casts_shadows = false,
+    },
+    .range = 100,
+    .luminous_flux_lm = 100,
+  }));
   auto fill_node = scene->CreateNode("Positive fill");
-  auto fill = std::make_unique<scene::PointLight>();
-  fill->Common().casts_shadows = false;
-  fill->SetRange(100);
-  ASSERT_TRUE(fill_node.AttachLight(std::move(fill)));
+  ASSERT_TRUE(fill_node.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .casts_shadows = false,
+    },
+    .range = 100,
+  }));
   settings.mode = engine::ExposureMode::kAuto;
   frame_delta_seconds = .1F;
   unsigned cases = 0;
@@ -287,14 +280,15 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
           SCOPED_TRACE(prepass);
           depth_mode = prepass ? DepthPrePassMode::kOpaqueAndMasked
                                : DepthPrePassMode::kDisabled;
-          ASSERT_TRUE(point_node.EditLight<scene::PointLight>(
-            [invalid_light](auto& light) -> void {
-              light.SetLuminousFluxLm(invalid_light ? 0.0F : 100.0F);
-            }));
-          ASSERT_TRUE(fill_node.EditLight<scene::PointLight>(
-            [invalid_light](auto& light) -> void {
-              light.SetLuminousFluxLm(invalid_light ? 200.0F : 0.0F);
-            }));
+          ASSERT_TRUE(
+            carrier.GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+          ASSERT_TRUE(
+            point_node.GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+          ASSERT_TRUE(
+            point_node.GetLight<scene::PointLight>().SetLuminousFluxLm(
+              invalid_light ? 0.0F : 100.0F));
+          ASSERT_TRUE(fill_node.GetLight<scene::PointLight>().SetLuminousFluxLm(
+            invalid_light ? 200.0F : 0.0F));
           SetSurface(domain, 1);
           ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
           const auto before
@@ -307,12 +301,12 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
           EXPECT_EQ(before.flags & 12U, 12U);
           if (invalid_light) {
             const auto previous_exposure = probe->exposure;
-            // Deliberately bypass ingress to exercise the renderer's defensive
-            // failure gate.
-            point_node.GetImpl()
-              ->get()
-              .GetComponent<scene::PointLight>()
-              .SetLuminousFluxLm(-100.0F);
+            // The scene takes only finite places, but two of them can add up
+            // to one that is not. The renderer refuses it.
+            constexpr auto kFarthest
+              = glm::vec3 { std::numeric_limits<float>::max() };
+            ASSERT_TRUE(carrier.GetTransform().SetLocalPosition(kFarthest));
+            ASSERT_TRUE(point_node.GetTransform().SetLocalPosition(kFarthest));
             ASSERT_NO_FATAL_FAILURE(
               RenderSurface(forward, 0, 1, ExpectedViewOutcome::kRejected));
             const auto retained = Read<ExposureStateData>(
@@ -435,8 +429,7 @@ NOLINT_TEST_F(
             mesh_node.GetRenderable().ResolveSubmeshMaterial(
               oxygen::data::LodIndex { 0 }, oxygen::data::SubmeshIndex { 0 })));
           ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
-          // Register one material first, then the other, to exercise each
-          // actual material-sorted raster order; assert the resulting order.
+          // Both raster orders have to give the same picture.
           if (negative_first) {
             set_blocker(domain, 1);
           } else {
@@ -445,29 +438,17 @@ NOLINT_TEST_F(
           ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
           ASSERT_EQ(probe->raster_depths.size(), 2U);
           if (probe->raster_depths.at(0) != (negative_first ? 0.0F : .25F)) {
-            // Keep the image identical while reversing which scene node owns
-            // each surface; verify the renderer's resulting raster order.
-            const auto negative
-              = mesh_node.GetRenderable().ResolveSubmeshMaterial(
-                oxygen::data::LodIndex { 0 }, oxygen::data::SubmeshIndex { 0 });
-            const auto positive
-              = blocker.GetRenderable().ResolveSubmeshMaterial(
-                oxygen::data::LodIndex { 0 }, oxygen::data::SubmeshIndex { 0 });
-            ASSERT_TRUE(mesh_node.GetRenderable().SetMaterialOverride(
-              FirstSurfaceOf(mesh_node), positive));
-            ASSERT_TRUE(blocker.GetRenderable().SetMaterialOverride(
-              FirstSurfaceOf(blocker), negative));
-            mesh_node.GetTransform().SetLocalPosition({
-              0,
-              0,
-              .25F,
-            });
-            blocker.GetTransform().SetLocalPosition({
-              0,
-              0,
-              0,
-            });
-            std::swap(mesh_node, blocker);
+            // A draw that is shown again goes behind the others.
+            auto& first = negative_first ? blocker : mesh_node;
+            const auto show = [&first](const bool visible) -> void {
+              first.GetFlags().SetLocalValue(
+                scene::SceneNodeFlags::kVisible, visible);
+            };
+            show(false);
+            expected_draws = 1;
+            ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
+            show(true);
+            expected_draws = 2;
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
             ASSERT_EQ(probe->raster_depths.size(), 2U);
           }
@@ -524,13 +505,13 @@ NOLINT_TEST_F(
 
 NOLINT_TEST_F(ExposureLightingGpuTest, StaticSkyDiffusePreservesSupportedRange)
 {
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(true);
-  sky.SetSource(scene::environment::SkyLightSource::kSpecifiedCubemap);
-  sky.SetLowerHemisphereIsSolidColor(false);
-  sky.SetSpecularIntensity(0);
-  sky.SetDiffuseIntensity(1);
+  auto sky = scene->GetSkyLight();
+  EXPECT_TRUE(sky.Attach({
+    .source = scene::environment::SkyLightSource::kSpecifiedCubemap,
+    .diffuse_intensity = 1,
+    .specular_intensity = 0,
+    .lower_hemisphere_is_solid_color = false,
+  }));
   unsigned cases = 0;
   for (const Pixel source_color : {
          Pixel {
@@ -620,18 +601,15 @@ NOLINT_TEST_F(ExposureLightingGpuTest, StaticSkyDiffusePreservesSupportedRange)
 NOLINT_TEST_F(ExposureLightingGpuTest,
   EnabledSkyLightsLitSurfacesButLeavesUnlitMaterialsUnchanged)
 {
-  auto& sky
-    = scene->GetEnvironment()->AddSystem<scene::environment::SkyLight>();
-  sky.SetEnabled(true);
-  sky.SetLowerHemisphereIsSolidColor(false);
-  auto& fog = scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetFogDensity(0.01F);
-  fog.SetHeightFalloffPerMeter(0.0F);
-  fog.SetFogInscatteringLuminance(glm::vec3(1000.0F));
-  fog.SetRenderInMainPass(false);
-  fog.SetVisibleInRealTimeSkyCaptures(true);
+  auto sky = scene->GetSkyLight();
+  EXPECT_TRUE(sky.Attach({ .lower_hemisphere_is_solid_color = false }));
+  EXPECT_TRUE(scene->GetFog().Attach({
+    .extinction_sigma_t_per_m = 0.01F,
+    .height_falloff_per_m = 0.0F,
+    .fog_inscattering_luminance = glm::vec3(1000.0F),
+    .render_in_main_pass = false,
+    .visible_in_real_time_sky_captures = true,
+  }));
   const Pixel expected { 0.25F, 0.5F, 0.75F, 1.0F };
   for (const bool forward : { false, true }) {
     for (const bool unlit : { false, true }) {
@@ -669,6 +647,75 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
       }
     }
   }
+}
+
+//! An unlit surface shows its base color and its emission, whatever light falls
+//! on it, and in each of the ways to shade it.
+NOLINT_TEST_F(
+  ExposureLightingGpuTest, UnlitSurfaceShowsBaseColorAndEmissionInAnyLight)
+{
+  const Pixel base { 0.25F, 0.5F, 0.75F, 1.0F };
+  constexpr auto kEmission = 0.5F;
+  const auto set_unlit_surface
+    = [&](const data::MaterialDomain domain) -> void {
+    auto material = data::pak::render::MaterialAssetDesc {};
+    material.material_domain = static_cast<std::uint8_t>(domain);
+    material.flags = data::pak::render::kMaterialFlag_NoTextureSampling
+      | data::pak::render::kMaterialFlag_DoubleSided
+      | data::pak::render::kMaterialFlag_Unlit;
+    if (domain == data::MaterialDomain::kMasked) {
+      material.flags |= data::pak::render::kMaterialFlag_AlphaTest;
+    }
+    for (unsigned c = 0U; c < 4U; ++c) {
+      material.base_color[c] = base[c];
+    }
+    for (auto& value : material.emissive_factor) {
+      value = kEmission;
+    }
+    material.roughness = data::Unorm16 { 1.0F };
+    material.ambient_occlusion = data::Unorm16 { 1.0F };
+    material.normal_scale = 1.0F;
+    ASSERT_TRUE(
+      mesh_node.GetRenderable().SetMaterialOverride(FirstSurfaceOf(mesh_node),
+        std::make_shared<data::MaterialAsset>(
+          data::AssetKey::FromVirtualPath("/test/Lighting/Unlit-"
+            + std::to_string(++material_sequence) + ".omat"),
+          material, std::vector<data::ShaderReference> {})));
+  };
+  auto own_light = std::optional<float> {};
+  const auto expect_own_light = [&](const char* light) -> void {
+    for (const auto domain :
+      { data::MaterialDomain::kOpaque, data::MaterialDomain::kMasked }) {
+      for (const bool forward : { false, true }) {
+        SCOPED_TRACE(::testing::Message()
+          << light << " domain=" << static_cast<int>(domain)
+          << " forward=" << forward);
+        ASSERT_NO_FATAL_FAILURE(set_unlit_surface(domain));
+        ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F));
+        const auto pixel = ReadFloatTexture(*probe->color).at(0);
+        for (unsigned c = 0U; c < 3U; ++c) {
+          EXPECT_NEAR(pixel[c] / pixel[2],
+            (base[c] + kEmission) / (base[2] + kEmission), 1.0e-4F);
+        }
+        if (!own_light) {
+          own_light = pixel[2];
+        }
+        EXPECT_NEAR(pixel[2], *own_light, *own_light * 1.0e-4F);
+      }
+    }
+  };
+  expect_own_light("no light");
+  auto lamp = scene->CreateNode("Lamp");
+  ASSERT_TRUE(lamp.GetLight<scene::PointLight>().Attach({
+    .range = 10.0F,
+    .luminous_flux_lm = 1000.0F,
+  }));
+  expect_own_light("lamp");
+  auto sun = scene->CreateNode("Sun");
+  ASSERT_TRUE(sun.GetLight<scene::DirectionalLight>().Attach({
+    .intensity_lux = 1000.0F,
+  }));
+  expect_own_light("lamp and sun");
 }
 
 } // namespace oxygen::vortex::testing::exposure

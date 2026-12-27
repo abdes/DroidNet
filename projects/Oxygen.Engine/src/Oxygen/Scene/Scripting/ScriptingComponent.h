@@ -25,8 +25,9 @@
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Data/ScriptAsset.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
@@ -45,6 +46,10 @@ class ScriptingComponent final : public Component {
 
 public:
   //! Represents a single script attachment slot.
+  /*!
+   A copy of a slot shares its values: it reads the present ones as long as the
+   slot is on its node, and the last ones after that.
+  */
   class Slot {
   public:
     enum class CompileState : uint8_t {
@@ -80,10 +85,10 @@ public:
         Iterator() = default;
         explicit Iterator(const Slot* slot, bool is_end) noexcept
           : slot_(slot)
-          , override_it_((slot != nullptr) ? slot->overrides_.begin()
+          , override_it_((slot != nullptr) ? slot->values_->overrides.begin()
                                            : OverrideIterator {})
-          , override_end_(
-              (slot != nullptr) ? slot->overrides_.end() : OverrideIterator {})
+          , override_end_((slot != nullptr) ? slot->values_->overrides.end()
+                                            : OverrideIterator {})
           , in_overrides_(!is_end)
           , at_end_(is_end || slot == nullptr)
         {
@@ -94,14 +99,14 @@ public:
 
         auto operator*() const -> ParameterEntry
         {
-          if (in_overrides_) {
-            return ParameterEntry {
-              .key = override_it_->first,
-              .value = std::cref(override_it_->second),
-            };
+          if (!in_overrides_ && default_it_) {
+            const auto entry = **default_it_;
+            return ParameterEntry { .key = entry.key, .value = entry.value };
           }
-          const auto entry = *default_it_.value();
-          return ParameterEntry { .key = entry.key, .value = entry.value };
+          return ParameterEntry {
+            .key = override_it_->first,
+            .value = std::cref(override_it_->second),
+          };
         }
 
         auto operator++() -> Iterator&
@@ -112,8 +117,8 @@ public:
 
           if (in_overrides_) {
             ++override_it_;
-          } else {
-            ++default_it_.value();
+          } else if (default_it_) {
+            ++(*default_it_);
           }
           AdvanceToVisible();
           return *this;
@@ -228,6 +233,12 @@ public:
       return diagnostics_;
     }
 
+    //! Names this slot within its component, for as long as it exists.
+    [[nodiscard]] auto Id() const noexcept -> RuntimeScriptSlotId
+    {
+      return slot_id_;
+    }
+
     [[nodiscard]] auto IsDisabled() const noexcept -> bool
     {
       return compile_state_ == CompileState::kCompilationFailed;
@@ -239,6 +250,12 @@ public:
       return executable_;
     }
 
+    //! Whether its script runs: the code is there, and did not fail.
+    [[nodiscard]] auto IsActive() const noexcept -> bool
+    {
+      return compile_state_ == CompileState::kReady && executable_ != nullptr;
+    }
+
     auto Run() const noexcept -> void
     {
       if (executable_) {
@@ -248,12 +265,13 @@ public:
 
     [[nodiscard]] auto OverrideParameters() const
     {
-      return overrides_ | std::views::transform([](const auto& kv) -> auto {
-        return ParameterEntry {
-          .key = kv.first,
-          .value = std::cref(kv.second),
-        };
-      });
+      return values_->overrides
+        | std::views::transform([](const auto& kv) -> auto {
+            return ParameterEntry {
+              .key = kv.first,
+              .value = std::cref(kv.second),
+            };
+          });
     }
 
     //! Returns a view of effective parameters (overrides first, then defaults
@@ -273,9 +291,9 @@ public:
       std::string_view key) const noexcept
       -> std::optional<std::reference_wrapper<const data::ScriptParam>>
     {
-      const auto it = std::ranges::find_if(overrides_,
+      const auto it = std::ranges::find_if(values_->overrides,
         [key](const auto& pair) -> auto { return pair.first == key; });
-      if (it == overrides_.end()) {
+      if (it == values_->overrides.end()) {
         return std::nullopt;
       }
       return std::cref(it->second);
@@ -288,9 +306,9 @@ public:
     [[nodiscard]] auto TryGetBoundNode(std::string_view key) const noexcept
       -> std::optional<NodeHandle>
     {
-      const auto it = std::ranges::find_if(node_bindings_,
+      const auto it = std::ranges::find_if(values_->node_bindings,
         [key](const auto& pair) -> bool { return pair.first == key; });
-      if (it == node_bindings_.end()) {
+      if (it == values_->node_bindings.end()) {
         return std::nullopt;
       }
       return it->second;
@@ -298,12 +316,17 @@ public:
 
   private:
     friend class ScriptingComponent;
-    uint64_t slot_id_ { 0 };
+
+    struct Values {
+      std::vector<std::pair<std::string, data::ScriptParam>> overrides;
+      //! Node parameters resolved to the nodes of the scene they attach to.
+      std::vector<std::pair<std::string, NodeHandle>> node_bindings;
+    };
+
+    RuntimeScriptSlotId slot_id_ { 0 };
     int32_t execution_order_ { 0 };
     std::shared_ptr<const data::ScriptAsset> asset_;
-    std::vector<std::pair<std::string, data::ScriptParam>> overrides_;
-    //! Node parameters resolved to the nodes of the scene they attach to.
-    std::vector<std::pair<std::string, NodeHandle>> node_bindings_;
+    std::shared_ptr<Values> values_ { std::make_shared<Values>() };
     CompileState compile_state_ { CompileState::kPendingCompilation };
     std::vector<Diagnostic> diagnostics_;
     std::shared_ptr<const scripting::ScriptExecutable> executable_;
@@ -311,18 +334,20 @@ public:
 
   //! Default constructor.
   OXGN_SCN_API ScriptingComponent() = default;
-  OXGN_SCN_API explicit ScriptingComponent(
-    NodeHandle owner_node, observer_ptr<internal::IMutationCollector> collector)
-    : owner_node_(std::move(owner_node))
-    , mutation_collector_(collector)
-  {
-  }
 
   //! Virtual destructor.
   OXGN_SCN_API ~ScriptingComponent() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(ScriptingComponent)
-  OXYGEN_DEFAULT_MOVABLE(ScriptingComponent)
+  //! The slots of a copy have values of their own.
+  OXGN_SCN_API ScriptingComponent(const ScriptingComponent& other);
+  ScriptingComponent(ScriptingComponent&&) = default;
+  // To assign would change it without the scene knowing.
+  auto operator=(const ScriptingComponent&) -> ScriptingComponent& = delete;
+  auto operator=(ScriptingComponent&&) -> ScriptingComponent& = delete;
+
+  //! What the scene notes when it comes to a node or goes from it. Its slots
+  //! are noted one by one.
+  using Change = detail::NotNoted;
 
   //! Runtime-only identity for this component incarnation; never serialized.
   //! Construction/copy/clone creates a new identity; storage moves preserve it.
@@ -334,18 +359,19 @@ public:
   //! Adds a new script slot to this component, with the execution order of
   //! its instance (lower runs earlier).
   //! Invalidates previously obtained slot references and spans.
-  OXGN_SCN_API auto AddSlot(std::shared_ptr<const data::ScriptAsset> asset,
-    int32_t execution_order = 0) -> void;
+  OXGN_SCN_API auto AddSlot(detail::WriteKey key,
+    std::shared_ptr<const data::ScriptAsset> asset, int32_t execution_order = 0)
+    -> detail::WriteResult<detail::NotNoted>;
 
   //! Removes a script slot by reference.
   //! Invalidates previously obtained slot references and spans.
-  OXGN_SCN_API auto RemoveSlot(const Slot& slot) -> bool;
+  OXGN_SCN_API auto RemoveSlot(detail::WriteKey key, const Slot& slot)
+    -> detail::WriteResult<detail::SlotChange>;
 
-  //! Returns the stable slot index for a slot reference, if present.
-  [[nodiscard]] OXGN_SCN_API auto TryGetSlotIndex(
-    const Slot& slot) const noexcept -> std::optional<ScriptSlotIndex>;
-
-  OXGN_SCN_API auto EmitActiveSlotDeactivations() const -> void;
+  //! Returns the slot with this id, or null when it has been removed. Valid
+  //! until a slot is added or removed.
+  OXGN_SCN_NDAPI auto TryGetSlot(RuntimeScriptSlotId slot_id) const noexcept
+    -> observer_ptr<const Slot>;
 
   //! Returns a read-only view of active script slots.
   [[nodiscard]] auto Slots() const noexcept -> std::span<const Slot>
@@ -355,32 +381,35 @@ public:
 
   //! Sets a runtime parameter override for a specific script slot.
   //! The slot reference must come from this component's current Slots() view.
-  OXGN_SCN_API auto SetParameter(
-    const Slot& slot, std::string_view name, data::ScriptParam value) -> bool;
+  OXGN_SCN_API auto SetParameter(detail::WriteKey key, const Slot& slot,
+    std::string_view name, data::ScriptParam value)
+    -> detail::WriteResult<detail::NotNoted>;
 
   //! Removes a slot's override of a parameter, and its node binding; the
-  //! declared default applies again. Returns false when there was none.
-  OXGN_SCN_API auto RemoveParameter(const Slot& slot, std::string_view name)
-    -> bool;
+  //! declared default applies again. Refused when there was none.
+  OXGN_SCN_API auto RemoveParameter(detail::WriteKey key, const Slot& slot,
+    std::string_view name) -> detail::WriteResult<detail::NotNoted>;
 
   //! Gives a slot a new version of its script asset, such as one whose
   //! declarations were re-read from changed source. Overrides and node
   //! bindings are kept; the executable is replaced separately.
-  OXGN_SCN_API auto ReplaceSlotAsset(
-    const Slot& slot, std::shared_ptr<const data::ScriptAsset> asset) -> bool;
+  OXGN_SCN_API auto ReplaceSlotAsset(detail::WriteKey key, const Slot& slot,
+    std::shared_ptr<const data::ScriptAsset> asset)
+    -> detail::WriteResult<detail::NotNoted>;
 
   //! Binds a node parameter of a slot to a scene node. A node parameter
   //! stores a node index of its scene asset; whoever creates the nodes binds
   //! it to the node created for that index.
-  OXGN_SCN_API auto BindNodeParameter(
-    const Slot& slot, std::string_view name, NodeHandle node) -> bool;
+  OXGN_SCN_API auto BindNodeParameter(detail::WriteKey key, const Slot& slot,
+    std::string_view name, NodeHandle node)
+    -> detail::WriteResult<detail::NotNoted>;
 
   //! Re-points the node bindings of a freshly cloned component. A binding whose
   //! target is a key of `clones` follows it to the clone. Any other binding is
   //! kept when the clone stays in the scene of its original
   //! (`same_scene`), and dropped otherwise, so a clone never points into
   //! another scene. Returns the number of bindings dropped.
-  OXGN_SCN_API auto RemapNodeBindings(
+  OXGN_SCN_API auto RemapNodeBindings(detail::WriteKey key,
     const std::unordered_map<NodeHandle, NodeHandle>& clones, bool same_scene)
     -> size_t;
 
@@ -402,13 +431,15 @@ public:
     -> Slot::EffectiveParametersView;
 
   //! Marks a slot as ready and installs its executable implementation.
-  OXGN_SCN_NDAPI auto MarkSlotReady(const Slot& slot,
-    std::shared_ptr<const scripting::ScriptExecutable> executable) -> bool;
+  OXGN_SCN_API auto MarkSlotReady(detail::WriteKey key, const Slot& slot,
+    std::shared_ptr<const scripting::ScriptExecutable> executable)
+    -> detail::WriteResult<detail::SlotChange>;
 
   //! Marks a slot as compilation-failed and disables execution.
   //! Failure is recorded only once per slot.
-  OXGN_SCN_NDAPI auto MarkSlotCompilationFailed(
-    const Slot& slot, std::string diagnostic_message) -> bool;
+  OXGN_SCN_API auto MarkSlotCompilationFailed(
+    detail::WriteKey key, const Slot& slot, std::string diagnostic_message)
+    -> detail::WriteResult<detail::SlotChange>;
 
   //! Indicates that this component supports deep cloning.
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
@@ -426,35 +457,21 @@ private:
     RuntimeIncarnation() = default;
     ~RuntimeIncarnation() = default;
     RuntimeIncarnation(const RuntimeIncarnation& /*unused*/) { }
-    auto operator=(const RuntimeIncarnation& other) -> RuntimeIncarnation&
-    {
-      if (this != &other) {
-        value = Uuid::Generate();
-      }
-      return *this;
-    }
+    auto operator=(const RuntimeIncarnation&) -> RuntimeIncarnation& = delete;
     RuntimeIncarnation(RuntimeIncarnation&& other) noexcept
       : value(std::exchange(other.value, Uuid {}))
     {
     }
-    auto operator=(RuntimeIncarnation&& other) noexcept -> RuntimeIncarnation&
-    {
-      if (this != &other) {
-        value = std::exchange(other.value, Uuid {});
-      }
-      return *this;
-    }
+    auto operator=(RuntimeIncarnation&&) -> RuntimeIncarnation& = delete;
   };
 
-  [[nodiscard]] auto FindSlotById(uint64_t slot_id) noexcept
+  [[nodiscard]] auto FindSlotById(RuntimeScriptSlotId slot_id) noexcept
     -> std::vector<Slot>::iterator;
-  [[nodiscard]] auto FindSlotById(uint64_t slot_id) const noexcept
+  [[nodiscard]] auto FindSlotById(RuntimeScriptSlotId slot_id) const noexcept
     -> std::vector<Slot>::const_iterator;
 
   std::vector<Slot> slots_;
   uint64_t next_slot_id_ { 1 };
-  NodeHandle owner_node_;
-  observer_ptr<internal::IMutationCollector> mutation_collector_;
   RuntimeIncarnation incarnation_;
 };
 

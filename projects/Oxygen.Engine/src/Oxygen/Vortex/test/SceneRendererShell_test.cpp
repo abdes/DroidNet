@@ -47,14 +47,16 @@
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
-#include <Oxygen/Vortex/Resources/GeometryUploader.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/ResidentTextures.h>
+#include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestEngine.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
-#include <Oxygen/Vortex/test/Fixtures/TextureBinderPayloads.h>
+#include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 
 namespace {
 
@@ -380,10 +382,12 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
     = RendererCapabilityFamily::kScenePreparation
     | RendererCapabilityFamily::kGpuUploadAndAssetBinding;
   constexpr auto kLodBudget
-    = oxygen::vortex::resources::GeometryUploader::MaintenanceLimits {}
-        .max_reclaimed_lods_per_frame;
+    = oxygen::vortex::resources::GeometryResidency::Limits {}
+        .max_eviction_visits_per_frame;
   constexpr std::size_t kAssetCount = kLodBudget + 1U;
   constexpr std::size_t kBuffersPerAsset = 2U;
+  // The rows of its shapes, which go when it ends.
+  constexpr std::size_t kBuffersPerScene = 1U;
 
   auto graphics = std::make_shared<FakeGraphics>();
   graphics->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
@@ -432,7 +436,7 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
     oxygen::data::AssetKey::FromVirtualPath("/test/Maintenance/Surface.omat"),
     material_description);
   material->SetTextureResourceKeys({ texture_key });
-  const std::shared_ptr<oxygen::data::Mesh> mesh
+  std::shared_ptr<oxygen::data::Mesh> mesh
     = oxygen::data::MeshBuilder(
       oxygen::data::LodIndex {}, "Maintenance triangle")
         .WithVertices(vertices)
@@ -446,13 +450,13 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
         })
         .EndSubMesh()
         .Build();
-  auto scene = std::make_shared<oxygen::scene::Scene>(
-    "No-view maintenance", kAssetCount + 1U);
+  auto scene = std::make_shared<oxygen::scene::Scene>("No-view maintenance");
   std::vector<oxygen::data::AssetKey> keys;
   keys.reserve(kAssetCount);
   for (std::size_t index = 0U; index < kAssetCount; ++index) {
     keys.push_back(oxygen::data::AssetKey::FromVirtualPath(
       "/test/Maintenance/" + std::to_string(index) + ".ogeo"));
+    loader.SetAssetLoaded(keys.back());
     oxygen::data::pak::geometry::GeometryAssetDesc description {};
     description.lod_count = 1U;
     std::ranges::copy(std::array { -0.25F, -0.25F, 0.5F },
@@ -489,6 +493,16 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   scene_renderer->PrimePreparedViews(context);
   ASSERT_GE(
     graphics->buffer_log_.copies.size(), kAssetCount * kBuffersPerAsset);
+  // The texture is sent in the next frame, and is there in the one after it.
+  begin_renderer_frame(SequenceNumber { 2U }, Slot { 1U });
+  scene_renderer->OnFrameStart(frame);
+  begin_renderer_frame(SequenceNumber { 3U }, Slot { 2U });
+  scene_renderer->OnFrameStart(frame);
+  const auto texture
+    = renderer->GetTextureResidency()->Textures().Find(texture_key);
+  ASSERT_TRUE(texture);
+  ASSERT_EQ(
+    texture->state, oxygen::vortex::resources::ResidentTexture::State::kReady);
   auto& registry = graphics->GetResourceRegistry();
   // Retired resources leave the registry when their frame slot completes.
   const auto complete_retired_frames = [&graphics] -> void {
@@ -502,33 +516,36 @@ NOLINT_TEST(SceneRendererShellProofSurfaceTest,
   ASSERT_NE(queue, nullptr);
   const auto submissions = queue->submitted_batches;
   const auto copies = graphics->buffer_log_.copies.size();
+  // The asset loader evicts only what nobody holds.
   context.frame_views.clear();
+  scene = std::make_shared<oxygen::scene::Scene>("Empty");
+  context.scene = observer_ptr<oxygen::scene::Scene> { scene.get() };
+  mesh.reset();
   for (const auto key : keys) {
     loader.EmitGeometryAssetEviction(
       key, oxygen::content::EvictionReason::kClear);
   }
-  begin_renderer_frame(SequenceNumber { 2U }, Slot { 1U });
+  begin_renderer_frame(SequenceNumber { 4U }, Slot { 0U });
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
-  const auto after_first = before - (kLodBudget * kBuffersPerAsset);
+  const auto after_first
+    = before - kBuffersPerScene - (kLodBudget * kBuffersPerAsset);
   EXPECT_EQ(registry.GetRegisteredResourceCount(), after_first);
   EXPECT_EQ(queue->submitted_batches, submissions);
   scene_renderer->OnStandaloneFrameStart(
-    SequenceNumber { 2U }, Slot { 1U }, std::nullopt);
-  context.frame_sequence = SequenceNumber { 2U };
-  context.frame_slot = Slot { 1U };
+    SequenceNumber { 4U }, Slot { 0U }, std::nullopt);
+  context.frame_sequence = SequenceNumber { 4U };
+  context.frame_slot = Slot { 0U };
   scene_renderer->PrimePreparedViews(context);
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
   EXPECT_EQ(registry.GetRegisteredResourceCount(), after_first);
   EXPECT_EQ(queue->submitted_batches, submissions);
-  context.scene.reset();
-  scene.reset();
-  begin_renderer_frame(SequenceNumber { 3U }, Slot { 2U });
+  begin_renderer_frame(SequenceNumber { 5U }, Slot { 1U });
   scene_renderer->OnFrameStart(frame);
   complete_retired_frames();
   EXPECT_EQ(registry.GetRegisteredResourceCount(),
-    before - (kAssetCount * kBuffersPerAsset));
+    before - kBuffersPerScene - (kAssetCount * kBuffersPerAsset));
   EXPECT_EQ(queue->submitted_batches, submissions);
   EXPECT_EQ(graphics->buffer_log_.copies.size(), copies);
 }

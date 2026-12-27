@@ -9,26 +9,34 @@
 #include <cstdint>
 #include <vector>
 
+#include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 
 namespace oxygen::vortex {
 
 inline constexpr std::uint32_t kMaxDirectionalCascades = 4U;
 
-//! CPU preparation and inspection data; only the header and records are
-//! uploaded.
+//! The maps that a view reads of one kind of local light.
+struct LocalShadowSummary {
+  std::uint32_t count { 0U };
+  //! The texture that has the first of them.
+  ShaderVisibleIndex first_surface { kInvalidShaderVisibleIndex };
+};
+
+//! What was published of the shadows of one view. How it reads each local light
+//! is in `ShadowService::InspectLocalShadows`.
 struct ShadowFrameData {
   ShadowFrameBindings bindings {};
   // Routed through the lighting header after shadow publication succeeds.
   ShaderVisibleIndex directional_shadow_map_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex local_shadow_map_srv { kInvalidShaderVisibleIndex };
   std::vector<LightShadowReference> directional_shadow_references;
-  std::vector<LightShadowReference> local_shadow_references;
-  std::vector<LightSelectionIndex> local_quality_omissions;
+  //! At the index of each light, whether it shines or not.
+  std::uint32_t local_reference_count { 0U };
+  LocalShadowSummary spot_maps;
+  LocalShadowSummary point_maps;
   std::vector<DirectionalShadowRecord> directional_records;
   std::vector<ShadowCascadeBinding> cascades;
-  std::vector<ProjectedLocalShadowRecord> projected_local_records;
-  std::vector<CubeLocalShadowRecord> cube_local_records;
 };
 
 } // namespace oxygen::vortex

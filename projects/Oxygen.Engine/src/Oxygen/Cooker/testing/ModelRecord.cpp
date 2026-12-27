@@ -27,8 +27,11 @@ auto ModelRecord::Source(const std::string_view source) -> ModelRecord&
   if (source.starts_with('/')) {
     source_ = std::string(source);
   } else {
-    source_
-      = identity_.substr(0U, identity_.rfind('/') + 1U) + std::string(source);
+    const auto slash = identity_.rfind('/');
+    const auto folder = slash == std::string::npos
+      ? std::string {}
+      : identity_.substr(0U, slash + 1U);
+    source_ = folder + std::string(source);
   }
   return *this;
 }

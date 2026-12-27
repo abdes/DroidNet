@@ -96,6 +96,20 @@ public:
     -> bool = 0;
   [[nodiscard]] virtual auto HasKeyReferences(
     const data::AssetKey& key) const noexcept -> bool = 0;
+
+  //! Whether what asset `key` binds when it loads depends on the mounted
+  //! layers.
+  /*!
+   A scene always does: its physics sidecar, which the scene does not
+   reference, is searched in every layer.
+  */
+  [[nodiscard]] auto BindsThroughLayers(
+    const data::AssetKey& key) const noexcept -> bool
+  {
+    return HasKeyReferences(key)
+      || GetAssetType(key) == data::AssetType::kScene;
+  }
+
   [[nodiscard]] virtual auto FindAssetKeyByVirtualPath(
     std::string_view path) const -> std::optional<data::AssetKey> = 0;
   [[nodiscard]] virtual auto GetAssetCount() const noexcept -> size_t = 0;

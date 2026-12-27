@@ -91,13 +91,14 @@ public:
 protected:
   [[nodiscard]] auto BuildWindowProperties() const
     -> platform::window::Properties override;
+  auto InstallInput(engine::InputSystem& input) -> void override;
   auto OnScenePublished(engine::FrameContext& context) -> void override;
   auto BuildViews(engine::FrameContext& context, host::HostViews& views)
     -> void override;
 
 private:
   auto StageInitialScene() -> void;
-  auto InitInputBindings() noexcept -> bool;
+  auto CreateInput() -> void;
   //! Switches between the ground and the swimming mapping contexts.
   auto SetSwimmingMode(bool swimming) -> void;
 

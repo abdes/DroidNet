@@ -15,7 +15,6 @@
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::TraversalOrder;
-using oxygen::scene::VisitResult;
 
 using oxygen::scene::testing::SceneTraversalBasicTest;
 
@@ -35,7 +34,7 @@ namespace {
 NOLINT_TEST_F(SceneTraversalBasicTest, EmptySceneTraversal)
 {
   // Arrange: Clear the scene to make it empty
-  scene_->Clear();
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
 
   // Act: Traverse the empty scene
   const auto result = GetTraversal().Traverse(CreateTrackingVisitor());
@@ -48,7 +47,7 @@ NOLINT_TEST_F(SceneTraversalBasicTest, EmptySceneTraversal)
 NOLINT_TEST_F(SceneTraversalBasicTest, SingleNodeTraversal)
 {
   // Arrange: Clear scene and create a single node
-  scene_->Clear();
+  scene_ = std::make_shared<oxygen::scene::Scene>("empty");
   auto single_node = CreateNode("single");
 
   // Act: Traverse the scene with one node

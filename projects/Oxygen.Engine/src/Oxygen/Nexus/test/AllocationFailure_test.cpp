@@ -9,11 +9,11 @@
 #include <new>
 #include <optional>
 #include <utility>
-#include <variant>
+#include <vector>
 
 #include <Oxygen/Base/Macros.h>
-#include <Oxygen/Graphics/Common/Detail/DeferredReclaimer.h>
-#include <Oxygen/Nexus/FrameDrivenIndexReuse.h>
+#include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Nexus/IndexReuse.h>
 #include <Oxygen/Nexus/RetirementState.h>
 #include <Oxygen/Testing/GTest.h>
@@ -75,7 +75,7 @@ auto operator delete(void* block, std::size_t /*size*/) noexcept -> void
 
 namespace {
 using oxygen::nexus::FinalizeResult;
-using oxygen::nexus::FrameDrivenIndexReuse;
+using oxygen::nexus::IndexPool;
 using oxygen::nexus::IndexReuse;
 
 NOLINT_TEST(
@@ -122,57 +122,52 @@ NOLINT_TEST(
   EXPECT_EQ(core.GetTelemetrySnapshot().pending_count, 0U);
 }
 
-NOLINT_TEST(
-  IndexReuseAllocationFailure, FailedActivationPreservesPendingActions)
+NOLINT_TEST(IndexPoolAllocationFailure, FailedGrowthGivesOutNothing)
 {
-  int exercised_failures = 0;
-  // Exercise every allocation in the executable's adapter/core activation.
-  for (int fail_after = 0; fail_after < 8; ++fail_after) {
-    oxygen::graphics::detail::DeferredReclaimer reclaimer;
-    int returned = 0;
-    FrameDrivenIndexReuse<uint64_t> adapter(reclaimer,
-      [&](uint64_t, std::monostate) noexcept -> void { ++returned; });
-    adapter.Release(adapter.ActivateSlot(0));
-    adapter.Release(adapter.ActivateSlot(1));
-    bool failed = false;
-    {
-      FailAllocations fail(fail_after);
-      try {
-        (void)adapter.ActivateSlot(kGrowthProbeIndex);
-      } catch (const std::bad_alloc&) {
-        failed = true;
-      }
-    }
-    if (failed) {
-      ++exercised_failures;
-      EXPECT_EQ(adapter.GetTelemetrySnapshot().allocate_calls, 2U);
-      EXPECT_EQ(adapter.ActivateSlot(kGrowthProbeIndex).generation.get(), 1U);
-    }
-    reclaimer.OnBeginFrame(oxygen::frame::Slot { 0 });
-    EXPECT_EQ(returned, 2);
-    EXPECT_EQ(adapter.GetTelemetrySnapshot().pending_count, 0U);
-  }
-  EXPECT_GE(exercised_failures, 4);
-}
+  IndexPool<uint64_t> pool;
+  const auto live = pool.Allocate();
+  const auto freed = pool.Allocate();
+  EXPECT_TRUE(pool.ReleaseNow(freed));
 
-NOLINT_TEST(
-  IndexReuseAllocationFailure, AdapterReleaseAndCompletionDoNotAllocateInNexus)
-{
-  oxygen::graphics::detail::DeferredReclaimer reclaimer;
-  uint64_t returned = 0;
-  FrameDrivenIndexReuse<uint64_t> adapter(
-    reclaimer, [&](uint64_t, std::monostate) noexcept -> void { ++returned; });
-  const auto first = adapter.ActivateSlot(0);
-  const auto second = adapter.ActivateSlot(1);
-  const auto rejected_before = AllocationControl::Current().rejected;
+  // One of these could have the free index. All or none are given out.
+  auto handles = std::vector<IndexPool<uint64_t>::Handle>(kGrowthProbeIndex);
+  bool failed = false;
   {
     FailAllocations fail;
-    adapter.Release(first);
-    adapter.Release(second);
-    reclaimer.OnBeginFrame(oxygen::frame::Slot { 0 });
+    try {
+      pool.Allocate(handles);
+    } catch (const std::bad_alloc&) {
+      failed = true;
+    }
   }
-  EXPECT_EQ(returned, 2U);
+  EXPECT_TRUE(failed);
+  EXPECT_EQ(pool.IndexCount(), 2U);
+  EXPECT_EQ(pool.GetTelemetrySnapshot().allocate_calls, 2U);
+  EXPECT_TRUE(pool.IsHandleCurrent(live));
+  EXPECT_EQ(pool.Allocate().index, freed.index);
+}
+
+NOLINT_TEST(IndexPoolAllocationFailure, ReleaseAndReuseDoNotAllocate)
+{
+  constexpr oxygen::frame::Slot kSlot { 0U };
+  IndexPool<uint64_t> pool;
+  auto handles = std::vector<IndexPool<uint64_t>::Handle>(kGrowthProbeIndex);
+  pool.Allocate(handles);
+  const auto single = pool.Allocate();
+  const auto unseen = pool.Allocate();
+  const auto rejected_before = AllocationControl::Current().rejected;
+  bool all_released = true;
+  {
+    FailAllocations fail;
+    all_released &= pool.Release(handles) == handles.size();
+    all_released &= pool.Release(single);
+    all_released &= pool.ReleaseNow(unseen);
+    pool.OnBeginFrame(kSlot);
+    pool.Allocate(handles);
+  }
+  EXPECT_TRUE(all_released);
   EXPECT_EQ(AllocationControl::Current().rejected, rejected_before);
+  EXPECT_EQ(pool.IndexCount(), handles.size() + 2U);
 }
 } // namespace
 

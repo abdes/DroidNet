@@ -46,8 +46,12 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
-#include <Oxygen/Vortex/Types/AcceptedDrawView.h>
-#include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/ScenePrep/DrawRows.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
+#include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Types/ViewPick.h>
 
 namespace oxygen::vortex {
@@ -124,6 +128,27 @@ namespace {
     return gfx.CreateTexture(desc);
   }
 
+  //! What each draw draws, at its index. When the picture is there, another
+  //! draw can have the index.
+  auto SourcesOf(const sceneprep::PreparedScene& scene)
+    -> std::vector<ViewPickPass::DrawSource>
+  {
+    const auto& rows = scene.Draws();
+    auto sources = std::vector<ViewPickPass::DrawSource>(rows.RowCount());
+    for (auto i = 0U; i < sources.size(); ++i) {
+      const auto& part = rows.At(DrawIndex { i }).part;
+      if (part.shape != kInvalidShapeIndex) {
+        sources.at(i) = {
+          .node = scene.Shapes().At(part.shape).node,
+          .lod_index = part.lod,
+          .submesh_index = part.submesh,
+          .mesh_view_index = part.view,
+        };
+      }
+    }
+    return sources;
+  }
+
   auto IsNearer(const float depth, const float than, const bool reverse_z)
     -> bool
   {
@@ -134,6 +159,8 @@ namespace {
 
 ViewPickPass::ViewPickPass(Renderer& renderer)
   : renderer_(renderer)
+  , list_builder_(std::make_unique<occlusion::internal::IndirectListBuilder>(
+      renderer, "Vortex.ViewPick.Lists"))
 {
 }
 
@@ -182,11 +209,22 @@ auto ViewPickPass::Record(RenderContext& ctx,
     return;
   }
 
-  auto sources = std::vector<PreparedSceneFrame::DrawSource> {};
+  const auto* prepared_frame = ctx.current_view.prepared_frame.get();
+  const auto has_scene
+    = prepared_frame != nullptr && prepared_frame->scene != nullptr;
+  auto sources = std::vector<ViewPickPass::DrawSource> {};
   {
     graphics::GpuEventScope pass_scope(recorder, gpu_work::kViewPickLabel,
       profiling::ProfileGranularity::kTelemetry,
       profiling::ProfileCategory::kPass);
+    // All in the frustum, since the pass has a depth test of its own.
+    const auto draw_list = has_scene
+      ? list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
+          occlusion::internal::IndirectDrawSource::Of(
+            *prepared_frame, prepared_frame->draw_runs),
+          ctx.current_view.draw_visibility,
+          DrawVisibilityPredicate { DrawVisibilityBit::kInFrustum })
+      : occlusion::internal::IndirectDrawList {};
     recorder.BeginTrackingResourceState(
       *ids, graphics::ResourceStates::kRenderTarget, false);
     recorder.BeginTrackingResourceState(
@@ -207,44 +245,22 @@ auto ViewPickPass::Record(RenderContext& ctx,
       .bottom = static_cast<std::int32_t>(rect.height),
     });
 
-    const auto* prepared_frame = ctx.current_view.prepared_frame.get();
-    if (prepared_frame != nullptr
-      && prepared_frame->draw_sources.size()
-        == prepared_frame->GetDrawMetadata().size()) {
-      const auto metadata = prepared_frame->GetDrawMetadata();
-      sources.assign(prepared_frame->draw_sources.begin(),
-        prepared_frame->draw_sources.end());
-      const auto root_constants
-        = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kRootConstants);
-      const auto view_constants
-        = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kViewConstants);
-      const auto accept_mask = PassMask {
-        PassMaskBit::kOpaque,
-        PassMaskBit::kMasked,
-        PassMaskBit::kTransparent,
-      };
-      auto current_alpha_test = std::optional<bool> {};
-      for (const auto [draw, draw_index] :
-        AcceptedDrawView(*prepared_frame, accept_mask)) {
-        if (!draw->flags.IsSet(PassMaskBit::kMainViewVisible)) {
-          continue;
-        }
-        const auto alpha_test
-          = internal::ResolveMeshRasterState(metadata, draw_index).alpha_test;
-        if (current_alpha_test != alpha_test) {
-          recorder.SetPipelineState(
-            BuildPickPipelineDesc(alpha_test, reverse_z));
-          recorder.SetGraphicsRootConstantBufferView(
-            view_constants, ctx.view_constants.GpuAddress());
-          current_alpha_test = alpha_test;
-        }
+    if (has_scene) {
+      sources = SourcesOf(*prepared_frame->scene);
+    }
+    const auto root_constants
+      = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kRootConstants);
+    const auto view_constants
+      = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kViewConstants);
+    occlusion::internal::IndirectListBuilder::Draw(recorder, draw_list,
+      [&](const internal::MeshRasterState& raster_state) -> void {
+        recorder.SetPipelineState(
+          BuildPickPipelineDesc(raster_state.alpha_test, reverse_z));
+        recorder.SetGraphicsRootConstantBufferView(
+          view_constants, ctx.view_constants.GpuAddress());
         recorder.SetGraphicsRoot32BitConstant(
           root_constants, kInvalidShaderVisibleIndex.get(), 1U);
-        recorder.Draw(
-          draw->is_indexed != 0U ? draw->index_count : draw->vertex_count,
-          (std::max)(draw->instance_count, 1U), 0U, draw_index);
-      }
-    }
+      });
   }
 
   auto readback = readbacks->CreateTextureReadback("Vortex.ViewPick");
@@ -317,7 +333,7 @@ auto ViewPickPass::Poll() -> void
 }
 
 auto ViewPickPass::ResolveHits(const PickImage& image,
-  const std::span<const PreparedSceneFrame::DrawSource> sources,
+  const std::span<const ViewPickPass::DrawSource> sources,
   const PickGeometry& geometry) -> ViewPickResult
 {
   struct NodeHit {

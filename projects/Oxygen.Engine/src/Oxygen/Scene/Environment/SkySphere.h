@@ -6,141 +6,110 @@
 
 #pragma once
 
+#include <cstdint>
+#include <optional>
+
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/EnvironmentSystem.h>
+#include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene::environment {
 
 //! Sky background source, from the catalog the cooked scene format shares.
-enum class SkySphereSource : uint8_t {
+enum class SkySphereSource : std::uint8_t {
 // NOLINTNEXTLINE(*-macro-*)
 #define OXSCN_SKY_SPHERE_SOURCE(name, value) name = value,
 #include <Oxygen/Core/Meta/Scene/Environment.inc>
 #undef OXSCN_SKY_SPHERE_SOURCE // NOLINT
 };
 
-//! Scene-global sky background parameters.
+struct SkySphereSettings {
+  bool enabled = true;
+  SkySphereSource source = SkySphereSource::kCubemap;
+  //! For `SkySphereSource::kCubemap`.
+  content::ResourceKey cubemap_resource;
+  //! The illuminance, in lux, that the sky delivers on an upward-facing
+  //! surface. The renderer scales its radiance to it, before intensity and
+  //! tint. Zero uses the radiance as imported.
+  /*!
+   Imported HDR images rarely carry physical units: a typical one delivers a few
+   lux, while a daylight sun delivers tens of thousands. A clear-day sky
+   delivers roughly 10,000 to 25,000 lux, an overcast one 1,000 to 10,000.
+  */
+  float illuminance_lux = 0.0F;
+  //! For `SkySphereSource::kSolidColor`, linear RGB.
+  Vec3 solid_color_rgb { 0.0F };
+  //! Multiplies the radiance of the background. Normalized HDR images often
+  //! need a large one to be bright under a daylight exposure.
+  float intensity = 1.0F;
+  //! Around the up axis of the world.
+  float rotation_radians = 0.0F;
+  Vec3 tint_rgb { 1.0F };
+
+  auto operator==(const SkySphereSettings&) const -> bool = default;
+};
+
+OXGN_SCN_NDAPI auto ValidateSettings(const SkySphereSettings& settings)
+  -> std::optional<EditError>;
+
+//! A cubemap or a color around the scene.
 /*!
- A SkySphere is intended as a background when a procedural atmosphere is not
- present. The renderer chooses between `SkyAtmosphere` and `SkySphere`.
+ It is meant for a scene without a procedural atmosphere. The renderer chooses
+ between the two.
 */
-class SkySphere final : public EnvironmentSystem {
+class SkySphere final : public EnvironmentSystem<SkySphere, SkySphereSettings> {
   OXYGEN_COMPONENT(SkySphere)
 
 public:
-  //! Constructs a default sky sphere.
   SkySphere() = default;
+  explicit SkySphere(const SkySphereSettings& settings)
+    : EnvironmentSystem(settings)
+  {
+  }
 
-  //! Virtual destructor.
   ~SkySphere() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(SkySphere)
-  OXYGEN_DEFAULT_MOVABLE(SkySphere)
+  OXYGEN_MAKE_NON_COPYABLE(SkySphere)
+  OXYGEN_MAKE_NON_MOVABLE(SkySphere)
 
-  //! Sets the background source.
-  auto SetSource(const SkySphereSource source) noexcept -> void
-  {
-    source_ = source;
-  }
-
-  //! Gets the background source.
   [[nodiscard]] auto GetSource() const noexcept -> SkySphereSource
   {
-    return source_;
+    return GetSettings().source;
   }
 
-  //! Sets cubemap resource key (used when source is kCubemap).
-  auto SetCubemapResource(const content::ResourceKey& key) noexcept -> void
-  {
-    cubemap_resource_ = key;
-  }
-
-  //! Gets cubemap resource key.
   [[nodiscard]] auto GetCubemapResource() const noexcept
     -> const content::ResourceKey&
   {
-    return cubemap_resource_;
+    return GetSettings().cubemap_resource;
   }
 
-  //! Sets the illuminance, in lux, that the sky delivers on an upward-facing
-  //! surface. The renderer scales the cubemap or solid color radiance so its
-  //! upper hemisphere delivers this illuminance, both for the view and for a
-  //! captured sky light; intensity and tint then adjust the view only. Zero
-  //! uses the radiance as imported.
-  /*!
-   Imported HDR images rarely carry physical units: a typical one delivers a
-   few lux, while a daylight sun delivers tens of thousands. Calibrating the
-   source once keeps it consistent with physically lit scenes. A clear-day sky
-   delivers roughly 10,000 to 25,000 lux, an overcast one 1,000 to 10,000.
-  */
-  auto SetIlluminanceLux(const float lux) noexcept -> void
-  {
-    illuminance_lux_ = lux;
-  }
-
-  //! Gets the calibrated illuminance in lux; zero means uncalibrated.
   [[nodiscard]] auto GetIlluminanceLux() const noexcept -> float
   {
-    return illuminance_lux_;
+    return GetSettings().illuminance_lux;
   }
 
-  //! Sets solid background color (linear RGB).
-  auto SetSolidColorRgb(const Vec3& rgb) noexcept -> void
-  {
-    solid_color_rgb_ = rgb;
-  }
-
-  //! Gets solid background color.
   [[nodiscard]] auto GetSolidColorRgb() const noexcept -> const Vec3&
   {
-    return solid_color_rgb_;
+    return GetSettings().solid_color_rgb;
   }
 
-  //! Sets the scene-linear radiance multiplier for the sky background.
-  //! 1.0 preserves imported texel values; normalized HDRIs commonly require
-  //! larger authored multipliers to be luminous under daylight exposure.
-  auto SetIntensity(const float intensity) noexcept -> void
-  {
-    intensity_ = intensity;
-  }
-
-  //! Gets the scene-linear radiance multiplier for the sky background.
   [[nodiscard]] auto GetIntensity() const noexcept -> float
   {
-    return intensity_;
+    return GetSettings().intensity;
   }
 
-  //! Sets an azimuth rotation around world up (radians).
-  auto SetRotationRadians(const float radians) noexcept -> void
-  {
-    rotation_radians_ = radians;
-  }
-
-  //! Gets rotation around world up (radians).
   [[nodiscard]] auto GetRotationRadians() const noexcept -> float
   {
-    return rotation_radians_;
+    return GetSettings().rotation_radians;
   }
 
-  //! Sets tint (linear RGB).
-  auto SetTintRgb(const Vec3& rgb) noexcept -> void { tint_rgb_ = rgb; }
-
-  //! Gets tint.
   [[nodiscard]] auto GetTintRgb() const noexcept -> const Vec3&
   {
-    return tint_rgb_;
+    return GetSettings().tint_rgb;
   }
-
-private:
-  SkySphereSource source_ = SkySphereSource::kCubemap;
-  content::ResourceKey cubemap_resource_ {};
-  float illuminance_lux_ = 0.0F;
-  Vec3 solid_color_rgb_ { 0.0F, 0.0F, 0.0F };
-
-  float intensity_ = 1.0F;
-  float rotation_radians_ = 0.0F;
-  Vec3 tint_rgb_ { 1.0F, 1.0F, 1.0F };
 };
 
 } // namespace oxygen::scene::environment

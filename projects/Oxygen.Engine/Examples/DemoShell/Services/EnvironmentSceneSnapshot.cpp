@@ -13,9 +13,9 @@
 #include "DemoShell/Services/EnvironmentSceneSnapshot.h"
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
@@ -42,26 +42,14 @@ namespace {
     }
   }
 
-  template <typename T>
-  auto CaptureSystem(const scene::SceneEnvironment& environment)
-    -> std::optional<T>
-  {
-    if (const auto system = environment.TryGetSystem<T>()) {
-      return *system;
-    }
-    return std::nullopt;
-  }
-
-  template <typename T>
-  auto RestoreSystem(
-    scene::SceneEnvironment& environment, const std::optional<T>& saved) -> void
+  template <typename Interface, typename Settings>
+  auto RestoreSystem(Interface system, const std::optional<Settings>& saved)
+    -> void
   {
     if (!saved.has_value()) {
-      environment.RemoveSystem<T>();
-    } else if (environment.HasSystem<T>()) {
-      environment.ReplaceSystem<T>(*saved);
+      system.Detach();
     } else {
-      environment.AddSystem<T>(*saved);
+      CHECK_F(system.Replace(*saved), "failed to restore the environment");
     }
   }
 
@@ -70,21 +58,20 @@ namespace {
 struct EnvironmentSceneSnapshot::State {
   struct DirectionalState {
     scene::NodeHandle node;
-    scene::DirectionalLight light;
+    scene::DirectionalLightSettings light;
     glm::quat local_rotation;
   };
 
   struct LocalFogState {
     scene::NodeHandle node;
-    scene::environment::LocalFogVolume fog;
+    scene::environment::LocalFogVolumeSettings fog;
   };
 
   std::weak_ptr<scene::Scene> owner_scene;
-  bool had_environment { false };
-  std::optional<scene::environment::SkyAtmosphere> atmosphere;
-  std::optional<scene::environment::SkySphere> sky_sphere;
-  std::optional<scene::environment::SkyLight> sky_light;
-  std::optional<scene::environment::Fog> fog;
+  std::optional<scene::environment::SkyAtmosphereSettings> atmosphere;
+  std::optional<scene::environment::SkySphereSettings> sky_sphere;
+  std::optional<scene::environment::SkyLightSettings> sky_light;
+  std::optional<scene::environment::FogSettings> fog;
   std::vector<DirectionalState> directional_lights;
   std::vector<LocalFogState> local_fog_volumes;
 };
@@ -98,16 +85,10 @@ auto EnvironmentSceneSnapshot::Capture(scene::Scene& scene) -> void
   state->owner_scene = scene.weak_from_this();
   CHECK_F(!state->owner_scene.expired(),
     "environment snapshots require a shared-owned scene");
-  if (const auto environment = scene.GetEnvironment()) {
-    state->had_environment = true;
-    state->atmosphere
-      = CaptureSystem<scene::environment::SkyAtmosphere>(*environment);
-    state->sky_sphere
-      = CaptureSystem<scene::environment::SkySphere>(*environment);
-    state->sky_light
-      = CaptureSystem<scene::environment::SkyLight>(*environment);
-    state->fog = CaptureSystem<scene::environment::Fog>(*environment);
-  }
+  state->atmosphere = scene.GetSkyAtmosphere().GetSettings();
+  state->sky_sphere = scene.GetSkySphere().GetSettings();
+  state->sky_light = scene.GetSkyLight().GetSettings();
+  state->fog = scene.GetFog().GetSettings();
 
   VisitNodes(scene, [&](scene::SceneNode& node) {
     if (const auto light = node.GetLightAs<scene::DirectionalLight>()) {
@@ -116,7 +97,7 @@ auto EnvironmentSceneSnapshot::Capture(scene::Scene& scene) -> void
         "directional light node must have a local rotation");
       state->directional_lights.push_back(State::DirectionalState {
         .node = node.GetHandle(),
-        .light = light->get(),
+        .light = light->get().GetSettings(),
         .local_rotation = *rotation,
       });
     }
@@ -125,7 +106,9 @@ auto EnvironmentSceneSnapshot::Capture(scene::Scene& scene) -> void
       && impl->get().HasComponent<scene::environment::LocalFogVolume>()) {
       state->local_fog_volumes.push_back(State::LocalFogState {
         .node = node.GetHandle(),
-        .fog = impl->get().GetComponent<scene::environment::LocalFogVolume>(),
+        .fog = impl->get()
+          .GetComponent<scene::environment::LocalFogVolume>()
+          .GetSettings(),
       });
     }
   });
@@ -142,27 +125,14 @@ auto EnvironmentSceneSnapshot::Restore(scene::Scene& scene) const -> void
     return;
   }
 
-  auto environment = scene.GetEnvironment();
-  if (!environment && state_->had_environment) {
-    scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    environment = scene.GetEnvironment();
-  }
-  if (environment) {
-    RestoreSystem(*environment, state_->atmosphere);
-    RestoreSystem(*environment, state_->sky_sphere);
-    RestoreSystem(*environment, state_->sky_light);
-    RestoreSystem(*environment, state_->fog);
-    if (!state_->had_environment && environment->GetSystemCount() == 0U) {
-      scene.SetEnvironment(nullptr);
-    }
-  }
+  RestoreSystem(scene.GetSkyAtmosphere(), state_->atmosphere);
+  RestoreSystem(scene.GetSkySphere(), state_->sky_sphere);
+  RestoreSystem(scene.GetSkyLight(), state_->sky_light);
+  RestoreSystem(scene.GetFog(), state_->fog);
 
   for (const auto& saved : state_->directional_lights) {
     if (auto node = scene.GetNode(saved.node)) {
-      // Replacement rebinds the copied light's transform dependency and queues
-      // the light-change notification consumed by the directional resolver.
-      CHECK_F(node->ReplaceLight(
-                std::make_unique<scene::DirectionalLight>(saved.light)),
+      CHECK_F(node->GetLight<scene::DirectionalLight>().Replace(saved.light),
         "failed to restore authored directional light");
       CHECK_F(node->GetTransform().SetLocalRotation(saved.local_rotation),
         "failed to restore authored directional light rotation");
@@ -170,30 +140,19 @@ auto EnvironmentSceneSnapshot::Restore(scene::Scene& scene) const -> void
   }
 
   VisitNodes(scene, [&](scene::SceneNode& node) {
-    const auto impl = node.GetImpl();
-    if (!impl.has_value()) {
-      return;
-    }
-    auto& node_impl = impl->get();
     const auto saved = std::ranges::find_if(
       state_->local_fog_volumes, [&](const State::LocalFogState& entry) {
         return entry.node == node.GetHandle();
       });
-    const bool has_fog
-      = node_impl.HasComponent<scene::environment::LocalFogVolume>();
     if (saved == state_->local_fog_volumes.end()) {
-      if (has_fog) {
-        node_impl.RemoveComponent<scene::environment::LocalFogVolume>();
-      }
-    } else if (has_fog) {
-      node_impl.ReplaceComponent<scene::environment::LocalFogVolume>(
-        saved->fog);
+      node.GetLocalFog().Detach();
     } else {
-      node_impl.AddComponent<scene::environment::LocalFogVolume>(saved->fog);
+      CHECK_F(node.GetLocalFog().Replace(saved->fog),
+        "failed to restore the local fog volume");
     }
   });
 
-  scene.Update(false);
+  scene.Update();
   scene.SyncObservers();
 }
 

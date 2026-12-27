@@ -92,6 +92,9 @@ auto ExposureAllocationScenario::RenderFrame(
     auto loop = co::testing::TestEventLoop {};
     // Run completes synchronously before the closure or captures are destroyed.
     co::Run(loop, [&] -> co::Co<void> {
+      co_await fixture_.renderer_->OnTransformPropagation(observer_ptr {
+        &fixture_.frame,
+      });
       co_await fixture_.renderer_->OnPreRender(observer_ptr {
         &fixture_.frame,
       });

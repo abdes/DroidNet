@@ -22,7 +22,6 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
-#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/Queues.h>
@@ -32,7 +31,6 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
@@ -40,10 +38,9 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/HistorySlotAllocator.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionConfig.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.h>
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
 namespace {
@@ -54,6 +51,7 @@ using oxygen::ResolvedView;
 using oxygen::ViewId;
 using oxygen::graphics::QueueRole;
 using oxygen::vortex::CompositionView;
+using oxygen::vortex::DrawRun;
 using oxygen::vortex::OcclusionConfig;
 using oxygen::vortex::OcclusionModule;
 using oxygen::vortex::PreparedSceneFrame;
@@ -62,9 +60,6 @@ using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
 using oxygen::vortex::SceneTextures;
 using oxygen::vortex::SceneTexturesConfig;
-using oxygen::vortex::occlusion::internal::HistorySlotAllocator;
-using oxygen::vortex::occlusion::internal::kFreshHistorySlotBit;
-using oxygen::vortex::occlusion::internal::kNoHistorySlot;
 using oxygen::vortex::testing::FakeGraphics;
 
 using oxygen::graphics::GpuBufferReadback;
@@ -278,26 +273,22 @@ struct OcclusionModuleFixture {
 
 //! A prepared frame of `draw_count` draws with published bindless slots.
 struct TestScene {
-  std::vector<oxygen::vortex::DrawMetadata> metadata;
-  std::vector<PreparedSceneFrame::DrawSource> sources;
+  std::vector<DrawRun> runs;
   PreparedSceneFrame frame;
 
   explicit TestScene(const std::uint32_t draw_count)
-    : metadata(draw_count)
+    : runs({
+        {
+          .list = oxygen::ShaderVisibleIndex { 4U },
+          .count = draw_count,
+        },
+      })
   {
-    for (std::uint32_t draw = 0U; draw < draw_count; ++draw) {
-      sources.push_back(PreparedSceneFrame::DrawSource {
-        .node = oxygen::scene::NodeHandle { draw, 1U },
-        .lod_index = oxygen::data::LodIndex {},
-        .submesh_index = oxygen::data::SubmeshIndex {},
-        .mesh_view_index = oxygen::data::MeshViewIndex {},
-      });
-    }
-    frame.draw_metadata_bytes = std::as_bytes(std::span { metadata });
-    frame.draw_sources = sources;
-    frame.bindless_draw_metadata_slot = oxygen::ShaderVisibleIndex { 1U };
-    frame.bindless_draw_cull_records_slot = oxygen::ShaderVisibleIndex { 2U };
-    frame.bindless_worlds_slot = oxygen::ShaderVisibleIndex { 3U };
+    frame.draw_runs = runs;
+    frame.draw_row_count = draw_count;
+    frame.bindless_draw_rows_slot = oxygen::ShaderVisibleIndex { 1U };
+    frame.bindless_shown_lods_slot = oxygen::ShaderVisibleIndex { 2U };
+    frame.bindless_shape_rows_slot = oxygen::ShaderVisibleIndex { 3U };
   }
 };
 
@@ -453,7 +444,7 @@ NOLINT_TEST(OcclusionModuleTest, CountersReachTheirViewFramesLater)
   (void)driver.Render(preview);
   ASSERT_EQ(driver.readbacks.buffer_readbacks.size(), 2U);
   driver.readbacks.buffer_readbacks.front()->Complete(
-    { 3U, 3U, 0U, 3U, 3U, 0U, 0U, 0U });
+    { 3U, 3U, 0U, 3U, 0U, 0U, 0U });
   EXPECT_FALSE(driver.module.GetStats(pane).has_value());
 
   (void)driver.Render(pane);
@@ -470,17 +461,6 @@ NOLINT_TEST(OcclusionModuleTest, CountersReachTheirViewFramesLater)
 
   driver.module.RemoveViewState(pane);
   EXPECT_FALSE(driver.module.GetStats(pane).has_value());
-}
-
-//! The slot word marks fresh slots and keeps "no slot" distinct.
-NOLINT_TEST(OcclusionModuleTest, SlotWordsEncodeFreshSlots)
-{
-  using Assignment = HistorySlotAllocator::Assignment;
-  EXPECT_EQ((Assignment { .slot = 5U, .fresh = false }).ToSlotWord(), 5U);
-  EXPECT_EQ((Assignment { .slot = 5U, .fresh = true }).ToSlotWord(),
-    5U | kFreshHistorySlotBit);
-  EXPECT_EQ((Assignment { .slot = kNoHistorySlot, .fresh = true }).ToSlotWord(),
-    kNoHistorySlot);
 }
 
 } // namespace

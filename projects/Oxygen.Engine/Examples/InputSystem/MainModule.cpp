@@ -8,7 +8,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <source_location>
 #include <span>
@@ -43,6 +42,7 @@
 #include <Oxygen/Engine/AsyncEngine.h> // IWYU pragma: keep
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -65,7 +65,6 @@ constexpr std::string_view kInputOwner = "Examples/InputSystem";
 
 constexpr std::uint32_t kWindowWidth = 2400;
 constexpr std::uint32_t kWindowHeight = 1400;
-constexpr size_t kDefaultSceneCapacity = 128;
 constexpr oxygen::Vec3 kSceneLightingFocusPoint { 0.0F, -4.0F, 1.5F };
 constexpr oxygen::Vec3 kSunPosition { -8.0F, -12.0F, 14.0F };
 
@@ -118,13 +117,12 @@ auto MainModule::BuildWindowProperties() const -> platform::window::Properties
 
 auto MainModule::StageInitialScene() -> void
 {
-  Stage().Stage(
-    std::make_shared<scene::Scene>("InputSystem-Scene", kDefaultSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("InputSystem-Scene"));
   const auto staged_scene = Stage().GetStagedScene();
 
   main_camera_ = staged_scene->CreateNode("MainCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  const bool attached = main_camera_.AttachCamera(std::move(camera));
+  const bool attached
+    = main_camera_.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = main_camera_.GetTransform();
   tf.SetLocalPosition(Vec3 { 0.0F, -6.0F, 3.0F });
@@ -150,9 +148,7 @@ auto MainModule::OnAttachedImpl(
 {
   DCHECK_NOTNULL_F(engine, "expecting a valid engine");
 
-  if (!InitInputBindings()) {
-    return nullptr;
-  }
+  CreateInput();
 
   auto shell = std::make_unique<DemoShell>();
   const auto demo_root
@@ -340,7 +336,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
   co_await Base::OnSceneMutation(context);
 }
 
-auto MainModule::InitInputBindings() noexcept -> bool
+auto MainModule::CreateInput() -> void
 {
   using oxygen::input::Action;
   using oxygen::input::ActionTriggerDown;
@@ -350,14 +346,8 @@ auto MainModule::InitInputBindings() noexcept -> bool
   using oxygen::input::InputMappingContext;
   using platform::InputSlots;
 
-  if (!Host().input_system) {
-    LOG_F(ERROR, "InputSystem not available; skipping input bindings");
-    return false;
-  }
-
   shift_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "shift", ActionValueType::kBool);
-  Host().input_system->AddAction(shift_action_);
   modifier_keys_ctx_
     = oxygen::input::MakeCodeContext(kInputOwner, "modifier keys");
   {
@@ -368,20 +358,16 @@ auto MainModule::InitInputBindings() noexcept -> bool
     left_shift_mapping->AddTrigger(trigger);
     modifier_keys_ctx_->AddMapping(left_shift_mapping);
   }
-  Host().input_system->AddMappingContext(modifier_keys_ctx_, 1000);
 
   jump_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "jump", ActionValueType::kBool);
-  Host().input_system->AddAction(jump_action_);
 
   jump_higher_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "jump higher", ActionValueType::kBool);
   jump_higher_action_->SetConsumesInput(true);
-  Host().input_system->AddAction(jump_higher_action_);
 
   swim_up_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "swim up", ActionValueType::kBool);
-  Host().input_system->AddAction(swim_up_action_);
 
   ground_movement_ctx_
     = oxygen::input::MakeCodeContext(kInputOwner, "ground movement");
@@ -410,7 +396,6 @@ auto MainModule::InitInputBindings() noexcept -> bool
       mapping->AddTrigger(trigger);
       ground_movement_ctx_->AddMapping(mapping);
     }
-    Host().input_system->AddMappingContext(ground_movement_ctx_, 0);
   }
 
   swimming_ctx_ = oxygen::input::MakeCodeContext(kInputOwner, "swimming");
@@ -422,12 +407,22 @@ auto MainModule::InitInputBindings() noexcept -> bool
       swim_up_action_, InputSlots::Space);
     mapping->AddTrigger(trig_down);
     swimming_ctx_->AddMapping(mapping);
-    Host().input_system->AddMappingContext(swimming_ctx_, 0);
   }
+}
 
-  Host().input_system->ActivateMappingContext(modifier_keys_ctx_);
-  Host().input_system->ActivateMappingContext(ground_movement_ctx_);
-  return true;
+auto MainModule::InstallInput(engine::InputSystem& input) -> void
+{
+  Base::InstallInput(input);
+  input.AddAction(shift_action_);
+  input.AddAction(jump_action_);
+  input.AddAction(jump_higher_action_);
+  input.AddAction(swim_up_action_);
+  input.AddMappingContext(modifier_keys_ctx_, 1000);
+  input.AddMappingContext(ground_movement_ctx_, 0);
+  input.AddMappingContext(swimming_ctx_, 0);
+  input.ActivateMappingContext(modifier_keys_ctx_);
+  input.ActivateMappingContext(
+    swimming_mode_ ? swimming_ctx_ : ground_movement_ctx_);
 }
 
 auto MainModule::SetSwimmingMode(const bool swimming) -> void

@@ -63,6 +63,7 @@
 #include <Oxygen/OxCo/Algorithms.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Coroutine.h>
+#include <Oxygen/Profiling/CpuProfileScope.h>
 using oxygen::observer_ptr;
 using oxygen::core::ExecutionModel;
 using oxygen::core::kPhaseRegistry;
@@ -215,7 +216,6 @@ auto ModuleManager::SubscribeModuleAttached(
         continue;
       }
       ModuleEvent ev {
-        .type_id = up->GetTypeId(),
         .name = std::string { up->GetName() },
         .module = observer_ptr<EngineModule> { up.get() },
       };
@@ -260,6 +260,7 @@ ModuleManager::~ModuleManager()
       const auto name = up->GetName();
       LOG_SCOPE_F(INFO, "Module Shutdown");
       LOG_F(INFO, "module: '{}'", name);
+      WithdrawCommands(*up);
       // Protect against exceptions in OnShutdown() so we can continue
       // shutting down remaining modules. We also protect the actual
       // destruction (unique_ptr reset) in case a destructor throws.
@@ -342,8 +343,13 @@ auto ModuleManager::RegisterModule(
   }
 
   if (engine_ != nullptr) {
-    module->RegisterConsoleBindings(observer_ptr { &engine_->GetConsole() });
-    module->RegisterCommands(observer_ptr { &engine_->GetCommands() });
+    auto& commands = engine_->GetCommands();
+    module_commands_[module.get()]
+      = commands.TrackRegistrations([this, &module, &commands] -> void {
+          module->RegisterConsoleBindings(
+            observer_ptr { &engine_->GetConsole() });
+          module->RegisterCommands(observer_ptr { &commands });
+        });
   }
 
   // Insert module and rebuild caches before notifying subscribers
@@ -356,7 +362,6 @@ auto ModuleManager::RegisterModule(
   // subscribers_mutex_ to avoid deadlocks or reentrancy issues.
   {
     ModuleEvent ev {
-      .type_id = modules_.back()->GetTypeId(),
       .name = std::string { modules_.back()->GetName() },
       .module = observer_ptr<EngineModule> { modules_.back().get() },
     };
@@ -403,6 +408,7 @@ auto ModuleManager::UnregisterModule(std::string_view name) noexcept -> void
   // Not allowed to fail
   if (victim) {
     const auto module_name = victim->GetName();
+    WithdrawCommands(*victim);
     try {
       victim->OnShutdown();
     } catch (const std::exception& e) {
@@ -425,6 +431,19 @@ auto ModuleManager::UnregisterModule(std::string_view name) noexcept -> void
     }
   }
   RebuildPhaseCache();
+}
+
+auto ModuleManager::WithdrawCommands(const EngineModule& module) noexcept
+  -> void
+{
+  const auto registered = module_commands_.extract(&module);
+  if (registered.empty()) {
+    return;
+  }
+  for (const auto handle : registered.mapped()) {
+    // The module may have taken some of them back itself.
+    static_cast<void>(engine_->GetCommands().Unregister(handle));
+  }
 }
 
 auto ModuleManager::GetModule(std::string_view name) const noexcept
@@ -678,6 +697,10 @@ auto RunHandlerImpl(oxygen::co::Co<> awaitable, const EngineModule* module,
 // Overload that accepts a callable and its arguments. If the callable returns
 // an awaitable, invoke it and forward the resulting awaitable to the awaitable
 // overload above; otherwise just invoke it (synchronous handlers).
+//
+// Only a synchronous handler is a profiling scope. The scopes of a thread must
+// close in reverse order, and the coroutine of one handler resumes after that
+// of the next one has started.
 template <typename F, typename... Args>
   requires std::invocable<F, Args...>
 auto RunHandlerImpl(F&& f, EngineModule* module, observer_ptr<FrameContext> ctx,
@@ -688,6 +711,7 @@ auto RunHandlerImpl(F&& f, EngineModule* module, observer_ptr<FrameContext> ctx,
     "This overload should not be used for coroutines");
 
   try {
+    const oxygen::profiling::CpuProfileScope module_scope(module->GetName());
     if constexpr (std::same_as<Ret, void>) {
       std::invoke(std::forward<F>(f), std::forward<Args>(args)...);
     } else {
@@ -771,7 +795,7 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
   //   render contexts and scene prep.
   //
   // Therefore we enforce a two-step execution order in this phase:
-  // 1) all non-renderer modules complete, 2) renderer runs.
+  // 1) all non-renderer modules complete, 2) renderer runs, if there is one.
   if (phase == PhaseId::kPreRender) {
     EngineModule* renderer_module = nullptr;
     std::vector<EngineModule*> non_renderer_modules;
@@ -789,13 +813,6 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
       non_renderer_modules.push_back(m);
     }
 
-    if (renderer_module == nullptr) {
-      LOG_F(ERROR,
-        "ExecutePhase(kPreRender): RendererModule not found; skipping "
-        "PreRender phase");
-      co_return;
-    }
-
     std::vector<oxygen::co::Co<>> tasks;
     tasks.reserve(non_renderer_modules.size());
     for (auto* m : non_renderer_modules) {
@@ -806,8 +823,11 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
       co_await oxygen::co::AllOf(std::move(tasks));
     }
 
-    co_await RunHandlerImpl(
-      renderer_module->OnPreRender(ctx), renderer_module, ctx);
+    // A program without pictures, such as a server, has no renderer.
+    if (renderer_module != nullptr) {
+      co_await RunHandlerImpl(
+        renderer_module->OnPreRender(ctx), renderer_module, ctx);
+    }
     co_return;
   }
 

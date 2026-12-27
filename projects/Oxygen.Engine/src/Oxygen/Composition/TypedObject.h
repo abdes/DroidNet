@@ -6,68 +6,61 @@
 
 #pragma once
 
-#include <string>
+#include <string_view>
+#include <type_traits>
 
-#include <Oxygen/Base/Compilers.h>
+#include <Oxygen/Composition/Detail/TypeSignature.h>
 #include <Oxygen/Composition/Object.h>
 #include <Oxygen/Composition/TypeSystem.h>
 
 /*!
  @def OXYGEN_TYPED(arg_type)
- Declares all required type information and registration hooks for a class to be
- used in the Oxygen Engine type system. This macro must be placed inside the
- declaration of a class derived from `oxygen::Object`.
+ Gives the objects of a class a type, so that others can recognize them. It
+ stands first in a class derived from `oxygen::Object`.
 
- @param arg_type The class name (required).
+ @param arg_type The name of the class in which it stands. In a class template,
+ the name without the template arguments.
 
  ### Example Usage
  ```cpp
- class MyObject : public oxygen::Object {
-   OXYGEN_TYPED(MyObject)
+ class Winch : public oxygen::Object {
+   OXYGEN_TYPED(Winch)
    // ...
  };
  ```
 
  ### Generated Code
- - Declares static and virtual type information accessors (`ClassTypeId`,
-   `ClassTypeName`, `ClassTypeNamePretty`, `GetTypeId`, `GetTypeName`,
-   `GetTypeNamePretty`)
- - Registers the type with the Oxygen type registry
+ - `TypedClass`: the class in which the macro stands. In a class below that is
+   not `OXYGEN_TYPED`, it still names the class above. `IsTyped` goes by it.
+ - `ClassTypeId`, `ClassTypeName`, `ClassTypeNamePretty`: the number and the
+   names of the class.
+ - `GetTypeId`, `GetTypeName`, `GetTypeNamePretty`: the same for an object.
 
- @see Object, Component, Composition
+ The class registers with the `TypeRegistry` the first time that its number is
+ needed. After the macro, the class is `private`.
+
+ @note It does not compile when `arg_type` is another class than the one in
+ which it stands.
+
+ @see Object, IsTyped, Is, As, TypeErased
 */
-
-#ifdef OXYGEN_MSVC_VERSION
-#  define OXYGEN_TYPE_NAME_IMPL() __FUNCSIG__
-#elif defined(OXYGEN_GNUC_VERSION_CHECK) || defined(OXYGEN_CLANG_VERSION)
-#  define OXYGEN_TYPE_NAME_IMPL() __PRETTY_FUNCTION__
-#else
-#  define OXYGEN_TYPE_NAME_IMPL() #arg_type
-#endif
-
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): it adds members to a class.
 #define OXYGEN_TYPED(arg_type)                                                 \
 public:                                                                        \
+  using TypedClass = arg_type;                                                 \
   inline static constexpr auto ClassTypeName() noexcept                        \
   {                                                                            \
-    return OXYGEN_TYPE_NAME_IMPL();                                            \
+    return ::oxygen::detail::TypeSignature<arg_type>();                        \
   }                                                                            \
   inline static auto ClassTypeNamePretty() noexcept -> std::string_view        \
   {                                                                            \
-    static std::string pretty {};                                              \
-    try {                                                                      \
-      if (pretty.empty()) {                                                    \
-        pretty = ::oxygen::TypeRegistry::ExtractQualifiedClassName(            \
-          ClassTypeName());                                                    \
-      }                                                                        \
-    } catch (...) {                                                            \
-      return ClassTypeName();                                                  \
-    }                                                                          \
-    return pretty;                                                             \
+    return ::oxygen::TypeRegistry::Get().GetTypeNamePretty(ClassTypeId());     \
   }                                                                            \
   inline static auto ClassTypeId() noexcept -> ::oxygen::TypeId                \
   {                                                                            \
     static ::oxygen::TypeId typeId                                             \
-      = ::oxygen::TypeRegistry::Get().RegisterType(arg_type::ClassTypeName()); \
+      = ::oxygen::TypeRegistry::Get().RegisterType(                            \
+        arg_type::ClassTypeName(), &typeId);                                   \
     return typeId;                                                             \
   }                                                                            \
   auto GetTypeName() const noexcept -> std::string_view override               \
@@ -80,6 +73,9 @@ public:                                                                        \
   }                                                                            \
   inline auto GetTypeId() const noexcept -> ::oxygen::TypeId override          \
   {                                                                            \
+    static_assert(                                                             \
+      std::is_same_v<std::remove_cvref_t<decltype(*this)>, arg_type>,          \
+      "OXYGEN_TYPED names another class than the one it is in");               \
     return ClassTypeId();                                                      \
   }                                                                            \
                                                                                \

@@ -22,9 +22,7 @@
 #include <Oxygen/Graphics/Common/Framebuffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Benchmarks/ExposureAllocationScenario.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
@@ -35,7 +33,6 @@
 
 namespace oxygen::vortex::testing::exposure {
 
-using graphics::Framebuffer;
 using graphics::FramebufferDesc;
 using graphics::ResourceStates;
 
@@ -115,42 +112,19 @@ auto ExposureAllocationScenario::SetUp() -> void
     .width = static_cast<float>(width_),
     .height = static_cast<float>(height_),
   };
-  const auto camera_lens
-    = fixture_.camera.GetCameraAs<scene::PerspectiveCamera>();
-  if (!camera_lens.has_value()) {
-    FAIL() << "Expected a perspective camera";
-  }
-  camera_lens->get().SetViewport(fixture_.view.viewport);
+  ASSERT_TRUE(fixture_.camera.GetCamera<scene::PerspectiveCamera>().SetViewport(
+    fixture_.view.viewport));
   fixture_.SetSurface(data::MaterialDomain::kOpaque, .25F);
-  auto& sky = fixture_.scene->GetEnvironment()
-                ->AddSystem<scene::environment::SkyAtmosphere>();
-  sky.SetEnabled(true);
-  sky.SetRayleighScatteringRgb({
-    0,
-    0,
-    0,
+  fixture_.scene->GetSkyAtmosphere().Attach({
+    .rayleigh_scattering_rgb = { 0, 0, 0 },
+    .mie_scattering_rgb = { 0, 0, 0 },
+    .mie_absorption_rgb = { 0, 0, 0 },
+    .ozone_absorption_rgb = { 0, 0, 0 },
   });
-  sky.SetMieScatteringRgb({
-    0,
-    0,
-    0,
+  fixture_.scene->GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = 0,
   });
-  sky.SetMieAbsorptionRgb({
-    0,
-    0,
-    0,
-  });
-  sky.SetOzoneAbsorptionRgb({
-    0,
-    0,
-    0,
-  });
-  auto& fog
-    = fixture_.scene->GetEnvironment()->AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(0);
   ASSERT_EQ(
     fixture_.fixture_console
       .Execute(temporal_ ? "vtx.volumetric_fog.temporal_reprojection true"

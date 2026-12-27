@@ -119,14 +119,14 @@ namespace {
     result->Severity = static_cast<ScriptDiagnosticSeverity>(diagnostic.severity);
     result->Code = ToManaged(native::to_string(diagnostic.code));
     result->Message = ToManaged(diagnostic.message);
-    if (const auto* info = native::Describe(diagnostic.code); info != nullptr) {
+    if (const auto info = native::Describe(diagnostic.code); info != nullptr) {
       result->Title = ToManaged(std::string(info->title));
       result->Explanation = ToManaged(std::string(info->explanation));
     } else {
       result->Title = String::Empty;
       result->Explanation = String::Empty;
     }
-    if (const auto* span = diagnostic.PrimarySpan(); span != nullptr) {
+    if (const auto span = diagnostic.PrimarySpan(); span != nullptr) {
       result->PrimarySpan = Nullable<ScriptSourceSpan>(ToManaged(*span));
     }
     result->Summary = ToManaged(native::FormatSummary(diagnostic));

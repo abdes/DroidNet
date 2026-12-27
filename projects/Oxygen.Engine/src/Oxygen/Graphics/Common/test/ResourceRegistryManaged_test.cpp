@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/Bindless/Generated.BindlessAbi.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Format.h>
@@ -258,6 +259,14 @@ auto InitialTextureViews() -> std::array<TextureViewRequest, 3>
   };
 }
 
+// A texture with a type of its own would not be found as a texture.
+class RetypedTexture : public Texture {
+  OXYGEN_TYPED(RetypedTexture)
+};
+static_assert(oxygen::graphics::SupportedResource<Texture>);
+static_assert(oxygen::graphics::SupportedResource<ManagedTestTexture>);
+static_assert(!oxygen::graphics::SupportedResource<RetypedTexture>);
+
 static_assert(!std::is_copy_constructible_v<ManagedTexture>);
 static_assert(!std::is_copy_constructible_v<ManagedBuffer>);
 static_assert(std::is_nothrow_move_constructible_v<ManagedTexture>);
@@ -439,6 +448,20 @@ NOLINT_TEST_F(ManagedRegistryTest, ManualAndManagedOwnershipCannotMix)
   wrong.backend = kOtherBackend;
   EXPECT_EQ(
     Registry().AcquireManaged(wrong).error(), RegistrationError::kWrongBackend);
+}
+
+//! The backend registers its own class. Everybody else only knows a `Texture`.
+NOLINT_TEST_F(ManagedRegistryTest, TextureOfBackendIsFoundAsTexture)
+{
+  const auto of_backend = std::make_shared<ManagedTestTexture>();
+  const std::shared_ptr<Texture> texture = of_backend;
+
+  Registry().Register(of_backend);
+  EXPECT_TRUE(Registry().Contains(*texture));
+  EXPECT_FALSE(Registry().AcquireRegistration(texture));
+
+  Registry().UnRegisterResource(*texture);
+  EXPECT_FALSE(Registry().Contains(*of_backend));
 }
 
 NOLINT_TEST_F(

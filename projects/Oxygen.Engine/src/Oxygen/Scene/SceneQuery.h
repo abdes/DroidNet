@@ -136,6 +136,10 @@ struct BatchResult {
  queries. A similar approach is used if a collect operation encounters an
  exception thrown by the caller provided container's back-inserter.
 
+ In a batch, a query that fails does not disturb the others. A failed FindFirst,
+ Count or Any leaves its output empty; a failed Collect leaves what it had
+ already added.
+
  @warning Path-based queries are not supported in batch mode due to
  architectural incompatibility between direct navigation and traversal-based
  batching.
@@ -161,10 +165,11 @@ struct BatchResult {
  });
 
  // Batch operations for performance
- auto batch_result = query.ExecuteBatch([&](auto& q) {
-   player = q.FindFirst(player_predicate);
-   auto enemy_count = q.Count(enemy_predicate);
-   auto has_powerups = q.Any(powerup_predicate);
+ std::optional<size_t> enemy_count;
+ std::optional<bool> has_powerups;
+ auto batch_result = query.ExecuteBatch([&](const auto& q) {
+   q.BatchCount(enemy_count, enemy_predicate);
+   q.BatchAny(has_powerups, powerup_predicate);
  });
 
  // Path-based queries
@@ -358,8 +363,7 @@ private:
   //! Weak reference to scene for lifetime safety
   std::weak_ptr<const Scene> scene_weak_;
 
-  //! BroadcastChannel-based batch coordinator. Valid only during a batch query
-  //! execution.
+  //! Runs the queries of the current batch. Null when no batch is active.
   mutable detail::BatchQueryExecutor* batch_coordinator_ { nullptr };
 
   //! True if the query is currently in batch mode.
@@ -397,7 +401,7 @@ private:
       throw std::runtime_error(
         "scene is no longer valid -> cannot execute query");
     }
-    SceneTraversal<const Scene> traversal(scene);
+    SceneTraversal traversal(scene);
     if (IsScopedTraversal()) {
       return traversal.TraverseHierarchies(traversal_scope_,
         std::forward<VisitorFunc>(visitor), TraversalOrder::kPreOrder,
@@ -437,7 +441,7 @@ private:
 
   //! Type-erased batch execution implementation
   OXGN_SCN_NDAPI auto ExecuteBatchImpl(
-    std::function<void(const SceneQuery&)> batch_func) const noexcept
+    const std::function<void(const SceneQuery&)>& batch_func) const noexcept
     -> BatchResult;
 
   //=== Batch Implementation Helpers ===--------------------------------------//
@@ -731,10 +735,10 @@ auto SceneQuery::CollectByPath(
 
  ### Batch Architecture
 
- 1. **Preparation Phase**: Collect all query operations via lambda execution
- 2. **Composite Filtering**: Create unified filter testing all predicates
- 3. **Single Traversal**: Execute all operations in one scene pass
- 4. **Result Aggregation**: Combine metrics and results
+ 1. **Registration**: The batch function registers its queries
+ 2. **Single Traversal**: Each visited node goes to every query that still
+    needs one, in the order of their registration
+ 3. **Result Aggregation**: Combine metrics and results
 
  ### Performance Benefits
 
@@ -753,19 +757,18 @@ auto SceneQuery::CollectByPath(
  ### Usage Examples
 
  ```cpp
- SceneNode player;
+ std::optional<SceneNode> player;
  std::vector<SceneNode> enemies, powerups;
- size_t destructible_count = 0;
- bool has_explosions = false;
+ std::optional<size_t> destructible_count;
+ std::optional<bool> has_explosions;
 
- auto batch_result = query.ExecuteBatch([&](auto& q) {
+ auto batch_result = query.ExecuteBatch([&](const auto& q) {
    // All operations execute in single traversal
-   player = q.FindFirst(player_predicate).value_or(SceneNode{});
-   q.Collect(enemies, enemy_predicate);
-   q.Collect(powerups, powerup_predicate);
-   auto count_result = q.Count(destructible_predicate);
-   destructible_count = count_result.nodes_matched;
-   has_explosions = q.Any(explosion_predicate).value_or(false);
+   q.BatchFindFirst(player, player_predicate);
+   q.BatchCollect(enemies, enemy_predicate);
+   q.BatchCollect(powerups, powerup_predicate);
+   q.BatchCount(destructible_count, destructible_predicate);
+   q.BatchAny(has_explosions, explosion_predicate);
  });
 
  if (batch_result) {
@@ -776,6 +779,8 @@ auto SceneQuery::CollectByPath(
  ```
 
  @warning Path-based queries are not supported in batch mode
+ @warning The outputs must outlive this call, which fills them. A batch inside a
+ batch, or a query added while the batch runs, aborts.
  @see BatchFindFirst, BatchCollect, BatchCount, BatchAny, QueryResult,
  BatchResult
 */

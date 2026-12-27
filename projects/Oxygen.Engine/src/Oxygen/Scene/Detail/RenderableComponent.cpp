@@ -8,7 +8,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -17,6 +16,7 @@
 #include <ranges>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include <glm/common.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
@@ -25,18 +25,19 @@
 #include <glm/gtc/matrix_access.hpp>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
+#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/SurfaceInventory.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
-#include <Oxygen/Scene/Types/ActiveMesh.h>
+#include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
-#include <Oxygen/Scene/Types/Strong.h>
 
 using oxygen::scene::detail::RenderableComponent;
 
@@ -60,16 +61,26 @@ auto RenderableComponent::HasLodPolicyOverride() const noexcept -> bool
   return lod_policy_override_.has_value();
 }
 
-void RenderableComponent::SetLodPolicyOverride(LodPolicy policy)
+auto RenderableComponent::SetLodPolicyOverride(
+  WriteKey /*key*/, LodPolicy policy) -> WriteResult<LookChange>
 {
+  if (lod_policy_override_ == policy) {
+    return WriteResult<LookChange>::Same();
+  }
   lod_policy_override_ = std::move(policy);
   ResolveLodPolicy();
+  return WriteResult<LookChange>::Changed();
 }
 
-void RenderableComponent::ClearLodPolicyOverride()
+auto RenderableComponent::ClearLodPolicyOverride(WriteKey /*key*/)
+  -> WriteResult<LookChange>
 {
+  if (!lod_policy_override_.has_value()) {
+    return WriteResult<LookChange>::Same();
+  }
   lod_policy_override_.reset();
   ResolveLodPolicy();
+  return WriteResult<LookChange>::Changed();
 }
 
 void RenderableComponent::ResolveLodPolicy()
@@ -81,8 +92,6 @@ void RenderableComponent::ResolveLodPolicy()
   } else {
     policy_ = MakeLodPolicy(data::schema::geometry::kLodPolicyDefault);
   }
-  current_lod_.reset();
-  InvalidateWorldAabbCache();
   RecomputeWorldBoundingSphere();
 }
 
@@ -97,58 +106,17 @@ RenderableComponent::RenderableComponent(
   ResolveLodPolicy();
 }
 
-/*!
- Behavior:
- - If no GeometryAsset or it has zero LODs -> returns empty.
- - If policy is kFixed -> returns the clamped fixed LOD mesh.
- - If policy is dynamic (kDistance/kScreenSpaceError) and no evaluation has
-   been performed yet, returns empty until an evaluation sets a current LOD.
-
- This avoids exposing raw indices and lets callers work directly with the
- Mesh object (for submeshes, bounds, and draw views).
-
- @return std::optional with ActiveMesh view; empty if unresolved.
-*/
-auto RenderableComponent::GetActiveMesh() const noexcept
-  -> std::optional<ActiveMesh>
-{
-  if (!geometry_asset_) {
-    return std::nullopt;
-  }
-
-  const auto lod_count = geometry_asset_->LodCount();
-  if (lod_count == 0) {
-    return std::nullopt;
-  }
-
-  const auto resolved = ResolveEffectiveLod(lod_count);
-  if (!resolved) {
-    return std::nullopt;
-  }
-  const auto lod = *resolved;
-
-  const auto& mesh_ptr = geometry_asset_->MeshAt(lod);
-  if (!mesh_ptr) {
-    return std::nullopt;
-  }
-
-  return ActiveMesh { .mesh = mesh_ptr, .lod = lod };
-}
-
-auto RenderableComponent::GetActiveLodIndex() const noexcept
+auto RenderableComponent::GetFixedLod() const noexcept
   -> std::optional<data::LodIndex>
 {
-  if (!geometry_asset_) {
-    return std::nullopt;
-  }
-  const auto lod_count = geometry_asset_->LodCount();
+  const auto lod_count = EffectiveLodCount();
   if (lod_count == 0) {
     return std::nullopt;
   }
-  if (const auto lod = ResolveEffectiveLod(lod_count)) {
-    return lod;
+  if (const auto* const fixed = std::get_if<FixedPolicy>(&policy_)) {
+    return fixed->Clamp(lod_count);
   }
-  return std::nullopt;
+  return lod_count == 1 ? std::optional { data::LodIndex {} } : std::nullopt;
 }
 
 auto RenderableComponent::EffectiveLodCount() const noexcept -> std::size_t
@@ -158,11 +126,12 @@ auto RenderableComponent::EffectiveLodCount() const noexcept -> std::size_t
 
 //=== Local bounds cache and world bounds recompute ===--------------------//
 
-void RenderableComponent::SetGeometry(
-  std::shared_ptr<const data::GeometryAsset> geometry)
+auto RenderableComponent::SetGeometry(
+  WriteKey /*key*/, std::shared_ptr<const data::GeometryAsset> geometry)
+  -> WriteResult<LookChange>
 {
   if (geometry_asset_.get() == geometry.get()) {
-    return; // no-op
+    return WriteResult<LookChange>::Same();
   }
 
   const auto previous_geometry = std::move(geometry_asset_);
@@ -171,6 +140,7 @@ void RenderableComponent::SetGeometry(
   RebuildLocalBoundsCache();
   RebuildSubmeshStateCache(previous_geometry.get());
   ResolveLodPolicy();
+  return WriteResult<LookChange>::Changed();
 }
 
 void RenderableComponent::RebuildLocalBoundsCache()
@@ -299,19 +269,29 @@ static inline auto IsUsableSphere(const glm::vec4& sphere) noexcept -> bool
     && std::isfinite(sphere.z) && std::isfinite(sphere.w) && sphere.w > 0.0F;
 }
 
-void RenderableComponent::RecomputeWorldBoundingSphere() const noexcept
+void RenderableComponent::RecomputeWorldBoundingSphere() noexcept
 {
-  world_bounding_sphere_ = { 0.0F, 0.0F, 0.0F, 0.0F };
+  world_bounding_sphere_ = ComputeWorldBoundingSphere(GetFixedLod());
+}
+
+auto RenderableComponent::GetWorldBoundingSphere(
+  const std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
+{
+  return lod == GetFixedLod() ? world_bounding_sphere_
+                              : ComputeWorldBoundingSphere(lod);
+}
+
+auto RenderableComponent::ComputeWorldBoundingSphere(
+  const std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
+{
+  constexpr auto kNone = glm::vec4 { 0.0F, 0.0F, 0.0F, 0.0F };
   if (!geometry_asset_) {
-    return;
+    return kNone;
   }
 
-  // Prefer LOD-specific sphere if we have an active LOD (fixed or evaluated)
-  const auto lod_opt = ResolveEffectiveLod(geometry_asset_->LodCount());
-
-  glm::vec4 local_sphere { 0.0F, 0.0F, 0.0F, 0.0F };
-  if (lod_opt.has_value()) {
-    const auto& mesh_ptr = geometry_asset_->MeshAt(*lod_opt);
+  auto local_sphere = kNone;
+  if (lod.has_value() && lod->get() < geometry_asset_->LodCount()) {
+    const auto& mesh_ptr = geometry_asset_->MeshAt(*lod);
     if (mesh_ptr) {
       local_sphere = mesh_ptr->BoundingSphere();
       if (!IsUsableSphere(local_sphere)) {
@@ -333,15 +313,17 @@ void RenderableComponent::RecomputeWorldBoundingSphere() const noexcept
   }
 
   if (!IsUsableSphere(local_sphere)) {
-    return;
+    // An asset that was made at run time may have no box of its own.
+    return lod.has_value() || geometry_asset_->LodCount() == 0
+      ? kNone
+      : ComputeWorldBoundingSphere(data::LodIndex {});
   }
 
   // Transform sphere: center by full transform, radius by max-scale
   const auto world_center = TransformPoint(world_matrix_,
     glm::vec3 { local_sphere.x, local_sphere.y, local_sphere.z });
   const float s = MaxScaleFromMatrix(world_matrix_);
-  world_bounding_sphere_
-    = { world_center.x, world_center.y, world_center.z, local_sphere.w * s };
+  return { world_center.x, world_center.y, world_center.z, local_sphere.w * s };
 }
 
 void RenderableComponent::InvalidateWorldAabbCache() const noexcept
@@ -355,16 +337,14 @@ auto RenderableComponent::GetWorldSubMeshBoundingBox(
   const data::SubmeshIndex submesh) const noexcept
   -> std::optional<std::pair<glm::vec3, glm::vec3>>
 {
-  if (!geometry_asset_) {
-    return std::nullopt;
-  }
+  return GetWorldSubMeshBoundingBox(
+    GetFixedLod().value_or(data::LodIndex {}), submesh);
+}
 
-  auto active = GetActiveMesh();
-  if (!active) {
-    return std::nullopt;
-  }
-
-  const auto lod = active->lod;
+auto RenderableComponent::GetWorldSubMeshBoundingBox(
+  const data::LodIndex lod, const data::SubmeshIndex submesh) const noexcept
+  -> std::optional<std::pair<glm::vec3, glm::vec3>>
+{
   if (lod.get() >= lod_bounds_.size()) {
     return std::nullopt;
   }
@@ -409,8 +389,9 @@ auto RenderableComponent::GetWorldSubMeshBoundingBox(
 
 //=== Submesh visibility and material overrides ==========================//
 
-auto RenderableComponent::FindSubmeshState(const data::LodIndex lod,
-  const data::SubmeshIndex submesh) const noexcept -> const SubmeshState*
+auto RenderableComponent::FindSubmeshState(
+  const data::LodIndex lod, const data::SubmeshIndex submesh) const noexcept
+  -> observer_ptr<const SubmeshState>
 {
   if (lod.get() >= submesh_state_.size()) {
     return nullptr;
@@ -419,84 +400,88 @@ auto RenderableComponent::FindSubmeshState(const data::LodIndex lod,
   if (submesh.get() >= lod_states.size()) {
     return nullptr;
   }
-  return &lod_states.at(submesh.get());
+  return observer_ptr { &lod_states.at(submesh.get()) };
 }
 
 auto RenderableComponent::IsSubmeshVisible(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto* state = FindSubmeshState(lod, submesh);
+  const auto state = FindSubmeshState(lod, submesh);
   return state != nullptr && state->visible;
 }
 
 auto RenderableComponent::SubmeshCastsShadows(const data::LodIndex lod,
   const data::SubmeshIndex submesh) const noexcept -> bool
 {
-  const auto* state = FindSubmeshState(lod, submesh);
+  const auto state = FindSubmeshState(lod, submesh);
   return state != nullptr && state->casts_shadows;
 }
 
-template <typename Edit>
-auto RenderableComponent::EditSurface(
-  const oxygen::data::SurfaceId surface, Edit edit) noexcept -> bool
+template <typename Value>
+auto RenderableComponent::Override(const oxygen::data::SurfaceId surface,
+  Value SurfaceOverrides::* const which, Value value) noexcept
+  -> WriteResult<LookChange>
 {
+  constexpr auto kField = "surface";
   if (!geometry_asset_) {
-    return false;
+    return WriteResult<LookChange>::Refused(
+      { .field = kField, .message = "The shape has no geometry" });
   }
   const auto& surfaces = geometry_asset_->Surfaces().surfaces;
   const auto declaration
     = std::ranges::find(surfaces, surface, &data::Surface::surface_id);
   if (declaration == surfaces.end()) {
-    return false;
+    return WriteResult<LookChange>::Refused({
+      .field = kField,
+      .message = "The geometry has no such surface",
+    });
   }
   const auto index
     = static_cast<std::size_t>(std::distance(surfaces.begin(), declaration));
-  edit(surface_overrides_.at(index));
+  auto& current = surface_overrides_.at(index).*which;
+  if (current == value) {
+    return WriteResult<LookChange>::Same();
+  }
+  current = std::move(value);
   ResolveSurface(index);
-  return true;
+  return WriteResult<LookChange>::Changed();
 }
 
-auto RenderableComponent::SetMaterialOverride(const data::SurfaceId surface,
-  std::shared_ptr<const data::MaterialAsset> material) noexcept -> bool
+auto RenderableComponent::SetMaterialOverride(WriteKey /*key*/,
+  const data::SurfaceId surface,
+  std::shared_ptr<const data::MaterialAsset> material) noexcept
+  -> WriteResult<LookChange>
 {
-  return EditSurface(surface, [&material](SurfaceOverrides& overrides) {
-    overrides.material = std::move(material);
-  });
-}
-
-auto RenderableComponent::ClearMaterialOverride(
-  const data::SurfaceId surface) noexcept -> bool
-{
-  return SetMaterialOverride(surface, nullptr);
+  return Override(surface, &SurfaceOverrides::material, std::move(material));
 }
 
 auto RenderableComponent::SetVisibilityOverride(
-  const data::SurfaceId surface, const bool visible) noexcept -> bool
+  WriteKey /*key*/, const data::SurfaceId surface, const bool visible) noexcept
+  -> WriteResult<LookChange>
 {
-  return EditSurface(surface,
-    [visible](SurfaceOverrides& overrides) { overrides.visible = visible; });
+  return Override(
+    surface, &SurfaceOverrides::visible, std::optional { visible });
 }
 
-auto RenderableComponent::ClearVisibilityOverride(
-  const data::SurfaceId surface) noexcept -> bool
+auto RenderableComponent::ClearVisibilityOverride(WriteKey /*key*/,
+  const data::SurfaceId surface) noexcept -> WriteResult<LookChange>
 {
-  return EditSurface(
-    surface, [](SurfaceOverrides& overrides) { overrides.visible.reset(); });
+  return Override(surface, &SurfaceOverrides::visible, std::optional<bool> {});
 }
 
-auto RenderableComponent::SetCastsShadowsOverride(
-  const data::SurfaceId surface, const bool casts_shadows) noexcept -> bool
+auto RenderableComponent::SetCastsShadowsOverride(WriteKey /*key*/,
+  const data::SurfaceId surface, const bool casts_shadows) noexcept
+  -> WriteResult<LookChange>
 {
-  return EditSurface(surface, [casts_shadows](SurfaceOverrides& overrides) {
-    overrides.casts_shadows = casts_shadows;
-  });
+  return Override(
+    surface, &SurfaceOverrides::casts_shadows, std::optional { casts_shadows });
 }
 
-auto RenderableComponent::ClearCastsShadowsOverride(
-  const data::SurfaceId surface) noexcept -> bool
+auto RenderableComponent::ClearCastsShadowsOverride(WriteKey /*key*/,
+  const data::SurfaceId surface) noexcept -> WriteResult<LookChange>
 {
-  return EditSurface(surface,
-    [](SurfaceOverrides& overrides) { overrides.casts_shadows.reset(); });
+  return Override(
+    surface, &SurfaceOverrides::casts_shadows, std::optional<bool> {});
 }
 
 auto RenderableComponent::ResolveSubmeshMaterial(
@@ -554,48 +539,6 @@ auto RenderableComponent::ResolveSubmeshMaterial(
   return data::MaterialAsset::CreateDebug();
 }
 
-//=== LOD evaluation with hysteresis ===-----------------------------------//
-
-void RenderableComponent::SelectActiveMesh(NormalizedDistance d) const noexcept
-{
-  const auto* dp = std::get_if<DistancePolicy>(&policy_);
-  if (!dp) {
-    return;
-  }
-  if (!geometry_asset_) {
-    return;
-  }
-  const auto lod_count = geometry_asset_->LodCount();
-  if (lod_count == 0) {
-    return;
-  }
-
-  const auto base = dp->SelectBase(d, lod_count);
-  current_lod_ = dp->ApplyHysteresis(current_lod_, base, d, lod_count);
-  InvalidateWorldAabbCache();
-  RecomputeWorldBoundingSphere();
-}
-
-void RenderableComponent::SelectActiveMesh(ScreenSpaceError e) const noexcept
-{
-  const auto* sp = std::get_if<ScreenSpaceErrorPolicy>(&policy_);
-  if (!sp) {
-    return;
-  }
-  if (!geometry_asset_) {
-    return;
-  }
-  const auto lod_count = geometry_asset_->LodCount();
-  if (lod_count == 0) {
-    return;
-  }
-
-  const auto base = sp->SelectBase(e, lod_count);
-  current_lod_ = sp->ApplyHysteresis(current_lod_, base, e, lod_count);
-  InvalidateWorldAabbCache();
-  RecomputeWorldBoundingSphere();
-}
-
 void RenderableComponent::OnWorldTransformUpdated(const glm::mat4& world)
 {
   world_matrix_ = world;
@@ -611,20 +554,4 @@ auto RenderableComponent::UpdateDependencies(
   if (!transform.IsDirty()) {
     OnWorldTransformUpdated(transform.GetWorldMatrix());
   }
-}
-
-auto RenderableComponent::ResolveEffectiveLod(
-  std::size_t lod_count) const noexcept -> std::optional<data::LodIndex>
-{
-  if (lod_count == 0) {
-    return std::nullopt;
-  }
-  if (const auto* fixed = std::get_if<FixedPolicy>(&policy_)) {
-    return fixed->Clamp(lod_count);
-  }
-  if (!current_lod_.has_value()) {
-    return std::nullopt;
-  }
-  return (std::min)(*current_lod_,
-    data::LodIndex { static_cast<std::uint32_t>(lod_count - 1) });
 }

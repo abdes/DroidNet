@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include <glm/mat4x4.hpp>
+
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Bindless/Generated.BindlessAbi.h>
 #include <Oxygen/Core/Bindless/Types.h>
@@ -29,6 +31,7 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Vortex/Internal/TextureViews.h>
+#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 
 namespace oxygen::vortex::testing::occlusion {
@@ -102,6 +105,17 @@ protected:
     CHECK_F(buffer != nullptr);
     buffer->Update(values.data(), values.size_bytes(), 0U);
     return { buffer, RegisterSrv(*buffer, sizeof(T)) };
+  }
+
+  //! Shapes that stand still, one at each of `worlds`.
+  static auto MakeShapeRows(const std::span<const glm::mat4> worlds)
+    -> std::vector<ShapeRow>
+  {
+    auto shapes = std::vector<ShapeRow> {};
+    for (const auto& world : worlds) {
+      shapes.push_back({ .world = world, .last_world = world });
+    }
+    return shapes;
   }
 
   auto RegisterSrv(const graphics::Buffer& buffer, const std::size_t stride)

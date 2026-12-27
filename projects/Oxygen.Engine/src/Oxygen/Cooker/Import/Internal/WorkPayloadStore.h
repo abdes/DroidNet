@@ -10,7 +10,6 @@
 #include <vector>
 
 #include <Oxygen/Cooker/Import/Internal/ImportPlanner.h>
-#include <Oxygen/Cooker/Import/Internal/Pipelines/BufferPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/GeometryPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MaterialPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/ScenePipeline.h>
@@ -27,12 +26,6 @@ struct WorkPayloadHeader final {
 struct TextureWorkPayload final {
   WorkPayloadHeader header { PlanItemKind::kTextureResource };
   TexturePipeline::WorkItem item;
-};
-
-//! Stored payload for buffer pipeline work.
-struct BufferWorkPayload final {
-  WorkPayloadHeader header { PlanItemKind::kBufferResource };
-  BufferPipeline::WorkItem item;
 };
 
 //! Stored payload for material pipeline work.
@@ -70,9 +63,6 @@ public:
   //! Store a texture work item and return a handle.
   [[nodiscard]] auto Store(TexturePipeline::WorkItem item) -> WorkPayloadHandle;
 
-  //! Store a buffer work item and return a handle.
-  [[nodiscard]] auto Store(BufferPipeline::WorkItem item) -> WorkPayloadHandle;
-
   //! Store a material work item and return a handle.
   [[nodiscard]] auto Store(MaterialPipeline::WorkItem item)
     -> WorkPayloadHandle;
@@ -90,9 +80,6 @@ public:
   //! Get a stored texture payload.
   [[nodiscard]] auto Texture(WorkPayloadHandle handle) -> TextureWorkPayload&;
 
-  //! Get a stored buffer payload.
-  [[nodiscard]] auto Buffer(WorkPayloadHandle handle) -> BufferWorkPayload&;
-
   //! Get a stored material payload.
   [[nodiscard]] auto Material(WorkPayloadHandle handle) -> MaterialWorkPayload&;
 
@@ -108,7 +95,6 @@ public:
 
 private:
   std::vector<std::unique_ptr<TextureWorkPayload>> textures_;
-  std::vector<std::unique_ptr<BufferWorkPayload>> buffers_;
   std::vector<std::unique_ptr<MaterialWorkPayload>> materials_;
   std::vector<std::unique_ptr<MeshBuildWorkPayload>> mesh_builds_;
   std::vector<std::unique_ptr<GeometryWorkPayload>> geometries_;

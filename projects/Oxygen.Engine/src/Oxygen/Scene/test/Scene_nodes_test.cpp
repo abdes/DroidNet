@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -13,7 +12,6 @@
 #include "./SceneTest.h"
 #include "Helpers/TestSceneFactory.h"
 
-#include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -21,14 +19,12 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 
-using oxygen::ObjectMetadata;
 using oxygen::scene::NodeHandle;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
-using oxygen::scene::SceneNodeImpl;
 using oxygen::scene::testing::TestSceneFactory;
 
 namespace {
@@ -39,18 +35,18 @@ namespace {
 
 class SceneAsNodeFactoryTest : public oxygen::scene::testing::SceneTest {
 protected:
-  auto CreateParentChildPair(const std::string& parent_name,
-    const std::string& child_name) const -> std::pair<SceneNode, SceneNode>
+  [[nodiscard]] auto CreateParentChildPair() const
+    -> std::pair<SceneNode, SceneNode>
   {
-    auto parent = CreateNode(parent_name);
-    auto child_opt = CreateChildNode(parent, child_name);
-    EXPECT_TRUE(child_opt.has_value());
-    return std::make_pair(parent, child_opt.value());
+    auto parent = CreateNode("Parent");
+    auto child
+      = oxygen::scene::testing::Present(CreateChildNode(parent, "Child"));
+    return std::make_pair(parent, child);
   }
 
   // Helper method for creating test scenes with TestSceneFactory (removed
   // validation)
-  auto CreateTestSceneWithFactory(const std::string& scene_name,
+  [[nodiscard]] auto CreateTestSceneWithFactory(const std::string& scene_name,
     int child_count = 1) const -> std::shared_ptr<Scene>
   {
     auto& factory = TestSceneFactory::Instance();
@@ -115,9 +111,9 @@ NOLINT_TEST_F(SceneAsNodeFactoryTest, CreateNode_WithCustomFlags_Succeeds)
 
   // Assert: Verify the node is valid and its flags match the custom flags set.
   EXPECT_TRUE(node.IsValid());
-  const auto flags_opt = node.GetFlags();
-  ASSERT_TRUE(flags_opt.has_value());
-  const auto& flags = flags_opt->get();
+  const auto flags_opt = node.GetFlags().Get();
+  ASSERT_HAS_VALUE(flags_opt);
+  const auto& flags = *flags_opt;
   EXPECT_FALSE(flags.GetEffectiveValue(SceneNodeFlags::kVisible));
   EXPECT_TRUE(flags.GetEffectiveValue(SceneNodeFlags::kStatic));
 }
@@ -143,7 +139,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryTest, CreateNode_Multiple_Succeeds)
 NOLINT_TEST_F(SceneAsNodeFactoryTest, CreateChildNode_BasicParent_Succeeds)
 {
   // Arrange: Create parent-child hierarchy
-  const auto [parent, child] = CreateParentChildPair("Parent", "Child");
+  const auto [parent, child] = CreateParentChildPair();
 
   // Act: (hierarchy creation is part of arrange)
 
@@ -167,13 +163,13 @@ NOLINT_TEST_F(SceneAsNodeFactoryTest, CreateChildNode_WithCustomFlags_Succeeds)
   auto child_opt = scene_->CreateChildNode(parent, "CustomChild", custom_flags);
 
   // Assert: Verify child was created with correct flags
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   auto& child = child_opt.value();
   TRACE_GCHECK_F(ExpectNodeWithName(child, "CustomChild"), "child-valid");
 
-  const auto flags_opt = child.GetFlags();
-  ASSERT_TRUE(flags_opt.has_value());
-  const auto& flags = flags_opt->get();
+  const auto flags_opt = child.GetFlags().Get();
+  ASSERT_HAS_VALUE(flags_opt);
+  const auto& flags = *flags_opt;
   EXPECT_FALSE(flags.GetEffectiveValue(SceneNodeFlags::kVisible));
   EXPECT_TRUE(flags.GetEffectiveValue(SceneNodeFlags::kStatic));
   EXPECT_EQ(scene_->GetNodeCount(), 2);
@@ -205,7 +201,8 @@ NOLINT_TEST_F(
   auto parent = CreateNode("Parent");
   const auto child1_opt = CreateChildNode(parent, "Child1");
   const auto child2_opt = CreateChildNode(parent, "Child2");
-  ASSERT_TRUE(child1_opt.has_value() && child2_opt.has_value());
+  ASSERT_HAS_VALUE(child1_opt);
+  ASSERT_HAS_VALUE(child2_opt);
   auto child1 = child1_opt.value();
   auto child2 = child2_opt.value();
   EXPECT_EQ(scene_->GetNodeCount(), 3);
@@ -228,11 +225,7 @@ NOLINT_TEST_F(
 // Error/Assertion fixture
 class SceneAsNodeFactoryErrorTest : public testing::Test {
 protected:
-  void SetUp() override
-  {
-    constexpr std::size_t kTestSceneCapacity = 100;
-    scene_ = std::make_shared<Scene>("TestScene", kTestSceneCapacity);
-  }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestScene"); }
   void TearDown() override { scene_.reset(); }
 
   [[nodiscard]] auto CreateNode(const std::string& name) const -> SceneNode
@@ -395,7 +388,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryErrorTest,
   // Arrange: Mix of valid and invalid hierarchy roots
   auto valid_root = CreateNode("ValidRoot");
   const auto child_opt = scene_->CreateChildNode(valid_root, "Child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
 
   auto invalid_root = CreateNodeWithInvalidHandle();
   auto destroyed_root = CreateLazyInvalidationNode("DestroyedRoot");
@@ -423,11 +416,7 @@ class SceneAsNodeFactoryDeathTest : public testing::Test {
 protected:
   std::shared_ptr<Scene> scene_; // NOLINT(*-non-private-member-*)
 
-  void SetUp() override
-  {
-    constexpr std::size_t kTestSceneCapacity = 10;
-    scene_ = std::make_shared<Scene>("TestDeathScene", kTestSceneCapacity);
-  }
+  void SetUp() override { scene_ = std::make_shared<Scene>("TestDeathScene"); }
 
   void TearDown() override { scene_.reset(); }
 };
@@ -440,7 +429,7 @@ NOLINT_TEST_F(
   SceneAsNodeFactoryDeathTest, CreateChildNode_WithForeignParent_Death)
 {
   // Arrange: Create a parent node in another scene.
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
 
   // Act and Assert: Attempt to create a child node with a foreign parent
@@ -453,7 +442,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
   CreateChildNodeWithCustomFlags_WithForeignParent_Death)
 {
   // Arrange: Create a parent node in another scene
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
 
   const auto custom_flags = SceneNode::Flags {}.SetFlag(
@@ -491,7 +480,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest, DestroyNodes_WithForeignNode_Death)
 {
   // Arrange: Create nodes in different scenes
   auto local_node = scene_->CreateNode("LocalNode");
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
 
   std::vector<SceneNode> mixed_nodes = { local_node, foreign_node };
@@ -507,7 +496,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
 {
   // Arrange: Create hierarchies in different scenes
   auto local_root = scene_->CreateNode("LocalRoot");
-  const auto other_scene = std::make_shared<Scene>("OtherScene", 1);
+  const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_root = other_scene->CreateNode("ForeignRoot");
 
   std::vector<SceneNode> mixed_roots = { local_root, foreign_root };
@@ -606,7 +595,7 @@ NOLINT_TEST_F(SceneAsNodeFactoryTest, NodeStatistics_ThroughOperations_Succeeds)
   EXPECT_EQ(scene_->GetNodeCount(), 2);
 
   const auto child_opt = CreateChildNode(node1, "Child");
-  ASSERT_TRUE(child_opt.has_value());
+  ASSERT_HAS_VALUE(child_opt);
   EXPECT_EQ(scene_->GetNodeCount(), 3);
 
   // Act & Assert: Destroy individual node

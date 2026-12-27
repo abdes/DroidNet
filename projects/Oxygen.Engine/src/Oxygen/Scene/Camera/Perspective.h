@@ -1,5 +1,4 @@
 //===----------------------------------------------------------------------===//
-//===----------------------------------------------------------------------===//
 // Distributed under the 3-Clause BSD License. See accompanying file LICENSE or
 // copy at https://opensource.org/licenses/BSD-3-Clause.
 // SPDX-License-Identifier: BSD-3-Clause
@@ -7,6 +6,8 @@
 
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <optional>
 
 #include <Oxygen/Composition/Component.h>
@@ -14,14 +15,42 @@
 #include <Oxygen/Core/Types/CameraAspectMode.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
+#include <Oxygen/Scene/Detail/CameraSettingsOwner.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene {
 
-namespace detail {
-  class TransformComponent;
-} // namespace detail
+//! What an author says about a perspective camera.
+struct PerspectiveCameraSettings {
+  //! Vertical field of view, in radians: how wide the camera sees. Typical
+  //! values are between 45° and 90°.
+  float fov_y = 1.0F;
+
+  //! Width over height, for a fixed aspect. It is kept when the aspect follows
+  //! the target, and no target changes it.
+  float aspect_ratio = kDefaultCameraAspectRatio;
+
+  //! What is closer than the near plane, or farther than the far one, is not
+  //! drawn.
+  float near_plane = 0.1F;
+  float far_plane = 1000.0F;
+
+  //! How the picture follows the shape of what it is drawn to.
+  CameraAspectMode aspect_mode = CameraAspectMode::kAuto;
+
+  CameraExposure exposure {};
+
+  //! The part of the target that it fills; empty for the whole.
+  std::optional<ViewPort> viewport;
+
+  auto operator==(const PerspectiveCameraSettings&) const -> bool = default;
+};
+
+//! Why these settings are not valid together; empty when they are.
+OXGN_SCN_NDAPI auto ValidateSettings(const PerspectiveCameraSettings& settings)
+  -> std::optional<EditError>;
 
 //! Perspective camera component for 3D scene nodes
 /*!
@@ -60,162 +89,77 @@ namespace detail {
  realistic depth cues.
  @see TransformComponent
 */
-class PerspectiveCamera : public Component {
+class PerspectiveCamera final
+  : public Component,
+    public detail::CameraSettingsOwner<PerspectiveCameraSettings> {
   OXYGEN_COMPONENT(PerspectiveCamera)
   OXYGEN_COMPONENT_REQUIRES(detail::TransformComponent)
 
 public:
-  //! Creates a default PerspectiveCamera using the engine canonical projection.
   PerspectiveCamera() = default;
+  explicit PerspectiveCamera(const PerspectiveCameraSettings& settings)
+    : CameraSettingsOwner(settings)
+  {
+  }
 
-  //! Virtual destructor
   ~PerspectiveCamera() override = default;
 
-  OXYGEN_DEFAULT_COPYABLE(PerspectiveCamera)
-  OXYGEN_DEFAULT_MOVABLE(PerspectiveCamera)
+  PerspectiveCamera(const PerspectiveCamera&) = default;
+  PerspectiveCamera(PerspectiveCamera&&) = default;
+  // To assign would go around the interface of the node.
+  auto operator=(const PerspectiveCamera&) -> PerspectiveCamera& = delete;
+  auto operator=(PerspectiveCamera&&) -> PerspectiveCamera& = delete;
 
-  //! Sets the vertical field of view (FOV) in radians.
-  /*!
-   Sets the vertical field of view (FOV) in radians. The FOV determines how wide
-   the camera sees, simulating the lens of a real camera. Typical values are
-   between 45° and 90°.
-   @param fov_y_radians Vertical FOV in radians.
-
-   @note Changing FOV affects the perspective and sense of depth.
-   @warning Setting FOV to 0 or extreme values may cause rendering artifacts.
-   @see GetFieldOfView
-  */
-  auto SetFieldOfView(const float fov_y_radians) -> void
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
-    fov_y_ = fov_y_radians;
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<PerspectiveCamera>(GetSettings());
   }
 
   //! Gets the vertical field of view (FOV) in radians.
-  /*!
-   @return The vertical FOV in radians.
-   @see SetFieldOfView
-  */
-  OXGN_SCN_NDAPI auto GetFieldOfView() const -> float { return fov_y_; }
-
-  //! Sets the retained Fixed aspect ratio (width/height).
-  /*!
-   Auto derives its effective ratio from each target. This value is retained
-   when switching modes and is never overwritten by viewport resizing.
-   @param aspect Width divided by height.
-   @return None
-   @note Aspect ratio affects the shape of the frustum.
-   @see GetAspectRatio
-  */
-  auto SetAspectRatio(const float aspect) -> void { aspect_ = aspect; }
-
-  //! Gets the aspect ratio (width/height).
-  /*!
-   @return The aspect ratio.
-   @see SetAspectRatio
-  */
-  OXGN_SCN_NDAPI auto GetAspectRatio() const -> float { return aspect_; }
-
-  //! Sets framing policy without changing the retained Fixed ratio.
-  auto SetAspectMode(const CameraAspectMode mode) noexcept -> void
+  [[nodiscard]] auto GetFieldOfView() const noexcept -> float
   {
-    aspect_mode_ = mode;
+    return GetSettings().fov_y;
   }
 
-  OXGN_SCN_NDAPI auto GetAspectMode() const noexcept -> CameraAspectMode
+  //! Gets the fixed aspect ratio (width/height).
+  [[nodiscard]] auto GetAspectRatio() const noexcept -> float
   {
-    return aspect_mode_;
+    return GetSettings().aspect_ratio;
   }
-
-  //! Sets the near clipping plane distance.
-  /*!
-   Sets the near clipping plane distance. Objects closer than this are not
-   rendered.
-   @param near_plane Near plane distance (> 0).
-   @return None
-   @warning Setting near_plane <= 0 may cause undefined behavior.
-   @see GetNearPlane
-  */
-  auto SetNearPlane(const float near_plane) -> void { near_ = near_plane; }
 
   //! Gets the near clipping plane distance.
-  /*!
-   @return The near plane distance.
-   @see SetNearPlane
-  */
-  OXGN_SCN_NDAPI auto GetNearPlane() const -> float { return near_; }
-
-  //! Sets the far clipping plane distance.
-  /*!
-   Sets the far clipping plane distance. Objects farther than this are not
-   rendered.
-   @param far_plane Far plane distance.
-   @return None
-   @see GetFarPlane
-  */
-  auto SetFarPlane(const float far_plane) -> void { far_ = far_plane; }
+  [[nodiscard]] auto GetNearPlane() const noexcept -> float
+  {
+    return GetSettings().near_plane;
+  }
 
   //! Gets the far clipping plane distance.
-  /*!
-   @return The far plane distance.
-   @see SetFarPlane
-  */
-  OXGN_SCN_NDAPI auto GetFarPlane() const -> float { return far_; }
-
-  //! Sets the camera exposure parameters.
-  /*!
-   @param exposure Exposure settings to apply.
-   @return None
-  */
-  auto SetExposure(const CameraExposure& exposure) noexcept -> void
+  [[nodiscard]] auto GetFarPlane() const noexcept -> float
   {
-    exposure_ = exposure;
+    return GetSettings().far_plane;
   }
 
-  //! Gets the camera exposure parameters.
-  /*!
-   @return Mutable reference to exposure settings.
-  */
-  OXGN_SCN_NDAPI auto Exposure() noexcept -> CameraExposure&
+  //! Gets the framing policy.
+  [[nodiscard]] auto GetAspectMode() const noexcept -> CameraAspectMode
   {
-    return exposure_;
+    return GetSettings().aspect_mode;
   }
 
-  //! Gets the camera exposure parameters.
-  /*!
-   @return Read-only reference to exposure settings.
-  */
-  OXGN_SCN_NDAPI auto Exposure() const noexcept -> const CameraExposure&
+  //! Gets the exposure settings.
+  [[nodiscard]] auto Exposure() const noexcept -> const CameraExposure&
   {
-    return exposure_;
+    return GetSettings().exposure;
   }
 
-  //! Sets the viewport rectangle for this camera.
-  /*!
-    Sets the viewport rectangle, defining the region of the render target
-    (screen or texture) where the camera's output will be drawn. Useful for
-    split-screen or editor views.
-    @param viewport ViewPort struct with position, size, and depth range.
-    @note Setting the viewport overrides the default full-target rendering.
-    @see Viewport, ActiveViewport
-  */
-  auto SetViewport(const ViewPort& viewport) -> void { viewport_ = viewport; }
-
-  //! Resets the viewport to unset (full target).
-  /*!
-    Resets the viewport, so the camera will render to the full output region.
-    @note After reset, Viewport() returns std::nullopt.
-    @see SetViewport, Viewport
-  */
-  auto ResetViewport() -> void { viewport_.reset(); }
-
-  /*!
-    Returns the current viewport rectangle if set, or std::nullopt if unset.
-    @return The viewport rectangle, or std::nullopt if unset.
-    @see SetViewport, ResetViewport
-  */
-  OXGN_SCN_NDAPI auto GetViewport() const -> std::optional<ViewPort>
+  //! The viewport if one is set, and nothing for the full target.
+  [[nodiscard]] auto GetViewport() const noexcept
+    -> const std::optional<ViewPort>&
   {
-    return viewport_;
+    return GetSettings().viewport;
   }
 
   //! Maps a screen-space point (in pixels) to a world-space position at the
@@ -247,18 +191,8 @@ protected:
     -> void override;
 
 private:
-  auto ResolveAspectRatio(const ViewPort& target) const -> float;
+  [[nodiscard]] auto ResolveAspectRatio(const ViewPort& target) const -> float;
 
-  static constexpr float kDefaultNearPlane = 0.1F;
-  static constexpr float kDefaultFarPlane = 1000.0F;
-
-  float fov_y_ = 1.0F;
-  float aspect_ = kDefaultCameraAspectRatio;
-  float near_ = kDefaultNearPlane;
-  float far_ = kDefaultFarPlane;
-  CameraAspectMode aspect_mode_ = CameraAspectMode::kAuto;
-  CameraExposure exposure_ {};
-  std::optional<ViewPort> viewport_;
   detail::TransformComponent* transform_ { nullptr };
 };
 

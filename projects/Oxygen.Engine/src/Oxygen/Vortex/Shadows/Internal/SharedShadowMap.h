@@ -18,8 +18,9 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Nexus/IndexReuse.h>
 #include <Oxygen/Nexus/RetirementState.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
+#include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::graphics {
 class CommandRecorder;
@@ -51,6 +52,15 @@ struct ShadowSlotPool final {
   std::size_t free_count { 0 };
   bool closed { false };
 };
+//! Who reads the maps of a texture.
+/*!
+ A texture is copied from or written, but not both at once. So maps that are
+ copied are not in one texture with those that they are copied to.
+*/
+enum class MapPurpose : std::uint8_t {
+  kForViews,
+  kStill, //!< It has only the still casters, and is copied.
+};
 enum class ShadowUseMode : uint8_t { kRead, kWrite, kReadback };
 struct SharedShadowBacking final {
   struct QueueUse {
@@ -64,14 +74,21 @@ struct SharedShadowBacking final {
   std::shared_ptr<graphics::Texture> texture;
   graphics::RegistrationOwner registration;
   ShaderVisibleIndex srv { kInvalidShaderVisibleIndex };
-  std::vector<graphics::NativeView> dsvs;
-  //! Per-layer SRVs, which build the shadow view's occlusion pyramid.
-  std::vector<ShaderVisibleIndex> layer_srvs;
+  //! All layers, to draw into the maps of many lights at once.
+  graphics::NativeView all_layers_dsv;
+  //! The layers of each map, to clear all of it.
+  std::vector<graphics::NativeView> map_dsvs;
+  //! Each layer by itself, to clear one side of a map.
+  std::vector<graphics::NativeView> layer_dsvs;
   std::vector<QueueUse> queues;
   std::optional<graphics::CompletionReceipt> latest_exclusive;
+  //! The recording that has the pending exclusive uses. It can write several
+  //! maps of this backing; no other can use it until then.
+  const graphics::CommandRecorder* exclusive_recording { nullptr };
   uint32_t resolution { 0 };
   uint32_t map_capacity { 0 };
   bool cube { false };
+  MapPurpose purpose { MapPurpose::kForViews };
   bool has_submission { false };
   bool quarantined { false };
 };
@@ -103,16 +120,18 @@ struct ShadowMapVersion final {
     kQuarantined,
   };
   struct UseContext {
-    ShadowMapVersion* version;
-    ShadowUseMode mode;
+    ShadowMapVersion* version { nullptr };
+    ShadowUseMode mode { ShadowUseMode::kRead };
+    //! Set when the use is attached.
+    const graphics::CommandRecorder* recording { nullptr };
   };
   explicit ShadowMapVersion(
-    std::shared_ptr<ShadowSlotCore> allocation, LocalShadowContentKey key);
+    std::shared_ptr<ShadowSlotCore> allocation, LocalShadowDepth depth);
   ~ShadowMapVersion() = default;
   OXYGEN_MAKE_NON_COPYABLE(ShadowMapVersion)
   OXYGEN_MAKE_NON_MOVABLE(ShadowMapVersion)
   std::shared_ptr<ShadowSlotCore> slot;
-  const LocalShadowContentKey content;
+  const LocalShadowDepth depth;
   State state { State::kRecording }; // protected by backing.mutex
   bool accepting { true };
   size_t read_capabilities { 0 };
@@ -152,5 +171,7 @@ OXGN_VRTX_API auto AttachShadowUse(
   graphics::CommandRecorder& recorder, graphics::ResourceRegistry& registry)
   -> void;
 [[nodiscard]] auto CanWriteBacking(const SharedShadowBacking& backing) -> bool;
+//! Whether views can read it, and all before them can be waited for.
+[[nodiscard]] auto CanReadVersion(const ShadowMapVersion& version) -> bool;
 [[nodiscard]] auto CanReplaceVersion(const ShadowMapVersion& version) -> bool;
 } // namespace oxygen::vortex::shadows::internal

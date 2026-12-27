@@ -42,7 +42,8 @@ class DroneCameraController;
  ### Key Features
 
  - **Mode Switching**: Activates orbit or fly input contexts on demand.
- - **Input Ownership**: Creates and stores camera-related input actions.
+ - **Input Ownership**: Creates and stores camera-related input actions, and
+   puts them in place for each scene.
  - **Controller Sync**: Keeps controllers synchronized with active camera.
 
  @see CameraControlPanel, OrbitCameraController, FlyCameraController
@@ -55,8 +56,9 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(CameraRigController);
   OXYGEN_MAKE_NON_MOVABLE(CameraRigController);
 
-  //! Initialize the input bindings required for camera controls.
-  auto Initialize(observer_ptr<engine::InputSystem> input_system) -> bool;
+  //! Adds the camera's actions and contexts, and activates those of the mode.
+  //! Their priorities are below 0, so the contexts of a scene come first.
+  auto InstallInput(engine::InputSystem& input_system) -> void;
 
   //! Assign the active camera node for control and syncing.
   auto SetActiveCamera(observer_ptr<scene::SceneNode> camera) -> void;
@@ -103,6 +105,7 @@ public:
     -> std::shared_ptr<input::Action>;
 
 private:
+  auto CreateInput() -> void;
   auto UpdateActiveCameraInputContext() -> void;
   auto EnsureControllers() -> void;
 

@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -33,6 +32,7 @@
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/OxCo/Co.h>
@@ -204,7 +204,6 @@ auto MainModule::EnsureCameraSpotLight() -> void
   }
 
   if (camera_spot_light_.IsAlive() && !camera_spot_light_.HasLight()) {
-    auto light = std::make_unique<scene::SpotLight>();
     CHECK_NOTNULL_F(settings_service_);
     const auto intensity = settings_service_->GetSpotlightIntensity();
     const auto range = settings_service_->GetSpotlightRange();
@@ -214,18 +213,23 @@ auto MainModule::EnsureCameraSpotLight() -> void
     const auto enabled = settings_service_->GetSpotlightEnabled();
     const auto casts_shadows = settings_service_->GetSpotlightCastsShadows();
 
-    light->Common().affects_world = enabled;
-    light->Common().color_rgb = color;
-    light->SetLuminousFluxLm(intensity);
-    light->Common().mobility = scene::LightMobility::kRealtime;
-    light->Common().casts_shadows = casts_shadows;
-    light->SetRange(range);
     const float clamped_inner = std::min(inner_cone, outer_cone);
     const float clamped_outer = std::max(inner_cone, outer_cone);
-    light->SetConeAnglesRadians(clamped_inner, clamped_outer);
-    light->SetSourceRadius(0.0F);
 
-    const bool attached = camera_spot_light_.ReplaceLight(std::move(light));
+    const bool attached
+      = camera_spot_light_.GetLight<scene::SpotLight>().Replace({
+      .common = {
+        .affects_world = enabled,
+        .color_rgb = color,
+        .mobility = scene::LightMobility::kRealtime,
+        .casts_shadows = casts_shadows,
+      },
+      .range = range,
+      .inner_cone_angle_radians = clamped_inner,
+      .outer_cone_angle_radians = clamped_outer,
+      .source_radius = 0.0F,
+      .luminous_flux_lm = intensity,
+    });
     CHECK_F(attached, "Failed to attach SpotLight to CameraSpotLight");
   }
 }
@@ -300,9 +304,7 @@ auto MainModule::EnsureExampleScene() -> void
   if (active_scene_.IsValid() || Stage().HasStagedScene()) {
     return;
   }
-  constexpr std::size_t kSceneCapacity = 128U;
-  Stage().Stage(
-    std::make_shared<scene::Scene>("Async Showcase", kSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("Async Showcase"));
   scene_content_.Populate(*Stage().GetStagedScene());
   main_camera_ = scene_content_.Camera();
   sun_light_ = scene_content_.Sun();
@@ -325,7 +327,7 @@ auto MainModule::EnsureMainCamera(const int width, const int height) -> void
     const float aspect = height > 0
       ? (static_cast<float>(width) / static_cast<float>(height))
       : 1.0F;
-    auto& cam = cam_ref->get();
+    auto cam = main_camera_.GetCamera<PerspectiveCamera>();
     cam.SetAspectRatio(aspect);
     cam.SetViewport(ViewPort {
       .top_left_x = 0.0F,

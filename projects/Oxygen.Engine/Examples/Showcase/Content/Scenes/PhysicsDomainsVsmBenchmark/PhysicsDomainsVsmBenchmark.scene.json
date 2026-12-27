@@ -6,7 +6,7 @@
   },
   "starting_input_contexts": [
     {
-      "context_ref": "../PhysicsDomains/physics_domains.input/PhysicsDomainsVehicleContext.oimap",
+      "context_ref": "../PhysicsDomains/physics_domains.input/Driving.oimap",
       "priority": 120
     }
   ],

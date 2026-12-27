@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <span>
@@ -20,6 +21,7 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
+#include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Content/Internal/ContentIdentity.h>
 #include <Oxygen/Content/Internal/ContentIdentityRegistry.h>
@@ -81,38 +83,6 @@ namespace {
     }
   };
 
-  auto ValidateTypeFromDecoded(
-    const TypeId resource_type, const std::shared_ptr<void>& decoded) -> bool
-  {
-    if (!decoded) {
-      return false;
-    }
-
-    if (resource_type == data::TextureResource::ClassTypeId()) {
-      const auto typed
-        = std::static_pointer_cast<data::TextureResource>(decoded);
-      return typed
-        && typed->GetTypeId() == data::TextureResource::ClassTypeId();
-    }
-    if (resource_type == data::BufferResource::ClassTypeId()) {
-      const auto typed
-        = std::static_pointer_cast<data::BufferResource>(decoded);
-      return typed && typed->GetTypeId() == data::BufferResource::ClassTypeId();
-    }
-    if (resource_type == data::ScriptResource::ClassTypeId()) {
-      const auto typed
-        = std::static_pointer_cast<data::ScriptResource>(decoded);
-      return typed && typed->GetTypeId() == data::ScriptResource::ClassTypeId();
-    }
-    if (resource_type == data::PhysicsResource::ClassTypeId()) {
-      const auto typed
-        = std::static_pointer_cast<data::PhysicsResource>(decoded);
-      return typed
-        && typed->GetTypeId() == data::PhysicsResource::ClassTypeId();
-    }
-    return false;
-  }
-
   auto AcquirePublication(const ContentPublication& publication,
     ResourceLoadPipeline::ContentCache& cache, ContentReleaseQueue& releases,
     const CheckoutOwner owner) -> ContentAcquisition
@@ -120,12 +90,13 @@ namespace {
     if (!publication.value) {
       return {};
     }
-    return WithResourceType(publication.type, [&]<typename T> -> auto {
-      return ContentAcquisition {
-        .publication = publication,
-        .owner = publication.Acquire<T>(cache, releases, owner),
-      };
-    });
+    return WithResourceType(
+      publication.value.GetTypeId(), [&]<typename T> -> auto {
+        return ContentAcquisition {
+          .publication = publication,
+          .owner = publication.Acquire<T>(cache, releases, owner),
+        };
+      });
   }
 
   using Payloads = std::optional<serio::Region<serio::AnyAsyncDevice>>;
@@ -243,7 +214,7 @@ namespace {
     const observer_ptr<co::ThreadPool> pool,
     const observer_ptr<PayloadBudget> budget, const bool work_offline,
     const LoadPriorityClass default_priority, const LoadRequest request)
-    -> co::Co<std::shared_ptr<void>>
+    -> co::Co<TypeErased>
   {
     // The lease stays in this frame, on the loop thread, until the loader has
     // taken the buffer.
@@ -251,8 +222,7 @@ namespace {
       = co_await ReadPayload(prepared.payloads, prepared.extent, budget);
     co_return co_await pool->Run(
       [prepared = std::move(prepared), bytes = std::move(payload.bytes),
-        work_offline, default_priority,
-        request] mutable -> std::shared_ptr<void> {
+        work_offline, default_priority, request] mutable -> TypeErased {
         const auto source_key = prepared.source_content
           ? prepared.source_content->GetSourceKey()
           : data::SourceKey {};
@@ -330,7 +300,20 @@ namespace {
       co_return cached;
     }
     releases->RequireOpen();
-    auto decoded = co_await decode_fn();
+    TypeErased decoded;
+    try {
+      decoded = co_await decode_fn();
+    } catch (const std::exception& error) {
+      if (releases->IsClosed() || access.IsReadable()) {
+        throw;
+      }
+      // The source left the mounts, so its bytes may have changed while they
+      // were read: the failure says nothing about the content.
+      LOG_F(INFO,
+        "Load of resource {} ends with nothing: its source left the "
+        "mounts ({})",
+        key.get(), error.what());
+    }
     releases->RequireOpen();
     callbacks->assert_owning_thread();
     if (!decoded) {
@@ -339,7 +322,7 @@ namespace {
       }
       co_return SharedContentResult {};
     }
-    if (!ValidateTypeFromDecoded(resource_type, decoded)) {
+    if (decoded.GetTypeId() != resource_type) {
       if (callbacks->on_resource_type_mismatch) {
         callbacks->on_resource_type_mismatch(resource_type);
       }
@@ -351,7 +334,7 @@ namespace {
     const auto publish = [&] -> auto {
       return WithResourceType(resource_type, [&]<typename T> -> auto {
         return SharedContentResult::Publish(
-          *cache, *releases, key.get(), std::static_pointer_cast<T>(decoded));
+          *cache, *releases, key.get(), As<T>(decoded));
       });
     };
     auto result = publish();
@@ -499,14 +482,14 @@ auto ResourceLoadPipeline::LoadErased(const TypeId resource_type,
     = locator ? source_registry_.AcquireSource(source_id) : nullptr;
 
   auto decode_fn = [this, resource_type, request, source_id, resource_index,
-                     source_owner] -> co::Co<std::shared_ptr<void>> {
+                     source_owner] -> co::Co<TypeErased> {
     if (!source_owner) {
-      co_return nullptr;
+      co_return TypeErased {};
     }
     auto prepared_opt = PrepareResourceDecode(source_registry_,
       resource_loaders_, resource_type, source_id, resource_index);
     if (!prepared_opt.has_value()) {
-      co_return nullptr;
+      co_return TypeErased {};
     }
 
     const auto default_priority = callbacks_.default_priority_class
@@ -515,7 +498,7 @@ auto ResourceLoadPipeline::LoadErased(const TypeId resource_type,
     auto decoded = co_await DecodePrepared(std::move(*prepared_opt),
       thread_pool_, payload_budget_, work_offline_, default_priority, request);
     co_return source_registry_.AcquireSource(source_id) ? std::move(decoded)
-                                                        : nullptr;
+                                                        : TypeErased {};
   };
 
   const auto request_sequence = callbacks_.next_request_sequence
@@ -557,11 +540,11 @@ auto ResourceLoadPipeline::LoadErasedFromCooked(const TypeId resource_type,
   auto owned_bytes
     = std::make_shared<std::vector<uint8_t>>(bytes.begin(), bytes.end());
 
-  auto decode_fn = [this, resource_type, owned_bytes,
-                     request] -> co::Co<std::shared_ptr<void>> {
+  auto decode_fn
+    = [this, resource_type, owned_bytes, request] -> co::Co<TypeErased> {
     auto loader_opt = ResolveLoaderForType(resource_loaders_, resource_type);
     if (!loader_opt.has_value()) {
-      co_return nullptr;
+      co_return TypeErased {};
     }
 
     const auto default_priority = callbacks_.default_priority_class

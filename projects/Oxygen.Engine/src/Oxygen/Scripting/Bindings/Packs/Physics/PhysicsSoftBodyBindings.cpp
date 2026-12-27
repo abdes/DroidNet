@@ -132,7 +132,7 @@ namespace {
       .edge_compliance = ReadFiniteField(state, abs, "edge_compliance", 0.0F),
       .shear_compliance = ReadFiniteField(state, abs, "shear_compliance", 0.0F),
       .bend_compliance = ReadFiniteField(
-        state, abs, "bend_compliance", (std::numeric_limits<float>::max)()),
+        state, abs, "bend_compliance", std::numeric_limits<float>::max()),
       .tether_mode = ParseTetherMode(state, abs),
       .tether_max_distance_multiplier
       = ReadFiniteField(state, abs, "tether_max_distance_multiplier", 1.0F),
@@ -177,7 +177,7 @@ namespace {
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -219,13 +219,13 @@ namespace {
       return 1;
     }
 
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -242,13 +242,13 @@ namespace {
       return 1;
     }
 
-    const auto* node = TryCheckSceneNode(state, 1);
+    const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushnil(state);
       return 1;
     }
 
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);
@@ -278,14 +278,14 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->SoftBodies().DestroySoftBody(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -298,15 +298,15 @@ namespace {
     if (RejectMutationOutsideGameplayWithBool(state, "set_material_params")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
+    const auto& handle = CheckAggregateHandle(state, 1);
     const auto params = ParseMaterialParams(state, 2);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
       return 1;
     }
     const auto result = physics_module->SoftBodies().SetMaterialParams(
-      handle->world_id, handle->aggregate_id, params);
+      handle.world_id, handle.aggregate_id, params);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }
@@ -316,14 +316,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_state")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->SoftBodies().GetState(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -342,14 +342,14 @@ namespace {
     if (RejectFixedSimulationWithNil(state, "get_authority")) {
       return 1;
     }
-    const auto* handle = CheckAggregateHandle(state, 1);
-    auto* physics_module = GetPhysicsModule(state);
+    const auto& handle = CheckAggregateHandle(state, 1);
+    const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);
       return 1;
     }
     const auto result = physics_module->SoftBodies().GetAuthority(
-      handle->world_id, handle->aggregate_id);
+      handle.world_id, handle.aggregate_id);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -368,7 +368,7 @@ namespace {
           state, "flush_structural_changes")) {
       return 1;
     }
-    auto* physics_module = GetPhysicsModule(state);
+    const auto physics_module = GetPhysicsModule(state);
     const auto world_id_opt = GetPhysicsWorldId(state);
     if (physics_module == nullptr || !world_id_opt.has_value()) {
       lua_pushnil(state);

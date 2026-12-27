@@ -66,7 +66,6 @@ concept SceneStageAdapter = requires(const Adapter& adapter,
 class ScenePipeline final : public Object {
   OXYGEN_TYPED(ScenePipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kSceneAsset;
   //! Configuration for the pipeline.
   struct Config {
     size_t queue_capacity = 8;

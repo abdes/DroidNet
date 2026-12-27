@@ -38,7 +38,7 @@ struct LightingFrameBindings
     uint publication_state;
     uint brdf_energy_srv;
     uint brdf_model_revision;
-    uint reserved;
+    uint active_lights_srv; // which records shine now: `local_count` indices
 };
 
 static LightingFrameBindings LoadLightingFrameBindings(uint slot)
@@ -53,6 +53,7 @@ static LightingFrameBindings LoadLightingFrameBindings(uint slot)
     invalid_bindings.build_status_srv = K_INVALID_BINDLESS_INDEX;
     invalid_bindings.grid_metadata_srv = K_INVALID_BINDLESS_INDEX;
     invalid_bindings.brdf_energy_srv = K_INVALID_BINDLESS_INDEX;
+    invalid_bindings.active_lights_srv = K_INVALID_BINDLESS_INDEX;
     if (!BX_IN_GLOBAL_SRV(slot)) return invalid_bindings;
     StructuredBuffer<LightingFrameBindings> bindings = ResourceDescriptorHeap[slot];
     return bindings[0];
@@ -66,7 +67,7 @@ static bool IsLightingPublicationReady(LightingFrameBindings lighting)
     StructuredBuffer<LightGridBuildStatus> statuses = ResourceDescriptorHeap[lighting.build_status_srv];
     LightGridBuildStatus status = statuses[0];
     return status.state == LIGHT_GRID_BUILD_VALID
-        && all(status.selection_revision == lighting.selection_revision);
+        && all(status.view_generation == lighting.view_generation);
 }
 
 // A view with no lighting publication has none to fail.

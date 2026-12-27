@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -50,7 +49,7 @@
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
-#include <Oxygen/Scene/Types/ScriptSlotIndex.h>
+#include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
@@ -61,6 +60,7 @@
 #include <Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeBindings.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
+#include <Oxygen/Scripting/Module/InstanceParams.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
@@ -440,7 +440,7 @@ auto ScriptingModule::DestroyRuntime() noexcept -> void
   active_slot_indices_.clear();
   active_slots_sorted_ = true;
   error_frames_.clear();
-  task_queue_.Drain();
+  load_queue_.Clear();
 }
 
 auto ScriptingModule::OnSessionEnd(
@@ -592,7 +592,6 @@ auto ScriptingModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
 {
   EnsureSceneObservation(context);
   if (lua_state_ != nullptr) {
-    ProcessPendingTasks();
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "frame_start");
     bindings::QueueEngineEvent(lua_state_, "frame.start", "frame_start");
@@ -655,6 +654,7 @@ auto ScriptingModule::OnGameplay(observer_ptr<engine::FrameContext> context)
 
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
+    DeliverLoads(context);
     const auto dispatch_result
       = bindings::DispatchEventsForPhase(lua_state_, "gameplay");
     ReportEventDispatchErrors(context, "gameplay", dispatch_result);
@@ -763,7 +763,7 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
   luaL_sandbox(lua_state_);
   runtime_env_ref_ = CreateRuntimeEnvironment(lua_state_);
 
-  task_queue_.StartSession();
+  load_queue_.StartSession();
 
   for (const auto& pack : binding_packs_) {
     if (!pack
@@ -848,10 +848,10 @@ auto ScriptingModule::UnregisterBindingPack(std::string_view pack_name) -> bool
   return old_size != binding_packs_.size();
 }
 
-auto ScriptingModule::SubmitMainThreadTask(
-  Task task, ScriptingSessionId session_id) -> void
+auto ScriptingModule::SubmitLoad(
+  ScriptLoadCallback load, const ScriptingSessionId session_id) -> void
 {
-  task_queue_.Submit(std::move(task), session_id);
+  load_queue_.Submit(std::move(load), session_id);
 }
 
 auto ScriptingModule::AddDiagnosticHandler(ScriptDiagnosticHandler handler)
@@ -878,18 +878,60 @@ auto ScriptingModule::SetDiagnosticSources(
 
 auto ScriptingModule::GetSessionId() const -> ScriptingSessionId
 {
-  return task_queue_.GetSessionId();
+  return load_queue_.GetSessionId();
 }
 
-auto ScriptingModule::ProcessPendingTasks() -> void
+auto ScriptingModule::DeliverLoads(
+  const observer_ptr<engine::FrameContext> context) -> void
 {
-  if (lua_state_ == nullptr) {
-    return;
+  // Outside of instances there is nobody to stop, only an error to report.
+  auto no_instance = SlotRuntimeState {};
+  for (const auto& load : load_queue_.Take()) {
+    const auto instance = load.owner == 0 ? observer_ptr { &no_instance }
+                                          : FindInstance(load.owner);
+    if (instance != nullptr) {
+      if (auto failure = CallLoadFunction(*instance, load)) {
+        FaultInstance(
+          *instance, context, load.binding_name, std::move(*failure));
+      }
+    }
+    lua_unref(lua_state_, load.function_ref);
   }
+}
 
-  // Set active engine context for tasks that might need it
-  const ScopedActiveFrameContext active_context(lua_state_, nullptr);
-  task_queue_.Process(lua_state_);
+auto ScriptingModule::CallLoadFunction(const SlotRuntimeState& state,
+  const ScriptLoadCallback& load) -> std::optional<ScriptDiagnostic>
+{
+  const ScopedLuaStackTop stack_guard(lua_state_, "CallLoadFunction");
+  const bindings::ScopedEventListenerOwner owner_scope(lua_state_, load.owner);
+  detail::PushErrorFrameCollector(lua_state_, &error_frames_);
+  const auto handler_index = lua_gettop(lua_state_);
+  lua_getref(lua_state_, load.function_ref);
+  load.push_result(lua_state_);
+  const auto call_status
+    = lua_pcall(lua_state_, 1, kLuaNoResults, handler_index);
+  CHECK_F(call_status != LUA_ERRERR,
+    "lua_pcall returned LUA_ERRERR in CallLoadFunction");
+  if (call_status != LUA_OK) {
+    auto diagnostic = RuntimeDiagnostic(state, load.binding_name);
+    lua_pop(lua_state_, 2); // error object and handler
+    return diagnostic;
+  }
+  lua_pop(lua_state_, 1); // handler
+  return std::nullopt;
+}
+
+auto ScriptingModule::FindInstance(const uint64_t event_owner_id)
+  -> observer_ptr<SlotRuntimeState>
+{
+  for (auto& [key, state] : slot_runtimes_) {
+    if (state.event_owner_id == event_owner_id) {
+      return !state.faulted && IsCurrentSlotRuntime(key, state)
+        ? observer_ptr { &state }
+        : nullptr;
+    }
+  }
+  return nullptr;
 }
 
 auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
@@ -975,31 +1017,30 @@ auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
 }
 
 auto ScriptingModule::OnScriptSlotActivated(
-  const scene::NodeHandle& node_handle, const scene::ScriptSlotIndex slot_index,
+  const scene::NodeHandle& node_handle,
+  const scene::RuntimeScriptSlotId slot_id,
   const scene::ScriptingComponent::Slot& slot) noexcept -> void
 {
   // A seeded runtime may precede the mutation dispatcher's first activation
   // notification. Reconcile its executable now, including old owner retirement.
   UpdateSlot(
-    SlotRuntimeKey { .node_handle = node_handle, .slot_index = slot_index },
-    slot);
+    SlotRuntimeKey { .node_handle = node_handle, .slot_id = slot_id }, slot);
 }
 
 auto ScriptingModule::OnScriptSlotChanged(const scene::NodeHandle& node_handle,
-  const scene::ScriptSlotIndex slot_index,
+  const scene::RuntimeScriptSlotId slot_id,
   const scene::ScriptingComponent::Slot& slot) noexcept -> void
 {
   UpdateSlot(
-    SlotRuntimeKey { .node_handle = node_handle, .slot_index = slot_index },
-    slot);
+    SlotRuntimeKey { .node_handle = node_handle, .slot_id = slot_id }, slot);
 }
 
 auto ScriptingModule::OnScriptSlotDeactivated(
   const scene::NodeHandle& node_handle,
-  const scene::ScriptSlotIndex slot_index) noexcept -> void
+  const scene::RuntimeScriptSlotId slot_id) noexcept -> void
 {
   DeactivateSlot(
-    SlotRuntimeKey { .node_handle = node_handle, .slot_index = slot_index });
+    SlotRuntimeKey { .node_handle = node_handle, .slot_id = slot_id });
 }
 
 auto ScriptingModule::EnsureSceneObservation(
@@ -1027,7 +1068,8 @@ auto ScriptingModule::EnsureSceneObservation(
 
   if (scene != nullptr) {
     const bool subscribed
-      = scene->RegisterObserver(observer_ptr<scene::ISceneObserver> { this });
+      = scene->RegisterObserver(observer_ptr<scene::ISceneObserver> { this },
+        scene::SceneMutationMask::kAllScriptSlotMutations);
     LOG_F(INFO, "scene mutation observer {}",
       subscribed ? "subscribed" : "already subscribed");
 
@@ -1045,28 +1087,17 @@ auto ScriptingModule::EnsureSceneObservation(
 
       if (node.HasScripting()) {
         const auto scripting = node.GetScripting();
-        const auto slots = scripting.Slots();
-        constexpr auto kMaxSlotIndex = std::numeric_limits<uint32_t>::max();
-        if (slots.size() > kMaxSlotIndex) {
-          LOG_F(ERROR,
-            "Skipping scripting slot hydration for node {}: slot count {} "
-            "exceeds uint32 range",
-            nostd::to_string(node.GetHandle()), slots.size());
-        } else {
-          for (size_t i = 0; i < slots.size(); ++i) {
-            const auto& slot = slots.subspan(i, 1).front();
-            if (slot.Executable() == nullptr || slot.IsDisabled()) {
-              continue;
-            }
-
-            ActivateSlot(
-              SlotRuntimeKey {
-                .node_handle = node.GetHandle(),
-                .slot_index
-                = scene::ScriptSlotIndex { static_cast<uint32_t>(i) },
-              },
-              slot);
+        for (const auto& slot : scripting.Slots()) {
+          if (slot.Executable() == nullptr || slot.IsDisabled()) {
+            continue;
           }
+
+          ActivateSlot(
+            SlotRuntimeKey {
+              .node_handle = node.GetHandle(),
+              .slot_id = slot.Id(),
+            },
+            slot);
         }
       }
 
@@ -1154,10 +1185,11 @@ auto ScriptingModule::SortActiveSlots() -> void
   if (active_slots_sorted_) {
     return;
   }
-  const auto order = [](const ActiveScriptSlot& slot)
-    -> std::tuple<int, unsigned int, unsigned int> {
+  // Later slots of a node have higher ids, so ids are in the order of slots.
+  using Rank = std::tuple<int32_t, unsigned int, uint64_t>;
+  const auto order = [](const ActiveScriptSlot& slot) -> Rank {
     return { slot.execution_order, slot.key.node_handle.Index(),
-      slot.key.slot_index.get() };
+      slot.key.slot_id.get() };
   };
   std::ranges::sort(
     active_frame_slots_, [&order](const auto& lhs, const auto& rhs) -> auto {
@@ -1204,7 +1236,7 @@ auto ScriptingModule::RunInstances(
   if (hook == InstanceHook::kGameplay) {
     // Every instance ready this phase starts before any on_gameplay runs.
     for (const auto& key : keys) {
-      auto* runtime = PrepareInstance(key, context);
+      const auto runtime = PrepareInstance(key, context);
       if (runtime == nullptr || runtime->started) {
         continue;
       }
@@ -1228,7 +1260,7 @@ auto ScriptingModule::RunInstances(
     return {};
   }();
   for (const auto& key : keys) {
-    auto* runtime = PrepareInstance(key, context);
+    const auto runtime = PrepareInstance(key, context);
     if (runtime == nullptr || !runtime->started) {
       continue;
     }
@@ -1238,8 +1270,9 @@ auto ScriptingModule::RunInstances(
   }
 }
 
-auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
-  const observer_ptr<engine::FrameContext> context) -> SlotRuntimeState*
+auto ScriptingModule::PrepareInstance(
+  const SlotRuntimeKey& key, const observer_ptr<engine::FrameContext> context)
+  -> observer_ptr<SlotRuntimeState>
 {
   const auto scene = context->GetScene();
   auto node = scene->GetNode(key.node_handle);
@@ -1247,10 +1280,14 @@ auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
     return nullptr;
   }
   const auto slots = node->GetScripting().Slots();
-  if (key.slot_index >= slots.size()) {
+  const auto slot_it
+    = std::ranges::find_if(slots, [&key](const auto& candidate) -> bool {
+        return candidate.Id() == key.slot_id;
+      });
+  if (slot_it == slots.end()) {
     return nullptr;
   }
-  const auto& slot = slots.subspan(key.slot_index.get(), 1).front();
+  const auto& slot = *slot_it;
   if (slot.IsDisabled() || slot.Executable() == nullptr) {
     return nullptr;
   }
@@ -1258,16 +1295,19 @@ auto ScriptingModule::PrepareInstance(const SlotRuntimeKey& key,
   // In-place reloads and same-hash executable replacements need not emit
   // scene slot mutations. Reconcile against the attached slot every phase.
   auto& runtime = slot_runtimes_[key];
+  runtime.slot_index = static_cast<uint32_t>(slot_it - slots.begin());
   if (runtime.executable != slot.Executable()
     || runtime.last_known_fingerprint
       != ExecutableFingerprint(*slot.Executable())
     || !IsCurrentSlotRuntime(key, runtime)) {
-    EndInstance(runtime);
+    const auto slot_index = runtime.slot_index;
+    EndInstance(runtime); // Resets the state.
+    runtime.slot_index = slot_index;
     if (auto failure = CreateInstance(key, runtime, *node, slot)) {
       FaultInstance(runtime, context, "load", std::move(*failure));
     }
   }
-  return runtime.faulted ? nullptr : &runtime;
+  return runtime.faulted ? nullptr : observer_ptr { &runtime };
 }
 
 auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
@@ -1283,8 +1323,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
     = slot.Asset() ? slot.Asset()->GetAssetKey() : data::AssetKey {};
   state.source_name = SlotSourceName(slot);
   state.node_name = std::string(node.GetName());
-  state.slot_index = static_cast<uint32_t>(key.slot_index.get());
-  state.slot_identity = slot;
+  state.slot = slot;
   const auto owner_impl = node.GetImpl();
   if (!owner_impl) {
     return SlotDiagnostic(
@@ -1295,7 +1334,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
                              .IncarnationId();
   state.component_incarnation = incarnation;
   state.event_owner_id = bindings::CreateEventListenerOwner(lua_state_,
-    [scene = observed_scene_, key, incarnation, slot_identity = slot,
+    [scene = observed_scene_, key, incarnation,
       executable = std::weak_ptr<const ScriptExecutable>(state.executable),
       fingerprint = state.last_known_fingerprint] -> bool {
       const auto owner_scene = scene.lock();
@@ -1316,18 +1355,10 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
       if (component.IncarnationId() != incarnation) {
         return false;
       }
-      const auto index = component.TryGetSlotIndex(slot_identity);
-      if (!index || *index != key.slot_index) {
-        return false;
-      }
-      const auto slots = component.Slots();
-      if (index->get() >= slots.size()) {
-        return false;
-      }
-      const auto& current = slots.subspan(index->get(), 1U).front();
-      return !current.IsDisabled()
-        && current.Executable() == expected_executable
-        && ExecutableFingerprint(*current.Executable()) == fingerprint;
+      const auto current = component.TryGetSlot(key.slot_id);
+      return current != nullptr && !current->IsDisabled()
+        && current->Executable() == expected_executable
+        && ExecutableFingerprint(*current->Executable()) == fingerprint;
     });
   const bindings::ScopedEventListenerOwner owner_scope(
     lua_state_, state.event_owner_id);
@@ -1389,7 +1420,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   lua_newtable(lua_state_); // self
   bindings::PushSceneNode(lua_state_, node);
   lua_setfield(lua_state_, kLuaStackSecondTop, "node");
-  PushInstanceParams(slot);
+  detail::PushInstanceParams(lua_state_, slot, observed_scene_);
   lua_setfield(lua_state_, kLuaStackSecondTop, "params");
   lua_newtable(lua_state_); // metatable: methods resolve on the script
   lua_getref(lua_state_, state.script_ref);
@@ -1398,33 +1429,6 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   state.self_ref = lua_ref(lua_state_, kLuaStackTop);
   lua_pop(lua_state_, 1); // self
   return std::nullopt;
-}
-
-auto ScriptingModule::PushInstanceParams(
-  const scene::ScriptingComponent::Slot& slot) -> void
-{
-  lua_newtable(lua_state_);
-  const auto scene = observed_scene_.lock();
-  for (const auto& entry : slot.Parameters()) {
-    lua_pushlstring(lua_state_, entry.key.data(), entry.key.size());
-    // A node parameter is the scene node it was bound to; unbound, or bound
-    // to a node that no longer exists, it is nil.
-    if (std::holds_alternative<data::ScriptNodeParam>(entry.value.get())) {
-      const auto bound = slot.TryGetBoundNode(entry.key);
-      const auto target = bound.has_value() && scene != nullptr
-        ? scene->GetNode(*bound)
-        : std::nullopt;
-      if (target.has_value()) {
-        (void)bindings::PushSceneNode(lua_state_, *target);
-      } else {
-        lua_pushnil(lua_state_);
-      }
-    } else {
-      (void)bindings::PushScriptParam(lua_state_, entry.value.get());
-    }
-    lua_rawset(lua_state_, -3);
-  }
-  lua_setreadonly(lua_state_, kLuaStackTop, 1);
 }
 
 auto ScriptingModule::CallInstanceHook(SlotRuntimeState& state,
@@ -1478,8 +1482,7 @@ auto ScriptingModule::RuntimeDiagnostic(const SlotRuntimeState& state,
     .entry_name = hook_name,
     .sources = diagnostic_sources_.get(),
     .is_unset_reference = [&state](const std::string_view name) -> bool {
-      return state.slot_identity.has_value()
-        && IsUnsetReference(*state.slot_identity, name);
+      return state.slot.has_value() && IsUnsetReference(*state.slot, name);
     },
   });
 }
@@ -1560,7 +1563,7 @@ auto ScriptingModule::EndInstance(SlotRuntimeState& state) -> void
 auto ScriptingModule::IsCurrentSlotRuntime(
   const SlotRuntimeKey& key, const SlotRuntimeState& state) const -> bool
 {
-  if (!state.slot_identity || state.component_incarnation.IsNil()) {
+  if (state.component_incarnation.IsNil()) {
     return false;
   }
   const auto scene = observed_scene_.lock();
@@ -1577,7 +1580,7 @@ auto ScriptingModule::IsCurrentSlotRuntime(
   }
   const auto& component = impl->get().GetComponent<scene::ScriptingComponent>();
   return component.IncarnationId() == state.component_incarnation
-    && component.TryGetSlotIndex(*state.slot_identity) == key.slot_index;
+    && component.TryGetSlot(key.slot_id) != nullptr;
 }
 
 auto ScriptingModule::ReportEventDispatchErrors(
@@ -1612,7 +1615,7 @@ auto ScriptingModule::ReportEventDispatchErrors(
         message.append(" (node=")
           .append(nostd::to_string(key.node_handle))
           .append(" slot=")
-          .append(std::to_string(key.slot_index.get()))
+          .append(std::to_string(runtime.slot_index))
           .append(")");
         break;
       }

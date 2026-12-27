@@ -16,8 +16,8 @@ auto BloomChain::ResolveOutput(
   // TODO(exposure, owned bloom): before activating downsample/upsample
   // dispatches, use checked SceneColor selection, scene-referred thresholds and
   // source P; inherit the view's HDR format and extend final image/meter error
-  // bounds. Scope: design/vortex/lld/post-process-service.md, Quantization
-  // error propagation; design/vortex/lld/scene-textures.md, HDR product 12.
+  // bounds. Scope: design/vortex/post-process-service.md, Quantization
+  // error propagation; design/vortex/scene-textures.md, HDR product 12.
   // Feature dependency: https://github.com/abdes/DroidNet/issues/12
   return {
     .ready = bindings.bloom_texture_srv != kInvalidShaderVisibleIndex,

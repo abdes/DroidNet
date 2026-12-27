@@ -8,6 +8,7 @@
 
 #include <span>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
 
@@ -24,7 +25,7 @@ struct QuatUserdata {
 };
 
 //! The quaternion at `index`, or null when the value is not an `oxygen.quat`.
-auto TryCheckQuat(lua_State* state, int index) -> QuatUserdata*;
+auto TryCheckQuat(lua_State* state, int index) -> observer_ptr<QuatUserdata>;
 
 //! Pushes `value` as an `oxygen.quat`, the one quaternion every binding pack
 //! returns and accepts.

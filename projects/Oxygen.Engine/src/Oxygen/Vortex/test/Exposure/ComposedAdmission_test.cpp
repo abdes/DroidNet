@@ -17,8 +17,7 @@
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
-#include <Oxygen/Scene/Environment/Background.h>
-#include <Oxygen/Scene/Environment/SceneEnvironment.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
@@ -138,16 +137,12 @@ NOLINT_TEST_F(ExposureGpuTest, SceneDisplayAdmissionChecksGammaAndBackground)
   const auto capture = BeginOptionalCapture();
   for (const auto& test : cases) {
     SCOPED_TRACE(test.name);
-    auto scene = scene::Scene("Display admission", 1U);
-    scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-    auto& background
-      = scene.GetEnvironment()->AddSystem<scene::environment::Background>();
-    background.SetEnabled(test.background);
-    background.SetColorRgb({
-      test.background_value,
-      test.background_value,
-      test.background_value,
-    });
+    auto scene = scene::Scene("Display admission");
+    EXPECT_TRUE(scene.GetBackground().Attach({
+      .enabled = test.background,
+      .color_rgb
+      = { test.background_value, test.background_value, test.background_value },
+    }));
     ctx_.scene = observer_ptr {
       &scene,
     };

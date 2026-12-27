@@ -18,9 +18,11 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/MainViewOptions.h>
 #include <Oxygen/Host/SceneStage.h>
 #include <Oxygen/Host/ViewPublisher.h>
+#include <Oxygen/Host/ViewSnapshots.h>
 #include <Oxygen/Host/ViewportToolbar.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/ImGui/Console/ConsoleHost.h>
@@ -36,6 +38,7 @@ namespace console {
 } // namespace console
 namespace engine {
   class FrameContext;
+  class InputSystem;
 } // namespace engine
 namespace imgui {
   class ImGuiModule;
@@ -62,12 +65,9 @@ inline constexpr std::string_view kWindowModeCommand = "host.window.mode";
 inline constexpr std::string_view kWindowedMode = "windowed";
 inline constexpr std::string_view kBorderlessMode = "borderless";
 
-//! The views a host module renders this frame.
-struct HostViews {
-  std::vector<vortex::CompositionView> views;
-  //! The main game view, when there is one.
-  std::optional<ViewId> main;
-};
+//! Saves an image of a view as a PNG file, as the renderer drew it or in
+//! another view mode: `{view, mode, path}`.
+inline constexpr std::string_view kSnapshotCommand = "host.snapshot";
 
 //! Base for the application module that owns the window, the views and the
 //! scene hand-off.
@@ -76,7 +76,7 @@ struct HostViews {
  the view publisher and the scene stage across four phases:
 
  - `kFrameStart`: register the window surface and apply resizes, publish a
-   staged scene, then set the frame's scene.
+   staged scene and start its input, then set the frame's scene.
  - `kSceneMutation`: collect this frame's views from `BuildViews`, then apply
    the `host.view_mode` and `host.show.*` console variables to the main view.
  - `kGuiUpdate`: unless headless, draw the console, the command palette, the
@@ -145,6 +145,17 @@ protected:
   //! Fill `views` with the views to render this frame.
   virtual auto BuildViews(engine::FrameContext& context, HostViews& views)
     -> void = 0;
+
+  //! Put the program's own actions and mapping contexts in place.
+  /*!
+   Called for every scene that becomes active, before `OnScenePublished`. The
+   input is empty then: what the scene before used is gone, its scripts'
+   contexts included. The contexts the new scene starts with follow, and decide
+   by their priority whether they come before the program's. Contexts of a scene
+   have priority 0 unless their author says otherwise, so a program that wants
+   every scene to win uses priorities below 0.
+  */
+  virtual auto InstallInput(engine::InputSystem& /*input*/) -> void { }
 
   //! Called at frame start right after a staged scene became active.
   virtual auto OnScenePublished(engine::FrameContext& /*context*/) -> void { }
@@ -220,11 +231,16 @@ protected:
     std::string line, commands::CommandSource source) const -> void;
 
 private:
+  //! Empties the input, then starts what the program and the published scene
+  //! bring.
+  auto StartSceneInput() -> void;
   auto RegisterWindowCommands(commands::CommandRegistry& registry) -> void;
+  auto RegisterSnapshotCommand(commands::CommandRegistry& registry) -> void;
 
   const HostContext& host_;
   std::shared_ptr<HostWindow> window_;
   ViewPublisher publisher_;
+  ViewSnapshots snapshots_;
   SceneStage stage_;
   HostViews views_;
   MainViewOptions main_view_options_;

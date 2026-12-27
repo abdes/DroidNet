@@ -30,7 +30,7 @@ This section is normative. "MUST" and "MUST NOT" are strict requirements.
 5. Source-aware identity: Cache identity includes the exact runtime source
    instance. Full typed equality selects opaque IDs; hashes only select
    interning buckets. Owner:
-   [identity contract](Docs/deps_and_cache.md#identities).
+   [identity contract](Docs/identity-ownership-and-caching.md#identities).
 
 6. Resource key construction boundary: `AssetLoader` interns keys on its owning
    thread. Workers hand off `ResourceRef` with a `SourceInstanceId`; existing-ID
@@ -203,12 +203,12 @@ objectively verifiable.
 
 ## Documentation Index
 
-| Topic                                 | File                     | Focus                                               |
-| ------------------------------------- | ------------------------ | --------------------------------------------------- |
-| Entity relationships & intra-PAK rule | `Docs/overview.md`       | Conceptual model & dependency boundaries            |
-| PAK format, alignment, classification | `Docs/chunking.md`       | File layout, alignment, resource tiers              |
-| Loader architecture & async pipeline  | `Docs/asset_loader.md`   | Facade + extracted subsystems and pipeline behavior |
-| Dependency tracking & caching         | `Docs/deps_and_cache.md` | Reference counting, unload design                   |
+| Topic                                 | File                                                                      | Focus                                               |
+| ------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------- |
+| Entity relationships & intra-PAK rule | [Content model](../../../design/content/content-model.md)                 | Conceptual model & dependency boundaries            |
+| PAK format, alignment, classification | [Pak format](../../../design/content/pak-format.md)                       | File layout, alignment, resource tiers              |
+| Loader architecture & async pipeline  | [Asset loader](../../../design/content/asset-loader.md)                   | Facade + extracted subsystems and pipeline behavior |
+| Dependency tracking & caching         | [Identity, ownership and caching](Docs/identity-ownership-and-caching.md) | Reference counting, unload design                   |
 
 ---
 
@@ -222,17 +222,16 @@ and animation and audio asset families (#129).
 ## Testing Content contracts
 
 Content tests depend on the Cooker's cooked content builders
-(`Oxygen.Cooker.Testing`) and on no Cooker tool. Tests that mount loose roots
-or paks build them with those builders and write them out with their
-`Materialize`. Decoder tests use minimal in-memory descriptors. Source,
-identity, ownership and reload tests exercise their owning APIs. Async tests
-control suspension with events and gates, then assert publication,
-cancellation and retained lifetimes.
+(`Oxygen.Cooker.Testing`) and on no Cooker tool. Tests that mount loose roots or
+paks build them with those builders and write them out with their `Materialize`.
+Decoder tests use minimal in-memory descriptors. Source, identity, ownership and
+reload tests exercise their owning APIs. Async tests control suspension with
+events and gates, then assert publication, cancellation and retained lifetimes.
 
 PAK construction and package/load integration belong to `Cooker/test/Pak` and
 use the native `PakBuilder` API. To inspect a failing archive, build
-`Oxygen.Cooker.PakDump` and run `Oxygen.Cooker.PakDump <path-to.pak> --verbose
---show-data`.
+`Oxygen.Cooker.PakDump` and run
+`Oxygen.Cooker.PakDump <path-to.pak> --verbose --show-data`.
 
 ## LoaderContext Architecture
 
@@ -245,15 +244,14 @@ The authoritative definition is in `LoaderContext.h`.
 ### Key fields
 
 - `current_asset_key`: the asset currently being loaded (empty for resources)
-- `source_token`: identity-safe handle to the mounted source (used for
+- `source_instance`: identity-safe handle to the mounted source (used for
   `internal::ResourceRef`)
 - `desc_reader`: positioned at the start of the descriptor to decode
-- `payload`: for a resource, the buffer its payload was read into; the
-  loader moves it into the resource it builds
+- `payload`: for a resource, the buffer its payload was read into; the loader
+  moves it into the resource it builds
 - `work_offline`: CPU-only mode flag (no renderer/GPU side effects)
 - `dependency_collector`: optional identity-only dependency handoff for async
   decode
-- `source_pak`: the `PakFile` the descriptor originates from
 - `source_content`: source-agnostic content view for auxiliary reads (for
   example, scripting tables)
 - `parse_only`: skip dependency collection (tooling/unit tests)
@@ -285,7 +283,7 @@ if (!context.parse_only && context.dependency_collector) {
 if (!context.parse_only && context.dependency_collector) {
   if (texture_index != data::pak::kNoResourceIndex) {
     internal::ResourceRef ref {
-      .source = context.source_token,
+      .source = context.source_instance,
       .resource_type_id = data::TextureResource::ClassTypeId(),
       .resource_index = texture_index,
     };

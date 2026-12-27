@@ -30,6 +30,7 @@ namespace detail {
   inline constexpr float kGroundObserverHeightOffsetM = 500.0F;
   inline constexpr std::uint32_t kGroundTransmittanceSampleCount = 15U;
 
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
   inline auto SafeNormalizeOrFallback(
     const glm::vec3& value, const glm::vec3& fallback) -> glm::vec3
   {
@@ -45,8 +46,8 @@ namespace detail {
   {
     const auto a = glm::dot(direction, direction);
     const auto b = 2.0F * glm::dot(origin, direction);
-    const auto c = glm::dot(origin, origin) - radius * radius;
-    const auto discriminant = b * b - 4.0F * a * c;
+    const auto c = glm::dot(origin, origin) - (radius * radius);
+    const auto discriminant = (b * b) - (4.0F * a * c);
     if (discriminant < 0.0F || a <= 1.0e-8F) {
       return -1.0F;
     }
@@ -78,11 +79,11 @@ namespace detail {
     }
 
     if (layer.exp_term != 0.0F) {
-      return layer.exp_term * std::exp(layer.linear_term * height_m)
+      return (layer.exp_term * std::exp(layer.linear_term * height_m))
         + layer.constant_term;
     }
 
-    return layer.linear_term * height_m + layer.constant_term;
+    return (layer.linear_term * height_m) + layer.constant_term;
   }
 
   inline auto OzoneAbsorptionDensity(const float altitude_m,
@@ -156,7 +157,7 @@ inline auto ComputeGroundTransmittanceTowardLight(
     = atmosphere.GetRayleighScatteringRgb() * optical_depth_rayleigh
     + (atmosphere.GetMieScatteringRgb() + atmosphere.GetMieAbsorptionRgb())
       * optical_depth_mie
-    + atmosphere.GetAbsorptionRgb() * optical_depth_absorption;
+    + atmosphere.GetOzoneAbsorptionRgb() * optical_depth_absorption;
   return glm::exp(-extinction);
 }
 
@@ -180,8 +181,9 @@ inline auto BuildAtmosphereLightModel(
       .exposure_compensation_ev
       = resolved.Light().Common().exposure_compensation_ev,
     });
-  if (!illuminance)
+  if (!illuminance) {
     throw std::invalid_argument("Invalid atmosphere light photometry");
+  }
   model.illuminance_rgb_lux = *illuminance;
   model.disk_luminance_scale_rgb
     = resolved.Light().GetAtmosphereDiskLuminanceScale();

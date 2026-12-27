@@ -20,8 +20,8 @@ successful cook does not itself prove mounting, presentation, or standalone
 runtime parity.
 
 The ownership contracts are defined in the
-[content pipeline LLD](../../design/editor/lld/content-pipeline.md) and
-[editor architecture](../../design/editor/ARCHITECTURE.md).
+[content pipeline LLD](../Oxygen.Editor/design/assets/content-pipeline.md) and
+[editor architecture](../Oxygen.Editor/ARCHITECTURE.md).
 
 ## Explicit workflow stages
 
@@ -60,9 +60,9 @@ the worker drains. Progress and structured warnings/errors flow into the shared
 Cooking panel throughout import, validation and publication.
 
 A new model's record goes in one of the project's own mounts.
-[ImportDestination](src/Import/ImportDestination.cs) owns the rule: a source in a
-mount is referenced where it is, and a source in no mount is copied in with its
-bundle.
+[ImportDestination](src/Import/ImportDestination.cs) owns the rule: a source in
+a mount is referenced where it is, and a source in no mount is copied in with
+its bundle.
 
 Every import reads two lists per source from the native report. Its products
 (assets and texture descriptors, by virtual path) say which source produced each
@@ -77,23 +77,24 @@ same cooking, reuse and reference-resolution workflow.
 
 [AutomaticCookService](src/Cooking/AutomaticCookService.cs) turns the asset
 catalog's changes (`IAssetCatalog.Changes`) into automatic runs while the
-project's **Cook on change** setting is on. Changes collect over a quiet
-window; the run starts once the project writer is idle
-(`ICookRunService.WhenWriterIdleAsync`) and cooks only the changed sources
-whose published output does not match what is on disk.
+project's **Cook on change** setting is on. Changes collect over a quiet window;
+the run starts once the project writer is idle
+(`ICookRunService.WhenWriterIdleAsync`) and cooks only the changed sources whose
+published output does not match what is on disk.
 [ContentCookCoordinator](src/ContentCookCoordinator.cs) holds the one project
 writer. Its [Automatic](src/ContentCookCoordinator.Automatic.cs) part stops a
 running cook on change when foreground work waits (`CookPreemptedException`),
 and its [Shared](src/ContentCookCoordinator.Shared.cs) part lets a request join
 a pending cook of the same or a covering scope. The rules are in
-[editor documents §5.3](../../design/editor/lld/editor-documents.md#53-behavior).
+[editor documents §5.3](../Oxygen.Editor/design/documents/editor-documents.md#53-behavior).
 
 ## Freshness and validation
 
-Browser badges compare saved inputs against the last successful publication. They consume event-driven snapshots, launch no
-native processes and hash no cooked payloads. Unknown output availability is
-neutral; an observed missing output offers cooking. Filtering and resolving
-unchanged rows reuse the snapshot.
+Browser badges compare saved inputs against the last successful publication.
+They consume event-driven snapshots, launch no native processes and hash no
+cooked payloads. Unknown output availability is neutral; an observed missing
+output offers cooking. Filtering and resolving unchanged rows reuse the
+snapshot.
 
 Native Content owns complete file-integrity validation. Cooking verifies reused
 content and newly produced output before publication. Dependency metadata is
@@ -127,6 +128,5 @@ See the [test guide](tests/README.md) for project selection and fixture
 ownership.
 
 Keep source-level tests, real tool execution, cooked-root validation, and
-standalone/visual validation distinct. Current workflow evidence belongs in
-[IMPLEMENTATION_STATUS.md](../../design/editor/IMPLEMENTATION_STATUS.md);
-test files alone do not close those gates.
+standalone/visual validation distinct. Test files alone do not close those
+gates.

@@ -14,10 +14,10 @@ failure without depending on the module that owns it.
 
 - **Typed identities.** `SceneId`, `NodeId` and `ComponentId` cannot be confused
   with each other or with a bare `Guid`.
-- **Asset names.** `AssetPath` holds an asset's identity and resolves and
-  spells the references authored files hold; `VirtualPath` implements the
-  engine's virtual path rules with the same refusal codes, so the editor accepts
-  exactly what the cooker accepts.
+- **Asset names.** `AssetPath` holds an asset's identity and resolves and spells
+  the references authored files hold; `VirtualPath` implements the engine's
+  virtual path rules with the same refusal codes, so the editor accepts exactly
+  what the cooker accepts.
 - **Operation results.** `OperationResult` and `DiagnosticRecord`, with the
   stable codes of every domain, are how modules report outcomes to the user.
 - **Native compatibility.** The editor verifies the installed engine SDK and its
@@ -96,11 +96,10 @@ ordinally as the engine does, and spells the asset URI form
 ### References
 
 An authored file names another asset or file by a reference: a virtual path in
-another mount, or text relative to the folder that holds the referring file.
-The grammar and its refusal codes are the engine's
-[references](../Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md#references)
-rules, and both implementations run the `references` table of the shared case
-table.
+another mount, or text relative to the folder that holds the referring file. The
+grammar and its refusal codes are the engine's
+[references](../Oxygen.Engine/design/content/virtual-paths.md#references) rules,
+and both implementations run the `references` table of the shared case table.
 
 | Member                                                    | Use                                                                                                                    |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -121,13 +120,12 @@ if (AssetPath.TryResolveReference(anchor, "../Textures/Brick.otex", VirtualPathR
 The engine refuses to cook a name that would not be a valid file name in its
 loose cooked tree. `VirtualPath` implements the same rules as the engine's
 `Content/VirtualPath.h`, stated in the engine's
-[virtual path rules](../Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md):
-segments in NFC Unicode 15.1 without control or reserved characters, edge
-spaces, trailing dots or Windows device names, at most 255 bytes; mounts that
-are identifiers, never starting with a dot; and no limit on the
-length of a path. Every refusal is a `VirtualPathError` whose `ToCode()` is the
-code the engine returns for the same input, and whose `ToMessage()` tells a user
-what to change.
+[virtual path rules](../Oxygen.Engine/design/content/virtual-paths.md): segments
+in NFC Unicode 15.1 without control or reserved characters, edge spaces,
+trailing dots or Windows device names, at most 255 bytes; mounts that are
+identifiers, never starting with a dot; and no limit on the length of a path.
+Every refusal is a `VirtualPathError` whose `ToCode()` is the code the engine
+returns for the same input, and whose `ToMessage()` tells a user what to change.
 
 ```mermaid
 flowchart LR
@@ -198,11 +196,11 @@ Tests assert codes, not messages: a code is the contract, a message is
 presentation.
 
 The editor host owns the concrete store,
-[OperationResultStore](../Oxygen.Editor/src/Diagnostics/OperationResultStore.cs):
+[OperationResultStore](../Oxygen.Editor.Composition/src/Diagnostics/OperationResultStore.cs):
 a bounded history of the current session that notifies its observers
 synchronously on the publishing thread. See the
-[diagnostics LLD](../../design/editor/lld/diagnostics-operation-results.md) for
-presentation and correlation.
+[diagnostics LLD](../Oxygen.Editor/design/application/diagnostics-operation-results.md)
+for presentation and correlation.
 
 ## Native compatibility
 
@@ -262,9 +260,9 @@ SDK. [Generators/tests/](Generators/tests/) covers the Unicode tables generator.
 
 ## Related documentation
 
-- [Virtual path rules](../Oxygen.Engine/src/Oxygen/Content/Docs/virtual_paths.md)
-- [Diagnostics and operation results](../../design/editor/lld/diagnostics-operation-results.md)
-- [Editor architecture](../../design/editor/ARCHITECTURE.md)
+- [Virtual path rules](../Oxygen.Engine/design/content/virtual-paths.md)
+- [Diagnostics and operation results](../Oxygen.Editor/design/application/diagnostics-operation-results.md)
+- [Editor architecture](../Oxygen.Editor/ARCHITECTURE.md)
 
 ## License
 

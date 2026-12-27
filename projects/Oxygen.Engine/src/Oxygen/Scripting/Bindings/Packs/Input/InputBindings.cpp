@@ -183,20 +183,6 @@ namespace {
     return input.has_value() ? observer_ptr { &input->get() } : nullptr;
   }
 
-  //! Hydrates a context from its asset, adds it with the asset's default
-  //! priority and activates it.
-  auto StartContext(engine::InputSystem& input, content::IAssetLoader& loader,
-    const data::InputMappingContextAsset& asset) -> bool
-  {
-    auto context = content::HydrateInputContext(asset, loader, input);
-    if (!context) {
-      return false;
-    }
-    input.AddMappingContext(context, asset.GetDefaultPriority());
-    input.ActivateMappingContext(context);
-    return true;
-  }
-
   //! Activates a context; one not yet added is hydrated from its loaded
   //! asset with the asset's default priority. Returns false, changing
   //! nothing, when the context asset is not loaded.
@@ -220,7 +206,10 @@ namespace {
       return kLuaSingleResult;
     }
     if (const auto asset = loader->GetInputMappingContextAsset(key)) {
-      lua_pushboolean(state, StartContext(*input, *loader, *asset) ? 1 : 0);
+      const auto started = content::StartInputContext(
+        { .asset = asset, .priority = asset->GetDefaultPriority() }, *loader,
+        *input);
+      lua_pushboolean(state, started ? 1 : 0);
       return kLuaSingleResult;
     }
     // Contexts a script names are asset parameters, so they load with the

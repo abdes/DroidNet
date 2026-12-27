@@ -60,12 +60,6 @@ auto HeadlessReadbackManager::MapReadbackSurfaceBytes(
   graphics::Texture& surface, const graphics::TextureSlice& slice)
   -> std::expected<graphics::ReadbackSurfaceBytes, graphics::ReadbackError>
 {
-  if (surface.GetTypeId() != Texture::ClassTypeId()) {
-    LOG_F(ERROR,
-      "MapReadbackTextureSurface rejected unexpected texture type `{}` ({})",
-      surface.GetName(), surface.GetTypeId());
-    return std::unexpected(graphics::ReadbackError::kUnsupportedResource);
-  }
   const auto& headless_surface = static_cast<const Texture&>(surface);
   const auto& desc = headless_surface.GetDescriptor();
   const auto& format_info = graphics::detail::GetFormatInfo(desc.format);

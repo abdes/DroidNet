@@ -33,16 +33,14 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Unorm16.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Environment/Fog.h>
+#include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
-#include <Oxygen/Scene/Environment/SkyAtmosphere.h>
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
@@ -61,10 +59,10 @@ struct MixedExposureBenchmarkScene {
   scene::SceneNode fill_light;
 };
 
-//! Populate the existing MultiView mixed exposure recipe in a native fixture.
+//! Fills a scene with solid, shining, clear and masked shapes in daylight.
 /*!
- This is the concrete recipe from Examples/MultiView/SceneBootstrapper.cpp
- and MainModule::UpdateCameras, with the same procedural asset identities.
+ The recorded measurements were made with it, so it stays as it is.
+
  Call once after removing unrelated fixture surfaces. The scene may contain
  postprocessing, but must not already contain the recipe's atmosphere, SkyLight
  or fog systems. The caller owns camera viewport/aspect, exposure, renderer
@@ -172,13 +170,10 @@ struct MixedExposureBenchmarkScene {
       data::AssetKey::FromVirtualPath("/Engine/Examples/MultiView/Geometry/"
         + std::string { name, } + ".ogeo"),
       desc, std::vector<std::shared_ptr<data::Mesh>> { std::move(mesh) }));
-    const auto flags_ref = node.GetFlags();
-    CHECK_F(flags_ref.has_value());
-    auto& flags = flags_ref->get();
-    flags = flags.SetFlag(scene::SceneNodeFlags::kCastsShadows,
-      scene::SceneFlag {}.SetEffectiveValueBit(casts_shadows));
-    flags = flags.SetFlag(scene::SceneNodeFlags::kReceivesShadows,
-      scene::SceneFlag {}.SetEffectiveValueBit(true));
+    auto flags = node.GetFlags();
+    CHECK_F(
+      flags.SetLocalValue(scene::SceneNodeFlags::kCastsShadows, casts_shadows));
+    CHECK_F(flags.SetLocalValue(scene::SceneNodeFlags::kReceivesShadows, true));
     node.GetTransform().SetLocalPosition(position);
     return node;
   };
@@ -381,20 +376,18 @@ struct MixedExposureBenchmarkScene {
   }
 
   result.key_light = scene.CreateNode("KeyLight");
-  auto spot = std::make_unique<scene::SpotLight>();
-  spot->Common().affects_world = true;
-  spot->Common().casts_shadows = true;
-  spot->Common().color_rgb = {
-    1.0F,
-    .98F,
-    .95F,
-  };
-  spot->SetLuminousFluxLm(5000.0F);
-  spot->SetRange(250.0F);
-  spot->SetSourceRadius(.4F);
-  spot->SetInnerConeAngleRadians(glm::radians(35.0F));
-  spot->SetOuterConeAngleRadians(glm::radians(45.0F));
-  CHECK_F(result.key_light.AttachLight(std::move(spot)));
+  CHECK_F(result.key_light.GetLight<scene::SpotLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = { 1.0F, .98F, .95F },
+      .casts_shadows = true,
+    },
+    .range = 250.0F,
+    .inner_cone_angle_radians = glm::radians(35.0F),
+    .outer_cone_angle_radians = glm::radians(45.0F),
+    .source_radius = .4F,
+    .luminous_flux_lm = 5000.0F,
+  }));
   result.key_light.GetTransform().SetLocalPosition({
     3.0F,
     3.0F,
@@ -415,18 +408,16 @@ struct MixedExposureBenchmarkScene {
       glm::normalize(glm::cross(space::move::Forward, key_direction))));
 
   result.fill_light = scene.CreateNode("FillLight");
-  auto point = std::make_unique<scene::PointLight>();
-  point->Common().affects_world = true;
-  point->Common().casts_shadows = true;
-  point->Common().color_rgb = {
-    .7F,
-    .85F,
-    1.0F,
-  };
-  point->SetLuminousFluxLm(2000.0F);
-  point->SetRange(300.0F);
-  point->SetSourceRadius(.2F);
-  CHECK_F(result.fill_light.AttachLight(std::move(point)));
+  CHECK_F(result.fill_light.GetLight<scene::PointLight>().Attach({
+    .common = {
+      .affects_world = true,
+      .color_rgb = { .7F, .85F, 1.0F },
+      .casts_shadows = true,
+    },
+    .range = 300.0F,
+    .source_radius = .2F,
+    .luminous_flux_lm = 2000.0F,
+  }));
   result.fill_light.GetTransform().SetLocalPosition({
     -2.0F,
     2.0F,
@@ -434,13 +425,13 @@ struct MixedExposureBenchmarkScene {
   });
 
   result.sun = scene.CreateNode("AtmosphereProofSun");
-  auto sun = std::make_unique<scene::DirectionalLight>();
-  sun->SetIntensityLux(110000.0F);
-  sun->SetAtmosphereLightSlot(oxygen::scene::AtmosphereLightSlot::kPrimary);
-
-  sun->SetAtmosphereLightSlot(scene::AtmosphereLightSlot::kPrimary);
-  sun->Common().casts_shadows = true;
-  CHECK_F(result.sun.AttachLight(std::move(sun)));
+  CHECK_F(result.sun.GetLight<scene::DirectionalLight>().Attach({
+    .common = {
+      .casts_shadows = true,
+    },
+    .intensity_lux = 110000.0F,
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  }));
   const auto sun_direction = glm::normalize(glm::vec3 {
     0.0F,
     .5F,
@@ -450,52 +441,41 @@ struct MixedExposureBenchmarkScene {
     glm::angleAxis(std::acos(glm::dot(space::move::Forward, sun_direction)),
       glm::normalize(glm::cross(space::move::Forward, sun_direction))));
 
-  if (!scene.GetEnvironment()) {
-    scene.SetEnvironment(std::make_unique<scene::SceneEnvironment>());
-  }
-  auto& environment = *scene.GetEnvironment();
-  auto& atmosphere = environment.AddSystem<scene::environment::SkyAtmosphere>();
-  atmosphere.SetEnabled(true);
-  atmosphere.SetAerialPerspectiveStartDepthMeters(0.0F);
-  atmosphere.SetAerialScatteringStrength(1.0F);
-  auto& sky_light = environment.AddSystem<scene::environment::SkyLight>();
-  sky_light.SetEnabled(true);
-  sky_light.SetDiffuseIntensity(1.0F);
-  sky_light.SetSpecularIntensity(0.0F);
-  sky_light.SetVolumetricScatteringIntensity(1.0F);
-  auto& fog = environment.AddSystem<scene::environment::Fog>();
-  fog.SetEnabled(true);
-  fog.SetEnableHeightFog(true);
-  fog.SetEnableVolumetricFog(true);
-  fog.SetExtinctionSigmaTPerMeter(.06F);
-  fog.SetHeightFalloffPerMeter(.12F);
-  fog.SetHeightOffsetMeters(0.0F);
-  fog.SetStartDistanceMeters(0.0F);
-  fog.SetFogInscatteringLuminance({
-    300.0F,
-    450.0F,
-    650.0F,
+  scene.GetSkyAtmosphere().Attach({
+    .aerial_perspective_start_depth_m = 0.0F,
+    .aerial_scattering_strength = 1.0F,
   });
-  fog.SetVolumetricFogAlbedo({
-    .4F,
-    .5F,
-    .6F,
+  scene.GetSkyLight().Attach({
+    .diffuse_intensity = 1.0F,
+    .specular_intensity = 0.0F,
+    .volumetric_scattering_intensity = 1.0F,
   });
-  fog.SetVolumetricFogEmissive({
-    0.0F,
-    0.0F,
-    0.0F,
+  scene.GetFog().Attach({
+    .enable_volumetric_fog = true,
+    .extinction_sigma_t_per_m = .06F,
+    .height_falloff_per_m = .12F,
+    .height_offset_m = 0.0F,
+    .start_distance_m = 0.0F,
+    .fog_inscattering_luminance = { 300.0F, 450.0F, 650.0F },
+    .volumetric_fog_scattering_distribution = .1F,
+    .volumetric_fog_albedo = { .4F, .5F, .6F },
+    .volumetric_fog_emissive = { 0.0F, 0.0F, 0.0F },
+    .volumetric_fog_distance = 40.0F,
+    .volumetric_fog_start_distance = 0.0F,
+    .volumetric_fog_near_fade_in_distance = 1.0F,
   });
-  fog.SetVolumetricFogDistance(40.0F);
-  fog.SetVolumetricFogStartDistance(0.0F);
-  fog.SetVolumetricFogNearFadeInDistance(1.0F);
-  fog.SetVolumetricFogScatteringDistribution(.1F);
 
   auto local_node = scene.CreateNode("VisualReviewLocalFog");
-  auto local_impl = local_node.GetImpl();
-  CHECK_F(local_impl.has_value());
-  auto& local
-    = local_impl->get().AddComponent<scene::environment::LocalFogVolume>();
+  CHECK_F(local_node.GetLocalFog().Attach({
+    .enabled = false,
+    .radial_fog_extinction = .9F,
+    .height_fog_extinction = .45F,
+    .height_fog_falloff = .5F,
+    .height_fog_offset = -.5F,
+    .fog_phase_g = .1F,
+    .fog_albedo = { .45F, .6F, .8F },
+    .fog_emissive = { 0.0F, 0.0F, 0.0F },
+  }));
   local_node.GetTransform().SetLocalPosition({
     -1.75F,
     -.25F,
@@ -506,31 +486,15 @@ struct MixedExposureBenchmarkScene {
     .45F,
     .3F,
   });
-  local.SetEnabled(false);
-  local.SetRadialFogExtinction(.9F);
-  local.SetHeightFogExtinction(.45F);
-  local.SetHeightFogFalloff(.5F);
-  local.SetHeightFogOffset(-.5F);
-  local.SetFogAlbedo({
-    .45F,
-    .6F,
-    .8F,
-  });
-  local.SetFogEmissive({
-    0.0F,
-    0.0F,
-    0.0F,
-  });
-  local.SetFogPhaseG(.1F);
 
   const auto camera = [&](const char* name, const glm::vec3 position,
                         const float near_plane) -> scene::SceneNode {
     auto node = scene.CreateNode(name);
-    auto lens = std::make_unique<scene::PerspectiveCamera>();
-    lens->SetFieldOfView(glm::radians(45.0F));
-    lens->SetNearPlane(near_plane);
-    lens->SetFarPlane(100.0F);
-    CHECK_F(node.AttachCamera(std::move(lens)));
+    CHECK_F(node.GetCamera<scene::PerspectiveCamera>().Attach({
+      .fov_y = glm::radians(45.0F),
+      .near_plane = near_plane,
+      .far_plane = 100.0F,
+    }));
     node.GetTransform().SetLocalPosition(position);
     const auto target = glm::vec3 {
       -.75F,

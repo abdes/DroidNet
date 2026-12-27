@@ -20,6 +20,7 @@
 #include <Oxygen/Cooker/Import/Internal/InputSource.h>
 #include <Oxygen/Cooker/test/Support/AuthoredFiles.h>
 #include <Oxygen/Cooker/test/Support/Diagnostics.h>
+#include <Oxygen/Data/InputTriggerDuration.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::content::import::test {
@@ -83,7 +84,7 @@ namespace {
         .Append("/contexts/0/mappings", json::parse(R"({
             "action": "Move",
             "slot": "Up",
-            "triggers": [ { "type": "chord", "chord_action": "Jump" } ]
+            "triggers": [ { "type": "chord", "linked_action": "Jump" } ]
           })")));
 
     ASSERT_HAS_VALUE(prepared.document);
@@ -207,23 +208,93 @@ namespace {
       "/contexts/0/mappings/0/triggers/0/combo_actions/0/time_to_complete");
   }
 
-  NOLINT_TEST(InputPreparationTest, WarnsOfAuxRecordsOnATriggerThatIsNotACombo)
+  NOLINT_TEST(InputPreparationTest, ReadsTheOptionsOfAnActionChain)
+  {
+    const auto prepared = Prepare(
+      JumpSource().Set("/contexts/0/mappings/0/triggers", json::parse(R"([ {
+          "type": "action_chain",
+          "linked_action": "Jump",
+          "max_delay": 0.25,
+          "require_prerequisite_held": true
+        } ])")));
+
+    ASSERT_HAS_VALUE(prepared.document);
+    EXPECT_TRUE(prepared.diagnostics.empty());
+    const auto& trigger
+      = prepared.document->contexts[0].mappings[0].triggers[0];
+    ASSERT_HAS_VALUE(trigger.linked_action_name);
+    EXPECT_EQ(*trigger.linked_action_name, "Jump");
+    EXPECT_FLOAT_EQ(trigger.max_delay, 0.25F);
+    EXPECT_TRUE(trigger.require_prerequisite_held);
+  }
+
+  NOLINT_TEST(InputPreparationTest, ReadsTheStepsOfACombo)
+  {
+    const auto prepared = Prepare(
+      JumpSource().Set("/contexts/0/mappings/0/triggers", json::parse(R"([ {
+          "type": "combo",
+          "combo_actions": [
+            { "action": "Jump", "completion_states": 2, "time_to_complete": 0.25 }
+          ]
+        } ])")));
+
+    ASSERT_HAS_VALUE(prepared.document);
+    const auto& steps
+      = prepared.document->contexts[0].mappings[0].triggers[0].combo_steps;
+    ASSERT_EQ(steps.size(), 1U);
+    EXPECT_EQ(steps[0].action_name, "Jump");
+    EXPECT_EQ(steps[0].completion_states, 2U);
+    EXPECT_EQ(steps[0].time_to_complete_ns, 250'000'000U);
+  }
+
+  NOLINT_TEST(InputPreparationTest, AcceptsTheLongestTriggerDuration)
+  {
+    const auto prepared = Prepare(
+      JumpSource().Set("/contexts/0/mappings/0/triggers", json::parse(R"([ {
+          "type": "hold",
+          "hold_time": 4e9
+        } ])")));
+
+    ASSERT_HAS_VALUE(prepared.document);
+    EXPECT_FLOAT_EQ(
+      prepared.document->contexts[0].mappings[0].triggers[0].hold_time,
+      data::kMaxInputTriggerDurationSeconds);
+  }
+
+  NOLINT_TEST(InputPreparationTest, RefusesADurationLongerThanATriggerHolds)
+  {
+    const auto prepared = Prepare(
+      JumpSource().Set("/contexts/0/mappings/0/triggers", json::parse(R"([ {
+          "type": "pulse",
+          "interval": 1e10
+        } ])")));
+
+    EXPECT_FALSE(prepared.document.has_value());
+    EXPECT_EQ(PointerOf(prepared, import_codes::kInputContextTriggerInvalid),
+      "/contexts/0/mappings/0/triggers/0/interval");
+  }
+
+  NOLINT_TEST(InputPreparationTest, RefusesAThresholdAFloatCannotHold)
   {
     const auto prepared = Prepare(
       JumpSource().Set("/contexts/0/mappings/0/triggers", json::parse(R"([ {
           "type": "pressed",
-          "aux": [ { "action": "Jump" } ]
+          "actuation_threshold": 1e39
         } ])")));
 
-    ASSERT_HAS_VALUE(prepared.document);
-    ASSERT_EQ(prepared.diagnostics.size(), 1U);
-    EXPECT_EQ(prepared.diagnostics[0].code,
-      import_codes::kInputContextTriggerAuxIgnored);
-    EXPECT_EQ(prepared.diagnostics[0].severity, ImportSeverity::kWarning);
-    EXPECT_EQ(prepared.diagnostics[0].json_pointer,
-      "/contexts/0/mappings/0/triggers/0");
-    EXPECT_TRUE(
-      prepared.document->contexts[0].mappings[0].triggers[0].aux.empty());
+    EXPECT_FALSE(prepared.document.has_value());
+    EXPECT_EQ(PointerOf(prepared, import_codes::kInputContextTriggerInvalid),
+      "/contexts/0/mappings/0/triggers/0/actuation_threshold");
+  }
+
+  NOLINT_TEST(InputPreparationTest, RefusesAScaleAFloatCannotHold)
+  {
+    const auto prepared = Prepare(JumpSource().Set(
+      "/contexts/0/mappings/0/scale", json::parse("[ 1, -1e39 ]")));
+
+    EXPECT_FALSE(prepared.document.has_value());
+    EXPECT_EQ(PointerOf(prepared, import_codes::kInputSchemaContractMismatch),
+      "/contexts/0/mappings/0/scale/1");
   }
 
   NOLINT_TEST(
@@ -242,11 +313,11 @@ namespace {
   {
     const auto prepared
       = Prepare(JumpSource().Set("/contexts/0/mappings/0/triggers",
-        json::parse(R"([ { "type": "chord", "chord_action": "Missing" } ])")));
+        json::parse(R"([ { "type": "chord", "linked_action": "Missing" } ])")));
 
     EXPECT_FALSE(prepared.document.has_value());
     EXPECT_EQ(PointerOf(prepared, import_codes::kInputContextActionUnresolved),
-      "/contexts/0/mappings/0/triggers/0/chord_action");
+      "/contexts/0/mappings/0/triggers/0/linked_action");
   }
 
   NOLINT_TEST(

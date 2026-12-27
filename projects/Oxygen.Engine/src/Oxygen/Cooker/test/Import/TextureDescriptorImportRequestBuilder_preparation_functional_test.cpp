@@ -90,4 +90,22 @@ NOLINT_TEST(TextureDescriptorImportSettingsPreparationTest,
   EXPECT_EQ(diagnostics.front().json_pointer, "/output/bc7_quality");
 }
 
+//! An exposure no float holds is refused where it is authored, not narrowed.
+NOLINT_TEST(TextureDescriptorImportSettingsPreparationTest,
+  RefusesAnExposureBeyondTheFloatRange)
+{
+  const ScopedTempDir temp;
+  TextureDescriptorImportSettings settings;
+  settings.descriptor_path = "texture.json";
+  settings.mounts = ContentMountTable(temp.Path());
+  std::vector<oxygen::content::import::ImportDiagnostic> diagnostics;
+  EXPECT_FALSE(settings.Prepare(
+    R"({"source":"image.png","hdr":{"exposure_ev":1e39}})", diagnostics));
+  ASSERT_EQ(diagnostics.size(), 1U);
+  EXPECT_EQ(diagnostics.front().code,
+    oxygen::content::import::import_codes::
+      kTextureDescriptorSchemaValidationFailed);
+  EXPECT_EQ(diagnostics.front().json_pointer, "/hdr/exposure_ev");
+}
+
 } // namespace

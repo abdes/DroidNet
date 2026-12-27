@@ -7,7 +7,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -47,6 +46,7 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -64,7 +64,6 @@
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -184,13 +183,11 @@ auto MakeZRotationQuat(const float radians) -> glm::quat
 void SetShadowParticipation(oxygen::scene::SceneNode& node,
   const bool casts_shadows, const bool receives_shadows)
 {
-  if (auto flags_ref = node.GetFlags(); flags_ref.has_value()) {
-    auto& flags = flags_ref->get();
-    flags = flags.SetFlag(oxygen::scene::SceneNodeFlags::kCastsShadows,
-      oxygen::scene::SceneFlag {}.SetEffectiveValueBit(casts_shadows));
-    flags = flags.SetFlag(oxygen::scene::SceneNodeFlags::kReceivesShadows,
-      oxygen::scene::SceneFlag {}.SetEffectiveValueBit(receives_shadows));
-  }
+  auto flags = node.GetFlags();
+  flags.SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kCastsShadows, casts_shadows);
+  flags.SetLocalValue(
+    oxygen::scene::SceneNodeFlags::kReceivesShadows, receives_shadows);
 }
 
 } // namespace
@@ -219,9 +216,7 @@ auto MainModule::OnAttachedImpl(
 {
   DCHECK_NOTNULL_F(engine, "expecting a valid engine");
 
-  if (!InitInputBindings()) {
-    return nullptr;
-  }
+  CreateInput();
 
   auto shell = std::make_unique<DemoShell>();
   const auto demo_root
@@ -442,7 +437,7 @@ auto MainModule::OnGameplay(observer_ptr<engine::FrameContext> context)
   co_return;
 }
 
-auto MainModule::InitInputBindings() noexcept -> bool
+auto MainModule::CreateInput() -> void
 {
   using oxygen::input::Action;
   using oxygen::input::ActionTriggerPressed;
@@ -450,11 +445,6 @@ auto MainModule::InitInputBindings() noexcept -> bool
   using oxygen::input::InputActionMapping;
   using oxygen::input::InputMappingContext;
   using platform::InputSlots;
-
-  if (!Host().input_system) {
-    LOG_F(ERROR, "InputSystem not available; skipping input bindings");
-    return false;
-  }
 
   launch_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "launch", ActionValueType::kBool);
@@ -464,11 +454,6 @@ auto MainModule::InitInputBindings() noexcept -> bool
     kInputOwner, "nudge left", ActionValueType::kBool);
   nudge_right_action_ = oxygen::input::MakeCodeAction(
     kInputOwner, "nudge right", ActionValueType::kBool);
-
-  Host().input_system->AddAction(launch_action_);
-  Host().input_system->AddAction(reset_action_);
-  Host().input_system->AddAction(nudge_left_action_);
-  Host().input_system->AddAction(nudge_right_action_);
 
   gameplay_input_ctx_
     = oxygen::input::MakeCodeContext(kInputOwner, "physics gameplay");
@@ -505,11 +490,17 @@ auto MainModule::InitInputBindings() noexcept -> bool
     mapping->AddTrigger(pressed);
     gameplay_input_ctx_->AddMapping(mapping);
   }
+}
 
-  Host().input_system->AddMappingContext(gameplay_input_ctx_, 0);
-  Host().input_system->ActivateMappingContext(gameplay_input_ctx_);
-
-  return true;
+auto MainModule::InstallInput(engine::InputSystem& input) -> void
+{
+  Base::InstallInput(input);
+  input.AddAction(launch_action_);
+  input.AddAction(reset_action_);
+  input.AddAction(nudge_left_action_);
+  input.AddAction(nudge_right_action_);
+  input.AddMappingContext(gameplay_input_ctx_, 0);
+  input.ActivateMappingContext(gameplay_input_ctx_);
 }
 
 auto MainModule::ResolvePhysicsModule() -> observer_ptr<physics::PhysicsModule>
@@ -847,15 +838,12 @@ auto MainModule::InitializePhysicsScenario() -> bool
 
 auto MainModule::StageScenarioScene() -> bool
 {
-  constexpr size_t kDefaultSceneCapacity = 512;
 
-  Stage().Stage(
-    std::make_shared<scene::Scene>("Physics-Scene", kDefaultSceneCapacity));
+  Stage().Stage(std::make_shared<scene::Scene>("Physics-Scene"));
   const auto staged_scene = Stage().GetStagedScene();
 
   auto camera_node = staged_scene->CreateNode("MainCamera");
-  auto camera = std::make_unique<scene::PerspectiveCamera>();
-  CHECK_F(camera_node.AttachCamera(std::move(camera)),
+  CHECK_F(camera_node.GetCamera<scene::PerspectiveCamera>().Attach(),
     "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = camera_node.GetTransform();
   tf.SetLocalPosition(Vec3 { 0.0F, -26.0F, 13.0F });

@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Cooker/Tools/ImportTool/GlobalOptions.h>
 #include <Oxygen/Cooker/Tools/ImportTool/ImportCommand.h>
@@ -34,6 +35,7 @@ private:
     std::string source_path;
     std::string virtual_path;
     std::string cooked_root;
+    std::vector<std::string> cooked_context_roots;
     std::string job_name;
     std::string report_path;
   } options_ {};

@@ -7,12 +7,14 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <latch>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +31,7 @@
 #include <Oxygen/Cooker/Import/ImportProgress.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
+#include <Oxygen/Cooker/Import/Internal/SceneSource.h>
 #include <Oxygen/Cooker/Import/SurfaceProvenance.h>
 #include <Oxygen/Cooker/test/Support/AuthoredFiles.h>
 #include <Oxygen/Cooker/test/Support/CookedFiles.h>
@@ -52,8 +55,10 @@ using oxygen::cooker::test::CookedFile;
 using oxygen::cooker::test::HasCookedFile;
 using oxygen::cooker::test::HasDiagnosticCode;
 using oxygen::cooker::test::ReadBytes;
+using oxygen::cooker::test::ReadText;
 using oxygen::cooker::test::SpellReference;
 using oxygen::cooker::test::SubmitAndWait;
+using oxygen::cooker::test::WriteBytes;
 using oxygen::cooker::test::WriteText;
 using oxygen::data::AssetType;
 using oxygen::testing::ScopedTempDir;
@@ -167,6 +172,85 @@ inline auto CanonicalSceneVirtualPath(std::string_view scene_name)
 {
   return std::string("/Cooked/") + std::string(scene_name)
     + std::string(data::kSceneDescriptorExtension);
+}
+
+//! A node of an authored scene: its ID and name. The first node of a scene
+//! is the root of the others.
+struct SceneNodeSpec final {
+  std::string_view id;
+  std::string_view name;
+};
+
+//! The import of the authored scene `name`, with `nodes`, into `cooked_root`,
+//! from `input/<name>.oscene.json` under it; `extra` adds members to a node,
+//! by index.
+inline auto MakeAuthoredSceneRequest(const std::filesystem::path& cooked_root,
+  const std::string_view name, const std::vector<SceneNodeSpec>& nodes,
+  const std::vector<std::pair<size_t, nlohmann::json>>& extra = {})
+  -> ImportRequest
+{
+  auto node_list = nlohmann::json::array();
+  for (size_t index = 0; index < nodes.size(); ++index) {
+    auto node = nlohmann::json {
+      { "id", nodes.at(index).id },
+      { "name", nodes.at(index).name },
+    };
+    if (index != 0U) {
+      node["parent"] = 0;
+    }
+    for (const auto& [at, members] : extra) {
+      if (at == index) {
+        node.update(members);
+      }
+    }
+    node_list.push_back(std::move(node));
+  }
+  auto request = ImportRequest {};
+  request.source_path
+    = cooked_root / "input" / (std::string(name) + ".oscene.json");
+  request.asset_virtual_path = CanonicalSceneVirtualPath(name);
+  request.source_mount_path
+    = oxygen::cooker::test::SourceMountPath(request.source_path);
+  request.cooked_root = cooked_root;
+  request.scene_descriptor = ImportRequest::SceneDescriptorPayload {
+    .descriptor_json = nlohmann::json {
+      { "schema_version", internal::kSceneDescriptorSchemaVersion },
+      { "name", name },
+      { "nodes", std::move(node_list) },
+    }
+                         .dump(),
+  };
+  return request;
+}
+
+//! A scripting sidecar of the scene `scene` in `cooked_root`: its rows, and
+//! the name of its file, `input/<file_stem>.sidescript.json`; the scene's
+//! name when empty.
+struct SidecarFileSpec final {
+  std::filesystem::path cooked_root;
+  std::string_view scene;
+  nlohmann::json bindings = nlohmann::json::array();
+  nlohmann::json instance_bindings = nlohmann::json::array();
+  std::string_view file_stem;
+};
+
+//! Writes the sidecar `spec` describes, and returns its import.
+inline auto WriteSidecarRequest(const SidecarFileSpec& spec) -> ImportRequest
+{
+  const auto stem = spec.file_stem.empty() ? spec.scene : spec.file_stem;
+  const auto source
+    = spec.cooked_root / "input" / (std::string(stem) + ".sidescript.json");
+  WriteText(source,
+    nlohmann::json {
+      { "bindings", spec.bindings },
+      { "instance_bindings", spec.instance_bindings },
+    }
+      .dump(2));
+  return MakeSidecarRequest({
+    .source_path = source,
+    .cooked_root = spec.cooked_root,
+    .scene_virtual_path = CanonicalSceneVirtualPath(spec.scene),
+  });
 }
 
 struct CallbackCapture final {
@@ -331,17 +415,46 @@ struct SceneScriptState {
   uint64_t parameter_base = 0U;
 };
 
-//! The bytes of the current descriptor of `key` in the loose root `root`.
+//! The file of the current descriptor of `key` in the loose root `root`.
 /*!
  A re-import stores a changed descriptor under a new content name, so the path
  an earlier snapshot of the root recorded can name a retired file.
 */
-inline auto ReadCurrentDescriptor(const std::filesystem::path& root,
-  const data::AssetKey& key) -> std::vector<std::byte>
+inline auto CurrentDescriptorPath(const std::filesystem::path& root,
+  const data::AssetKey& key) -> std::filesystem::path
 {
   const auto content
     = cooked::CookedContent::Open(cooked::RealCookerStorage(), root);
-  return ReadBytes(content.DescriptorStored(key).file);
+  return content.DescriptorStored(key).file;
+}
+
+//! The bytes of the descriptor of `key` the index of `root` lists now.
+inline auto ReadCurrentDescriptor(const std::filesystem::path& root,
+  const data::AssetKey& key) -> std::vector<std::byte>
+{
+  return ReadBytes(CurrentDescriptorPath(root, key));
+}
+
+//! Cuts the descriptor of `key` the index of `root` lists to half its size,
+//! as a damaged cooked root holds it.
+inline auto TruncateCurrentDescriptor(
+  const std::filesystem::path& root, const data::AssetKey& key) -> void
+{
+  const auto path = CurrentDescriptorPath(root, key);
+  const auto bytes = ReadBytes(path);
+  WriteBytes(path, std::span(bytes).first(bytes.size() / 2U));
+}
+
+//! Cuts the script descriptor of `key` the index of `root` lists right after
+//! its header, as a damaged cooked root holds it: the header still reads,
+//! the parameter records it lists do not.
+inline auto TruncateScriptParameters(
+  const std::filesystem::path& root, const data::AssetKey& key) -> void
+{
+  const auto path = CurrentDescriptorPath(root, key);
+  const auto bytes = ReadBytes(path);
+  WriteBytes(path,
+    std::span(bytes).first(sizeof(data::pak::scripting::ScriptAssetDesc)));
 }
 
 inline auto ReadSceneScriptState(

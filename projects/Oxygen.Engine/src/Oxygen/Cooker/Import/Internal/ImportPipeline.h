@@ -24,7 +24,6 @@ namespace oxygen::content::import {
 //! Kinds of import plan items.
 enum class PlanItemKind : uint8_t {
   kTextureResource,
-  kBufferResource,
   kMaterialAsset,
   kMeshBuild,
   kGeometryAsset,
@@ -38,8 +37,6 @@ enum class PlanItemKind : uint8_t {
   switch (kind) {
   case PlanItemKind::kTextureResource:
     return "Texture";
-  case PlanItemKind::kBufferResource:
-    return "Buffer";
   case PlanItemKind::kMaterialAsset:
     return "Material";
   case PlanItemKind::kMeshBuild:
@@ -53,7 +50,7 @@ enum class PlanItemKind : uint8_t {
   return "Unknown";
 }
 
-inline constexpr size_t kPlanKindCount = 6;
+inline constexpr size_t kPlanKindCount = 5;
 
 //! Progress counters for a resource pipeline.
 /*!
@@ -177,10 +174,12 @@ private:
   std::atomic<size_t> failed_ { 0U };
 };
 
-//! Concept defining the required API surface for resource pipelines.
+//! Concept defining the required API surface of an import pipeline.
 /*!
- All pipelines (texture, audio, mesh) satisfy this concept while using their
- own `WorkItem` and `WorkResult` types.
+ Every pipeline a job runs (texture, buffer, material, mesh build, geometry,
+ scene, script, scripting sidecar, physics and input) satisfies this concept
+ with its own `WorkItem` and `WorkResult` types. The planner registers a
+ pipeline for a `PlanItemKind` it is given; a pipeline names no kind itself.
 */
 template <typename T>
 concept ImportPipeline = oxygen::IsTyped<T>
@@ -188,7 +187,6 @@ concept ImportPipeline = oxygen::IsTyped<T>
   && requires(T& pipeline, T::WorkItem item, co::Nursery& nursery) {
        typename T::WorkItem;
        typename T::WorkResult;
-       { T::kItemKind } -> std::convertible_to<PlanItemKind>;
 
        { pipeline.Start(nursery) } -> std::same_as<void>;
        { pipeline.Submit(std::move(item)) } -> std::same_as<co::Co<>>;

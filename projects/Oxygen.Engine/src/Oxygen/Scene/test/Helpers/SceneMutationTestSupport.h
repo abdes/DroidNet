@@ -33,15 +33,9 @@ public:
     light_changed.push_back(node_handle);
   }
 
-  auto OnCameraChanged(const NodeHandle& node_handle) noexcept -> void override
-  {
-    camera_changed.push_back(node_handle);
-  }
-
-  std::vector<NodeHandle> transform_changed {};
-  std::vector<NodeHandle> node_destroyed {};
-  std::vector<NodeHandle> light_changed {};
-  std::vector<NodeHandle> camera_changed {};
+  std::vector<NodeHandle> transform_changed;
+  std::vector<NodeHandle> node_destroyed;
+  std::vector<NodeHandle> light_changed;
 };
 
 class NoopScriptSlotProcessor final
@@ -52,18 +46,11 @@ public:
     const NotifyObserversFn& /*notify_observers*/) -> void override
   {
   }
-
-  auto QueueTrackedSlotDeactivations(
-    oxygen::scene::internal::IMutationCollector& /*mutation_collector*/) const
-    -> void override
-  {
-  }
 };
 
-inline auto MakeScene(const char* name, const size_t capacity = 100)
-  -> std::shared_ptr<Scene>
+inline auto MakeScene(const char* name) -> std::shared_ptr<Scene>
 {
-  return std::make_shared<Scene>(name, capacity);
+  return std::make_shared<Scene>(name);
 }
 
 } // namespace oxygen::scene::testing_support

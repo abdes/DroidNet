@@ -22,8 +22,8 @@
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/MeshBuildPipeline.h>
 #include <Oxygen/Cooker/api_export.h>
-#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
+#include <Oxygen/Data/GeometryEncoder.h>
 #include <Oxygen/OxCo/Channel.h>
 #include <Oxygen/OxCo/Co.h>
 
@@ -33,7 +33,6 @@ namespace oxygen::content::import {
 class GeometryPipeline final : public Object {
   OXYGEN_TYPED(GeometryPipeline)
 public:
-  static constexpr PlanItemKind kItemKind = PlanItemKind::kGeometryAsset;
   //! Configuration for descriptor finalization.
   struct Config {
     //! Bounded capacity of the input and output queues.
@@ -41,12 +40,6 @@ public:
 
     //! Number of worker coroutines to start.
     uint32_t worker_count = 1;
-  };
-
-  //! Material patch to apply at a descriptor offset.
-  struct MaterialKeyPatch {
-    data::pak::core::DataBlobSizeT material_key_offset = 0;
-    data::AssetKey key;
   };
 
   struct FinalizedDescriptor {
@@ -62,11 +55,8 @@ public:
     //! Cooked geometry payload.
     MeshBuildPipeline::CookedGeometryPayload cooked;
 
-    //! Buffer bindings to patch into the descriptor.
+    //! The buffers of each mesh of the geometry's content.
     std::vector<MeshBufferBindings> bindings;
-
-    //! Material key patches for submesh surfaces.
-    std::vector<MaterialKeyPatch> material_patches;
 
     //! Callback fired when a worker starts processing this item.
     std::function<void()> on_started;
@@ -83,10 +73,11 @@ public:
     //! Echoed from WorkItem for correlation.
     std::string source_id;
 
-    //! Cooked geometry payload.
+    //! Cooked geometry payload, without its content, which `descriptor`
+    //! encodes.
     std::optional<MeshBuildPipeline::CookedGeometryPayload> cooked;
 
-    //! Finalized descriptor bytes (patched).
+    //! The encoded descriptor.
     FinalizedDescriptor descriptor;
 
     //! Any diagnostics produced during processing.
@@ -154,11 +145,10 @@ public:
     return config_.queue_capacity;
   }
 
-  //! Patch buffer indices and material keys into the descriptor.
-  OXGN_COOK_NDAPI auto FinalizeDescriptor(
-    std::span<const MeshBufferBindings> bindings,
-    std::span<const std::byte> descriptor_bytes,
-    std::span<const MaterialKeyPatch> material_patches,
+  //! Binds the buffers of the meshes of `content`, one of `bindings` for
+  //! each, and encodes the descriptor with its references.
+  OXGN_COOK_NDAPI static auto FinalizeDescriptor(
+    std::span<const MeshBufferBindings> bindings, data::GeometryContent content,
     std::vector<ImportDiagnostic>& diagnostics)
     -> std::optional<FinalizedDescriptor>;
 

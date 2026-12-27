@@ -90,8 +90,9 @@ public:
 
   //! The descriptor.
   /*!
-   @throw std::logic_error When the product loader refuses it, such as a
-     LOD without a submesh.
+   @throw DescriptorRefused When the product loader refuses it.
+   @throw std::logic_error When it refuses it without a code, such as a LOD
+     without a submesh.
   */
   [[nodiscard]] auto Bytes() const -> std::vector<std::byte>;
 

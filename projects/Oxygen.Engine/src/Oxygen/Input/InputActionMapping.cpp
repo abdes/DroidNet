@@ -10,6 +10,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionTriggers.h>
@@ -120,16 +121,15 @@ void InputActionMapping::HandleInput(const platform::InputEvent& event)
   using platform::input::MouseMotionComponent;
   using platform::input::MouseWheelComponent;
 
-  const auto event_type = event.GetTypeId();
-  if (event_type == platform::KeyEvent::ClassTypeId()
-    || event_type == platform::MouseButtonEvent::ClassTypeId()) {
+  if (oxygen::Is<platform::KeyEvent>(event)
+    || oxygen::Is<platform::MouseButtonEvent>(event)) {
     DCHECK_F(event.HasComponent<ButtonStateComponent>());
     const float s = event.GetComponent<ButtonStateComponent>().GetState()
         == ButtonState::kPressed
       ? 1.0F
       : 0.0F;
     SetSample({ .x = s, .y = s });
-  } else if (event_type == platform::MouseMotionEvent::ClassTypeId()) {
+  } else if (oxygen::Is<platform::MouseMotionEvent>(event)) {
     DCHECK_F(event.HasComponent<MouseMotionComponent>());
     const auto [dx, dy]
       = event.GetComponent<MouseMotionComponent>().GetMotion();
@@ -140,7 +140,7 @@ void InputActionMapping::HandleInput(const platform::InputEvent& event)
     } else {
       SetSample({ .x = dx, .y = dy });
     }
-  } else if (event_type == platform::MouseWheelEvent::ClassTypeId()) {
+  } else if (oxygen::Is<platform::MouseWheelEvent>(event)) {
     DCHECK_F(event.HasComponent<MouseWheelComponent>());
     const auto [dx, dy]
       = event.GetComponent<MouseWheelComponent>().GetScrollAmount();
