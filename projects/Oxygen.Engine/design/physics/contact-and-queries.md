@@ -363,8 +363,9 @@ have settled by itself.
 ## Limits
 
 - **Contacts:** one simulation has room for 65,536 bodies, 65,536 pairs of
-  bodies that are close to each other, and 10,240 contacts between pieces. The
-  numbers are [fixed in the code](../../src/Oxygen/Physics/Jolt/JoltWorld.cpp).
+  bodies that are close to each other, and 10,240 contacts between pieces. A
+  program can [ask for more](../../src/Oxygen/Core/Meta/Physics/WorldLimits.h)
+  in the configuration of the engine, before it starts.
 - **Layers:** 32. A body with a higher number is refused.
 - **Soft bodies** touch rigid bodies only. Their contacts have a direction, but
   no place and no strength.

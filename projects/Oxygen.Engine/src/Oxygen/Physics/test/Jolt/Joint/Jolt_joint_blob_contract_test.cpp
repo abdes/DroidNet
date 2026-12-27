@@ -7,11 +7,8 @@
 #include <Jolt/Jolt.h> // IWYU pragma: keep (must always be first)
 
 #include <cstdint>
-#include <ios>
-#include <sstream>
 #include <vector>
 
-#include <Jolt/Core/StreamWrapper.h>
 #include <Jolt/Physics/Constraints/Constraint.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 
@@ -21,6 +18,7 @@
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/System/IPhysicsSystem.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
+#include <Oxygen/Physics/test/Jolt/JoltSettings.h>
 #include <Oxygen/Physics/test/Jolt/Jolt_test_fixture.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -55,16 +53,7 @@ namespace {
     auto settings = JPH::FixedConstraintSettings {};
     settings.mSpace = JPH::EConstraintSpace::WorldSpace;
     settings.mAutoDetectPoint = true;
-
-    auto stream = std::ostringstream(std::ios::out | std::ios::binary);
-    auto wrapped = JPH::StreamOutWrapper(stream);
-    settings.SaveBinaryState(wrapped);
-    if (wrapped.IsFailed()) {
-      return {};
-    }
-    const auto blob = stream.str();
-    return std::vector<uint8_t>(reinterpret_cast<const uint8_t*>(blob.data()),
-      reinterpret_cast<const uint8_t*>(blob.data()) + blob.size());
+    return SaveSettings(settings);
   }
 
   auto CreateDynamicBody(system::IPhysicsSystem& system, const WorldId world_id)

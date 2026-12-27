@@ -1038,11 +1038,11 @@ NOLINT_TEST_F(
   ASSERT_TRUE(world_result.has_value());
   const auto world_id = world_result.value();
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(2U);
+  const auto soft_body_settings_blob
+    = MakeSoftBodySettingsBlob({ .points_per_side = 2U });
   const auto create_result = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 1U,
       .settings_blob = soft_body_settings_blob,
     });
   ASSERT_TRUE(create_result.has_value());
@@ -1075,11 +1075,11 @@ NOLINT_TEST_F(PhysicsApiContractTest, SoftBodyLifecycleContractIfSupported)
   ASSERT_TRUE(world_result.has_value());
   const auto world_id = world_result.value();
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(8U);
+  const auto soft_body_settings_blob
+    = MakeSoftBodySettingsBlob({ .points_per_side = 8U });
   const auto create_result = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 8U,
       .settings_blob = soft_body_settings_blob,
     });
   ASSERT_TRUE(create_result.has_value());

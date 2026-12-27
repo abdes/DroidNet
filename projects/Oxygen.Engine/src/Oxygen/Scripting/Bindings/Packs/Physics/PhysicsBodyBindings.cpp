@@ -109,9 +109,9 @@ namespace {
   //! Nothing when it names a cooked shape that cannot be had.
   auto ParseBodyDesc(lua_State* state, const int arg_index,
     physics::PhysicsModule& physics_module)
-    -> std::optional<physics::body::BodyDesc>
+    -> std::optional<physics::body::BodySettings>
   {
-    physics::body::BodyDesc desc {};
+    physics::body::BodySettings desc {};
     if (lua_isnoneornil(state, arg_index) != 0) {
       return desc;
     }

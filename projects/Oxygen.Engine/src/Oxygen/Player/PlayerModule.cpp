@@ -31,6 +31,7 @@
 #include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/InputContextHydration.h>
+#include <Oxygen/Content/ResidencyPolicy.h>
 #include <Oxygen/Control/EventLog.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -49,6 +50,8 @@
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/TaskCancelledException.h>
+#include <Oxygen/PhysicsModule/CookedScenePhysics.h>
+#include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Player/LaunchFile.h>
 #include <Oxygen/Player/PlayerModule.h>
@@ -122,11 +125,6 @@ namespace {
     std::string scene_path;
   };
 
-  template <typename T> struct PendingLoad {
-    std::shared_ptr<T> asset;
-    co::Event done;
-  };
-
   auto FindMountedScene(const content::IAssetLoader& loader,
     const std::string_view virtual_path) -> std::optional<data::AssetKey>
   {
@@ -136,6 +134,13 @@ namespace {
       }
     }
     return std::nullopt;
+  }
+
+  auto PhysicsFailure(const std::string_view scene_path,
+    const physics::ScenePhysicsFailure& failure) -> std::string
+  {
+    return fmt::format("the physics of the scene '{}' cannot be used: {}",
+      scene_path, failure.message);
   }
 
   auto SceneName(const std::string_view virtual_path) -> std::string
@@ -154,6 +159,10 @@ struct SessionLoad {
   std::shared_ptr<scene::Scene> scene;
   //! The input contexts the scene starts with.
   std::vector<content::StartingInputContext> input_contexts;
+  //! The nodes of the scene, by their index in its file.
+  std::vector<scene::SceneNode> nodes;
+  //! The physics of the scene; null when it has none.
+  std::shared_ptr<const physics::CookedScenePhysics> physics;
   //! Why the load failed.
   std::string failure;
   //! The code of a refused scene or mount; empty for other failures.
@@ -185,24 +194,26 @@ namespace {
         = fmt::format("no mounted content has a scene at '{}'", in.scene_path);
       co_return;
     }
-    auto pending = std::make_shared<PendingLoad<data::SceneAsset>>();
-    in.loader->StartLoadScene(
-      *key, [pending](std::shared_ptr<data::SceneAsset> asset) -> void {
-        pending->asset = std::move(asset);
-        pending->done.Trigger();
-      });
-    co_await pending->done;
-    if (!pending->asset) {
+    const auto request
+      = content::LoadRequest { .scope = in.loader->BeginLoadScope() };
+    const auto asset = co_await in.loader->LoadSceneAsync(*key, request);
+    if (!asset) {
       load->failure
         = fmt::format("the scene '{}' could not be loaded", in.scene_path);
       co_return;
     }
     // A model is placed in an authored scene, never played on its own.
-    if (pending->asset->IsModelScene()) {
+    if (asset->IsModelScene()) {
       load->failure = fmt::format(
         "the scene '{}' is a model; play a scene that instances it",
         in.scene_path);
       load->failure_code = kModelSceneCode;
+      co_return;
+    }
+    auto physics
+      = co_await physics::LoadScenePhysics(in.loader, asset, request);
+    if (physics.has_error()) {
+      load->failure = PhysicsFailure(in.scene_path, physics.error());
       co_return;
     }
 
@@ -219,13 +230,15 @@ namespace {
         });
     auto instance = co_await instantiation::Instantiate(
       instantiation::SceneInstantiationRequest {
-        .asset = std::move(pending->asset),
+        .asset = asset,
         .target = observer_ptr { scene.get() },
         .scripts = observer_ptr { &scripts },
       },
       *in.loader);
 
     load->input_contexts = std::move(instance.input_contexts);
+    load->nodes = std::move(instance.nodes);
+    load->physics = physics.move_value();
     load->issues = std::move(instance.issues);
     for (auto& outcome : instance.scripts) {
       for (auto& diagnostic : outcome.diagnostics) {
@@ -328,6 +341,12 @@ auto PlayerModule::OnHostAttached(const observer_ptr<IAsyncEngine> engine)
     LOG_F(ERROR, "{}: the engine has no asset loader", GetName());
     return false;
   }
+  const auto physics = Host().engine->GetModule<physics::PhysicsModule>();
+  if (!physics.has_value()) {
+    LOG_F(ERROR, "{}: the engine has no physics module", GetName());
+    return false;
+  }
+  physics_ = observer_ptr { &physics->get() };
   // The first session begins as a Play does, and mounts the content itself. A
   // refusal keeps the process up, showing why, so the launcher can fix the
   // mounts and play again.
@@ -369,6 +388,7 @@ auto PlayerModule::OnShutdown() noexcept -> void
     static_cast<void>(scripting_->RemoveDiagnosticHandler(diagnostic_handler_));
     scripting_ = nullptr;
   }
+  physics_ = nullptr;
   scene_.reset();
   last_camera_ = {};
   HostModule::OnShutdown();
@@ -582,12 +602,26 @@ auto PlayerModule::FinishWithdrawnSession() -> void
     commands::ExecutionStatus::kCancelled, "the session did not begin"));
 }
 
+auto PlayerModule::StartPhysics(SessionLoad& load) const -> void
+{
+  if (!load.scene || !load.physics) {
+    return;
+  }
+  const auto started
+    = physics_->StartScenePhysics(*load.scene, load.nodes, *load.physics);
+  if (started.has_error()) {
+    load.scene.reset();
+    load.failure = PhysicsFailure(session_scene_, started.error());
+  }
+}
+
 auto PlayerModule::FinishLoad() -> void
 {
   if (!load_ || !load_->finished) {
     return;
   }
   const auto load = std::exchange(load_, nullptr);
+  StartPhysics(*load);
   if (!load->scene) {
     LOG_F(ERROR, "{}: {}", GetName(), load->failure);
     status_ = load->failure;

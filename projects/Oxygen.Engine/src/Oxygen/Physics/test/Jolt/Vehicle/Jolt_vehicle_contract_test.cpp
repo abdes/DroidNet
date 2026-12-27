@@ -295,7 +295,7 @@ NOLINT_TEST_F(JoltVehicleContractTest, CreateVehicleAcceptsTrackedController)
     },
   };
   const auto tracked_settings_blob
-    = MakeVehicleConstraintSettingsBlob(wheel_descs.size(), true);
+    = MakeTrackedVehicleConstraintSettingsBlob(wheel_descs.size());
   ASSERT_FALSE(tracked_settings_blob.empty());
   const auto vehicle = vehicles.CreateVehicle(world_id,
     vehicle::VehicleDesc {
@@ -364,10 +364,9 @@ NOLINT_TEST_F(
     });
   ASSERT_TRUE(vehicle.has_value());
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(4U);
+  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob();
   const auto soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
-      .cluster_count = 4U,
       .settings_blob = soft_body_settings_blob,
     });
   ASSERT_TRUE(soft_body.has_value());

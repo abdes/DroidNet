@@ -111,7 +111,6 @@ protected:
     context_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }
 
-protected:
   std::shared_ptr<scene::Scene> scene_;
   engine::FrameContext context_;
   physics::test::detail::FakePhysicsSystem* fake_system_ { nullptr };
@@ -390,6 +389,27 @@ end
   });
   EXPECT_TRUE(lookup_result.ok) << lookup_result.message;
   EXPECT_EQ(lookup_result.stage, "ok");
+
+  // The node loses a vehicle that a script destroys.
+  const auto destroy_result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+function on_gameplay()
+  local vehicle = oxygen.physics.vehicle
+  local cart = vehicle.get_exact(_G.chassis_node)
+  assert(vehicle.destroy(cart))
+  assert(not vehicle.destroy(cart))
+  assert(vehicle.get_exact(_G.chassis_node) == nil)
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "vehicle_destroy" },
+  });
+  ASSERT_TRUE(destroy_result.ok) << destroy_result.message;
+  RunGameplayPhase(
+    module, *physics_module_, observer_ptr<engine::FrameContext> { &context_ });
+  for (const auto& error : context_.GetErrors()) {
+    ADD_FAILURE() << error.message;
+  }
+  EXPECT_FALSE(physics_module_->HasAggregateForNode(chassis_node_handle));
 }
 
 } // namespace oxygen::scripting::test

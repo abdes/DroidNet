@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <variant>
 #include <vector>
@@ -116,5 +117,26 @@ struct CompoundShape final {
 using CollisionShape = std::variant<SphereShape, BoxShape, CapsuleShape,
   CylinderShape, ConeShape, ConvexHullShape, TriangleMeshShape,
   HeightFieldShape, PlaneShape, WorldBoundaryShape, CompoundShape>;
+
+//! Whether a body with this shape can never be moved by the simulation: the
+//! surfaces have no inside, and so no mass. The same holds for a compound with
+//! one of them.
+[[nodiscard]] inline auto MustBeStatic(const CollisionShape& shape) noexcept
+  -> bool
+{
+  const auto is_surface = [](const auto& value) -> bool {
+    return std::holds_alternative<TriangleMeshShape>(value)
+      || std::holds_alternative<HeightFieldShape>(value)
+      || std::holds_alternative<PlaneShape>(value)
+      || std::holds_alternative<WorldBoundaryShape>(value);
+  };
+  if (const auto* const compound = std::get_if<CompoundShape>(&shape)) {
+    return std::ranges::any_of(compound->children,
+      [&is_surface](const CompoundShapeChild& child) -> bool {
+        return is_surface(child.shape);
+      });
+  }
+  return is_surface(shape);
+}
 
 } // namespace oxygen::physics

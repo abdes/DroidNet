@@ -46,14 +46,8 @@ NOLINT_TEST_F(JoltSoftBodyFloorRegressionTest,
   const auto floor_body = bodies.CreateBody(world_id, floor_desc);
   ASSERT_TRUE(floor_body.has_value());
 
-  const auto settings_blob
-    = MakeSoftBodyUvSphereSettingsBlob(10U, 20U, 1.0e-6F, 1.0e-6F, 5.0e-6F);
-  ASSERT_FALSE(settings_blob.empty());
-
   softbody::SoftBodyDesc desc {};
-  desc.cluster_count = 16U;
   desc.initial_position = Vec3 { 0.0F, 4.0F, 0.0F };
-  desc.settings_blob = settings_blob;
   desc.material_params.damping = 0.2F;
   desc.material_params.edge_compliance = 1.0e-6F;
   desc.material_params.shear_compliance = 1.0e-6F;
@@ -62,6 +56,9 @@ NOLINT_TEST_F(JoltSoftBodyFloorRegressionTest,
   desc.material_params.pressure_coefficient = 4.0F;
   desc.material_params.tether_mode = softbody::SoftBodyTetherMode::kGeodesic;
   desc.material_params.tether_max_distance_multiplier = 1.05F;
+  const auto settings_blob = MakeSoftBallSettingsBlob(desc.material_params);
+  ASSERT_FALSE(settings_blob.empty());
+  desc.settings_blob = settings_blob;
   desc.solver_iteration_count = 16U;
   desc.restitution = 0.2F;
   desc.friction = 0.6F;

@@ -33,9 +33,9 @@ namespace {
   //! Nothing when it names a cooked shape that cannot be had.
   auto ParseCharacterDesc(lua_State* state, const int arg_index,
     physics::PhysicsModule& physics_module)
-    -> std::optional<physics::character::CharacterDesc>
+    -> std::optional<physics::character::CharacterSettings>
   {
-    physics::character::CharacterDesc desc {};
+    physics::character::CharacterSettings desc {};
     if (lua_isnoneornil(state, arg_index) != 0) {
       return desc;
     }

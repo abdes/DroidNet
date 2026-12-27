@@ -215,7 +215,6 @@ file, and some of them come only when a compiler has finished.
   not part of the scene, and the game does not do it.
 - **It starts the physics**, on the nodes that it got back. This is
   [physics of a scene](../physics/scene-and-simulation.md#beginning-and-end).
-  The player [does not do it yet](../../ROADMAP.md#ph-01).
 
 ### Walk through: the harbour in the evening
 

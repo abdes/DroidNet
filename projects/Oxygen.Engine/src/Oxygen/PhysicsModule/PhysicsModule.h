@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,10 +21,13 @@
 #include <Oxygen/Base/ReadingDomain.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/ResourceTable.h>
+#include <Oxygen/Base/Result.h>
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
 #include <Oxygen/Physics/Events/PhysicsEvents.h>
 #include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/System/IAggregateApi.h>
 #include <Oxygen/Physics/System/IBodyApi.h>
 #include <Oxygen/Physics/System/ICharacterApi.h>
@@ -30,8 +35,10 @@
 #include <Oxygen/Physics/System/IJointApi.h>
 #include <Oxygen/Physics/System/IPhysicsSystem.h>
 #include <Oxygen/Physics/System/IQueryApi.h>
+#include <Oxygen/PhysicsModule/CookedScenePhysics.h>
 #include <Oxygen/PhysicsModule/api_export.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
 
 namespace oxygen {
 class IAsyncEngine;
@@ -74,8 +81,8 @@ namespace internal {
    reconcile deferred lifecycle events.
 
  Integration contract:
- - Producers (hydration, scripts, game modules) mutate scene only in `kGameplay`
-   or `kSceneMutation`.
+ - Producers (scripts, game modules) mutate scene only in `kGameplay` or
+   `kSceneMutation`.
  - Physics does not replace `kTransformPropagation`; scene transform propagation
    remains exclusively `Scene::Update()`.
  - Newly attached/changed bodies are allowed to become simulation-visible on the
@@ -160,6 +167,12 @@ public:
   OXGN_PHSYNC_API auto OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
     -> bool override;
   OXGN_PHSYNC_API auto OnShutdown() noexcept -> void override;
+  OXGN_PHSYNC_API auto RegisterConsoleBindings(
+    observer_ptr<console::Console> console) noexcept -> void override;
+  OXGN_PHSYNC_API auto RegisterCommands(
+    observer_ptr<commands::CommandRegistry> registry) noexcept -> void override;
+  OXGN_PHSYNC_API auto ApplyConsoleCVars(
+    observer_ptr<const console::Console> console) noexcept -> void override;
 
   /*! Beginning of a frame:
       - When the frame has another scene, destroy what belongs to the previous
@@ -182,6 +195,31 @@ public:
       - Apply lifecycle reconciliation through deferred observer events. */
   OXGN_PHSYNC_API auto OnSceneMutation(
     observer_ptr<engine::FrameContext> context) -> co::Co<> override;
+
+  //! Starts the physics of a cooked scene, before the scene is shown.
+  /*!
+   The module leaves the scene that it observed, with everything that was
+   simulated for it, and observes `scene`. Each body starts where its node is.
+   When one part cannot be created, nothing stays, and the module observes no
+   scene until it sees the one of the frame.
+
+   Call it at `kFrameStart`, in the frame that will have `scene`, before the
+   module takes part in that phase.
+
+   @param scene The scene that was built from the cooked one.
+   @param nodes The nodes of the scene, by their index in its file.
+   @param physics What `LoadScenePhysics` gave for the cooked scene.
+  */
+  OXGN_PHSYNC_NDAPI auto StartScenePhysics(scene::Scene& scene,
+    std::span<const scene::SceneNode> nodes, const CookedScenePhysics& physics)
+    -> Result<void, ScenePhysicsFailure>;
+
+  //! Destroys a vehicle, whether a node has it or not. Its bodies stay.
+  OXGN_PHSYNC_API auto DestroyVehicle(WorldId world_id, AggregateId vehicle_id)
+    -> PhysicsResult<void>;
+  //! Destroys a soft body, whether a node has it or not. The node stays.
+  OXGN_PHSYNC_API auto DestroySoftBody(
+    WorldId world_id, AggregateId soft_body_id) -> PhysicsResult<void>;
 
   // ISceneObserver implementation
   auto OnTransformChanged(const scene::NodeHandle& node_handle) noexcept
@@ -308,7 +346,9 @@ private:
     Quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   };
 
-  auto SyncSceneObserver(observer_ptr<engine::FrameContext> context) -> void;
+  auto ObserveScene(scene::Scene& scene) -> void;
+  //! Leaves the observed scene, and removes all that was simulated for it.
+  auto ReleaseScene() -> void;
   auto FlushStructuralChanges() -> void;
   //! Where the node of a kinematic body is now, or nothing when `node_handle`
   //! has no such body.
@@ -346,9 +386,9 @@ private:
     const scene::NodeHandle& node_handle) const -> bool;
   auto ApplyWorldPoseToNode(const scene::NodeHandle& node_handle,
     const Vec3& world_position, const Quat& world_rotation) -> bool;
-  auto RemoveBinding(const ResourceHandle& binding_handle) -> bool;
-  auto RemoveCharacterBinding(const ResourceHandle& binding_handle) -> bool;
-  auto RemoveAggregateBinding(const ResourceHandle& binding_handle) -> bool;
+  auto RemoveBinding(ResourceHandle binding_handle) -> bool;
+  auto RemoveCharacterBinding(ResourceHandle binding_handle) -> bool;
+  auto RemoveAggregateBinding(ResourceHandle binding_handle) -> bool;
   auto DestroyAllTrackedBodies() -> void;
   auto DestroyAllTrackedCharacters() -> void;
   auto DestroyAggregateByDomain(AggregateId aggregate_id,
@@ -358,7 +398,10 @@ private:
   auto PullRigidBodies(scene::Scene& scene) -> void;
   //! Puts the node of each soft body at the centre of its mass.
   auto PullSoftBodies(scene::Scene& scene) -> void;
+  auto ForgetAggregate(AggregateId aggregate_id) -> void;
+  auto TakePendingEvents() -> std::vector<events::PhysicsEvent>;
   auto DrainPhysicsEvents() -> void;
+  auto DescribeStatistics() -> std::string;
 
   engine::ModulePriority priority_;
   observer_ptr<IAsyncEngine> engine_;
@@ -366,6 +409,8 @@ private:
   std::weak_ptr<scene::Scene> observed_scene_owner_;
   std::unique_ptr<system::IPhysicsSystem> physics_system_;
   WorldId world_id_ { kInvalidWorldId };
+  //! The value of `phys.gravity` that the world has.
+  double gravity_ { GravityMagnitude };
   // Only this module looks at the bindings, on one thread. So all of them have
   // the same readers, and their number is always the same.
   static constexpr ResourceHandle::CustomT kTableNumber { 0 };

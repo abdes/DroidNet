@@ -514,21 +514,4 @@ inline auto MakeShape(const CollisionShape& shape)
   return std::visit(ShapeBuilder {}, shape);
 }
 
-//! Whether only a static body takes `shape`: a triangle mesh, height field,
-//! plane or world boundary, or a compound holding one.
-inline auto MustBeStatic(const CollisionShape& shape) noexcept -> bool
-{
-  const auto static_only = [](const auto& value) -> bool {
-    return HoldsAnyOf<TriangleMeshShape, HeightFieldShape, PlaneShape,
-      WorldBoundaryShape>(value);
-  };
-  if (const auto* compound = std::get_if<CompoundShape>(&shape)) {
-    return std::ranges::any_of(
-      compound->children, [&](const CompoundShapeChild& child) -> bool {
-        return static_only(child.shape);
-      });
-  }
-  return static_only(shape);
-}
-
 } // namespace oxygen::physics::jolt

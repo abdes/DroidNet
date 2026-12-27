@@ -17,8 +17,10 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <Jolt/Core/Core.h>
@@ -67,16 +69,30 @@ constexpr oxygen::physics::BroadPhaseLayer kMovingBroadPhaseLayer = 1U;
 constexpr JPH::uint kBroadPhaseLayerCount = static_cast<JPH::uint>(
   std::numeric_limits<JPH::BroadPhaseLayer::Type>::max() - 1U);
 constexpr uint32_t kCollisionLayerBitCount = sizeof(uint32_t) * 8U;
-constexpr uint32_t kMaxBodies = 65536U;
-constexpr uint32_t kMaxBodyPairs = 65536U;
-constexpr uint32_t kMaxContactConstraints = 10240U;
 constexpr uint32_t kMaxPhysicsJobs = 1024U;
 constexpr uint32_t kMaxPhysicsBarriers = 64U;
-constexpr size_t kTempAllocatorBytes = size_t { 10U } * 1024U * 1024U;
 
-[[nodiscard]] auto RemoveInvalidVehicleConstraintsBeforeStep(
+//! Names what `error` says that there was no room for.
+auto DescribeOverflow(const JPH::EPhysicsUpdateError error) -> std::string
+{
+  using Error = JPH::EPhysicsUpdateError;
+  auto text = std::string {};
+  for (const auto& [flag, limit] : {
+         std::pair { Error::ManifoldCacheFull, "max_contacts" },
+         std::pair { Error::ContactConstraintsFull, "max_contacts" },
+         std::pair { Error::BodyPairCacheFull, "max_body_pairs" },
+       }) {
+    if ((error & flag) != Error::None && !text.contains(limit)) {
+      text += text.empty() ? limit : std::string { ", " } + limit;
+    }
+  }
+  return text;
+}
+
+//! A vehicle whose chassis is gone goes too.
+auto RemoveInvalidVehicleConstraintsBeforeStep(
   JPH::PhysicsSystem& physics_system,
-  const std::unordered_set<oxygen::physics::BodyId>& known_body_ids) -> bool
+  const std::unordered_set<oxygen::physics::BodyId>& known_body_ids) -> void
 {
   const auto constraints = physics_system.GetConstraints();
   std::vector<JPH::Constraint*> invalid_constraints {};
@@ -123,7 +139,7 @@ constexpr size_t kTempAllocatorBytes = size_t { 10U } * 1024U * 1024U;
   }
 
   if (invalid_constraints.empty()) {
-    return false;
+    return;
   }
 
   for (auto* listener : invalid_vehicle_listeners) {
@@ -134,7 +150,6 @@ constexpr size_t kTempAllocatorBytes = size_t { 10U } * 1024U * 1024U;
   LOG_F(ERROR,
     "JoltWorld: removed {} invalid vehicle constraint(s) before step.",
     invalid_constraints.size());
-  return true;
 }
 
 struct ObjectLayerMetadata final {
@@ -559,7 +574,7 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
   }
 
   explicit WorldState(const world::WorldDesc& desc)
-    : temp_allocator(kTempAllocatorBytes)
+    : temp_allocator(desc.limits.step_memory_bytes)
     , job_system(kMaxPhysicsJobs, kMaxPhysicsBarriers)
     , collision_filter(desc.collision_filter)
     , broad_phase_layer_interface(*this)
@@ -569,9 +584,9 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
     , soft_body_contact_listener(*this)
   {
     InitializeDefaultObjectLayers();
-    physics_system.Init(kMaxBodies, 0U, kMaxBodyPairs, kMaxContactConstraints,
-      broad_phase_layer_interface, object_vs_broad_phase_layer_filter,
-      object_layer_pair_filter);
+    physics_system.Init(desc.limits.max_bodies, 0U, desc.limits.max_body_pairs,
+      desc.limits.max_contacts, broad_phase_layer_interface,
+      object_vs_broad_phase_layer_filter, object_layer_pair_filter);
     physics_system.SetGravity(ToJoltVec3(desc.gravity));
     physics_system.SetContactListener(&contact_listener);
     physics_system.SetSoftBodyContactListener(&soft_body_contact_listener);
@@ -628,8 +643,10 @@ struct oxygen::physics::jolt::JoltWorld::WorldState final {
   }
 
   JPH::PhysicsSystem physics_system {};
-  JPH::TempAllocatorImpl temp_allocator;
+  JPH::TempAllocatorImplWithMallocFallback temp_allocator;
   JPH::JobSystemThreadPool job_system;
+  //! What the last step had no room for.
+  JPH::EPhysicsUpdateError overflow { JPH::EPhysicsUpdateError::None };
   std::shared_ptr<ICollisionFilter> collision_filter;
   mutable std::mutex collision_layer_mutex;
   std::vector<ObjectLayerMetadata> object_layer_metadata;
@@ -836,10 +853,8 @@ auto oxygen::physics::jolt::JoltWorld::Step(const WorldId world_id,
   if (delta_time <= 0.0F || fixed_dt_seconds <= 0.0F || max_sub_steps <= 0) {
     return Err(PhysicsError::kInvalidArgument);
   }
-  if (RemoveInvalidVehicleConstraintsBeforeStep(
-        world->physics_system, world->body_ids)) {
-    return Err(PhysicsError::kBackendInitFailed);
-  }
+  RemoveInvalidVehicleConstraintsBeforeStep(
+    world->physics_system, world->body_ids);
 
   const auto required_sub_steps = static_cast<int>(std::ceil(delta_time
     / std::max(fixed_dt_seconds, std::numeric_limits<float>::epsilon())));
@@ -849,10 +864,15 @@ auto oxygen::physics::jolt::JoltWorld::Step(const WorldId world_id,
   const auto update_error = world->physics_system.Update(
     delta_time, collision_steps, &world->temp_allocator, &world->job_system);
   simulation_step_in_progress_.store(false, std::memory_order_release);
-  if (update_error != JPH::EPhysicsUpdateError::None) {
-    return Err(PhysicsError::kBackendInitFailed);
-  }
   world->FinalizeSoftBodyContactStep();
+  if (update_error != world->overflow) {
+    // Once each time it begins or changes, and not in every step.
+    LOG_IF_F(WARNING, update_error != JPH::EPhysicsUpdateError::None,
+      "The world has no room for some contacts, and bodies can fall into each "
+      "other: {}. Raise the limits of the physics in the engine configuration.",
+      DescribeOverflow(update_error));
+    world->overflow = update_error;
+  }
   return PhysicsResult<void>::Ok();
 }
 

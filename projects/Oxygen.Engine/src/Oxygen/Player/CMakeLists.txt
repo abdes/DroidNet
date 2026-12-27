@@ -57,6 +57,7 @@ target_link_libraries(
     oxygen::data
     oxygen::engine
     oxygen::host
+    oxygen::physicsmodule
     oxygen::sceneinstantiation
     oxygen::scripting
     oxygen::serio

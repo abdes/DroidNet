@@ -31,7 +31,6 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/InputMappingContextAsset.h>
 #include <Oxygen/Data/LodPolicyValidation.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -43,7 +42,6 @@
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/OxCo/Event.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/EditError.h>
@@ -228,12 +226,6 @@ namespace {
       &error);
   }
 
-  //! Awaits a loader callback; the callback may run before the await.
-  template <typename Asset> struct PendingLoad {
-    co::Event done;
-    std::shared_ptr<Asset> asset;
-  };
-
   //! Writes a node's flags and local transform; applying it again replaces
   //! them.
   auto ApplyNode(scene::SceneNode& node, const world::NodeRecord& record)
@@ -337,7 +329,7 @@ namespace {
       auto loaded = LoadedScenes {};
       // A cycle loads nothing: composing reports it.
       if (!std::ranges::contains(ancestors, source)) {
-        if (auto asset = co_await LoadScene(source)) {
+        if (auto asset = co_await loader_->LoadSceneAsync(source)) {
           loaded = co_await LoadInstanced(std::move(asset));
         }
       }
@@ -466,34 +458,6 @@ namespace {
       });
     }
 
-    auto LoadScene(const data::AssetKey key)
-      -> co::Co<std::shared_ptr<data::SceneAsset>>
-    {
-      auto pending = std::make_shared<PendingLoad<data::SceneAsset>>();
-      loader_->StartLoadScene(
-        key, [pending](std::shared_ptr<data::SceneAsset> asset) -> void {
-          pending->asset = std::move(asset);
-          pending->done.Trigger();
-        });
-      co_await pending->done;
-      co_return std::move(pending->asset);
-    }
-
-    auto LoadInputContext(const data::AssetKey key)
-      -> co::Co<std::shared_ptr<data::InputMappingContextAsset>>
-    {
-      auto pending
-        = std::make_shared<PendingLoad<data::InputMappingContextAsset>>();
-      loader_->StartLoadInputMappingContextAsset(key,
-        [pending](
-          std::shared_ptr<data::InputMappingContextAsset> asset) -> void {
-          pending->asset = std::move(asset);
-          pending->done.Trigger();
-        });
-      co_await pending->done;
-      co_return std::move(pending->asset);
-    }
-
     [[nodiscard]] auto Loader() const -> content::IAssetLoader&
     {
       return *loader_;
@@ -531,7 +495,7 @@ namespace {
           if (loaded.contains(record.scene_key)) {
             continue;
           }
-          auto instanced = co_await LoadScene(record.scene_key);
+          auto instanced = co_await loader_->LoadSceneAsync(record.scene_key);
           loaded.emplace(record.scene_key, instanced);
           if (instanced) {
             pending.push_back(std::move(instanced));
@@ -992,7 +956,8 @@ namespace {
     for (const auto& record :
       asset.GetComponents<world::StartingInputContextRecord>()) {
       auto context_asset
-        = co_await instantiator.LoadInputContext(record.context_key);
+        = co_await instantiator.Loader().LoadInputMappingContextAsync(
+          record.context_key);
       if (!context_asset) {
         instantiator.Issue(asset, issue_codes::kInputContextInvalid,
           std::nullopt,

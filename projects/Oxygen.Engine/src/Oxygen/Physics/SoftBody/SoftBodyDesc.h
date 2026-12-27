@@ -58,13 +58,11 @@ struct SoftBodyMaterialParams final {
 */
 struct SoftBodyDesc final {
   BodyId anchor_body_id { kInvalidBodyId };
-  //! Authoring-time topology hint retained for validation/runtime policy.
-  uint32_t cluster_count { 0U };
   SoftBodyMaterialParams material_params {};
   Vec3 initial_position { 0.0F, 0.0F, 0.0F };
   Quat initial_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   //! Serialized backend-selected soft-body settings payload.
-  std::span<const uint8_t> settings_blob {};
+  std::span<const uint8_t> settings_blob;
   //! Per-axis authored scale applied to shared-settings vertices at runtime.
   Vec3 settings_scale { 1.0F, 1.0F, 1.0F };
   //! Collision filtering authored at sidecar level.

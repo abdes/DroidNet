@@ -143,9 +143,11 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 
 | Milestone |     | State | What it brings                                                                | Where to read about it |
 | --------- | --- | ----- | ----------------------------------------------------------------------------- | ---------------------- |
-| [PH-01] ¹ | ⬜  | Next  | A cooked scene has its physics in every program that plays it, the player too | [In full][PH-01]       |
+| [PH-01] ¹ | ✅  | Done  | A cooked scene has its physics in every program that plays it, the player too | [In full][PH-01]       |
 
-1. It comes first. [VX-VIS-01] follows, and it has to be done before [SN-01].
+1. It comes first. Right after its branch is merged comes a cleanup: [the cook
+   writes Jolt data in four places][The cook writes Jolt data in four places].
+   [VX-VIS-01] follows, and it has to be done before [SN-01].
 
 ### 🔁 Runtime
 
@@ -363,6 +365,7 @@ most.
 | [#233]                                             | 🐞  | Bug               | A script that is taken out of the script file stays in the scene                                                                                                  |
 | [#234]                                             | 🐞  | Bug               | Inserting a scene node puts a script on the wrong node                                                                                                            |
 | [#235]                                             | 🐞  | Bug               | Each cook of an embedded or compiled script stores its bytes again                                                                                                |
+| [The cook writes Jolt data in four places]         | 🧹  | Next              | The same code, copied. It is cleaned right after [PH-01] is merged, before [VX-VIS-01].                                                                           |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -417,11 +420,10 @@ Physics while it runs, and how a scene describes it.
 | [#170]                                  | 🐞  | Bug               | Contacts and queries do not name characters                        |
 | [#171]                                  | 🐞  | Bug               | Unread contact events pile up                                      |
 | [#172]                                  | 🐞  | Bug               | One contact is reported many times                                 |
-| [#173]                                  | 🐞  | Bug               | Two bodies on one node                                             |
+| [#173]                                  | 🐞  | Bug               | The cook accepts two bodies on one node                            |
 | [#174]                                  | 🐞  | Bug               | Wrong place below some parents                                     |
 | [#176]                                  | 🐞  | Bug               | Tethers are never created                                          |
 | [#177]                                  | 🐞  | Bug               | A world boundary is a solid box                                    |
-| [#185]                                  | 🐞  | Bug               | A scripted body starts at the origin                               |
 | [Two fields of a soft body do nothing]  | 🐞  | Fault             | Colliding with itself, and scale                                   |
 | [Half of a physics material is ignored] | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.           |
 | [Zones]                                 | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                                |
@@ -531,26 +533,17 @@ Belongs to: Scripting, with parts in the scene and in physics
 
 ### PH-01
 
-**A scene has its physics in every program that plays it.** Today
-`Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints,
-vehicles and characters of a cooked scene. `Oxygen.Player` does not even have
-the physics module, so its crates hang in the air. What it brings:
+**A scene has its physics in every program that plays it:**
 
-- The physics module starts the physics of a scene, as its design says. If one
-  part fails, nothing stays ([#163]).
-- The examples only hand the scene over, and their copy of this code is gone.
-- The shapes are ready: the physics module already makes them from cooked ones.
-- The player does the same ([L-D6](design/runtime/player.md#decisions)), and
-  plays the scene `PhysicsDomains` of the Showcase.
-
-Its tests go from a scene file to the simulation. There are none today:
-
-- a body on a child node starts at the right place in the world;
-- control of a vehicle moves its chassis, and control written during gameplay
-  acts in the next fixed step;
-- a vehicle is found from its chassis node;
-- a soft body in the file creates a valid soft body;
-- the documents, the schema and the fields read at run time agree.
+- The physics module loads and starts the physics of a scene. If one part fails,
+  nothing stays ([#163]).
+- The examples and the player only hand the scene over
+  ([L-D6](design/runtime/player.md#decisions)). The examples' own copy of this
+  code is gone.
+- A body starts where its node is in the world, also when a script attaches it
+  ([#185]). A second body on a node is refused.
+- Tests go from the documents of a scene to the simulation: they cook a scene
+  with a body on a child node, a vehicle and a soft body, and simulate it.
 
 Not included: authoring physics in the editor, which comes after V0.1, and the
 physics of a scene that is placed in another one ([#165]).
@@ -1366,6 +1359,18 @@ which the
 [Graphics rules](src/Oxygen/Graphics/Common/README.md#descriptor-lifetime)
 forbid.
 
+### The cook writes Jolt data in four places
+
+One piece of code turns the settings of Jolt into bytes. It stands three times
+in `PhysicsSidecarImportPipeline.cpp`, for joints, vehicles and soft bodies, and
+once in `JoltShapeCook.cpp` for shapes.
+`PhysicsSidecarBindings_functional_test.cpp` has one more copy.
+
+It is done when the cook has one function for all of them, and the test uses it
+too or has a reason not to. The cooked bytes stay the same. The physics tests
+already have such a function,
+[`SaveSettings`](src/Oxygen/Physics/test/Jolt/JoltSettings.h).
+
 ### Cooker tests that can wait for ever
 
 25 waits in six test files have no time limit, 14 of them in
@@ -1518,6 +1523,8 @@ original text is in Git:
 [VX-EVIDENCE-01]: #vx-evidence-01
 [An API that nobody uses teaches a forbidden thing]:
   #an-api-that-nobody-uses-teaches-a-forbidden-thing
+[The cook writes Jolt data in four places]:
+  #the-cook-writes-jolt-data-in-four-places
 [Cooker tests that can wait for ever]: #cooker-tests-that-can-wait-for-ever
 [More from PakTool]: #more-from-paktool
 [A missing library asset is named by key only]:

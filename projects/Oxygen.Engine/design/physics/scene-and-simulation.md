@@ -9,7 +9,7 @@
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
-[Limits](#limits)
+[Limits](#limits) · [Reference](#reference)
 
 Each object of a scene has one mover: nobody, the game or the simulation. The
 others can ask where it is, but not put it somewhere. The simulation advances in
@@ -163,10 +163,7 @@ speed. The simulation takes this into account and decides where the crate goes.
 A node carries one rigid body, one soft body or one character, because each has
 its own place. A vehicle has no place besides its chassis, so it shares that
 node. A [group](physics-authoring.md#groups) stands on a node without a body. A
-second body is refused (S14). _Not built_
-([#173](https://github.com/abdes/DroidNet/issues/173)): a second rigid body
-[replaces the first](../../src/Oxygen/PhysicsModule/PhysicsModule.cpp) in the
-module. The first stays in the simulation, where nobody can reach it.
+second body is refused, and the first one stays (S14).
 
 ### One frame
 
@@ -367,12 +364,9 @@ of its mass and keeps its rotation.
 
 ### Beginning and end
 
-**An object gets its body** in game code or while the scene changes, never
-during a step. The body starts where the node is in the world, whatever its
-parents are. _Not built_ ([#185](https://github.com/abdes/DroidNet/issues/185)):
-for a rigid body
-[the caller states the place](../../src/Oxygen/PhysicsModule/ScenePhysics.cpp).
-Only a character takes it from its node.
+**An object gets its body** with its scene, in game code or while the scene
+changes, never during a step. The body starts where the node is in the world,
+whatever its parents are. Nobody states another place for it.
 
 At that moment the scene may not have computed the place of this node in the
 world yet. It does so once in a frame, when the engine loop says so, and the
@@ -389,13 +383,20 @@ script.
 **It loses its body** with its node, and the joints and groups of the body go
 too. _Not built:_ taking the body from a node that stays.
 
-**The physics module starts the physics of a scene.** It gets the scene and its
-[physics scene](physics-scene.md), and creates bodies first, then what ties them
-together. If one fails, nothing stays. The code that loads a scene only hands it
-over. _Not built_ ([PH-01](../../ROADMAP.md#ph-01)): the examples
-[do this themselves](../../Examples/DemoShell/Services/SceneLoaderService.cpp),
-and after a failure
-[part of it stays](https://github.com/abdes/DroidNet/issues/163).
+**The physics module starts the physics of a scene.** The code that loads a
+scene only hands it over, in two steps:
+
+1. While the scene loads, the module's
+   [loader](../../src/Oxygen/PhysicsModule/CookedScenePhysics.h) reads the
+   [physics scene](physics-scene.md) and everything that it names. This takes
+   several frames, and what is missing is found here.
+2. At the beginning of the frame that shows the scene, before it is shown, the
+   [module](../../src/Oxygen/PhysicsModule/PhysicsModule.h) creates bodies
+   first, then what ties them together. So the first line of game code finds
+   every body.
+
+If one part fails, nothing stays, and the host is told what is wrong. The scene
+before this one has lost its bodies by then, so the host does not go back to it.
 
 **Each scene in play has its own world** in the simulation. Crates of two scenes
 never meet. When a scene is replaced, its world goes with everything in it
@@ -540,3 +541,12 @@ already.
   simulation ([#49](https://github.com/abdes/DroidNet/issues/49)).
 - **An instanced scene**
   [has no physics yet](https://github.com/abdes/DroidNet/issues/165).
+
+## Reference
+
+The [console](../runtime/commands.md) has, while a scene runs:
+
+| Name           | What it does                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `phys.gravity` | How strongly bodies are pulled down, in m/s². What is at rest notices a change when something touches it                        |
+| `phys.stats`   | Counts bodies, those that are awake, characters, vehicles, soft bodies and groups, and what passed between scene and simulation |

@@ -8,16 +8,16 @@
 #include <memory>
 #include <vector>
 
-#include "PhysicsModule_test_fixture.h"
-#include <gtest/gtest.h>
-
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Character/CharacterController.h>
 #include <Oxygen/Physics/Events/PhysicsEvents.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
+#include <Oxygen/PhysicsModule/test/PhysicsModule_test_fixture.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::physics::test {
 namespace {
@@ -60,7 +60,6 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
   for (size_t i = 0; i < kIterations; ++i) {
     {
       SetActiveScene(scene_a);
-      RunFrameStart();
       auto body_node = scene_a->CreateNode("stress-a-body");
       ASSERT_TRUE(body_node.IsValid());
       ASSERT_TRUE(AttachBody(body_node, body::BodyType::kDynamic).has_value());
@@ -78,7 +77,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, SceneSwitchBodyCharacterChurnCleansState)
       scene_b->Update();
       ASSERT_TRUE(ScenePhysics::AttachCharacter(
         observer_ptr<PhysicsModule> { module_.get() }, char_node,
-        character::CharacterDesc {})
+        character::CharacterSettings {})
           .has_value());
       EXPECT_EQ(FakeState().characters.size(), 1U);
     }
@@ -99,8 +98,8 @@ NOLINT_TEST_F(PhysicsModuleStressTest, EventDrainChurnOverManyFrames)
 
   const auto body_a = AttachBody(node_a, body::BodyType::kDynamic);
   const auto body_b = AttachBody(node_b, body::BodyType::kDynamic);
-  ASSERT_TRUE(body_a.has_value());
-  ASSERT_TRUE(body_b.has_value());
+  ASSERT_HAS_VALUE(body_a);
+  ASSERT_HAS_VALUE(body_b);
 
   constexpr size_t kFrames = 80;
   for (size_t frame = 0; frame < kFrames; ++frame) {
@@ -119,10 +118,8 @@ NOLINT_TEST_F(PhysicsModuleStressTest, EventDrainChurnOverManyFrames)
     const auto drained = module_->ConsumeSceneEvents();
     ASSERT_EQ(drained.size(), 1U);
     EXPECT_EQ(drained[0].type, type);
-    ASSERT_TRUE(drained[0].node_a.has_value());
-    ASSERT_TRUE(drained[0].node_b.has_value());
-    EXPECT_EQ(drained[0].node_a.value(), node_a.GetHandle());
-    EXPECT_EQ(drained[0].node_b.value(), node_b.GetHandle());
+    EXPECT_EQ(drained[0].node_a, node_a.GetHandle());
+    EXPECT_EQ(drained[0].node_b, node_b.GetHandle());
     EXPECT_TRUE(module_->ConsumeSceneEvents().empty());
   }
 }

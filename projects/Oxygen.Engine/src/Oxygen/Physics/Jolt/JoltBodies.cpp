@@ -37,28 +37,16 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/InvalidSetting.h>
 #include <Oxygen/Physics/Jolt/Converters.h>
 #include <Oxygen/Physics/Jolt/JoltBodies.h>
 #include <Oxygen/Physics/Jolt/JoltShapes.h>
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
 #include <Oxygen/Physics/PhysicsError.h>
+#include <Oxygen/Physics/Shape.h>
 #include <Oxygen/Physics/SimulationRange.h>
 
 namespace {
-
-auto AreSettingsValid(const oxygen::physics::body::BodyDesc& desc) -> bool
-{
-  const auto is_positive_or_zero = [](const float value) -> bool {
-    return oxygen::physics::IsInSimulationRange(value) && value >= 0.0F;
-  };
-  const auto has_valid_mass = is_positive_or_zero(desc.mass_kg);
-  const auto has_valid_damping = is_positive_or_zero(desc.linear_damping)
-    && is_positive_or_zero(desc.angular_damping);
-  const auto has_valid_surface = is_positive_or_zero(desc.friction)
-    && is_positive_or_zero(desc.restitution);
-  return has_valid_mass && has_valid_damping && has_valid_surface
-    && oxygen::physics::IsInSimulationRange(desc.gravity_factor);
-}
 
 //! Whether a body can be put there.
 auto IsValidPose(const oxygen::Vec3& position, const oxygen::Quat& rotation)
@@ -94,7 +82,7 @@ auto oxygen::physics::jolt::JoltBodies::CreateBody(
   }
   if (!IsValidPose(desc.initial_position, desc.initial_rotation)
     || !IsValidPose(desc.shape_local_position, desc.shape_local_rotation)
-    || !AreSettingsValid(desc)) {
+    || FindInvalidSetting(desc).has_value()) {
     return Err(PhysicsError::kInvalidArgument);
   }
   const auto normalized_initial_rotation

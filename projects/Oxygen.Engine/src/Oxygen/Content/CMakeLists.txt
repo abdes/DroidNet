@@ -79,6 +79,7 @@ set(
   "AssetLoader.cpp"
   "AssetLoaderLoading.cpp"
   "AssetValidation.cpp"
+  "IAssetLoader.cpp"
   "VirtualPath.cpp"
   "Internal/Generated.UnicodeTables.h"
   "Internal/ContentIdentity.h"

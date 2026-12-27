@@ -315,7 +315,8 @@ NOLINT_TEST_F(JoltBodyDomainTest, NumbersThatMakeNoSenseAreRefused)
   const auto world_id = world_result.value();
 
   const auto is_refused = [&](const auto& change) -> bool {
-    auto desc = body::BodyDesc { .type = body::BodyType::kDynamic };
+    auto desc = body::BodyDesc {};
+    desc.type = body::BodyType::kDynamic;
     change(desc);
     const auto result = bodies.CreateBody(world_id, desc);
     return result.has_error()
@@ -339,11 +340,10 @@ NOLINT_TEST_F(JoltBodyDomainTest, NumbersThatMakeNoSenseAreRefused)
     [](auto& desc) -> void { desc.shape_local_scale = Vec3 { 1.0e30F }; }));
 
   // Small, so that a push has a large effect.
-  const auto body_result = bodies.CreateBody(world_id,
-    body::BodyDesc {
-      .type = body::BodyType::kDynamic,
-      .shape = SphereShape { .radius = 0.001F },
-    });
+  auto small = body::BodyDesc {};
+  small.type = body::BodyType::kDynamic;
+  small.shape = SphereShape { .radius = 0.001F };
+  const auto body_result = bodies.CreateBody(world_id, small);
   ASSERT_TRUE(body_result.has_value());
   const auto body_id = body_result.value();
   const auto is_somewhere = [&]() -> bool {

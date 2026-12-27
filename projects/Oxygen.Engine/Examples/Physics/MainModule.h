@@ -131,7 +131,7 @@ private:
     const std::shared_ptr<data::GeometryAsset>& geometry, const Vec3& position,
     const glm::quat& rotation, const Vec3& scale) -> scene::SceneNode;
   auto AttachRigidBody(scene::SceneNode& node,
-    const physics::body::BodyDesc& desc) -> std::optional<physics::BodyId>;
+    const physics::body::BodySettings& desc) -> std::optional<physics::BodyId>;
 
   host::ActiveScene active_scene_;
   scene::SceneNode main_camera_ {};

@@ -13,6 +13,7 @@
 #include <Oxygen/Config/GraphicsConfig.h>
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Core/Meta/Physics/Backend.h>
+#include <Oxygen/Core/Meta/Physics/WorldLimits.h>
 #include <Oxygen/Core/Time/Types.h>
 
 namespace oxygen {
@@ -112,6 +113,8 @@ struct EngineConfig {
   struct PhysicsConfig {
     //! Backend requested by runtime configuration.
     EnginePhysicsBackend backend { EnginePhysicsBackend::kJolt };
+    //! What a scene has room for.
+    core::meta::physics::WorldLimits limits {};
   } physics;
 
   //! Configuration for the Scripting module.

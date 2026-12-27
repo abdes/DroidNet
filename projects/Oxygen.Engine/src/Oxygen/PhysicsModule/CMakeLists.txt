@@ -49,6 +49,7 @@ set_target_properties(
 set(
   OXYGEN_PHYSICS_MODULE_HEADERS
   "api_export.h"
+  "CookedScenePhysics.h"
   "CookedShape.h"
   "PhysicsModule.h"
   "ScenePhysics.h"
@@ -56,9 +57,12 @@ set(
 
 set(
   OXYGEN_PHYSICS_MODULE_PRIVATE_SOURCES
+  "CookedScenePhysics.cpp"
   "CookedShape.cpp"
   "Internal/NodePlace.cpp"
   "Internal/NodePlace.h"
+  "Internal/SceneCreation.cpp"
+  "Internal/SceneCreation.h"
   "PhysicsModule.cpp"
   "ScenePhysics.cpp"
 )
@@ -89,6 +93,7 @@ target_link_libraries(
   ${META_MODULE_TARGET}
   PUBLIC
     oxygen::base
+    oxygen::content
     oxygen::core
     oxygen::data
     oxygen::engine

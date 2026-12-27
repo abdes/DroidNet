@@ -9,13 +9,15 @@
 #include <memory>
 
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Core/Meta/Physics/WorldLimits.h>
 #include <Oxygen/Physics/CollisionFilter.h>
 
 namespace oxygen::physics::world {
 
 struct WorldDesc final {
   Vec3 gravity { oxygen::physics::Gravity };
-  std::shared_ptr<ICollisionFilter> collision_filter {};
+  std::shared_ptr<ICollisionFilter> collision_filter;
+  core::meta::physics::WorldLimits limits {};
 };
 
 } // namespace oxygen::physics::world

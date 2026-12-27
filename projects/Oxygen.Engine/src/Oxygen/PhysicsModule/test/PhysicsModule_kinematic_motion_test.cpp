@@ -64,7 +64,7 @@ namespace {
       RunFrame(0U);
       lift_ = scene_->CreateNode("lift");
       scene_->Update();
-      auto desc = body::BodyDesc {};
+      auto desc = body::BodySettings {};
       desc.type = body::BodyType::kKinematic;
       body_ = ScenePhysics::AttachRigidBody(
         observer_ptr<PhysicsModule> { module_.get() }, lift_, desc);
@@ -125,10 +125,9 @@ namespace {
       auto crate = scene_->CreateNode("crate");
       EXPECT_TRUE(crate.GetTransform().SetLocalPosition(position));
       scene_->Update();
-      auto desc = body::BodyDesc {};
+      auto desc = body::BodySettings {};
       desc.type = body::BodyType::kDynamic;
       desc.gravity_factor = 0.0F;
-      desc.initial_position = position;
       return ScenePhysics::AttachRigidBody(
         observer_ptr<PhysicsModule> { module_.get() }, crate, desc);
     }

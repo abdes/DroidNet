@@ -92,16 +92,15 @@ NOLINT_TEST_F(
   const auto invalid_desc = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 0U,
     });
   ASSERT_TRUE(invalid_desc.has_error());
   EXPECT_EQ(invalid_desc.error(), PhysicsError::kInvalidArgument);
 
-  const auto valid_soft_body_settings_blob = MakeSoftBodySettingsBlob(3U);
+  const auto valid_soft_body_settings_blob
+    = MakeSoftBodySettingsBlob({ .points_per_side = 3U });
   const auto valid_soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 3U,
       .settings_blob = valid_soft_body_settings_blob,
     });
   ASSERT_TRUE(valid_soft_body.has_value());
@@ -135,11 +134,10 @@ NOLINT_TEST_F(
   ASSERT_TRUE(world.has_value());
   const auto world_id = world.value();
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(4U);
+  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob();
   const auto created = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 4U,
       .material_params = softbody::SoftBodyMaterialParams {
         .stiffness = 0.2F,
         .damping = 0.05F,

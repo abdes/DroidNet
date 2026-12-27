@@ -47,3 +47,27 @@ target_link_libraries(
   PRIVATE
     oxygen::serio::testing
 )
+
+m_gtest_program(
+  SceneStart
+  SOURCES
+    "CookedScenePhysics_test.cpp"
+    "EngineTag_test_impl.cpp"
+    "PhysicsModule_scene_start_test.cpp"
+    "PhysicsModule_test_fixture.h"
+)
+target_link_libraries(
+  Oxygen.PhysicsModule.SceneStart.Tests
+  PRIVATE
+    oxygen::cooker::testing
+    oxygen::serio::testing
+)
+
+# Cooks a scene and its physics from their documents, and simulates it.
+m_gtest_program(CookedScene SOURCES "CookedScene_functional_test.cpp")
+target_link_libraries(
+  Oxygen.PhysicsModule.CookedScene.Tests
+  PRIVATE
+    Oxygen.Cooker.TestSupport
+    oxygen::sceneinstantiation
+)

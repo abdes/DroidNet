@@ -428,6 +428,21 @@ public:
     StartLoadScene(key, std::move(on_complete));
   }
 
+  //! Loads a scene, and gives null when that fails.
+  /*!
+   The caller can be called off while it waits. The load then completes for
+   nobody.
+  */
+  OXGN_CNTT_NDAPI auto LoadSceneAsync(data::AssetKey key,
+    LoadRequest request = {}) -> co::Co<std::shared_ptr<data::SceneAsset>>;
+  //! The same for the physics of a scene.
+  OXGN_CNTT_NDAPI auto LoadPhysicsSceneAsync(
+    data::AssetKey key, LoadRequest request = {})
+    -> co::Co<std::shared_ptr<data::PhysicsSceneAsset>>;
+  //! The same for an input mapping context, with the actions that it maps.
+  OXGN_CNTT_NDAPI auto LoadInputMappingContextAsync(data::AssetKey key)
+    -> co::Co<std::shared_ptr<data::InputMappingContextAsset>>;
+
   //! Begin loading a physics scene sidecar and invoke `on_complete` on
   //! completion.
   virtual void StartLoadPhysicsSceneAsset(const data::AssetKey& key,

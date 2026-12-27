@@ -532,7 +532,7 @@ auto MainModule::SpawnRenderableNode(std::string_view name,
 }
 
 auto MainModule::AttachRigidBody(scene::SceneNode& node,
-  const physics::body::BodyDesc& desc) -> std::optional<physics::BodyId>
+  const physics::body::BodySettings& desc) -> std::optional<physics::BodyId>
 {
   auto* module = ResolvePhysicsModule().get();
   if (module == nullptr) {
@@ -737,24 +737,18 @@ auto MainModule::InitializePhysicsScenario() -> bool
     const bool is_sphere = node.GetName().contains("Bowl");
     const bool is_ramp_surface = node.GetName() == "Ramp";
 
-    physics::body::BodyDesc desc {};
+    physics::body::BodySettings desc {};
     desc.type = physics::body::BodyType::kStatic;
     desc.flags = physics::body::BodyFlags::kNone;
     if (is_floor) {
       desc.shape = physics::BoxShape { .extents = 0.5F * kFloorCollisionSize };
+      desc.shape_local_position
+        = kFloorCollisionCenterWs - kFloorVisualCenterWs;
     } else if (is_sphere) {
       desc.shape = physics::SphereShape { .radius = 0.5F * scale.x };
     } else {
       desc.shape = physics::BoxShape { .extents = 0.5F * scale };
     }
-    desc.initial_position = is_floor
-      ? kFloorCollisionCenterWs
-      : node.GetTransform().GetLocalPosition().value_or(
-          Vec3 { 0.0F, 0.0F, 0.0F });
-    desc.initial_rotation = is_floor
-      ? Quat { 1.0F, 0.0F, 0.0F, 0.0F }
-      : node.GetTransform().GetLocalRotation().value_or(
-          Quat { 1.0F, 0.0F, 0.0F, 0.0F });
     if (is_ramp_surface) {
       desc.friction = 0.14F;
     } else {
@@ -770,13 +764,11 @@ auto MainModule::InitializePhysicsScenario() -> bool
   }
 
   {
-    physics::body::BodyDesc player_desc {};
+    physics::body::BodySettings player_desc {};
     player_desc.type = physics::body::BodyType::kDynamic;
     player_desc.flags = physics::body::BodyFlags::kEnableGravity
       | physics::body::BodyFlags::kEnableContinuousCollisionDetection;
     player_desc.shape = physics::SphereShape { .radius = 0.5F };
-    player_desc.initial_position = player_spawn_position_;
-    player_desc.initial_rotation = player_spawn_rotation_;
     player_desc.mass_kg = 1.8F;
     player_desc.linear_damping = 0.38F;
     player_desc.angular_damping = 0.42F;
@@ -791,12 +783,10 @@ auto MainModule::InitializePhysicsScenario() -> bool
   }
 
   for (auto& obstacle : dynamic_obstacles_) {
-    physics::body::BodyDesc desc {};
+    physics::body::BodySettings desc {};
     desc.type = physics::body::BodyType::kDynamic;
     desc.flags = physics::body::BodyFlags::kEnableGravity;
     desc.shape = physics::BoxShape { .extents = Vec3 { 0.55F, 0.55F, 0.55F } };
-    desc.initial_position = obstacle.spawn_position;
-    desc.initial_rotation = obstacle.spawn_rotation;
     desc.mass_kg = 3.0F;
     desc.linear_damping = 0.18F;
     desc.angular_damping = 0.24F;
@@ -812,13 +802,10 @@ auto MainModule::InitializePhysicsScenario() -> bool
   }
 
   for (auto& flipper : flippers_) {
-    physics::body::BodyDesc desc {};
+    physics::body::BodySettings desc {};
     desc.type = physics::body::BodyType::kKinematic;
     desc.flags = physics::body::BodyFlags::kNone;
     desc.shape = physics::BoxShape { .extents = Vec3 { 0.9F, 0.175F, 0.175F } };
-    desc.initial_position = flipper.position;
-    desc.initial_rotation = MakeXRotationQuat(kRampPitchRad)
-      * MakeZRotationQuat(flipper.rest_angle_rad);
     desc.mass_kg = 2.0F;
     desc.friction = 0.90F;
     desc.restitution = 0.0F;
