@@ -402,6 +402,7 @@ namespace {
     EXPECT_EQ(bottle->virtual_path, lower.bottle_path);
     EXPECT_EQ(std::filesystem::weakly_canonical(bottle->source_path),
       std::filesystem::weakly_canonical(upper.root));
+    EXPECT_FALSE(bottle->from_import_record);
   }
 
   //! A loaded scene is shown, saved and first among the recent scenes.
@@ -622,6 +623,7 @@ namespace {
     // Assert
     ASSERT_EQ(loads_.size(), 1U);
     EXPECT_EQ(loads_.front().source_path, published.front().cooked_root);
+    EXPECT_TRUE(loads_.front().from_import_record);
   }
 
   //! A generation the host could not mount loads no scene.

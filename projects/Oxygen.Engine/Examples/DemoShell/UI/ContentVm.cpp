@@ -528,8 +528,17 @@ auto ContentVm::RefreshScenes() -> void
     return;
   }
   scenes_.Rebuild(asset_loader_->EnumerateMountedScenes(),
-    [this](const std::filesystem::path& source) -> std::optional<std::size_t> {
-      return mounts_.IndexOf(source);
+    [this](const std::filesystem::path& source)
+      -> std::optional<ContentSceneCatalog::MountedSource> {
+      const auto row = mounts_.IndexOf(source);
+      if (!row) {
+        return std::nullopt;
+      }
+      return ContentSceneCatalog::MountedSource {
+        .row = *row,
+        .is_import_record
+        = mounts_.Rows().at(*row).origin == SourceOrigin::kImportRecord,
+      };
     });
 }
 

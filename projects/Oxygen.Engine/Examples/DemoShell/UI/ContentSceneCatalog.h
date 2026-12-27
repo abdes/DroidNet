@@ -37,6 +37,8 @@ struct SceneEntry final {
   data::CookedSourceKind source_kind { data::CookedSourceKind::kLooseCooked };
   //! The pak file or the loose cooked root folder.
   std::filesystem::path source_path;
+  //! Its source is the generation that a mounted import record selects.
+  bool from_import_record { false };
 };
 
 //! The scenes of one mount, such as `/Showcase`.
@@ -59,15 +61,19 @@ struct SceneGroup final {
 //! grouped by mount.
 class ContentSceneCatalog final {
 public:
-  //! The row of the mount list a source path is, lower wins; none for a
-  //! source outside the list.
-  using Precedence
-    = std::function<std::optional<std::size_t>(const std::filesystem::path&)>;
+  //! What the mount list knows of a scene's source.
+  struct MountedSource final {
+    std::size_t row { 0 }; //!< The lower one wins.
+    bool is_import_record { false };
+  };
+  //! None for a source outside the mount list.
+  using FindSource
+    = std::function<std::optional<MountedSource>(const std::filesystem::path&)>;
 
   //! Keeps, per scene key, the scene of the top mounted source.
   auto Rebuild(
     const std::vector<content::IAssetLoader::MountedSceneEntry>& scenes,
-    const Precedence& precedence) -> void;
+    const FindSource& find_source) -> void;
 
   [[nodiscard]] auto Groups() const noexcept -> const std::vector<SceneGroup>&
   {

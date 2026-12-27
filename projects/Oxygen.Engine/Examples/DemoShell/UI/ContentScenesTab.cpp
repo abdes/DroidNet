@@ -240,13 +240,10 @@ auto ContentScenesTab::DrawScene(const SceneEntry& scene) -> void
     Load(scene);
   }
   const float unit = cw::Unit();
-  const auto& mounts = vm_->Mounts();
-  const auto source = mounts.IndexOf(scene.source_path);
   if (is_loaded) {
     cw::RowDot(row, (kDotColumn * unit) - row.indent, cw::kGreen);
   }
-  if (source
-    && mounts.Rows().at(*source).origin == SourceOrigin::kImportRecord) {
+  if (scene.from_import_record) {
     cw::RowText(row, kRightInset * unit, "from its record",
       {
         .color = selected ? cw::kWhite : cw::Dim(),
