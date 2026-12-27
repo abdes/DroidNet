@@ -23,7 +23,7 @@ applies at the next frame start. `find <prefix>` lists a group and
 | `async.*`        | Async: tour playback, lighting preset, animation, spotlight.                |
 | `input.swimming` | InputSystem: swimming mode.                                                 |
 | `lightbench.*`   | LightBench: presets, settings file, test object and lights.                 |
-| `multiview.fog`  | MultiView: fog.                                                             |
+| `multiview.*`    | MultiView: scenario, step of its story, a single view.                      |
 | `physics.*`      | Physics: launch, reset, launch impulse.                                     |
 
 Content's cache trim runs the engine's `cntt.trim_cache`. The view mode, show

@@ -959,3 +959,22 @@ with half of the local lights as spot lights. The mean varied by less than 1.5%.
 | 10,000 local lights, all of them move  | 2.2 ms |
 
 When one local light changed, the revisions of all are compared.
+
+### The harbour in the player
+
+The mean time of the CPU in one frame, for 4,000 crates and 1,000 local lights,
+half of them spot lights. 144 of the lights have shadows. The player showed them
+in 2560 × 1440 with one view, in a Release build with Tracy, which recorded
+1,350 to 2,350 frames of each case. The rest of the machine used less than 3% of
+the processor. A second run differed by less than 5%, and by 3 µs where nothing
+moves.
+
+| What                               | Nothing moves | One crate with its light moves | Everything moves |
+| ---------------------------------- | ------------: | -----------------------------: | ---------------: |
+| Shapes and draws                   |         21 µs |                         120 µs |           596 µs |
+| Local lights                       |        0.3 µs |                          14 µs |           204 µs |
+| Shadow maps and their references   |          8 µs |                          29 µs |           197 µs |
+| **Together**                       |     **29 µs** |                     **163 µs** |       **996 µs** |
+| Not in it: the places in the scene |          3 µs |                           6 µs |           690 µs |
+
+Drawing is not in it: to record the passes and to send them to the GPU.

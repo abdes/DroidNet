@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -287,29 +288,75 @@ auto CameraControlPanel::OnUnloaded() -> void
   vm_->PersistActiveCameraSettings();
 }
 
+auto DrawCameraModes(const PanelCommands& commands,
+  const CameraControlMode current, const bool is_drone_available) -> void
+{
+  const auto draw
+    = [&](const char* label, const CameraControlMode mode) -> void {
+    if (ImGui::RadioButton(label, current == mode)) {
+      commands.RunText(kMode, ModeName(mode));
+    }
+  };
+  draw("Orbit", CameraControlMode::kOrbit);
+  ImGui::SameLine();
+  draw("Fly", CameraControlMode::kFly);
+  if (is_drone_available) {
+    ImGui::SameLine();
+    draw("Drone", CameraControlMode::kDrone);
+  }
+}
+
+auto DrawCameraKeys(const CameraControlMode mode) -> void
+{
+  struct Key {
+    const char* input;
+    const char* effect;
+  };
+  static constexpr auto kOrbitKeys = std::array {
+    Key { .input = "Right mouse button", .effect = "Drag to orbit" },
+    Key { .input = "Mouse wheel", .effect = "Zoom" },
+  };
+  static constexpr auto kFlyKeys = std::array {
+    Key { .input = "W A S D", .effect = "Move" },
+    Key { .input = "E, Q", .effect = "Up, down" },
+    Key { .input = "Right mouse button", .effect = "Drag to look around" },
+    Key { .input = "Shift", .effect = "Hold to move faster" },
+    Key { .input = "Space", .effect = "Hold to stay at the same height" },
+    Key { .input = "Mouse wheel", .effect = "Change the speed" },
+  };
+  auto keys = std::span<const Key> {};
+  if (mode == CameraControlMode::kOrbit) {
+    keys = kOrbitKeys;
+  } else if (mode == CameraControlMode::kFly) {
+    keys = kFlyKeys;
+  }
+  if (keys.empty()
+    || !ImGui::BeginTable("Keys", 2, ImGuiTableFlags_SizingFixedFit)) {
+    return;
+  }
+  for (const auto& key : keys) {
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(key.input);
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(key.effect);
+  }
+  ImGui::EndTable();
+}
+
+auto DrawCameraReset(const PanelCommands& commands) -> void
+{
+  if (ImGui::Button("Reset Camera Position", ImVec2(-1, 0))) {
+    commands.Run(kReset);
+  }
+  ImGui::SetItemTooltip("Reset camera to initial position and rotation");
+}
+
 void CameraControlPanel::DrawCameraModeTab()
 {
   ImGui::SeparatorText("Control Mode");
 
   const auto current_mode = vm_->GetControlMode();
-  const bool is_orbit = current_mode == CameraControlMode::kOrbit;
-  const bool is_fly = current_mode == CameraControlMode::kFly;
-
-  if (ImGui::RadioButton("Orbit", is_orbit)) {
-    commands_->RunText(kMode, ModeName(CameraControlMode::kOrbit));
-  }
-  ImGui::SameLine();
-  if (ImGui::RadioButton("Fly", is_fly)) {
-    commands_->RunText(kMode, ModeName(CameraControlMode::kFly));
-  }
-
-  if (vm_->IsDroneAvailable()) {
-    ImGui::SameLine();
-    const bool is_drone = current_mode == CameraControlMode::kDrone;
-    if (ImGui::RadioButton("Drone", is_drone)) {
-      commands_->RunText(kMode, ModeName(CameraControlMode::kDrone));
-    }
-  }
+  DrawCameraModes(*commands_, current_mode, vm_->IsDroneAvailable());
 
   ImGui::Spacing();
 
@@ -329,8 +376,7 @@ void CameraControlPanel::DrawCameraModeTab()
     }
 
     ImGui::Spacing();
-    ImGui::TextWrapped("Controls: Hold Right Mouse Button and drag to orbit. "
-                       "Mouse wheel to zoom in/out.");
+    DrawCameraKeys(current_mode);
 
   } else if (current_mode == CameraControlMode::kDrone) {
     ImGui::SeparatorText("Drone Survey");
@@ -424,11 +470,7 @@ void CameraControlPanel::DrawCameraModeTab()
     }
 
     ImGui::Spacing();
-    ImGui::TextWrapped(
-      "Controls: WASD to move, Q/E for down/up. "
-      "Hold Right Mouse Button and drag to look around. "
-      "Hold Shift to boost speed. Hold Space to lock to horizontal plane. "
-      "Mouse wheel to adjust speed.");
+    DrawCameraKeys(current_mode);
   }
 
   ImGui::Spacing();
@@ -444,13 +486,7 @@ void CameraControlPanel::DrawCameraModeTab()
 
   ImGui::SeparatorText("Actions");
 
-  if (ImGui::Button("Reset Camera Position", ImVec2(-1, 0))) {
-    commands_->Run(kReset);
-  }
-
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Reset camera to initial position and rotation");
-  }
+  DrawCameraReset(*commands_);
 }
 
 void CameraControlPanel::DrawProjectionSettings()

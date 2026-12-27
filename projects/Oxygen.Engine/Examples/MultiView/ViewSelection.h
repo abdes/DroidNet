@@ -6,12 +6,18 @@
 
 #pragma once
 
+#include <string_view>
+#include <vector>
+
+#include "MultiView/Scenario.h"
+
 namespace oxygen::examples::multiview {
 
-//! Compositing mode for picture-in-picture output.
-enum class CompositingMode {
-  kCopy, //!< CopyTexture-based compositing.
-  kBlend, //!< Alpha-blended compositing pass.
-};
+//! Leaves only the view with this name, and those that it reads from.
+/*!
+ So a view can be compared with itself, alone and beside others. All stay when
+ none has the name.
+*/
+auto KeepOnly(std::vector<TitledView>& views, std::string_view name) -> void;
 
 } // namespace oxygen::examples::multiview

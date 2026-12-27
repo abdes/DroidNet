@@ -784,13 +784,13 @@ auto EnvironmentSettingsService::GetPreviewSunHelpText() const -> std::string
   if (sources.authored_sun.IsAlive()) {
     return "Preview is unavailable: '"
       + std::string(sources.authored_sun.GetName())
-      + "' is already designated as a scene sun. RenderScene leaves that "
-        "assignment in place.";
+      + "' is already designated as a scene sun. That assignment "
+        "stays in place.";
   }
   if (auto preview = preview_sun_.GetSun(); preview.IsAlive()) {
     std::string text = preview_sun_.IsInjected()
-      ? "RenderScene created a temporary '" + std::string(preview.GetName())
-        + "'. Uncheck to remove this light."
+      ? "'" + std::string(preview.GetName())
+        + "' is a temporary light. Uncheck to remove it."
       : "Using scene light '" + std::string(preview.GetName())
         + "' as the preview sun. "
         + (preset_index_ == kPresetUseScene

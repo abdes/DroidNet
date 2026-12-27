@@ -691,33 +691,31 @@ cases only. Set a tolerance before you see the result.
 
 ## What MultiView must show
 
-`Examples/MultiView` shows these cases with the production renderer. Extend its
-controls for a new case; do not create another demo.
+[MultiView](../../Examples/MultiView/README.md) shows these cases with the
+production renderer. A new case is a new scenario there; do not create another
+demo.
 
-| Scenario                                 | Required visible result and exposure behavior                                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Main + lit PiP (`--pip-wireframe false`) | Both cameras show correctly framed, stable lit images; each view's Auto meter uses its own content rectangle                                |
-| Different view brightness/modes          | A bright view and dark view adapt independently; changing one view's mode, compensation or camera does not change the other's gain or image |
-| Explicit shared exposure                 | The consumer follows the owner's published prior gain with the specified one-frame latency; its scene content never drives the owner        |
-| Submission/layout reordering             | Identical view inputs yield the same per-view exposure and image, regardless of submission order or screen placement                        |
-| Resize and scissor                       | Correct aspect ratio, viewport/scissor and UI placement; bars and neighboring views do not enter a view's histogram                         |
-| Hide/reopen/recreate                     | Retained handles follow the inactivity policy; recreated handles initialize independently and never inherit another view's history          |
-| Cut/reset/source destruction             | Only the target history changes; source loss follows the documented detach/continuity rule without blank panes or stale bindings            |
-| Auxiliary and offscreen products         | Producer/consumer images retain the correct HDR/exposure domain; no double exposure, unintended second tonemap or stale product             |
-| Wireframe/debug/feature variants         | Diagnostic presentation remains correct and does not corrupt neighboring or retained exposure histories                                     |
+| Case                             | Scenario                          | Required visible result and exposure behavior                                                                                                                                                      |
+| -------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Main and lit picture-in-picture  | `picture-in-picture`              | Both cameras show correctly framed, stable lit images                                                                                                                                              |
+| Different view brightness/modes  | `own-exposure`                    | Each view's Auto meter uses its own content rectangle. A bright view and dark view adapt independently; changing one view's mode, compensation or camera does not change the other's gain or image |
+| Explicit shared exposure         | `shared-exposure`                 | The consumer follows the owner's published prior gain with the specified one-frame latency; its scene content never drives the owner                                                               |
+| Submission/layout reordering     | `view-lifetime`                   | Identical view inputs yield the same per-view exposure and image, regardless of submission order or screen placement                                                                               |
+| Resize and scissor               | `view-lifetime`                   | Correct aspect ratio, viewport/scissor and UI placement; bars and neighboring views do not enter a view's histogram                                                                                |
+| Hide/reopen/recreate             | `view-lifetime`                   | Retained handles follow the inactivity policy; recreated handles initialize independently and never inherit another view's history                                                                 |
+| Cut/reset/source destruction     | `own-exposure`, `shared-exposure` | Only the target history changes; source loss follows the documented detach/continuity rule without blank panes or stale bindings                                                                   |
+| Auxiliary and offscreen products | `view-from-view`, `offscreen`     | Producer/consumer images retain the correct HDR/exposure domain; no double exposure, unintended second tonemap or stale product                                                                    |
+| Wireframe/debug/feature variants | `view-modes`, `view-features`     | Diagnostic presentation remains correct and does not corrupt neighboring or retained exposure histories                                                                                            |
+| Fog                              | `sky-and-fog`, `fog-on-each-path` | Each kind of fog is drawn once on opaque and translucent surfaces, deferred and forward, near and far                                                                                              |
 
-Run ordinary main/PiP, the standard proof layout, auxiliary, offscreen, and
-feature-variant layouts. Preserve the existing intentional `BLACK expected`
-cells for depth-only, shadow-only and diagnostics-only profiles; unexpected
-black lit views fail. ImGui, display backgrounds and fixed bars remain
-independent of scene exposure.
+The views for only depth, only shadows and only diagnostics are black on
+purpose, and say so. Unexpected black lit views fail. ImGui, display backgrounds
+and fixed bars remain independent of scene exposure.
 
-Reuse the bounded exposure-proof modes already implemented in MultiView's
-configuration and CLI. Use `MainModule::UpdateComposition` for view
-settings/transitions, `UpdateCameras` for framing/resize, and
-`RenderOffscreenProofProducts` for visible forward/deferred products. Reuse
-producer-owned view-state handles, existing status and native comparison
-fixtures; no new renderer measurement facility.
+A story in MultiView can be held at each step, and a view can be drawn alone and
+beside the others. Both are commands, so a remote client does it as well as a
+person. Reuse producer-owned view-state handles, existing status and native
+comparison fixtures; no new renderer measurement facility.
 
 Compare the same view's pre-composition output rendered alone and in a family
 with identical input, settings, history and timestep. Its measured gain and
@@ -729,9 +727,9 @@ z-order legitimately change visible pixels. Resize can change the camera's
 framing and therefore its own metering; it must not contaminate another view's
 meter or reset unrelated history.
 
-Use a native scripted interaction sequence covering reordering, resizing, mode
-changes, camera movement and lifecycle events while all panes are visible. Use
-existing diagnostics and native numerical evidence to support manual visual
-acceptance; no new per-view measurement service is required. Physical sky and
-fog remain exposed scene radiance; only display-space backgrounds, bars, labels
-and UI are exposure-independent.
+The stories cover reordering, resizing, mode changes, camera movement and
+lifecycle events while all panes are visible. Use existing diagnostics and
+native numerical evidence to support manual visual acceptance; no new per-view
+measurement service is required. Physical sky and fog remain exposed scene
+radiance; only display-space backgrounds, bars, labels and UI are
+exposure-independent.

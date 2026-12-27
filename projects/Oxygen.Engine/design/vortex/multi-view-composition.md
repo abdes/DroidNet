@@ -279,9 +279,9 @@ source-loss routing; the offscreen release rejects registered ownership. This
 explicit producer-owned release follows the view-state lifetime model used by
 UE5.7's `FSceneViewStateReference::Destroy` without adding a separate state
 allocator. MultiView's persistent offscreen preview and capture producers
-release their named view-id/handle pairs during module shutdown, before dropping
-their targets and scene. If the renderer has already shut down, its owners have
-retired that state and the module only releases its remaining targets.
+release their named view-id/handle pairs when their scenario ends, before it
+drops its targets and scene. If the renderer has already shut down, its owners
+have retired that state and only the remaining targets are released.
 
 Renderer-owned LRU keyed only by `ViewId` is rejected. It is simpler in the
 short term, but it leaks history across reused ids and makes editor viewport
@@ -798,54 +798,26 @@ step rather than surface composition.
 
 ### 11.2 Exposure Sharing
 
-MultiView's bounded `--exposure-proof` cases use explicit per-view Auto settings
-and the public paused simulation clock (zero exposure timestep). At frame 32,
-each independent owner receives one public remeter request after procedural
-content warmup. `independent`, `main-only`, `pip-only` and `reordered` therefore
-compare the same fixed scene, viewport and initialized exposure state. PiP has
-two stops of compensation in these cases. `shared` instead borrows main's prior
-gain; a main-only compensation/remeter step at frame 44 exposes the one-frame
-latency. The proof freezes camera input and cannot be combined with the other
-proof layouts. Normal interactive operation retains its ordinary clock/settings.
-Composition follows z-order independently of view submission order.
+The [MultiView example](../../Examples/MultiView/README.md) shows exposure
+between views in stories. Each step can be held:
 
-The `source-loss` case shares main until frame 43, removes main and the stale
-source intent at frame 44, then resumes game time after frame 46. The retained
-PiP handle must preserve its last borrowed gain through source destruction and
-continue independent Auto adaptation. Runtime game deltas are recorded for an
-independent closed-form trajectory comparison; no numerical gain is read back
-into runtime control.
+- **`own-exposure`** changes only the right view: compensation, a fixed EV, no
+  exposure, a seed, and a camera cut. The left view must not change.
+- **`shared-exposure`** borrows the gain that the owner had in the frame before.
+  A brighter owner shows the latency of one frame. When the owner goes away, and
+  the source with it, the borrower keeps its last borrowed gain, and then goes
+  on adapting by itself.
+- **`view-lifetime`** submits the views in another order, changes the shape of
+  the small view, and insets its scissor. Its histogram covers only its own
+  rectangle. It is then hidden with its registration kept and without a target:
+  when it comes back, its gain is as before. A new view and a new handle in its
+  place meter and begin independently. The retention hook of DemoShell uses the
+  existing path of inactive views and does not extend the renderer's normal
+  limit for idle ones.
 
-The `viewport` proof changes only PiP: frame 44 changes its extent/aspect, frame
-48 insets its local scissor, and frame 52 restores both. Game time remains
-paused after the frame-32 remeter. Gain and applied generation must survive
-these compatible changes; main's complete image and meter must remain unchanged.
-The histogram rectangle must match PiP's local content rectangle, excluding
-bars. Camera resolution carries the authored scissor alongside the viewport for
-runtime publication, offscreen sessions and composition views. An unspecified or
-invalid scissor keeps the existing full-viewport default; valid rectangles reach
-the shared raster/metering clamp without being replaced by camera defaults.
-
-The `lifetime` proof omits PiP on frames 44–47 while retaining its registration
-and exposure handle with null frame targets. It reopens that handle at frame 48
-with one more stop of requested compensation; paused adaptation must preserve
-the old gain. At frame 52 it replaces the logical view/handle, which must meter
-and initialize independently. Main remains unchanged throughout. DemoShell's
-retention hook uses the existing no-target inactive-view path and does not
-extend the renderer's normal idle-retirement limit.
-
-The `window-resize` proof uses the public window resize API after frame 44 to
-change the swapchain to 1280x800, then restores the original window extent after
-frame 52. Both view handles and paused exposure histories remain unchanged.
-Captures after event/surface processing verify the new extents and exact image
-restoration; this mode requires a windowed presentation surface.
-
-The paused `modes` proof changes only PiP: temporary wireframe on frames 44–47,
-Auto restoration at 48, Manual EV4 at 52, disabled exposure at 56, explicit
-f/11–125/s–ISO100 ManualCamera at 60, zero Auto target at 64, positive target at
-68, a public EV6 seed at 72, and a public camera-cut notification at 76. Main
-must remain unaffected; each event is checked on its GPU frame rather than after
-settling.
+The scissor travels with the viewport of a camera through publication, offscreen
+sessions and composition views. One that is not given or not valid is the whole
+viewport. Composition follows the z-order, whatever the order of submission is.
 
 The
 [exposure execution plan](exposure.md#42-shared-exposure-one-writer-and-deterministic-readers)

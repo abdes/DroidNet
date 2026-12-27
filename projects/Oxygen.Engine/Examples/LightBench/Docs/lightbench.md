@@ -139,11 +139,10 @@ presets/transitions as they arrive, reusing unchanged layout checks. Unexpected
 flashes, black frames, stale status and personal-settings reapplication are
 bugs. No repeated captures or numerical proof is demanded from the user.
 
-MultiView retains ordinary lit PiP and existing standard/auxiliary/offscreen/
-feature layouts. Preserve standalone/family equivalence, independent/shared
-exposure, previous-owner-frame delay, reorder/resize/lifetime/mode/source-loss
-behavior and intended composition. Credit applicable EX05 evidence; retain BLACK
-expected diagnostic cells and check remaining interactions with the user.
+The [scenarios of MultiView](../../MultiView/README.md#scenarios) show several
+views together.
+[Exposure](../../../design/vortex/exposure.md#what-multiview-must-show) says
+what each of them must show.
 
 Publish actual launch/test commands in application READMEs as implementation
 lands. Record source/build/shader/scene identities, expected/measured test

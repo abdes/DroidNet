@@ -25,6 +25,14 @@ class UiSettingsVm;
 //! Camera control mode
 enum class CameraControlMode { kOrbit, kFly, kDrone };
 
+//! Lets a person choose how the camera moves.
+auto DrawCameraModes(const PanelCommands& commands, CameraControlMode current,
+  bool is_drone_available) -> void;
+//! Lists the keys and mouse moves of a mode.
+auto DrawCameraKeys(CameraControlMode mode) -> void;
+//! Lets a person put the camera back to where it began.
+auto DrawCameraReset(const PanelCommands& commands) -> void;
+
 //! Camera control panel with mode switching and debugging
 /*!
  Switches between orbit, fly and drone control, edits their settings and the

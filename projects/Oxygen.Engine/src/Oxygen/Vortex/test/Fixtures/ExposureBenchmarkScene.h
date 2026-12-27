@@ -59,10 +59,10 @@ struct MixedExposureBenchmarkScene {
   scene::SceneNode fill_light;
 };
 
-//! Populate the existing MultiView mixed exposure recipe in a native fixture.
+//! Fills a scene with solid, shining, clear and masked shapes in daylight.
 /*!
- This is the concrete recipe from Examples/MultiView/SceneBootstrapper.cpp
- and MainModule::UpdateCameras, with the same procedural asset identities.
+ The recorded measurements were made with it, so it stays as it is.
+
  Call once after removing unrelated fixture surfaces. The scene may contain
  postprocessing, but must not already contain the recipe's atmosphere, SkyLight
  or fog systems. The caller owns camera viewport/aspect, exposure, renderer

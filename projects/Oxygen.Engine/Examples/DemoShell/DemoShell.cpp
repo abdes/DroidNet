@@ -384,6 +384,11 @@ auto DemoShell::GetCameraRig() const -> observer_ptr<ui::CameraRigController>
   return observer_ptr { impl_->camera_rig.get() };
 }
 
+auto DemoShell::GetSideBarWidth() const -> float
+{
+  return impl_->demo_shell_ui ? impl_->demo_shell_ui->GetSideBarWidth() : 0.0F;
+}
+
 auto DemoShell::GetContentVm() const -> observer_ptr<ui::ContentVm>
 {
   if (!impl_) {

@@ -2,8 +2,8 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S13 is built. Its
-  pictures and its times in the player are still to be judged.
+- **Status:** Active on the branch `feature/gpu-scene`. S13 is built and
+  measured. Its pictures are still to be judged.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -528,11 +528,12 @@ made from.
 - The harbour of the design is measured as a whole, against its
   [limits](../design/proposals/gpu-scene/README.md#limits).
 
-**Proof.** The last two points are still open. In Release: 926 tests of the 51
-CPU programs, with 19 of the new `Oxygen.Vortex.SceneLocalShadows.Tests`. When
-nothing near a light changes, its map is not drawn, and else once for all views
-(P9). The grid finds the lights that a test of each pair finds (P27). A change
-that was missed, and a map that could not be drawn, have it drawn later (HC-P7).
+**Proof.** The maintainer still has to look at the pictures. In Release: 926
+tests of the 51 CPU programs, with 19 of the new
+`Oxygen.Vortex.SceneLocalShadows.Tests`. When nothing near a light changes, its
+map is not drawn, and else once for all views (P9). The grid finds the lights
+that a test of each pair finds (P27). A change that was missed, and a map that
+could not be drawn, have it drawn later (HC-P7).
 `MapsStayWhileTheirSceneIsNotDrawn` shows P10. After random edits, each map
 shows the things as they are, with 16 seeds (P12).
 `OnlyWhatChangedOfOneLightIsSent` counts what is sent.
@@ -547,6 +548,17 @@ To find the outdated maps of 144 lights
 [takes](../src/Oxygen/Vortex/Benchmarks/results.md#shadow-maps-of-local-lights)
 2.1 µs when nothing changes, and 162 µs when 4,000 shapes move. With the hashes,
 the latter took 540 µs.
+
+The harbour
+[in the player](../src/Oxygen/Vortex/Benchmarks/results.md#the-harbour-in-the-player)
+meets the target of less than 1 ms for the first view (P15). Its shapes take 21
+µs when nothing moves, 120 µs when one crate moves with its light, and 0.6 ms
+when everything moves. With lights and shadows, the last is 0.99 ms. The
+prototype took 0.2 ms for shapes that all move, but did less.
+
+The player has one view. What a further view costs is known from
+[the benchmark](../src/Oxygen/Vortex/Benchmarks/results.md#scene-preparation)
+only: 9 µs when nothing changes.
 
 ## S14: still and moving casters
 

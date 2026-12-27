@@ -42,6 +42,7 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                                      | [Plan][VX-VIS-01]                         |
 | [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                                       | [Camera-relative rendering]               |
 | [VX-SCENE-01]      | 🚧  | In&nbsp;progress | 10,000 meshes and thousands of lights: only what changed is prepared and sent.                                                                | [Plan][VX-SCENE-01], [GPU scene]          |
+| VX-MULTIVIEW-01    | ✅  | Done             | Each scenario of the MultiView example has one place of its own, and a panel that says what to try                                            | [MultiView](Examples/MultiView/README.md) |
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
 | [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
@@ -230,17 +231,18 @@ link named "Design" leads to it.
 
 #### Sky and fog
 
-| Item                                  |     | Kind         | What it is                                                                                   |
-| ------------------------------------- | --- | ------------ | -------------------------------------------------------------------------------------------- |
-| [EV01-ATM-COUNT]                      | 💤  | Put&nbsp;off | More atmosphere contributors                                                                 |
-| [EV01-CELESTIAL-MOTION]               | 💤  | Put&nbsp;off | Celestial motion                                                                             |
-| [EV01-CELESTIAL-SURFACE]              | 💤  | Put&nbsp;off | Celestial surfaces                                                                           |
-| [VX-SKY-01]                           | 💤  | Put&nbsp;off | Extended sky lighting                                                                        |
-| [VX-SKY-02]                           | 💤  | Put&nbsp;off | Sun disk over static skybox                                                                  |
-| [VX-AP-01]                            | 💤  | Put&nbsp;off | Reflection-view aerial perspective                                                           |
-| [VX-FOG-01]                           | 💤  | Put&nbsp;off | Fog inscattering cubemaps                                                                    |
-| [Volumetric clouds]                   | 💤  | Put&nbsp;off | `VolumetricCloudsEnvironmentRecord` is loaded with a scene, but no Vortex pass draws clouds. |
-| [Fog history behind a moving surface] | 💤  | Put&nbsp;off | Unreal corrects the history of volumetric fog with a conservative depth.                     |
+| Item                                  |     | Kind         | What it is                                                                                                                         |
+| ------------------------------------- | --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [EV01-ATM-COUNT]                      | 💤  | Put&nbsp;off | More atmosphere contributors                                                                                                       |
+| [EV01-CELESTIAL-MOTION]               | 💤  | Put&nbsp;off | Celestial motion                                                                                                                   |
+| [EV01-CELESTIAL-SURFACE]              | 💤  | Put&nbsp;off | Celestial surfaces                                                                                                                 |
+| [VX-SKY-01]                           | 💤  | Put&nbsp;off | Extended sky lighting                                                                                                              |
+| [VX-SKY-02]                           | 💤  | Put&nbsp;off | Sun disk over static skybox                                                                                                        |
+| [VX-AP-01]                            | 💤  | Put&nbsp;off | Reflection-view aerial perspective                                                                                                 |
+| [Translucent surfaces get no fog]     | 🐞  | Fault        | Only the haze of the atmosphere is on them. Height fog, volumetric fog and local fog are missing. How to see it is in VX-TRANS-01. |
+| [VX-FOG-01]                           | 💤  | Put&nbsp;off | Fog inscattering cubemaps                                                                                                          |
+| [Volumetric clouds]                   | 💤  | Put&nbsp;off | `VolumetricCloudsEnvironmentRecord` is loaded with a scene, but no Vortex pass draws clouds.                                       |
+| [Fog history behind a moving surface] | 💤  | Put&nbsp;off | Unreal corrects the history of volumetric fog with a conservative depth.                                                           |
 
 #### The final image
 
@@ -516,9 +518,10 @@ lights in one job, one owner for all textures, materials and meshes, the pass
 that writes only the rows that changed, the places of shapes, the choice of
 their LODs, draws that are made once for all views, the passes of a view and its
 shadows, which draw from them, and lights that are made once. The thirteenth,
-which finds the outdated shadows, is built. Its pictures and its times in the
-player are still to be judged. The [plan][VX-SCENE-01] has all slices, with
-their order and state.
+which finds the outdated shadows, is built. A scene with 4,000 shapes and 1,000
+lights now takes 0.03 ms on the CPU when nothing moves, and 1 ms when everything
+does. Its pictures are still to be judged. The [plan][VX-SCENE-01] has all
+slices, with their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
@@ -592,6 +595,44 @@ Belongs to: Occlusion + Graphics ·
 separate/post-DOF composition, richer sorting, OIT,
 velocity/transmission/colored shadows and draw merging. Refraction, water and
 hair are in VX-FAMILY-01.
+
+**A fault to correct first: translucent surfaces get almost no fog.** Only the
+haze of the atmosphere is on them. Height fog, volumetric fog and local fog are
+missing, deferred and forward. So glass in the distance stands out of the fog
+around it, and the farther it is, the more.
+
+How to see it, in Release:
+
+```powershell
+./tools/cli/oxyrun.ps1 oxygen-examples-multiview -BuildTree build-ninja -Config Release -- --scenario fog-on-each-path
+```
+
+The [cards](Examples/MultiView/README.md#fog-on-each-path) there are half opaque
+and half translucent. Both halves shine in the same color, and are at the same
+height and distance. Hold each step with `multiview.step <number>`:
+
+| Step                            | What is right | Seen on 2026-12-27                                                                                                           |
+| ------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1 Clear air                     | No seam       | No seam, from 5 m to 2 km                                                                                                    |
+| 2 Thick haze of the atmosphere  | No seam       | No seam. At 2 km, both halves are clearly in the haze                                                                        |
+| 3 Height fog                    | No seam       | A seam that grows with the distance. At 2 km the opaque half is gone in the fog, and the translucent half is as in clear air |
+| 4 Height fog and volumetric fog | No seam       | The same                                                                                                                     |
+| 5 Local fog                     | No seam       | The patch is on the opaque half of the card in the middle, and missing on the translucent half                               |
+| 6 All of it                     | No seam       | The same as 3 and 5                                                                                                          |
+
+The cause: opaque surfaces get all of it in stage 15, in
+`EnvironmentLightingService::RenderSkyAndFog`. Translucent ones are drawn after
+it, in stage 18, and have to put it on themselves. `ForwardMesh_PS.hlsl` calls
+only `ComputeAerialPerspective`. The functions for the rest are there, and only
+stages 14 and 15 use them: `EvaluateExponentialHeightFog` in `HeightFog.hlsli`,
+`SampleIntegratedVolumetricFog` and `ComposeFogResults` in
+`VolumetricFogSampling.hlsli`, and `EvaluateLocalFogVolumesAtPixel` in
+`LocalFogVolumePixel.hlsli`.
+
+It is corrected when no step has a seam, in both views, and a GPU test compares
+an opaque and a translucent surface in each kind of fog. Whatever draws a
+translucent surface needs the fog of its own view, also for offscreen images,
+and nothing of it when the view leaves out the environment.
 
 Belongs to: Translucency ·
 [Scope](design/vortex/translucency.md#32-out-of-scope) ·
@@ -1392,6 +1433,7 @@ original text is in Git:
 [VX-OCC-05]: #vx-occ-05
 [VX-OCC-06]: #vx-occ-06
 [VX-TRANS-01]: #vx-trans-01
+[Translucent surfaces get no fog]: #vx-trans-01
 [VX-FAMILY-01]: #vx-family-01
 [VX-FOLIAGE-01]: #vx-foliage-01
 [Material graphs]: #material-graphs

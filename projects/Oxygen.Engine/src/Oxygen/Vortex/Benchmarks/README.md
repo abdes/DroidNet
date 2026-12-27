@@ -19,8 +19,8 @@ values are in [results.md](results.md).
 - Allocated, waiting to be freed, cached and unused memory are different
   numbers. The 4 GiB lighting ceiling is a limit, not a target.
 - For several views, use MultiView with
-  `--resolution 2560x1440 --fps 0 --vsync false --directional-array-proof true --offscreen-proof-layout true --pip-wireframe false -v=-1`,
-  and check the real size in the trace.
+  `--resolution 2560x1440 --fps 0 --vsync false --scenario offscreen -v=-1`, and
+  check the real size in the trace.
 - For an image, let the exposure settle first. An early frame is not exposed
   right.
 
