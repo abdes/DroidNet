@@ -6,21 +6,15 @@
 
 #include <Jolt/Jolt.h> // IWYU pragma: keep
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <ios>
-#include <mutex>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include <Jolt/Core/Array.h>
-#include <Jolt/Core/Memory.h>
 #include <Jolt/Core/Reference.h>
-#include <Jolt/Core/StreamWrapper.h>
 #include <Jolt/Geometry/IndexedTriangle.h>
 #include <Jolt/Math/Float3.h>
 #include <Jolt/Math/Vec3.h>
@@ -31,6 +25,7 @@
 
 #include <Oxygen/Cooker/Import/Internal/CollisionShapeSource.h>
 #include <Oxygen/Cooker/Import/Internal/JoltShapeCook.h>
+#include <Oxygen/Cooker/Import/Internal/JoltState.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/CookedMeshSurface.h>
 
 namespace oxygen::content::import::internal {
@@ -46,26 +41,10 @@ namespace {
     if (created.HasError()) {
       return std::unexpected(std::string(created.GetError()));
     }
-    auto stream = std::ostringstream(std::ios::binary);
-    auto wrapped = JPH::StreamOutWrapper(stream);
-    created.Get()->SaveBinaryState(wrapped);
-    if (wrapped.IsFailed()) {
-      return std::unexpected(std::string("the shape state cannot be written"));
-    }
-    const auto blob = stream.str();
-    auto bytes = std::vector<std::byte>(blob.size());
-    std::ranges::transform(blob, bytes.begin(),
-      [](const char c) -> std::byte { return static_cast<std::byte>(c); });
-    return bytes;
+    return SaveJoltState(*created.Get());
   }
 
 } // namespace
-
-auto EnsureJoltAllocatorReady() -> void
-{
-  static std::once_flag once {};
-  std::call_once(once, [] -> void { JPH::RegisterDefaultAllocator(); });
-}
 
 auto CookJoltConvexHull(
   const ConvexHullParams& params, const CookedMeshSurface& surface) -> Payload

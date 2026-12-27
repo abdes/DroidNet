@@ -15,14 +15,13 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <expected>
 #include <filesystem>
-#include <ios>
 #include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,7 +30,6 @@
 #include <Jolt/Core/Core.h>
 #include <Jolt/Core/LinearCurve.h>
 #include <Jolt/Core/Reference.h>
-#include <Jolt/Core/StreamWrapper.h>
 #include <Jolt/Math/Float3.h>
 #include <Jolt/Math/Quat.h>
 #include <Jolt/Math/Real.h>
@@ -73,7 +71,7 @@
 #include <Oxygen/Cooker/Import/Internal/Emitters/PhysicsResourceEmitter.h>
 #include <Oxygen/Cooker/Import/Internal/ImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/ImportSession.h>
-#include <Oxygen/Cooker/Import/Internal/JoltShapeCook.h>
+#include <Oxygen/Cooker/Import/Internal/JoltState.h>
 #include <Oxygen/Cooker/Import/Internal/PhysicsSidecarSource.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/PhysicsSidecarImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/SidecarSceneResolver.h>
@@ -639,56 +637,8 @@ namespace {
     return true;
   }
 
-  auto AssignBlobBytes(
-    const std::string_view blob, std::vector<std::byte>& out_bytes) -> void
-  {
-    const auto bytes = std::as_bytes(std::span { blob });
-    out_bytes.assign(bytes.begin(), bytes.end());
-  }
-
-  auto SerializeJoltConstraintSettings(const JPH::ConstraintSettings& settings,
-    std::vector<std::byte>& out_bytes) -> bool
-  {
-    auto stream = std::ostringstream(std::ios::binary);
-    auto wrapped = JPH::StreamOutWrapper(stream);
-    settings.SaveBinaryState(wrapped);
-    if (wrapped.IsFailed()) {
-      return false;
-    }
-    const auto blob = stream.str();
-    AssignBlobBytes(blob, out_bytes);
-    return true;
-  }
-
-  auto SerializeJoltVehicleSettings(
-    const JPH::VehicleConstraintSettings& settings,
-    std::vector<std::byte>& out_bytes) -> bool
-  {
-    auto stream = std::ostringstream(std::ios::binary);
-    auto wrapped = JPH::StreamOutWrapper(stream);
-    settings.SaveBinaryState(wrapped);
-    if (wrapped.IsFailed()) {
-      return false;
-    }
-    const auto blob = stream.str();
-    AssignBlobBytes(blob, out_bytes);
-    return true;
-  }
-
-  auto SerializeJoltSoftBodySettings(
-    const JPH::SoftBodySharedSettings& settings, std::vector<std::byte>& out)
-    -> bool
-  {
-    auto stream = std::ostringstream(std::ios::binary);
-    auto wrapped = JPH::StreamOutWrapper(stream);
-    settings.SaveBinaryState(wrapped);
-    if (wrapped.IsFailed()) {
-      return false;
-    }
-    const auto blob = stream.str();
-    AssignBlobBytes(blob, out);
-    return true;
-  }
+  //! What a backend reads for one binding, or why it cannot be cooked.
+  using CookedBlob = std::expected<std::vector<std::byte>, std::string>;
 
   [[nodiscard]] auto ToJoltVec3(const std::array<float, 3>& value) -> JPH::Vec3
   {
@@ -936,46 +886,45 @@ namespace {
   //! settings every joint shares.
   template <typename SettingsT, typename ConfigureFn>
   auto SerializeJoltJoint(const JointBindingSource& source,
-    const ConfigureFn& configure, std::vector<std::byte>& out_blob) -> bool
+    const ConfigureFn& configure) -> CookedBlob
   {
     const auto a = ToJoltJointFrame(source.settings.frame_a);
     const auto b = ToJoltJointFrame(source.settings.frame_b);
     auto settings = SettingsT {};
     configure(source.settings, a, b, settings);
     ApplyCommonJointSettings(source, settings);
-    return SerializeJoltConstraintSettings(settings, out_blob);
+    return internal::SaveJoltState(settings);
   }
 
   //! Cooks the Jolt constraint of a joint the preparation validated.
-  auto CookJoltJointBlob(const JointBindingSource& source,
-    std::vector<std::byte>& out_blob, std::string& error) -> bool
+  auto CookJoltJointBlob(const JointBindingSource& source) -> CookedBlob
   {
     internal::EnsureJoltAllocatorReady();
     switch (source.settings.type) {
     case JointConstraintType::kFixed:
       return SerializeJoltJoint<JPH::FixedConstraintSettings>(
-        source, ConfigureJoltFixed, out_blob);
+        source, ConfigureJoltFixed);
     case JointConstraintType::kPoint:
       return SerializeJoltJoint<JPH::PointConstraintSettings>(
-        source, ConfigureJoltPoint, out_blob);
+        source, ConfigureJoltPoint);
     case JointConstraintType::kHinge:
       return SerializeJoltJoint<JPH::HingeConstraintSettings>(
-        source, ConfigureJoltHinge, out_blob);
+        source, ConfigureJoltHinge);
     case JointConstraintType::kSlider:
       return SerializeJoltJoint<JPH::SliderConstraintSettings>(
-        source, ConfigureJoltSlider, out_blob);
+        source, ConfigureJoltSlider);
     case JointConstraintType::kDistance:
       return SerializeJoltJoint<JPH::DistanceConstraintSettings>(
-        source, ConfigureJoltDistance, out_blob);
+        source, ConfigureJoltDistance);
     case JointConstraintType::kCone:
       return SerializeJoltJoint<JPH::ConeConstraintSettings>(
-        source, ConfigureJoltCone, out_blob);
+        source, ConfigureJoltCone);
     case JointConstraintType::kSixDof:
       return SerializeJoltJoint<JPH::SixDOFConstraintSettings>(
-        source, ConfigureJoltSixDof, out_blob);
+        source, ConfigureJoltSixDof);
     }
-    error = "joint constraint_type has no jolt constraint";
-    return false;
+    return std::unexpected(
+      std::string("joint constraint_type has no jolt constraint"));
   }
 
   auto ToJoltLraType(const phys::SoftBodyTetherMode tether_mode)
@@ -1010,6 +959,15 @@ namespace {
     };
     std::string reason;
   };
+
+  using CookedSoftBodyBlob
+    = std::expected<std::vector<std::byte>, SoftBodyCookError>;
+
+  //! A failure that has no code of its own.
+  auto SoftBodyFailure(std::string reason) -> SoftBodyCookError
+  {
+    return { .reason = std::move(reason) };
+  }
 
   //! Reads the source mesh surface of a soft body from the cooked root that
   //! provides it.
@@ -1229,29 +1187,25 @@ namespace {
   }
 
   auto CookJoltSoftBodyBlob(const SoftBodyBindingSource& source,
-    const cooked::CookedContent& source_content,
-    std::vector<std::byte>& out_blob, SoftBodyCookError& error) -> bool
+    const cooked::CookedContent& source_content) -> CookedSoftBodyBlob
   {
     internal::EnsureJoltAllocatorReady();
 
+    auto error = SoftBodyCookError {};
     auto surface_mesh = SoftBodySurfaceMesh {};
     if (!BuildSoftBodySurfaceMesh(
           source, source_content, surface_mesh, error.reason)) {
-      return false;
+      return std::unexpected(std::move(error));
     }
     WeldSurfaceMesh(surface_mesh);
     if (!ValidateSurfaceTopology(
           surface_mesh, source.record.pressure_coefficient > 0.0F, error)) {
-      return false;
+      return std::unexpected(std::move(error));
     }
 
     auto shared_settings = JPH::Ref<JPH::SoftBodySharedSettings> {
       new JPH::SoftBodySharedSettings()
     };
-    if (shared_settings == nullptr) {
-      error.reason = "failed to allocate Jolt soft-body shared settings";
-      return false;
-    }
     shared_settings->mVertices.reserve(surface_mesh.vertices.size());
     for (const auto& v : surface_mesh.vertices) {
       shared_settings->mVertices.emplace_back(
@@ -1278,7 +1232,7 @@ namespace {
           "pinned_vertices", *shared_settings, error)
       || !ApplyKinematicVertices(surface_mesh, source.kinematic_vertices,
         "kinematic_vertices", *shared_settings, error)) {
-      return false;
+      return std::unexpected(std::move(error));
     }
 
     shared_settings->CalculateEdgeLengths();
@@ -1288,10 +1242,11 @@ namespace {
       source.record.tether_max_distance_multiplier);
     if (!ValidateCookedSoftBodySettings(
           *shared_settings, source.record.pressure_coefficient, error.reason)) {
-      return false;
+      return std::unexpected(std::move(error));
     }
     shared_settings->Optimize();
-    return SerializeJoltSoftBodySettings(*shared_settings, out_blob);
+    return internal::SaveJoltState(*shared_settings)
+      .transform_error(SoftBodyFailure);
   }
 
   auto ApplyVehicleEngineSettings(
@@ -1367,14 +1322,13 @@ namespace {
     return valid;
   }
 
-  auto CookJoltVehicleBlob(const VehicleBindingSource& source,
-    std::vector<std::byte>& out_blob, std::string& error) -> bool
+  auto CookJoltVehicleBlob(const VehicleBindingSource& source) -> CookedBlob
   {
     internal::EnsureJoltAllocatorReady();
     const auto wheel_count = source.wheels.size();
     if (wheel_count < 2U) {
-      error = "vehicle must resolve at least two wheels before blob cooking";
-      return false;
+      return std::unexpected(std::string(
+        "vehicle must resolve at least two wheels before blob cooking"));
     }
 
     auto settings = JPH::VehicleConstraintSettings {};
@@ -1386,9 +1340,8 @@ namespace {
     const auto& authored = source.authored_binding;
     const auto& authored_wheels = authored.at("wheels");
     if (!authored_wheels.is_array() || authored_wheels.size() != wheel_count) {
-      error
-        = "vehicle wheels authored payload does not match resolved wheel table";
-      return false;
+      return std::unexpected(std::string(
+        "vehicle wheels authored payload does not match resolved wheel table"));
     }
 
     const auto tracked
@@ -1424,15 +1377,15 @@ namespace {
           && !ApplyCurve2DToLinearCurve(
             authored_wheel.at("longitudinal_friction_curve"),
             wheel->mLongitudinalFriction)) {
-          error = "invalid wheel longitudinal_friction_curve payload";
-          return false;
+          return std::unexpected(
+            std::string("invalid wheel longitudinal_friction_curve payload"));
         }
         if (authored_wheel.contains("lateral_friction_curve")
           && !ApplyCurve2DToLinearCurve(
             authored_wheel.at("lateral_friction_curve"),
             wheel->mLateralFriction)) {
-          error = "invalid wheel lateral_friction_curve payload";
-          return false;
+          return std::unexpected(
+            std::string("invalid wheel lateral_friction_curve payload"));
         }
         settings.mWheels.push_back(
           JPH::Ref<JPH::WheelSettings> { wheel.GetPtr() });
@@ -1440,8 +1393,8 @@ namespace {
     }
 
     if (!valid) {
-      error = "a wheel setting is outside the range of a float";
-      return false;
+      return std::unexpected(
+        std::string("a wheel setting is outside the range of a float"));
     }
 
     if (tracked) {
@@ -1451,8 +1404,8 @@ namespace {
       if (!ApplyVehicleEngineSettings(authored, controller->mEngine)
         || !ApplyVehicleTransmissionSettings(
           authored, controller->mTransmission)) {
-        error = "invalid tracked vehicle engine/transmission settings";
-        return false;
+        return std::unexpected(
+          std::string("invalid tracked vehicle engine/transmission settings"));
       }
 
       auto left = std::vector<uint32_t> {};
@@ -1467,8 +1420,8 @@ namespace {
         }
       }
       if (left.empty() || right.empty()) {
-        error = "tracked vehicle must provide left and right wheel groups";
-        return false;
+        return std::unexpected(std::string(
+          "tracked vehicle must provide left and right wheel groups"));
       }
       auto& left_track
         = controller->mTracks[static_cast<int>(JPH::ETrackSide::Left)];
@@ -1494,8 +1447,8 @@ namespace {
       if (!ApplyVehicleEngineSettings(authored, controller->mEngine)
         || !ApplyVehicleTransmissionSettings(
           authored, controller->mTransmission)) {
-        error = "invalid wheeled vehicle engine/transmission settings";
-        return false;
+        return std::unexpected(
+          std::string("invalid wheeled vehicle engine/transmission settings"));
       }
 
       if (authored.contains("differentials")) {
@@ -1515,8 +1468,8 @@ namespace {
           controller->mDifferentials.push_back(out);
         }
         if (!valid) {
-          error = "a differential setting is outside the range of a float";
-          return false;
+          return std::unexpected(std::string(
+            "a differential setting is outside the range of a float"));
         }
       } else if (wheel_count >= 2U) {
         auto differential = JPH::VehicleDifferentialSettings {};
@@ -1540,58 +1493,55 @@ namespace {
         settings.mAntiRollBars.push_back(out);
       }
       if (!valid) {
-        error = "an anti-roll bar setting is outside the range of a float";
-        return false;
+        return std::unexpected(std::string(
+          "an anti-roll bar setting is outside the range of a float"));
       }
     }
 
-    return SerializeJoltVehicleSettings(settings, out_blob);
+    return internal::SaveJoltState(settings);
   }
 
   auto CookSoftBodyTopologyBlob(const SoftBodyBindingSource& source,
-    const cooked::CookedContent& source_content,
-    std::vector<std::byte>& out_blob, SoftBodyCookError& error) -> bool
+    const cooked::CookedContent& source_content) -> CookedSoftBodyBlob
   {
     switch (source.record.topology_format) {
     case phys::PhysicsResourceFormat::kJoltSoftBodySharedSettingsBinary:
-      return CookJoltSoftBodyBlob(source, source_content, out_blob, error);
+      return CookJoltSoftBodyBlob(source, source_content);
     case phys::PhysicsResourceFormat::kPhysXSoftBodySettingsBinary:
-      error.reason = "physx soft-body cooking is not implemented";
-      return false;
+      return std::unexpected(
+        SoftBodyFailure("physx soft-body cooking is not implemented"));
     default:
-      error.reason
-        = "soft-body topology format does not match any supported backend";
-      return false;
+      return std::unexpected(SoftBodyFailure(
+        "soft-body topology format does not match any supported backend"));
     }
   }
 
-  auto CookJointConstraintBlob(const JointBindingSource& source,
-    std::vector<std::byte>& out_blob, std::string& error) -> bool
+  auto CookJointConstraintBlob(const JointBindingSource& source) -> CookedBlob
   {
     switch (source.constraint_format) {
     case phys::PhysicsResourceFormat::kJoltConstraintBinary:
-      return CookJoltJointBlob(source, out_blob, error);
+      return CookJoltJointBlob(source);
     case phys::PhysicsResourceFormat::kPhysXConstraintBinary:
-      error = "physx joint constraint cooking is not implemented";
-      return false;
+      return std::unexpected(
+        std::string("physx joint constraint cooking is not implemented"));
     default:
-      error = "joint constraint format does not match any supported backend";
-      return false;
+      return std::unexpected(std::string(
+        "joint constraint format does not match any supported backend"));
     }
   }
 
-  auto CookVehicleConstraintBlob(const VehicleBindingSource& source,
-    std::vector<std::byte>& out_blob, std::string& error) -> bool
+  auto CookVehicleConstraintBlob(const VehicleBindingSource& source)
+    -> CookedBlob
   {
     switch (source.constraint_format) {
     case phys::PhysicsResourceFormat::kJoltVehicleConstraintBinary:
-      return CookJoltVehicleBlob(source, out_blob, error);
+      return CookJoltVehicleBlob(source);
     case phys::PhysicsResourceFormat::kPhysXVehicleSettingsBinary:
-      error = "physx vehicle settings cooking is not implemented";
-      return false;
+      return std::unexpected(
+        std::string("physx vehicle settings cooking is not implemented"));
     default:
-      error = "vehicle constraint format does not match any supported backend";
-      return false;
+      return std::unexpected(std::string(
+        "vehicle constraint format does not match any supported backend"));
     }
   }
 
@@ -1647,42 +1597,41 @@ namespace {
       const auto* const source_content
         = internal::FindListingContent(mounts, source.source_mesh_asset_key);
       CHECK_NOTNULL_F(source_content, "resolved source mesh is not mounted");
-      auto blob = std::vector<std::byte> {};
-      auto cook_error = SoftBodyCookError {};
-      if (!CookSoftBodyTopologyBlob(
-            source, *source_content, blob, cook_error)) {
+      auto blob = CookSoftBodyTopologyBlob(source, *source_content);
+      if (!blob.has_value()) {
+        const auto& [code, reason] = blob.error();
         LOG_F(ERROR,
           "PhysicsSidecarImportPipeline: soft-body topology cooking failed "
           "(source_mesh_ref='{}' code='{}' reason='{}')",
-          source.source_mesh_ref, cook_error.code, cook_error.reason);
-        AddDiagnosticAtPath(session, request, ImportSeverity::kError,
-          std::string(cook_error.code),
-          "Failed to cook soft-body topology resource: " + cook_error.reason,
+          source.source_mesh_ref, code, reason);
+        AddDiagnosticAtPath(session, request, ImportSeverity::kError, code,
+          "Failed to cook soft-body topology resource: " + reason,
           nlohmann::json::json_pointer {} / "bindings" / "soft_bodies" / i);
+        continue;
       }
-      blobs.soft_bodies.push_back(std::move(blob));
+      blobs.soft_bodies.push_back(*std::move(blob));
     }
     for (size_t i = 0; i < parsed.joints.size(); ++i) {
-      auto blob = std::vector<std::byte> {};
-      auto cook_error = std::string {};
-      if (!CookJointConstraintBlob(parsed.joints.at(i), blob, cook_error)) {
+      auto blob = CookJointConstraintBlob(parsed.joints.at(i));
+      if (!blob.has_value()) {
         AddDiagnosticAtPath(session, request, ImportSeverity::kError,
           std::string(import_codes::kPhysicsSidecarResourceSerializeFailed),
-          "Failed to cook joint constraint resource: " + cook_error,
+          "Failed to cook joint constraint resource: " + blob.error(),
           nlohmann::json::json_pointer {} / "bindings" / "joints" / i);
+        continue;
       }
-      blobs.joints.push_back(std::move(blob));
+      blobs.joints.push_back(*std::move(blob));
     }
     for (size_t i = 0; i < parsed.vehicles.size(); ++i) {
-      auto blob = std::vector<std::byte> {};
-      auto cook_error = std::string {};
-      if (!CookVehicleConstraintBlob(parsed.vehicles.at(i), blob, cook_error)) {
+      auto blob = CookVehicleConstraintBlob(parsed.vehicles.at(i));
+      if (!blob.has_value()) {
         AddDiagnosticAtPath(session, request, ImportSeverity::kError,
           std::string(import_codes::kPhysicsSidecarResourceSerializeFailed),
-          "Failed to cook vehicle constraint resource: " + cook_error,
+          "Failed to cook vehicle constraint resource: " + blob.error(),
           nlohmann::json::json_pointer {} / "bindings" / "vehicles" / i);
+        continue;
       }
-      blobs.vehicles.push_back(std::move(blob));
+      blobs.vehicles.push_back(*std::move(blob));
     }
     if (session.HasErrors()) {
       return std::nullopt;

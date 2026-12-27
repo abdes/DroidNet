@@ -241,6 +241,7 @@ set(
   "Import/Internal/MaterialSource.h"
   "Import/Internal/CollisionShapeSource.h"
   "Import/Internal/JoltShapeCook.h"
+  "Import/Internal/JoltState.h"
   "Import/Internal/InputSource.h"
   "Import/Internal/PhysicsMaterialSource.h"
   "Import/Internal/PhysicsSidecarSource.h"

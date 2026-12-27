@@ -16,9 +16,6 @@
 
 namespace oxygen::content::import::internal {
 
-//! Makes Jolt usable by the cook: registers its default allocator, once.
-auto EnsureJoltAllocatorReady() -> void;
-
 //! The Jolt binary state of the convex hull of the triangle vertices of
 //! `surface`, built with the radius and tolerance of `params`.
 /*!

@@ -11,20 +11,12 @@
 
 #include <algorithm>
 #include <array>
-#include <cstddef>
 #include <filesystem>
-#include <ios>
-#include <mutex>
 #include <optional>
-#include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
-#include <Jolt/Core/Memory.h>
-#include <Jolt/Core/StreamWrapper.h>
 #include <Jolt/Math/Quat.h>
 #include <Jolt/Math/Real.h>
 #include <Jolt/Math/Vec3.h>
@@ -43,6 +35,7 @@
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/ImportReport.h>
 #include <Oxygen/Cooker/Import/ImportRequest.h>
+#include <Oxygen/Cooker/Import/Internal/JoltState.h>
 #include <Oxygen/Cooker/Import/PhysicsImportSettings.h>
 #include <Oxygen/Cooker/test/Support/AuthoredFiles.h>
 #include <Oxygen/Cooker/test/Support/CookedFiles.h>
@@ -82,19 +75,6 @@ namespace {
   constexpr auto kQuarterTurnZ
     = std::array { 0.0F, 0.0F, 0.70710678F, 0.70710678F };
 
-  //! The bytes Jolt writes for `settings`: what the cook must emit for a
-  //! joint authored to mean exactly these settings.
-  auto JoltBinaryState(const JPH::ConstraintSettings& settings)
-    -> std::vector<std::byte>
-  {
-    auto stream = std::ostringstream(std::ios::binary);
-    auto wrapped = JPH::StreamOutWrapper(stream);
-    settings.SaveBinaryState(wrapped);
-    const auto text = stream.str();
-    const auto bytes = std::as_bytes(std::span { text });
-    return { bytes.begin(), bytes.end() };
-  }
-
   auto Rotation(const std::array<float, 4>& q) -> JPH::Quat
   {
     return JPH::Quat(q[0], q[1], q[2], q[3]).Normalized();
@@ -102,11 +82,7 @@ namespace {
 
   class PhysicsSidecarBindingsTest : public ImportServiceTest {
   protected:
-    static void SetUpTestSuite()
-    {
-      static std::once_flag once {};
-      std::call_once(once, [] -> void { JPH::RegisterDefaultAllocator(); });
-    }
+    static void SetUpTestSuite() { internal::EnsureJoltAllocatorReady(); }
 
     //! Cooks a scene of three nodes, a physics material and a box shape.
     void SetUp() override
@@ -221,7 +197,9 @@ namespace {
       ASSERT_HAS_VALUE(resource);
       EXPECT_EQ(
         resource->format, phys::PhysicsResourceFormat::kJoltConstraintBinary);
-      EXPECT_EQ(resource->payload, JoltBinaryState(expected));
+      const auto state = internal::SaveJoltState(expected);
+      ASSERT_HAS_VALUE(state);
+      EXPECT_EQ(resource->payload, *state);
     }
 
     //! The sidecar is refused with `code` at `pointer` and publishes nothing.

@@ -145,9 +145,7 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 | --------- | --- | ----- | ----------------------------------------------------------------------------- | ---------------------- |
 | [PH-01] ¹ | ✅  | Done  | A cooked scene has its physics in every program that plays it, the player too | [In full][PH-01]       |
 
-1. It comes first. Right after its branch is merged comes a cleanup: [the cook
-   writes Jolt data in four places][The cook writes Jolt data in four places].
-   [VX-VIS-01] follows, and it has to be done before [SN-01].
+1. It comes first. [VX-VIS-01] follows, and it has to be done before [SN-01].
 
 ### 🔁 Runtime
 
@@ -365,7 +363,6 @@ most.
 | [#233]                                             | 🐞  | Bug               | A script that is taken out of the script file stays in the scene                                                                                                  |
 | [#234]                                             | 🐞  | Bug               | Inserting a scene node puts a script on the wrong node                                                                                                            |
 | [#235]                                             | 🐞  | Bug               | Each cook of an embedded or compiled script stores its bytes again                                                                                                |
-| [The cook writes Jolt data in four places]         | 🧹  | Next              | The same code, copied. It is cleaned right after [PH-01] is merged, before [VX-VIS-01].                                                                           |
 | [Cooker tests that can wait for ever]              | 🐞  | Fault             | 25 waits in six test files have no time limit, 14 of them in `AsyncImportService_functional_test.cpp`.                                                            |
 | [A missing library asset is named by key only]     | 🐞  | Fault             | A pak build that lacks an asset of a library does not say which library.                                                                                          |
 | [Two tools read cooked content past the file port] | 🐞  | Fault             | PakDump, and the Inspector's inventory report.                                                                                                                    |
@@ -1359,18 +1356,6 @@ which the
 [Graphics rules](src/Oxygen/Graphics/Common/README.md#descriptor-lifetime)
 forbid.
 
-### The cook writes Jolt data in four places
-
-One piece of code turns the settings of Jolt into bytes. It stands three times
-in `PhysicsSidecarImportPipeline.cpp`, for joints, vehicles and soft bodies, and
-once in `JoltShapeCook.cpp` for shapes.
-`PhysicsSidecarBindings_functional_test.cpp` has one more copy.
-
-It is done when the cook has one function for all of them, and the test uses it
-too or has a reason not to. The cooked bytes stay the same. The physics tests
-already have such a function,
-[`SaveSettings`](src/Oxygen/Physics/test/Jolt/JoltSettings.h).
-
 ### Cooker tests that can wait for ever
 
 25 waits in six test files have no time limit, 14 of them in
@@ -1523,8 +1508,6 @@ original text is in Git:
 [VX-EVIDENCE-01]: #vx-evidence-01
 [An API that nobody uses teaches a forbidden thing]:
   #an-api-that-nobody-uses-teaches-a-forbidden-thing
-[The cook writes Jolt data in four places]:
-  #the-cook-writes-jolt-data-in-four-places
 [Cooker tests that can wait for ever]: #cooker-tests-that-can-wait-for-ever
 [More from PakTool]: #more-from-paktool
 [A missing library asset is named by key only]:
