@@ -37,7 +37,7 @@ namespace {
     const auto crate = AddCrate(geometry, kHere);
     DrawUntilReady({ { .view = kPane } });
     EXPECT_THAT(DrawsOf(crate), SizeIs(2U));
-    const auto made = Prepared().Draws().GetStats().added;
+    const auto made = Prepared().GetDrawStats().added;
 
     for (const auto x : { 1.0F, 5.0F, -30.0F }) {
       ASSERT_TRUE(
@@ -46,7 +46,7 @@ namespace {
       EXPECT_EQ(WrittenRows(), 0U);
       EXPECT_THAT(Prepared().ChangedShapes(), IsEmpty());
     }
-    EXPECT_EQ(Prepared().Draws().GetStats().added, made);
+    EXPECT_EQ(Prepared().GetDrawStats().added, made);
   }
 
   NOLINT_TEST_F(SceneDrawsTest, ShapeThatMovesKeepsItsDraws)
@@ -76,9 +76,9 @@ namespace {
 
     DrawUntilReady({ near, far });
     EXPECT_THAT(DrawsOf(crate), SizeIs(2U));
-    const auto made = Prepared().Draws().GetStats().added;
+    const auto made = Prepared().GetDrawStats().added;
     ASSERT_TRUE(DrawNextFrame({ far, near }));
-    EXPECT_EQ(Prepared().Draws().GetStats().added, made);
+    EXPECT_EQ(Prepared().GetDrawStats().added, made);
   }
 
   NOLINT_TEST_F(SceneDrawsTest, OnlyLodsThatAreShownAreMade)
@@ -95,11 +95,10 @@ namespace {
     constexpr auto kFrames = 4U;
     for (auto i = 0U; i < kFrames; ++i) {
       ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
-      const auto lod
-        = Prepared().StartView(kPane, true).lods.At(ShapeOf(crate));
-      EXPECT_TRUE(Prepared().Draws().HasDraws(ShapeOf(crate), lod));
+      const auto lod = Prepared().View(kPane).lods.At(ShapeOf(crate));
+      EXPECT_TRUE(HasDraws(crate, lod));
     }
-    EXPECT_TRUE(Prepared().Draws().HasDraws(ShapeOf(crate), LodIndex { 0U }));
+    EXPECT_TRUE(HasDraws(crate, LodIndex { 0U }));
     EXPECT_EQ(Residency().GetStats().added, 2U);
   }
 
@@ -187,20 +186,20 @@ namespace {
       kHere);
     DrawUntilReady({ { .view = kPane } });
     const auto draws = DrawsOf(crate);
-    const auto stats = Prepared().Draws().GetStats();
+    const auto stats = Prepared().GetDrawStats();
 
     ASSERT_TRUE(
       crate.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
     ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
     EXPECT_THAT(DrawsOf(crate), IsEmpty());
     EXPECT_EQ(WrittenRows(), 0U);
-    EXPECT_EQ(Prepared().Draws().GetStats().ready, stats.ready);
+    EXPECT_EQ(Prepared().GetDrawStats().ready, stats.ready);
 
     ASSERT_TRUE(
       crate.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, true));
     ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
     EXPECT_EQ(DrawsOf(crate), draws);
-    EXPECT_EQ(Prepared().Draws().GetStats().added, stats.added);
+    EXPECT_EQ(Prepared().GetDrawStats().added, stats.added);
   }
 
   //! A part that is painted keeps its row, also when it needs another pipeline.
@@ -263,7 +262,7 @@ namespace {
 
     ASSERT_TRUE(Scene().DestroyNode(crate));
     ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
-    EXPECT_EQ(Prepared().Draws().GetStats().ready, 0U);
+    EXPECT_EQ(Prepared().GetDrawStats().ready, 0U);
   }
 
   //! Its draws are not there before its mesh is, and then exactly these.
@@ -276,7 +275,7 @@ namespace {
       = AddCrate(MakeGeometry("crate", { MakeMaterial("wood") }), kHere);
     ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
     EXPECT_THAT(DrawsOf(crate), IsEmpty());
-    EXPECT_FALSE(Prepared().Draws().HasDraws(ShapeOf(crate), LodIndex { 0U }));
+    EXPECT_FALSE(HasDraws(crate, LodIndex { 0U }));
 
     ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
     EXPECT_THAT(DrawsOf(crate), SizeIs(1U));
@@ -324,7 +323,7 @@ namespace {
     const auto of_first = *DrawsOf(first).begin();
     const auto of_second = *DrawsOf(second).begin();
     const auto list
-      = [&] { return Prepared().StartView(kPane, true).draws.Transparent(); };
+      = [&] { return Prepared().View(kPane).draws.Transparent(); };
     EXPECT_THAT(list(), ElementsAre(of_second, of_first));
 
     ASSERT_TRUE(
@@ -349,7 +348,7 @@ namespace {
     const auto ahead = AddCrate(glass, { 10.0F, 0.0F, 0.0F });
     const auto aside = AddCrate(glass, { 5.0F, 100.0F, 0.0F });
     DrawUntilReady({ { .view = kPane } });
-    EXPECT_THAT(Prepared().StartView(kPane, true).draws.Transparent(),
+    EXPECT_THAT(Prepared().View(kPane).draws.Transparent(),
       ElementsAre(*DrawsOf(ahead).begin(), *DrawsOf(aside).begin()));
   }
 

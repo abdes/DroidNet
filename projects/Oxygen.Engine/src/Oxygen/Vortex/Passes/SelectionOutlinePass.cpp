@@ -349,7 +349,7 @@ auto SelectionOutlinePass::Record(RenderContext& ctx,
   SetViewportAndScissor(recorder, ctx, width, height);
   auto current_alpha_test = std::optional<bool> {};
   for (const auto& [draw, level] : draws) {
-    const auto& row = scene.Draws().Rows().At(draw);
+    const auto& row = scene.Draws().At(draw);
     const auto alpha_test = row.passes.IsSet(PassMaskBit::kMasked);
     if (current_alpha_test != alpha_test) {
       recorder.SetPipelineState(BuildMaskPipelineDesc(alpha_test));

@@ -27,11 +27,11 @@ inline auto ShownDraws(const PreparedSceneFrame& frame)
   if (frame.scene == nullptr) {
     return shown;
   }
-  const auto& draws = frame.scene->Draws();
   for (auto bin = 0U; bin < static_cast<unsigned>(DrawBin::kTransparent);
     ++bin) {
-    for (const auto draw : draws.Bins().Draws(static_cast<DrawBin>(bin))) {
-      const auto& part = draws.Rows().At(draw).part;
+    for (const auto draw :
+      frame.scene->Bins().Draws(static_cast<DrawBin>(bin))) {
+      const auto& part = frame.scene->Draws().At(draw).part;
       if (frame.view->lods.At(part.shape) == part.lod) {
         shown.push_back(draw);
       }

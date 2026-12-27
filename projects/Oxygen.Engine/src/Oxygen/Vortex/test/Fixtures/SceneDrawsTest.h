@@ -99,6 +99,11 @@ protected:
   {
     return prepared_->FindShape(crate.GetHandle());
   }
+  [[nodiscard]] auto HasDraws(
+    const scene::SceneNode& crate, const data::LodIndex lod) const -> bool
+  {
+    return !prepared_->DrawsOf(crate.GetHandle(), lod).empty();
+  }
   //! All rows of a shape that are in a bin, at any LOD.
   [[nodiscard]] auto DrawsOf(const scene::SceneNode& crate) const
     -> std::set<DrawIndex>;

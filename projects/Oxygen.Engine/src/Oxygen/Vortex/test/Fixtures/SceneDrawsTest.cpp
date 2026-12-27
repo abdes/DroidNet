@@ -53,7 +53,6 @@
 #include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
 #include <Oxygen/Vortex/ScenePrep/MaterialRef.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
@@ -139,7 +138,11 @@ auto SceneDrawsTest::SetUp() -> void
     observer_ptr { row_write_pass_.get() }, observer_ptr { &textures_ },
     observer_ptr { &Loader() });
   scene_ = std::make_shared<scene::Scene>("Harbour");
-  prepared_ = std::make_unique<sceneprep::PreparedScene>(gfx, scene_);
+  prepared_ = std::make_unique<sceneprep::PreparedScene>(gfx, scene_,
+    sceneprep::DrawContent {
+      .meshes = observer_ptr { &Residency() },
+      .materials = observer_ptr { materials_.get() },
+    });
   StartFrame();
 }
 
@@ -237,14 +240,8 @@ auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
   prepared_->Prepare(sequence);
   for (const auto& pane : panes) {
     drawn_views_.insert(pane.view);
-    auto& view = prepared_->StartView(pane.view, true);
-    view.lods.Choose(prepared_->GetLodInputs(), { .position = pane.camera });
-    prepared_->PrepareDraws(view,
-      sceneprep::ViewDepth { MakeView(pane.camera, pane.direction) },
-      {
-        .meshes = observer_ptr { &Residency() },
-        .materials = observer_ptr { materials_.get() },
-      });
+    prepared_->PrepareView(
+      pane.view, true, MakeView(pane.camera, pane.direction));
   }
   Residency().EnsureFrameResources();
 
@@ -286,8 +283,8 @@ auto SceneDrawsTest::DrawsOf(const scene::SceneNode& crate) const
   for (auto bin = 0U; bin < static_cast<unsigned>(sceneprep::DrawBin::kCount);
     ++bin) {
     for (const auto draw :
-      prepared_->Draws().Bins().Draws(static_cast<sceneprep::DrawBin>(bin))) {
-      if (prepared_->Draws().Rows().At(draw).part.shape == shape) {
+      prepared_->Bins().Draws(static_cast<sceneprep::DrawBin>(bin))) {
+      if (prepared_->Draws().At(draw).part.shape == shape) {
         found.insert(draw);
       }
     }
@@ -298,7 +295,7 @@ auto SceneDrawsTest::DrawsOf(const scene::SceneNode& crate) const
 auto SceneDrawsTest::RowOf(const DrawIndex draw) const -> DrawRow
 {
   constexpr auto kWords = sizeof(DrawRow) / sizeof(std::uint32_t);
-  const auto& words = gpu_.at(prepared_->Draws().Rows().OnGpu().GetUav());
+  const auto& words = gpu_.at(prepared_->Draws().OnGpu().GetUav());
   const auto first = std::size_t { draw.get() } * kWords;
   if (first + kWords > words.size()) {
     throw std::out_of_range("the GPU has no such row");
@@ -316,17 +313,15 @@ auto SceneDrawsTest::CommandListCount() const -> std::size_t
 auto SceneDrawsTest::UavsOfLists() const -> std::vector<ShaderVisibleIndex>
 {
   auto uavs = std::vector<ShaderVisibleIndex> {
-    prepared_->Draws().Rows().OnGpu().GetUav(),
+    prepared_->Draws().OnGpu().GetUav(),
   };
   for (auto bin = 0U;
     bin < static_cast<unsigned>(sceneprep::DrawBin::kTransparent); ++bin) {
-    uavs.push_back(prepared_->Draws()
-        .Bins()
-        .OnGpu(static_cast<sceneprep::DrawBin>(bin))
-        ->GetUav());
+    uavs.push_back(
+      prepared_->Bins().OnGpu(static_cast<sceneprep::DrawBin>(bin))->GetUav());
   }
   for (const auto view : drawn_views_) {
-    const auto& kept = prepared_->StartView(view, true);
+    const auto& kept = prepared_->View(view);
     uavs.push_back(kept.draws.OnGpu().GetUav());
     uavs.push_back(kept.lods_on_gpu.OnGpu().GetUav());
   }
@@ -394,19 +389,21 @@ auto SceneDrawsTest::CheckLists() -> void
   for (auto i = 0U; i < static_cast<unsigned>(sceneprep::DrawBin::kCount);
     ++i) {
     const auto bin = static_cast<sceneprep::DrawBin>(i);
-    const auto in_bin = draws.Bins().Draws(bin);
+    const auto in_bin = prepared_->Bins().Draws(bin);
     for (const auto draw : in_bin) {
       EXPECT_TRUE(seen.insert(draw).second) << "it is in two places";
       EXPECT_EQ(sceneprep::BinOf(RowOf(draw).passes), bin);
-      const auto& on_cpu = draws.Rows().At(draw);
+      const auto& on_cpu = draws.At(draw);
       EXPECT_EQ(on_cpu.passes, RowOf(draw).passes);
       EXPECT_EQ(on_cpu.vertex_count, RowOf(draw).index_count);
       const auto& part = on_cpu.part;
-      EXPECT_TRUE(draws.HasDraws(part.shape, part.lod));
+      EXPECT_THAT(
+        prepared_->DrawsOf(prepared_->Shapes().At(part.shape).node, part.lod),
+        ::testing::Contains(draw));
       EXPECT_EQ(RowOf(draw).shape_index, part.shape);
       EXPECT_EQ(RowOf(draw).lod, part.lod.get());
     }
-    if (const auto on_gpu = draws.Bins().OnGpu(bin); on_gpu != nullptr) {
+    if (const auto on_gpu = prepared_->Bins().OnGpu(bin); on_gpu != nullptr) {
       EXPECT_THAT(
         ListOnGpu(*on_gpu, in_bin.size()), ::testing::ElementsAreArray(in_bin));
     }
@@ -497,12 +494,12 @@ auto SceneDrawsTest::CheckCasters(const Pane& pane) -> void
   using Part = std::tuple<std::uint32_t, data::LodIndex, data::SubmeshIndex,
     data::MeshViewIndex, float, float, float, float>;
   const auto& view = prepared_->View(pane.view);
-  const auto& rows = prepared_->Draws().Rows();
+  const auto& rows = prepared_->Draws();
   auto expected = std::multiset<Part> {};
   for (auto i = 0U; i < static_cast<unsigned>(sceneprep::DrawBin::kTransparent);
     ++i) {
     for (const auto draw :
-      prepared_->Draws().Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
+      prepared_->Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
       const auto& [part, passes, _] = rows.At(draw);
       if (passes.IsSet(PassMaskBit::kShadowCaster)
         && view.lods.At(part.shape) == part.lod) {
@@ -526,13 +523,13 @@ auto SceneDrawsTest::CheckCasters(const Pane& pane) -> void
 auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>
 {
   const auto& draws = prepared_->Draws();
-  const auto& view = prepared_->StartView(pane.view, true);
+  const auto& view = prepared_->View(pane.view);
   auto shown = std::vector<DrawIndex> {};
   for (auto i = 0U; i < static_cast<unsigned>(sceneprep::DrawBin::kTransparent);
     ++i) {
     for (const auto draw :
-      draws.Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
-      const auto& part = draws.Rows().At(draw).part;
+      prepared_->Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
+      const auto& part = draws.At(draw).part;
       if (view.lods.At(part.shape) == part.lod) {
         shown.push_back(draw);
       }

@@ -916,13 +916,13 @@ less than 4%. The rest of the machine used less than 5% of the processor.
 
 | Case                                                  |    Time |
 | ----------------------------------------------------- | ------: |
-| 4,000 shapes, nothing changes, one view               |  8.8 µs |
-| 4,000 shapes, nothing changes, two views              | 17.5 µs |
-| 100,000 shapes, nothing changes, one view             |  240 µs |
-| 4,000 shapes, all of them move, one view              |  616 µs |
-| The same, to find which shadow maps are outdated then |  519 µs |
-| 4,000 shapes, only the choice of their LODs           |  6.2 µs |
-| 100,000 shapes, only the choice of their LODs         |  173 µs |
+| 4,000 shapes, nothing changes, one view               |  8.9 µs |
+| 4,000 shapes, nothing changes, two views              | 17.6 µs |
+| 100,000 shapes, nothing changes, one view             |  215 µs |
+| 4,000 shapes, all of them move, one view              |  645 µs |
+| The same, to find which shadow maps are outdated then |  540 µs |
+| 4,000 shapes, only the choice of their LODs           |  6.0 µs |
+| 100,000 shapes, only the choice of their LODs         |  157 µs |
 
 Finding the outdated maps is in no other row. It is only needed in a frame in
 which a caster changed. The update of the scene itself is not measured here.

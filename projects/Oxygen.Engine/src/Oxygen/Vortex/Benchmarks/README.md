@@ -103,7 +103,7 @@ selection.
   `oxygen::vortex-test-support` module compiles it once per configuration; both
   correctness tests and benchmarks depend on this test infrastructure.
   Production targets do not link it.
-- `PreparedScene_bench.cpp` and `ShownLods_bench.cpp` are
+- `PreparedScene_bench.cpp` and `ChooseLods_bench.cpp` are
   `Oxygen.Vortex.ScenePrep.Benchmarks`, made with Google Benchmark. They need no
   GPU. The accepted values are in the [results](results.md#scene-preparation).
 - `ExposureAllocation*` owns allocation setup, measurement and lifecycle checks.

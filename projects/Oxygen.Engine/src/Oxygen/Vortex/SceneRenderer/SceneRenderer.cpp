@@ -1415,7 +1415,7 @@ void SceneRenderer::PrimePreparedViews(RenderContext& ctx)
     }
   }
   if (init_views_ != nullptr) {
-    init_views_->Execute(ctx, scene_textures_);
+    init_views_->Execute(ctx);
   }
 }
 

@@ -20,7 +20,6 @@
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/SceneDraws.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -29,7 +28,6 @@ namespace oxygen::vortex {
 struct MaterialMotion;
 class Renderer;
 class RowWritePass;
-class SceneTextures;
 class PostProcessService;
 
 namespace upload {
@@ -56,7 +54,7 @@ public:
   //! have ended. The asset loader never evicts an asset that somebody holds.
   OXGN_VRTX_API auto OnFrameStart(frame::Slot slot) -> void;
 
-  OXGN_VRTX_API void Execute(RenderContext& ctx, SceneTextures& scene_textures);
+  OXGN_VRTX_API auto Execute(const RenderContext& ctx) -> void;
 
   //! Forgets what a view that is gone knew about the scene.
   OXGN_VRTX_API auto RemoveViewState(ViewId view_id) -> void;
@@ -76,17 +74,15 @@ private:
   //! new. Null when there is nothing to draw it with.
   auto KeepScene(const RenderContext& ctx)
     -> observer_ptr<sceneprep::PreparedScene>;
-  //! Chooses what a view shows of the scene, and makes what is missing of it.
-  auto PrepareView(sceneprep::PreparedScene& scene,
-    const RenderContext::ViewExecutionEntry& entry) -> void;
-  //! Sends the materials, places and draws that changed, once all views are
-  //! prepared, and tells the views where they are.
+  //! Sends the meshes, materials, places and draws that somebody needs or that
+  //! changed, once all views are prepared.
   /*!
    \throws std::runtime_error when they cannot be sent, so that no view is
    drawn with rows that are not there.
   */
-  auto UploadRows(sceneprep::PreparedScene& scene) -> void;
-  //! Gives each view the draws of the scene, as the GPU has them now.
+  auto SendChanges(sceneprep::PreparedScene& scene) -> void;
+  //! Gives each view the rows and lists that it draws from, as the GPU has them
+  //! now.
   auto PublishDraws(sceneprep::PreparedScene& scene) -> void;
   auto PublishMotion(const MaterialMotion& motion,
     const sceneprep::PreparedScene& prepared) -> void;

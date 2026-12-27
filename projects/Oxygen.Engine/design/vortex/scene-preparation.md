@@ -149,8 +149,8 @@ view does not show.
 Geometry residency and geometry content have different identities.
 `ResidentMesh::revision` changes when a mesh has arrived, also when it takes the
 place of another one under the same handle. A mesh that is not there yet is not
-drawn, and casts no shadow. `SceneDraws` keeps the revision from which the draws
-were made, and each `ShadowCaster` has it; `InitViewsModule` publishes the
+drawn, and casts no shadow. `PreparedShapes` keeps the revision from which the
+draws were made, and each `ShadowCaster` has it; `InitViewsModule` publishes the
 casters without evaluating light volumes. A view keeps its list from frame to
 frame, and gets another one only when a draw, a place or a LOD is different, so
 that `ShadowService` knows by the list itself that nothing changed.
@@ -270,7 +270,7 @@ has produced the data.
 The desktop runtime path must follow this sequence:
 
 ```cpp
-void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures) {
+auto InitViewsModule::Execute(const RenderContext& ctx) -> void {
   // Once for the scene, before its views.
   auto& prepared_scene = KeepScene(ctx);
   prepared_scene.Prepare(ctx.frame_sequence);
@@ -280,11 +280,12 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
       continue;
     }
     // Its LODs, the draws that are missing, and the order of the transparent.
-    PrepareView(prepared_scene, view_entry);
+    prepared_scene.PrepareView(
+      view_entry.view_id, keeps_state, *view_entry.resolved_view);
   }
 
   // Once, when all views are prepared and none is drawn.
-  UploadRows(prepared_scene);
+  SendChanges(prepared_scene);
   PublishDraws(prepared_scene);
 }
 ```
@@ -341,15 +342,17 @@ class PreparedScene {
   auto OnFrameStart(frame::Slot slot) -> void;
   auto Prepare(frame::SequenceNumber frame) -> void;
 
-  // For each view, with the choice of its LODs in between.
-  auto StartView(ViewId view, bool keeps_state) -> SceneView&;
-  auto PrepareDraws(SceneView& view, const ViewDepth& depth,
-                    const DrawContent& content) -> void;
+  // For each view.
+  auto PrepareView(ViewId view, bool keeps_state,
+                   const ResolvedView& camera) -> void;
 
   auto SendChanges(RowWritePass& row_write_pass) -> bool;
 };
 ```
 
+- It has the data, and runs the
+  [stages](../proposals/gpu-scene/README.md#scene-preparation) over it. They are
+  functions, and keep nothing.
 - When `SendChanges` fails, the scene is not drawn, and the next `Prepare`
   [makes the same rows again](../proposals/gpu-scene/handling-changes.md#when-it-fails).
 - A scene can be prepared several times in one frame, as when an offscreen view
@@ -409,15 +412,15 @@ Renderer-Core-owned infrastructure that was reset/opened earlier in the frame.
 
 ### 6.2 Making and sending
 
-1. **Making**, on the CPU: `Prepare` and `PrepareDraws` change the rows and
-   lists there, and note what the GPU does not have yet.
+1. **Making**, on the CPU: `Prepare` and `PrepareView` change the rows and lists
+   there, and note what the GPU does not have yet.
 2. **Sending**, once for all views: the meshes that somebody asked for, then the
    materials, and at last the places, draws and lists together, with
    [RowWritePass](../proposals/gpu-scene/handling-changes.md).
 
 ### 6.3 Timing Rules
 
-1. `Prepare` and `PrepareDraws` send nothing.
+1. `Prepare` and `PrepareView` send nothing.
 2. `InitViewsModule` publishes a `PreparedSceneFrame` only after everything was
    sent, so its slots are those of the buffers that have the new rows.
 3. Downstream stages must not "repair" missing ScenePrep uploads.

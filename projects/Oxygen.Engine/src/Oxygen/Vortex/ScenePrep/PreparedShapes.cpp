@@ -4,13 +4,26 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <ranges>
+#include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 
 namespace oxygen::vortex::sceneprep {
+
+auto PreparedShape::DrawsAt(const data::LodIndex lod) const
+  -> const PreparedLod*
+{
+  const auto found = std::ranges::find(lods, lod, &PreparedLod::lod);
+  return found != lods.end() && !found->is_outdated ? &*found : nullptr;
+}
 
 auto PreparedShapes::Find(const scene::NodeHandle& node) const noexcept
   -> const PreparedShape*
@@ -23,28 +36,52 @@ auto PreparedShapes::Find(const scene::NodeHandle& node) const noexcept
   return &shapes_[index];
 }
 
-auto PreparedShapes::Put(const PreparedShape& shape) -> void
+auto PreparedShapes::Nodes() const -> std::vector<scene::NodeHandle>
+{
+  return shapes_ | std::views::transform(&PreparedShape::node)
+    | std::views::filter(&scene::NodeHandle::IsValid)
+    | std::ranges::to<std::vector>();
+}
+
+auto PreparedShapes::Add(PreparedShape shape) -> void
 {
   const auto index = std::size_t { shape.node.Index() };
   if (index >= shapes_.size()) {
     shapes_.resize(index + 1U);
   }
-  auto& known = shapes_[index];
-  CHECK_F(!known.node.IsValid() || known.node == shape.node,
+  auto& place = shapes_[index];
+  CHECK_F(!place.node.IsValid(),
     "the shape that was on node {} is not removed yet", index);
-  known = shape;
+  place = std::move(shape);
+  OnChanged(place);
 }
 
 auto PreparedShapes::Remove(const scene::NodeHandle& node) -> void
 {
-  CHECK_F(Find(node) != nullptr, "the node has no shape that was prepared");
-  shapes_[node.Index()] = {};
+  auto& shape = Get(node);
+  shape.shown = false;
+  OnChanged(shape);
+  shape = {};
 }
 
-auto PreparedShapes::ForgetPlace(const scene::NodeHandle& node) -> void
+auto PreparedShapes::Get(const scene::NodeHandle& node) -> PreparedShape&
 {
   CHECK_F(Find(node) != nullptr, "the node has no shape that was prepared");
-  shapes_[node.Index()].place.reset();
+  return shapes_[node.Index()];
+}
+
+auto PreparedShapes::OnChanged(const PreparedShape& shape) -> void
+{
+  const auto index = std::size_t { shape.row.index.get() };
+  if (index >= made_lods_.size()) {
+    made_lods_.resize(index + 1U, kNeedsNothing);
+  }
+  auto made = shape.shown ? 0U : std::uint32_t { kNeedsNothing };
+  for (const auto& lod : shape.lods) {
+    made |= lod.is_outdated ? 0U : 1U << lod.lod.get();
+  }
+  made_lods_[index] = static_cast<std::uint8_t>(made);
+  revision_ = PreparedRevision { revision_.get() + 1U };
 }
 
 } // namespace oxygen::vortex::sceneprep

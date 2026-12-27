@@ -456,10 +456,12 @@ m_gtest_program(
     "Fakes/Graphics.h"
     "Fakes/StagingProvider.h"
     "ScenePrep/ScenePrepHelpers.h"
+    "ScenePrep/ChooseLods_test.cpp"
     "ScenePrep/DrawBins_test.cpp"
     "ScenePrep/PreparedScene_test.cpp"
+    "ScenePrep/PreparedShapes_test.cpp"
     "ScenePrep/ShapeRows_test.cpp"
-    "ScenePrep/ShownLods_test.cpp"
+    "ScenePrep/Stages_test.cpp"
 )
 
 # Production exposure compute against controlled RGBA32 inputs on native D3D12.

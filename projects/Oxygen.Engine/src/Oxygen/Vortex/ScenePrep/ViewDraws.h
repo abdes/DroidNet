@@ -6,8 +6,6 @@
 #include <span>
 #include <vector>
 
-#include <glm/vec4.hpp>
-
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
@@ -18,30 +16,11 @@
 
 namespace oxygen {
 class Graphics;
-class ResolvedView;
 } // namespace oxygen
 
 namespace oxygen::vortex::sceneprep {
 
 class DrawRows;
-class SceneDraws;
-class ShapeRows;
-class ShownLods;
-
-//! How deep something lies in the picture of a view.
-class ViewDepth {
-public:
-  OXGN_VRTX_API explicit ViewDepth(const ResolvedView& view);
-
-  //! Along the direction in which the view looks. With a perspective, what is
-  //! large counts from its far end.
-  OXGN_VRTX_NDAPI auto Of(const glm::vec4& sphere) const -> float;
-
-private:
-  //! Its product with a place is the depth of the place.
-  glm::vec4 axis_;
-  bool is_perspective_;
-};
 
 //! What only one view can say of the draws of a scene: the order of those that
 //! are transparent.
@@ -57,9 +36,8 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(ViewDraws)
   OXYGEN_MAKE_NON_MOVABLE(ViewDraws)
 
-  //! Puts the transparent draws in order that the view shows with these LODs.
-  OXGN_VRTX_API auto Sort(const SceneDraws& scene, const ShapeRows& shapes,
-    const ShownLods& lods, const ViewDepth& depth) -> void;
+  //! \param transparent From far to near.
+  OXGN_VRTX_API auto Put(std::vector<DrawIndex> transparent) -> void;
 
   //! From far to near.
   [[nodiscard]] auto Transparent() const noexcept -> std::span<const DrawIndex>

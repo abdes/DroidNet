@@ -17,6 +17,7 @@
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
+#include <Oxygen/Vortex/ScenePrep/ViewStages.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace {
@@ -56,11 +57,12 @@ auto ChooseLods(benchmark::State& state) -> void
   auto view = ShownLods {};
   auto x = 0.0F;
   for ([[maybe_unused]] auto _ : state) {
-    view.Choose(shapes,
+    oxygen::vortex::sceneprep::ChooseLods(shapes,
       {
         .position = { x, 0.0F, 2.0F },
         .focal_length = kFocalLength,
-      });
+      },
+      view);
     benchmark::DoNotOptimize(view.At(ShapeIndex { 0U }));
     benchmark::ClobberMemory();
     x += kStep;

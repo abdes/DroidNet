@@ -278,19 +278,18 @@ are kept apart:
 
 - **Data** says what is, and decides nothing. It has one writer. Everybody else
   can only read it.
-- **A stage** decides and computes. It reads data and writes data, and keeps
-  nothing for itself.
+- **A stage** decides and computes. It is a function: it gets exactly the data
+  that it needs, reads and writes data, and keeps nothing for itself.
 
 For shapes and draws, the stages are those of scene preparation, a pipeline in
 `InitViewsModule`. Lights are written by the lighting service.
 
 **One pipeline for the scene and for the views.** In each frame, it runs once
-for the scene, and then once for each view. It is the same pipeline each time.
-It knows what a run is for, and tells its stages in the `ScenePrepContext` that
-each of them gets: in a run for a view, the view is in there, and in a run for
-the scene there is none. So what no camera changes is done in the run for the
-scene, the rest in the runs for the views, and no stage has to find out for
-itself.
+for the scene, and then once for each view. What no camera changes is done in
+the run for the scene, the rest in the runs for the views. `PreparedScene` has
+all data of a scene and runs the stages over it: `Prepare` is the run for the
+scene, and `PrepareView` the one for a view. Both read like the diagram below. A
+stage of the first run gets no view, so it cannot depend on one.
 
 **How shapes and draws are made.** In most frames, almost nothing changes. To
 make only what did, scene preparation has to know what is there already. So the
@@ -299,14 +298,15 @@ changed. A run compares the shapes as they are now with this state. What differs
 is what has to be made, and is written into it. A shape that nobody touched for
 500 frames is still in there, and is found to be the same:
 
-| What is kept     | Why                                                                                                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PreparedShapes` | For every shape, which rows it has, and the revisions from which they were made. A run compares with these                                                            |
-| `ShapeRows`      | The place of every shape, and the one of the last frame, which is needed for motion in the picture                                                                    |
-| `ChangedRows`    | Which shapes and lights were new, different or gone the last time, and where they were before. Shadows need it, and preparation finds in it which shapes have stopped |
-| `ShownLods`      | For every shape, the LOD that a view shows. It starts from there, so that a shape at the border between two does not flicker                                          |
-| `DrawBins`       | All draws of the scene, by the pipeline that they need. A draw is put in or taken out alone, and all others stay where they are                                       |
-| `ViewDraws`      | What only a view knows: the order of its transparent draws                                                                                                            |
+| What is kept     | Why                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PreparedShapes` | For every shape, which rows it has, and the revisions from which they were made. A run compares with these. It also has a byte for each shape, [for speed](#scene-preparation) |
+| `ShapeRows`      | The place of every shape, and the one of the last frame, which is needed for motion in the picture                                                                             |
+| `ChangedRows`    | Which shapes and lights were new, different or gone the last time, and where they were before. Shadows need it, and preparation finds in it which shapes have stopped          |
+| `LodInputs`      | What the choice of the LODs reads of every shape, in one array for each number                                                                                                 |
+| `ShownLods`      | For every shape, the LOD that a view shows. It starts from there, so that a shape at the border between two does not flicker                                                   |
+| `DrawBins`       | All draws of the scene, by the pipeline that they need. A draw is put in or taken out alone, and all others stay where they are                                                |
+| `ViewDraws`      | What only a view knows: the order of its transparent draws                                                                                                                     |
 
 What changed goes from stage to stage within a run. Of what the run before it
 changed, a run needs only `ChangedRows`, to see what has stopped since. In the
@@ -327,19 +327,24 @@ flowchart TB
     shapes[("Shapes<br/>of Oxygen.Scene")]
     last_prepared[("PreparedShapes<br/>of the last run")]
     last_changed[("ChangedRows<br/>of the last frame")]
+    content[("ResidentMeshes and<br/>ResidentMaterials<br/>of Renderer Core")]
   end
   subgraph once["Once for the scene: Prepare"]
     filter["Extraction-<br/>PreFilter"]
     transform["Transform-<br/>ResolveStage"]
+    drawfilter["Draws-<br/>PreFilter"]
+    lodinputs_stage["Update-<br/>LodInputs"]
   end
   subgraph in_view["Goes in for the view"]
     prepared[("PreparedShapes")]
+    lodinputs[("LodInputs")]
     camera[("ResolvedView")]
     meshes[("ResidentMeshes<br/>of Renderer Core")]
     last_lods[("ShownLods<br/>of the last run")]
     materials[("ResidentMaterials<br/>of Renderer Core")]
   end
-  subgraph prepare["For each view: MakeMissing"]
+  subgraph prepare["For each view: PrepareView"]
+    choose["Choose-<br/>Lods"]
     mesh["MeshResolver"]
     visible["SubMesh-<br/>VisibilityFilter"]
     emit["EmitPer-<br/>VisibleSubmesh"]
@@ -350,8 +355,8 @@ flowchart TB
     last_viewdraws[("ViewDraws<br/>of the last run")]
     lods[("ShownLods")]
   end
-  subgraph finish_sort["For each view: Sort"]
-    sort["ViewDraws::Sort"]
+  subgraph finish_sort["At the end of PrepareView"]
+    sort["Sort-<br/>Transparent"]
   end
   subgraph final["Comes out"]
     next_prepared[("PreparedShapes<br/>for the next run")]
@@ -367,11 +372,18 @@ flowchart TB
   last_changed --> transform
   transform --> shaperows
   transform --> prepared
+  transform --> lodinputs_stage
+  lodinputs_stage --> lodinputs
+  transform --> drawfilter
+  drawfilter --> prepared
+  content --> drawfilter
+  camera --> choose
+  lodinputs --> choose
+  last_lods --> choose
+  choose --> mesh
   prepared --> mesh
   shapes --> mesh
-  camera --> mesh
   meshes --> mesh
-  last_lods --> mesh
   mesh -- "asks" --> mesh_residency
   mesh --> lods
   mesh --> visible
@@ -381,9 +393,13 @@ flowchart TB
   emit --> drawrows
   emit --> next_prepared
   transform --> changed
+  drawfilter --> changed
+  drawfilter --> bins
+  emit --> changed
   emit --> bins
   drawrows --> sort
   shaperows --> sort
+  lods --> sort
   camera --> sort
   last_viewdraws --> sort
   sort --> viewdraws
@@ -399,10 +415,20 @@ flowchart TB
   [count as made from nothing](handling-changes.md#when-it-fails), and the next
   run makes them again. A draw that cannot be made at all, because its mesh is
   not there, is not recorded, and is tried again too.
+- **`DrawsPreFilter`** finds the draws that are no longer right, because their
+  shape looks different, or has another mesh or material. They keep their rows
+  until the last view is prepared, so that a view that still shows this LOD
+  makes its draws anew in the same rows. Then those that no view needed are let
+  go.
 - **A shape passes the stages of a view** only when the LOD that the view shows
-  has no draws yet, and all its draws are made together.
+  has no draws yet, and all its draws are made together. Only `ChooseLods` goes
+  over all shapes.
 - **The sort comes after the draws are made**, since the order of the
   transparent ones follows from them.
+- **The arrows show what a stage works on.** Not drawn is what it only looks up
+  on its way: which node and which sphere belong to a row, in `ShapeRows`, and
+  for `SortTransparent` which draws are transparent and right, in `DrawBins` and
+  `PreparedShapes`.
 - **The arrows with "asks"** are the only place where a stage gets an answer
   from outside. When a mesh or a material is not there, the stage asks for it,
   and has its handle at once. A material can be used in the same frame. A mesh
@@ -545,19 +571,20 @@ flowchart LR
 
 What holds for all of them:
 
-- **One writer.** Only it can change its data. So a wrong row has only one place
-  that can have made it wrong.
+- **One writer.** Each stage gets as constant what it does not write. So the
+  content of a wrong row has only one place that can have made it wrong.
 
-  | Data                        | Its writer                                                       |
-  | --------------------------- | ---------------------------------------------------------------- |
-  | `ShapeRows`, of the scene   | `TransformResolveStage`                                          |
-  | `DrawRows`, of the scene    | `EmitPerVisibleSubmesh`                                          |
-  | `ViewDraws`, of a view      | `ViewDraws::Sort`                                                |
-  | `LightRows`, of the scene   | `LightingService`                                                |
-  | `ChangedRows`, of the scene | `TransformResolveStage` for shapes, `LightingService` for lights |
-  | `DrawBins`, of the scene    | `EmitPerVisibleSubmesh`                                          |
-  | `LodInputs`, of the scene   | `UpdateLodInputs`, after `TransformResolveStage`                 |
-  | `ShownLods`, of a view      | `MeshResolver`                                                   |
+  | Data                           | Its writer                                                                                                      |
+  | ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+  | `ShapeRows`, of the scene      | `TransformResolveStage`                                                                                         |
+  | `DrawRows`, of the scene       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`             |
+  | `DrawBins`, of the scene       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                   |
+  | `PreparedShapes`, of the scene | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws |
+  | `LightRows`, of the scene      | `LightingService`                                                                                               |
+  | `ChangedRows`, of the scene    | The stages that find or make a change, for shapes. `LightingService` for lights                                 |
+  | `LodInputs`, of the scene      | `UpdateLodInputs`, after `TransformResolveStage`                                                                |
+  | `ShownLods`, of a view         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                 |
+  | `ViewDraws`, of a view         | `SortTransparent`                                                                                               |
 
 - **One direction.** A writer reads the scene and what was written before it,
   and never what comes after it. What was there before comes in as what the last
@@ -1048,25 +1075,41 @@ and then goes itself. After each run, the records are brought up to date with
 the rows that are there now. So what was made for one view is not made again for
 the next view, and what could not be made is tried again.
 
-| Stage                                     | Its job                                                                                                                                                          | How often                                              |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `ExtractionPreFilter`                     | Compares the revisions of the shapes, and passes on only those of which something has to be made                                                                 | Once for the scene                                     |
-| `TransformResolveStage`                   | Resolves the place of a shape. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                                           | Once for the scene                                     |
-| `ShownLods::Choose`                       | Chooses the LODs that a view shows, for [all shapes in one loop](#choosing-the-lods)                                                                             | For each view                                          |
-| `MeshResolver`                            | Finds the mesh of a LOD that was chosen and has no draws yet. When it is not there, it asks for it and for its materials, and the view goes on with the last LOD | For each view, only for shapes whose draws are missing |
-| `SubMeshVisibilityFilter`                 | Takes the parts that are not hidden. Whether the camera sees them is for the GPU to find out                                                                     | For these shapes                                       |
-| `EmitPerVisibleSubmesh`                   | Asks for the material of a part, writes its rows, and puts them into their bins. A part that has rows keeps them                                                 | For these shapes                                       |
-| `ViewDraws::Sort`                         | Puts the transparent draws of a view in order                                                                                                                    | For each view                                          |
-| `GeometryResidency::EnsureFrameResources` | Sends the meshes that somebody asked for                                                                                                                         | Once, after the last view                              |
-| `PreparedScene::SendChanges`              | Writes the changed rows of places and draws, and the entries of lists that changed, to the GPU with `RowWritePass`                                               | Once, after the last view                              |
+| Stage                                     | Its job                                                                                                                                                          | How often                                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ExtractionPreFilter`                     | Compares the revisions of the shapes, and passes on only those of which something has to be made                                                                 | Once for the scene                                                                                     |
+| `TransformResolveStage`                   | Resolves the place of a shape. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                                           | Once for the scene                                                                                     |
+| `UpdateLodInputs`                         | Writes what the choice of the LODs reads of these shapes                                                                                                         | Once for the scene                                                                                     |
+| `ReleaseGoneDraws`                        | Lets go the draws of shapes that are gone                                                                                                                        | Once for the scene                                                                                     |
+| `DrawsPreFilter`                          | Finds the draws that are no longer right, and takes those of hidden shapes out of their bins                                                                     | Once for the scene. It compares the shapes that changed, and all of them when a mesh or a material did |
+| `ChooseLods`                              | Chooses the LODs that a view shows, for [all shapes in one loop](#choosing-the-lods)                                                                             | For each view                                                                                          |
+| `MeshResolver`                            | Finds the mesh of a LOD that was chosen and has no draws yet. When it is not there, it asks for it and for its materials, and the view goes on with the last LOD | For each view, only for shapes whose draws are missing                                                 |
+| `SubMeshVisibilityFilter`                 | Takes the parts that are not hidden. Whether the camera sees them is for the GPU to find out                                                                     | For these shapes                                                                                       |
+| `EmitPerVisibleSubmesh`                   | Asks for the material of a part, writes its rows, and puts them into their bins. A part that has rows keeps them                                                 | For these shapes                                                                                       |
+| `SortTransparent`                         | Puts the transparent draws of a view in order                                                                                                                    | For each view                                                                                          |
+| `GeometryResidency::EnsureFrameResources` | Sends the meshes that somebody asked for                                                                                                                         | Once, after the last view                                                                              |
+| `ReleaseOutdatedDraws`                    | Lets go the draws that are not right, and that no view has made again                                                                                            | Once, after the last view                                                                              |
+| `PreparedScene::SendChanges`              | Writes the changed rows of places and draws, and the entries of lists that changed, to the GPU with `RowWritePass`                                               | Once, after the last view                                                                              |
+| `FindShadowCasters`                       | Lists what a view draws that casts a shadow, until `ShadowService` finds with [`LightReach`](#what-shadows-do-with-it) what changed                              | For each view, when a draw, a place or a LOD changed                                                   |
 
 - Each stage gets only the data that it needs, only to read, and can write only
   what comes out of it. The [diagram](#each-fact-in-one-place) shows which.
 - **A mesh, a material or a texture** is asked for by a stage, which gets its
   handle. How they come to the GPU is told
   [above](#textures-materials-and-meshes).
-- The rows, the lists and `PreparedShapes` are in `InitViewsModule`. Nobody but
-  scene preparation sees `PreparedShapes`.
+- The rows, the lists and `PreparedShapes` are in `PreparedScene`, of which
+  `InitViewsModule` has one for each scene. Nobody but scene preparation sees
+  `PreparedShapes`.
+- The stages are in `SceneStages.h` and `ViewStages.h`, for the two runs.
+
+**One byte is there twice.** Whether a shape needs draws at the LOD that a view
+shows is asked for each shape, for each view and in each frame, also when
+nothing changes. The answer is in the record of the shape. But to read all
+records means to read memory in many places, for a question that is nearly
+always answered with no. So `PreparedShapes` also has one byte for each shape,
+with a bit for each LOD, in one array. A record can only be changed through
+`PreparedShapes::Change`, which writes the byte too, so that the two always say
+the same.
 
 ### Choosing the LODs
 
@@ -1097,6 +1140,7 @@ So each policy becomes the same numbers, and the loop knows no policies. The
 scene makes them, with `MakeLodBorders`, because the policies are its own.
 
 Each view has `ShownLods`: one byte for each shape, at the same index.
+`ChooseLods` writes them.
 
 **The loop.** For each shape, with `d` the squared distance to the camera,
 divided by the square of the focal length where `by_size` is 1:
@@ -1171,7 +1215,7 @@ chosen for a view has no rows, and its mesh is not sent. The draws of a LOD stay
 until the shape changes its look or is gone, so a view that goes back and forth
 makes nothing again.
 
-| `SceneDraws` finds                                       | It writes                                                                                                                                                                                        |
+| What the stages find                                     | It writes                                                                                                                                                                                        |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A LOD that is shown and has no draws                     | New rows                                                                                                                                                                                         |
 | The shape became its own mirror image, or stops being it | The rows of its draws, which go to another bin: they need another pipeline. Any other new place of the shape writes nothing here                                                                 |
@@ -1317,7 +1361,7 @@ corrected (S15).
 ### ViewDraws
 
 What only a view can say of the draws: the order of those that depend on its
-camera. `ViewDraws::Sort` writes it, for each view its own, and changes no row.
+camera. `SortTransparent` writes it, for each view its own, and changes no row.
 So views do not disturb each other.
 
 Transparent draws are sorted from far to near, since each is mixed with what is
@@ -1642,8 +1686,8 @@ material.
   in Renderer Core, with their data [apart](#textures-materials-and-meshes).
   `PostProcessService` and `EnvironmentLightingService` have lost the
   `TextureBinder` that each had for itself.
-- **`DrawMetadataEmitter`** is gone. `SceneDraws` makes the rows, `ViewDraws`
-  sorts, and `PreparedScene` sends.
+- **`DrawMetadataEmitter`** is gone. `EmitPerVisibleSubmesh` makes the rows,
+  `SortTransparent` sorts, and `PreparedScene` sends.
 - **`TransformUploader` and `RigidTransformHistoryCache`** are gone.
   `TransformResolveStage` makes the rows of `ShapeRows`, which have the last
   place too.

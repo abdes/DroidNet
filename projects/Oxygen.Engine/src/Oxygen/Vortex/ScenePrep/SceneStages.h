@@ -28,8 +28,21 @@ namespace detail {
 } // namespace detail
 } // namespace oxygen::scene
 
-//! The stages of scene preparation that run once for a scene, before its views.
+namespace oxygen::vortex::resources {
+class ResidentMaterials;
+class ResidentMeshes;
+} // namespace oxygen::vortex::resources
+
+//! The stages of scene preparation that run once for a scene. All but the last
+//! one run before its views, in this order.
+/*!
+ A stage reads what it gets as a constant, writes what it gets to write or
+ returns it, and keeps nothing for itself.
+*/
 namespace oxygen::vortex::sceneprep {
+
+class DrawBins;
+class DrawRows;
 
 //! A shape that is not as it was when it was prepared, or that never was.
 struct OutdatedShape {
@@ -64,7 +77,7 @@ struct SceneFrame {
 
 //! Brings the rows of the shapes up to date.
 /*!
- It is the only writer of `ShapeRows` and of `ChangedRows`, for shapes.
+ It is the only writer of `ShapeRows`.
 
  \param changed_last What changed when the scene was last drawn. Shapes that
  moved then, and not since, have stopped. Empty when this was found already.
@@ -86,5 +99,31 @@ OXGN_VRTX_NDAPI auto TransformResolveStage(const SceneFrame& frame,
 OXGN_VRTX_API auto UpdateLodInputs(const OutdatedShapes& outdated,
   const PreparedShapes& prepared, const ShapeRows& rows, LodInputs& lod_inputs)
   -> void;
+
+//! Lets go the draws of shapes that are gone.
+OXGN_VRTX_API auto ReleaseGoneDraws(
+  std::span<const PreparedShape> gone, DrawRows& draws, DrawBins& bins) -> void;
+
+//! Finds the draws that are no longer right, and hides those of hidden shapes.
+/*!
+ It compares the look of each shape, its mesh and its materials with those from
+ which its draws were made.
+
+ \param nodes The shapes to compare.
+ \param changed Gets the shapes whose holes are others now, since they have
+ another shadow.
+ \return The shapes that have draws which are not right.
+*/
+OXGN_VRTX_NDAPI auto DrawsPreFilter(std::span<const scene::NodeHandle> nodes,
+  const ShapeRows& shapes, const resources::ResidentMeshes& meshes,
+  const resources::ResidentMaterials& materials, PreparedShapes& prepared,
+  DrawBins& bins, ChangedRows<ShapeIndex>& changed)
+  -> std::vector<scene::NodeHandle>;
+
+//! After the last view: lets go the draws that are not right, and that no view
+//! has shown since.
+OXGN_VRTX_API auto ReleaseOutdatedDraws(
+  std::span<const scene::NodeHandle> outdated, PreparedShapes& prepared,
+  DrawRows& draws, DrawBins& bins) -> void;
 
 } // namespace oxygen::vortex::sceneprep

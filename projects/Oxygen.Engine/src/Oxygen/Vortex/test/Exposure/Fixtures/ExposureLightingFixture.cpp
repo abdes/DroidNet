@@ -114,7 +114,7 @@ auto ExposureLightingGpuTest::Probe::OnPostRenderViewGpu(
   early_depth_complete
     = hook.render_context.current_view.IsEarlyDepthComplete();
   for (const auto draw : shown) {
-    const auto& row = prepared->scene->Draws().Rows().At(draw);
+    const auto& row = prepared->scene->Draws().At(draw);
     if (!row.passes.IsSet(PassMaskBit::kTransparent)) {
       raster_depths.push_back(
         prepared->scene->Shapes().At(row.part.shape).sphere.z + 1.0F);

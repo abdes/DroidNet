@@ -168,17 +168,16 @@ cannot be done, no view of the scene is drawn this time.
 ```text
 SceneRenderer::OnRender(ctx)
   │
-  ├─ InitViewsModule::Execute(ctx, scene_textures)
+  ├─ InitViewsModule::Execute(ctx)
   │     │
   │     ├─ PreparedScene::Prepare(frame_id)
   │     │     └─ which shapes are new, different, gone or have stopped
   │     │
   │     ├─ for each published view:
-  │     │     ├─ ShownLods::Choose: its LODs
-  │     │     └─ PreparedScene::PrepareDraws(view): the draws that are missing,
-  │     │           and the order of the transparent ones
+  │     │     └─ PreparedScene::PrepareView(view, camera): its LODs, the draws
+  │     │           that are missing, and the order of the transparent ones
   │     │
-  │     ├─ UploadRows(): the meshes, materials, places and draws that changed,
+  │     ├─ SendChanges(): the meshes, materials, places and draws that changed,
   │     │     for all views
   │     │
   │     ├─ PublishDraws(): the PreparedSceneFrame of each view
@@ -214,8 +213,8 @@ The rows and slots that it publishes are
 
 ### 6.1 Dispatch Contract
 
-SceneRenderer calls `InitViewsModule::Execute(ctx, scene_textures)` at stage 2.
-If `init_views_` is null, stage 2 is skipped with zero overhead.
+SceneRenderer calls `InitViewsModule::Execute(ctx)` at stage 2. If `init_views_`
+is null, stage 2 is skipped with zero overhead.
 
 ### 6.2 Null-Safe Behavior
 

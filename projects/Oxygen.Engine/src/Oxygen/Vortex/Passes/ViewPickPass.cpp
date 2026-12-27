@@ -133,7 +133,7 @@ namespace {
   auto SourcesOf(const sceneprep::PreparedScene& scene)
     -> std::vector<ViewPickPass::DrawSource>
   {
-    const auto& rows = scene.Draws().Rows();
+    const auto& rows = scene.Draws();
     auto sources = std::vector<ViewPickPass::DrawSource>(rows.RowCount());
     for (auto i = 0U; i < sources.size(); ++i) {
       const auto& part = rows.At(DrawIndex { i }).part;

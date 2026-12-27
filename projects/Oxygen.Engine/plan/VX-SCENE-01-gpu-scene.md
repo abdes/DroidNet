@@ -353,8 +353,7 @@ and `DrawBins`, once for all views, and `DrawMetadataSortAndPartitionFinalizer`
 writes `ViewDraws`. They are on the GPU, and nobody reads them there yet. The
 draws of today are made beside them.
 
-`SceneDraws` does it for `PreparedScene`. The stages get their names from the
-design in S11, when those of today go.
+The stages get their names from the design in S11, when those of today go.
 
 **What goes.** The `UploadCoordinator` of the graphics queue: lists are sent as
 rows are.

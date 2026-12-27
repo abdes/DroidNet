@@ -43,14 +43,10 @@
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/SceneDraws.h>
-#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
-#include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/MaterialMotion.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Types/VelocityPublications.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
@@ -177,16 +173,14 @@ namespace {
     }
     const auto& draws = prepared.Draws();
     auto moving = DrawMotion {};
-    moving.rows.resize(draws.Rows().RowCount());
+    moving.rows.resize(draws.RowCount());
     for (const auto& part : motion.parts) {
       const auto& key = part.key;
-      const auto shape = prepared.FindShape(key.node_handle);
-      if (shape == kInvalidShapeIndex
-        || !HasGeometry(scene, key.node_handle, key.geometry_asset_key)) {
+      if (!HasGeometry(scene, key.node_handle, key.geometry_asset_key)) {
         continue;
       }
-      for (const auto draw : draws.DrawsOf(shape, key.lod_index)) {
-        const auto& row = draws.Rows().At(draw);
+      for (const auto draw : prepared.DrawsOf(key.node_handle, key.lod_index)) {
+        const auto& row = draws.At(draw);
         if (row.part.submesh != key.submesh_index) {
           continue;
         }
@@ -278,7 +272,8 @@ auto InitViewsModule::KeepScene(const RenderContext& ctx)
   auto& kept = prepared_scenes_[scene.GetLifetimeId()];
   if (kept == nullptr) {
     kept = std::make_unique<sceneprep::PreparedScene>(
-      observer_ptr { renderer_.GetGraphics().get() }, scene.weak_from_this());
+      observer_ptr { renderer_.GetGraphics().get() }, scene.weak_from_this(),
+      content_);
     kept->OnFrameStart(ctx.frame_slot);
   }
   return observer_ptr { kept.get() };
@@ -292,12 +287,10 @@ auto InitViewsModule::ForgetPreparedViews() -> void
   }
 }
 
-void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
+auto InitViewsModule::Execute(const RenderContext& ctx) -> void
 {
   const profiling::CpuProfileScope cpu_scope(
     "Vortex.InitViews.Execute", profiling::ProfileCategory::kPass);
-  (void)scene_textures;
-  (void)renderer_;
 
   ForgetPreparedViews();
 
@@ -339,7 +332,10 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 
     storage.prepared_frame = {};
     if (prepared_scene != nullptr) {
-      PrepareView(*prepared_scene, view_entry);
+      const auto keeps_state = view_entry.view_state_handle
+        != CompositionView::kInvalidViewStateHandle;
+      prepared_scene->PrepareView(
+        view_entry.view_id, keeps_state, *view_entry.resolved_view);
     }
     if (next_preparation_revision_
       == std::numeric_limits<std::uint64_t>::max()) {
@@ -354,58 +350,35 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     [](const auto& entry) -> bool { return !entry.second.published; });
 
   if (prepared_scene != nullptr) {
-    UploadRows(*prepared_scene);
+    SendChanges(*prepared_scene);
     PublishDraws(*prepared_scene);
     PublishMotion(motion, *prepared_scene);
   }
 }
 
-auto InitViewsModule::PrepareView(sceneprep::PreparedScene& scene,
-  const RenderContext::ViewExecutionEntry& entry) -> void
-{
-  const auto keeps_state
-    = entry.view_state_handle != CompositionView::kInvalidViewStateHandle;
-  const auto& camera = *entry.resolved_view;
-  auto& view = scene.StartView(entry.view_id, keeps_state);
-  view.lods.Choose(scene.GetLodInputs(),
-    {
-      .position = camera.CameraPosition(),
-      .focal_length = camera.FocalLengthPixels(),
-    });
-  scene.PrepareDraws(view, sceneprep::ViewDepth { camera }, content_);
-}
-
-auto InitViewsModule::UploadRows(sceneprep::PreparedScene& scene) -> void
+auto InitViewsModule::SendChanges(sceneprep::PreparedScene& scene) -> void
 {
   // All views have asked for their meshes by now.
   content_.meshes->EnsureFrameResources();
-  const auto& materials = content_.materials;
   // The places come last: when they are sent, the scene is drawn.
-  if (!materials->SendChanges()) {
+  if (!content_.materials->SendChanges()) {
     throw std::runtime_error("the materials that changed cannot be sent");
   }
   if (!scene.SendChanges(*row_write_pass_)) {
     throw std::runtime_error(
       "the shapes and draws that changed cannot be sent");
   }
-  for (auto& [view, storage] : prepared_views_) {
-    storage.prepared_frame.bindless_material_shading_slot
-      = materials->GetMaterialShadingSrvIndex();
-    storage.prepared_frame.bindless_procedural_grid_material_slot
-      = materials->GetProceduralGridMaterialsSrvIndex();
-    storage.prepared_frame.bindless_shape_rows_slot
-      = scene.Shapes().OnGpu().GetSrv();
-  }
 }
 
 auto InitViewsModule::PublishDraws(sceneprep::PreparedScene& scene) -> void
 {
   const auto& draws = scene.Draws();
-  const auto opaque = draws.Bins().Runs();
+  const auto& materials = *content_.materials;
+  const auto opaque = scene.Bins().Runs();
   for (auto& [view, storage] : prepared_views_) {
     const auto& shown = scene.View(view);
     storage.draw_runs = opaque;
-    storage.draw_runs.append_range(shown.draws.Runs(draws.Rows()));
+    storage.draw_runs.append_range(shown.draws.Runs(draws));
 
     auto& frame = storage.prepared_frame;
     frame.scene.reset(&scene);
@@ -413,11 +386,17 @@ auto InitViewsModule::PublishDraws(sceneprep::PreparedScene& scene) -> void
     frame.draw_runs = storage.draw_runs;
     frame.opaque_runs = frame.draw_runs.first(opaque.size());
     frame.transparent_runs = frame.draw_runs.subspan(opaque.size());
+    frame.transparent_triangle_count = shown.draws.TriangleCount(draws);
+    frame.draw_row_count = static_cast<std::uint32_t>(draws.RowCount());
     frame.shadow_casters = scene.ShadowCastersOf(view);
-    frame.transparent_triangle_count = shown.draws.TriangleCount(draws.Rows());
-    frame.draw_row_count = static_cast<std::uint32_t>(draws.Rows().RowCount());
-    frame.bindless_draw_rows_slot = draws.Rows().OnGpu().GetSrv();
+
+    frame.bindless_shape_rows_slot = scene.Shapes().OnGpu().GetSrv();
+    frame.bindless_draw_rows_slot = draws.OnGpu().GetSrv();
     frame.bindless_shown_lods_slot = shown.lods_on_gpu.OnGpu().GetSrv();
+    frame.bindless_material_shading_slot
+      = materials.GetMaterialShadingSrvIndex();
+    frame.bindless_procedural_grid_material_slot
+      = materials.GetProceduralGridMaterialsSrvIndex();
   }
 }
 
@@ -464,7 +443,7 @@ auto InitViewsModule::GetShapeStats() const -> resources::ResidencyStats
 {
   auto all = resources::ResidencyStats {};
   for (const auto& [_, scene] : prepared_scenes_) {
-    all += scene->GetStats();
+    all += scene->GetShapeStats();
   }
   return all;
 }
@@ -473,7 +452,7 @@ auto InitViewsModule::GetDrawStats() const -> resources::ResidencyStats
 {
   auto all = resources::ResidencyStats {};
   for (const auto& [_, scene] : prepared_scenes_) {
-    all += scene->Draws().GetStats();
+    all += scene->GetDrawStats();
   }
   return all;
 }

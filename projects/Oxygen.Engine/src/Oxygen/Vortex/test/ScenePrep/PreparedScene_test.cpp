@@ -24,6 +24,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
@@ -36,14 +37,17 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Resources/GeometryResidency.h>
+#include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
 #include <Oxygen/Vortex/Upload/UploaderTag.h>
+#include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fakes/StagingProvider.h>
+#include <Oxygen/Vortex/test/Fakes/TextureResidency.h>
 #include <Oxygen/Vortex/test/ScenePrep/ScenePrepHelpers.h>
 
 namespace oxygen::vortex::internal {
@@ -126,6 +130,12 @@ namespace {
         uploader_->CreateRingBufferStaging(frame::kFramesInFlight, kAlignment));
       pass_ = std::make_unique<RowWritePass>(
         observer_ptr { gfx_.get() }, *staging_, nullptr);
+      meshes_ = std::make_unique<resources::GeometryResidency>(
+        observer_ptr { gfx_.get() }, observer_ptr { uploader_.get() },
+        observer_ptr { staging_.get() }, observer_ptr { &loader_ });
+      materials_ = std::make_unique<resources::MaterialResidency>(
+        observer_ptr { gfx_.get() }, observer_ptr { pass_.get() },
+        observer_ptr { &textures_ }, observer_ptr { &loader_ });
       geometry_
         = MakeGeometryWithLods(1U, glm::vec3 { -1.0F }, glm::vec3 { 1.0F });
       harbour_ = MakeScene("Harbour");
@@ -135,6 +145,8 @@ namespace {
     auto TearDown() -> void override
     {
       harbour_ = {};
+      materials_.reset();
+      meshes_.reset();
       pass_.reset();
       staging_.reset();
       uploader_.reset();
@@ -144,7 +156,11 @@ namespace {
     {
       auto scene = std::make_shared<scene::Scene>(name);
       auto prepared
-        = std::make_unique<PreparedScene>(observer_ptr { gfx_.get() }, scene);
+        = std::make_unique<PreparedScene>(observer_ptr { gfx_.get() }, scene,
+          DrawContent {
+            .meshes = observer_ptr { meshes_.get() },
+            .materials = observer_ptr { materials_.get() },
+          });
       return {
         .scene = std::move(scene),
         .prepared = std::move(prepared),
@@ -164,6 +180,15 @@ namespace {
     static auto Move(scene::SceneNode& crate, const float x) -> void
     {
       crate.GetTransform().SetLocalPosition({ x, 0.0F, 0.0F });
+    }
+
+    [[nodiscard]] static auto CameraAt(const float x) -> ResolvedView
+    {
+      auto params = ResolvedView::Params {
+        .camera_position = glm::vec3 { x, 0.0F, 0.0F },
+      };
+      params.view_config.viewport = { .width = 1000.0F, .height = 1000.0F };
+      return ResolvedView { params };
     }
 
     auto BeginFrame(const std::vector<DrawnScene*>& scenes) -> void
@@ -238,6 +263,10 @@ namespace {
     std::unique_ptr<upload::UploadCoordinator> uploader_;
     std::shared_ptr<vortex::testing::FakeStagingProvider> staging_;
     std::unique_ptr<RowWritePass> pass_;
+    vortex::testing::FakeAssetLoader loader_;
+    vortex::testing::FakeTextureResidency textures_;
+    std::unique_ptr<resources::GeometryResidency> meshes_;
+    std::unique_ptr<resources::MaterialResidency> materials_;
     std::shared_ptr<data::GeometryAsset> geometry_;
     std::uint64_t frame_ { 0U };
     DrawnScene harbour_;
@@ -272,9 +301,9 @@ namespace {
     });
     constexpr auto kView = ViewId { 7U };
     const auto shown = [&] -> data::LodIndex {
-      auto& lods = harbour_.prepared->StartView(kView, true).lods;
-      lods.Choose(harbour_.prepared->GetLodInputs(), {});
-      return lods.At(harbour_.prepared->FindShape(crate.GetHandle()));
+      harbour_.prepared->PrepareView(kView, true, CameraAt(0.0F));
+      return harbour_.prepared->View(kView).lods.At(
+        harbour_.prepared->FindShape(crate.GetHandle()));
     };
     ASSERT_TRUE(Draw(harbour_));
     EXPECT_EQ(shown(), data::LodIndex { 0U });
@@ -314,10 +343,8 @@ namespace {
     const auto radius = harbour_.prepared->Shapes().At(shape).sphere.w;
     const auto look_from
       = [&](const ViewId view, const float radii) -> data::LodIndex {
-      auto& lods = harbour_.prepared->StartView(view, true).lods;
-      lods.Choose(harbour_.prepared->GetLodInputs(),
-        { .position = { radii * radius, 0.0F, 0.0F } });
-      return lods.At(shape);
+      harbour_.prepared->PrepareView(view, true, CameraAt(radii * radius));
+      return harbour_.prepared->View(view).lods.At(shape);
     };
     constexpr auto kNear = ViewId { 1U };
     constexpr auto kFar = ViewId { 2U };
@@ -502,7 +529,7 @@ namespace {
     for (const auto& set_failing : fail_in) {
       Move(stopping, ++x);
       ASSERT_TRUE(DrawNextFrame(harbour_));
-      const auto before = harbour_.prepared->GetStats();
+      const auto before = harbour_.prepared->GetShapeStats();
       Move(moved, ++x);
       const auto added = AddCrate(harbour_, x);
 
@@ -514,8 +541,8 @@ namespace {
       ASSERT_TRUE(DrawNextFrame(harbour_));
 
       EXPECT_EQ(harbour_.prepared->FindShape(added.GetHandle()), shape);
-      EXPECT_EQ(harbour_.prepared->GetStats().ready, before.ready + 1U);
-      EXPECT_EQ(harbour_.prepared->GetStats().added, before.added + 1U);
+      EXPECT_EQ(harbour_.prepared->GetShapeStats().ready, before.ready + 1U);
+      EXPECT_EQ(harbour_.prepared->GetShapeStats().added, before.added + 1U);
       EXPECT_EQ(RowOf(harbour_, moved).world[3].x, x);
       EXPECT_EQ(RowOf(harbour_, added).world[3].x, x);
       EXPECT_EQ(RowOf(harbour_, stopping).world[3].x, x - 1.0F);
@@ -643,7 +670,7 @@ namespace {
     EXPECT_NE(harbour_.prepared->FindShape(barrel.GetHandle()), old_shape);
     EXPECT_EQ(RowOf(harbour_, barrel).world[3].x, 30.0F);
     EXPECT_EQ(MotionOf(harbour_, barrel), 0.0F);
-    EXPECT_EQ(harbour_.prepared->GetStats().ready, 1U);
+    EXPECT_EQ(harbour_.prepared->GetShapeStats().ready, 1U);
   }
 
   NOLINT_TEST_F(PreparedSceneTest, ChangedShapesTellWhereTheyWereBefore)
@@ -740,7 +767,7 @@ namespace {
           now[node] = *place;
         }
         EXPECT_EQ(shapes.size(), crates.size());
-        EXPECT_EQ(yard.prepared->GetStats().ready, crates.size());
+        EXPECT_EQ(yard.prepared->GetShapeStats().ready, crates.size());
       };
 
       for (auto i = 0U; i < kFrames && !HasFatalFailure(); ++i) {

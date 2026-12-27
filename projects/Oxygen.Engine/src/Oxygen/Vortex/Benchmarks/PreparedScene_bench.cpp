@@ -41,7 +41,6 @@
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.h>
 #include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Upload/StagingProvider.h>
@@ -95,7 +94,11 @@ public:
       observer_ptr { &loader_ });
     scene_ = std::make_shared<oxygen::scene::Scene>("Harbour");
     prepared_
-      = std::make_unique<oxygen::vortex::sceneprep::PreparedScene>(gfx, scene_);
+      = std::make_unique<oxygen::vortex::sceneprep::PreparedScene>(gfx, scene_,
+        oxygen::vortex::sceneprep::DrawContent {
+          .meshes = observer_ptr { meshes_.get() },
+          .materials = observer_ptr { materials_.get() },
+        });
     AddCrates(size.shapes);
     WaitForMeshes();
   }
@@ -139,18 +142,7 @@ public:
   {
     prepared_->Prepare(oxygen::frame::SequenceNumber { frame_ });
     for (auto i = 0U; i < view_count_; ++i) {
-      auto& view = prepared_->StartView(ViewId { i + 1U }, true);
-      view.lods.Choose(prepared_->GetLodInputs(),
-        {
-          .position = camera_.CameraPosition(),
-          .focal_length = camera_.FocalLengthPixels(),
-        });
-      prepared_->PrepareDraws(view,
-        oxygen::vortex::sceneprep::ViewDepth { camera_ },
-        {
-          .meshes = observer_ptr { meshes_.get() },
-          .materials = observer_ptr { materials_.get() },
-        });
+      prepared_->PrepareView(ViewId { i + 1U }, true, camera_);
     }
     meshes_->EnsureFrameResources();
     if (!materials_->SendChanges()

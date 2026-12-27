@@ -55,8 +55,8 @@ if(WIN32)
   find_package(benchmark CONFIG REQUIRED)
   add_executable(
     Oxygen.Vortex.ScenePrep.Benchmarks
+    "ChooseLods_bench.cpp"
     "PreparedScene_bench.cpp"
-    "ShownLods_bench.cpp"
   )
   target_link_libraries(
     Oxygen.Vortex.ScenePrep.Benchmarks

@@ -21,6 +21,7 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
+#include <Oxygen/Vortex/ScenePrep/ViewStages.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep::testing {
@@ -120,7 +121,7 @@ namespace {
     ShapeIndex index;
   };
 
-  class ShownLodsTest : public ::testing::Test {
+  class ChooseLodsTest : public ::testing::Test {
   protected:
     auto SetUp() -> void override
     {
@@ -149,7 +150,7 @@ namespace {
   };
 
   //! The camera goes away and comes back, in steps that are never at a border.
-  NOLINT_TEST_F(ShownLodsTest, EachShapeShowsWhatItsPolicySays)
+  NOLINT_TEST_F(ChooseLodsTest, EachShapeShowsWhatItsPolicySays)
   {
     constexpr auto kSteps = 700;
     constexpr auto kNearest = 0.5F;
@@ -160,7 +161,7 @@ namespace {
     for (auto step = -kSteps; step <= kSteps; ++step) {
       const auto distance = kNearest
         * std::pow(kGrowth, static_cast<float>(kSteps - std::abs(step)));
-      view.Choose(inputs_, CameraAt(distance));
+      ChooseLods(inputs_, CameraAt(distance), view);
       for (auto i = std::size_t { 0U }; i < cases_.size(); ++i) {
         const auto& shape = cases_.at(i);
         expected.at(i) = FollowPolicy(
@@ -175,25 +176,25 @@ namespace {
     EXPECT_EQ(std::ranges::max(coarsest), kMaxLodCount - 1U);
   }
 
-  NOLINT_TEST_F(ShownLodsTest, ShapeAtABorderStaysAtItsLod)
+  NOLINT_TEST_F(ChooseLodsTest, ShapeAtABorderStaysAtItsLod)
   {
     const auto shape = Add(
       DistancePolicy { .thresholds = { 10.0F }, .hysteresis_ratio = 0.1F }, 2U);
     auto from_near = ShownLods {};
     auto from_far = ShownLods {};
-    from_near.Choose(inputs_, CameraAt(kSphere.w));
-    from_far.Choose(inputs_, CameraAt(kSphere.w * 100.0F));
+    ChooseLods(inputs_, CameraAt(kSphere.w), from_near);
+    ChooseLods(inputs_, CameraAt(kSphere.w * 100.0F), from_far);
 
     for (const auto radii : { 10.5F, 9.5F, 10.9F, 9.1F, 10.0F }) {
-      from_near.Choose(inputs_, CameraAt(kSphere.w * radii));
-      from_far.Choose(inputs_, CameraAt(kSphere.w * radii));
+      ChooseLods(inputs_, CameraAt(kSphere.w * radii), from_near);
+      ChooseLods(inputs_, CameraAt(kSphere.w * radii), from_far);
       EXPECT_EQ(from_near.At(shape), LodIndex { 0U });
       EXPECT_EQ(from_far.At(shape), LodIndex { 1U });
     }
   }
 
   //! A camera that jumps does not leave a shape at a LOD for another distance.
-  NOLINT_TEST_F(ShownLodsTest, JumpGoesOverSeveralLods)
+  NOLINT_TEST_F(ChooseLodsTest, JumpGoesOverSeveralLods)
   {
     const auto shape = Add(
       DistancePolicy {
@@ -202,25 +203,25 @@ namespace {
       },
       3U);
     auto view = ShownLods {};
-    view.Choose(inputs_, CameraAt(kSphere.w * 50.0F));
+    ChooseLods(inputs_, CameraAt(kSphere.w * 50.0F), view);
     EXPECT_EQ(view.At(shape), LodIndex { 2U });
     // Inside the margin of the first border, and far inside the second.
-    view.Choose(inputs_, CameraAt(kSphere.w * 1.9F));
+    ChooseLods(inputs_, CameraAt(kSphere.w * 1.9F), view);
     EXPECT_EQ(view.At(shape), LodIndex { 1U });
-    view.Choose(inputs_, CameraAt(kSphere.w));
+    ChooseLods(inputs_, CameraAt(kSphere.w), view);
     EXPECT_EQ(view.At(shape), LodIndex { 0U });
   }
 
   //! As when a sky or a vehicle moves with the camera.
-  NOLINT_TEST_F(ShownLodsTest, FixedLodIsShownFromInsideTheShape)
+  NOLINT_TEST_F(ChooseLodsTest, FixedLodIsShownFromInsideTheShape)
   {
     const auto shape = Add(FixedPolicy { .index = LodIndex { 2U } }, 4U);
     auto view = ShownLods {};
-    view.Choose(inputs_, CameraAt(0.0F));
+    ChooseLods(inputs_, CameraAt(0.0F), view);
     EXPECT_EQ(view.At(shape), LodIndex { 2U });
   }
 
-  NOLINT_TEST_F(ShownLodsTest, ViewWithoutHeightTakesTheFinestBySize)
+  NOLINT_TEST_F(ChooseLodsTest, ViewWithoutHeightTakesTheFinestBySize)
   {
     const auto shape = Add(
       ScreenSpaceErrorPolicy {
@@ -230,20 +231,20 @@ namespace {
       2U);
     auto view = ShownLods {};
     auto camera = CameraAt(kSphere.w * 1000.0F);
-    view.Choose(inputs_, camera);
+    ChooseLods(inputs_, camera, view);
     EXPECT_EQ(view.At(shape), LodIndex { 1U });
     camera.focal_length = 0.0F;
-    view.Choose(inputs_, camera);
+    ChooseLods(inputs_, camera, view);
     EXPECT_EQ(view.At(shape), LodIndex { 0U });
   }
 
-  NOLINT_TEST_F(ShownLodsTest, LastLodCanBeKept)
+  NOLINT_TEST_F(ChooseLodsTest, LastLodCanBeKept)
   {
     const auto shape = Add(
       DistancePolicy { .thresholds = { 10.0F }, .hysteresis_ratio = 0.1F }, 2U);
     auto view = ShownLods {};
     for (auto frame = 0; frame < 3; ++frame) {
-      view.Choose(inputs_, CameraAt(kSphere.w * 50.0F));
+      ChooseLods(inputs_, CameraAt(kSphere.w * 50.0F), view);
       EXPECT_EQ(view.At(shape), LodIndex { 1U });
       EXPECT_EQ(view.LastAt(shape), LodIndex { 0U });
       view.KeepLast(shape);
@@ -251,19 +252,19 @@ namespace {
     }
   }
 
-  NOLINT_TEST_F(ShownLodsTest, ShapeAtTheIndexOfAnotherStartsAnew)
+  NOLINT_TEST_F(ChooseLodsTest, ShapeAtTheIndexOfAnotherStartsAnew)
   {
     const auto policy
       = DistancePolicy { .thresholds = { 10.0F }, .hysteresis_ratio = 0.1F };
     const auto shape = Add(policy, 2U);
     auto view = ShownLods {};
-    view.Choose(inputs_, CameraAt(kSphere.w * 50.0F));
+    ChooseLods(inputs_, CameraAt(kSphere.w * 50.0F), view);
     EXPECT_EQ(view.At(shape), LodIndex { 1U });
 
     inputs_.Remove(shape);
-    view.Choose(inputs_, CameraAt(kSphere.w * 10.0F));
+    ChooseLods(inputs_, CameraAt(kSphere.w * 10.0F), view);
     inputs_.Put(shape, kSphere, scene::MakeLodBorders(policy, 2U));
-    view.Choose(inputs_, CameraAt(kSphere.w * 10.0F));
+    ChooseLods(inputs_, CameraAt(kSphere.w * 10.0F), view);
     EXPECT_EQ(view.At(shape), LodIndex { 0U });
   }
 

@@ -4,10 +4,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <optional>
 #include <ranges>
 #include <span>
 #include <vector>
+
+#include <glm/mat3x3.hpp>
+#include <glm/matrix.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -21,17 +25,24 @@
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
+#include <Oxygen/Vortex/Resources/ResidentMaterials.h>
+#include <Oxygen/Vortex/Resources/ResidentMeshes.h>
 #include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
+#include <Oxygen/Vortex/ScenePrep/DrawBins.h>
+#include <Oxygen/Vortex/ScenePrep/DrawRows.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
+#include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
 
 namespace {
 
+  using resources::ResidentMaterials;
+  using resources::ResidentMeshes;
   using scene::detail::RenderableComponent;
   using scene::detail::TransformComponent;
 
@@ -62,13 +73,13 @@ namespace {
   }
 
   //! The place of the shape is another one. Decides about its last place.
-  auto ChangePlace(const SceneFrame& frame, const PreparedShape* const known,
+  auto ChangePlace(const SceneFrame& frame, const PreparedShape& known,
     const RenderableComponent& shape, ShapeOnCpu& row) -> PlaceChange
   {
     const auto had_motion_this_frame = row.moved == frame.number;
     row.moved = frame.number;
-    const auto starts_anew = known == nullptr || !known->place.has_value()
-      || known->start != shape.GetStartRevision() || !known->shown
+    const auto starts_anew = !known.place.has_value()
+      || known.start != shape.GetStartRevision() || !known.shown
       || !frame.follows_last || row.started == frame.number;
     row.in_motion = !starts_anew;
     if (starts_anew) {
@@ -76,6 +87,33 @@ namespace {
       return PlaceChange::kReset;
     }
     return had_motion_this_frame ? PlaceChange::kCorrect : PlaceChange::kMove;
+  }
+
+  auto IsRight(const PreparedShape& shape, const PreparedLod& lod,
+    const ResidentMeshes& meshes, const ResidentMaterials& materials) -> bool
+  {
+    const auto mesh = meshes.Find(lod.mesh);
+    return lod.look == shape.look && lod.mirrored == shape.mirrored
+      && mesh != nullptr && mesh->revision == lod.mesh_revision
+      && std::ranges::all_of(lod.draws, [&](const PreparedDraw& draw) -> bool {
+           return materials.Contains(draw.material);
+         });
+  }
+
+  auto HasOtherHoles(
+    const PreparedDraw& draw, const ResidentMaterials& materials) -> bool
+  {
+    return draw.holes != MaterialRevision {}
+    && draw.holes != materials.RevisionOf(draw.material);
+  }
+
+  auto ReleaseDraws(const PreparedLod& lod, DrawRows& draws, DrawBins& bins)
+    -> void
+  {
+    for (const auto& draw : lod.draws) {
+      bins.Remove(draw.row.index);
+      draws.Release(draw.row);
+    }
   }
 
 } // namespace
@@ -134,35 +172,41 @@ auto TransformResolveStage(const SceneFrame& frame,
 
   for (const auto& now : outdated.different) {
     const auto& shape = *now.shape;
-    const auto* const known = prepared.Find(now.handle);
-    const auto row
-      = known != nullptr ? known->row : rows.Add({ .node = now.handle });
-    auto& on_cpu = rows.At(row.index);
+    const auto is_new = prepared.Find(now.handle) == nullptr;
+    if (is_new) {
+      prepared.Add({
+        .node = now.handle,
+        .row = rows.Add({ .node = now.handle }),
+      });
+    }
+    const auto& known = *prepared.Find(now.handle);
+    const auto index = known.row.index;
+    auto& on_cpu = rows.At(index);
     changed.push_back({
-      .index = row.index,
-      .sphere_before
-      = known != nullptr ? std::optional { on_cpu.sphere } : std::nullopt,
+      .index = index,
+      .sphere_before = is_new ? std::nullopt : std::optional { on_cpu.sphere },
     });
     on_cpu.sphere = shape.GetWorldBoundingSphere(std::nullopt);
 
-    if (known == nullptr || !HasSamePlace(*known, shape)) {
+    auto mirrored = known.mirrored;
+    if (!HasSamePlace(known, shape)) {
       const auto& world
         = now.node->GetComponent<TransformComponent>().GetWorldMatrix();
       DCHECK_F(transforms::IsFinite(world), "'{}' is at no place that exists",
         now.node->GetName());
       writes.push_back({
-        .shape = row.index,
+        .shape = index,
         .change = ChangePlace(frame, known, shape, on_cpu),
         .world = world,
       });
+      mirrored = glm::determinant(glm::mat3 { world }) < 0.0F;
     }
-    prepared.Put({
-      .node = now.handle,
-      .row = row,
-      .look = shape.GetLookRevision(),
-      .place = shape.GetPlaceRevision(),
-      .start = shape.GetStartRevision(),
-      .shown = IsShown(now),
+    prepared.Change(now.handle, [&](PreparedShape& known_now) -> void {
+      known_now.look = shape.GetLookRevision();
+      known_now.place = shape.GetPlaceRevision();
+      known_now.start = shape.GetStartRevision();
+      known_now.shown = IsShown(now);
+      known_now.mirrored = mirrored;
     });
   }
 
@@ -189,6 +233,90 @@ auto UpdateLodInputs(const OutdatedShapes& outdated,
     lod_inputs.Put(known->row.index, rows.At(known->row.index).sphere,
       scene::MakeLodBorders(
         now.shape->GetLodPolicy(), now.shape->EffectiveLodCount()));
+  }
+}
+
+auto ReleaseGoneDraws(const std::span<const PreparedShape> gone,
+  DrawRows& draws, DrawBins& bins) -> void
+{
+  for (const auto& shape : gone) {
+    for (const auto& lod : shape.lods) {
+      ReleaseDraws(lod, draws, bins);
+    }
+  }
+}
+
+auto DrawsPreFilter(const std::span<const scene::NodeHandle> nodes,
+  const ShapeRows& shapes, const ResidentMeshes& meshes,
+  const ResidentMaterials& materials, PreparedShapes& prepared, DrawBins& bins,
+  ChangedRows<ShapeIndex>& changed) -> std::vector<scene::NodeHandle>
+{
+  auto outdated = std::vector<scene::NodeHandle> {};
+  for (const auto& node : nodes) {
+    const auto* const shape = prepared.Find(node);
+    CHECK_F(shape != nullptr, "the shape has no row yet");
+    if (!shape->shown) {
+      // Its draws keep their rows, for when it is shown again.
+      for (const auto& draw : shape->lods
+          | std::views::transform(&PreparedLod::draws) | std::views::join) {
+        bins.Remove(draw.row.index);
+      }
+      continue;
+    }
+
+    const auto has_other_holes
+      = std::ranges::any_of(shape->lods, [&](const PreparedLod& lod) -> bool {
+          return std::ranges::any_of(
+            lod.draws, [&](const PreparedDraw& draw) -> bool {
+              return HasOtherHoles(draw, materials);
+            });
+        });
+    if (has_other_holes) {
+      prepared.Change(node, [&](PreparedShape& now) -> void {
+        for (auto& draw : now.lods | std::views::transform(&PreparedLod::draws)
+            | std::views::join) {
+          if (HasOtherHoles(draw, materials)) {
+            draw.holes = materials.RevisionOf(draw.material);
+          }
+        }
+      });
+      const auto index = shape->row.index;
+      changed.push_back(
+        { .index = index, .sphere_before = shapes.At(index).sphere });
+    }
+
+    const auto are_right
+      = std::ranges::all_of(shape->lods, [&](const PreparedLod& lod) -> bool {
+          return IsRight(*shape, lod, meshes, materials);
+        });
+    if (!are_right) {
+      prepared.Change(node, [&](PreparedShape& now) -> void {
+        for (auto& lod : now.lods) {
+          lod.is_outdated = !IsRight(now, lod, meshes, materials);
+        }
+      });
+      outdated.push_back(node);
+    }
+  }
+  return outdated;
+}
+
+auto ReleaseOutdatedDraws(const std::span<const scene::NodeHandle> outdated,
+  PreparedShapes& prepared, DrawRows& draws, DrawBins& bins) -> void
+{
+  for (const auto& node : outdated) {
+    const auto* const shape = prepared.Find(node);
+    if (shape == nullptr || !shape->shown) {
+      continue;
+    }
+    prepared.Change(node, [&](PreparedShape& now) -> void {
+      std::erase_if(now.lods, [&](const PreparedLod& lod) -> bool {
+        if (lod.is_outdated) {
+          ReleaseDraws(lod, draws, bins);
+        }
+        return lod.is_outdated;
+      });
+    });
   }
 }
 
