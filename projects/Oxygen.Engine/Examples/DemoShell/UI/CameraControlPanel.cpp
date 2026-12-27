@@ -334,11 +334,13 @@ auto DrawCameraKeys(const CameraControlMode mode) -> void
     || !ImGui::BeginTable("Keys", 2, ImGuiTableFlags_SizingFixedFit)) {
     return;
   }
+  ImGui::TableSetupColumn("Input", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableSetupColumn("Effect", ImGuiTableColumnFlags_WidthStretch);
   for (const auto& key : keys) {
     ImGui::TableNextColumn();
     ImGui::TextUnformatted(key.input);
     ImGui::TableNextColumn();
-    ImGui::TextUnformatted(key.effect);
+    ImGui::TextWrapped("%s", key.effect);
   }
   ImGui::EndTable();
 }
