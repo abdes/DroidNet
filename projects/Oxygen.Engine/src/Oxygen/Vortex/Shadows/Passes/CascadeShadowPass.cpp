@@ -36,6 +36,7 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex::shadows {
@@ -127,7 +128,7 @@ auto CascadeShadowPass::OnFrameStart(
 
 auto CascadeShadowPass::RefineWaitingMaps(
   const std::span<const PreparedViewShadowInput> views,
-  const std::span<const FrameLocalLightSelection> lights) -> void
+  const LocalLights& lights) -> void
 {
   struct Candidate {
     observer_ptr<const PreparedViewShadowInput> view;
@@ -162,9 +163,9 @@ auto CascadeShadowPass::RefineWaitingMaps(
       continue;
     }
     refinement_sides_left_ -= sides;
-    const auto& light = lights[waiting.selection.get()];
+    const auto& light = lights.At(waiting.light);
     internal::PrepareLocalShadowRequest(
-      *view, light, waiting.selection, waiting.quality, request);
+      *view, light, waiting.light, waiting.quality, request);
     quality_history_.at(view->view_id).lights.at(light.source_node)
       = { .resolution = waiting.quality.resolution };
     std::erase_if(prepared->waiting, [&](const auto& other) -> bool {
@@ -175,7 +176,7 @@ auto CascadeShadowPass::RefineWaitingMaps(
 
 auto CascadeShadowPass::ReconcileLocalFamily(
   const std::span<const PreparedViewShadowInput> views,
-  const std::span<const FrameLocalLightSelection> lights) -> void
+  const LocalLights& lights) -> void
 {
   RefineWaitingMaps(views, lights);
   family_requests_.clear();
@@ -191,32 +192,28 @@ auto CascadeShadowPass::ReconcileLocalFamily(
 }
 
 auto CascadeShadowPass::PrepareLocalRequests(
-  std::span<const PreparedViewShadowInput> views,
-  const FrameLightSelection* selection) -> void
+  std::span<const PreparedViewShadowInput> views, const LocalLights& lights,
+  const std::uint64_t selection_epoch) -> void
 {
-  const auto lights = selection
-    ? std::span<const FrameLocalLightSelection>(selection->local_lights)
-    : std::span<const FrameLocalLightSelection> {};
-  const auto epoch = selection ? selection->selection_epoch : 0;
   for (const auto& view : views) {
     auto& prepared = prepared_locals_[view.view_id];
     const auto revision
       = view.prepared_scene ? view.prepared_scene->preparation_revision : 0;
-    if (revision != 0 && epoch != 0 && prepared.frame == current_sequence_
+    if (revision != 0 && selection_epoch != 0
+      && prepared.frame == current_sequence_
       && prepared.preparation_revision == revision
-      && prepared.selection_epoch == epoch
+      && prepared.selection_epoch == selection_epoch
       && prepared.scene_generation == view.scene_generation) {
       continue;
     }
     auto& history = PrepareQualityHistory(view, lights);
     prepared.waiting.clear();
     size_t count = 0;
-    for (const auto& [index, light] : std::views::enumerate(lights)) {
+    for (const auto light_index : lights.active) {
+      const auto& light = lights.At(light_index);
       if (!internal::HasLocalShadowInfluence(light, view.resolved_view.get())) {
         continue;
       }
-      const auto light_index
-        = LightSelectionIndex { static_cast<std::uint32_t>(index) };
       const auto ceiling
         = allocator_->ResolveLocalResolution(light.shadow_resolution_hint);
       const auto old = history.lights.find(light.source_node);
@@ -231,7 +228,7 @@ auto CascadeShadowPass::PrepareLocalRequests(
       auto& request = prepared.requests.at(position);
       auto current = LocalQuality { .resolution = quality.resolution };
       if (quality.resolution == 0) {
-        request.selection = light_index;
+        request.light = light_index;
         request.content.resolution = 0;
         request.content.casters.clear();
         request.content.reusable = false;
@@ -259,7 +256,7 @@ auto CascadeShadowPass::PrepareLocalRequests(
               .waiting_since = since,
             };
             prepared.waiting.push_back({
-              .selection = light_index,
+              .light = light_index,
               .request = position,
               .quality = quality,
               .steps = ResolutionSteps(previous.resolution, quality.resolution),
@@ -278,14 +275,14 @@ auto CascadeShadowPass::PrepareLocalRequests(
     prepared.requests.resize(count);
     prepared.frame = current_sequence_;
     prepared.preparation_revision = revision;
-    prepared.selection_epoch = epoch;
+    prepared.selection_epoch = selection_epoch;
     prepared.scene_generation = view.scene_generation;
   }
 }
 
 auto CascadeShadowPass::PrepareQualityHistory(
-  const PreparedViewShadowInput& view,
-  const std::span<const FrameLocalLightSelection> lights) -> ViewQuality&
+  const PreparedViewShadowInput& view, const LocalLights& lights)
+  -> ViewQuality&
 {
   auto& history = quality_history_[view.view_id];
   if (history.scene_generation != view.scene_generation) {
@@ -294,16 +291,16 @@ auto CascadeShadowPass::PrepareQualityHistory(
   }
   history.last_used = current_sequence_;
   auto active = std::unordered_set<scene::NodeHandle> {};
-  for (const auto& light : lights) {
-    active.insert(light.source_node);
+  for (const auto light : lights.active) {
+    active.insert(lights.At(light).source_node);
   }
   std::erase_if(history.lights,
     [&](const auto& entry) -> auto { return !active.contains(entry.first); });
   return history;
 }
 
-auto CascadeShadowPass::RetainLocalSources(const PreparedViewShadowInput& view,
-  const std::span<const FrameLocalLightSelection> lights) -> void
+auto CascadeShadowPass::RetainLocalSources(
+  const PreparedViewShadowInput& view, const LocalLights& lights) -> void
 {
   allocator_->RetainLocalSources(view.view_id, view.scene_generation, lights);
 }
@@ -369,7 +366,7 @@ auto CascadeShadowPass::RenderLocalView(
   auto outdated = std::vector<std::shared_ptr<internal::ShadowMapVersion>> {};
   for (const auto& request : prepared_locals_.at(view_input.view_id).requests) {
     if (request.content.resolution == 0) {
-      state.quality_omissions.push_back(request.selection);
+      state.quality_omissions.push_back(request.light);
       continue;
     }
     acquired.push_back({
@@ -406,7 +403,7 @@ auto CascadeShadowPass::RenderLocalView(
       record.surface_srv = slot.backing->srv;
       record.first_array_layer
         = ShadowArrayLayer { slot.offset * kCubeLocalShadowFaceCount };
-      record.selection_index = request->selection;
+      record.light_index = request->light;
       record.shadow_strength = request->strength;
       record.pcf_sample_count
         = PointPcfSampleCount(renderer_.GetShadowQualityTier());
@@ -416,7 +413,7 @@ auto CascadeShadowPass::RenderLocalView(
       auto record = std::get<ProjectedLocalShadowRecord>(request->projection);
       record.surface_srv = slot.backing->srv;
       record.array_layer = ShadowArrayLayer { slot.offset };
-      record.selection_index = request->selection;
+      record.light_index = request->light;
       record.shadow_strength = request->strength;
       state.projected_records.push_back(record);
       add_surface(state.projected_surfaces, slot.backing->texture);

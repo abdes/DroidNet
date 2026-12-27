@@ -20,7 +20,7 @@ struct ForwardLocalLightRecord
     float inverse_cone_cosine_width;
     uint kind;
     uint flags;
-    uint selection_index;
+    uint light_index; // where the record is
     uint3 reserved;
 };
 

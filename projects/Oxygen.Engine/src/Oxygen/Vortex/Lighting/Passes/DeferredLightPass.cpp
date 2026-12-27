@@ -34,7 +34,7 @@
 #include <Oxygen/Vortex/Diagnostics/ShaderDebugModeRegistry.h>
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
-#include <Oxygen/Vortex/Lighting/Internal/LightEvaluationRecords.h>
+#include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
 #include <Oxygen/Vortex/Lighting/Passes/DeferredLightPass.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredLightingPassConstants.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredLightingState.h>
@@ -164,7 +164,7 @@ auto DeferredLightPass::OnFrameStart(
 
 auto DeferredLightPass::Record(RenderContext& ctx,
   graphics::CommandRecorder& recorder, const SceneTextures& scene_textures,
-  const internal::LightEvaluationRecords& lights,
+  const internal::BuiltLightGridFrame& lights,
   const DeferredShadowInputs& shadows) -> std::optional<DeferredLightingState>
 {
   // Cache the owning label; steady-state scope entry needs no label allocation.
@@ -181,10 +181,10 @@ auto DeferredLightPass::Record(RenderContext& ctx,
   const auto terms = GetShaderDebugModeInfo(ctx.shader_debug_mode).lighting;
   if (terms.directional) {
     state.directional_light_count
-      = static_cast<std::uint32_t>(lights.directional.size());
+      = static_cast<std::uint32_t>(lights.directional_lights.size());
   }
   if (terms.local) {
-    state.local_light_count = static_cast<std::uint32_t>(lights.local.size());
+    state.local_light_count = lights.local_lights.active_count;
   }
   if (state.directional_light_count == 0U && state.local_light_count == 0U) {
     return state;

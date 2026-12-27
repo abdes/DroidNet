@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <cstdint>
 #include <exception>
 #include <expected>
 #include <memory>
@@ -17,25 +18,31 @@
 #include <Oxygen/Graphics/Common/AllocationBudget.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
+#include <Oxygen/Vortex/Lighting/Internal/SceneLights.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
 #include <Oxygen/Vortex/Lighting/Passes/DeferredLightPass.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
+#include <Oxygen/Vortex/Lighting/Types/LocalLightTables.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
+#include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex {
 
 LightingService::LightingService(Renderer& renderer)
-  : allocation_budget_(renderer.GetLightingAllocationBudget())
+  : renderer_(renderer)
+  , allocation_budget_(renderer.GetLightingAllocationBudget())
   , light_grid_builder_(
       std::make_unique<lighting::internal::LightGridBuilder>())
   , publisher_(
@@ -57,6 +64,12 @@ auto LightingService::OnFrameStart(
   };
   last_deferred_lighting_state_ = {};
   prepared_lighting_.reset();
+  std::erase_if(scene_lights_, [](const auto& entry) -> bool {
+    return entry.second->GetScene() == nullptr;
+  });
+  for (const auto& [_, lights] : scene_lights_) {
+    lights->OnFrameStart(slot);
+  }
   light_grid_builder_->OnFrameStart(sequence, slot);
   publisher_->OnFrameStart(sequence, slot);
   deferred_pass_->OnFrameStart(sequence, slot);
@@ -80,6 +93,54 @@ auto LightingService::AttachResources(
   return publisher_->AttachResources(view_id, recorder);
 }
 
+auto LightingService::PrepareLights(
+  const scene::Scene& scene, const frame::SequenceNumber frame) -> LocalLights
+{
+  static const auto kProfile = profiling::CpuProfileScopeDesc {
+    .label = "Vortex.Lighting.PrepareLights",
+    .category = profiling::ProfileCategory::kPass,
+  };
+  const auto profile = profiling::CpuProfileScope(kProfile);
+  auto& kept = scene_lights_[scene.GetLifetimeId().get()];
+  if (kept == nullptr) {
+    kept = std::make_unique<lighting::internal::SceneLights>(
+      observer_ptr { renderer_.GetGraphics().get() }, scene.weak_from_this());
+    kept->OnFrameStart(current_slot_);
+  }
+  kept->Prepare(frame);
+  return kept->Lights();
+}
+
+auto LightingService::SendLights(const std::uint64_t scene_generation)
+  -> std::expected<LocalLightTables, LightingPreparationFailure>
+{
+  const auto found = scene_lights_.find(scene_generation);
+  if (found == scene_lights_.end()) {
+    return LocalLightTables {};
+  }
+  auto& lights = *found->second;
+  if (auto failure = lights.FindFailure()) {
+    return std::unexpected(std::move(*failure));
+  }
+  const auto row_write_pass = renderer_.GetRowWritePass();
+  if (row_write_pass == nullptr || !lights.SendChanges(*row_write_pass)) {
+    return std::unexpected(LightingPreparationFailure {
+      .error = LightingPreparationError::kAllocationFailed,
+      .family = LightingSelectionFamily::kLocal,
+    });
+  }
+  return lights.Tables();
+}
+
+auto LightingService::GetLightStats() const -> resources::ResidencyStats
+{
+  auto all = resources::ResidencyStats {};
+  for (const auto& [_, lights] : scene_lights_) {
+    all += lights->GetStats();
+  }
+  return all;
+}
+
 auto LightingService::BuildLightGrid(const FrameLightingInputs& inputs)
   -> std::expected<void, LightingPreparationFailure>
 {
@@ -88,7 +149,13 @@ auto LightingService::BuildLightGrid(const FrameLightingInputs& inputs)
     publisher_->InvalidateViews();
     last_grid_build_state_
       = { .frame_sequence = current_sequence_, .frame_slot = current_slot_ };
-    auto built = light_grid_builder_->Build(inputs);
+    const auto lights = SendLights(inputs.frame_light_set != nullptr
+        ? inputs.frame_light_set->scene_generation
+        : 0U);
+    if (!lights) {
+      return std::unexpected(lights.error());
+    }
+    auto built = light_grid_builder_->Build(inputs, *lights);
     if (!built) {
       return std::unexpected(built.error());
     }
@@ -160,7 +227,7 @@ auto LightingService::RenderDeferredLighting(RenderContext& ctx,
   }
   try {
     auto lit = deferred_pass_->Record(
-      ctx, recorder, scene_textures, prepared_lighting_->evaluation, shadows);
+      ctx, recorder, scene_textures, *prepared_lighting_, shadows);
     if (!lit) {
       last_deferred_lighting_state_ = {};
       return false;

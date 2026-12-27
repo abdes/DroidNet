@@ -1480,8 +1480,8 @@ auto Renderer::RegisterCommands(
     .name = std::string { kCommandVortexResidencyStats },
     .label = "Residency Statistics",
     .help
-    = "Tell which textures, materials, meshes and places of shapes are on the "
-      "GPU, and what was sent there",
+    = "Tell which textures, materials, meshes, places of shapes and lights "
+      "are on the GPU, and what was sent there",
     .flags = commands::CommandFlags::kDevOnly,
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
@@ -1512,6 +1512,7 @@ auto Renderer::ReportResidency() const -> commands::CommandResult
   if (scene_renderer_ != nullptr) {
     add("shapes", scene_renderer_->GetShapeStats());
     add("draws", scene_renderer_->GetDrawStats());
+    add("lights", scene_renderer_->GetLightStats());
   }
   return commands::CommandResult::Success(
     fmt::format("{}", fmt::join(lines, "\n")), std::move(data));

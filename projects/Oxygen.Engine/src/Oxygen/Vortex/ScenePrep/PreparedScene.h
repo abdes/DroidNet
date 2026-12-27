@@ -22,7 +22,6 @@
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/ScenePrep/DrawRows.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
@@ -32,6 +31,7 @@
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLodsOnGpu.h>
 #include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/MeshRevision.h>

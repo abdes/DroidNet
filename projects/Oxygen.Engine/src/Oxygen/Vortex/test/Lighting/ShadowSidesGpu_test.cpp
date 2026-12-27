@@ -149,21 +149,20 @@ namespace {
         = *RendererPublicationProbe::GetSceneRenderer(*renderer_);
       const auto& input
         = RendererPublicationProbe::ShadowViews(scene_renderer).front();
-      const auto& lights
-        = RendererPublicationProbe::LightSelection(scene_renderer).local_lights;
+      const auto lights
+        = RendererPublicationProbe::GetLocalLights(scene_renderer);
       auto result = std::vector<Compared> {};
       auto versions = std::vector<std::shared_ptr<map::ShadowMapVersion>> {};
-      for (auto index = 0U; index < lights.size(); ++index) {
-        const auto& light = lights.at(index);
+      for (const auto index : lights.active) {
+        const auto& light = lights.At(index);
         auto used
           = Service().RetainLocalContent(input.view_id, light.source_node);
         if (!used) {
-          ADD_FAILURE() << "Lamp " << index << " has no map";
+          ADD_FAILURE() << "Lamp " << index.get() << " has no map";
           continue;
         }
         auto request = map::LocalShadowRequest {};
-        map::PrepareLocalShadowRequest(input, light,
-          LightSelectionIndex { index },
+        map::PrepareLocalShadowRequest(input, light, index,
           {
             .resolution = used.Texture()->GetDescriptor().width,
             .strength = 1.0F,

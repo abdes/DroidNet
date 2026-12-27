@@ -51,7 +51,7 @@ struct LightGridBuildStatus {
     uint fallback_cell_count;
     uint required_page_count;
     uint reserved;
-    uint2 selection_revision;
+    uint2 view_generation; // of the build that wrote it
 };
 
 // Matches Vortex/Lighting/Types/LightGridPassConstants.h (176 bytes).

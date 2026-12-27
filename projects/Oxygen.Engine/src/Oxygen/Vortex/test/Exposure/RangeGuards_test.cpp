@@ -651,6 +651,7 @@ NOLINT_TEST_F(
     = [this](const LightingFrameBindings& lighting) -> ShaderVisibleIndex {
     auto view = ViewFrameBindings {};
     view.lighting_frame_slot = PublishFixtureData(lighting);
+    view.lighting_view_generation = lighting.view_generation;
     return PublishFixtureData(view);
   };
   auto settings = scene::ExposureSettings {};
@@ -662,11 +663,11 @@ NOLINT_TEST_F(
   auto grid = LightGridBuildStatus {
     .state = kLightGridBuildFailed,
     .reason = kLightGridReasonGenerationMismatch,
-    .selection_revision = { 7U, 0U },
+    .view_generation = { 7U, 0U },
   };
   auto lighting = LightingFrameBindings {};
   lighting.publication_state = kLightingPublicationRecorded;
-  lighting.selection_revision = grid.selection_revision;
+  lighting.view_generation = grid.view_generation;
   lighting.build_status_srv = PublishFixtureData(grid);
   ctx_.current_view.view_frame_bindings_slot = publish_view_lighting(lighting);
   const auto failed = Run(bright, settings, 1.0F).state;

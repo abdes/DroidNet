@@ -41,6 +41,7 @@
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex::shadows::internal {
@@ -202,12 +203,12 @@ auto ConventionalShadowTargetAllocator::OnFrameStart(
 }
 
 auto ConventionalShadowTargetAllocator::RetainLocalSources(ViewId view_id,
-  std::uint64_t scene_generation,
-  std::span<const FrameLocalLightSelection> lights) -> void
+  std::uint64_t scene_generation, const LocalLights& lights) -> void
 {
   auto& view = Touch(view_id);
   auto active = std::unordered_set<scene::NodeHandle> {};
-  for (const auto& light : lights) {
+  for (const auto index : lights.active) {
+    const auto& light = lights.At(index);
     // Camera rejection never ends a light's ownership.
     if (HasLocalShadowInfluence(light)) {
       active.insert(light.source_node);

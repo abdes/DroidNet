@@ -29,7 +29,6 @@
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
 #include <Oxygen/Vortex/Lighting/Internal/SpatialLightGrid.h>
 #include <Oxygen/Vortex/Lighting/Types/DirectionalLightForwardData.h>
-#include <Oxygen/Vortex/Lighting/Types/ForwardLocalLightRecord.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridMetadata.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
@@ -52,7 +51,7 @@ ForwardLightPublisher::~ForwardLightPublisher() = default;
 
 auto ForwardLightPublisher::EnsurePublishResources() -> bool
 {
-  if (lighting_bindings_publisher_ != nullptr && local_light_buffer_ != nullptr
+  if (lighting_bindings_publisher_ != nullptr
     && grid_metadata_buffer_ != nullptr && directional_light_buffer_ != nullptr
     && build_status_buffer_ != nullptr) {
     return true;
@@ -71,12 +70,6 @@ auto ForwardLightPublisher::EnsurePublishResources() -> bool
       = std::make_unique<::oxygen::vortex::internal::PerViewStructuredPublisher<
         LightingFrameBindings>>(observer_ptr { gfx.get() }, staging,
         inline_transfers, "LightingFrameBindings");
-  }
-  if (local_light_buffer_ == nullptr) {
-    local_light_buffer_ = std::make_unique<upload::TransientStructuredBuffer>(
-      observer_ptr { gfx.get() }, staging,
-      static_cast<std::uint32_t>(sizeof(ForwardLocalLightRecord)),
-      inline_transfers, "LightingService.LocalLights");
   }
   if (grid_metadata_buffer_ == nullptr) {
     grid_metadata_buffer_ = std::make_unique<upload::TransientStructuredBuffer>(
@@ -112,7 +105,6 @@ auto ForwardLightPublisher::OnFrameStart(
   }
 
   lighting_bindings_publisher_->OnFrameStart(sequence, slot);
-  local_light_buffer_->OnFrameStart(sequence, slot);
   grid_metadata_buffer_->OnFrameStart(sequence, slot);
   directional_light_buffer_->OnFrameStart(sequence, slot);
   build_status_buffer_->OnFrameStart(sequence, slot);
@@ -157,12 +149,9 @@ auto ForwardLightPublisher::Publish(const BuiltLightGridFrame& built_frame)
     descriptor = allocation->srv;
     return true;
   };
-  auto local_srv = kInvalidShaderVisibleIndex;
   auto directional_srv = kInvalidShaderVisibleIndex;
-  if (!write(*local_light_buffer_, std::span(built_frame.evaluation.local),
-        local_srv)
-    || !write(*directional_light_buffer_,
-      std::span(built_frame.evaluation.directional), directional_srv)) {
+  if (!write(*directional_light_buffer_,
+        std::span(built_frame.directional_lights), directional_srv)) {
     return std::unexpected(failure);
   }
   auto candidate = std::unordered_map<ViewId, PublishedLightingView> {};
@@ -172,11 +161,10 @@ auto ForwardLightPublisher::Publish(const BuiltLightGridFrame& built_frame)
     failure.view_id = view.view_id;
     auto bindings = view.bindings;
     (*moments)->Publish(bindings);
-    bindings.local_records_srv = local_srv;
     bindings.directional_records_srv = directional_srv;
     auto status = LightGridBuildStatus {
       .state = kLightGridBuildValid,
-      .selection_revision = bindings.selection_revision,
+      .view_generation = bindings.view_generation,
     };
     if (bindings.local_count != 0U) {
       const auto metadata = std::array { view.metadata };
@@ -211,6 +199,7 @@ auto ForwardLightPublisher::Publish(const BuiltLightGridFrame& built_frame)
         .slot = slot,
         .bindings = bindings,
         .brdf_energy = *moments,
+        .light_row_count = built_frame.local_lights.row_count,
       });
   }
   published_views_ = std::move(candidate);
@@ -244,6 +233,7 @@ auto ForwardLightPublisher::PublishShadowReferences(
   }
   auto bindings = it->second.bindings;
   auto brdf_energy = it->second.brdf_energy;
+  const auto light_row_count = it->second.light_row_count;
   // Erase the CPU route first. Already recorded readers retain their immutable
   // allocation; a failed replacement cannot expose an earlier successful view.
   published_views_.erase(it);
@@ -256,7 +246,7 @@ auto ForwardLightPublisher::PublishShadowReferences(
   }
   failure.error = LightingPreparationError::kMissingShadow;
   if (shadows.directional_shadow_references.size() != bindings.directional_count
-    || shadows.local_shadow_references.size() != bindings.local_count
+    || shadows.local_shadow_references.size() != light_row_count
     || (bindings.directional_count != 0U
       && !shadows.directional_shadow_map_srv.IsValid())
     || (bindings.local_count != 0U
@@ -277,6 +267,7 @@ auto ForwardLightPublisher::PublishShadowReferences(
       .slot = slot,
       .bindings = bindings,
       .brdf_energy = std::move(brdf_energy),
+      .light_row_count = light_row_count,
     });
   return {};
 }

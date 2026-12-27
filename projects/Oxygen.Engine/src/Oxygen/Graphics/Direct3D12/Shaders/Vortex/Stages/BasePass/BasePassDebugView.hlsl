@@ -52,7 +52,8 @@ static float3 EvaluateLightGridView(float2 uv, float2 pixel, float device_depth)
     ClusterLightIteration iteration;
     if (!TryResolveClusterLightIteration(
             GetClusterLightRange(lighting.cluster_ranges_srv, cluster),
-            lighting.local_count, lighting.local_indices_srv, iteration)) {
+            lighting.local_count, lighting.active_lights_srv,
+            lighting.local_indices_srv, iteration)) {
         return kDebugMissingColor;
     }
     // No room for the list of this cell: it goes through every light.

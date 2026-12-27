@@ -10,13 +10,12 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <optional>
+#include <memory>
 #include <random>
 #include <span>
 #include <vector>
 
 #include <glm/common.hpp>
-#include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float2.hpp>
@@ -30,6 +29,7 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
+#include <Oxygen/Core/Types/ViewHelpers.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
@@ -38,11 +38,15 @@
 #include <Oxygen/Vortex/Lighting/Types/ClusterLightRange.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
+#include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightCullingConfig.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
+#include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
+#include <Oxygen/Vortex/test/Fixtures/LitScene.h>
 
 namespace oxygen::vortex::testing {
 namespace {
@@ -64,12 +68,12 @@ namespace {
       params.view_config.viewport = viewport;
       params.view_config.reverse_z = true;
       params.view_matrix = view;
-      // Near and far are swapped: depth is reversed.
       params.proj_matrix = orthographic
-        ? glm::orthoRH_ZO(-half_extent.x, half_extent.x, -half_extent.y,
-            half_extent.y, kFar, kNear)
-        : glm::frustumRH_ZO(-half_extent.x * kFar, half_extent.x * kFar,
-            -half_extent.y * kFar, half_extent.y * kFar, kFar, kNear);
+        ? MakeReversedZOrthographicProjectionRH_ZO(-half_extent.x,
+            half_extent.x, -half_extent.y, half_extent.y, kNear, kFar)
+        : MakeReversedZPerspectiveProjectionRH_ZO(
+            2.0F * std::atan(half_extent.y), half_extent.x / half_extent.y,
+            kNear, kFar);
       params.near_plane = kNear;
       params.far_plane = kFar;
       return ResolvedView(params);
@@ -159,8 +163,8 @@ namespace {
     void SetUp() override
     {
       ExposureGpuTest::SetUp();
-      service_.emplace(*renderer_);
-      lights_.scene_generation = 1U;
+      service_ = std::make_unique<LightingService>(*renderer_);
+      lights_.scene_generation = scene_.Generation();
     }
 
     void TearDown() override
@@ -173,13 +177,11 @@ namespace {
     void AddLight(
       const glm::vec3 position, const float range, const float flux = 100.0F)
     {
-      const auto odd = (lights_.local_lights.size() % 2U) != 0U;
-      lights_.local_lights.push_back({
-        .kind = odd ? LocalLightKind::kSpot : LocalLightKind::kPoint,
-        .position = position,
-        .range = range,
-        .luminous_flux_lm = flux,
-      });
+      if (count_++ % 2U == 0U) {
+        scene_.AddPoint({ .range = range, .luminous_flux_lm = flux }, position);
+      } else {
+        scene_.AddSpot({ .range = range, .luminous_flux_lm = flux }, position);
+      }
     }
 
     //! Fills the cells of one more frame.
@@ -193,9 +195,15 @@ namespace {
       };
       ++frame_;
       lights_.selection_epoch = frame_;
-      service_->OnFrameStart(frame::SequenceNumber { frame_ },
-        frame::Slot {
-          static_cast<std::uint32_t>(frame_ % frame::kFramesInFlight.get()) });
+      const auto sequence = frame::SequenceNumber { frame_ };
+      const auto slot = frame::Slot {
+        static_cast<std::uint32_t>(frame_ % frame::kFramesInFlight.get()),
+      };
+      renderer_->GetStagingProvider().NotifyFrameStart(
+        internal::RendererTagFactory::Get(), sequence, slot);
+      service_->OnFrameStart(sequence, slot);
+      scene_.Get().Update();
+      local_lights_ = service_->PrepareLights(scene_.Get(), sequence);
       ASSERT_TRUE(service_->BuildLightGrid(
         { .frame_light_set = &lights_, .active_views = views }));
       WaitForQueueIdle();
@@ -232,17 +240,20 @@ namespace {
       };
     }
 
-    //! Every cell has the lights that a test of each pair finds, in their
-    //! order and each once. Lights at the very edge of a cell may be in or out.
+    //! Every cell has the lights that a test of each pair finds, in the order
+    //! of the list of active ones and each once. Lights at the very edge of a
+    //! cell may be in or out.
     void ExpectListsOfEachPair(const Camera& camera, const CellLists& lists)
     {
       ASSERT_EQ(lists.status.state, kLightGridBuildValid);
       const auto grid = camera.GridSize();
       ASSERT_EQ(lists.ranges.size(), std::size_t { grid.x } * grid.y * grid.z);
       auto centers = std::vector<glm::vec3> {};
-      centers.reserve(lights_.local_lights.size());
-      for (const auto& light : lights_.local_lights) {
-        centers.emplace_back(camera.view * glm::vec4 { light.position, 1.0F });
+      const auto active = local_lights_.active;
+      centers.reserve(active.size());
+      for (const auto light : active) {
+        centers.emplace_back(
+          camera.view * glm::vec4 { local_lights_.At(light).position, 1.0F });
       }
       auto cell = std::size_t { 0U };
       for (auto z = 0U; z < grid.z; ++z) {
@@ -250,7 +261,7 @@ namespace {
           for (auto x = 0U; x < grid.x; ++x, ++cell) {
             const auto& range = lists.ranges.at(cell);
             if (range.offset == kCompleteLightListOffset) {
-              ASSERT_EQ(range.count, lights_.local_lights.size());
+              ASSERT_EQ(range.count, active.size());
               continue;
             }
             ASSERT_LE(range.offset.get(), lists.capacity);
@@ -259,8 +270,9 @@ namespace {
             const auto list = lists.ListOf(cell);
             auto next = list.begin();
             for (auto light = 0U; light < centers.size(); ++light) {
-              const auto& source = lights_.local_lights.at(light);
-              const auto listed = next != list.end() && *next == light;
+              const auto index = active[light];
+              const auto& source = local_lights_.At(index);
+              const auto listed = next != list.end() && *next == index.get();
               if (listed) {
                 ++next;
               }
@@ -283,10 +295,19 @@ namespace {
     }
 
     static constexpr auto kView = ViewId { 1U };
-    FrameLightSelection lights_;
-    std::optional<LightingService> service_;
+    LitScene scene_;
+    std::uint32_t count_ { 0U };
+    FrameLightSelection lights_; //!< Without a directional one.
+    LocalLights local_lights_;
+    std::unique_ptr<LightingService> service_;
     std::uint64_t frame_ { 0U };
   };
+
+  //! Each run of a test has the same numbers, so that a failure comes again.
+  auto MakeRandom(const unsigned seed) -> std::mt19937
+  {
+    return std::mt19937 { seed };
+  }
 
   auto MakeRandomCamera(std::mt19937& random) -> Camera
   {
@@ -326,7 +347,7 @@ namespace {
   //! Cameras are inside the range of some lights, and some lights are behind.
   NOLINT_TEST_P(LightBlocksRandomGpuTest, CellsHaveTheLightsOfATestOfEachPair)
   {
-    auto random = std::mt19937 { GetParam() };
+    auto random = MakeRandom(GetParam());
     const auto pick = [&random](const float low, const float high) -> float {
       return std::uniform_real_distribution<float> { low, high }(random);
     };
@@ -363,7 +384,7 @@ namespace {
   //! One mask of a block has room for 65,536 lights. Those above are not lost.
   NOLINT_TEST_F(LightBlocksGpuTest, SeventyThousandLightsAreSortedInLots)
   {
-    auto random = std::mt19937 { 7U };
+    auto random = MakeRandom(7U);
     const auto pick = [&random](const float low, const float high) -> float {
       return std::uniform_real_distribution<float> { low, high }(random);
     };
@@ -386,8 +407,8 @@ namespace {
     for (auto cell = std::size_t { 0U }; cell < lists.ranges.size(); ++cell) {
       const auto list = lists.ListOf(cell);
       ASSERT_GE(list.size(), 2U);
-      EXPECT_EQ(list.front(), 0U);
-      EXPECT_EQ(list.back(), kCount - 1U);
+      EXPECT_EQ(list.front(), local_lights_.active.front().get());
+      EXPECT_EQ(list.back(), local_lights_.active.back().get());
     }
     static_assert(kCount > kLot);
   }
@@ -396,7 +417,7 @@ namespace {
   //! needed.
   NOLINT_TEST_F(LightBlocksGpuTest, ListsGrowToWhatTheCellsNeed)
   {
-    auto random = std::mt19937 { 3U };
+    auto random = MakeRandom(3U);
     const auto pick = [&random](const float low, const float high) -> float {
       return std::uniform_real_distribution<float> { low, high }(random);
     };

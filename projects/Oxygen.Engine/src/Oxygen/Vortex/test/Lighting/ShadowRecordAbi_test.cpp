@@ -82,8 +82,9 @@ namespace {
           };
           // One occluder texel, `gap` in front of the probed sample; scenario
           // 2 places it beyond the trace thickness so the ray misses it.
+          constexpr auto kPixelCount = std::size_t { 64U } * 64U;
           auto pixels = std::vector<std::uint32_t>(
-            64U * 64U, std::bit_cast<std::uint32_t>(reverse ? 0.0F : 1.0F));
+            kPixelCount, std::bit_cast<std::uint32_t>(reverse ? 0.0F : 1.0F));
           const auto gap = scenario == 2U ? 0.08F : 0.001F;
           const auto occluder = sample + glm::vec3(0, 0, gap);
           if (inside(uv_of(sample))) {
@@ -413,7 +414,7 @@ namespace {
       .world_texel_size = 0.75F,
       .surface_srv = ShaderVisibleIndex { 0x80000001U },
       .array_layer = ShadowArrayLayer { 0x01000003U },
-      .selection_index = LightSelectionIndex { 0x80000005U },
+      .light_index = LightIndex { 0x80000005U },
       .shadow_strength = 0.25F,
       .inverse_resolution = { 0.0625F, 0.03125F },
     };
@@ -426,7 +427,7 @@ namespace {
       .world_texel_size = projected.world_texel_size,
       .surface_srv = projected.surface_srv,
       .first_array_layer = projected.array_layer,
-      .selection_index = projected.selection_index,
+      .light_index = projected.light_index,
       .shadow_strength = projected.shadow_strength,
       .inverse_resolution = projected.inverse_resolution,
       .pcf_sample_count = 5U,
@@ -440,7 +441,7 @@ namespace {
     projected_second.light_view_projection *= 8.0F;
     projected_second.surface_srv = kInvalidShaderVisibleIndex;
     projected_second.array_layer = kInvalidShadowArrayLayer;
-    projected_second.selection_index = kInvalidLightSelectionIndex;
+    projected_second.light_index = kInvalidLightIndex;
     auto cube_second = cube;
     cube_second.pcf_sample_count = 29U;
     for (auto& face : cube_second.face_light_view_projection) {
@@ -448,7 +449,7 @@ namespace {
     }
     cube_second.surface_srv = kInvalidShaderVisibleIndex;
     cube_second.first_array_layer = kInvalidShadowArrayLayer;
-    cube_second.selection_index = kInvalidLightSelectionIndex;
+    cube_second.light_index = kInvalidLightIndex;
     const auto projected_records = std::array {
       ProjectedLocalShadowRecord {},
       projected,
@@ -469,6 +470,7 @@ namespace {
               word(static_cast<float>(lane * face * (second ? 8U : 1U))));
           }
         }
+        const auto cube_sample_count = second ? 29U : 5U;
         const auto tail = std::array {
           word(-1),
           word(2),
@@ -484,7 +486,7 @@ namespace {
           word(0.25F),
           word(0.0625F),
           word(0.03125F),
-          cube_projection ? (second ? 29U : 5U) : 0U,
+          cube_projection ? cube_sample_count : 0U,
           0U,
         };
         expected.insert(expected.end(), tail.begin(), tail.end());

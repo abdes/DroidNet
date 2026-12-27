@@ -75,10 +75,10 @@
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 // ON_CALL names the GetModuleByType mock this header declares.
-#include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestEngine.h> // IWYU pragma: keep
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
@@ -276,12 +276,15 @@ namespace {
         glm::quat { 0.92387953F, 0.38268343F, 0, 0 }));
     }
     SetSurface(data::MaterialDomain::kOpaque);
-    auto observed = std::vector<FrameLocalLightSelection> {};
+    auto observed = std::vector<LocalLight> {};
     probe->inspect = [&](const auto&, const auto&, unsigned) -> auto {
       const auto* owner
         = RendererPublicationProbe::GetSceneRenderer(*renderer_);
-      observed
-        = RendererPublicationProbe::GetFrameLightSelection(*owner).local_lights;
+      const auto lights = RendererPublicationProbe::GetLocalLights(*owner);
+      observed.clear();
+      for (const auto light : lights.active) {
+        observed.push_back(lights.At(light));
+      }
     };
     for (const unsigned phase : { 0U, 1U, 2U }) {
       if (phase == 1U) {

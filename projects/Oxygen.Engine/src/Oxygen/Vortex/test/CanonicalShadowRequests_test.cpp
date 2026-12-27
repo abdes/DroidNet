@@ -14,7 +14,8 @@
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
-#include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/MeshRevision.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
@@ -27,7 +28,7 @@ namespace {
     ShadowCasterDependencies pool;
     std::array<ShadowCaster, 1> casters {};
     std::vector<ShadowCasterDependency> dependencies;
-    FrameLocalLightSelection light;
+    LocalLight light;
     auto SetUp() -> void override
     {
       casters[0].record.node = scene::NodeHandle { 2, 1 };
@@ -46,7 +47,7 @@ namespace {
         .shadow_caster_dependencies = dependencies,
         .shadow_dependencies_available = true,
       };
-      PrepareLocalShadowRequest(view, light, LightSelectionIndex { 0 },
+      PrepareLocalShadowRequest(view, light, LightIndex { 0 },
         { .resolution = 512U, .strength = 1.0F }, request);
       return request;
     }

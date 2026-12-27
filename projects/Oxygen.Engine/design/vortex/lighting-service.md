@@ -14,12 +14,12 @@ validation of this complete path, including pre-existing defects and necessary
 dependencies in scene/editor input, shaders, shadows and resource lifetime. Both
 correctness and performance must pass; an existing limitation is repair work.
 
-| Stage/consumer | Responsibility                                                                                                                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stage 6        | Prepare shared immutable light records and record/publish per-view culling products before their first consumer.                                                                                                    |
-| Stage 12       | Evaluate deferred direct lighting into SceneColor from the canonical frame-light selection. Start with directional fullscreen draws and bounded point/spot volumes; algorithm improvements retain this stage owner. |
-| Forward        | Consume the same physical records, relevant per-view lists and matching shadows, including supported translucent receivers.                                                                                         |
-| Stage 13       | Indirect/IBL ownership stays under its [own contract](captured-sky-ibl.md#1-ownership-and-scope). Stage 12 records direct lighting only; the ambient bridge is removed.                                             |
+| Stage/consumer | Responsibility                                                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stage 6        | Prepare shared immutable light records and record/publish per-view culling products before their first consumer.                                                                    |
+| Stage 12       | Evaluate deferred direct lighting into SceneColor from the canonical frame-light selection. One pass [reads the clusters](../proposals/gpu-scene/lighting-from-clusters.md) for it. |
+| Forward        | Consume the same physical records, relevant per-view lists and matching shadows, including supported translucent receivers.                                                         |
+| Stage 13       | Indirect/IBL ownership stays under its [own contract](captured-sky-ibl.md#1-ownership-and-scope). Stage 12 records direct lighting only; the ambient bridge is removed.             |
 
 Use existing renderer, LightingService, ShadowService, publication, allocator,
 recorder and fence-retirement owners. The service does not own scene light
@@ -83,7 +83,8 @@ C++ paths are under `src/Oxygen/Vortex/`; shaders are under
 
 | Owner                                                                                      | Responsibility                                                                         |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `SceneRenderer/SceneRenderer.*`, `Types/FrameLightSelection.h`                             | Resolve eligibility and capture the immutable frame selection.                         |
+| `SceneRenderer/SceneRenderer.*`, `Types/FrameLightSelection.h`                             | Select the directional lights of the frame.                                            |
+| `Lighting/Internal/{SceneLights,LightStages,LightRows,ActiveLights,PreparedLights}.*`      | Keep the point and spot lights of a scene, and send what changed.                      |
 | `Lighting/LightingService.*`, `Lighting/Types/FrameLightingInputs.h`                       | Prepare shared data, schedule per-view GPU work and expose valid publications/results. |
 | `Lighting/Internal/LightGridBuilder.*`                                                     | Derive grid metadata and conservative assignment inputs; own no scene state.           |
 | `Lighting/Internal/ForwardLightPublisher.*`, `Types/LightingFrameBindings.h`               | Own light/list allocations and per-view binding publication.                           |
@@ -98,19 +99,22 @@ layered over `LightingFrameBindings`.
 
 ### 2.2 Frame selection and identity
 
-`FrameLightSelection` contains ordered directional and local-light collections,
-scene generation and selection revision. Both directional and local entries
-retain `scene::NodeHandle source_node`, including its node generation, for CPU
-mutation, errors and shadow association. GPU indices address this immutable
-snapshot, not persistent scene identities. Use integer fields for indices, flags
-and enums rather than encoding them as floats.
+`FrameLightSelection` contains the ordered directional lights, the scene
+generation and the selection revision, which is another one when any light is
+different. Point and spot lights stay on the GPU in
+[LightRows](../proposals/gpu-scene/README.md#lightrows): each has an index that
+it keeps as long as it lives, and only what changed is sent. The active ones are
+in a list. Both kinds retain `scene::NodeHandle source_node`, including its node
+generation, for CPU mutation, errors and shadow association. Use integer fields
+for indices, flags and enums rather than encoding them as floats.
 
 Resolve effective node visibility and `affects_world` before selection. Gather
-once for the whole active-view family, including auxiliary/offscreen views;
-main-view visibility cannot discard another view's lights. Per-view culling
-derives lists without modifying selection. Shadow caster eligibility is separate
-and includes contributing off-screen casters. Resolve geometry cast/receive
-rules independently of light eligibility.
+directional lights, and bring the rows of the others up to date, once for the
+whole active-view family, including auxiliary/offscreen views; main-view
+visibility cannot discard another view's lights. Per-view culling derives lists
+without modifying selection. Shadow caster eligibility is separate and includes
+contributing off-screen casters. Resolve geometry cast/receive rules
+independently of light eligibility.
 
 Inputs include each resolved camera/projection, content rectangle, near/far
 conventions and view lifetime. Transform, hierarchy, effective visibility,
@@ -153,12 +157,12 @@ not another authored-light authority.
 | Influence      | World position, effective range and derived inverse range where consumed.                              |
 | Direction/cone | Defined emitted-ray direction, stable `sin²(theta/2)` cone parameters and point/spot kind.             |
 | Evaluation     | Linear color, resolved physical intensity, supported attenuation parameters and source-radius meaning. |
-| Association    | Typed flags and snapshot index; view-specific shadow lookup is separate from shared physical data.     |
+| Association    | Typed flags and the index of the light; view-specific shadow lookup is separate from physical data.    |
 
 The incompatible historical 96-byte payloads and disconnected culler are
 retired. The active local evaluation record is 80 bytes, with integer kind,
-flags and selection index. Same-size assertions or pointer casts do not prove
-ABI compatibility; retain no alternate legacy payload/consumer.
+flags and light index. Same-size assertions or pointer casts do not prove ABI
+compatibility; retain no alternate legacy payload/consumer.
 
 EX07A freezes each record/binding's field types, units, offsets, stride,
 alignment, reserved-zero bytes and invalid sentinels. C++ size/offset assertions
@@ -175,7 +179,7 @@ identifies:
 
 - Frame/selection and view-lifetime generations plus preparation/publication
   status.
-- Shared directional/local SRVs and explicit counts.
+- Shared directional/local SRVs, the list of active lights and explicit counts.
 - Per-view cluster `(offset, count)` ranges and the complete local-index list.
 - Grid dimensions, viewport-relative origin/extent and depth-slice parameters.
 - Per-view light-to-shadow mapping and corresponding shadow publication.
@@ -204,13 +208,13 @@ required inputs fail the view instead of producing successful black output.
 
 These operations define responsibilities; evolve existing entry points in place:
 
-| Operation                | Contract                                                                                                                                             |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prepare frame            | Validate/capture selection and resolved views, preflight capacities and allocate immutable records/view products; return structured success/failure. |
-| Record view grid         | Receive the owning recorder and resolved view explicitly; record complete culling/list work and resource dependencies.                               |
-| Publish for consumption  | Route a generation-qualified product with its recorded dependencies; CPU submission is not GPU completion.                                           |
-| Record deferred lighting | Consume current view, selection and matching shadows; accumulate each direct contribution once.                                                      |
-| Inspect status           | Return owned bounded diagnostics with pending/applied/failed generation and reason; expose no internal renderer headers or GPU ownership.            |
+| Operation                | Contract                                                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prepare frame            | Bring the rows of lights up to date and send what changed, validate selection and views, allocate view products; return structured success/failure. |
+| Record view grid         | Receive the owning recorder and resolved view explicitly; record complete culling/list work and resource dependencies.                              |
+| Publish for consumption  | Route a generation-qualified product with its recorded dependencies; CPU submission is not GPU completion.                                          |
+| Record deferred lighting | Consume current view, selection and matching shadows; accumulate each direct contribution once.                                                     |
+| Inspect status           | Return owned bounded diagnostics with pending/applied/failed generation and reason; expose no internal renderer headers or GPU ownership.           |
 
 Keep editor-facing headers C++20-compatible and preserve native ownership. Use
 established Result, logging and enum `to_string` conventions. Normal
@@ -235,7 +239,7 @@ culling.
 4. ShadowService records shadow production. List construction need not wait for
    shadow texel writes; lighting sampling does. Keep selection/view generations
    consistent across light and shadow products. ShadowService builds dense
-   reference arrays from the actual projection records' selection identities;
+   reference arrays from the lights that the actual projection records name;
    LightingService must not predict indices with per-kind counters. After the
    shadow header/arrays publish successfully, attach these descriptors through a
    new immutable lighting header for that view. Validate the scene, selection,

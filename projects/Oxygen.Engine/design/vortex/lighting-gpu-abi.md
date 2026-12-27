@@ -20,12 +20,10 @@ shared build-status resource. Record-allocation failure prevents header
 publication. The production capture verifies all three light kinds in two views.
 Contact fields remain inactive until the contact product is connected.
 
-The current CPU publisher emits complete light lists without a compact-index
-buffer. The CPU source selection is now an ordered directional collection, and
-each shadowed source publishes an independently indexed family and surface.
-Spatial culling and complete support/failure/lifetime behavior remain open. BRDF
-energy publication uses one immutable 32x32 RG32Float texture shared by all
-views.
+The CPU source selection is an ordered directional collection, and each shadowed
+source publishes an independently indexed family and surface. The records of
+point and spot lights stay on the GPU, at their light index. BRDF energy
+publication uses one immutable 32x32 RG32Float texture shared by all views.
 
 ## Encoding rules
 
@@ -75,7 +73,7 @@ and culling. Target stride **80**, alignment **16**:
 |     52 | float `inverse_cone_cosine_width` | 1/(cos(inner)-cos(outer)); hard cone and point 0                      |
 |     56 | uint `kind`                       | Point=0, Spot=1; reject unknown values                                |
 |     60 | uint `flags`                      | Bit 0 authored shadow request, bit 1 contact request; other bits zero |
-|     64 | uint `selection_index`            | Index in immutable local selection                                    |
+|     64 | uint `light_index`                | Where the record is. The light keeps it as long as it lives           |
 |     68 | uint3 `reserved`                  | Zero; no attenuation selector or precision-expansion payload          |
 
 The CPU resolves photometric normalization in double precision and publishes
@@ -144,25 +142,25 @@ reuse the small scene ID carried by node handles.
 | Offset | Type / member                     | Meaning                                                                                            |
 | -----: | --------------------------------- | -------------------------------------------------------------------------------------------------- |
 |      0 | uint `directional_records_srv`    | Shared directional array                                                                           |
-|      4 | uint `local_records_srv`          | Shared local array                                                                                 |
+|      4 | uint `local_records_srv`          | Records of all local lights of the scene, also of those that are off                               |
 |      8 | uint `cluster_ranges_srv`         | Per-view 8-byte range array                                                                        |
-|     12 | uint `local_indices_srv`          | Compact uint local-selection indices                                                               |
+|     12 | uint `local_indices_srv`          | Compact uint indices of records, for the lists of cells                                            |
 |     16 | uint `directional_count`          | Exact selected directional count                                                                   |
-|     20 | uint `local_count`                | Exact selected local count                                                                         |
+|     20 | uint `local_count`                | How many local lights shine                                                                        |
 |     24 | uint `cluster_count`              | Checked product of grid dimensions                                                                 |
 |     28 | uint `index_capacity`             | Allocated index elements; executed count comes from GPU status                                     |
 |     32 | uint `directional_shadow_map_srv` | One shadow-reference element per directional                                                       |
-|     36 | uint `local_shadow_map_srv`       | One shadow-reference element per local light                                                       |
+|     36 | uint `local_shadow_map_srv`       | One shadow-reference element per record of a local light, at the same index                        |
 |     40 | uint `build_status_srv`           | Required validity/count product for enabled lighting                                               |
 |     44 | uint `grid_metadata_srv`          | One per-view metadata record                                                                       |
 |     48 | uint2 `scene_generation`          | Reject reused-scene products                                                                       |
-|     56 | uint2 `selection_revision`        | Accepted immutable selection revision                                                              |
+|     56 | uint2 `selection_revision`        | Another one when any light is different                                                            |
 |     64 | uint2 `frame_sequence`            | Current renderer frame sequence                                                                    |
 |     72 | uint2 `view_generation`           | View lifetime/resource generation, not just ViewId                                                 |
 |     80 | uint `publication_state`          | Disabled=0, Empty=1, Recorded=2, Failed=3; this describes the recorded package, not GPU completion |
 |     84 | uint `brdf_energy_srv`            | Shared 32x32 RG32Float directional albedo E / Schlick moment B                                     |
 |     88 | uint `brdf_model_revision`        | 2 for analytic finite sources and view-dependent compensation                                      |
-|     92 | uint `reserved`                   | Zero                                                                                               |
+|     92 | uint `active_lights_srv`          | The indices of the `local_count` records that shine                                                |
 
 The energy texture uses X=sqrt(NdotV), Y=(effective roughness-0.045)/0.955 and
 hardware bilinear filtering at texel-center coordinates. There is no mean-energy
@@ -252,11 +250,11 @@ compact list, with checked count/capacity. Each eligible local index appears at
 most once per cell. Empty is `(0,0)`.
 
 The correctness-preserving overflow representation is
-`(0xffffffff, local_count)`: enumerate the complete local record array without
-reading compact indices. This is a list encoding in the same evaluator, not a
-second shading algorithm. It cannot hide truncation, remove shadow requests or
-count as spatial rejection. Report fallback cells and evaluation cost. Use it
-when a complete compact range will not fit; never publish its partial prefix.
+`(0xffffffff, local_count)`: go through the list of active lights instead of the
+compact indices. This is a list encoding in the same evaluator, not a second
+shading algorithm. It cannot hide truncation, remove shadow requests or count as
+spatial rejection. Report fallback cells and evaluation cost. Use it when a
+complete compact range will not fit; never publish its partial prefix.
 
 GPU `LightGridBuildStatus`: target stride **32**, alignment **16**:
 
@@ -268,7 +266,7 @@ GPU `LightGridBuildStatus`: target stride **32**, alignment **16**:
 |     12 | uint `fallback_cell_count` | Complete-list cells, not lost-light count                                 |
 |     16 | uint `required_page_count` | Pages of 64 entries for all lists, those without room counted in          |
 |     20 | uint `reserved`            | Zero                                                                      |
-|     24 | uint2 `selection_revision` | Must match immutable bindings                                             |
+|     24 | uint2 `view_generation`    | Of the build that wrote it; must match the bindings                       |
 
 The first dispatch writes Valid, and a block that cannot be built raises it to
 Failed, which nothing lowers. So the status counts from the end of the command
@@ -291,16 +289,17 @@ at 0 (None=0, Cascaded2D=1, LocalCube=2, LocalProjected2D=3; Virtual=4 is
 planned by the
 [VSM design](../proposals/virtual-shadow-maps/README.md#47-consumer-records)),
 `uint record_index` at 4 (absent=`0xffffffff`), `uint selection_index` at 8,
-`uint coverage_state` at 12 (NoRequest=0, NoInfluence=1, Complete=2,
-OutsideAuthoredCoverage=3, QualityOmitted=4). QualityOmitted has no depth record
-and represents the explicit projected-size fade policy; allocation failure never
-produces that state. ShadowService alone produces both map arrays from source
-identity and the same selection. A required-but-missing map is failure, not a
-None entry. Exact zero energy/range and an entirely out-of-view authored CSM
-coverage interval do not require maps; the explicit coverage state records that
-distinction. NoRequest includes only no authored request or explicitly disabled
-shadow evaluation, never exhaustion. Contact sampling still uses the shared
-contact product and per-light flags/receiver eligibility.
+which is the light index for a point or spot light, `uint coverage_state` at 12
+(NoRequest=0, NoInfluence=1, Complete=2, OutsideAuthoredCoverage=3,
+QualityOmitted=4). QualityOmitted has no depth record and represents the
+explicit projected-size fade policy; allocation failure never produces that
+state. ShadowService alone produces both map arrays from source identity and the
+same selection. A required-but-missing map is failure, not a None entry. Exact
+zero energy/range and an entirely out-of-view authored CSM coverage interval do
+not require maps; the explicit coverage state records that distinction.
+NoRequest includes only no authored request or explicitly disabled shadow
+evaluation, never exhaustion. Contact sampling still uses the shared contact
+product and per-light flags/receiver eligibility.
 
 Projection kind is independent of light kind: points and 90-degree soft spots
 use LocalCube. Ordinary spots use LocalProjected2D, including nonzero source
@@ -374,7 +373,7 @@ term still runs outside CSM distance coverage when the light contributes.
 |           64 | float3 `shadow_origin_ws`                               |
 |       76, 80 | float `near_plane_m`, `far_plane_m`                     |
 |   84, 88, 92 | float `normal_bias_m`, `depth_bias`, `world_texel_size` |
-| 96, 100, 104 | uint `surface_srv`, `array_layer`, `selection_index`    |
+| 96, 100, 104 | uint `surface_srv`, `array_layer`, `light_index`        |
 |          108 | float `shadow_strength` (0–1; default 1)                |
 |          112 | float2 `inverse_resolution`                             |
 |          120 | uint2 `reserved1` (zero)                                |
@@ -387,7 +386,7 @@ term still runs outside CSM distance coverage when the light contributes.
 |           384 | float3 `shadow_origin_ws`                                        |
 |      396, 400 | float `near_plane_m`, `far_plane_m`                              |
 | 404, 408, 412 | float `normal_bias_m`, `depth_bias`, `world_texel_size`          |
-| 416, 420, 424 | uint `surface_srv`, `first_array_layer`, `selection_index`       |
+| 416, 420, 424 | uint `surface_srv`, `first_array_layer`, `light_index`           |
 |           428 | float `shadow_strength` (0–1; default 1)                         |
 |           432 | float2 `inverse_resolution`                                      |
 |           440 | uint `pcf_sample_count` (1, 5 or 29; default 29)                 |

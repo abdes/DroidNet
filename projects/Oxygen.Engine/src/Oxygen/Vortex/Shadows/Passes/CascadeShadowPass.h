@@ -27,6 +27,7 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
@@ -55,7 +56,7 @@ namespace shadows {
     struct ViewLocalShadowState {
       std::vector<ProjectedLocalShadowRecord> projected_records;
       std::vector<CubeLocalShadowRecord> cube_records;
-      std::vector<LightSelectionIndex> quality_omissions;
+      std::vector<LightIndex> quality_omissions;
       std::vector<std::shared_ptr<internal::ShadowMapOwner>> local_maps;
       std::vector<std::shared_ptr<graphics::Texture>> projected_surfaces;
       std::vector<std::shared_ptr<graphics::Texture>> cube_surfaces;
@@ -79,13 +80,13 @@ namespace shadows {
     OXGN_VRTX_API auto OnFrameStart(
       frame::SequenceNumber sequence, frame::Slot slot) -> void;
     OXGN_VRTX_API auto ReconcileLocalFamily(
-      std::span<const PreparedViewShadowInput> views,
-      std::span<const FrameLocalLightSelection> lights) -> void;
+      std::span<const PreparedViewShadowInput> views, const LocalLights& lights)
+      -> void;
     OXGN_VRTX_API auto PrepareLocalRequests(
-      std::span<const PreparedViewShadowInput> views,
-      const FrameLightSelection* selection) -> void;
-    OXGN_VRTX_API auto RetainLocalSources(const PreparedViewShadowInput& view,
-      std::span<const FrameLocalLightSelection> lights) -> void;
+      std::span<const PreparedViewShadowInput> views, const LocalLights& lights,
+      std::uint64_t selection_epoch) -> void;
+    OXGN_VRTX_API auto RetainLocalSources(
+      const PreparedViewShadowInput& view, const LocalLights& lights) -> void;
     OXGN_VRTX_API auto RetainDirectionalSources(
       std::span<const FrameDirectionalLightSelection> lights) -> void;
     //! Acquires a light's directional surface and builds its loose cascades.
@@ -123,7 +124,7 @@ namespace shadows {
     };
     //! A request that reads a right map of another resolution for now.
     struct WaitingRequest {
-      LightSelectionIndex selection { kInvalidLightSelectionIndex };
+      LightIndex light { kInvalidLightIndex };
       std::size_t request { 0U };
       internal::LocalShadowQuality quality;
       //! How often the resolution would have to double or halve.
@@ -131,7 +132,7 @@ namespace shadows {
       frame::SequenceNumber since { 0U };
     };
     auto PrepareQualityHistory(const PreparedViewShadowInput& view,
-      std::span<const FrameLocalLightSelection> lights) -> ViewQuality&;
+      const LocalLights& lights) -> ViewQuality&;
     struct PreparedLocalView {
       frame::SequenceNumber frame { 0 };
       std::uint64_t preparation_revision { 0 };
@@ -142,7 +143,7 @@ namespace shadows {
     };
     //! Gives some of those who wait the resolution that fits them.
     auto RefineWaitingMaps(std::span<const PreparedViewShadowInput> views,
-      std::span<const FrameLocalLightSelection> lights) -> void;
+      const LocalLights& lights) -> void;
 
     std::unordered_map<ViewId, PreparedLocalView> prepared_locals_;
     //! Sides that may still be drawn in this frame for another resolution.

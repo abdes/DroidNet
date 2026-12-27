@@ -167,10 +167,9 @@ Design: LLD §4, §6.
 
 Design: LLD §7.
 
-- [ ] `CascadeShadowSetup.cpp`, `SpotShadowSetup.cpp`, `PointShadowSetup.cpp`:
-      shadow origins and matrices in double; cascade snapping in double absolute
-      light space; the four texel-phase remainders computed in double into the
-      cascade record.
+- [ ] `CascadeShadowSetup.cpp`, `LocalShadowProjection.cpp`: shadow origins and
+      matrices in double; cascade snapping in double absolute light space; the
+      four texel-phase remainders computed in double into the cascade record.
 - [ ] Shadow records carry `shadow_translated_to_clip` and a double-float
       origin; the shadow pass inputs record carries the origin for raster and
       the light position relative to it (`ShadowDepthPass.cpp`,

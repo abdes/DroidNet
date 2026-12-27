@@ -14,11 +14,9 @@
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowQuality.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
-#include <Oxygen/Vortex/Shadows/Internal/PointShadowSetup.h>
-#include <Oxygen/Vortex/Shadows/Internal/SpotShadowSetup.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
-#include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex::shadows::internal {
 auto LocalShadowContentKey::operator==(const LocalShadowContentKey& other) const
@@ -42,10 +40,10 @@ auto LocalShadowContentKey::operator==(const LocalShadowContentKey& other) const
   return true;
 }
 auto PrepareLocalShadowRequest(const PreparedViewShadowInput& view,
-  const FrameLocalLightSelection& light, LightSelectionIndex selection,
-  const LocalShadowQuality quality, LocalShadowRequest& request) -> void
+  const LocalLight& light, LightIndex index, const LocalShadowQuality quality,
+  LocalShadowRequest& request) -> void
 {
-  request.selection = selection;
+  request.light = index;
   request.strength = quality.strength;
   auto& key = request.content;
   key.casters.clear();
@@ -59,14 +57,12 @@ auto PrepareLocalShadowRequest(const PreparedViewShadowInput& view,
     = glm::vec4(light.position, 1.0F / light.range);
   const auto cube = UsesCubeLocalShadow(light);
   if (cube) {
-    auto record
-      = PointShadowSetup::PreparePointProjection(light, quality.resolution);
+    auto record = PreparePointProjection(light, quality.resolution);
     key.contract = LocalShadowDepthContract::kCubeRasterReversedV1;
     key.matrices = record.face_light_view_projection;
     request.projection = record;
   } else {
-    auto record
-      = SpotShadowSetup::PrepareSpotProjection(light, quality.resolution);
+    auto record = PrepareSpotProjection(light, quality.resolution);
     key.matrices[0] = record.light_view_projection;
     key.bias = glm::vec4(record.depth_bias,
       record.depth_bias * kLocalShadowSlopeDepthBiasScale, 1.0F, 0.0F);

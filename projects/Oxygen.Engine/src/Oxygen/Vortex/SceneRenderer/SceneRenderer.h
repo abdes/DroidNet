@@ -38,6 +38,7 @@
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/Generated.ViewContracts.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/ResidentContentRevision.h>
 #include <Oxygen/Vortex/Types/ScreenHzbFrameBindings.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
@@ -144,6 +145,8 @@ public:
   OXGN_VRTX_API void OnStandaloneFrameStart(frame::SequenceNumber sequence,
     frame::Slot slot, std::optional<glm::uvec2> frame_extent);
   OXGN_VRTX_API void OnPreRender(const engine::FrameContext& frame);
+  //! Prepares the scene, all views of the family, and their lights, before the
+  //! first of them is drawn.
   OXGN_VRTX_API void PrimePreparedViews(RenderContext& ctx);
   OXGN_VRTX_API auto PrepareExposureDomain(
     RenderContext& ctx, graphics::CommandRecorder& recorder) -> bool;
@@ -170,6 +173,7 @@ public:
   OXGN_VRTX_NDAPI auto GetShapeStats() const -> resources::ResidencyStats;
   //! The draws of all scenes that are drawn.
   OXGN_VRTX_NDAPI auto GetDrawStats() const -> resources::ResidencyStats;
+  OXGN_VRTX_NDAPI auto GetLightStats() const -> resources::ResidencyStats;
   OXGN_VRTX_API void RemoveViewState(ViewId view_id,
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle);
@@ -230,6 +234,14 @@ public:
   OXGN_VRTX_API void InvalidatePublishedViewFrameBindings();
 
 private:
+  //! Brings the lights of the scene up to date, when a view of the family wants
+  //! them.
+  auto SelectFamilyLights(const RenderContext& ctx) -> void;
+  //! Sends what changed of them, and sorts them into the grid of each view.
+  auto BuildFamilyLightGrid(const RenderContext& ctx) -> void;
+  //! Gives the selected lights the number of the last ones when nothing of them
+  //! is different, and the next number otherwise.
+  auto NumberLightSelection() -> void;
   auto ReportLightingFailure(
     LightingPreparationFailure failure, ViewId fallback_view) -> void;
   std::unordered_map<ViewId, LightingPreparationFailure>
@@ -340,11 +352,15 @@ private:
   DeferredLightingState deferred_lighting_state_ {};
   EnvironmentLightingState environment_lighting_state_ {};
   FrameLightSelection frame_light_selection_ {};
+  LocalLights frame_local_lights_ {};
+  //! Those that got a number last. Zero stands for none.
+  FrameLightSelection last_light_selection_ { .selection_epoch = 1U };
+  LocalLightsRevision last_local_lights_revision_;
   std::vector<PreparedViewLightingInput> frame_lighting_views_;
   std::vector<PreparedViewShadowInput> frame_shadow_views_;
   std::vector<PreparedViewShadowInput> frame_shadow_preparation_views_;
-  std::optional<frame::SequenceNumber> lights_selected_sequence_;
-  std::optional<frame::SequenceNumber> lighting_grid_built_sequence_;
+  //! Why no view of the family can be lit. None when they can.
+  std::optional<LightingPreparationFailure> family_lighting_failure_;
   bool published_view_post_processed_ { false };
   //! The frame BeginFrame last started; a second call in it is a no-op.
   frame::SequenceNumber begun_frame_sequence_ { frame::kInvalidSequenceNumber };

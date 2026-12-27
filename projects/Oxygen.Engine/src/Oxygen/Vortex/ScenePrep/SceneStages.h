@@ -13,10 +13,10 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 

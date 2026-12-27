@@ -43,7 +43,7 @@ namespace {
         .inverse_cone_cosine_width = 0.5F,
         .kind = 0U,
         .flags = 0x80000001U,
-        .selection_index = LightSelectionIndex { 0x01000001U },
+        .light_index = LightIndex { 0x01000001U },
       },
       ForwardLocalLightRecord {
         .position_ws = { -1.0F, -2.0F, -3.0F },
@@ -56,7 +56,7 @@ namespace {
         .inverse_cone_cosine_width = 0.375F,
         .kind = 1U,
         .flags = 0x01000003U,
-        .selection_index = kInvalidLightSelectionIndex,
+        .light_index = kInvalidLightIndex,
       },
     };
     const auto expected = std::vector<std::uint32_t> {
@@ -202,6 +202,7 @@ namespace {
         .publication_state = kLightingPublicationRecorded,
         .brdf_energy_srv = ShaderVisibleIndex { 22U },
         .brdf_model_revision = 2U,
+        .active_lights_srv = ShaderVisibleIndex { 0x80000017U },
       },
       LightingFrameBindings {},
     };
@@ -229,7 +230,7 @@ namespace {
       2U,
       22U,
       2U,
-      0U,
+      0x80000017U,
       0xFFFFFFFFU,
       0xFFFFFFFFU,
       0xFFFFFFFFU,
@@ -253,7 +254,7 @@ namespace {
       0U,
       0xFFFFFFFFU,
       0U,
-      0U,
+      0xFFFFFFFFU,
     };
     EXPECT_EQ(Decode({ .records = std::as_bytes(std::span(records)),
                 .stride = 96U,

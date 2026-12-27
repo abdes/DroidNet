@@ -16,6 +16,8 @@
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowQuality.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex::shadows::internal {
@@ -24,7 +26,7 @@ enum class LocalShadowDepthContract : std::uint8_t {
   kProjectedLinearReversedV1,
   kCubeRasterReversedV1,
 };
-//! Immutable depth inputs, independent of view, frame, selection and storage.
+//! Immutable depth inputs, independent of view, frame, row and storage.
 struct LocalShadowContentKey {
   std::uint64_t scene_generation { 0 };
   scene::NodeHandle light;
@@ -51,7 +53,7 @@ struct LocalShadowContentKey {
     const LocalShadowContentKey& other) const -> bool;
 };
 struct LocalShadowRequest {
-  LightSelectionIndex selection { kInvalidLightSelectionIndex };
+  LightIndex light { kInvalidLightIndex };
   float strength { 1 };
   std::vector<std::uint64_t> caster_hash_scratch;
   LocalShadowContentKey content;
@@ -62,7 +64,7 @@ struct LocalShadowRequest {
   }
 };
 OXGN_VRTX_API auto PrepareLocalShadowRequest(
-  const PreparedViewShadowInput& view, const FrameLocalLightSelection& light,
-  LightSelectionIndex selection, LocalShadowQuality quality,
-  LocalShadowRequest& request) -> void;
+  const PreparedViewShadowInput& view, const LocalLight& light,
+  LightIndex index, LocalShadowQuality quality, LocalShadowRequest& request)
+  -> void;
 } // namespace oxygen::vortex::shadows::internal

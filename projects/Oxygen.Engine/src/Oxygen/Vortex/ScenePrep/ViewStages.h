@@ -16,8 +16,8 @@
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>

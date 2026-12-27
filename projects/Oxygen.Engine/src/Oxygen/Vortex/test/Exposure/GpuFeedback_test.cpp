@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 #include <combaseapi.h>
@@ -33,18 +34,20 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Direct3D12/CommandQueue.h>
 #include <Oxygen/Graphics/Direct3D12/Graphics.h>
-#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
 #include <Oxygen/Vortex/Lighting/Types/FrameLightingInputs.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
+#include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #if defined(_MSC_VER) && defined(_DEBUG)
 #  include <Oxygen/Graphics/Common/test/HeapAllocationFailure.h>
 #endif
 #include <Oxygen/Vortex/Internal/GpuFeedback.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
+#include <Oxygen/Vortex/test/Fixtures/LitScene.h>
 
 namespace oxygen::vortex::testing::exposure {
 namespace {
@@ -274,13 +277,11 @@ NOLINT_TEST_F(ExposureGpuTest, FeedbackGridFailurePreservesEarlierPendingCopy)
 {
   auto service = LightingService(*renderer_);
   auto selection = FrameLightSelection {};
-  selection.scene_generation = 1U;
+  auto scene = LitScene {};
+  scene.AddPoint({ .range = 4.0F, .luminous_flux_lm = 1.0F });
+  scene.Get().Update();
+  selection.scene_generation = scene.Generation();
   selection.selection_epoch = 1U;
-  selection.local_lights.push_back({
-    .source_node = scene::NodeHandle(1U, 1U),
-    .range = 4.0F,
-    .luminous_flux_lm = 1.0F,
-  });
   auto parameters = ResolvedView::Params {};
   constexpr auto kViewExtent = 16.0F;
   parameters.view_config.viewport
@@ -299,7 +300,12 @@ NOLINT_TEST_F(ExposureGpuTest, FeedbackGridFailurePreservesEarlierPendingCopy)
     .frame_light_set = &selection,
     .active_views = views,
   };
+  renderer_->GetStagingProvider().NotifyFrameStart(
+    internal::RendererTagFactory::Get(), frame::SequenceNumber { 1U },
+    frame::Slot { 0U });
   service.OnFrameStart(frame::SequenceNumber { 1U }, frame::Slot { 0U });
+  std::ignore
+    = service.PrepareLights(scene.Get(), frame::SequenceNumber { 1U });
   ASSERT_TRUE(service.BuildLightGrid(inputs));
   WaitForQueueIdle();
   ASSERT_TRUE(service.InspectCompletedGrid(view));

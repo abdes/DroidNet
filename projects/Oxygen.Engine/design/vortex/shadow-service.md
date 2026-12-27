@@ -224,7 +224,8 @@ struct PreparedViewShadowInput {
 };
 
 struct FrameShadowInputs {
-  const FrameLightSelection& frame_light_set;
+  const FrameLightSelection* frame_light_set;
+  LocalLights local_lights;
   std::span<const PreparedViewShadowInput> active_views;
 };
 

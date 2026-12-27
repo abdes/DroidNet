@@ -11,7 +11,7 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Core/Types/Frame.h>
-#include <Oxygen/Vortex/Lighting/Internal/LightEvaluationRecords.h>
+#include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredLightingState.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
@@ -50,7 +50,7 @@ namespace lighting {
     */
     [[nodiscard]] auto Record(RenderContext& ctx,
       graphics::CommandRecorder& recorder, const SceneTextures& scene_textures,
-      const internal::LightEvaluationRecords& lights,
+      const internal::BuiltLightGridFrame& lights,
       const DeferredShadowInputs& shadows)
       -> std::optional<DeferredLightingState>;
 

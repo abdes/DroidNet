@@ -5,9 +5,9 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -43,7 +43,6 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Passes/Generated.RowWriteContracts.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/DrawPasses.h>
@@ -56,6 +55,7 @@
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/test/Fakes/GpuRows.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fakes/StagingProvider.h>
 #include <Oxygen/Vortex/test/Fixtures/GeometryResidencyTest.h>
@@ -294,15 +294,7 @@ auto SceneDrawsTest::DrawsOf(const scene::SceneNode& crate) const
 
 auto SceneDrawsTest::RowOf(const DrawIndex draw) const -> DrawRow
 {
-  constexpr auto kWords = sizeof(DrawRow) / sizeof(std::uint32_t);
-  const auto& words = gpu_.at(prepared_->Draws().OnGpu().GetUav());
-  const auto first = std::size_t { draw.get() } * kWords;
-  if (first + kWords > words.size()) {
-    throw std::out_of_range("the GPU has no such row");
-  }
-  auto row = DrawRow {};
-  std::memcpy(&row, std::span { words }.subspan(first).data(), sizeof(row));
-  return row;
+  return gpu_.Read<DrawRow>(prepared_->Draws().OnGpu().GetUav(), draw.get());
 }
 
 auto SceneDrawsTest::CommandListCount() const -> std::size_t
@@ -331,42 +323,13 @@ auto SceneDrawsTest::UavsOfLists() const -> std::vector<ShaderVisibleIndex>
 auto SceneDrawsTest::WriteRows(const std::vector<ShaderVisibleIndex>& before)
   -> void
 {
-  // A buffer that grew has a copy of what the old one had.
-  const auto after = UavsOfLists();
-  for (auto i = std::size_t { 0U }; i < after.size(); ++i) {
-    if (after.at(i) != before.at(i) && gpu_.contains(before.at(i))) {
-      gpu_[after.at(i)] = gpu_.at(before.at(i));
-    }
+  for (const auto [old, now] : std::views::zip(before, UavsOfLists())) {
+    gpu_.Move(old, now);
   }
-  const auto uploads = Staging().Uploads();
-  if (uploads.empty()) {
-    return;
-  }
-  // One upload for each batch, and at last one that describes them.
-  auto batches = std::vector<RowWriteBatch>(uploads.size() - 1U);
-  std::memcpy(batches.data(), uploads.back().data(),
-    batches.size() * sizeof(RowWriteBatch));
-  constexpr auto kShapeWords = sizeof(ShapeRow) / sizeof(std::uint32_t);
   constexpr auto kDrawWords = sizeof(DrawRow) / sizeof(std::uint32_t);
-  for (auto i = std::size_t { 0U }; i < batches.size(); ++i) {
-    const auto& batch = batches.at(i);
-    if (batch.row_words == kShapeWords) {
-      continue; // Another shader writes places.
-    }
+  for (const auto& batch : gpu_.Write(Staging().Uploads())) {
     if (batch.row_words == kDrawWords) {
       written_rows_ += batch.row_count;
-    }
-    const auto entry_words = std::size_t { batch.row_words } + 1U;
-    auto entries = std::vector<std::uint32_t>(batch.row_count * entry_words);
-    std::memcpy(entries.data(), uploads[i].data(),
-      entries.size() * sizeof(std::uint32_t));
-    auto& rows = gpu_[batch.rows_uav];
-    for (auto entry = std::span { std::as_const(entries) }; !entry.empty();
-      entry = entry.subspan(entry_words)) {
-      const auto first = std::size_t { entry.front() } * batch.row_words;
-      rows.resize((std::max)(rows.size(), first + batch.row_words));
-      std::ranges::copy(entry.subspan(1U, batch.row_words),
-        std::span { rows }.subspan(first).begin());
     }
   }
 }
@@ -374,11 +337,7 @@ auto SceneDrawsTest::WriteRows(const std::vector<ShaderVisibleIndex>& before)
 auto SceneDrawsTest::ListOnGpu(const sceneprep::DrawListBuffer& list,
   const std::size_t count) const -> std::vector<DrawIndex>
 {
-  auto draws = std::vector<DrawIndex> {};
-  for (auto i = std::size_t { 0U }; i < count; ++i) {
-    draws.emplace_back(gpu_.at(list.GetUav()).at(i));
-  }
-  return draws;
+  return gpu_.ReadFirst<DrawIndex>(list.GetUav(), count);
 }
 
 //! Each draw is in the bin of its pipeline once, and the GPU has the same bins.
@@ -543,7 +502,7 @@ auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>
   shown.insert(shown.end(), transparent.begin(), transparent.end());
 
   if (const auto lods = view.lods.All(); !lods.empty()) {
-    const auto& on_gpu = gpu_.at(view.lods_on_gpu.OnGpu().GetUav());
+    const auto on_gpu = gpu_.WordsOf(view.lods_on_gpu.OnGpu().GetUav());
     EXPECT_EQ(std::memcmp(on_gpu.data(), lods.data(), lods.size()), 0)
       << "the GPU leaves out other LODs";
   }

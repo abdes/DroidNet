@@ -317,8 +317,8 @@ Slice E implementation evidence:
 
 - `ShadowFrameBindings` now carries a conventional spot shadow surface handle,
   spot count, and per-spot bindings.
-- `SpotShadowSetup` builds one projected shadow binding per shadow-casting spot
-  light from authored light position, direction, cone angle, range, and
+- `PrepareSpotProjection` builds one projected shadow binding per shadow-casting
+  spot light from authored light position, direction, cone angle, range, and
   UE-shaped whole-scene spot bias scaling.
 - Stage 8 draws them [with those of point lights](#which-maps-are-drawn).
 - Stage 12 spot deferred lighting samples the conventional spot shadow array and
@@ -356,7 +356,8 @@ Slice F adds the point-light conventional payload to the same
 
 Slice F implementation evidence:
 
-- `PointShadowSetup` builds point bindings from shadow-casting point lights.
+- `PreparePointProjection` builds point bindings from shadow-casting point
+  lights.
 - `ShadowService` publishes point-shadow surface/count/bindings alongside the
   existing directional and spot conventional products.
 - `LightingService` and `DeferredLightPass` consume the point-shadow product for

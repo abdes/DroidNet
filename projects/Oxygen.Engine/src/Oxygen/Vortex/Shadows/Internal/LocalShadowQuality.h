@@ -13,6 +13,7 @@
 
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex::shadows::internal {
 
@@ -42,22 +43,21 @@ struct LocalShadowQuality {
   auto strength = std::clamp(
     (desired_texels - kMinimumTexels) / (kFullStrengthTexels - kMinimumTexels),
     0.0F, 1.0F);
-  strength = strength * strength * (3.0F - 2.0F * strength);
-  return { resolution, strength };
+  strength = strength * strength * (3.0F - (2.0F * strength));
+  return { .resolution = resolution, .strength = strength };
 }
 
-[[nodiscard]] inline auto EvaluateLocalShadowQuality(
-  const FrameLocalLightSelection& light, const ResolvedView* view,
-  const std::uint32_t ceiling, const std::uint32_t previous_resolution = 0U)
-  -> LocalShadowQuality
+[[nodiscard]] inline auto EvaluateLocalShadowQuality(const LocalLight& light,
+  const ResolvedView* view, const std::uint32_t ceiling,
+  const std::uint32_t previous_resolution = 0U) -> LocalShadowQuality
 {
   if (view == nullptr) {
-    return { ceiling, 1.0F };
+    return { .resolution = ceiling, .strength = 1.0F };
   }
   const auto camera_delta = view->CameraPosition() - light.position;
   if (!view->IsOrthographic()
     && glm::dot(camera_delta, camera_delta) <= light.range * light.range) {
-    return { ceiling, 1.0F };
+    return { .resolution = ceiling, .strength = 1.0F };
   }
   const auto projection = view->StableProjectionMatrix();
   const auto viewport = view->Viewport();
@@ -68,8 +68,8 @@ struct LocalShadowQuality {
   if (!view->IsOrthographic()) {
     const auto position = view->ViewMatrix() * glm::vec4(light.position, 1.0F);
     // Near-side depth keeps lights crossing the near plane at full quality.
-    const auto depth = (std::max)(-position.z - light.range,
-      (std::max)(view->NearPlane(), 1.0e-4F));
+    const auto depth
+      = (std::max)({ -position.z - light.range, view->NearPlane(), 1.0e-4F });
     radius_pixels /= depth;
   }
   constexpr float kPointTexelsPerPixel = 1.27324F;

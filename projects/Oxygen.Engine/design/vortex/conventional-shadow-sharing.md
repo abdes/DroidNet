@@ -535,8 +535,8 @@ Light membership is computed from all prepared shadow casters, including newly
 entering casters. Keep unknown/invalid bounds conservatively. Preserve the
 existing off-screen shadow-only extraction and influence-sphere light admission.
 
-Storage address, target layer, view ID, selection order, and frame number are
-not semantic producer inputs. They validate placement/publication, not shared
+Storage address, target layer, view ID, light index, and frame number are not
+semantic producer inputs. They validate placement/publication, not shared
 content. Geometry binding generations and authoritative content revisions remain
 checks even when target placement is removed from the old fingerprint.
 

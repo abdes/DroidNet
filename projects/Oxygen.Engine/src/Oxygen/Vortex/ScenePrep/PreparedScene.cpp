@@ -26,11 +26,11 @@
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ViewStages.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/ShadowCaster.h>

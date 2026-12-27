@@ -11,7 +11,7 @@
 
 #include <glm/vec4.hpp>
 
-namespace oxygen::vortex::sceneprep {
+namespace oxygen::vortex {
 
 //! A shape or a light that is new, different or gone, and where it was before.
 template <typename Index> struct ChangedRow {
@@ -23,4 +23,4 @@ template <typename Index> struct ChangedRow {
 //! What changed of one scene, or of one kind of thing in it, in one frame.
 template <typename Index> using ChangedRows = std::vector<ChangedRow<Index>>;
 
-} // namespace oxygen::vortex::sceneprep
+} // namespace oxygen::vortex

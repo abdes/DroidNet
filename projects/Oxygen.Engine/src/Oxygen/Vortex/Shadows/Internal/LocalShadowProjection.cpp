@@ -1,0 +1,176 @@
+//===----------------------------------------------------------------------===//
+// Distributed under the 3-Clause BSD License. See accompanying file LICENSE or
+// copy at https://opensource.org/licenses/BSD-3-Clause.
+// SPDX-License-Identifier: BSD-3-Clause
+//===----------------------------------------------------------------------===//
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
+
+#include <Oxygen/Core/Types/ViewHelpers.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
+#include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
+
+namespace oxygen::vortex::shadows::internal {
+namespace {
+
+  // UE's point coefficient is relative to a one-unit projection near plane.
+  // Scale by our metric near plane before publishing a clip-space bias.
+  constexpr float kPointShadowDepthBiasScale = 0.02F;
+  // Oxygen's retained linear-depth profile, not UE's projected-depth bias.
+  constexpr float kSpotShadowDepthBiasScale = 3.0F;
+  constexpr float kMinSpotRange = 0.1F;
+
+  constexpr auto kPointFaceDirections = std::array {
+    glm::vec3 { -1.0F, 0.0F, 0.0F },
+    glm::vec3 { 1.0F, 0.0F, 0.0F },
+    glm::vec3 { 0.0F, -1.0F, 0.0F },
+    glm::vec3 { 0.0F, 1.0F, 0.0F },
+    glm::vec3 { 0.0F, 0.0F, -1.0F },
+    glm::vec3 { 0.0F, 0.0F, 1.0F },
+  };
+
+  constexpr auto kPointFaceUps = std::array {
+    glm::vec3 { 0.0F, -1.0F, 0.0F },
+    glm::vec3 { 0.0F, -1.0F, 0.0F },
+    glm::vec3 { 0.0F, 0.0F, 1.0F },
+    glm::vec3 { 0.0F, 0.0F, -1.0F },
+    glm::vec3 { 0.0F, -1.0F, 0.0F },
+    glm::vec3 { 0.0F, -1.0F, 0.0F },
+  };
+
+  //! Where the depth of the map begins. It ends at the range of the light.
+  [[nodiscard]] auto NearPlaneOf(const LocalLight& light) -> float
+  {
+    constexpr auto kFarthest = 0.1F;
+    constexpr auto kPartOfRange = 0.01F;
+    return (std::min)(kFarthest, light.range * kPartOfRange);
+  }
+
+  //! What the author asked for, within limits. Zero when it makes no sense.
+  [[nodiscard]] auto DepthBiasOf(const LocalLight& light) -> float
+  {
+    constexpr auto kMost = 10.0F;
+    return std::isfinite(light.shadow_bias)
+      ? std::clamp(light.shadow_bias, 0.0F, kMost)
+      : 0.0F;
+  }
+
+  [[nodiscard]] auto InverseResolution(const std::uint32_t resolution) -> float
+  {
+    return resolution > 0U ? 1.0F / static_cast<float>(resolution) : 0.0F;
+  }
+
+  [[nodiscard]] auto ComputePointDepthBias(
+    const LocalLight& light, const std::uint32_t resolution) -> float
+  {
+    const auto safe_resolution = (std::max)(resolution, 1U);
+    return kPointShadowDepthBiasScale * NearPlaneOf(light) * 512.0F
+      / static_cast<float>(safe_resolution) * 2.0F * DepthBiasOf(light);
+  }
+
+  [[nodiscard]] auto NormalizeOrFallback(
+    const glm::vec3 direction, const glm::vec3 fallback) -> glm::vec3
+  {
+    const auto length_sq = glm::dot(direction, direction);
+    return length_sq > 1.0e-8F ? direction / std::sqrt(length_sq) : fallback;
+  }
+
+  //! From the light in the direction that it shines.
+  [[nodiscard]] auto BuildSpotViewMatrix(const LocalLight& light) -> glm::mat4
+  {
+    const auto forward
+      = NormalizeOrFallback(light.direction, glm::vec3 { 0.0F, -1.0F, 0.0F });
+    auto up = glm::vec3 { 0.0F, 1.0F, 0.0F };
+    if (std::abs(glm::dot(up, forward)) > 0.98F) {
+      up = glm::vec3 { 0.0F, 0.0F, 1.0F };
+    }
+    return glm::lookAtRH(light.position, light.position + forward, up);
+  }
+
+  [[nodiscard]] auto ComputeSpotDepthBias(
+    const LocalLight& light, const std::uint32_t resolution) -> float
+  {
+    const auto safe_depth_span
+      = (std::max)(light.range - NearPlaneOf(light), kMinSpotRange);
+    const auto safe_resolution = (std::max)(resolution, 1U);
+    const auto bias = kSpotShadowDepthBiasScale * 512.0F
+      / (safe_depth_span * static_cast<float>(safe_resolution)) * 2.0F
+      * DepthBiasOf(light);
+    return std::clamp(bias, 0.0F, 0.1F);
+  }
+
+} // namespace
+
+auto PreparePointProjection(const LocalLight& light, std::uint32_t resolution)
+  -> CubeLocalShadowRecord
+{
+  const auto range = light.range;
+  const auto near_plane = NearPlaneOf(light);
+  const auto projection = MakeReversedZPerspectiveProjectionRH_ZO(
+    glm::half_pi<float>(), 1.0F, near_plane, range);
+  const auto depth_bias = ComputePointDepthBias(light, resolution);
+  const auto world_texel_size
+    = (2.0F * range) / static_cast<float>((std::max)(resolution, 1U));
+
+  auto point = CubeLocalShadowRecord {};
+  // Native cube sampling uses receiver-to-light, so each physical face
+  // looks along the negative cube axis. These RH bases preserve winding.
+  for (std::size_t face_index = 0U; face_index < kPointFaceDirections.size();
+    ++face_index) {
+    const auto view = glm::lookAtRH(light.position,
+      light.position + kPointFaceDirections[face_index],
+      kPointFaceUps[face_index]);
+    point.face_light_view_projection[face_index] = projection * view;
+  }
+  point.shadow_origin_ws = light.position;
+  point.near_plane_m = near_plane;
+  point.far_plane_m = range;
+  point.normal_bias_m = (std::max)(light.shadow_normal_bias, 0.0F);
+  point.depth_bias = depth_bias;
+  point.world_texel_size = world_texel_size;
+  point.inverse_resolution = glm::vec2 { InverseResolution(resolution) };
+  return point;
+}
+
+auto PrepareSpotProjection(const LocalLight& light, std::uint32_t resolution)
+  -> ProjectedLocalShadowRecord
+{
+  const auto range = light.range;
+  const auto near_plane = NearPlaneOf(light);
+  const auto outer_angle = light.outer_cone_half_angle_radians;
+  const auto outer_cos = std::cos(outer_angle);
+  const auto view = BuildSpotViewMatrix(light);
+  const auto projection = MakeReversedZPerspectiveProjectionRH_ZO(
+    2.0F * outer_angle, 1.0F, near_plane, range);
+  const auto depth_bias = ComputeSpotDepthBias(light, resolution);
+  const auto outer_sine
+    = std::sqrt((std::max)(0.0F, 1.0F - (outer_cos * outer_cos)));
+  const auto outer_tangent = outer_sine / outer_cos;
+  const auto world_texel_size = (2.0F * range * outer_tangent)
+    / static_cast<float>((std::max)(resolution, 1U));
+
+  auto spot = ProjectedLocalShadowRecord {};
+  spot.light_view_projection = projection * view;
+  spot.shadow_origin_ws = light.position;
+  spot.near_plane_m = near_plane;
+  spot.far_plane_m = range;
+  spot.normal_bias_m = (std::max)(light.shadow_normal_bias, 0.0F);
+  spot.depth_bias = depth_bias;
+  spot.world_texel_size = world_texel_size;
+  spot.inverse_resolution = glm::vec2 { InverseResolution(resolution) };
+  return spot;
+}
+
+} // namespace oxygen::vortex::shadows::internal

@@ -11,9 +11,8 @@
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
 [Impact](#impact) · [Reference](#reference)
 
-This is a part of [the GPU scene](README.md). It does not need the rows: it
-works with the records of lights of today, and later with
-[`LightRows`](README.md#lightrows).
+This is a part of [the GPU scene](README.md). It reads the records in
+[`LightRows`](README.md#lightrows), and the list of those that are active.
 
 [D7](../../vortex/lighting-decisions.md#d7--how-lights-are-found) decided that
 each pixel finds its lights in clusters. This document says how. The GPU sorts
@@ -114,8 +113,8 @@ flowchart LR
 
 **Promise of `SpatialLightGrid`.** After its command list, each cell of the view
 has every light whose sphere touches the box around the cell, once, in the order
-of the lights. A cell that got no room has the list of all. It holds for each
-view by itself, and nothing in it depends on what is drawn.
+of the list of active lights. A cell that got no room has the list of all. It
+holds for each view by itself, and nothing in it depends on what is drawn.
 
 **1. `LightBoundsCS`**, one thread for each active light. It reads the record of
 80 bytes and writes 16: the middle of the light, seen from the camera, and its
@@ -205,7 +204,7 @@ sequenceDiagram
   participant G as SpatialLightGrid
   participant W as ShadowService
   participant P as DeferredLightPass
-  S->>G: records of 1,001 lights
+  S->>G: 1,001 active lights
   G->>G: LightBoundsCS, LightBlocksCS
   W->>W: draw its shadow map
   Note over P: after the G-buffer

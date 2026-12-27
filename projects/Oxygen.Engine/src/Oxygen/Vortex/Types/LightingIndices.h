@@ -25,7 +25,15 @@ inline constexpr AtmosphereLightIndex kInvalidAtmosphereLightIndex {
   kInvalidLightingArrayIndexValue,
 };
 
-//! Index into the immutable local or directional selection owned by a binding.
+//! Where the `ForwardLocalLightRecord` of a point or spot light is. The light
+//! keeps it as long as it lives.
+using LightIndex = NamedType<std::uint32_t, struct LightIndexTag, Comparable,
+  Printable, Hashable>;
+inline constexpr LightIndex kInvalidLightIndex {
+  kInvalidLightingArrayIndexValue,
+};
+
+//! Index into the directional lights of a frame.
 /*!
  The owning array and its selection revision complete this index's identity.
  A shadow-reference array has the same order as its corresponding light array.
@@ -80,6 +88,10 @@ static_assert(sizeof(AtmosphereLightIndex) == 4U);
 static_assert(alignof(AtmosphereLightIndex) == 4U);
 static_assert(std::is_standard_layout_v<AtmosphereLightIndex>);
 static_assert(std::is_trivially_copyable_v<AtmosphereLightIndex>);
+static_assert(sizeof(LightIndex) == 4U);
+static_assert(alignof(LightIndex) == 4U);
+static_assert(std::is_standard_layout_v<LightIndex>);
+static_assert(std::is_trivially_copyable_v<LightIndex>);
 static_assert(sizeof(LightSelectionIndex) == 4U);
 static_assert(alignof(LightSelectionIndex) == 4U);
 static_assert(std::is_standard_layout_v<LightSelectionIndex>);

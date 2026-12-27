@@ -249,7 +249,7 @@ auto ShadowService::PrepareLocalRequests(const FrameShadowInputs& inputs)
         view_input.shadow_dependencies_available = true;
       }
       cascade_shadow_pass_->PrepareLocalRequests(
-        { &view_input, 1 }, inputs.frame_light_set);
+        { &view_input, 1 }, inputs.local_lights, epoch);
     } catch (const std::exception& error) {
       LOG_F(ERROR, "Local shadow preparation failed: {}", error.what());
       failed_views_.insert_or_assign(view_input.view_id,
@@ -262,11 +262,8 @@ auto ShadowService::PrepareLocalRequests(const FrameShadowInputs& inputs)
   std::erase_if(family_views_, [&](const auto& view) -> auto {
     return failed_views_.contains(view.view_id);
   });
-  cascade_shadow_pass_->ReconcileLocalFamily(family_views_,
-    inputs.frame_light_set != nullptr
-      ? std::span<const FrameLocalLightSelection>(
-          inputs.frame_light_set->local_lights)
-      : std::span<const FrameLocalLightSelection> {});
+  cascade_shadow_pass_->ReconcileLocalFamily(
+    family_views_, inputs.local_lights);
 }
 
 auto ShadowService::InspectLocalSharing() const -> ShadowSharingDiagnostics
@@ -308,6 +305,7 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
   cascade_shadow_pass_->RetainDirectionalSources(directional_lights);
   PrepareLocalRequests({
     .frame_light_set = inputs.frame_light_set,
+    .local_lights = inputs.local_lights,
     .active_views = inputs.preparation_views.empty() ? inputs.active_views
                                                      : inputs.preparation_views,
     .preparation_views = {},
@@ -326,11 +324,7 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
     }
     try {
       // Reconcile even an empty selection, before any rendering can fail.
-      cascade_shadow_pass_->RetainLocalSources(view_input,
-        inputs.frame_light_set != nullptr
-          ? std::span<const FrameLocalLightSelection>(
-              inputs.frame_light_set->local_lights)
-          : std::span<const FrameLocalLightSelection> {});
+      cascade_shadow_pass_->RetainLocalSources(view_input, inputs.local_lights);
       auto view_data = ShadowFrameData {};
       std::vector<std::shared_ptr<shadows::internal::ShadowMapOwner>>
         local_maps;
@@ -413,8 +407,7 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
           view_state.shadow_caster_draw_count);
       }
 
-      if (inputs.frame_light_set != nullptr
-        && !inputs.frame_light_set->local_lights.empty()) {
+      if (!inputs.local_lights.active.empty()) {
         auto lamps = cascade_shadow_pass_->RenderLocalView(view_input);
         view_data.projected_local_records = std::move(lamps.projected_records);
         view_data.cube_local_records = std::move(lamps.cube_records);
@@ -460,8 +453,9 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
       }
       published_views_.erase(view_input.view_id);
       if (inputs.frame_light_set != nullptr) {
-        const auto references = shadows::internal::BuildShadowReferences(
-          *inputs.frame_light_set, view_data, view_input.resolved_view.get());
+        const auto references
+          = shadows::internal::BuildShadowReferences(*inputs.frame_light_set,
+            inputs.local_lights, view_data, view_input.resolved_view.get());
         if (!references) {
           auto failure = references.error();
           failure.view_id = view_input.view_id;
@@ -472,8 +466,8 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
       auto contact_surface = std::shared_ptr<graphics::Texture> {};
       const bool needs_contact = renderer_.GetContactShadowsEnabled()
         && inputs.frame_light_set != nullptr
-        && shadows::internal::NeedsContactShadows(
-          *inputs.frame_light_set, view_input.resolved_view.get());
+        && shadows::internal::NeedsContactShadows(*inputs.frame_light_set,
+          inputs.local_lights, view_input.resolved_view.get());
       if (needs_contact) {
         contact_surface
           = contact_depth_pass_->Record(view_input, view_data.bindings);

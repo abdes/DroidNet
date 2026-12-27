@@ -14,15 +14,16 @@
 
 namespace oxygen::vortex {
 struct FrameLightSelection;
+struct LocalLights;
 struct ShadowFrameData;
 
 namespace shadows::internal {
 
-  //! Build dense selection maps from actual projection records, never kind
-  //! counters.
-  [[nodiscard]] OXGN_VRTX_API auto BuildShadowReferences(
-    const FrameLightSelection& selection, ShadowFrameData& data,
-    const ResolvedView* view = nullptr)
+  //! Makes a reference for each directional light, and one for each row of
+  //! the local lights, from the records that are really there.
+  OXGN_VRTX_NDAPI auto BuildShadowReferences(
+    const FrameLightSelection& selection, const LocalLights& local_lights,
+    ShadowFrameData& data, const ResolvedView* view = nullptr)
     -> std::expected<void, LightingPreparationFailure>;
 
 } // namespace shadows::internal

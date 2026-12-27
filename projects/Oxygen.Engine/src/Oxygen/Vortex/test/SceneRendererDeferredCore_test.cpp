@@ -61,6 +61,9 @@
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Vortex/Lighting/LightingService.h>
+#include <Oxygen/Vortex/RendererTag.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
 // Completes the traversal returned by Scene::Traverse().
 #include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
@@ -89,10 +92,18 @@
 #include <Oxygen/Vortex/Types/GroundGridConfig.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ViewRenderStatus.h>
+#include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/ViewFeatureProfile.h>
 #include <Oxygen/Vortex/test/Fixtures/MeshRasterStateTest.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
+
+namespace oxygen::vortex::internal {
+auto RendererTagFactory::Get() noexcept -> RendererTag
+{
+  return RendererTag {};
+}
+} // namespace oxygen::vortex::internal
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -396,6 +407,9 @@ protected:
       oxygen::frame::SequenceNumber { sequence }, EngineTagFactory::Get());
     frame_context_.SetFrameSlot(
       oxygen::frame::Slot { 1U }, EngineTagFactory::Get());
+    renderer_->GetStagingProvider().NotifyFrameStart(
+      oxygen::vortex::internal::RendererTagFactory::Get(),
+      oxygen::frame::SequenceNumber { sequence }, oxygen::frame::Slot { 1U });
     scene_renderer_->OnFrameStart(frame_context_);
   }
 
@@ -794,6 +808,103 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   EXPECT_EQ(scene_renderer_->GetPublishedViewId(), second_view_id_);
   EXPECT_NE(scene_renderer_->GetPublishedViewFrameBindingsSlot(),
     oxygen::kInvalidShaderVisibleIndex);
+}
+
+//! The lights of all views are there before the first view is drawn.
+NOLINT_TEST_F(
+  SceneRendererDeferredCoreTest, LightsAreReadyWhenTheFirstViewIsDrawn)
+{
+  struct Observer final : oxygen::vortex::IViewExtension {
+    oxygen::observer_ptr<const oxygen::vortex::LightingService> lighting;
+    std::vector<std::uint32_t> lit_views;
+    void OnPreRenderViewGpu(
+      const oxygen::vortex::ViewRenderGpuContext& /*hook*/) override
+    {
+      lit_views.push_back(
+        lighting->GetLastGridBuildState().published_view_count);
+    }
+  };
+  AddPointLight("Lamp");
+  StartFrame(1U);
+  const auto observer = std::make_shared<Observer>();
+  observer->lighting.reset(
+    RendererPublicationProbe::GetLightingService(*scene_renderer_));
+  ASSERT_NE(observer->lighting, nullptr);
+  renderer_->RegisterViewExtension(observer);
+
+  auto context = RenderContext {};
+  context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
+  context.frame_slot = oxygen::frame::Slot { 1U };
+  context.frame_sequence = oxygen::frame::SequenceNumber { 1U };
+  context.view_constants = { .buffer = view_constants_buffer_ };
+  for (auto [id, view] : {
+         std::pair { first_view_id_, &first_resolved_view_ },
+         std::pair { second_view_id_, &second_resolved_view_ },
+       }) {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = id;
+    entry.is_scene_view = true;
+    entry.resolved_view = oxygen::observer_ptr<const ResolvedView> { view };
+  }
+  scene_renderer_->RenderViewFamily(context);
+  EXPECT_THAT(observer->lit_views, ::testing::ElementsAre(2U, 2U));
+}
+
+//! A lamp whose place is no number refuses the views that use lighting, and
+//! names it. Those that do not are drawn.
+NOLINT_TEST_F(SceneRendererDeferredCoreTest,
+  LampWhosePlaceIsNoNumberRefusesOnlyViewsWithLighting)
+{
+  using oxygen::vortex::ViewRenderFailure;
+
+  constexpr auto kFar = glm::vec3 { 3.0e38F, 0.0F, 0.0F };
+  auto far_away = scene_->CreateNode("Far away");
+  auto lamp = scene_->CreateChildNode(far_away, "Lost lamp");
+  ASSERT_HAS_VALUE(lamp);
+  ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
+  ASSERT_TRUE(far_away.GetTransform().SetLocalPosition(kFar));
+  ASSERT_TRUE(lamp->GetTransform().SetLocalPosition(kFar));
+
+  auto context = RenderContext {};
+  context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
+  context.view_constants = { .buffer = view_constants_buffer_ };
+  {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = first_view_id_;
+    entry.is_scene_view = true;
+    entry.resolved_view = oxygen::observer_ptr { &first_resolved_view_ };
+  }
+  {
+    auto& entry = context.frame_views.emplace_back();
+    entry.view_id = second_view_id_;
+    entry.is_scene_view = true;
+    entry.resolved_view = oxygen::observer_ptr { &second_resolved_view_ };
+    entry.feature_mask = {
+      .bits = CompositionView::
+        ViewFeatureBits { CompositionView::ViewFeatureMask::kNone },
+    };
+  }
+  const auto draw = [&](const std::uint64_t number) -> void {
+    PrepareSceneForDrawing();
+    StartFrame(number);
+    context.frame_sequence = oxygen::frame::SequenceNumber { number };
+    context.frame_slot = oxygen::frame::Slot { 1U };
+    scene_renderer_->RenderViewFamily(context);
+  };
+
+  draw(1U);
+  const auto refused = scene_renderer_->InspectViewRenderStatus(first_view_id_);
+  ASSERT_HAS_VALUE(refused);
+  EXPECT_EQ(refused->failure, ViewRenderFailure::kLighting);
+  ASSERT_HAS_VALUE(refused->lighting_failure);
+  EXPECT_EQ(refused->lighting_failure->light_name, "Lost lamp");
+  EXPECT_FALSE(context.frame_views.at(0).rendered);
+  EXPECT_TRUE(context.frame_views.at(1).rendered);
+
+  ASSERT_TRUE(lamp->GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+  draw(2U);
+  EXPECT_TRUE(context.frame_views.at(0).rendered);
+  EXPECT_TRUE(context.frame_views.at(1).rendered);
 }
 
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
@@ -2362,13 +2473,12 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
-  const auto& selection
-    = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
-  ASSERT_EQ(selection.local_lights.size(), 1U);
-  EXPECT_EQ(selection.local_lights.front().source_node, spot.GetHandle());
-  EXPECT_NE(selection.local_lights.front().flags
-      & oxygen::vortex::kLocalLightFlagCastsShadows,
-    0U);
+  const auto lights
+    = RendererPublicationProbe::GetLocalLights(*scene_renderer_);
+  ASSERT_EQ(lights.active.size(), 1U);
+  const auto& selected = lights.At(lights.active.front());
+  EXPECT_EQ(selected.source_node, spot.GetHandle());
+  EXPECT_NE(selected.flags & oxygen::vortex::kLocalLightFlagCastsShadows, 0U);
 
   const auto& lighting_state = scene_renderer_->GetLastDeferredLightingState();
   EXPECT_TRUE(lighting_state.consumed_spot_shadow_product);
@@ -2393,13 +2503,12 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
 
   std::ignore = RenderForView(first_view_id_, first_resolved_view_);
 
-  const auto& selection
-    = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer_);
-  ASSERT_EQ(selection.local_lights.size(), 1U);
-  EXPECT_EQ(selection.local_lights.front().source_node, point.GetHandle());
-  EXPECT_NE(selection.local_lights.front().flags
-      & oxygen::vortex::kLocalLightFlagCastsShadows,
-    0U);
+  const auto lights
+    = RendererPublicationProbe::GetLocalLights(*scene_renderer_);
+  ASSERT_EQ(lights.active.size(), 1U);
+  const auto& selected = lights.At(lights.active.front());
+  EXPECT_EQ(selected.source_node, point.GetHandle());
+  EXPECT_NE(selected.flags & oxygen::vortex::kLocalLightFlagCastsShadows, 0U);
 
   const auto& lighting_state = scene_renderer_->GetLastDeferredLightingState();
   EXPECT_TRUE(lighting_state.consumed_point_shadow_product);

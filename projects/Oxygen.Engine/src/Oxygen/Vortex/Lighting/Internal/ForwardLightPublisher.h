@@ -15,7 +15,6 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/Internal/PerViewStructuredPublisher.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
-#include <Oxygen/Vortex/Lighting/Types/ForwardLocalLightRecord.h>
 #include <Oxygen/Vortex/Lighting/Types/LightGridResources.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
@@ -33,6 +32,8 @@ namespace lighting::internal {
     ShaderVisibleIndex slot { kInvalidShaderVisibleIndex };
     LightingFrameBindings bindings {};
     std::shared_ptr<const BrdfEnergyProduct> brdf_energy;
+    //! The shadows of the view have a reference for each row.
+    std::uint32_t light_row_count { 0U };
   };
 
   class ForwardLightPublisher {
@@ -72,7 +73,6 @@ namespace lighting::internal {
     std::unique_ptr<::oxygen::vortex::internal::PerViewStructuredPublisher<
       LightingFrameBindings>>
       lighting_bindings_publisher_;
-    std::unique_ptr<upload::TransientStructuredBuffer> local_light_buffer_;
     std::unique_ptr<upload::TransientStructuredBuffer> grid_metadata_buffer_;
     std::unique_ptr<upload::TransientStructuredBuffer>
       directional_light_buffer_;

@@ -91,7 +91,8 @@ float4 MakeLightSphere(ForwardLocalLightRecord light, float4x4 view)
     return float4(center, radius + 1.0e-4f * magnitude);
 }
 
-// Starts the status of the view, and writes the sphere of each light.
+// Starts the status of the view, and writes the sphere of each light that
+// shines, at its place in the list of them.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void LightBoundsCS(uint3 dispatch_id : SV_DispatchThreadID)
@@ -101,24 +102,27 @@ void LightBoundsCS(uint3 dispatch_id : SV_DispatchThreadID)
     const LightGridPassConstants pass = passes[0];
     const LightingFrameBindings lighting
         = LoadLightingFrameBindings(pass.lighting_bindings_srv);
-    const uint light = dispatch_id.x;
-    if (light == 0u) {
+    const uint place = dispatch_id.x;
+    if (place == 0u) {
         RWStructuredBuffer<LightGridBuildStatus> status
             = ResourceDescriptorHeap[pass.status_uav];
         LightGridBuildStatus initial = (LightGridBuildStatus)0;
         // A block that cannot be built raises it to failed.
         initial.state = LIGHT_GRID_BUILD_VALID;
-        initial.selection_revision = lighting.selection_revision;
+        initial.view_generation = lighting.view_generation;
         status[0] = initial;
     }
-    if (light >= lighting.local_count) {
+    if (place >= lighting.local_count) {
         return;
     }
     StructuredBuffer<ForwardLocalLightRecord> lights
         = ResourceDescriptorHeap[lighting.local_records_srv];
+    StructuredBuffer<uint> active_lights
+        = ResourceDescriptorHeap[lighting.active_lights_srv];
     RWStructuredBuffer<float4> spheres
         = ResourceDescriptorHeap[pass.spheres_uav];
-    spheres[light] = MakeLightSphere(lights[light], pass.view_matrix);
+    spheres[place]
+        = MakeLightSphere(lights[active_lights[place]], pass.view_matrix);
 }
 
 // One group fills a block of 4 x 4 x 4 cells, one thread for each cell.
@@ -169,7 +173,8 @@ uint FindBlockLights(RWStructuredBuffer<float4> spheres, uint first_light,
 // Goes over the lights of the block in their order, counts those that touch the
 // cell, or all of them, and writes them from `entry` on when asked to.
 uint VisitBlockLights(LightGridPassConstants pass,
-    RWStructuredBuffer<float4> spheres, uint first_light, uint light_count,
+    LightingFrameBindings lighting, RWStructuredBuffer<float4> spheres,
+    uint first_light, uint light_count,
     Box cell, bool all_lights, bool writes, uint entry)
 {
     uint count = 0u;
@@ -179,15 +184,17 @@ uint VisitBlockLights(LightGridPassConstants pass,
             const uint word = used * 32u + firstbitlow(words);
             for (uint bits = g_BlockLights[word]; bits != 0u;
                  bits &= bits - 1u) {
-                const uint light
+                const uint place
                     = first_light + word * 32u + firstbitlow(bits);
-                if (!all_lights && !Touches(spheres[light], cell)) {
+                if (!all_lights && !Touches(spheres[place], cell)) {
                     continue;
                 }
                 if (writes) {
                     RWStructuredBuffer<uint> indices
                         = ResourceDescriptorHeap[pass.indices_uav];
-                    indices[entry + count] = light;
+                    StructuredBuffer<uint> active_lights
+                        = ResourceDescriptorHeap[lighting.active_lights_srv];
+                    indices[entry + count] = active_lights[place];
                 }
                 ++count;
             }
@@ -265,7 +272,7 @@ void LightBlocksCS(uint3 block_id : SV_GroupID, uint3 cell : SV_DispatchThreadID
         InterlockedAdd(g_BlockLightCount, found);
         if (cell_is_valid) {
             count += VisitBlockLights(
-                pass, spheres, first, lot, cell_box, false, false, 0u);
+                pass, lighting, spheres, first, lot, cell_box, false, false, 0u);
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -319,12 +326,12 @@ void LightBlocksCS(uint3 block_id : SV_GroupID, uint3 cell : SV_DispatchThreadID
                 spheres, first, lot, block_box, block_is_valid, thread);
         }
         if (writes_block) {
-            block_entry += VisitBlockLights(pass, spheres, first, lot, cell_box,
-                true, true, block_entry);
+            block_entry += VisitBlockLights(pass, lighting, spheres, first,
+                lot, cell_box, true, true, block_entry);
         }
         if (writes_cell) {
             entry += VisitBlockLights(
-                pass, spheres, first, lot, cell_box, false, true, entry);
+                pass, lighting, spheres, first, lot, cell_box, false, true, entry);
         }
     }
 }

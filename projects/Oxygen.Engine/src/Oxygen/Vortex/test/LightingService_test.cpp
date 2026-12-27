@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -24,6 +25,7 @@
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
+#include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
@@ -33,11 +35,21 @@
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
+#include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
+#include <Oxygen/Vortex/test/Fixtures/LitScene.h>
+
+namespace oxygen::vortex::internal {
+auto RendererTagFactory::Get() noexcept -> RendererTag
+{
+  return RendererTag {};
+}
+} // namespace oxygen::vortex::internal
 
 namespace {
 
@@ -50,14 +62,13 @@ using oxygen::vortex::DirectionalLightForwardData;
 using oxygen::vortex::FrameDirectionalLightSelection;
 using oxygen::vortex::FrameLightingInputs;
 using oxygen::vortex::FrameLightSelection;
-using oxygen::vortex::FrameLocalLightSelection;
 using oxygen::vortex::LightingFrameBindings;
 using oxygen::vortex::LightingService;
-using oxygen::vortex::LocalLightKind;
 using oxygen::vortex::PreparedViewLightingInput;
 using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
 using oxygen::vortex::testing::FakeGraphics;
+using oxygen::vortex::testing::LitScene;
 
 auto DestroyRenderer(Renderer* renderer) -> void
 {
@@ -124,7 +135,7 @@ NOLINT_TEST(LightingServiceSurfaceTest,
 }
 
 NOLINT_TEST(LightingServiceSurfaceTest,
-  FrameLightSelectionCarriesSharedDirectionalAndLocalLightAuthority)
+  FrameLightSelectionCarriesSharedDirectionalLightAuthority)
 {
   auto selection = FrameLightSelection {};
   selection.selection_epoch = 77U;
@@ -139,21 +150,11 @@ NOLINT_TEST(LightingServiceSurfaceTest,
       | oxygen::vortex::
         kDirectionalLightAtmosphereModeFlagHasBakedGroundTransmittance,
   }, };
-  selection.local_lights.push_back(FrameLocalLightSelection { .source_node = {},
-    .kind = LocalLightKind::kPoint,
-    .position = glm::vec3 { 1.0F, 2.0F, 3.0F, },
-    .range = 6.0F,
-    .color = glm::vec3 { 0.4F, 0.6F, 0.9F, },
-    .luminous_flux_lm = 80.0F,
-  });
-
   if (selection.directional_lights.empty()) {
 
     FAIL() << "Expected a selected directional light";
   }
   EXPECT_EQ(selection.selection_epoch, 77U);
-  EXPECT_EQ(selection.local_lights.size(), 1U);
-  EXPECT_EQ(selection.local_lights.front().kind, LocalLightKind::kPoint);
   EXPECT_EQ(selection.directional_lights.front().illuminance_lux, 1200.0F);
   EXPECT_EQ(selection.directional_lights.front().atmosphere_light_slot, 0U);
   EXPECT_EQ(selection.directional_lights.front().transmittance_toward_sun_rgb,
@@ -175,6 +176,29 @@ protected:
     graphics_ = std::make_shared<FakeGraphics>();
     graphics_->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
     renderer_ = MakeRenderer(graphics_);
+  }
+
+  //! The memory for uploads starts with the renderer, and then the service.
+  auto StartFrame(LightingService& service,
+    const oxygen::frame::SequenceNumber sequence) const -> void
+  {
+    const auto slot = oxygen::frame::Slot {
+      static_cast<std::uint32_t>(
+        sequence.get() % oxygen::frame::kFramesInFlight.get()),
+    };
+    renderer_->GetStagingProvider().NotifyFrameStart(
+      oxygen::vortex::internal::RendererTagFactory::Get(), sequence, slot);
+    service.OnFrameStart(sequence, slot);
+  }
+
+  //! Has the lamps of the scene lit, as they are now.
+  static auto Select(LightingService& service, const LitScene& scene,
+    FrameLightSelection& selection) -> void
+  {
+    scene.Get().Update();
+    selection.scene_generation = scene.Generation();
+    std::ignore = service.PrepareLights(
+      scene.Get(), oxygen::frame::SequenceNumber { 1U });
   }
 
   std::shared_ptr<FakeGraphics> graphics_;
@@ -208,10 +232,12 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   };
   const auto selection = FrameLightSelection {};
   auto builder = oxygen::vortex::lighting::internal::LightGridBuilder {};
-  const auto result = builder.Build({
-    .frame_light_set = &selection,
-    .active_views = views,
-  });
+  const auto result = builder.Build(
+    {
+      .frame_light_set = &selection,
+      .active_views = views,
+    },
+    {});
   ASSERT_TRUE(result.has_value());
   ASSERT_EQ(result->per_view.size(), 1U);
   const auto& metadata = result->per_view.front().metadata;
@@ -228,17 +254,10 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   BuildLightGridPublishesSharedBuffersForEveryActiveViewOncePerFrame)
 {
   auto service = LightingService(*renderer_);
-  service.OnFrameStart(
-    oxygen::frame::SequenceNumber {
-      8U,
-    },
-    oxygen::frame::Slot {
-      1U,
-    });
+  StartFrame(service, oxygen::frame::SequenceNumber { 8U });
 
   auto selection = FrameLightSelection {};
   selection.selection_epoch = 91U;
-  selection.scene_generation = 1U;
   selection.directional_lights = { FrameDirectionalLightSelection{ .source_node = {},
     .direction = glm::vec3 { 0.0F, -1.0F, 0.0F, },
     .color = glm::vec3 { 1.0F, 0.95F, 0.8F, },
@@ -250,23 +269,10 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
       | oxygen::vortex::
         kDirectionalLightAtmosphereModeFlagHasBakedGroundTransmittance,
   }, };
-  selection.local_lights.push_back(FrameLocalLightSelection { .source_node = {},
-    .kind = LocalLightKind::kPoint,
-    .position = glm::vec3 { 1.0F, 0.0F, 0.0F, },
-    .range = 6.0F,
-    .color = glm::vec3 { 0.4F, 0.7F, 1.0F, },
-    .luminous_flux_lm = 80.0F,
-  });
-  selection.local_lights.push_back(FrameLocalLightSelection { .source_node = {},
-    .kind = LocalLightKind::kSpot,
-    .position = glm::vec3 { -2.0F, 3.0F, 1.0F, },
-    .range = 8.0F,
-    .color = glm::vec3 { 1.0F, 0.6F, 0.3F, },
-    .luminous_flux_lm = 120.0F,
-    .direction = glm::vec3 { 0.0F, -1.0F, 0.0F, },
-    .inner_cone_half_angle_radians = std::acos(0.95F),
-    .outer_cone_half_angle_radians = std::acos(0.75F),
-  });
+  auto scene = LitScene {};
+  scene.AddPoint({ .range = 6.0F, .luminous_flux_lm = 80.0F });
+  scene.AddSpot({ .range = 8.0F, .luminous_flux_lm = 120.0F });
+  Select(service, scene, selection);
 
   auto first_view = MakeResolvedView(64.0F, 64.0F);
   auto second_view = MakeResolvedView(96.0F, 54.0F);
@@ -316,6 +322,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   EXPECT_EQ(
     first_bindings->brdf_model_revision, second_bindings->brdf_model_revision);
   EXPECT_NE(first_bindings->local_records_srv, kInvalidShaderVisibleIndex);
+  EXPECT_NE(first_bindings->active_lights_srv, kInvalidShaderVisibleIndex);
   EXPECT_NE(first_bindings->grid_metadata_srv, kInvalidShaderVisibleIndex);
   EXPECT_NE(first_bindings->cluster_ranges_srv, kInvalidShaderVisibleIndex);
   EXPECT_NE(first_bindings->local_indices_srv, kInvalidShaderVisibleIndex);
@@ -347,8 +354,7 @@ NOLINT_TEST_F(
   LightingServiceBehaviorTest, FailedPreparationInvalidatesPriorPublication)
 {
   auto service = LightingService(*renderer_);
-  service.OnFrameStart(
-    oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+  StartFrame(service, oxygen::frame::SequenceNumber { 1U });
   const auto view = MakeResolvedView(64.0F, 64.0F);
   const auto views = std::array {
     PreparedViewLightingInput {
@@ -359,12 +365,9 @@ NOLINT_TEST_F(
     },
   };
   auto selection = FrameLightSelection {};
-  selection.scene_generation = 1U;
-  selection.local_lights.push_back(FrameLocalLightSelection {
-    .source_node = {},
-    .range = 4.0F,
-    .luminous_flux_lm = 1000.0F,
-  });
+  auto scene = LitScene {};
+  scene.AddPoint();
+  Select(service, scene, selection);
   const auto inputs = FrameLightingInputs {
     .frame_light_set = &selection,
     .active_views = views,
@@ -372,15 +375,24 @@ NOLINT_TEST_F(
   ASSERT_TRUE(service.BuildLightGrid(inputs).has_value());
   ASSERT_NE(
     service.InspectForwardLightBindings(oxygen::ViewId { 1U }), nullptr);
-  selection.local_lights.front().luminous_flux_lm = -1.0F;
+  auto lost = scene.AddPointOutOfNumbers();
+  Select(service, scene, selection);
   const auto failure = service.BuildLightGrid(inputs);
   ASSERT_FALSE(failure.has_value());
   EXPECT_EQ(failure.error().error,
     oxygen::vortex::LightingPreparationError::kInvalidInput);
+  EXPECT_EQ(failure.error().light_name, "Lost lamp");
   EXPECT_EQ(
     service.InspectForwardLightBindings(oxygen::ViewId { 1U }), nullptr);
   EXPECT_EQ(service.ResolveLightingFrameSlot(oxygen::ViewId { 1U }),
     kInvalidShaderVisibleIndex);
+
+  ASSERT_TRUE(lost.GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+  Select(service, scene, selection);
+  ASSERT_TRUE(service.BuildLightGrid(inputs).has_value());
+  EXPECT_EQ(
+    service.InspectForwardLightBindings(oxygen::ViewId { 1U })->local_count,
+    2U);
 }
 
 NOLINT_TEST_F(LightingServiceBehaviorTest,
@@ -388,18 +400,12 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
 {
   using oxygen::vortex::ShadowFrameData;
   auto service = LightingService(*renderer_);
-  service.OnFrameStart(
-    oxygen::frame::SequenceNumber { 3U }, oxygen::frame::Slot { 0U });
+  StartFrame(service, oxygen::frame::SequenceNumber { 3U });
   auto selection = FrameLightSelection {};
-  selection.scene_generation = 7U;
   selection.selection_epoch = 11U;
-  selection.local_lights = {
-    FrameLocalLightSelection {
-      .source_node = {},
-      .range = 10.0F,
-      .luminous_flux_lm = 100.0F,
-    },
-  };
+  auto scene = LitScene {};
+  scene.AddPoint();
+  Select(service, scene, selection);
   const auto resolved_view = MakeResolvedView(64.0F, 64.0F);
   const auto views = std::array {
     PreparedViewLightingInput {
@@ -445,8 +451,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   RejectsMissingSceneIdentityAndRecoversWithFreshPublication)
 {
   auto service = LightingService(*renderer_);
-  service.OnFrameStart(
-    oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+  StartFrame(service, oxygen::frame::SequenceNumber { 1U });
   const auto resolved = MakeResolvedView(64.0F, 64.0F);
   const auto views = std::array {
     PreparedViewLightingInput {
@@ -466,11 +471,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   EXPECT_EQ(service.InspectForwardLightBindings(views.front().view_id)
               ->publication_state,
     oxygen::vortex::kLightingPublicationEmpty);
-  selection.local_lights.push_back(FrameLocalLightSelection {
-    .source_node = {},
-    .range = 4.0F,
-    .luminous_flux_lm = 1000.0F,
-  });
+  selection.directional_lights.push_back({ .source_node = {} });
   const auto rejected = service.BuildLightGrid(input);
   ASSERT_FALSE(rejected);
   EXPECT_EQ(rejected.error().error,
@@ -497,8 +498,7 @@ NOLINT_TEST_F(
   LightingServiceBehaviorTest, RejectsDuplicateAndInvalidViewIdsAtomically)
 {
   auto service = LightingService(*renderer_);
-  service.OnFrameStart(
-    oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+  StartFrame(service, oxygen::frame::SequenceNumber { 1U });
   const auto resolved = MakeResolvedView(64.0F, 64.0F);
   auto views = std::array {
     PreparedViewLightingInput {
@@ -549,8 +549,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   RejectsUnrepresentableDepthSpanOnlyWhenLocalGridIsNeeded)
 {
   auto service = LightingService(*renderer_);
-  service.OnFrameStart(
-    oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+  StartFrame(service, oxygen::frame::SequenceNumber { 1U });
   auto parameters = ResolvedView::Params {};
   parameters.view_config.viewport
     = ViewPort { .width = 64.0F, .height = 64.0F };
@@ -568,12 +567,9 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
     },
   };
   auto selection = FrameLightSelection {};
-  selection.scene_generation = 1U;
-  selection.local_lights.push_back(FrameLocalLightSelection {
-    .source_node = {},
-    .range = 10.0F,
-    .luminous_flux_lm = 100.0F,
-  });
+  auto scene = LitScene {};
+  auto lamp = scene.AddPoint();
+  Select(service, scene, selection);
   const auto input = FrameLightingInputs {
     .frame_light_set = &selection,
     .active_views = views,
@@ -585,7 +581,9 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   EXPECT_EQ(result.error().view_id, views.front().view_id);
   EXPECT_EQ(
     service.InspectForwardLightBindings(views.front().view_id), nullptr);
-  selection.local_lights.clear();
+  ASSERT_TRUE(
+    lamp.GetLight<oxygen::scene::PointLight>().SetAffectsWorld(false));
+  Select(service, scene, selection);
   ASSERT_TRUE(service.BuildLightGrid(input));
   const auto bindings
     = service.InspectForwardLightBindings(views.front().view_id);
@@ -600,11 +598,10 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
 {
   auto service = LightingService(*renderer_);
   auto selection = FrameLightSelection {};
-  selection.scene_generation = selection.selection_epoch = 1U;
-  selection.local_lights.resize(1024U);
-  for (auto& light : selection.local_lights) {
-    light.range = 1.0F;
-    light.luminous_flux_lm = 100.0F;
+  selection.selection_epoch = 1U;
+  auto scene = LitScene {};
+  for (auto lamp = 0U; lamp < 1024U; ++lamp) {
+    scene.AddPoint({ .range = 1.0F, .luminous_flux_lm = 100.0F });
   }
   auto resolved = MakeResolvedView(3840.0F, 2160.0F);
   auto views = std::array {
@@ -623,8 +620,8 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   const auto share
     = budget / views.size() / oxygen::frame::kFramesInFlight.get();
   for (unsigned frame = 0U; frame < 6U; ++frame) {
-    service.OnFrameStart(oxygen::frame::SequenceNumber { frame + 1U },
-      oxygen::frame::Slot { frame % 3U });
+    StartFrame(service, oxygen::frame::SequenceNumber { frame + 1U });
+    Select(service, scene, selection);
     ASSERT_TRUE(service.BuildLightGrid(
       { .frame_light_set = &selection, .active_views = views }));
     for (const auto& view : views) {

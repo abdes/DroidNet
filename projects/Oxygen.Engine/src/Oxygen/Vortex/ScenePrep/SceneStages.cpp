@@ -27,13 +27,13 @@
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/ScenePrep/DrawRows.h>
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 

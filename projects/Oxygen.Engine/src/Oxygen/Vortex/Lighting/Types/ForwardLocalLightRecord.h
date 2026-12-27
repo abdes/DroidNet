@@ -29,8 +29,10 @@ struct alignas(packing::kShaderDataFieldAlignment) ForwardLocalLightRecord {
   float inverse_cone_cosine_width { 0.0F };
   std::uint32_t kind { 0U };
   std::uint32_t flags { 0U };
-  LightSelectionIndex selection_index { kInvalidLightSelectionIndex };
+  LightIndex light_index { kInvalidLightIndex };
   std::array<std::uint32_t, 3> reserved {};
+
+  auto operator==(const ForwardLocalLightRecord&) const -> bool = default;
 };
 
 static_assert(sizeof(ForwardLocalLightRecord) == 80U);
@@ -48,7 +50,7 @@ static_assert(
   offsetof(ForwardLocalLightRecord, inverse_cone_cosine_width) == 52U);
 static_assert(offsetof(ForwardLocalLightRecord, kind) == 56U);
 static_assert(offsetof(ForwardLocalLightRecord, flags) == 60U);
-static_assert(offsetof(ForwardLocalLightRecord, selection_index) == 64U);
+static_assert(offsetof(ForwardLocalLightRecord, light_index) == 64U);
 static_assert(offsetof(ForwardLocalLightRecord, reserved) == 68U);
 
 } // namespace oxygen::vortex

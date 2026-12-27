@@ -57,6 +57,7 @@ if(WIN32)
     Oxygen.Vortex.ScenePrep.Benchmarks
     "ChooseLods_bench.cpp"
     "PreparedScene_bench.cpp"
+    "SceneLights_bench.cpp"
   )
   target_link_libraries(
     Oxygen.Vortex.ScenePrep.Benchmarks
@@ -76,7 +77,6 @@ if(WIN32)
     "Oxygen.Vortex.Lighting.Benchmarks"
     NO_TEST
     SOURCES
-      "LightingCollection_bench.cpp"
       "ManyLightBaseline.h"
       "ManyLightBaseline_bench.cpp"
       "ManyLightBaselineResults.cpp"

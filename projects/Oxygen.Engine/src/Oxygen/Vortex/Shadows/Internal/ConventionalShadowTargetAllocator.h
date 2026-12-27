@@ -22,8 +22,8 @@
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
-#include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
@@ -41,29 +41,11 @@ namespace shadows::internal {
       std::uint32_t offset { 0U };
       bool cube { false };
     };
-    struct LocalSelection {
-      LightSelectionIndex selection_index {};
-      LocalSlot slot;
-    };
     struct DirectionalAllocation {
       std::shared_ptr<graphics::Texture> surface;
       ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
       glm::uvec2 resolution { 0U, 0U };
       std::uint32_t cascade_count { 0U };
-    };
-
-    struct SpotAllocation {
-      std::shared_ptr<graphics::Texture> surface;
-      ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
-      glm::uvec2 resolution { 0U, 0U };
-      std::uint32_t shadow_count { 0U };
-    };
-
-    struct PointAllocation {
-      std::shared_ptr<graphics::Texture> surface;
-      ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
-      glm::uvec2 resolution { 0U, 0U };
-      std::uint32_t shadow_count { 0U };
     };
 
     OXGN_VRTX_API explicit ConventionalShadowTargetAllocator(
@@ -82,8 +64,7 @@ namespace shadows::internal {
     OXGN_VRTX_API auto OnFrameStart(
       frame::SequenceNumber sequence, frame::Slot slot) -> void;
     OXGN_VRTX_API auto RetainLocalSources(ViewId view_id,
-      std::uint64_t scene_generation,
-      std::span<const FrameLocalLightSelection> lights) -> void;
+      std::uint64_t scene_generation, const LocalLights& lights) -> void;
     struct LocalAcquisition {
       std::shared_ptr<ShadowMapOwner> owner;
       std::shared_ptr<ShadowMapOwner> previous;

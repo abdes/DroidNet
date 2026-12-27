@@ -745,7 +745,7 @@ files:
           - { name: reserved, type: uint }
 
       - name: LightShadowReference
-        doc: Per-view association from an immutable light selection to its shadow record.
+        doc: Which shadow record of a view a light has. At the index of the light.
         layout: structured
         size: 16
         align: 16
@@ -800,10 +800,10 @@ files:
               default: kInvalidShadowArrayLayer,
             }
           - {
-              name: selection_index,
+              name: light_index,
               type: uint,
-              cpp: LightSelectionIndex,
-              default: kInvalidLightSelectionIndex,
+              cpp: LightIndex,
+              default: kInvalidLightIndex,
             }
           - { name: shadow_strength, type: float, default: "1.0F" }
           - { name: inverse_resolution, type: float2 }
@@ -844,10 +844,10 @@ files:
               default: kInvalidShadowArrayLayer,
             }
           - {
-              name: selection_index,
+              name: light_index,
               type: uint,
-              cpp: LightSelectionIndex,
-              default: kInvalidLightSelectionIndex,
+              cpp: LightIndex,
+              default: kInvalidLightIndex,
             }
           - { name: shadow_strength, type: float, default: "1.0F" }
           - { name: inverse_resolution, type: float2 }

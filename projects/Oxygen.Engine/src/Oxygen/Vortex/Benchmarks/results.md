@@ -926,3 +926,20 @@ less than 4%. The rest of the machine used less than 5% of the processor.
 
 Finding the outdated maps is in no other row. It is only needed in a frame in
 which a caster changed. The update of the scene itself is not measured here.
+
+### Point and spot lights
+
+What the CPU needs in one frame to find the lamps that changed, make their rows
+and send them, once for all views. It was measured in the same way, with half of
+the lamps as spot lights. The mean varied by less than 1.5%.
+
+| Case                            |   Time |
+| ------------------------------- | -----: |
+| 1,000 lamps, nothing changes    | 0.1 µs |
+| 10,000 lamps, nothing changes   | 0.1 µs |
+| 1,000 lamps, one of them moves  | 9.5 µs |
+| 10,000 lamps, one of them moves |  70 µs |
+| 1,000 lamps, all of them move   | 176 µs |
+| 10,000 lamps, all of them move  | 2.2 ms |
+
+When one lamp changed, the revisions of all are compared.

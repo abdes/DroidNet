@@ -65,7 +65,7 @@ namespace {
         .fallback_cell_count = 0x80000005U,
         .required_page_count = 0xFFFFFFFDU,
         .reserved = 0x12345678U,
-        .selection_revision = { 0x87654321U, 0xFEDCBA98U },
+        .view_generation = { 0x87654321U, 0xFEDCBA98U },
       },
       LightGridBuildStatus {
         .state = kLightGridBuildFailed,
@@ -74,7 +74,7 @@ namespace {
         .fallback_cell_count = 64U,
         .required_page_count = 0U,
         .reserved = 1U,
-        .selection_revision = { 0x11111111U, 0x99999999U },
+        .view_generation = { 0x11111111U, 0x99999999U },
       },
     };
     const auto expected = std::vector<std::uint32_t> {

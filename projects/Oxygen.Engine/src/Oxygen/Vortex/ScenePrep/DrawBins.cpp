@@ -1,5 +1,4 @@
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -88,13 +87,7 @@ auto DrawBins::Add(const DrawIndex draw, const DrawBin bin) -> void
   auto& place = places_.at(index);
   CHECK_F(place.slot == PlaceInBin::kNoSlot, "draw {} is in a bin already",
     draw.get());
-  auto& [draws, unsent, _] = bins_[bin];
-  place = {
-    .bin = bin,
-    .slot = DrawSlot { static_cast<std::uint32_t>(draws.size()) },
-  };
-  draws.push_back(draw);
-  unsent.push_back(place.slot);
+  place = { .bin = bin, .slot = bins_[bin].draws.Add(draw) };
 }
 
 auto DrawBins::Remove(const DrawIndex draw) -> void
@@ -105,12 +98,9 @@ auto DrawBins::Remove(const DrawIndex draw) -> void
     return;
   }
   const auto place = places_.at(index);
-  auto& [draws, unsent, _] = bins_[place.bin];
-  const auto last = draws.back();
-  draws.at(place.slot.get()) = last;
-  places_.at(last.get()).slot = place.slot;
-  unsent.push_back(place.slot);
-  draws.pop_back();
+  if (const auto moved = bins_[place.bin].draws.Remove(place.slot)) {
+    places_.at(moved->get()).slot = place.slot;
+  }
   places_.at(index) = {};
 }
 
@@ -133,24 +123,11 @@ auto DrawBins::Runs() const -> std::vector<DrawRun>
 auto DrawBins::AddBatches(
   RowWritePass& row_write_pass, std::vector<RowBatch>& batches) -> bool
 {
-  for (auto& [draws, unsent, on_gpu] : bins_) {
-    std::ranges::sort(unsent);
-    const auto repeated = std::ranges::unique(unsent);
-    unsent.erase(repeated.begin(), repeated.end());
-    std::erase_if(unsent, [&draws](const DrawSlot slot) -> bool {
-      return slot.get() >= draws.size();
-    });
-    if (on_gpu == nullptr || unsent.empty()) {
-      continue;
-    }
-    const auto batch = row_write_pass.MakeBatch(
-      *on_gpu, unsent, [&draws](const DrawSlot slot) -> DrawIndex {
-        return draws.at(slot.get());
-      });
-    if (!batch) {
+  for (auto& bin : bins_) {
+    if (bin.on_gpu != nullptr
+      && !bin.draws.AddBatches(*bin.on_gpu, row_write_pass, batches)) {
       return false;
     }
-    batches.push_back(*batch);
   }
   return true;
 }
@@ -159,7 +136,7 @@ auto DrawBins::UnsentCount() const -> std::size_t
 {
   auto count = std::size_t { 0U };
   for (const auto& bin : bins_) {
-    count += bin.on_gpu != nullptr ? bin.unsent.size() : 0U;
+    count += bin.on_gpu != nullptr ? bin.draws.UnsentCount() : 0U;
   }
   return count;
 }
@@ -176,7 +153,7 @@ auto DrawBins::GetSize() const -> std::uint64_t
 auto DrawBins::OnSent() -> void
 {
   for (auto& bin : bins_) {
-    bin.unsent.clear();
+    bin.draws.OnSent();
   }
 }
 

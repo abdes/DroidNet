@@ -16,6 +16,7 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::graphics {
 class CommandRecorder;
@@ -43,6 +44,7 @@ struct PreparedViewShadowInput {
 
 struct FrameShadowInputs {
   const FrameLightSelection* frame_light_set { nullptr };
+  LocalLights local_lights {};
   std::span<const PreparedViewShadowInput> active_views;
   //! Full CPU preparation family; active_views alone select the views to
   //! render.

@@ -60,12 +60,10 @@ static bool VsmClusterContainsLight(LightingFrameBindings lighting,
     ClusterLightRange range = GetClusterLightRange(lighting.cluster_ranges_srv, cluster_index);
     ClusterLightIteration iteration;
     if (!TryResolveClusterLightIteration(range, lighting.local_count,
-            lighting.local_indices_srv, iteration)) {
+            lighting.active_lights_srv, lighting.local_indices_srv,
+            iteration)) {
         // Pruning is optional; an unavailable list cannot remove a page request.
         return true;
-    }
-    if (iteration.complete) {
-        return light_index < iteration.count;
     }
     for (uint i = 0u; i < iteration.count; ++i) {
         if (LoadClusterLightIndex(iteration, i) == light_index) {

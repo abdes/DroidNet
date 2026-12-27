@@ -104,6 +104,7 @@ m_gtest_program(RetainedTexturePool SOURCES "RetainedTexturePool_test.cpp")
 m_gtest_program(
   LightingService
   SOURCES
+    "Fixtures/LitScene.h"
     "LightingService_test.cpp"
     "Lighting/LightPhotometry_test.cpp"
     "Lighting/LightEvaluationRecords_test.cpp"
@@ -115,12 +116,32 @@ target_sources(
     "../Lighting/Internal/LightEvaluationRecords.cpp"
 )
 
+m_gtest_program(
+  SceneLights
+  SOURCES
+    "Fakes/GpuRows.h"
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fixtures/LitScene.h"
+    "Fixtures/SceneLightsTest.cpp"
+    "Fixtures/SceneLightsTest.h"
+    "Lighting/LightStages_test.cpp"
+    "Lighting/SceneLights_edits_test.cpp"
+    "Lighting/SceneLights_test.cpp"
+)
+target_sources(
+  Oxygen.Vortex.SceneLights.Tests
+  PRIVATE
+    "../Lighting/Internal/LightEvaluationRecords.cpp"
+)
+
 m_gtest_program(PostProcessService SOURCES "PostProcessService_test.cpp")
 
 m_gtest_program(
   ShadowService
   SOURCES
     "Fixtures/MeshRasterStateTest.h"
+    "Fixtures/TestLights.h"
     "ShadowService_test.cpp"
     "ShadowRetirement_test.cpp"
     "CanonicalShadowRequests_test.cpp"
@@ -439,6 +460,7 @@ target_link_libraries(
 m_gtest_program(
   SceneDraws
   SOURCES
+    "Fakes/GpuRows.h"
     "Fakes/Graphics.h"
     "Fakes/StagingProvider.h"
     "Fakes/TextureResidency.h"

@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S12 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S13 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -50,7 +50,7 @@ S14 comes last, since it needs both and the job of S3.
 | S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Done        | [Tests and draws](#s9-draws)                                         |
 | S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Done        | [Tests and pictures](#s10-the-passes-of-a-view)                      |
 | S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Done        | [Tests, times and pictures](#s11-shadows-and-the-end-of-the-old-way) |
-| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                                                                    |
+| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Done        | [Tests](#s12-lights)                                                 |
 | S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Not started | -                                                                    |
 | S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                                                                    |
 | Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                                                    |
@@ -470,25 +470,64 @@ are the same as before, with the shadows of the sun and of lamps.
 service. Clusters, opaque and transparent surfaces read them.
 
 **What goes.** The records of local lights in `FrameLightSelection`, and
-`ForwardLightPublisher` for them.
+`ForwardLightPublisher` for them. Also the search for the first view that needs
+lights: they are prepared with the scene, before any view is drawn.
+`PointShadowSetup` and `SpotShadowSetup` become `LocalShadowProjection`.
 
 **Done when:**
 
 - P5, P11 and P14 pass, and P4, P10, P12 and P21 for lights too.
 - With 1,000 lights of which one changes, one row is sent.
 
+**Proof.** In Release: 915 tests of the 50 CPU programs, with 51 of the new
+`Oxygen.Vortex.SceneLights.Tests`: each property of both kinds of lamp (P4), on
+and off, alone and with the parent (P5), two scenes in turns (P10), 16 seeds of
+random edits against lights made anew (P12), and that no row stands for two
+lamps (P21). `LampWhosePlaceIsNoNumberRefusesOnlyViewsWithLighting` shows P11.
+`LightsAreReadyWhenTheFirstViewIsDrawn` shows the order of a frame.
+`OneOfAThousandLampsIsSentAlone` counts one row, and no command list when
+nothing changes.
+
+On the GPU: the 99 tests of `Oxygen.Vortex.LightingGpuAbi.Tests`; of
+`Oxygen.Vortex.LightingImageReference.Tests`, the 36 cases about the light grid,
+the images of lamps (P14) and their shadow maps; and 16 of
+`Oxygen.Vortex.Exposure.Tests`, with several views and offscreen. The other
+cases of these two were not run. The
+[times](../src/Oxygen/Vortex/Benchmarks/results.md#point-and-spot-lights) for
+1,000 lamps are 0.1 µs when nothing changes, and 9.5 µs when one moves, without
+a driver.
+
 ## S13: which shadows are outdated
 
 **What changes.**
 [`LightReach`](../design/proposals/gpu-scene/README.md#what-shadows-do-with-it),
 and `ShadowService` finds with it and `ChangedRows` which maps are outdated.
-Which map a view uses for a light changes only when it gets another one.
+`SceneLights` has the list for lights. The list gets its number here, so that
+`ShadowService` sees when it has missed one. Which map a view uses for a light
+changes only when it gets another one.
 
-**What goes.** `ShadowCasterDependencies` with its hashes.
+Two more things of the design are not true yet, and belong to the same code:
+
+- **No search for lights.** What a view remembers of a light, its resolution and
+  the map that it uses, is at the
+  [index of the light](../design/proposals/gpu-scene/README.md#the-indices-of-rows),
+  with the generation. Today, `CascadeShadowPass` and
+  `ConventionalShadowTargetAllocator` keep it by node, and make a hash set of
+  all active lights each, for each view in each frame.
+- **Shadow references stay on the GPU.** The
+  [array of a view](../design/proposals/gpu-scene/README.md#what-shadows-do-with-it)
+  that says which map each light has is a `PersistentStructuredBuffer`, and only
+  its changed entries are sent. Today, all of it is sent in each frame, which is
+  16 KB for 1,000 lights.
+
+**What goes.** `ShadowCasterDependencies` with its hashes, and the hash sets of
+lights.
 
 **Done when:**
 
 - P9, P27 and HC-P7 pass.
+- When nothing changes, no shadow reference is sent and no light is looked up by
+  its node. A unit test counts both.
 - The maintainer has seen the city, also with all 8 pipelines mixed, New Sponza
   and the editor with two views.
 - The harbour of the design is measured as a whole, against its

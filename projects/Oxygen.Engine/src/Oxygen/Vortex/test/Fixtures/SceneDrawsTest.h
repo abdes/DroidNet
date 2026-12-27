@@ -9,7 +9,6 @@
 #include <span>
 #include <string>
 #include <tuple>
-#include <unordered_map>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -32,6 +31,7 @@
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
+#include <Oxygen/Vortex/test/Fakes/GpuRows.h>
 #include <Oxygen/Vortex/test/Fakes/TextureResidency.h>
 #include <Oxygen/Vortex/test/Fixtures/GeometryResidencyTest.h>
 
@@ -128,10 +128,6 @@ protected:
   [[nodiscard]] auto Textures() -> FakeTextureResidency& { return textures_; }
 
 private:
-  //! Rows on the GPU as single words, at the UAV of their buffer.
-  using GpuBuffers
-    = std::unordered_map<ShaderVisibleIndex, std::vector<std::uint32_t>>;
-
   //! Of the rows, of the bins, and of the lists of all views.
   [[nodiscard]] auto UavsOfLists() const -> std::vector<ShaderVisibleIndex>;
   //! Does with the uploads what the shader does.
@@ -150,7 +146,7 @@ private:
   std::unique_ptr<resources::MaterialResidency> materials_;
   std::shared_ptr<scene::Scene> scene_;
   std::unique_ptr<sceneprep::PreparedScene> prepared_;
-  GpuBuffers gpu_;
+  GpuRows gpu_;
   std::set<ViewId> drawn_views_;
   std::uint32_t written_rows_ { 0U };
   std::uint32_t frame_ { 0U };

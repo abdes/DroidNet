@@ -65,13 +65,13 @@ paused, and can go up several times in one frame.
 
 ## Who knows what
 
-| What                                  | Where it is                                        | Who writes it                            |
-| ------------------------------------- | -------------------------------------------------- | ---------------------------------------- |
-| The revisions of a shape or a light   | With the shape or the light                        | The scene                                |
-| The revisions of a mesh or a material | `ResidentMeshes`, `ResidentMaterials`              | `GeometryResidency`, `MaterialResidency` |
-| From which revisions a row was made   | `PreparedShapes`. For lights, the lighting service | Scene preparation, the lighting service  |
-| The row                               | On the GPU                                         | The writer of this kind of row           |
-| What passes read of a row on the CPU  | The CPU part of the row                            | The same writer                          |
+| What                                  | Where it is                           | Who writes it                            |
+| ------------------------------------- | ------------------------------------- | ---------------------------------------- |
+| The revisions of a shape or a light   | With the shape or the light           | The scene                                |
+| The revisions of a mesh or a material | `ResidentMeshes`, `ResidentMaterials` | `GeometryResidency`, `MaterialResidency` |
+| From which revisions a row was made   | `PreparedShapes`, `PreparedLights`    | Scene preparation, the lighting service  |
+| The row                               | On the GPU                            | The writer of this kind of row           |
+| What passes read of a row on the CPU  | The CPU part of the row               | The same writer                          |
 
 The CPU part of a row has only what somebody reads there:
 
@@ -79,7 +79,7 @@ The CPU part of a row has only what somebody reads there:
 | ----------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `ShapeRows` | Its node, its sphere, whether it has a motion, and the frames in which it last moved and last started anew | Picking, outline, the choice of LODs, shadows, `TransformResolveStage` |
 | `DrawRows`  | Its shape, LOD and pipeline, and its place in [its bin](README.md#drawbins)                                | `DrawBins`                                                             |
-| `LightRows` | What shadows need, and whether it is active                                                                | `ShadowService`                                                        |
+| `LightRows` | The light as it was authored, at its place                                                                 | `ShadowService`                                                        |
 
 Of a mesh or a texture, the renderer keeps the handle and the revision. How long
 its content stays in memory is decided by
@@ -172,7 +172,7 @@ only what it writes, or decides about:
 | Its mesh, or the kind of a material           | `EmitPerVisibleSubmesh` | The same                                                                                                |
 | The values of a material                      | `MaterialResidency`     | The material. No draw                                                                                   |
 | The same, of a material with holes            | `EmitPerVisibleSubmesh` | No row. The shape goes into [`ChangedRows`](#telling-others), since its outline is another one          |
-| A light                                       | The lighting service    | Its row in `LightRows`                                                                                  |
+| A light                                       | `LightResolveStage`     | Its row in `LightRows`, and its entry in the list of active ones when it was switched                   |
 | A shape or a light is gone                    | Who writes its rows     | Nothing. Its rows are released                                                                          |
 
 - **Looks, places, starts, lights, meshes and materials** have one more revision
@@ -252,7 +252,7 @@ This is what a run of it does:
 | Who                                                             | For                         | When                                                             |
 | --------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
 | `PreparedScene::SendChanges`, and `MaterialResidency` before it | Shapes, draws and materials | Once, when all views are prepared, and before the first is drawn |
-| The lighting service                                            | Lights                      | Once, before it makes the light grid                             |
+| `SceneLights::SendChanges`                                      | Lights                      | Once, before the lighting service makes the light grid           |
 
 When several views made draws, there is a batch from each of them. All are in
 the same command list.
@@ -292,10 +292,10 @@ whatever failed:
   as they were, and not look at the single ones, when nothing else has changed.
 - **The handles stay.** They were recorded with the revisions. So no row is
   lost, and a new one is written at the index that it got first.
-- **Draws and lists wait.** A row of a draw, or an entry of a list, stays on the
-  CPU until the GPU has it, and is sent with the next batch. It does not depend
-  on what happened in between, as the motion of a shape does. So draws that no
-  view shows any more are right too.
+- **Draws, lights and lists wait.** Their rows and entries stay on the CPU until
+  the GPU has it, and is sent with the next batch. It does not depend on what
+  happened in between, as the motion of a shape does. So draws that no view
+  shows any more are right too.
 - **`ChangedRows` is kept**, and the next run adds to it. So nothing that
   shadows have to know is lost.
 

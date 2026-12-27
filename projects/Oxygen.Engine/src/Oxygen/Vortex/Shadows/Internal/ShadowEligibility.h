@@ -10,6 +10,9 @@
 
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
+#include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex::shadows::internal {
 
@@ -22,8 +25,7 @@ namespace oxygen::vortex::shadows::internal {
 
 //! Shared admission decision for allocation, rendering and shadow references.
 [[nodiscard]] inline auto HasLocalShadowInfluence(
-  const FrameLocalLightSelection& light, const ResolvedView* view = nullptr)
-  -> bool
+  const LocalLight& light, const ResolvedView* view = nullptr) -> bool
 {
   return light.range > 0.0F && (light.flags & kLocalLightFlagCastsShadows) != 0U
     && HasShadowEnergy(light.luminous_flux_lm, light.color)
@@ -39,7 +41,8 @@ namespace oxygen::vortex::shadows::internal {
 }
 
 [[nodiscard]] inline auto NeedsContactShadows(
-  const FrameLightSelection& selection, const ResolvedView* view) -> bool
+  const FrameLightSelection& selection, const LocalLights& local_lights,
+  const ResolvedView* view) -> bool
 {
   return std::ranges::any_of(selection.directional_lights,
            [](const auto& light) -> bool {
@@ -47,7 +50,8 @@ namespace oxygen::vortex::shadows::internal {
                && (light.shadow_flags & kLightFlagContactShadows) != 0U;
            })
     || std::ranges::any_of(
-      selection.local_lights, [view](const auto& light) -> bool {
+      local_lights.active, [&](const LightIndex index) -> bool {
+        const auto& light = local_lights.At(index);
         return HasLocalShadowInfluence(light, view)
           && (light.flags & kLightFlagContactShadows) != 0U;
       });

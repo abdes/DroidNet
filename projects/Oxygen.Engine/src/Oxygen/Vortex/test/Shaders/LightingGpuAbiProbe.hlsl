@@ -97,7 +97,7 @@ struct GridLookupProbeInput {
 struct LightIterationProbeInput {
     ClusterLightRange range;
     uint local_count;
-    uint reserved;
+    uint active_lights_srv;
 };
 
 struct MaterialDecodeProbeInput {
@@ -280,7 +280,7 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         output.Store4(address, uint4(value.state, value.reason,
             value.written_index_count, value.fallback_cell_count));
         output.Store2(address + 16, uint2(value.required_page_count, value.reserved));
-        output.Store2(address + 24, value.selection_revision);
+        output.Store2(address + 24, value.view_generation);
     } else if (g_RecordKind == 2) {
         StructuredBuffer<LightGridPassConstants> inputs = ResourceDescriptorHeap[args.x];
         LightGridPassConstants value = inputs[element];
@@ -317,7 +317,7 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         LightIterationProbeInput value = inputs[element];
         ClusterLightIteration iteration;
         bool valid = TryResolveClusterLightIteration(value.range, value.local_count,
-            arguments[0].indices_srv, iteration);
+            value.active_lights_srv, arguments[0].indices_srv, iteration);
         uint sum = 0u, low_mask = 0u, high_mask = 0u;
         if (valid) {
             for (uint i = 0u; i < iteration.count; ++i) {
@@ -337,7 +337,7 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         output.Store4(address + 32, asuint(float4(value.emitted_direction_ws, value.inverse_range_m)));
         output.Store4(address + 48, uint4(asuint(value.outer_cone_cosine),
             asuint(value.inverse_cone_cosine_width), value.kind, value.flags));
-        output.Store4(address + 64, uint4(value.selection_index,
+        output.Store4(address + 64, uint4(value.light_index,
             value.reserved));
     } else if (g_RecordKind == 9) {
         StructuredBuffer<DirectionalLightForwardData> inputs = ResourceDescriptorHeap[args.x];
@@ -358,7 +358,7 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         output.Store4(address + 48, uint4(value.scene_generation, value.selection_revision));
         output.Store4(address + 64, uint4(value.frame_sequence, value.view_generation));
         output.Store4(address + 80, uint4(value.publication_state, value.brdf_energy_srv,
-            value.brdf_model_revision, value.reserved));
+            value.brdf_model_revision, value.active_lights_srv));
     } else if (g_RecordKind == 11) {
         StructuredBuffer<DeferredLightingPassConstants> inputs = ResourceDescriptorHeap[args.x];
         DeferredLightingPassConstants value = inputs[element];
@@ -404,7 +404,7 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         output.Store4(address + 80, asuint(float4(value.far_plane_m, value.normal_bias_m,
             value.depth_bias, value.world_texel_size)));
         output.Store4(address + 96, uint4(value.surface_srv, value.array_layer,
-            value.selection_index, asuint(value.shadow_strength)));
+            value.light_index, asuint(value.shadow_strength)));
         output.Store4(address + 112, uint4(asuint(value.inverse_resolution), value.reserved1));
     } else if (g_RecordKind == 15) {
         StructuredBuffer<CubeLocalShadowRecord> inputs = ResourceDescriptorHeap[args.x];
@@ -430,7 +430,7 @@ void CS(uint3 thread : SV_DispatchThreadID) {
         output.Store4(address + 400, asuint(float4(value.far_plane_m, value.normal_bias_m,
             value.depth_bias, value.world_texel_size)));
         output.Store4(address + 416, uint4(value.surface_srv, value.first_array_layer,
-            value.selection_index, asuint(value.shadow_strength)));
+            value.light_index, asuint(value.shadow_strength)));
         output.Store4(address + 432, uint4(asuint(value.inverse_resolution), value.pcf_sample_count, value.reserved1));
     } else if (g_RecordKind == 16) {
         StructuredBuffer<VortexShadowFrameBindings> inputs = ResourceDescriptorHeap[args.x];

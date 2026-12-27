@@ -36,7 +36,7 @@ static float ComputeLocalLightVisibility(LightingFrameBindings lighting,
     }
     const float visibility = ComputeLocalShadowVisibility(
         LoadLightShadowReference(
-            lighting.local_shadow_map_srv, light.selection_index),
+            lighting.local_shadow_map_srv, light.light_index),
         receiver.world_position, receiver.normal, direction_to_light);
     if (visibility <= 0.0f) {
         return 0.0f;
@@ -64,9 +64,6 @@ static float3 AccumulateLocalLights(LightingFrameBindings lighting,
     uint record_count = 0u;
     uint record_stride = 0u;
     lights.GetDimensions(record_count, record_stride);
-    if (record_count < lighting.local_count) {
-        return 0.0f.xxx;
-    }
     const LightGridMetadata grid
         = LoadLightGridMetadata(lighting.grid_metadata_srv);
     if (any(grid.grid_size == 0u) || any(grid.content_extent_px <= 0.0f)) {
@@ -76,14 +73,15 @@ static float3 AccumulateLocalLights(LightingFrameBindings lighting,
     if (!TryResolveClusterLightIteration(
             GetClusterLightRange(lighting.cluster_ranges_srv,
                 ComputeClusterIndex(pixel, view_depth, grid)),
-            lighting.local_count, lighting.local_indices_srv, iteration)) {
+            lighting.local_count, lighting.active_lights_srv,
+            lighting.local_indices_srv, iteration)) {
         return 0.0f.xxx;
     }
 
     float3 sum = 0.0f.xxx;
     [loop] for (uint i = 0u; i < iteration.count; ++i) {
         const uint index = LoadClusterLightIndex(iteration, i);
-        if (index >= lighting.local_count) {
+        if (index >= record_count) {
             continue;
         }
         const ForwardLocalLightRecord light = lights[index];

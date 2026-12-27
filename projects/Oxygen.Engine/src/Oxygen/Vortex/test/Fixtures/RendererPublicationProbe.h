@@ -37,6 +37,7 @@
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 
 namespace oxygen::vortex::testing {
 
@@ -396,10 +397,10 @@ struct RendererPublicationProbe {
     return scene_renderer.frame_shadow_views_;
   }
 
-  static auto LightSelection(const SceneRenderer& scene_renderer)
-    -> const FrameLightSelection&
+  //! The point and spot lights that the views were drawn with last.
+  static auto GetLocalLights(const SceneRenderer& scene_renderer) -> LocalLights
   {
-    return scene_renderer.frame_light_selection_;
+    return scene_renderer.frame_local_lights_;
   }
 
   static auto GetShadowService(SceneRenderer& scene_renderer) -> ShadowService*

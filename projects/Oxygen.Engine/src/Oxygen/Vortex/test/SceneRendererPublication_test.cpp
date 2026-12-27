@@ -575,7 +575,9 @@ NOLINT_TEST_F(
     const auto& selection
       = RendererPublicationProbe::GetFrameLightSelection(*scene_renderer);
     EXPECT_EQ(selection.directional_lights.size(), lights_of_each_kind);
-    EXPECT_EQ(selection.local_lights.size(), lights_of_each_kind);
+    EXPECT_EQ(
+      RendererPublicationProbe::GetLocalLights(*scene_renderer).active.size(),
+      lights_of_each_kind);
     EXPECT_EQ(
       scene->GetDirectionalLightResolver().ResolvePrimarySun().has_value(),
       lights_of_each_kind != 0U);

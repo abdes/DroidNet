@@ -11,6 +11,7 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/NamedType.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Vortex/Passes/CompactList.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
@@ -78,7 +79,7 @@ public:
   [[nodiscard]] auto Draws(const DrawBin bin) const
     -> std::span<const DrawIndex>
   {
-    return bins_[bin].draws;
+    return bins_[bin].draws.Entries();
   }
 
   //! None for `kTransparent`, which only the views have on the GPU.
@@ -108,9 +109,7 @@ public:
 
 private:
   struct Bin {
-    std::vector<DrawIndex> draws;
-    //! Some more than once, and some behind the end.
-    std::vector<DrawSlot> unsent;
+    CompactList<DrawIndex, DrawSlot> draws;
     std::unique_ptr<DrawListBuffer> on_gpu;
   };
 

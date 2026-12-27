@@ -28,7 +28,6 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Resources/ResidentMaterials.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/ScenePrep/DrawRows.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
@@ -36,6 +35,7 @@
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/ScenePrep/ViewStages.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>

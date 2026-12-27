@@ -29,20 +29,6 @@ static bool TryLoadDirectionalLight(LightingFrameBindings lighting, uint index,
     return light.selection_index == index;
 }
 
-static bool TryLoadLocalLight(LightingFrameBindings lighting, uint index,
-    out ForwardLocalLightRecord light)
-{
-    light = (ForwardLocalLightRecord)0;
-    if (!IsLightingPublicationReady(lighting) || index >= lighting.local_count
-        || !BX_IN_GLOBAL_SRV(lighting.local_records_srv)) return false;
-    StructuredBuffer<ForwardLocalLightRecord> records = ResourceDescriptorHeap[lighting.local_records_srv];
-    uint count, stride;
-    records.GetDimensions(count, stride);
-    if (index >= count) return false;
-    light = records[index];
-    return light.selection_index == index;
-}
-
 static LightShadowReference LoadLightShadowReference(uint descriptor, uint index)
 {
     LightShadowReference reference = (LightShadowReference)0;

@@ -26,12 +26,10 @@
 #include <vector>
 
 #include <fmt/format.h>
-#include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/ext/vector_uint3.hpp>
-#include <glm/geometric.hpp>
 #include <glm/matrix.hpp>
 
 #include <Oxygen/Base/Logging.h>
@@ -40,7 +38,6 @@
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Core/Bindless/Generated.RootSignature.D3D12.h>
 #include <Oxygen/Core/Bindless/Types.h>
-#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/Frame.h>
@@ -64,7 +61,6 @@
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
-#include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Environment/SkyAtmosphere.h>
@@ -72,11 +68,8 @@
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Light/PointLight.h>
-#include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsTypes.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
@@ -131,7 +124,9 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
 #include <Oxygen/Vortex/Types/ExposureSettingsStatus.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
+#include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
+#include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/ResidentContentRevision.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
 #include <Oxygen/Vortex/Types/ViewRenderStatus.h>
@@ -503,45 +498,9 @@ namespace {
       });
   }
 
-  auto ResolveWorldRotation(
-    const scene::Scene& scene, const scene::SceneNodeImpl& node) -> glm::quat
-  {
-    const auto& transform
-      = node.GetComponent<scene::detail::TransformComponent>();
-    const auto ignore_parent = node.GetFlags().GetEffectiveValue(
-      scene::SceneNodeFlags::kIgnoreParentTransform);
-    auto rotation = transform.GetLocalRotation();
-    if (const auto parent = node.AsGraphNode().GetParent();
-      parent.IsValid() && !ignore_parent) {
-      rotation
-        = ResolveWorldRotation(scene, scene.GetNodeImplRef(parent)) * rotation;
-    }
-    return rotation;
-  }
-
-  auto ResolveWorldPosition(const scene::SceneNodeImpl& node) -> glm::vec3
-  {
-    // The scene is up to date when it is drawn. Reuse that authoritative
-    // hierarchy result instead of multiplying the ancestor chain per light.
-    return node.GetComponent<scene::detail::TransformComponent>()
-      .GetWorldPosition();
-  }
-
-  auto ComputeDirectionWs(
-    const scene::Scene& scene, const scene::SceneNodeImpl& node) -> glm::vec3
-  {
-    const auto direction
-      = ResolveWorldRotation(scene, node) * space::node::Forward;
-    const auto length_sq = glm::dot(direction, direction);
-    if (length_sq <= math::EpsilonDirection) {
-      return space::node::Forward;
-    }
-    return glm::normalize(direction);
-  }
-
   auto BuildFrameLightSelection(const scene::Scene& scene_ref,
     const scene::DirectionalLightResolver& resolver,
-    const std::uint64_t selection_epoch, FrameLightSelection& selection) -> void
+    FrameLightSelection& selection) -> void
   {
     // Cache the owning label; steady-state scope entry needs no label
     // allocation.
@@ -551,8 +510,6 @@ namespace {
     };
     const auto profile = profiling::CpuProfileScope(kProfile);
     selection.directional_lights.clear();
-    selection.local_lights.clear();
-    selection.selection_epoch = selection_epoch;
     selection.scene_generation = scene_ref.GetLifetimeId().get();
     const auto environment = scene_ref.GetEnvironment();
     const auto* const atmosphere = environment != nullptr
@@ -628,61 +585,44 @@ namespace {
         = source.Light().Common().shadow.resolution_hint,
       });
     }
+  }
 
-    scene_ref.ForEachNodeWith<scene::PointLight>(
-      [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node,
-        const scene::PointLight& light) -> void {
-        if (!node.IsVisible() || !light.Common().affects_world) {
-          return;
-        }
-        selection.local_lights.push_back(FrameLocalLightSelection {
-          .source_node = handle,
-          .kind = LocalLightKind::kPoint,
-          .position = ResolveWorldPosition(node),
-          .range = light.GetRange(),
-          .color = light.Common().color_rgb,
-          .luminous_flux_lm = light.GetLuminousFluxLm(),
-          .exposure_compensation_ev = light.Common().exposure_compensation_ev,
-          // Point emitters and their world-axis cube maps are isotropic.
-          // The evaluation publisher already uses this canonical direction.
-          .direction = space::move::Forward,
-          .source_radius = light.GetSourceRadius(),
-          .flags
-          = (light.Common().casts_shadows ? kLocalLightFlagCastsShadows : 0U)
-            | (light.Common().shadow.contact_shadows ? kLightFlagContactShadows
-                                                     : 0U),
-          .shadow_bias = light.Common().shadow.bias,
-          .shadow_normal_bias = light.Common().shadow.normal_bias,
-          .shadow_resolution_hint = light.Common().shadow.resolution_hint,
-        });
-      });
-    scene_ref.ForEachNodeWith<scene::SpotLight>(
-      [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node,
-        const scene::SpotLight& light) -> void {
-        if (!node.IsVisible() || !light.Common().affects_world) {
-          return;
-        }
-        selection.local_lights.push_back(FrameLocalLightSelection {
-          .source_node = handle,
-          .kind = LocalLightKind::kSpot,
-          .position = ResolveWorldPosition(node),
-          .range = light.GetRange(),
-          .color = light.Common().color_rgb,
-          .luminous_flux_lm = light.GetLuminousFluxLm(),
-          .exposure_compensation_ev = light.Common().exposure_compensation_ev,
-          .direction = ComputeDirectionWs(scene_ref, node),
-          .inner_cone_half_angle_radians = light.GetInnerConeAngleRadians(),
-          .outer_cone_half_angle_radians = light.GetOuterConeAngleRadians(),
-          .source_radius = light.GetSourceRadius(),
-          .flags
-          = (light.Common().casts_shadows ? kLocalLightFlagCastsShadows : 0U)
-            | (light.Common().shadow.contact_shadows ? kLightFlagContactShadows
-                                                     : 0U),
-          .shadow_bias = light.Common().shadow.bias,
-          .shadow_normal_bias = light.Common().shadow.normal_bias,
-          .shadow_resolution_hint = light.Common().shadow.resolution_hint,
-        });
-      });
+  //! What a view asks for of the lights of its scene.
+  struct ViewLightWants {
+    bool lighting { false };
+    bool shadows { false };
+  };
+
+  //! Of a view, or of an entry of the view family.
+  template <typename View>
+  auto ResolveLightWants(const View& view) -> ViewLightWants
+  {
+    using Mask = CompositionView::ViewFeatureMask;
+    const auto spec = ResolveViewFeatureProfileSpec(view.feature_profile);
+    return {
+      .lighting = view.feature_mask.Has(Mask::kSceneLighting)
+        && !spec.depth_only && !spec.shadow_only && !spec.diagnostics_only,
+      .shadows = view.feature_mask.Has(Mask::kShadows) || spec.shadow_only,
+    };
+  }
+
+  //! What at least one of the views asks for that are drawn together.
+  auto ResolveFamilyLightWants(const RenderContext& ctx) -> ViewLightWants
+  {
+    auto family = ViewLightWants {};
+    const auto add = [&family](const ViewLightWants& view) -> void {
+      family.lighting = family.lighting || view.lighting;
+      family.shadows = family.shadows || view.shadows;
+    };
+    for (const auto& view : ctx.frame_views) {
+      if (view.is_scene_view) {
+        add(ResolveLightWants(view));
+      }
+    }
+    if (ctx.current_view.view_id != kInvalidViewId) {
+      add(ResolveLightWants(ctx.current_view));
+    }
+    return family;
   }
 
   auto CollectLightingViewInputs(const RenderContext& ctx,
@@ -1207,6 +1147,19 @@ SceneRenderer::ExtractArtifact::ExtractArtifact(ExtractArtifact&&) noexcept
 auto SceneRenderer::ExtractArtifact::operator=(ExtractArtifact&&) noexcept
   -> ExtractArtifact& = default;
 
+auto SceneRenderer::NumberLightSelection() -> void
+{
+  auto& selection = frame_light_selection_;
+  selection.selection_epoch = last_light_selection_.selection_epoch;
+  if (selection.scene_generation != last_light_selection_.scene_generation
+    || selection.directional_lights != last_light_selection_.directional_lights
+    || frame_local_lights_.revision != last_local_lights_revision_) {
+    ++selection.selection_epoch;
+    last_light_selection_ = selection;
+    last_local_lights_revision_ = frame_local_lights_.revision;
+  }
+}
+
 auto SceneRenderer::ReportLightingFailure(
   LightingPreparationFailure failure, ViewId fallback_view) -> void
 {
@@ -1217,13 +1170,17 @@ auto SceneRenderer::ReportLightingFailure(
   if (previous == reported_lighting_failures_.end()
     || previous->second.error != failure.error
     || previous->second.selection_index != failure.selection_index
+    || previous->second.light_index != failure.light_index
     || previous->second.requested_bytes != failure.requested_bytes) {
     LOG_F(ERROR,
-      "Lighting preparation failed: reason={} family={} index={} view={} "
-      "required_bytes={} available_bytes={}",
+      "Lighting preparation failed: reason={} family={} index={} light='{}' "
+      "view={} required_bytes={} available_bytes={}",
       static_cast<unsigned>(failure.error),
-      static_cast<unsigned>(failure.family), failure.selection_index.get(),
-      failure.view_id.get(), failure.requested_bytes.get(),
+      static_cast<unsigned>(failure.family),
+      failure.family == LightingSelectionFamily::kLocal
+        ? failure.light_index.get()
+        : failure.selection_index.get(),
+      failure.light_name, failure.view_id.get(), failure.requested_bytes.get(),
       failure.available_bytes.get());
   }
   reported_lighting_failures_.insert_or_assign(failure.view_id, failure);
@@ -1369,10 +1326,10 @@ void SceneRenderer::BeginViewFamily()
   deferred_lighting_state_ = {};
   environment_lighting_state_ = {};
   frame_light_selection_ = {};
+  frame_local_lights_ = {};
   frame_lighting_views_.clear();
   frame_shadow_views_.clear();
-  lights_selected_sequence_.reset();
-  lighting_grid_built_sequence_.reset();
+  family_lighting_failure_.reset();
 }
 
 void SceneRenderer::OnFrameStart(const engine::FrameContext& frame)
@@ -1414,8 +1371,47 @@ void SceneRenderer::PrimePreparedViews(RenderContext& ctx)
       }
     }
   }
+  // What belongs to the scene comes before the views, and the first view is
+  // drawn when all of this is there.
+  SelectFamilyLights(ctx);
   if (init_views_ != nullptr) {
     init_views_->Execute(ctx);
+  }
+  BuildFamilyLightGrid(ctx);
+}
+
+auto SceneRenderer::SelectFamilyLights(const RenderContext& ctx) -> void
+{
+  frame_light_selection_ = {};
+  frame_local_lights_ = {};
+  const auto wants = ResolveFamilyLightWants(ctx);
+  if (!wants.lighting && !wants.shadows) {
+    return;
+  }
+  if (const auto scene = ctx.GetScene(); scene != nullptr) {
+    BuildFrameLightSelection(
+      *scene, scene->GetDirectionalLightResolver(), frame_light_selection_);
+    if (lighting_ != nullptr) {
+      frame_local_lights_
+        = lighting_->PrepareLights(*scene, ctx.frame_sequence);
+    }
+  }
+  NumberLightSelection();
+}
+
+auto SceneRenderer::BuildFamilyLightGrid(const RenderContext& ctx) -> void
+{
+  family_lighting_failure_.reset();
+  if (lighting_ == nullptr || !ResolveFamilyLightWants(ctx).lighting) {
+    return;
+  }
+  CollectLightingViewInputs(ctx, init_views_.get(), frame_lighting_views_);
+  const auto preparation = lighting_->BuildLightGrid(FrameLightingInputs {
+    .frame_light_set = &frame_light_selection_,
+    .active_views = std::span(frame_lighting_views_),
+  });
+  if (!preparation) {
+    family_lighting_failure_ = preparation.error();
   }
 }
 
@@ -1899,6 +1895,10 @@ auto SceneRenderer::OnRender(RenderContext& ctx) -> bool
     .required_input_views = {},
   };
   try {
+    if (!ctx.per_view_scope_active_) {
+      // What the context still has of an earlier frame does not count.
+      PrimePreparedView(ctx);
+    }
     auto recording = gfx_.AcquireCommandRecorder(
       gfx_.QueueKeyFor(graphics::QueueRole::kGraphics), "Vortex View",
       graphics::SubmissionPolicy::kExplicit);
@@ -2072,20 +2072,13 @@ auto SceneRenderer::RenderCurrentView(
     = ResolveViewFeatureProfileSpec(ctx.current_view.feature_profile);
   const auto feature_mask = ctx.current_view.feature_mask;
   const auto depth_only_variant = feature_spec.depth_only;
-  const auto shadow_only_variant = feature_spec.shadow_only;
   const auto diagnostics_only_variant = feature_spec.diagnostics_only;
-  const auto wants_scene_lighting
-    = feature_mask.Has(CompositionView::ViewFeatureMask::kSceneLighting)
-    && !depth_only_variant && !shadow_only_variant && !diagnostics_only_variant;
-  const auto wants_shadow_products
-    = feature_mask.Has(CompositionView::ViewFeatureMask::kShadows)
-    || shadow_only_variant;
+  const auto [wants_scene_lighting, wants_shadow_products]
+    = ResolveLightWants(ctx.current_view);
   const auto wants_environment = wants_scene_lighting
     && feature_mask.Has(CompositionView::ViewFeatureMask::kEnvironment);
   const auto wants_translucency = wants_scene_lighting
     && feature_mask.Has(CompositionView::ViewFeatureMask::kTranslucency);
-  const auto wants_lighting_selection
-    = wants_scene_lighting || wants_shadow_products;
   const auto wants_depth_prepass = wants_scene_lighting || depth_only_variant;
   const auto wants_resolve = wants_scene_lighting || depth_only_variant;
   const auto wants_scene_texture_publication
@@ -2155,35 +2148,9 @@ auto SceneRenderer::RenderCurrentView(
       });
   }
 
-  // The first view that needs them selects the lights and builds the grid for
-  // the whole family. A view that wants only shadows needs no grid, so it
-  // leaves that to the next one.
-  if ((lighting_ != nullptr || shadows_ != nullptr) && wants_lighting_selection
-    && lights_selected_sequence_ != ctx.frame_sequence) {
-    if (const auto* const scene = ctx.GetScene().get(); scene != nullptr) {
-      BuildFrameLightSelection(*scene, scene->GetDirectionalLightResolver(),
-        ctx.frame_sequence.get(), frame_light_selection_);
-    } else {
-      frame_light_selection_ = FrameLightSelection {
-        .directional_lights = {},
-        .local_lights = {},
-        .selection_epoch = ctx.frame_sequence.get(),
-      };
-    }
-    lights_selected_sequence_ = ctx.frame_sequence;
-  }
-  if (lighting_ != nullptr && wants_scene_lighting
-    && lighting_grid_built_sequence_ != ctx.frame_sequence) {
-    CollectLightingViewInputs(ctx, init_views_.get(), frame_lighting_views_);
-    const auto preparation = lighting_->BuildLightGrid(FrameLightingInputs {
-      .frame_light_set = &frame_light_selection_,
-      .active_views = std::span(frame_lighting_views_),
-    });
-    if (!preparation) {
-      ReportLightingFailure(preparation.error(), ctx.current_view.view_id);
-      return false;
-    }
-    lighting_grid_built_sequence_ = ctx.frame_sequence;
+  if (wants_scene_lighting && family_lighting_failure_) {
+    ReportLightingFailure(*family_lighting_failure_, ctx.current_view.view_id);
+    return false;
   }
   if (lighting_ != nullptr && wants_scene_lighting) {
     published_view_frame_bindings_.lighting_frame_slot
@@ -2375,6 +2342,7 @@ auto SceneRenderer::RenderCurrentView(
     }
     shadows_->RenderShadowDepths(FrameShadowInputs {
       .frame_light_set = &frame_light_selection_,
+      .local_lights = frame_local_lights_,
       .active_views = std::span(frame_shadow_views_),
       .preparation_views = std::span(frame_shadow_preparation_views_),
       .view_recorder = observer_ptr { &recorder },
@@ -3174,6 +3142,12 @@ auto SceneRenderer::GetShapeStats() const -> resources::ResidencyStats
 {
   return init_views_ != nullptr ? init_views_->GetShapeStats()
                                 : resources::ResidencyStats {};
+}
+
+auto SceneRenderer::GetLightStats() const -> resources::ResidencyStats
+{
+  return lighting_ != nullptr ? lighting_->GetLightStats()
+                              : resources::ResidencyStats {};
 }
 
 auto SceneRenderer::GetDrawStats() const -> resources::ResidencyStats

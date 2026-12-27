@@ -86,16 +86,16 @@ different:
 
 | Question                                                        | What is compared             | Who answers it today                                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Who?** Does this place still belong to the thing that I know? | Generation                   | Nexus: [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), for any kind of index and not only for descriptors. Textures, meshes, materials and shadow maps use it                                                                                                                                                                                                                                                           |
+| **Who?** Does this place still belong to the thing that I know? | Generation                   | Nexus: [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), for any kind of index and not only for descriptors. Textures, meshes, materials, shadow maps, and the rows of shapes, draws and lights use it                                                                                                                                                                                                                    |
 | **What?** Is the content still what I saw?                      | Revision                     | For shapes and lights, [the scene](../../runtime/scene-changes.md#update) counts, and each kind of revision has a type. In the renderer, there is no common answer. Each owner has a counter of its own. Those of textures, materials and meshes have a type each, as [MeshRevision](../../../src/Oxygen/Vortex/Types/MeshRevision.h). The others are plain `uint64_t`, so the compiler lets anybody compare one with another |
 | **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../../vortex/upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                                                            |
 
 For data that stays on the GPU and changes a little in each frame,
 [RowWritePass](../../../src/Oxygen/Vortex/Passes/RowWritePass.h) has three
 users: the
-[materials](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp) and the
-[shapes and draws](../../../src/Oxygen/Vortex/ScenePrep/PreparedScene.h). Lights
-do not use it yet.
+[materials](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp), the
+[shapes and draws](../../../src/Oxygen/Vortex/ScenePrep/PreparedScene.h), and
+the [lights](../../../src/Oxygen/Vortex/Lighting/Internal/SceneLights.h).
 
 What else is there: the scene
 [updates only what changed](../../runtime/scene-graph.md), and
@@ -103,9 +103,9 @@ What else is there: the scene
 
 ### Where the chain breaks
 
-For local lights, the scene knows what changed, and the renderer does not ask
-it. So everything after it starts from nothing too. It was so for shapes as
-well, until their places and draws came to stay on the GPU.
+The scene always knew what changed, and the renderer did not ask it. So
+everything after it started from nothing, for shapes and for lights, until their
+rows came to stay on the GPU. For shadow maps it is still so.
 
 **Shapes**, for 4,000 of them, as it was then:
 
@@ -117,7 +117,7 @@ well, until their places and draws came to stay on the GPU.
 | Find what was hidden in the last frame          | Each view | 0.4 ms | `HistorySlotAllocator`, which is gone                                                                    |
 | Put draws in order for each pass                | Each view | 0.2 ms | `DepthPrepassMeshProcessor` and `BasePassMeshProcessor`, which are gone                                  |
 
-**Lights**, for 1,000 of them:
+**Lights**, for 1,000 of them, as it was then:
 
 | Work                                                                                           | Done for  | Time or size                    | Where                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------- | --------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -147,10 +147,10 @@ flowchart TB
 
 - A record of a light belongs to the scene: it has nothing of a camera in it,
   and changes only with the light.
-- What Vortex calls the revision of the lights is only a count of the frames. So
-  it changes in each frame, and tells nobody whether a light changed.
-- A draw has another index in each view and each frame, and a light in each
-  frame: their place in a list that is made anew. So whoever wants to know
+- What Vortex called the revision of the lights was only a count of the frames.
+  So it changed in each frame, and told nobody whether a light changed.
+- A draw had another index in each view and each frame, and a light in each
+  frame: their place in a list that was made anew. So whoever wants to know
   something about one of them from the last frame, or from another view, must
   search for it with a hash.
 - All of it is sent through the
@@ -282,7 +282,8 @@ are kept apart:
   that it needs, reads and writes data, and keeps nothing for itself.
 
 For shapes and draws, the stages are those of scene preparation, a pipeline in
-`InitViewsModule`. Lights are written by the lighting service.
+`InitViewsModule`. Those of lights are in the
+[lighting service](#how-lights-are-made), and are a pipeline of the same kind.
 
 **One pipeline for the scene and for the views.** In each frame, it runs once
 for the scene, and then once for each view. What no camera changes is done in
@@ -480,6 +481,7 @@ flowchart LR
   end
   subgraph lighting["LightingService"]
     lightrows[("LightRows")]
+    active[("ActiveLights")]
     grid[("Light grid<br/>of each view")]
     deferred["DeferredLightPass"]
   end
@@ -487,8 +489,11 @@ flowchart LR
   translucency["TranslucencyModule"]
   environment["EnvironmentLightingService"]
   lights --> lightrows
+  lights --> active
   directional --> selection
   lightrows --> grid
+  active --> grid
+  active --> shadows
   lightrows --> deferred
   lightrows --> shadows
   lightrows --> translucency
@@ -506,8 +511,48 @@ flowchart LR
   draws those that are not. The others read its maps.
 - **`EnvironmentLightingService`** reads only shadow maps of directional lights,
   for fog. It reads no rows.
+- **Shaders** find the rows and the list of active lights through the
+  `LightingFrameBindings` of the view.
 - **`FrameLightSelection`** keeps only the directional lights, which have no
   rows and are sent in each frame, as today.
+
+### How lights are made
+
+For lights, `SceneLights` is what `PreparedScene` is for shapes: it has all data
+of the lights of a scene, and runs the stages over it. No camera changes a
+light, so there is only the run for the scene.
+
+```mermaid
+flowchart LR
+  scene["Oxygen.Scene"]
+  subgraph lights["SceneLights"]
+    filter["LightPreFilter"]
+    resolve["LightResolveStage"]
+    prepared[("PreparedLights")]
+    rows[("LightRows")]
+    active[("ActiveLights")]
+    changed[("ChangedRows")]
+    send["SceneLights::<br/>SendChanges"]
+  end
+  scene --> filter
+  prepared -->|last run| filter
+  filter -->|"different, gone"| resolve
+  resolve --> prepared
+  resolve --> rows
+  resolve --> active
+  resolve --> changed
+  rows --> send
+  active --> send
+```
+
+- **`PreparedLights`** has for every light which row it has, the revision from
+  which it was made, whether it shines, and why it cannot be used, if so.
+- **`LightPreFilter`** compares the revisions of all lights with these. It
+  changes nothing.
+- **`LightResolveStage`** takes the values and the place of the lights that are
+  different, and writes all the rest.
+- The [stages](../../../src/Oxygen/Vortex/Lighting/Internal/LightStages.h) are
+  plain functions, as those of shapes.
 
 **From the CPU to the GPU**, where the shaders of all these modules read the
 rows and the lists:
@@ -530,8 +575,8 @@ flowchart LR
     rows["PreparedScene::<br/>SendChanges"]
   end
   subgraph lighting["LightingService"]
-    lightrows[("LightRows")]
-    publisher["ForwardLightPublisher"]
+    lightrows[("LightRows,<br/>ActiveLights")]
+    sendlights["SceneLights::<br/>SendChanges"]
   end
   subgraph shadows["ShadowService"]
     which[("LightShadowReference<br/>of each view")]
@@ -549,10 +594,10 @@ flowchart LR
   shaperows --> rows
   drawrows --> rows
   viewdraws --> rows
-  lightrows --> publisher
+  lightrows --> sendlights
   materials --> rows
   rows --> pass
-  publisher --> pass
+  sendlights --> pass
   textures --> coordinator
   meshes --> coordinator
   which --> pass
@@ -574,25 +619,26 @@ What holds for all of them:
 - **One writer.** Each stage gets as constant what it does not write. So the
   content of a wrong row has only one place that can have made it wrong.
 
-  | Data                           | Its writer                                                                                                      |
-  | ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-  | `ShapeRows`, of the scene      | `TransformResolveStage`                                                                                         |
-  | `DrawRows`, of the scene       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`             |
-  | `DrawBins`, of the scene       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                   |
-  | `PreparedShapes`, of the scene | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws |
-  | `LightRows`, of the scene      | `LightingService`                                                                                               |
-  | `ChangedRows`, of the scene    | The stages that find or make a change, for shapes. `LightingService` for lights                                 |
-  | `LodInputs`, of the scene      | `UpdateLodInputs`, after `TransformResolveStage`                                                                |
-  | `ShownLods`, of a view         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                 |
-  | `ViewDraws`, of a view         | `SortTransparent`                                                                                               |
+  | Data                                                           | Its writer                                                                                                      |
+  | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+  | `ShapeRows`, of the scene                                      | `TransformResolveStage`                                                                                         |
+  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`             |
+  | `DrawBins`, of the scene                                       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                   |
+  | `PreparedShapes`, of the scene                                 | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws |
+  | `LightRows`, `ActiveLights` and `PreparedLights`, of the scene | `LightResolveStage`                                                                                             |
+  | `ChangedRows`, of the scene                                    | The stages that find or make a change, for shapes. `LightResolveStage` for lights                               |
+  | `LodInputs`, of the scene                                      | `UpdateLodInputs`, after `TransformResolveStage`                                                                |
+  | `ShownLods`, of a view                                         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                 |
+  | `ViewDraws`, of a view                                         | `SortTransparent`                                                                                               |
 
 - **One direction.** A writer reads the scene and what was written before it,
   and never what comes after it. What was there before comes in as what the last
   run left.
-- **One place to look.** Whoever draws finds the rows and the lists through
-  `RenderContext`, as the rest of the state of a frame and of a view. The rows
-  are there once in memory, and `PreparedSceneFrame` points to them. Nothing is
-  copied for a view.
+- **One place to look.** Whoever draws finds the rows and the lists of shapes
+  and draws through `RenderContext`, as the rest of the state of a frame and of
+  a view. The rows are there once in memory, and `PreparedSceneFrame` points to
+  them. Those of lights are published by their owner, the lighting service.
+  Nothing is copied for a view.
 - **The scene** does not know the renderer. It only counts the revisions of its
   things.
 - **Who writes** does not know who reads. So how shadows are made can change, or
@@ -747,18 +793,22 @@ flowchart TB
   end
   subgraph o["Once, after the last view"]
     direction LR
-    q["Write the<br/>changed rows"] --> h["Shadows:<br/>which maps are<br/>still good"]
+    q["Write the<br/>changed rows"] --> g["Grid of lights<br/>of each view"] --> h["Shadows:<br/>which maps are<br/>still good"]
   end
   subgraph a["Draw view 1"]
     direction LR
-    a2["Grid, depth"] --> a3["Maps that it<br/>is the first<br/>to need"] --> a4["Surfaces,<br/>lighting, rest"]
+    a2["Depth"] --> a3["Maps that it<br/>is the first<br/>to need"] --> a4["Surfaces,<br/>lighting, rest"]
   end
   subgraph b["Draw view 2"]
     direction LR
-    b2["Grid, depth"] --> b3["Maps that it<br/>is the first<br/>to need"] --> b4["Surfaces,<br/>lighting, rest"]
+    b2["Depth"] --> b3["Maps that it<br/>is the first<br/>to need"] --> b4["Surfaces,<br/>lighting, rest"]
   end
   s --> p --> o --> a --> b
 ```
+
+All of this is one step, `SceneRenderer::PrimePreparedViews`. When a view is
+drawn, it only reads what is there. When the lights cannot be made ready, each
+view that uses lighting is refused, and says why.
 
 A third view is prepared and drawn like the other two. It adds draws only for a
 LOD that no view had shown. The lists of the views before it stay right, because
@@ -853,8 +903,7 @@ one for each kind of row of each scene that was drawn. It goes with its scene
 
 - An index that it gives out stands for one row only, until the writer releases
   it and the frames in flight are done.
-- A run allocates and releases all indices that it needs together, for 3 ns
-  each.
+- A writer allocates an index when it makes a row, and releases it with the row.
 - Whoever remembers something about an index for longer remembers the generation
   too. When it is another one, the memory is of another thing, and does not
   count. Only a guess needs none.
@@ -914,7 +963,7 @@ each kind of data:
 | What                                                              | Asked for by                 |
 | ----------------------------------------------------------------- | ---------------------------- |
 | Rows of shapes, draws and materials, the bins, the lists of views | `PreparedScene::SendChanges` |
-| Rows of lights, the list of active ones                           | `LightingService`            |
+| Rows of lights, the list of active ones                           | `SceneLights`                |
 | The shadow references of a view                                   | `ShadowService`              |
 
 Places with their last places and normals, the records of draws, and lights each
@@ -1016,8 +1065,9 @@ called:
 
 - **What they have can be asked**: how many are ready, on their way or failed,
   the memory that they take, and how many came, went and were sent since the
-  start. It is the same `ResidencyStats` for all three. The console command
-  `vtx.residency.stats` shows it, and gives it to programs as data.
+  start. It is the same `ResidencyStats` for all three, and for the rows of
+  shapes, draws and lights. The console command `vtx.residency.stats` shows it,
+  and gives it to programs as data.
 
 #### What a material shows until its texture is there
 
@@ -1336,7 +1386,8 @@ at most 8 of each, however many draws there are.
 ### LightRows
 
 The lights of a scene. They have nothing of cameras or shadow maps in them. The
-lighting service writes them, once each time the scene is drawn.
+[stages of the lighting service](#how-lights-are-made) write them, once each
+time the scene is drawn.
 
 The row of each light has the one record that all shaders evaluate, and the list
 of active lights has the indices of these. When a light has values that cannot
@@ -1348,15 +1399,16 @@ corrected (S15).
   the deferred pass. It reads the
   [clusters](../../vortex/lighting-decisions.md#d7--how-lights-are-found), as
   all who shade, and draws no volume for a light.
-- **The list of active lights** is of the scene. On the GPU, each view goes over
-  it to make its grid. Nobody goes over it on the CPU. It changes when a light
-  comes, goes, or is switched. A light that is off keeps its row and its index.
-  To switch it on again costs one entry in the list, and its row once more,
-  since the light has another revision.
+- **The list of active lights**, `ActiveLights`, is of the scene. On the GPU,
+  each view goes over it to make its grid. On the CPU, only `ShadowService` goes
+  over it. It changes when a light comes, goes, or is switched. A light that is
+  off keeps its row and its index. To switch it on again costs one entry in the
+  list, and its row once more, since the light has another revision.
 - **For the CPU**, the row also has what shadows need: how the light is
   authored, its bias, and the resolution that was asked for.
 - The revision of the lights, which grid and shadows carry along to notice that
-  they belong together, now changes when a light does, and not with each frame.
+  they belong together, changes when a light does, and not with each frame. That
+  a grid was really made for this picture is seen by the generation of the view.
 
 ### ViewDraws
 
@@ -1496,7 +1548,7 @@ sequenceDiagram
   Note over S: crate and light get<br/>new places and<br/>new revisions
   W->>S: which revisions?
   S-->>W: two are new
-  W->>R: write rows<br/>3, 40 and 7
+  W->>R: write rows<br/>3 and 7
   Note over R: one batch for<br/>each kind, written<br/>on the GPU
   H->>R: what changed?
   R-->>H: shape 3, light 7

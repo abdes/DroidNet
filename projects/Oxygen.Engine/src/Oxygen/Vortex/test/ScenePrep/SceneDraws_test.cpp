@@ -10,7 +10,7 @@
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/ScenePrep/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/test/Fixtures/SceneDrawsTest.h>
@@ -281,8 +281,7 @@ namespace {
     EXPECT_THAT(DrawsOf(crate), SizeIs(1U));
     EXPECT_EQ(WrittenRows(), 1U);
     EXPECT_THAT(Prepared().ChangedShapes(),
-      ElementsAre(
-        Field(&sceneprep::ChangedRow<ShapeIndex>::index, ShapeOf(crate))));
+      ElementsAre(Field(&ChangedRow<ShapeIndex>::index, ShapeOf(crate))));
     EXPECT_THAT(DrawsOf(other), SizeIs(1U));
   }
 
@@ -309,8 +308,7 @@ namespace {
     ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
     EXPECT_EQ(WrittenRows(), 0U);
     EXPECT_THAT(Prepared().ChangedShapes(),
-      ElementsAre(
-        Field(&sceneprep::ChangedRow<ShapeIndex>::index, ShapeOf(leaf))));
+      ElementsAre(Field(&ChangedRow<ShapeIndex>::index, ShapeOf(leaf))));
   }
 
   NOLINT_TEST_F(SceneDrawsTest, TransparentDrawsGoFromFarToNear)

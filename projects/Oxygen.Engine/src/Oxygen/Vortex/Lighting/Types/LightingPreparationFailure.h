@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/View.h>
@@ -34,7 +35,11 @@ enum class LightingSelectionFamily : std::uint8_t {
 struct LightingPreparationFailure {
   LightingPreparationError error { LightingPreparationError::kInvalidInput };
   LightingSelectionFamily family { LightingSelectionFamily::kNone };
+  //! Of a directional light.
   LightSelectionIndex selection_index { kInvalidLightSelectionIndex };
+  //! Of a point or spot light, and the name of its node.
+  LightIndex light_index { kInvalidLightIndex };
+  std::string light_name;
   ViewId view_id { kInvalidViewId };
   SizeBytes requested_bytes { 0U };
   SizeBytes available_bytes { 0U };

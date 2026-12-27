@@ -56,7 +56,7 @@ namespace {
     LightingFrameBindings grid_bindings {};
     LightGridResources grid_resources {};
     scene::NodeHandle near_light;
-    std::uint32_t near_light_index = kInvalidLightSelectionIndex.get();
+    std::uint32_t near_light_index = kInvalidLightIndex.get();
     void SetUp() override
     {
       ExposureLightingGpuTest::SetUp();
@@ -70,12 +70,10 @@ namespace {
         grid_resources
           = lighting->InspectGridResources(ctx.current_view.view_id);
         auto* owner = RendererPublicationProbe::GetSceneRenderer(*renderer_);
-        const auto& lights
-          = RendererPublicationProbe::GetFrameLightSelection(*owner)
-              .local_lights;
-        for (std::uint32_t i = 0U; i < lights.size(); ++i) {
-          if (lights.at(i).source_node == near_light) {
-            near_light_index = i;
+        const auto lights = RendererPublicationProbe::GetLocalLights(*owner);
+        for (const auto light : lights.active) {
+          if (lights.At(light).source_node == near_light) {
+            near_light_index = light.get();
           }
         }
       };
