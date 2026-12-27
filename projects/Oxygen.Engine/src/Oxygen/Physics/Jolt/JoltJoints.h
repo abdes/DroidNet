@@ -42,13 +42,25 @@ public:
 private:
   struct JointState final {
     WorldId world_id { kInvalidWorldId };
-    JPH::Ref<JPH::TwoBodyConstraint> constraint {};
+    BodyId body_a { kInvalidBodyId };
+    BodyId body_b { kInvalidBodyId };
+    JPH::Ref<JPH::TwoBodyConstraint> constraint;
   };
 
-  observer_ptr<JoltWorld> world_ {};
-  mutable std::mutex mutex_ {};
+  //! Whether both bodies are there. A joint goes with either of them, and the
+  //! world has removed its constraint then.
+  [[nodiscard]] auto HasBothBodies(const JointState& joint) const -> bool;
+  //! Forgets the joints that went with a body. Call with `mutex_` held.
+  auto ForgetJointsWithoutBodies() -> void;
+  //! The constraint of a joint that is still there, or null. Call with `mutex_`
+  //! held.
+  [[nodiscard]] auto FindConstraint(WorldId world_id, JointId joint_id)
+    -> JPH::Ref<JPH::TwoBodyConstraint>;
+
+  observer_ptr<JoltWorld> world_;
+  mutable std::mutex mutex_;
   uint32_t next_joint_id_ { 1U };
-  std::unordered_map<JointId, JointState> joints_ {};
+  std::unordered_map<JointId, JointState> joints_;
 };
 
 } // namespace oxygen::physics::jolt

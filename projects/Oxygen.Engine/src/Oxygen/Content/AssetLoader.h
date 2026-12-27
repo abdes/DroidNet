@@ -50,6 +50,7 @@
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/BufferResource.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
@@ -91,6 +92,7 @@ namespace internal {
   class InFlightOperationTable;
   class PayloadBudget;
   struct PhysicsBindings;
+  struct BoundPhysicsResource;
   class ResourceLoadPipeline;
   class ScriptQueryService;
   class IContentSource;
@@ -259,6 +261,7 @@ public:
     TypedLoadTelemetry script_assets {};
     TypedLoadTelemetry input_action_assets {};
     TypedLoadTelemetry input_mapping_context_assets {};
+    TypedLoadTelemetry collision_shape_assets {};
 
     TypedLoadTelemetry texture_resources {};
     TypedLoadTelemetry buffer_resources {};
@@ -733,6 +736,12 @@ public:
     StartLoadAsset<data::InputMappingContextAsset>(key, std::move(on_complete));
   }
 
+  OXGN_CNTT_API void StartLoadCollisionShapeAsset(
+    const data::AssetKey& key, CollisionShapeCallback on_complete) override
+  {
+    StartLoadAsset<data::CollisionShapeAsset>(key, std::move(on_complete));
+  }
+
   //! Start an async resource load and invoke a callback on completion.
   /*!
    This is the callback bridge for non-coroutine callers.
@@ -987,6 +996,12 @@ public:
     return GetAsset<data::InputMappingContextAsset>(key);
   }
 
+  [[nodiscard]] auto GetCollisionShapeAsset(const data::AssetKey& key)
+    -> std::shared_ptr<data::CollisionShapeAsset> override
+  {
+    return GetAsset<data::CollisionShapeAsset>(key);
+  }
+
   OXGN_CNTT_NDAPI auto GetHydratedScriptSlots(
     const data::SceneAsset& scene_asset,
     const data::pak::scripting::ScriptingComponentRecord& component) const
@@ -1036,6 +1051,12 @@ public:
     const data::AssetKey& key) const noexcept -> bool override
   {
     return HasAsset<data::InputMappingContextAsset>(key);
+  }
+
+  [[nodiscard]] auto HasCollisionShapeAsset(
+    const data::AssetKey& key) const noexcept -> bool override
+  {
+    return HasAsset<data::CollisionShapeAsset>(key);
   }
 
   //! Acquire cached CPU data; copying the pointer shares this request's
@@ -1275,6 +1296,9 @@ private:
     } else if constexpr (std::is_same_v<T, data::InputMappingContextAsset>) {
       co_return co_await LoadInputMappingContextAssetAsyncImpl(
         key, source_id, request);
+    } else if constexpr (std::is_same_v<T, data::CollisionShapeAsset>) {
+      co_return co_await LoadCollisionShapeAssetAsyncImpl(
+        key, source_id, request);
     } else {
       throw std::runtime_error(
         "LoadAssetAsync<T> is not implemented for this asset type yet");
@@ -1318,6 +1342,10 @@ private:
     std::optional<data::SourceInstanceId> preferred_source_id = std::nullopt,
     LoadRequest request = {})
     -> co::Co<std::shared_ptr<data::InputMappingContextAsset>>;
+  OXGN_CNTT_API auto LoadCollisionShapeAssetAsyncImpl(const data::AssetKey& key,
+    std::optional<data::SourceInstanceId> preferred_source_id = std::nullopt,
+    LoadRequest request = {})
+    -> co::Co<std::shared_ptr<data::CollisionShapeAsset>>;
 
   OXGN_CNTT_API auto LoadResourceAsyncFromCookedErased(TypeId type_id,
     ResourceKey key, std::span<const uint8_t> bytes, LoadRequest request = {})
@@ -1418,6 +1446,12 @@ private:
   auto BindDependenciesAsync(data::InputMappingContextAsset& asset,
     const internal::DependencyCollector& collector,
     internal::ContentBindingBuilder& bindings, LoadRequest request) -> co::Co<>;
+  auto BindDependenciesAsync(data::CollisionShapeAsset& asset,
+    const internal::DependencyCollector& collector,
+    internal::ContentBindingBuilder& bindings, LoadRequest request) -> co::Co<>;
+  //! Where the prepared data with this key is, in the mounts of `view`.
+  auto FindPhysicsPayload(const internal::ContentSourceView& view,
+    const data::AssetKey& key) -> internal::BoundPhysicsResource;
 
   OXGN_CNTT_API auto PrepareAssetLoadRequest(const data::AssetKey& key,
     std::optional<data::SourceInstanceId> preferred_source_id,
@@ -1704,6 +1738,9 @@ template OXGN_CNTT_API auto AssetLoader::LoadAssetAsync<data::InputActionAsset>(
 template OXGN_CNTT_API auto
 AssetLoader::LoadAssetAsync<data::InputMappingContextAsset>(data::AssetKey key)
   -> co::Co<std::shared_ptr<data::InputMappingContextAsset>>;
+template OXGN_CNTT_API auto
+AssetLoader::LoadAssetAsync<data::CollisionShapeAsset>(data::AssetKey key)
+  -> co::Co<std::shared_ptr<data::CollisionShapeAsset>>;
 
 //-- Known Resource Types --
 

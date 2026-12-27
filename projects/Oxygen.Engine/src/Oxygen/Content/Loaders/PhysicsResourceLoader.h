@@ -12,6 +12,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NoStd.h>
+#include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Content/LoaderFunctions.h>
 #include <Oxygen/Content/Loaders/Helpers.h>
 #include <Oxygen/Data/CookedFormatError.h>
@@ -55,6 +56,13 @@ inline auto LoadPhysicsResource(const LoaderContext& context)
   LOG_F(1, "data size      : {}", desc.size_bytes);
 
   auto data_buffer = TakePayload(context, desc.size_bytes, "physics resource");
+
+  // The physics engine reads these bytes as they are, and checks hardly any.
+  if (base::ComputeSha256(data_buffer.Bytes()) != desc.content_hash) {
+    throw data::CookedFormatError(data::CookedDefect::kDigestMismatch,
+      "physics resource is damaged: its bytes do not give the digest that it "
+      "records");
+  }
 
   return std::make_unique<data::PhysicsResource>(desc, std::move(data_buffer));
 }

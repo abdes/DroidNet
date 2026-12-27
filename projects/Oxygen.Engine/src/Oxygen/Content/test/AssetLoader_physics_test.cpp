@@ -32,6 +32,7 @@
 #include <Oxygen/Cooker/testing/Seeds.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/LooseCookedIndexFormat.h>
 #include <Oxygen/Data/PakFormat_core.h>
@@ -331,6 +332,29 @@ namespace {
 
     EXPECT_EQ(CookedDefectIn(load.error), data::CookedDefect::kDuplicate);
     EXPECT_FALSE(load.published);
+  }
+
+  //! A collision shape is loaded by itself, with the prepared data it needs.
+  NOLINT_TEST_F(AssetLoaderPoolTest, CollisionShapeLoadsWithItsPreparedData)
+  {
+    const auto load = [](AssetLoader& loader, std::filesystem::path root)
+      -> co::Co<std::shared_ptr<data::CollisionShapeAsset>> {
+      WriteDependencies(root, 7U, DependencyCase::kValid);
+      static_cast<void>(loader.MountLooseCookedGeneration(root));
+      co_return co_await loader.LoadAssetAsync<data::CollisionShapeAsset>(
+        kShape);
+    };
+    const auto loaded = WhileActive(load(loader_, TempDir()));
+    ASSERT_HAS_VALUE(loaded);
+    const auto& shape = *loaded;
+
+    ASSERT_NE(shape, nullptr);
+    EXPECT_EQ(
+      shape->GetDescriptor().shape_type, physics::ShapeType::kConvexHull);
+    const auto prepared = shape->FindPayload(kPayload);
+    ASSERT_NE(prepared, nullptr);
+    EXPECT_THAT(prepared->GetData(), ::testing::ElementsAre(7U));
+    EXPECT_EQ(shape->FindPayload(kMaterial), nullptr);
   }
 
   //! Mounts a pak whose physics table holds the reserved entry 0 and a 4-byte

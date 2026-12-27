@@ -165,7 +165,7 @@ Lua scripts: their API, their life and their errors.
 | Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it |
 | --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | [SR-01]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
-| [SR-02]   | ✅  | Done             | No script and no script file can end the game or the engine: five crashes are gone                                                                                                                                                                                | [In full][SR-02]       |
+| [SR-02]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                                       | [In full][SR-02]       |
 
 Smaller work, in its issue: the clang-tidy findings of the test that reloads
 scripts ([#43]).
@@ -435,8 +435,6 @@ Physics while it runs, and how a scene describes it.
 | [#139]                                  | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole           |
 | [#137]                                  | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch                      |
 | [#136]                                  | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten           |
-| [#258]                                  | 🐞  | Bug               | Removing a joint whose body is gone crashes                        |
-| [#259]                                  | 🐞  | Bug               | A hull with damaged data crashes                                   |
 | [#267]                                  | 🐞  | Bug               | A shape made by a script loses its settings when it is used        |
 | [#268]                                  | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                |
 | [#269]                                  | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make |
@@ -462,7 +460,6 @@ Lua scripts: their API, their life and their errors.
 | [#246] | 🐞  | Bug  | Diagnostics name the same script in two ways                                      |
 | [#247] | 🐞  | Bug  | Two script messages name things of one tool                                       |
 | [#248] | 🐞  | Bug  | The type definitions allow `min` and `max` for vectors, and the cook refuses them |
-| [#260] | 🐞  | Bug  | An environment that a script keeps after its scene is freed memory                |
 | [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
 | [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
 | [#264] | 🐞  | Bug  | Any text is taken for a material                                                  |
@@ -513,19 +510,22 @@ starts from.
 
 ### SR-02
 
-**A script cannot end the game.** Five faults did so. Now a script that is wrong
-gets an error or an answer, and the game goes on:
+**A script cannot end the game.** A script that is wrong gets an error or an
+answer, and the game goes on:
 
-| Issue  | What ended the game or the engine                                     |
-| ------ | --------------------------------------------------------------------- |
-| [#254] | Reading the world position of a node that was moved in the same frame |
-| [#255] | Removing a node that has children                                     |
-| [#256] | A query whose place is gone. It can also search the whole scene       |
-| [#257] | A push that is not a finite number                                    |
-| [#243] | Deleting a folder while scripts are watched                           |
+| Issue  | What ends the game or the engine                                      | State |
+| ------ | --------------------------------------------------------------------- | ----- |
+| [#254] | Reading the world position of a node that was moved in the same frame | Done  |
+| [#255] | Removing a node that has children                                     | Done  |
+| [#256] | A query whose place is gone. It can also search the whole scene       | Done  |
+| [#257] | A push that is not a finite number                                    | Done  |
+| [#243] | Deleting a folder while scripts are watched                           | Done  |
+| [#258] | Removing a joint whose body is gone                                   | Done  |
+| [#260] | Using the environment of a scene that is over                         | Done  |
+| [#259] | A hull with damaged data                                              | Done  |
 
-Each issue has its test. Three more crashes are still open: [#258], [#259] and
-[#260].
+A script names a collision shape that the cook has made, and cannot hand over
+bytes for the physics engine. The loader compares prepared data with its hash.
 
 Belongs to: Scripting, with parts in the scene and in physics
 
@@ -539,6 +539,7 @@ the physics module, so its crates hang in the air. What it brings:
 - The physics module starts the physics of a scene, as its design says. If one
   part fails, nothing stays ([#163]).
 - The examples only hand the scene over, and their copy of this code is gone.
+- The shapes are ready: the physics module already makes them from cooked ones.
 - The player does the same ([L-D6](design/runtime/player.md#decisions)), and
   plays the scene `PhysicsDomains` of the Showcase.
 

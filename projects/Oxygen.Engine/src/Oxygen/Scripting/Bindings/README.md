@@ -1,9 +1,9 @@
 # Oxygen Lua Bindings Developer Guide
 
-This guide covers the design, naming conventions, lifecycle rules, and integration
-patterns for Lua bindings in `src/Oxygen/Scripting/Bindings`. It is written for
-contributors adding or maintaining bindings and reflects the current Luau C API
-implementation (not sol2).
+This guide covers the design, naming conventions, lifecycle rules, and
+integration patterns for Lua bindings in `src/Oxygen/Scripting/Bindings`. It is
+written for contributors adding or maintaining bindings and reflects the current
+Luau C API implementation (not sol2).
 
 Companion tests live in `src/Oxygen/Scripting/test`.
 
@@ -151,11 +151,11 @@ key `__oxgn_runtime_context` (tag: `kTagRuntimeContext`, metatable:
 - `observer_ptr<IAsyncEngine>` — the active engine
 
 `ScriptingModule` calls `SetActiveEngine` once at engine-attach time and
-null-clears it at shutdown. The `FrameContext` pointer is **not** set
-globally for the full engine phase; it is pushed and restored around each
-discrete scoped block inside the phase handler (via `ScopedActiveFrameContext`).
-Bindings that call `GetActiveFrameContext` receive a null observer outside those
-scoped blocks. On shutdown, both are null-cleared before the Lua state is closed.
+null-clears it at shutdown. The `FrameContext` pointer is **not** set globally
+for the full engine phase; it is pushed and restored around each discrete scoped
+block inside the phase handler (via `ScopedActiveFrameContext`). Bindings that
+call `GetActiveFrameContext` receive a null observer outside those scoped
+blocks. On shutdown, both are null-cleared before the Lua state is closed.
 
 Binding code retrieves them with `GetActiveFrameContext(state)` /
 `GetActiveEngine(state)`. Both return a null observer on failure; callers must
@@ -164,23 +164,23 @@ handle that case.
 ### 3.2 Script Instance (Per Slot)
 
 `ScriptingModule` runs each ready slot as one instance. The chunk returns the
-table made by `oxygen.script` (`IsScriptTable` checks the registry's weak set
-of such tables). The instance `self` is a plain table whose metatable indexes
-the script table and which carries `self.node` (`PushSceneNode`) and the
-read-only `self.params` (`PushScriptParam` per effective parameter). Hooks
-receive `self` and, for per-frame hooks, `dt`. Bindings never receive a
-per-call context argument; they read the active frame context and engine from
-the runtime context above.
+table made by `oxygen.script` (`IsScriptTable` checks the registry's weak set of
+such tables). The instance `self` is a plain table whose metatable indexes the
+script table and which carries `self.node` (`PushSceneNode`) and the read-only
+`self.params` (`PushScriptParam` per effective parameter). Hooks receive `self`
+and, for per-frame hooks, `dt`. Bindings never receive a per-call context
+argument; they read the active frame context and engine from the runtime context
+above.
 
 ### 3.3 Events Runtime (Registry-Backed, Sandbox Lifetime)
 
-`EventRuntime` is stored as tagged userdata under `__oxgn_events_runtime`
-(tag: `kTagEventRuntime`, metatable: `oxygen.events.runtime`).
+`EventRuntime` is stored as tagged userdata under `__oxgn_events_runtime` (tag:
+`kTagEventRuntime`, metatable: `oxygen.events.runtime`).
 
-It is lazily created on first use (`EnsureRuntime`) and must be explicitly
-shut down with `ShutdownEventsRuntime(state)` before the Lua state is closed,
-so that all pending `lua_ref` handles for listeners and queued payloads are
-released in a deterministic order.
+It is lazily created on first use (`EnsureRuntime`) and must be explicitly shut
+down with `ShutdownEventsRuntime(state)` before the Lua state is closed, so that
+all pending `lua_ref` handles for listeners and queued payloads are released in
+a deterministic order.
 
 ```text
 EventRuntime
@@ -204,8 +204,8 @@ Choose the representation before writing any C++ code.
 | Lightweight connection objects (events connection)  | Objects with identity semantics                   |
 | Simple callback closures                            | Types owning heap-backed C++ state                |
 
-**Vec3** uses the Luau native vector primitive (`lua_pushvector` / `lua_isvector`
-/ `lua_tovector`). Do not wrap it in a table or custom userdata.
+**Vec3** uses the Luau native vector primitive (`lua_pushvector` /
+`lua_isvector` / `lua_tovector`). Do not wrap it in a table or custom userdata.
 
 > The codebase currently mixes tagged and untagged userdata in older code. All
 > new bindings must follow Section 5.
@@ -244,8 +244,8 @@ Current tag allocations:
 > **Physics pack uses no tags.** All four physics handle types
 > (`PhysicsBodyHandleUserdata`, `PhysicsCharacterHandleUserdata`,
 > `PhysicsBodyIdUserdata`, `PhysicsCharacterIdUserdata`) are trivially
-> destructible POD structs storing only `NamedType<uint32_t>` fields.
-> They use untagged `lua_newuserdata` and require no destructor.
+> destructible POD structs storing only `NamedType<uint32_t>` fields. They use
+> untagged `lua_newuserdata` and require no destructor.
 
 ### 5.2 Destructor Pattern
 
@@ -267,10 +267,10 @@ any userdata of that tag is allocated.
 ### 5.3 Shared Layout Across Types
 
 A single tag may cover multiple layout-compatible types that share the same
-destructor. The Content pack uses this: all asset variants
-(`MaterialAsset`, `GeometryAsset`, `ScriptAsset`, `InputActionAsset`,
-`InputMappingContextAsset`) are stored inside a single `AssetUserdata` union-like
-struct under `kTagAsset`, differentiated by `AssetUserdataKind`.
+destructor. The Content pack uses this: all asset variants (`MaterialAsset`,
+`GeometryAsset`, `CollisionShapeAsset`, `ScriptAsset`, `InputActionAsset`,
+`InputMappingContextAsset`) are stored inside a single `AssetUserdata`
+union-like struct under `kTagAsset`, differentiated by `AssetUserdataKind`.
 
 ### 5.4 `lua_ref` Hygiene
 
@@ -311,9 +311,9 @@ auto RegisterTimeBindings(lua_State* state, const int oxygen_table_index)
 ```
 
 A function cannot be registered without its Luau signature: the same row
-registers it and describes it. Never call `lua_pushcfunction` and
-`lua_setfield` for an API function; closures with upvalues (such as
-`oxygen.input.on_action`) push the row's `function` and `name` themselves.
+registers it and describes it. Never call `lua_pushcfunction` and `lua_setfield`
+for an API function; closures with upvalues (such as `oxygen.input.on_action`)
+push the row's `function` and `name` themselves.
 
 `PushOxygenSubtable` and `RegisterFunctions` normalize negative stack indices
 before pushing, so either absolute or relative indices are safe.
@@ -329,17 +329,17 @@ lua_pop(state, 1)
 ```
 
 Register metatables **before** any userdata of that type is pushed. For packs
-with multiple userdata types (e.g. Scene), metatable registration is called first
-thing in `RegisterXBindings`, before the module table is pushed. A type whose
-methods live in an `__index` table (the asset userdata) registers the rows into
-that table instead.
+with multiple userdata types (e.g. Scene), metatable registration is called
+first thing in `RegisterXBindings`, before the module table is pushed. A type
+whose methods live in an `__index` table (the asset userdata) registers the rows
+into that table instead.
 
 ### 6.3 SceneNode Property Aliases
 
-`SceneNode` demonstrates the property-alias pattern: `__index` intercepts
-known keys (e.g. `"name"`, `"local_position"`) and delegates to the
-corresponding `get_*` method without storing a field on the userdata. `__newindex`
-mirrors this for writable properties and rejects read-only ones with a hard error.
+`SceneNode` demonstrates the property-alias pattern: `__index` intercepts known
+keys (e.g. `"name"`, `"local_position"`) and delegates to the corresponding
+`get_*` method without storing a field on the userdata. `__newindex` mirrors
+this for writable properties and rejects read-only ones with a hard error.
 
 ```lua
 -- Read aliases (call get_* internally)
@@ -362,12 +362,12 @@ Each `RegisterXBindings` has a `DescribeXBindings` that returns its
 rows, `BindingField`s for constants and nested records, `BindingClass`es for
 userdata (name, registry metatable name, method rows, `__index` properties and
 operator metamethods) and `BindingTypeAlias`es for the records the functions
-take and return. A class described in several files, such as `SceneNode` and
-its component methods, is merged by name.
+take and return. A class described in several files, such as `SceneNode` and its
+component methods, is merged by name.
 
-Signatures are Luau function types; a method's signature leaves out `self`.
-An operator metamethod's signature is the full type, `self` included, and may
-be an intersection (`((Quat, Quat) -> Quat) & ((Quat, vector) -> vector)`).
+Signatures are Luau function types; a method's signature leaves out `self`. An
+operator metamethod's signature is the full type, `self` included, and may be an
+intersection (`((Quat, Quat) -> Quat) & ((Quat, vector) -> vector)`).
 
 The build writes `oxygen.d.luau` from these descriptions
 (`GenerateLuauDefinitions`, run by `Oxygen.Scripting.Definitions` next to the
@@ -420,8 +420,8 @@ Every C function must leave the stack exactly as Lua expects:
   intermediate push.
 
 When using `lua_pcall` inside a binding (e.g. event dispatch), the traceback
-function must be pushed below the callable so that its stack index remains stable
-after the call frame is created.
+function must be pushed below the callable so that its stack index remains
+stable after the call frame is created.
 
 For internal call paths that invoke Lua from C++ (phase hooks, listeners, slot
 runtime rebuild), stack invariants are mandatory. Use explicit stack-top guards
@@ -475,8 +475,8 @@ before proceeding:
 | All other phases | No — returns `false`/`nil`, logs `WARNING` |
 
 The check is performed via `GetActiveEventPhase(state)` (from `EventsBindings`).
-The gate is implemented by the internal `IsMutationAllowedPhase` helper, which is
-defined separately (but identically) in both `SceneBindings.cpp` and
+The gate is implemented by the internal `IsMutationAllowedPhase` helper, which
+is defined separately (but identically) in both `SceneBindings.cpp` and
 `SceneNodeBindings.cpp`.
 
 Operations that are currently phase-gated:
@@ -545,8 +545,8 @@ For each public function:
 
 - Document which contexts it needs (`GetActiveFrameContext`, `GetActiveEngine`,
   binding context).
-- Define explicit, tested behavior for each context-absent case (nil, false,
-  or hard error per Section 7.1).
+- Define explicit, tested behavior for each context-absent case (nil, false, or
+  hard error per Section 7.1).
 
 ### Step 6 — Write tests
 

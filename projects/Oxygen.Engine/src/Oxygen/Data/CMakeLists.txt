@@ -54,6 +54,7 @@ set(
   "AssetRuntimeBindings.h"
   "AssetType.h"
   "BufferResource.h"
+  "CollisionShapeAsset.h"
   "CollisionShapeEncoder.h"
   "ComponentType.h"
   "GeometryAsset.h"
@@ -134,6 +135,7 @@ set(
   OXYGEN_DATA_PRIVATE_SOURCES
   "AssetReferences.cpp"
   "BufferResource.cpp"
+  "CollisionShapeAsset.cpp"
   "CollisionShapeEncoder.cpp"
   "CookedSource.cpp"
   "DescriptorHash.cpp"

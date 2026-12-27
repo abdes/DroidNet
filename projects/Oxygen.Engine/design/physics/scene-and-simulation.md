@@ -382,6 +382,10 @@ the local places of the node and all its parents, as it
 of a node relative to its parent is never used alone: a crate on the lift would
 start at the origin.
 
+A shape that the cook has made becomes a shape of the simulation in
+[one place](../../src/Oxygen/PhysicsModule/CookedShape.h), for a scene and for a
+script.
+
 **It loses its body** with its node, and the joints and groups of the body go
 too. _Not built:_ taking the body from a node that stays.
 

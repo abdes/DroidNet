@@ -86,4 +86,49 @@ NOLINT_TEST_F(JoltJointDomainTest, EveryJointTypeSupportsCreateEnableDestroy)
   EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
 }
 
+//! A joint goes with either of its bodies, and its handle is harmless then.
+NOLINT_TEST_F(JoltJointDomainTest, JointGoesWithEitherOfItsBodies)
+{
+  RequireBackend();
+
+  auto& system = System();
+  auto& worlds = system.Worlds();
+  auto& joints = system.Joints();
+  const auto world_result = worlds.CreateWorld(world::WorldDesc {});
+  ASSERT_TRUE(world_result.has_value());
+  const auto world_id = world_result.value();
+  const auto crate = CreateDynamicBody(system, world_id);
+  const auto join = [&](const BodyId a, const BodyId b) -> JointId {
+    return joints
+      .CreateJoint(world_id,
+        joint::JointDesc {
+          .type = joint::JointType::kFixed,
+          .body_a = a,
+          .body_b = b,
+        })
+      .value_or(kInvalidJointId);
+  };
+
+  const auto hook = CreateDynamicBody(system, world_id);
+  const auto chain = CreateDynamicBody(system, world_id);
+  const auto stays = join(crate, chain);
+  const auto goes_with_first = join(hook, crate);
+  const auto goes_with_second = join(crate, hook);
+  ASSERT_NE(stays, kInvalidJointId);
+  ASSERT_NE(goes_with_first, kInvalidJointId);
+  ASSERT_NE(goes_with_second, kInvalidJointId);
+
+  ASSERT_TRUE(system.Bodies().DestroyBody(world_id, hook).has_value());
+  EXPECT_FALSE(
+    joints.SetJointEnabled(world_id, goes_with_first, false).has_value());
+  EXPECT_FALSE(joints.DestroyJoint(world_id, goes_with_first).has_value());
+  EXPECT_FALSE(joints.DestroyJoint(world_id, goes_with_second).has_value());
+  EXPECT_TRUE(joints.SetJointEnabled(world_id, stays, false).has_value());
+  EXPECT_TRUE(joints.DestroyJoint(world_id, stays).has_value());
+
+  constexpr auto kStep = 1.0F / 60.0F;
+  EXPECT_TRUE(worlds.Step(world_id, kStep, 1, kStep).has_value());
+  EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
+}
+
 } // namespace oxygen::physics::test::jolt

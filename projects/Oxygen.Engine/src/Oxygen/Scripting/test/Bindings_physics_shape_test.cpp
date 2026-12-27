@@ -4,18 +4,38 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstring>
+#include <cstdint>
 #include <functional>
+#include <memory>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "ScriptingModule_test_fixture.h"
-#include <gtest/gtest.h>
+#include <fmt/format.h>
 #include <lua.h>
 #include <lualib.h>
 
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/IAssetLoader.h>
+#include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
+#include <Oxygen/Core/EngineModule.h>
+#include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
+#include <Oxygen/Data/PakFormat_physics.h>
+#include <Oxygen/OxCo/Run.h>
+#include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
+#include <Oxygen/Physics/Physics.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/PhysicsModule/PhysicsModule.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingsCommon.h>
+#include <Oxygen/Scripting/Module/ScriptingModule.h>
+#include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::scripting::test {
 
@@ -27,31 +47,12 @@ namespace {
   using oxygen::physics::CollisionShape;
   using oxygen::physics::CompoundShape;
   using oxygen::physics::ConeShape;
-  using oxygen::physics::ConvexHullShape;
   using oxygen::physics::CylinderShape;
-  using oxygen::physics::HeightFieldShape;
   using oxygen::physics::PlaneShape;
-  using oxygen::physics::ShapePayloadType;
   using oxygen::physics::SphereShape;
-  using oxygen::physics::TriangleMeshShape;
   using oxygen::physics::WorldBoundaryMode;
   using oxygen::physics::WorldBoundaryShape;
   using oxygen::scripting::bindings::ParseCollisionShape;
-
-  //! A `cooked_payload` table: its payload type and its bytes.
-  struct Payload final {
-    const char* type = "";
-    const char* data = "";
-  };
-
-  auto PushPayload(lua_State* state, const Payload& payload) -> void
-  {
-    lua_newtable(state);
-    lua_pushstring(state, payload.type);
-    lua_setfield(state, -2, "payload_type");
-    lua_pushlstring(state, payload.data, std::strlen(payload.data));
-    lua_setfield(state, -2, "data");
-  }
 
   //! Pushes a compound child table whose shape is a `type` with its
   //! defaults; a compound child shape has no children.
@@ -151,48 +152,6 @@ NOLINT_TEST_F(
   lua_pop(state, 1);
 
   lua_newtable(state);
-  lua_pushstring(state, "convex_hull");
-  lua_setfield(state, -2, "type");
-  PushPayload(state, { .type = "convex", .data = "hull_payload" });
-  lua_setfield(state, -2, "cooked_payload");
-  {
-    const CollisionShape shape = ParseCollisionShape(state, -1);
-    ASSERT_TRUE(std::holds_alternative<ConvexHullShape>(shape));
-    const auto& hull = std::get<ConvexHullShape>(shape);
-    EXPECT_EQ(hull.cooked_payload.payload_type, ShapePayloadType::kConvex);
-    EXPECT_FALSE(hull.cooked_payload.data.empty());
-  }
-  lua_pop(state, 1);
-
-  lua_newtable(state);
-  lua_pushstring(state, "triangle_mesh");
-  lua_setfield(state, -2, "type");
-  PushPayload(state, { .type = "mesh", .data = "mesh_payload" });
-  lua_setfield(state, -2, "cooked_payload");
-  {
-    const CollisionShape shape = ParseCollisionShape(state, -1);
-    ASSERT_TRUE(std::holds_alternative<TriangleMeshShape>(shape));
-    const auto& mesh = std::get<TriangleMeshShape>(shape);
-    EXPECT_EQ(mesh.cooked_payload.payload_type, ShapePayloadType::kMesh);
-    EXPECT_FALSE(mesh.cooked_payload.data.empty());
-  }
-  lua_pop(state, 1);
-
-  lua_newtable(state);
-  lua_pushstring(state, "height_field");
-  lua_setfield(state, -2, "type");
-  PushPayload(state, { .type = "height_field", .data = "hf_payload" });
-  lua_setfield(state, -2, "cooked_payload");
-  {
-    const CollisionShape shape = ParseCollisionShape(state, -1);
-    ASSERT_TRUE(std::holds_alternative<HeightFieldShape>(shape));
-    const auto& hf = std::get<HeightFieldShape>(shape);
-    EXPECT_EQ(hf.cooked_payload.payload_type, ShapePayloadType::kHeightField);
-    EXPECT_FALSE(hf.cooked_payload.data.empty());
-  }
-  lua_pop(state, 1);
-
-  lua_newtable(state);
   lua_pushstring(state, "plane");
   lua_setfield(state, -2, "type");
   lua_pushnumber(state, 2.5);
@@ -267,25 +226,18 @@ NOLINT_TEST_F(
     lua_pop(state, 1);
   };
 
-  ExpectParseError(
-    [state] {
-      lua_newtable(state);
-      lua_pushstring(state, "triangle_mesh");
-      lua_setfield(state, -2, "type");
-      PushPayload(state, { .type = "convex", .data = "wrong_payload" });
-      lua_setfield(state, -2, "cooked_payload");
-    },
-    "payload_type does not match");
-
-  ExpectParseError(
-    [state] {
-      lua_newtable(state);
-      lua_pushstring(state, "convex_hull");
-      lua_setfield(state, -2, "type");
-      PushPayload(state, { .type = "convex", .data = "" });
-      lua_setfield(state, -2, "cooked_payload");
-    },
-    "data must be non-empty");
+  for (const auto* const cooked_only :
+    { "convex_hull", "triangle_mesh", "height_field" }) {
+    ExpectParseError(
+      [state, cooked_only] {
+        lua_newtable(state);
+        lua_pushstring(state, cooked_only);
+        lua_setfield(state, -2, "type");
+        lua_pushstring(state, "abc");
+        lua_setfield(state, -2, "cooked_payload");
+      },
+      "made by the cook");
+  }
 
   ExpectParseError(
     [state] {
@@ -318,22 +270,177 @@ NOLINT_TEST_F(
   ExpectParseError(
     [state] {
       lua_newtable(state);
-      lua_pushstring(state, "convex_hull");
-      lua_setfield(state, -2, "type");
-      PushPayload(state, { .type = "compound", .data = "payload" });
-      lua_setfield(state, -2, "cooked_payload");
-    },
-    "must be one of 'convex', 'mesh' or 'height_field'");
-
-  ExpectParseError(
-    [state] {
-      lua_newtable(state);
       lua_pushstring(state, "not_a_shape");
       lua_setfield(state, -2, "type");
     },
     "unsupported shape.type");
 
   lua_close(state);
+}
+
+namespace {
+  //! Has one cooked shape in memory.
+  class ShapeLoader final : public content::testing::StubAssetLoader {
+  public:
+    explicit ShapeLoader(std::shared_ptr<data::CollisionShapeAsset> shape)
+      : shape_(std::move(shape))
+    {
+    }
+
+    [[nodiscard]] auto GetCollisionShapeAsset(const data::AssetKey& key)
+      -> std::shared_ptr<data::CollisionShapeAsset> override
+    {
+      return key == shape_->GetAssetKey() ? shape_ : nullptr;
+    }
+
+  private:
+    std::shared_ptr<data::CollisionShapeAsset> shape_;
+  };
+
+  //! Runs scripts with the real physics engine.
+  class ScriptWithPhysicsTest : public ScriptingModuleTest {
+  protected:
+    auto SetUp() -> void override
+    {
+      ScriptingModuleTest::SetUp();
+      auto backend = physics::CreatePhysicsSystem(
+        FakeEngine().GetEngineConfig().physics.backend);
+      if (!backend.has_value()) {
+        GTEST_SKIP() << "No physics backend available.";
+      }
+      physics_ = std::make_unique<physics::PhysicsModule>(
+        engine::kPhysicsModulePriority, std::move(backend).value());
+      FakeEngine().AddModule(*physics_);
+      ASSERT_TRUE(AttachModule(module_));
+      context_.SetScene(observer_ptr { scene_.get() });
+    }
+
+    auto TearDown() -> void override
+    {
+      if (physics_ != nullptr) {
+        physics_->OnShutdown();
+      }
+      ScriptingModuleTest::TearDown();
+    }
+
+    auto Load(const std::string& source) -> void
+    {
+      const auto result = module_.ExecuteScript(ScriptExecutionRequest {
+        .source_text = ScriptSourceText { source },
+        .chunk_name = ScriptChunkName { "script_with_physics" },
+      });
+      ASSERT_TRUE(result.ok) << result.message;
+    }
+
+    //! Runs `on_gameplay` of the script, in a frame of its own.
+    auto RunFrame() -> void
+    {
+      ++frame_;
+      context_.SetFrameSequenceNumber(
+        frame::SequenceNumber { frame_ }, Tag::Get());
+      context_.SetCurrentPhase(core::PhaseId::kFrameStart, Tag::Get());
+      physics_->OnFrameStart(observer_ptr { &context_ });
+      context_.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
+      auto loop = co::testing::TestEventLoop {};
+      co::Run(loop, module_.OnGameplay(observer_ptr { &context_ }));
+      for (const auto& error : context_.GetErrors()) {
+        ADD_FAILURE() << error.message;
+      }
+      scene_->Update();
+    }
+
+    [[nodiscard]] auto Scene() -> scene::Scene& { return *scene_; }
+
+  private:
+    ScriptingModule module_ { MakeModule() };
+    std::shared_ptr<scene::Scene> scene_
+      = std::make_shared<scene::Scene>("harbour");
+    engine::FrameContext context_;
+    std::unique_ptr<physics::PhysicsModule> physics_;
+    std::uint64_t frame_ { 0U };
+  };
+} // namespace
+
+//! A script names a cooked shape by its reference. It cannot give the prepared
+//! data of one itself.
+NOLINT_TEST_F(ScriptWithPhysicsTest, ShapeIsNamedByItsReference)
+{
+  const auto key = data::AssetKey::FromVirtualPath("/Content/Crate.oshape");
+  auto desc = data::pak::physics::CollisionShapeAssetDesc {};
+  desc.shape_type = data::pak::physics::ShapeType::kBox;
+  desc.shape_params.box = { .half_extents = { 1.0F, 1.0F, 1.0F } };
+  desc.local_position[2] = 1.0F;
+  auto loader = ShapeLoader { std::make_shared<data::CollisionShapeAsset>(
+    key, desc, std::vector<data::pak::physics::CompoundShapeChildDesc> {}) };
+  FakeEngine().SetAssetLoader(observer_ptr<content::IAssetLoader> { &loader });
+
+  for (const auto* const name : { "Crate", "Barrel", "Sailor" }) {
+    ASSERT_TRUE(Scene().CreateNode(name).IsValid());
+  }
+  Scene().Update();
+  Load(fmt::format(R"lua(
+local crate_shape, unknown = "{}", "{}"
+function on_gameplay()
+  local scene, physics = oxygen.scene, oxygen.physics
+  local crate, barrel = scene.find_one("Crate"), scene.find_one("Barrel")
+  local sailor = scene.find_one("Sailor")
+
+  assert(physics.body.attach(barrel, {{ shape = unknown }}) == nil, "not loaded")
+  assert(physics.shape.create({{ shape = unknown }}) == nil)
+  assert(not pcall(physics.body.attach, barrel, {{ shape = "Crate" }}))
+  assert(not pcall(physics.body.attach, barrel,
+    {{ shape = {{ type = "convex_hull", cooked_payload = "abc" }} }}))
+  assert(physics.body.get(barrel) == nil)
+
+  local body = physics.body.attach(crate, {{ shape = crate_shape }})
+  assert(body ~= nil)
+  assert(physics.character.attach(sailor, {{ shape = crate_shape }}) ~= nil)
+
+  local id = physics.shape.create({{ shape = crate_shape }})
+  local made = physics.shape.get(id)
+  assert(made.shape.type == "box")
+  assert(made.local_position == vector.create(0, 0, 1))
+  assert(physics.body.attach(barrel, {{ shape_id = id }}) ~= nil)
+end
+)lua",
+    data::to_string(key),
+    data::to_string(data::AssetKey::FromVirtualPath("/Content/No.oshape"))));
+  RunFrame();
+}
+
+NOLINT_TEST_F(ScriptWithPhysicsTest, JointWhoseBodyIsGoneIsHarmless)
+{
+  auto hook = Scene().CreateNode("Hook");
+  ASSERT_TRUE(hook.IsValid());
+  ASSERT_TRUE(Scene().CreateNode("Crate").IsValid());
+  Scene().Update();
+  Load(R"lua(
+local joint
+function on_gameplay()
+  local scene, physics = oxygen.scene, oxygen.physics
+  if joint == nil then
+    local hook = physics.body.attach(
+      scene.find_one("Hook"), { body_type = "dynamic" })
+    local crate = physics.body.attach(
+      scene.find_one("Crate"), { body_type = "dynamic" })
+    joint = physics.joint.create({
+      type = "fixed",
+      body_a_id = hook,
+      body_b_id = crate,
+    })
+    assert(joint ~= nil and physics.joint.set_enabled(joint, true))
+    return
+  end
+  assert(physics.joint.set_enabled(joint, false) == false)
+  assert(physics.joint.destroy(joint) == false)
+end
+)lua");
+  RunFrame();
+
+  // The body goes with its node.
+  ASSERT_TRUE(Scene().DestroyNode(hook));
+  Scene().SyncObservers();
+  RunFrame();
 }
 
 } // namespace oxygen::scripting::test

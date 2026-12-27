@@ -229,6 +229,13 @@ Prepared data is named by its content. Two scenes with the same hinge use one
 copy (S11). A shape can never be paired with data that was made for an older
 version of it, because other data has another name.
 
+The backend trusts what it reads: damaged bytes can crash it. So the
+[loader](../content/asset-loader.md) compares each prepared data with the
+SHA-256 of its row, and refuses it when they differ. When the version of the
+backend changes, the engine does not build until somebody has raised the
+versions of shapes and physics scenes. Content of the old version is then
+refused, and cooked again.
+
 ### Soft bodies
 
 The author names a geometry, and the cook turns its surface into points that are

@@ -43,6 +43,16 @@
 
 namespace oxygen::physics::jolt {
 
+// The cook stores shapes, joints, vehicles and soft bodies as Jolt writes them,
+// and Jolt reads them back without checking their layout. When this stops the
+// build, compare the layouts in the release notes of Jolt. If they differ,
+// raise the versions of the collision shape and the physics scene in
+// `Data/PakFormatVersions.inc`, so that old content is refused and cooked
+// again. Then change the numbers here.
+static_assert(
+  JPH_VERSION_MAJOR == 5 && JPH_VERSION_MINOR == 5 && JPH_VERSION_PATCH == 0,
+  "Jolt has another version than the one that cooked content is made with");
+
 inline auto ToJoltBodyId(const BodyId body_id) -> JPH::BodyID
 {
   return JPH::BodyID { body_id.get() };

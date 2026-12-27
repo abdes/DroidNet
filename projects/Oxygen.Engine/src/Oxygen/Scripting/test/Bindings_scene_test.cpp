@@ -1427,4 +1427,50 @@ end
   RunFrame();
 }
 
+//! A script can keep the environment of a scene that is over. It finds nothing
+//! there, and changes nothing.
+NOLINT_TEST_F(SceneBindingsTest, EnvironmentOfASceneThatIsOverIsHarmless)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+local env, fog, sky_light, clouds, post
+function on_scene_mutation()
+  if env == nil then
+    env = oxygen.scene.ensure_environment()
+    fog = env:ensure_fog()
+    sky_light = env:ensure_sky_light()
+    clouds = env:ensure_clouds()
+    post = env:ensure_post_process()
+    assert(fog:set_max_opacity(0.5) and clouds:set({ coverage = 0.2 }))
+    return
+  end
+  assert(#env:systems() == 0 and not env:has_system("fog"))
+  assert(env:fog() == nil and env:ensure_fog() == nil)
+  assert(not env:remove_system("fog"))
+  assert(fog:get_model() == nil and fog:get_max_opacity() == nil)
+  assert(not fog:set_model("volumetric") and not fog:set_max_opacity(1))
+  assert(sky_light:get() == nil and not sky_light:set({ intensity_mul = 2 }))
+  assert(clouds:get() == nil and not clouds:set({ coverage = 0.1 }))
+  assert(post:get() == nil and not post:set({ manual_exposure_ev = 3 }))
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "environment_outlives_scene" },
+  });
+  ASSERT_TRUE(result.ok) << result.message;
+
+  auto context = engine::FrameContext {};
+  for (auto frame = 1U; frame <= 2U; ++frame) {
+    const auto scene = std::make_shared<scene::Scene>("harbour");
+    context.SetFrameSequenceNumber(frame::SequenceNumber { frame }, Tag::Get());
+    context.SetScene(observer_ptr { scene.get() });
+    RunSceneMutationPhase(module, observer_ptr { &context });
+    for (const auto& error : context.GetErrors()) {
+      ADD_FAILURE() << error.message;
+    }
+    context.SetScene(nullptr);
+  }
+}
+
 } // namespace oxygen::scripting::test

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 #include <lua.h>
 #include <lualib.h>
@@ -105,8 +106,10 @@ namespace {
     return flags;
   }
 
+  //! Nothing when it names a cooked shape that cannot be had.
   auto ParseBodyDesc(lua_State* state, const int arg_index,
-    physics::PhysicsModule& physics_module) -> physics::body::BodyDesc
+    physics::PhysicsModule& physics_module)
+    -> std::optional<physics::body::BodyDesc>
   {
     physics::body::BodyDesc desc {};
     if (lua_isnoneornil(state, arg_index) != 0) {
@@ -119,24 +122,18 @@ namespace {
     desc.type = ParseBodyType(state, desc_index);
     desc.flags = ParseBodyFlags(state, desc_index);
 
-    lua_getfield(state, desc_index, "shape_id");
-    if (lua_isnil(state, -1) == 0) {
-      const auto& shape_id = CheckShapeId(state, -1);
-      const auto shape_result
-        = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
-      if (!shape_result.has_value()) {
-        lua_pop(state, 1);
-        luaL_error(state, "invalid shape_id in body descriptor");
-      }
-      desc.shape = shape_result.value().geometry;
+    auto shape = FindShape(
+      state, desc_index, physics_module, { .geometry = desc.shape });
+    if (!shape.has_value()) {
+      return std::nullopt;
     }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "shape");
-    if (lua_isnil(state, -1) == 0) {
-      desc.shape = ParseCollisionShape(state, -1);
+    desc.shape = std::move(shape->geometry);
+    desc.shape_local_position = shape->local_position;
+    desc.shape_local_rotation = shape->local_rotation;
+    desc.shape_local_scale = shape->local_scale;
+    if (shape->is_sensor) {
+      desc.flags |= physics::body::BodyFlags::kIsTrigger;
     }
-    lua_pop(state, 1);
 
     desc.mass_kg = CheckNumberField(
       state, desc_index, "mass_kg", desc.mass_kg, kPositiveOrZero);
@@ -261,16 +258,20 @@ namespace {
       return 1;
     }
     const auto desc = ParseBodyDesc(state, 2, *physics_module);
+    if (!desc.has_value()) {
+      lua_pushnil(state);
+      return 1;
+    }
 
     const auto body
-      = physics::ScenePhysics::AttachRigidBody(physics_module, *node, desc);
+      = physics::ScenePhysics::AttachRigidBody(physics_module, *node, *desc);
     if (!body.has_value()) {
       lua_pushnil(state);
       return 1;
     }
 
     const auto body_type
-      = ResolveBodyTypeForHandle(*physics_module, *body, desc.type);
+      = ResolveBodyTypeForHandle(*physics_module, *body, desc->type);
     return PushBodyHandle(state, *world_id_opt, *body, body_type);
   }
 

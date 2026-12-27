@@ -27,9 +27,9 @@ if type(assets) ~= "table" then error("missing oxygen.assets") end
 local expected = {
   "available", "enabled",
   "has_texture", "get_texture", "has_buffer", "get_buffer",
-  "has_material", "get_material", "has_geometry", "get_geometry", "has_script", "get_script",
+  "has_material", "get_material", "has_geometry", "get_geometry", "has_collision_shape", "get_collision_shape", "has_script", "get_script",
   "has_input_action", "get_input_action", "has_input_mapping_context", "get_input_mapping_context",
-  "load_texture_async", "load_buffer_async", "load_material_async", "load_geometry_async",
+  "load_texture_async", "load_buffer_async", "load_material_async", "load_geometry_async", "load_collision_shape_async",
   "load_script_async", "load_input_action_async", "load_input_mapping_context_async",
   "trim_cache",
   "mint_synthetic_texture_key", "mint_synthetic_buffer_key",

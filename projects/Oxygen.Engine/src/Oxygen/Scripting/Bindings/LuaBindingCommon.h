@@ -117,6 +117,7 @@ inline constexpr int kTagQuat = 21;
 inline constexpr int kTagMat4 = 22;
 inline constexpr int kTagSceneNode = 30;
 inline constexpr int kTagSceneQuery = 31;
+inline constexpr int kTagSceneEnvironment = 32;
 inline constexpr int kTagTextureResource = 40;
 inline constexpr int kTagBufferResource = 41;
 inline constexpr int kTagAsset = 42;

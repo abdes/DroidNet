@@ -218,9 +218,15 @@ A shape is given in a table with its `type`:
 | `convex_hull`, `triangle_mesh`, `height_field` | Data that the [cook has prepared](../cooking/physics.md)                         |
 
 The half height of a capsule is that of its straight part. A script cannot
-prepare the data of the last row. It gives a cooked
-[collision shape](../physics/physics-scene.md) instead, by its reference, as it
-does with a material.
+prepare the data of the last row, and cannot hand any over: the physics engine
+reads it without checking it. It gives a cooked
+[collision shape](../physics/physics-scene.md) instead, by its reference:
+`shape = reference`. The shape brings its own place, its scale, and whether it
+only notices. The friction and the bounce are those that the script gives.
+
+Like a material, it has to be in memory.
+`oxygen.assets.load_collision_shape_async` loads it with its data. When it is
+not there, the answer is `nil`, and the log names it.
 
 A script that puts the same shape on many bodies makes it once with
 `shape.create`, and gives its `shape_id`. Such a shape is
@@ -282,13 +288,9 @@ corrected.
 
 The code departs from this design in these places:
 
-- **A script can end the game.** Removing a joint after one of its bodies is
-  gone crashes (P7), and so does a hull whose data is not what the cook has made
-  ([#258](https://github.com/abdes/DroidNet/issues/258),
-  [#259](https://github.com/abdes/DroidNet/issues/259)).
-- **`shape_id` takes only the form.** Its place, its scale and that it only
-  notices are lost without a word. `add_shape` does not help: it uses the place
-  that it is given ([#267](https://github.com/abdes/DroidNet/issues/267)).
+- **`add_shape` takes only the form.** The place, the scale and that it only
+  notices are lost: it uses the place that it is given
+  ([#267](https://github.com/abdes/DroidNet/issues/267)).
 - **A mask with the highest layer is refused**, also the usual value
   `0xFFFFFFFF` itself. A shape that is read with `shape.get` cannot be made
   again from what was read
@@ -307,8 +309,6 @@ The code departs from this design in these places:
 - **`soft_body.create` never works.** It takes no data for the form, and the
   backend refuses a soft body without. `vehicle.create` wants bytes of the
   physics engine that no script can have
-  ([#269](https://github.com/abdes/DroidNet/issues/269)).
-- **A cooked shape cannot be named.** The data has to be in the script
   ([#269](https://github.com/abdes/DroidNet/issues/269)).
 - **Nothing is allowed in the fixed step** (P11). Pushes and questions are
   refused there, so a script cannot give a steady force

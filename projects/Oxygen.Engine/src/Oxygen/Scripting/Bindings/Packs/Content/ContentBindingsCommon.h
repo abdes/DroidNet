@@ -15,6 +15,7 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/BufferResource.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
@@ -37,6 +38,8 @@ constexpr const char* kMaterialAssetMetatableName
   = "oxygen.assets.material_asset";
 constexpr const char* kGeometryAssetMetatableName
   = "oxygen.assets.geometry_asset";
+constexpr const char* kCollisionShapeAssetMetatableName
+  = "oxygen.assets.collision_shape_asset";
 constexpr const char* kScriptAssetMetatableName = "oxygen.assets.script_asset";
 constexpr const char* kInputActionAssetMetatableName
   = "oxygen.assets.input_action_asset";
@@ -49,6 +52,7 @@ enum class AssetUserdataKind : int {
   kScript = 2,
   kInputAction = 3,
   kInputMappingContext = 4,
+  kCollisionShape = 5,
 };
 
 enum class ResourceUserdataKind : int {
@@ -73,6 +77,7 @@ struct AssetUserdata {
   std::shared_ptr<const data::ScriptAsset> script;
   std::shared_ptr<const data::InputActionAsset> input_action;
   std::shared_ptr<const data::InputMappingContextAsset> input_mapping_context;
+  std::shared_ptr<const data::CollisionShapeAsset> collision_shape;
 };
 
 auto PushTextureResource(lua_State* state, content::ResourceKey key,
@@ -84,6 +89,8 @@ auto PushMaterialAsset(
   lua_State* state, std::shared_ptr<const data::MaterialAsset> asset) -> int;
 auto PushGeometryAsset(
   lua_State* state, std::shared_ptr<const data::GeometryAsset> asset) -> int;
+auto PushCollisionShapeAsset(lua_State* state,
+  std::shared_ptr<const data::CollisionShapeAsset> asset) -> int;
 auto PushScriptAsset(
   lua_State* state, std::shared_ptr<const data::ScriptAsset> asset) -> int;
 auto PushInputActionAsset(

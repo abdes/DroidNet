@@ -518,6 +518,22 @@ public:
     return false;
   }
 
+  void StartLoadCollisionShapeAsset(
+    const data::AssetKey& /*key*/, CollisionShapeCallback on_complete) override
+  {
+    on_complete(nullptr);
+  }
+  [[nodiscard]] auto GetCollisionShapeAsset(const data::AssetKey& /*key*/)
+    -> std::shared_ptr<data::CollisionShapeAsset> override
+  {
+    return nullptr;
+  }
+  [[nodiscard]] auto HasCollisionShapeAsset(
+    const data::AssetKey& /*key*/) const noexcept -> bool override
+  {
+    return false;
+  }
+
   [[nodiscard]] auto HasInputActionAsset(
     const data::AssetKey& /*key*/) const noexcept -> bool override
   {

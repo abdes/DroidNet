@@ -119,6 +119,31 @@ namespace {
     return PushGeometryAsset(state, std::move(asset));
   }
 
+  auto AssetsHasCollisionShape(lua_State* state) -> int
+  {
+    const auto key = RequireAssetGuid(state, 1);
+    const auto loader = GetAssetLoader(state);
+    lua_pushboolean(state,
+      (loader != nullptr && loader->HasCollisionShapeAsset(key)) ? 1 : 0);
+    return 1;
+  }
+
+  auto AssetsGetCollisionShape(lua_State* state) -> int
+  {
+    const auto key = RequireAssetGuid(state, 1);
+    const auto loader = GetAssetLoader(state);
+    if (loader == nullptr) {
+      lua_pushnil(state);
+      return 1;
+    }
+    auto asset = loader->GetCollisionShapeAsset(key);
+    if (asset == nullptr) {
+      lua_pushnil(state);
+      return 1;
+    }
+    return PushCollisionShapeAsset(state, std::move(asset));
+  }
+
   auto AssetsHasScript(lua_State* state) -> int
   {
     const auto key = RequireAssetGuid(state, 1);
@@ -234,6 +259,16 @@ namespace {
       .name = "get_geometry",
       .function = AssetsGetGeometry,
       .signature = "(guid: string) -> GeometryAsset?",
+    },
+    {
+      .name = "has_collision_shape",
+      .function = AssetsHasCollisionShape,
+      .signature = "(guid: string) -> boolean",
+    },
+    {
+      .name = "get_collision_shape",
+      .function = AssetsGetCollisionShape,
+      .signature = "(guid: string) -> CollisionShapeAsset?",
     },
     {
       .name = "has_script",

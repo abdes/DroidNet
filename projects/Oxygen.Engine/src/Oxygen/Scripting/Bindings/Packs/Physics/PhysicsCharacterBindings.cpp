@@ -5,6 +5,8 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstdint>
+#include <optional>
+#include <utility>
 
 #include <lua.h>
 #include <lualib.h>
@@ -28,8 +30,10 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
+  //! Nothing when it names a cooked shape that cannot be had.
   auto ParseCharacterDesc(lua_State* state, const int arg_index,
-    physics::PhysicsModule& physics_module) -> physics::character::CharacterDesc
+    physics::PhysicsModule& physics_module)
+    -> std::optional<physics::character::CharacterDesc>
   {
     physics::character::CharacterDesc desc {};
     if (lua_isnoneornil(state, arg_index) != 0) {
@@ -38,24 +42,17 @@ namespace {
     const auto desc_index = lua_absindex(state, arg_index);
     luaL_checktype(state, desc_index, LUA_TTABLE);
 
-    lua_getfield(state, desc_index, "shape_id");
-    if (lua_isnil(state, -1) == 0) {
-      const auto& shape_id = CheckShapeId(state, -1);
-      const auto shape_result
-        = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
-      if (!shape_result.has_value()) {
-        lua_pop(state, 1);
-        luaL_error(state, "invalid shape_id in character descriptor");
-      }
-      desc.shape.geometry = shape_result.value().geometry;
+    auto shape = FindShape(
+      state, desc_index, physics_module, { .geometry = desc.shape.geometry });
+    if (!shape.has_value()) {
+      return std::nullopt;
     }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "shape");
-    if (lua_isnil(state, -1) == 0) {
-      desc.shape.geometry = ParseCollisionShape(state, -1);
-    }
-    lua_pop(state, 1);
+    desc.shape = {
+      .geometry = std::move(shape->geometry),
+      .position = shape->local_position,
+      .rotation = shape->local_rotation,
+      .scale = shape->local_scale,
+    };
 
     desc.mass_kg = CheckNumberField(
       state, desc_index, "mass_kg", desc.mass_kg, kPositiveOrZero);
@@ -156,9 +153,13 @@ namespace {
       return 1;
     }
     const auto desc = ParseCharacterDesc(state, 2, *physics_module);
+    if (!desc.has_value()) {
+      lua_pushnil(state);
+      return 1;
+    }
 
     const auto character
-      = physics::ScenePhysics::AttachCharacter(physics_module, *node, desc);
+      = physics::ScenePhysics::AttachCharacter(physics_module, *node, *desc);
     if (!character.has_value()) {
       lua_pushnil(state);
       return 1;

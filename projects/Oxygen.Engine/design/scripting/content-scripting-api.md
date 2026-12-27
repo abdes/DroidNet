@@ -131,8 +131,9 @@ return Crate
 - It [belongs to the script](script-api.md#functions-that-are-called-later)
   (M5).
 
-This works for materials, geometry, scripts, input actions and input contexts. A
-scene is not loaded, but [placed](scene-scripting-api.md#hiding-and-instances).
+This works for materials, geometry, collision shapes, scripts, input actions and
+input contexts. A scene is not loaded, but
+[placed](scene-scripting-api.md#hiding-and-instances).
 
 ### How long it stays
 

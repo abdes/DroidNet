@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <vector>
 
 #include "Fixtures/PhysicsLoaderTestFixtures.h"
@@ -52,7 +51,7 @@ NOLINT_TEST_F(
   desc.format
     = oxygen::data::pak::physics::PhysicsResourceFormat::kJoltShapeBinary;
   desc.content_hash = oxygen::base::ComputeSha256(
-    std::as_bytes(std::span(std::string_view("physics-payload"))));
+    std::vector<std::byte>(desc.size_bytes, std::byte { 0x7A }));
   WriteDescriptorAndData(desc, 0x7A);
 
   const auto resource = LoadPhysicsResource(MakeContext());
@@ -101,6 +100,24 @@ NOLINT_TEST_F(
     = DefectOf([&] { (void)LoadPhysicsResource(MakeContext()); });
   ASSERT_HAS_VALUE(defect);
   EXPECT_EQ(*defect, oxygen::data::CookedDefect::kSizeMismatch);
+}
+
+//! The physics engine does not check what it reads, so damaged data never
+//! reaches it.
+NOLINT_TEST_F(
+  PhysicsResourceLoaderValidationTest, LoadPhysicsResourceDamagedDataThrows)
+{
+  oxygen::data::pak::physics::PhysicsResourceDesc desc {};
+  desc.data_offset = 64;
+  desc.size_bytes = 32;
+  desc.content_hash = oxygen::base::ComputeSha256(
+    std::vector<std::byte>(desc.size_bytes, std::byte { 0x7A }));
+  WriteDescriptorAndData(desc, 0x7B);
+
+  const auto defect
+    = DefectOf([&] { (void)LoadPhysicsResource(MakeContext()); });
+  ASSERT_HAS_VALUE(defect);
+  EXPECT_EQ(*defect, oxygen::data::CookedDefect::kDigestMismatch);
 }
 
 } // namespace

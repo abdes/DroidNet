@@ -108,14 +108,6 @@ auto RegisterPhysicsConstantsBindings(
 
   static_cast<void>(PushReadOnlyStringEnumTable(state,
     {
-      { "convex", "convex" },
-      { "mesh", "mesh" },
-      { "height_field", "height_field" },
-    }));
-  lua_setfield(state, constants_index, "shape_payload_type");
-
-  static_cast<void>(PushReadOnlyStringEnumTable(state,
-    {
       { "aabb_clamp", "aabb_clamp" },
       { "plane_set", "plane_set" },
     }));

@@ -10,6 +10,9 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <type_traits>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <lua.h>
@@ -23,6 +26,8 @@
 #include <Oxygen/Physics/Query/Overlap.h>
 #include <Oxygen/Physics/Query/Raycast.h>
 #include <Oxygen/Physics/Query/Sweep.h>
+#include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/Shape/ShapeDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
@@ -140,33 +145,62 @@ namespace {
     return desc;
   }
 
+  //! The shape that the settings name, as one form without a place of its own:
+  //! a query has only the place where it looks.
+  auto FindShapeInPlace(lua_State* state, const int table_index,
+    physics::PhysicsModule& physics_module, physics::CollisionShape fallback)
+    -> std::optional<physics::CollisionShape>
+  {
+    auto shape = FindShape(
+      state, table_index, physics_module, { .geometry = std::move(fallback) });
+    if (!shape.has_value()) {
+      return std::nullopt;
+    }
+    const auto nowhere = physics::shape::ShapeDesc {};
+    const auto has_no_place = shape->local_position == nowhere.local_position
+      && shape->local_rotation == nowhere.local_rotation
+      && shape->local_scale == nowhere.local_scale;
+    if (has_no_place) {
+      return std::move(shape->geometry);
+    }
+    return std::visit(
+      [&](auto&& form) -> std::optional<physics::CollisionShape> {
+        using Form = std::decay_t<decltype(form)>;
+        if constexpr (std::is_same_v<Form, physics::CompoundShape>) {
+          LOG_F(WARNING,
+            "physics: a compound shape with a place of its own cannot be "
+            "used to look for something");
+          return std::nullopt;
+        } else {
+          return physics::CompoundShape {
+            .children = { {
+              .shape = std::forward<decltype(form)>(form),
+              .local_position = shape->local_position,
+              .local_rotation = shape->local_rotation,
+              .local_scale = shape->local_scale,
+            }, },
+          };
+        }
+      },
+      std::move(shape->geometry));
+  }
+
   auto ParseSweepDesc(lua_State* state, const int arg_index,
     physics::PhysicsModule& physics_module,
-    std::vector<physics::BodyId>& ignore_bodies) -> physics::query::SweepDesc
+    std::vector<physics::BodyId>& ignore_bodies)
+    -> std::optional<physics::query::SweepDesc>
   {
     physics::query::SweepDesc desc {};
     if (lua_isnoneornil(state, arg_index) == 0) {
       const auto desc_index = lua_absindex(state, arg_index);
       luaL_checktype(state, desc_index, LUA_TTABLE);
 
-      lua_getfield(state, desc_index, "shape_id");
-      if (lua_isnil(state, -1) == 0) {
-        const auto& shape_id = CheckShapeId(state, -1);
-        const auto shape_result
-          = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
-        if (!shape_result.has_value()) {
-          lua_pop(state, 1);
-          luaL_error(state, "invalid shape_id in sweep descriptor");
-        }
-        desc.shape = shape_result.value().geometry;
+      auto shape = FindShapeInPlace(
+        state, desc_index, physics_module, std::move(desc.shape));
+      if (!shape.has_value()) {
+        return std::nullopt;
       }
-      lua_pop(state, 1);
-
-      lua_getfield(state, desc_index, "shape");
-      if (lua_isnil(state, -1) == 0) {
-        desc.shape = ParseCollisionShape(state, -1);
-      }
-      lua_pop(state, 1);
+      desc.shape = std::move(*shape);
 
       desc.origin = CheckVec3Field(state, desc_index, "origin", desc.origin);
 
@@ -191,31 +225,20 @@ namespace {
 
   auto ParseOverlapDesc(lua_State* state, const int arg_index,
     physics::PhysicsModule& physics_module,
-    std::vector<physics::BodyId>& ignore_bodies) -> physics::query::OverlapDesc
+    std::vector<physics::BodyId>& ignore_bodies)
+    -> std::optional<physics::query::OverlapDesc>
   {
     physics::query::OverlapDesc desc {};
     if (lua_isnoneornil(state, arg_index) == 0) {
       const auto desc_index = lua_absindex(state, arg_index);
       luaL_checktype(state, desc_index, LUA_TTABLE);
 
-      lua_getfield(state, desc_index, "shape_id");
-      if (lua_isnil(state, -1) == 0) {
-        const auto& shape_id = CheckShapeId(state, -1);
-        const auto shape_result
-          = physics_module.Shapes().GetShapeDesc(shape_id.shape_id);
-        if (!shape_result.has_value()) {
-          lua_pop(state, 1);
-          luaL_error(state, "invalid shape_id in overlap descriptor");
-        }
-        desc.shape = shape_result.value().geometry;
+      auto shape = FindShapeInPlace(
+        state, desc_index, physics_module, std::move(desc.shape));
+      if (!shape.has_value()) {
+        return std::nullopt;
       }
-      lua_pop(state, 1);
-
-      lua_getfield(state, desc_index, "shape");
-      if (lua_isnil(state, -1) == 0) {
-        desc.shape = ParseCollisionShape(state, -1);
-      }
-      lua_pop(state, 1);
+      desc.shape = std::move(*shape);
 
       desc.center = CheckVec3Field(state, desc_index, "center", desc.center);
 
@@ -320,11 +343,15 @@ namespace {
 
     std::vector<physics::BodyId> ignore_bodies {};
     const auto desc = ParseSweepDesc(state, 1, *physics_module, ignore_bodies);
+    if (!desc.has_value()) {
+      lua_pushnil(state);
+      return 1;
+    }
     const auto max_hits = ParseMaxHits(state, 2);
     std::vector<physics::query::SweepHit> hits(static_cast<size_t>(max_hits));
 
     const auto result = physics_module->Queries().Sweep(
-      *world_id_opt, desc, std::span { hits });
+      *world_id_opt, *desc, std::span { hits });
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;
@@ -365,11 +392,16 @@ namespace {
     std::vector<physics::BodyId> ignore_bodies {};
     const auto desc
       = ParseOverlapDesc(state, 1, *physics_module, ignore_bodies);
+    if (!desc.has_value()) {
+      lua_pushnil(state);
+      lua_pushnil(state);
+      return 2;
+    }
     const auto max_hits = ParseMaxHits(state, 2);
     std::vector<uint64_t> user_data(static_cast<size_t>(max_hits), 0);
 
     const auto result = physics_module->Queries().Overlap(
-      *world_id_opt, desc, std::span<uint64_t> { user_data });
+      *world_id_opt, *desc, std::span<uint64_t> { user_data });
     if (!result.has_value()) {
       lua_pushnil(state);
       lua_pushnil(state);

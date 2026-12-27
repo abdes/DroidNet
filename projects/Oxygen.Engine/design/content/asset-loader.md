@@ -262,7 +262,9 @@ that its mount opened. The payload then waits for room in the budget, is read by
 the device without holding any thread, and is decoded on the pool. The room is
 given back when the decode has ended. Loads get room in the order in which they
 asked, so a large image is not starved by small ones. A payload larger than the
-whole budget loads when nothing else is in flight.
+whole budget loads when nothing else is in flight. Prepared data of physics is
+compared with its hash first, because
+[the physics engine trusts what it reads](../cooking/physics.md#prepared-data-belongs-to-one-backend).
 
 **Decoders** promise to be pure. A decoder gets the
 [context of its load](../../src/Oxygen/Content/LoaderContext.h): the bytes, the

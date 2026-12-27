@@ -14,6 +14,7 @@
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/Shape/ShapeDesc.h>
 #include <Oxygen/Physics/SimulationRange.h>
 
 struct lua_State;
@@ -170,9 +171,9 @@ auto CheckNumberField(lua_State* state, int table_index, const char* field,
 //! A vector in the table at `table_index`, or `fallback` when it has none.
 auto CheckVec3Field(lua_State* state, int table_index, const char* field,
   const Vec3& fallback, NumberRange range = {}) -> Vec3;
-//! A rotation in the table at `table_index`, or none when it has none.
-auto CheckRotationField(lua_State* state, int table_index, const char* field)
-  -> Quat;
+//! A rotation in the table at `table_index`, or `fallback` when it has none.
+auto CheckRotationField(lua_State* state, int table_index, const char* field,
+  const Quat& fallback) -> Quat;
 //! The vector at `index`, which the script knows as `name`.
 auto CheckVec3(lua_State* state, int index, const char* name,
   NumberRange range = {}) -> Vec3;
@@ -181,6 +182,16 @@ auto CheckRotation(lua_State* state, int index, const char* name) -> Quat;
 
 OXGN_SCRP_API auto ParseCollisionShape(lua_State* state, int table_index)
   -> physics::CollisionShape;
+//! The cooked shape whose reference is the string at `index`. Nothing when it
+//! is not loaded, or was not made for this physics engine; the log says which.
+auto FindCookedShape(lua_State* state, int index)
+  -> std::optional<physics::shape::ShapeDesc>;
+//! The shape that the settings at `table_index` name, in its place: `shape` as
+//! a table or as the reference of a cooked one, or `shape_id`. `fallback` when
+//! they name none, and nothing when it is a cooked one that cannot be had.
+auto FindShape(lua_State* state, int table_index,
+  physics::PhysicsModule& physics_module, physics::shape::ShapeDesc fallback)
+  -> std::optional<physics::shape::ShapeDesc>;
 auto ParseBodyIdArray(lua_State* state, int table_index)
   -> std::vector<physics::BodyId>;
 auto ParseBodyIdOrHandle(lua_State* state, int index) -> physics::BodyId;

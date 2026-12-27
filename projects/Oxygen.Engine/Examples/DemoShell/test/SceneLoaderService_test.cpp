@@ -41,6 +41,7 @@
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/BufferResource.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Data/InputActionAsset.h>
@@ -737,6 +738,22 @@ namespace {
     {
       return sidecars_.contains(key);
     }
+    void StartLoadCollisionShapeAsset(const data::AssetKey& /*key*/,
+      CollisionShapeCallback on_complete) override
+    {
+      on_complete(nullptr);
+    }
+    [[nodiscard]] auto GetCollisionShapeAsset(const data::AssetKey& /*key*/)
+      -> std::shared_ptr<data::CollisionShapeAsset> override
+    {
+      return nullptr;
+    }
+    [[nodiscard]] auto HasCollisionShapeAsset(
+      const data::AssetKey& /*key*/) const noexcept -> bool override
+    {
+      return false;
+    }
+
     [[nodiscard]] auto HasInputActionAsset(
       const data::AssetKey& /*key*/) const noexcept -> bool override
     {

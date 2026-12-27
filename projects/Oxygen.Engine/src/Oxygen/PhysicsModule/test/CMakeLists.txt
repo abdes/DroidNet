@@ -41,3 +41,9 @@ m_gtest_program(
     "Fakes/FakeWorldApi.h"
     "PhysicsModule_sync_test.cpp"
 )
+m_gtest_program(CookedShape SOURCES "CookedShape_test.cpp")
+target_link_libraries(
+  Oxygen.PhysicsModule.CookedShape.Tests
+  PRIVATE
+    oxygen::serio::testing
+)

@@ -35,6 +35,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
 #include <Oxygen/Data/BufferResource.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
@@ -248,6 +249,8 @@ public:
     = std::function<void(std::shared_ptr<data::ScriptAsset>)>;
   using InputMappingContextCallback
     = std::function<void(std::shared_ptr<data::InputMappingContextAsset>)>;
+  using CollisionShapeCallback
+    = std::function<void(std::shared_ptr<data::CollisionShapeAsset>)>;
   using PhysicsSceneCallback
     = std::function<void(std::shared_ptr<data::PhysicsSceneAsset>)>;
   using PhysicsResourceCallback
@@ -465,6 +468,11 @@ public:
   //! assets it maps, and invoke `on_complete` on completion.
   virtual void StartLoadInputMappingContextAsset(
     const data::AssetKey& key, InputMappingContextCallback on_complete) = 0;
+
+  //! Begin loading a collision shape with its prepared data, and invoke
+  //! `on_complete` on completion.
+  virtual void StartLoadCollisionShapeAsset(
+    const data::AssetKey& key, CollisionShapeCallback on_complete) = 0;
 
   //! Mount a pak file for asset loading, on the calling thread: a verified
   //! mount computes the pak's CRC32 there. `PrepareMountsAsync` awaits it.
@@ -738,6 +746,10 @@ public:
     const data::AssetKey& key)
     -> std::shared_ptr<data::InputMappingContextAsset> = 0;
 
+  //! Get cached collision shape if already loaded.
+  [[nodiscard]] virtual auto GetCollisionShapeAsset(const data::AssetKey& key)
+    -> std::shared_ptr<data::CollisionShapeAsset> = 0;
+
   //! Hydrate script slots for one scripting component from the scene source.
   [[nodiscard]] virtual auto GetHydratedScriptSlots(
     const data::SceneAsset& scene_asset,
@@ -774,6 +786,10 @@ public:
 
   //! Check whether an input mapping context asset is cached.
   [[nodiscard]] virtual auto HasInputMappingContextAsset(
+    const data::AssetKey& key) const noexcept -> bool = 0;
+
+  //! Check whether a collision shape is cached.
+  [[nodiscard]] virtual auto HasCollisionShapeAsset(
     const data::AssetKey& key) const noexcept -> bool = 0;
 
   //! Retain residency independently of CPU-data ownership.

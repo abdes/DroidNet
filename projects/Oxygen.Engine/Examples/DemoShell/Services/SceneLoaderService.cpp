@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -21,10 +20,10 @@
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "DemoShell/Services/SceneLoaderService.h"
+#include <fmt/format.h>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -43,7 +42,6 @@
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/ResidencyPolicy.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/Transforms/Decompose.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/ViewPort.h>
@@ -64,8 +62,10 @@
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Shape.h>
 #include <Oxygen/Physics/Shape/PlacedShape.h>
+#include <Oxygen/Physics/Shape/ShapeDesc.h>
 #include <Oxygen/Physics/SoftBody/SoftBodyDesc.h>
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
+#include <Oxygen/PhysicsModule/CookedShape.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scene/Camera/Orthographic.h> // IWYU pragma: keep
@@ -84,13 +84,6 @@ namespace {
 
   //! Smallest dynamic body mass derived from a material density, in kg.
   constexpr float kMinDynamicMassKg = 0.001F;
-
-  auto IsValidFiniteScale(const Vec3& scale) noexcept -> bool
-  {
-    return std::isfinite(scale.x) && std::isfinite(scale.y)
-      && std::isfinite(scale.z) && scale.x > 0.0F && scale.y > 0.0F
-      && scale.z > 0.0F;
-  }
 
   auto IsFiniteVec3(const Vec3& value) noexcept -> bool
   {
@@ -136,31 +129,14 @@ namespace {
     }
   }
 
-  auto ExpectedShapeResourceFormat(const EnginePhysicsBackend backend,
-    const data::pak::physics::ShapePayloadType payload_type)
-    -> std::optional<data::pak::physics::PhysicsResourceFormat>
+  //! Gives a body the form and the place of a shape.
+  auto UseShape(physics::body::BodyDesc& body, physics::shape::ShapeDesc shape)
+    -> void
   {
-    switch (backend) {
-    case EnginePhysicsBackend::kJolt:
-      return data::pak::physics::PhysicsResourceFormat::kJoltShapeBinary;
-    case EnginePhysicsBackend::kPhysX:
-      switch (payload_type) {
-      case data::pak::physics::ShapePayloadType::kConvex:
-        return data::pak::physics::PhysicsResourceFormat::
-          kPhysXConvexMeshBinary;
-      case data::pak::physics::ShapePayloadType::kMesh:
-        return data::pak::physics::PhysicsResourceFormat::
-          kPhysXTriangleMeshBinary;
-      case data::pak::physics::ShapePayloadType::kHeightField:
-        return data::pak::physics::PhysicsResourceFormat::
-          kPhysXHeightFieldBinary;
-      case data::pak::physics::ShapePayloadType::kInvalid:
-      default:
-        return std::nullopt;
-      }
-    default:
-      return std::nullopt;
-    }
+    body.shape = std::move(shape.geometry);
+    body.shape_local_position = shape.local_position;
+    body.shape_local_rotation = shape.local_rotation;
+    body.shape_local_scale = shape.local_scale;
   }
 
   auto ToRuntimeSoftBodyTetherMode(
@@ -566,388 +542,25 @@ auto SceneLoaderService::ResolvePhysicsMaterialAsset(
   return *material_desc_opt;
 }
 
-auto SceneLoaderService::BuildCollisionShapeFromDescriptor(
-  const content::CollisionShapeData& shape, const std::string_view binding_kind,
-  const uint32_t node_index) -> physics::CollisionShape
-{
-  const auto& shape_desc = shape.descriptor;
-  const auto ensure_no_cooked_ref = [&] -> void {
-    if (!shape_desc.cooked_shape_ref.payload_asset_key.IsNil()
-      || shape_desc.cooked_shape_ref.payload_type
-        != data::pak::physics::kInvalidShapePayloadType) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-005: cooked_shape_ref must be invalid for "
-                    "descriptor-only shape in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-  };
-  if (shape_desc.shape_type == data::pak::physics::ShapeType::kInvalid) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-001: invalid shape_type in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + ")");
-  }
-  if (shape_desc.collision_own_layer == 0ULL
-    || ((shape_desc.collision_own_layer
-          & (shape_desc.collision_own_layer - 1ULL))
-      != 0ULL)) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-002: collision_own_layer must be single-bit in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + ")");
-  }
-  if (shape_desc.is_sensor != 0U && shape_desc.is_sensor != 1U) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-003: is_sensor must be 0 or 1 in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + ")");
-  }
-  const Vec3 local_scale(shape_desc.local_scale[0], shape_desc.local_scale[1],
-    shape_desc.local_scale[2]);
-  const bool ignore_local_scale
-    = shape_desc.shape_type == data::pak::physics::ShapeType::kPlane
-    || shape_desc.shape_type == data::pak::physics::ShapeType::kWorldBoundary;
-  if (!ignore_local_scale && !IsValidFiniteScale(local_scale)) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-008: invalid local_scale in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + ")");
-  }
-  if (!ignore_local_scale && !transforms::IsUniformScale(local_scale)
-    && (shape_desc.shape_type == data::pak::physics::ShapeType::kSphere
-      || shape_desc.shape_type == data::pak::physics::ShapeType::kCapsule
-      || shape_desc.shape_type == data::pak::physics::ShapeType::kCylinder
-      || shape_desc.shape_type == data::pak::physics::ShapeType::kCone
-      || shape_desc.shape_type == data::pak::physics::ShapeType::kConvexHull)) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-008: non-uniform local_scale "
-                  "is not valid for shape_type in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + " shape_type="
-      + std::to_string(static_cast<uint32_t>(shape_desc.shape_type)) + ")");
-  }
-
-  switch (shape_desc.shape_type) {
-  case data::pak::physics::ShapeType::kSphere: {
-    const float radius = shape_desc.shape_params.sphere.radius;
-    ensure_no_cooked_ref();
-    if (!(radius > 0.0F)) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid sphere radius in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    return physics::SphereShape { .radius = radius };
-  }
-  case data::pak::physics::ShapeType::kCapsule: {
-    const float radius = shape_desc.shape_params.capsule.radius;
-    const float half_height = shape_desc.shape_params.capsule.half_height;
-    ensure_no_cooked_ref();
-    if (!std::isfinite(radius) || !std::isfinite(half_height) || radius <= 0.0F
-      || half_height < 0.0F) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid capsule params in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    return physics::CapsuleShape {
-      .radius = radius,
-      .half_height = half_height,
-    };
-  }
-  case data::pak::physics::ShapeType::kBox: {
-    const auto& half_extents = shape_desc.shape_params.box.half_extents;
-    ensure_no_cooked_ref();
-    if (!(half_extents[0] > 0.0F) || !(half_extents[1] > 0.0F)
-      || !(half_extents[2] > 0.0F)) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid box half_extents in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    return physics::BoxShape {
-      .extents = Vec3(half_extents[0], half_extents[1], half_extents[2]),
-    };
-  }
-  case data::pak::physics::ShapeType::kCylinder: {
-    const float radius = shape_desc.shape_params.cylinder.radius;
-    const float half_height = shape_desc.shape_params.cylinder.half_height;
-    ensure_no_cooked_ref();
-    if (!(radius > 0.0F) || !(half_height > 0.0F)) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid cylinder params in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    return physics::CylinderShape {
-      .radius = radius,
-      .half_height = half_height,
-    };
-  }
-  case data::pak::physics::ShapeType::kCone: {
-    const float radius = shape_desc.shape_params.cone.radius;
-    const float half_height = shape_desc.shape_params.cone.half_height;
-    if (!(radius > 0.0F) || !(half_height > 0.0F)) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid cone params in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    ensure_no_cooked_ref();
-    return physics::ConeShape {
-      .radius = radius,
-      .half_height = half_height,
-    };
-  }
-  case data::pak::physics::ShapeType::kConvexHull:
-    return physics::ConvexHullShape {
-      .cooked_payload = ResolveCookedShapePayload(shape_desc.cooked_shape_ref,
-        data::pak::physics::ShapePayloadType::kConvex, binding_kind,
-        node_index),
-    };
-  case data::pak::physics::ShapeType::kTriangleMesh:
-    return physics::TriangleMeshShape {
-      .cooked_payload = ResolveCookedShapePayload(shape_desc.cooked_shape_ref,
-        data::pak::physics::ShapePayloadType::kMesh, binding_kind, node_index),
-    };
-  case data::pak::physics::ShapeType::kHeightField:
-    return physics::HeightFieldShape {
-      .cooked_payload = ResolveCookedShapePayload(shape_desc.cooked_shape_ref,
-        data::pak::physics::ShapePayloadType::kHeightField, binding_kind,
-        node_index),
-    };
-  case data::pak::physics::ShapeType::kPlane: {
-    ensure_no_cooked_ref();
-    const auto& normal = shape_desc.shape_params.plane.normal;
-    const Vec3 n(normal[0], normal[1], normal[2]);
-    if (!(glm::dot(n, n) > 0.0F)) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid plane normal in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    return physics::PlaneShape {
-      .normal = n,
-      .distance = shape_desc.shape_params.plane.distance,
-    };
-  }
-  case data::pak::physics::ShapeType::kWorldBoundary: {
-    ensure_no_cooked_ref();
-    const auto& params = shape_desc.shape_params.world_boundary;
-    if (params.boundary_mode
-        != data::pak::physics::WorldBoundaryMode::kAabbClamp
-      && params.boundary_mode
-        != data::pak::physics::WorldBoundaryMode::kPlaneSet) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid world_boundary boundary_mode in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    if (!(params.limits_max[0] > params.limits_min[0])
-      || !(params.limits_max[1] > params.limits_min[1])
-      || !(params.limits_max[2] > params.limits_min[2])) {
-      throw std::runtime_error(
-        std::string("OXY-SHAPE-008: invalid world_boundary limits in ")
-        + std::string(binding_kind)
-        + " binding (node_index=" + std::to_string(node_index) + ")");
-    }
-    return physics::WorldBoundaryShape {
-      .mode = static_cast<physics::WorldBoundaryMode>(params.boundary_mode),
-      .limits_min
-      = Vec3(params.limits_min[0], params.limits_min[1], params.limits_min[2]),
-      .limits_max
-      = Vec3(params.limits_max[0], params.limits_max[1], params.limits_max[2]),
-    };
-  }
-  case data::pak::physics::ShapeType::kCompound: {
-    ensure_no_cooked_ref();
-    auto compound = physics::CompoundShape {};
-    compound.children.reserve(shape.children.size());
-    for (const auto& child : shape.children) {
-      compound.children.push_back(physics::CompoundShapeChild {
-        .shape = BuildCompoundChildShape(child, binding_kind, node_index),
-        .local_position = Vec3(child.local_position[0], child.local_position[1],
-          child.local_position[2]),
-        .local_rotation = Quat(child.local_rotation[3], child.local_rotation[0],
-          child.local_rotation[1], child.local_rotation[2]),
-        .local_scale = Vec3(
-          child.local_scale[0], child.local_scale[1], child.local_scale[2]),
-      });
-    }
-    return compound;
-  }
-  default:
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-001: unsupported shape_type in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + " shape_type="
-      + std::to_string(static_cast<uint32_t>(shape_desc.shape_type)) + ")");
-  }
-}
-
-auto SceneLoaderService::BuildCompoundChildShape(
-  const data::pak::physics::CompoundShapeChildDesc& child,
-  const std::string_view binding_kind, const uint32_t node_index)
-  -> physics::CompoundChildShape
-{
-  // The child carries the same parameters as a descriptor; build it the same
-  // way, then take the alternative a compound child holds.
-  using data::pak::physics::ShapePayloadType;
-  using data::pak::physics::ShapeType;
-  auto shape = content::CollisionShapeData {};
-  auto& desc = shape.descriptor;
-  desc.shape_type = static_cast<ShapeType>(child.shape_type);
-  desc.collision_own_layer = 1ULL;
-  auto& params = desc.shape_params;
-  switch (desc.shape_type) {
-  case ShapeType::kSphere:
-    params.sphere.radius = child.radius;
-    break;
-  case ShapeType::kCapsule:
-    params.capsule.radius = child.radius;
-    params.capsule.half_height = child.half_height;
-    break;
-  case ShapeType::kCylinder:
-    params.cylinder.radius = child.radius;
-    params.cylinder.half_height = child.half_height;
-    break;
-  case ShapeType::kCone:
-    params.cone.radius = child.radius;
-    params.cone.half_height = child.half_height;
-    break;
-  case ShapeType::kBox:
-    std::ranges::copy(child.half_extents, std::begin(params.box.half_extents));
-    break;
-  case ShapeType::kPlane:
-    std::ranges::copy(child.normal, std::begin(params.plane.normal));
-    params.plane.distance = child.distance;
-    break;
-  case ShapeType::kWorldBoundary:
-    params.world_boundary.boundary_mode = child.boundary_mode;
-    std::ranges::copy(
-      child.limits_min, std::begin(params.world_boundary.limits_min));
-    std::ranges::copy(
-      child.limits_max, std::begin(params.world_boundary.limits_max));
-    break;
-  case ShapeType::kConvexHull:
-    desc.cooked_shape_ref = {
-      .payload_asset_key = child.payload_asset_key,
-      .payload_type = ShapePayloadType::kConvex,
-    };
-    break;
-  case ShapeType::kTriangleMesh:
-    desc.cooked_shape_ref = {
-      .payload_asset_key = child.payload_asset_key,
-      .payload_type = ShapePayloadType::kMesh,
-    };
-    break;
-  case ShapeType::kHeightField:
-    desc.cooked_shape_ref = {
-      .payload_asset_key = child.payload_asset_key,
-      .payload_type = ShapePayloadType::kHeightField,
-    };
-    break;
-  case ShapeType::kCompound:
-  case ShapeType::kInvalid:
-  default:
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-001: invalid compound child shape_type in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + ")");
-  }
-  auto built
-    = BuildCollisionShapeFromDescriptor(shape, binding_kind, node_index);
-  return std::visit(
-    [&](auto&& value) -> physics::CompoundChildShape {
-      using T = std::decay_t<decltype(value)>;
-      if constexpr (std::is_same_v<T, physics::CompoundShape>) {
-        throw std::runtime_error(
-          std::string("OXY-SHAPE-001: compound child is a compound in ")
-          + std::string(binding_kind)
-          + " binding (node_index=" + std::to_string(node_index) + ")");
-      } else {
-        return std::forward<decltype(value)>(value);
-      }
-    },
-    std::move(built));
-}
-
-auto SceneLoaderService::ResolveCookedShapePayload(
-  const data::pak::physics::CookedShapePayloadRef& cooked_ref,
-  const data::pak::physics::ShapePayloadType expected_payload_type,
+auto SceneLoaderService::MakeShape(const content::CollisionShapeData& cooked,
   const std::string_view binding_kind, const uint32_t node_index) const
-  -> physics::CookedShapePayload
+  -> physics::shape::ShapeDesc
 {
-  if (!current_physics_context_) {
-    throw std::runtime_error(std::string(binding_kind)
-      + " cooked_shape_ref requires active physics asset context (node_index="
-      + std::to_string(node_index) + ")");
-  }
-  if (cooked_ref.payload_asset_key.IsNil()) {
-    throw std::runtime_error(
-      std::string(
-        "OXY-SHAPE-004: missing cooked_shape_ref.payload_asset_key in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + ")");
-  }
-  if (cooked_ref.payload_type != expected_payload_type) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-006: cooked_shape_ref.payload_type mismatch in ")
-      + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + " expected="
-      + std::to_string(static_cast<uint32_t>(expected_payload_type))
-      + " actual="
-      + std::to_string(static_cast<uint32_t>(cooked_ref.payload_type)) + ")");
-  }
-
-  const auto resource_key_opt = loader_->MakePhysicsResourceKeyForAsset(
-    *current_physics_context_, cooked_ref.payload_asset_key);
-  if (!resource_key_opt.has_value()) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-007: failed to resolve physics resource key in ")
-      + std::string(binding_kind) + " binding (node_index="
-      + std::to_string(node_index) + " payload_asset_key="
-      + data::to_string(cooked_ref.payload_asset_key) + ")");
-  }
-
-  auto resource = FindHydrationPayload(*resource_key_opt);
-  if (!resource) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-007: physics payload resource not loaded in ")
-      + std::string(binding_kind) + " binding (node_index="
-      + std::to_string(node_index) + " payload_asset_key="
-      + data::to_string(cooked_ref.payload_asset_key) + ")");
-  }
-
-  const auto backend = ResolveActiveBackend(engine_, "shape payload hydration");
-  const auto expected_format
-    = ExpectedShapeResourceFormat(backend, expected_payload_type);
-  if (!expected_format.has_value()) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-007: unsupported backend/shape payload routing ")
-      + "in " + std::string(binding_kind)
-      + " binding (node_index=" + std::to_string(node_index) + " backend="
-      + std::to_string(static_cast<uint32_t>(backend)) + " payload_type="
-      + std::to_string(static_cast<uint32_t>(expected_payload_type)) + ")");
-  }
-
-  if (resource->GetFormat() != *expected_format) {
-    throw std::runtime_error(
-      std::string("OXY-SHAPE-007: unsupported physics resource format in ")
-      + std::string(binding_kind) + " binding (node_index="
-      + std::to_string(node_index) + " payload_asset_key="
-      + data::to_string(cooked_ref.payload_asset_key) + " format="
-      + std::to_string(static_cast<uint32_t>(resource->GetFormat())) + ")");
-  }
-
-  const auto data = resource->GetData();
-  std::vector<uint8_t> payload(data.begin(), data.end());
-  return physics::CookedShapePayload {
-    .payload_type
-    = static_cast<physics::ShapePayloadType>(cooked_ref.payload_type),
-    .data = std::move(payload),
+  const auto find_data =
+    [this](
+      const data::AssetKey& key) -> observer_ptr<const data::PhysicsResource> {
+    const auto resource_key
+      = loader_->MakePhysicsResourceKeyForAsset(*current_physics_context_, key);
+    return resource_key ? FindHydrationPayload(*resource_key) : nullptr;
   };
+  auto shape = physics::MakeShapeDesc(cooked.descriptor, cooked.children,
+    find_data, ResolveActiveBackend(engine_, "shape hydration"));
+  if (shape.has_error()) {
+    throw std::runtime_error(
+      fmt::format("the shape of the {} binding of node {} cannot be used: {}",
+        binding_kind, node_index, to_string(shape.error())));
+  }
+  return std::move(shape).value();
 }
 
 void SceneLoaderService::HydrateJointBindings(
@@ -1098,15 +711,7 @@ void SceneLoaderService::HydrateColliderBindings(
       const auto shape = ResolveCollisionShapeAsset(
         record.shape_asset_key, "collider", record.node_index);
       const auto& shape_desc = shape.descriptor;
-      desc.shape = BuildCollisionShapeFromDescriptor(
-        shape, "collider", record.node_index);
-      desc.shape_local_position = Vec3(shape_desc.local_position[0],
-        shape_desc.local_position[1], shape_desc.local_position[2]);
-      desc.shape_local_rotation
-        = Quat(shape_desc.local_rotation[3], shape_desc.local_rotation[0],
-          shape_desc.local_rotation[1], shape_desc.local_rotation[2]);
-      desc.shape_local_scale = Vec3(shape_desc.local_scale[0],
-        shape_desc.local_scale[1], shape_desc.local_scale[2]);
+      UseShape(desc, MakeShape(shape, "collider", record.node_index));
       if (!shape_desc.material_asset_key.IsNil()) {
         const auto material_desc = ResolvePhysicsMaterialAsset(
           shape_desc.material_asset_key, "collider", record.node_index);
@@ -1223,15 +828,7 @@ void SceneLoaderService::HydrateRigidBodyBindings(
       }
       shape_desc_opt = shape_desc;
       is_sensor = is_sensor || shape_desc.is_sensor != 0U;
-      desc.shape = BuildCollisionShapeFromDescriptor(
-        shape, "rigid-body", record.node_index);
-      desc.shape_local_position = Vec3(shape_desc.local_position[0],
-        shape_desc.local_position[1], shape_desc.local_position[2]);
-      desc.shape_local_rotation
-        = Quat(shape_desc.local_rotation[3], shape_desc.local_rotation[0],
-          shape_desc.local_rotation[1], shape_desc.local_rotation[2]);
-      desc.shape_local_scale = Vec3(shape_desc.local_scale[0],
-        shape_desc.local_scale[1], shape_desc.local_scale[2]);
+      UseShape(desc, MakeShape(shape, "rigid-body", record.node_index));
       if (!shape_desc.material_asset_key.IsNil()) {
         const auto material_desc = ResolvePhysicsMaterialAsset(
           shape_desc.material_asset_key, "rigid-body", record.node_index);
@@ -1301,18 +898,14 @@ void SceneLoaderService::HydrateCharacterBindings(
   const auto place_shape
     = [this](const data::AssetKey& key, const std::string_view binding_kind,
         const std::uint32_t node_index) -> physics::PlacedShape {
-    const auto shape
-      = ResolveCollisionShapeAsset(key, binding_kind, node_index);
-    const auto& placed = shape.descriptor;
+    auto shape
+      = MakeShape(ResolveCollisionShapeAsset(key, binding_kind, node_index),
+        binding_kind, node_index);
     return physics::PlacedShape {
-      .geometry
-      = BuildCollisionShapeFromDescriptor(shape, binding_kind, node_index),
-      .position = Vec3(placed.local_position[0], placed.local_position[1],
-        placed.local_position[2]),
-      .rotation = Quat(placed.local_rotation[3], placed.local_rotation[0],
-        placed.local_rotation[1], placed.local_rotation[2]),
-      .scale = Vec3(
-        placed.local_scale[0], placed.local_scale[1], placed.local_scale[2]),
+      .geometry = std::move(shape.geometry),
+      .position = shape.local_position,
+      .rotation = shape.local_rotation,
+      .scale = shape.local_scale,
     };
   };
   for (const auto& record : bindings) {

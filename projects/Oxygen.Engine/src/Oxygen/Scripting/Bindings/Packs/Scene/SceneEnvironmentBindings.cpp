@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -41,6 +42,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
 #include <Oxygen/Scripting/Bindings/Contracts/BindingDescription.h>
+#include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 #include <Oxygen/Scripting/Bindings/Packs/Scene/SceneEnvironmentBindings.h>
 #include <Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeBindings.h>
 
@@ -68,31 +70,44 @@ namespace {
   constexpr const char* kEnvironmentMetatable = "oxygen.scene.environment";
 
   //! What scripts get for the environment, and for each of its systems. The
-  //! metatable says which one it is.
+  //! metatable says which one it is. A script can keep it for longer than the
+  //! scene lives.
   struct SceneUserdata {
-    observer_ptr<scene::Scene> scene_ref;
+    std::weak_ptr<scene::Scene> scene;
   };
+
+  auto DestroySceneUserdata(lua_State* /*state*/, void* data) -> void
+  {
+    static_cast<SceneUserdata*>(data)->~SceneUserdata();
+  }
 
   auto PushSceneUserdata(lua_State* state,
     const observer_ptr<scene::Scene> scene_ref, const char* metatable_name)
     -> int
   {
-    void* data = lua_newuserdata(state, sizeof(SceneUserdata));
-    new (data) SceneUserdata { .scene_ref = scene_ref };
+    void* data = lua_newuserdatatagged(
+      state, sizeof(SceneUserdata), kTagSceneEnvironment);
+    new (data) SceneUserdata {};
+    if (scene_ref != nullptr) {
+      static_cast<SceneUserdata*>(data)->scene = scene_ref->weak_from_this();
+    }
     luaL_getmetatable(state, metatable_name);
     lua_setmetatable(state, -2);
     return 1;
   }
 
-  //! The scene of the first argument, or null when that is another thing.
+  //! The scene of the first argument, or null when that is another thing or its
+  //! scene is over.
   auto SceneOf(lua_State* state, const char* metatable_name)
     -> observer_ptr<scene::Scene>
   {
     if (!HasMetatable(state, 1, metatable_name)) {
       return nullptr;
     }
-    return static_cast<const SceneUserdata*>(lua_touserdata(state, 1))
-      ->scene_ref;
+    // Whoever runs the scene keeps it during the call.
+    const auto& userdata
+      = *static_cast<const SceneUserdata*>(lua_touserdata(state, 1));
+    return observer_ptr { userdata.scene.lock().get() };
   }
 
   auto ReturnNil(lua_State* state) -> int
@@ -1453,6 +1468,7 @@ auto RegisterSceneEnvironmentMetatables(lua_State* state) -> void
     RegisterFunctions(state, -1, methods);
     lua_pop(state, 1);
   };
+  lua_setuserdatadtor(state, kTagSceneEnvironment, DestroySceneUserdata);
   register_methods(kEnvironmentMetatable, kEnvironmentMethods);
   register_methods(Scripted<env::Fog>::kMetatable, kFogMethods);
   register_methods(

@@ -14,7 +14,6 @@
 #include <span>
 #include <sstream>
 #include <string>
-#include <unordered_set>
 
 #include <Jolt/Core/RTTI.h>
 #include <Jolt/Core/Reference.h>
@@ -158,30 +157,9 @@ auto oxygen::physics::jolt::JoltJoints::CreateJoint(const WorldId world_id,
     return Err(PhysicsError::kWorldNotFound);
   }
 
-  // Purge stale joint table entries for constraints that are no longer
-  // registered in the physics system (e.g. removed during body teardown).
   {
-    const auto live_constraints = physics_system->GetConstraints();
-    std::unordered_set<const JPH::Constraint*> live_constraint_ptrs {};
-    live_constraint_ptrs.reserve(live_constraints.size());
-    for (const auto& constraint_ref : live_constraints) {
-      if (constraint_ref != nullptr) {
-        live_constraint_ptrs.insert(constraint_ref.GetPtr());
-      }
-    }
-
     std::scoped_lock lock(mutex_);
-    for (auto it = joints_.begin(); it != joints_.end();) {
-      const auto* constraint_ptr = (it->second.constraint != nullptr)
-        ? it->second.constraint.GetPtr()
-        : nullptr;
-      if (constraint_ptr == nullptr
-        || !live_constraint_ptrs.contains(constraint_ptr)) {
-        it = joints_.erase(it);
-      } else {
-        ++it;
-      }
-    }
+    ForgetJointsWithoutBodies();
   }
 
   const auto body_lock_interface = world->TryGetBodyLockInterface(world_id);
@@ -237,6 +215,8 @@ auto oxygen::physics::jolt::JoltJoints::CreateJoint(const WorldId world_id,
   joints_.insert_or_assign(joint_id,
     JointState {
       .world_id = world_id,
+      .body_a = desc.body_a,
+      .body_b = desc.body_b,
       .constraint = constraint,
     });
   return Ok(joint_id);
@@ -254,18 +234,14 @@ auto oxygen::physics::jolt::JoltJoints::DestroyJoint(
     return Err(PhysicsError::kWorldNotFound);
   }
 
-  JPH::Ref<JPH::TwoBodyConstraint> constraint {};
+  auto constraint = JPH::Ref<JPH::TwoBodyConstraint> {};
   {
     std::scoped_lock lock(mutex_);
-    const auto it = joints_.find(joint_id);
-    if (it == joints_.end()) {
+    constraint = FindConstraint(world_id, joint_id);
+    if (constraint == nullptr) {
       return Err(PhysicsError::kInvalidArgument);
     }
-    if (it->second.world_id != world_id) {
-      return Err(PhysicsError::kInvalidArgument);
-    }
-    constraint = it->second.constraint;
-    joints_.erase(it);
+    joints_.erase(joint_id);
   }
 
   physics_system->RemoveConstraint(constraint.GetPtr());
@@ -284,13 +260,34 @@ auto oxygen::physics::jolt::JoltJoints::SetJointEnabled(const WorldId world_id,
   }
 
   std::scoped_lock lock(mutex_);
-  const auto it = joints_.find(joint_id);
-  if (it == joints_.end()) {
+  const auto constraint = FindConstraint(world_id, joint_id);
+  if (constraint == nullptr) {
     return Err(PhysicsError::kInvalidArgument);
   }
-  if (it->second.world_id != world_id) {
-    return Err(PhysicsError::kInvalidArgument);
-  }
-  it->second.constraint->SetEnabled(enabled);
+  constraint->SetEnabled(enabled);
   return PhysicsResult<void>::Ok();
+}
+
+auto oxygen::physics::jolt::JoltJoints::HasBothBodies(
+  const JointState& joint) const -> bool
+{
+  return world_->HasBody(joint.world_id, joint.body_a)
+    && world_->HasBody(joint.world_id, joint.body_b);
+}
+
+auto oxygen::physics::jolt::JoltJoints::ForgetJointsWithoutBodies() -> void
+{
+  std::erase_if(joints_,
+    [this](const auto& entry) -> bool { return !HasBothBodies(entry.second); });
+}
+
+auto oxygen::physics::jolt::JoltJoints::FindConstraint(const WorldId world_id,
+  const JointId joint_id) -> JPH::Ref<JPH::TwoBodyConstraint>
+{
+  ForgetJointsWithoutBodies();
+  const auto found = joints_.find(joint_id);
+  if (found == joints_.end() || found->second.world_id != world_id) {
+    return {};
+  }
+  return found->second.constraint;
 }

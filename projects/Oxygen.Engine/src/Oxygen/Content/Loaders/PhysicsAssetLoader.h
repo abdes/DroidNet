@@ -6,20 +6,26 @@
 
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Content/CollisionShapeData.h>
 #include <Oxygen/Content/ContentLoadError.h>
 #include <Oxygen/Content/LoaderContext.h>
+#include <Oxygen/Content/LoaderFunctions.h>
 #include <Oxygen/Content/Loaders/Helpers.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/PakFormat_physics.h>
+#include <Oxygen/Data/SourceOrigin.h>
 #include <Oxygen/Serio/ByteReader.h>
 
 namespace oxygen::content::loaders {
@@ -121,6 +127,15 @@ inline auto LoadCollisionShapeDescriptor(const LoaderContext& context)
     throw data::CookedFormatError(data::CookedDefect::kReservedNotZero,
       "Collision shape reserved bytes are not zero");
   }
+  const auto has_one_layer
+    = std::has_single_bit(descriptor.collision_own_layer);
+  const auto is_sensor_known
+    = descriptor.is_sensor == physics::kShapeIsSensorFalse
+    || descriptor.is_sensor == physics::kShapeIsSensorTrue;
+  if (!has_one_layer || !is_sensor_known) {
+    throw data::CookedFormatError(data::CookedDefect::kInvalidValue,
+      "Collision shape has an invalid layer or sensor flag");
+  }
   const auto carries_payload
     = *required_payload != physics::ShapePayloadType::kInvalid;
   const auto payload_matches_kind
@@ -199,5 +214,20 @@ inline auto LoadCollisionShapeDescriptor(const LoaderContext& context)
   context.ValidateReferences({}, keys);
   return out;
 }
+
+//! Loads a collision shape by itself. The loader gives it its prepared data.
+inline auto LoadCollisionShapeAsset(const LoaderContext& context)
+  -> std::unique_ptr<data::CollisionShapeAsset>
+{
+  auto shape = LoadCollisionShapeDescriptor(context);
+  return std::make_unique<data::CollisionShapeAsset>(context.current_asset_key,
+    shape.descriptor, std::move(shape.children),
+    data::SourceOrigin {
+      .key = context.source_key,
+      .instance = context.source_instance,
+    });
+}
+
+static_assert(LoadFunction<decltype(LoadCollisionShapeAsset)>);
 
 } // namespace oxygen::content::loaders

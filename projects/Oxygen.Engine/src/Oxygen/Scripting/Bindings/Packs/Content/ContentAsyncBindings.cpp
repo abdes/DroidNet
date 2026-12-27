@@ -160,6 +160,18 @@ namespace {
     return PushStarted(state, true);
   }
 
+  auto AssetsLoadCollisionShapeAsync(lua_State* state) -> int
+  {
+    const auto key = RequireAssetGuid(state, kKeyIndex);
+    auto load = BeginLoad(state, "load_collision_shape_async");
+    if (!load.has_value()) {
+      return PushStarted(state, false);
+    }
+    GetAssetLoader(state)->StartLoadCollisionShapeAsset(
+      key, OnLoaded(std::move(*load), PushCollisionShapeAsset));
+    return PushStarted(state, true);
+  }
+
   auto AssetsLoadScriptAsync(lua_State* state) -> int
   {
     const auto key = RequireAssetGuid(state, kKeyIndex);
@@ -222,6 +234,13 @@ namespace {
       .function = AssetsLoadGeometryAsync,
       .signature
       = "(guid: string, callback: (asset: GeometryAsset?) -> ()) -> boolean",
+    },
+    {
+      .name = "load_collision_shape_async",
+      .function = AssetsLoadCollisionShapeAsync,
+      .signature
+      = "(guid: string, callback: (asset: CollisionShapeAsset?) -> ()) -> "
+        "boolean",
     },
     {
       .name = "load_script_async",

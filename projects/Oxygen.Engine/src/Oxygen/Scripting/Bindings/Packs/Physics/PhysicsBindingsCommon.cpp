@@ -6,9 +6,7 @@
 
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -21,15 +19,20 @@
 #include <lua.h>
 #include <lualib.h>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/Shape/ShapeDesc.h>
 #include <Oxygen/Physics/SimulationRange.h>
+#include <Oxygen/PhysicsModule/CookedShape.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
+#include <Oxygen/Scripting/Bindings/Packs/Content/ContentBindingsCommon.h>
 #include <Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h>
 #include <Oxygen/Scripting/Bindings/Packs/Core/MathBindings.h>
 #include <Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingsCommon.h>
@@ -118,135 +121,6 @@ namespace {
         "world_boundary boundary_mode must be 'aabb_clamp' or 'plane_set'");
     }
     return mode;
-  }
-
-  auto ParseShapePayloadType(lua_State* state, const int payload_table_index)
-    -> physics::ShapePayloadType
-  {
-    lua_getfield(state, payload_table_index, "payload_type");
-    if (lua_isnil(state, -1) != 0) {
-      lua_pop(state, 1);
-      lua_getfield(state, payload_table_index, "type");
-    }
-    if (lua_isnil(state, -1) != 0) {
-      lua_pop(state, 1);
-      luaL_error(
-        state, "shape.cooked_payload requires 'payload_type' (or 'type')");
-    }
-
-    physics::ShapePayloadType payload_type
-      = physics::ShapePayloadType::kInvalid;
-    if (lua_isnumber(state, -1) != 0) {
-      const auto raw = luaL_checkinteger(state, -1);
-      if (raw == static_cast<lua_Integer>(physics::ShapePayloadType::kConvex)) {
-        payload_type = physics::ShapePayloadType::kConvex;
-      } else if (raw
-        == static_cast<lua_Integer>(physics::ShapePayloadType::kMesh)) {
-        payload_type = physics::ShapePayloadType::kMesh;
-      } else if (raw
-        == static_cast<lua_Integer>(physics::ShapePayloadType::kHeightField)) {
-        payload_type = physics::ShapePayloadType::kHeightField;
-      }
-    } else {
-      const auto* payload_type_text = luaL_checkstring(state, -1);
-      const auto payload_type_view = std::string_view(
-        payload_type_text == nullptr ? "" : payload_type_text);
-      if (payload_type_view == "convex") {
-        payload_type = physics::ShapePayloadType::kConvex;
-      } else if (payload_type_view == "mesh") {
-        payload_type = physics::ShapePayloadType::kMesh;
-      } else if (payload_type_view == "height_field") {
-        payload_type = physics::ShapePayloadType::kHeightField;
-      }
-    }
-    lua_pop(state, 1);
-    if (payload_type == physics::ShapePayloadType::kInvalid) {
-      luaL_error(state,
-        "shape.cooked_payload.payload_type must be one of 'convex', 'mesh' "
-        "or 'height_field'");
-    }
-    return payload_type;
-  }
-
-  auto ParseHexNybble(lua_State* state, const char c, const char* field_name)
-    -> uint8_t
-  {
-    if (c >= '0' && c <= '9') {
-      return static_cast<uint8_t>(c - '0');
-    }
-    if (c >= 'a' && c <= 'f') {
-      return static_cast<uint8_t>(10 + (c - 'a'));
-    }
-    if (c >= 'A' && c <= 'F') {
-      return static_cast<uint8_t>(10 + (c - 'A'));
-    }
-    luaL_error(state, "%s contains non-hex character", field_name);
-  }
-
-  auto ParseHexPayloadData(lua_State* state, const std::string_view hex_text,
-    const char* field_name) -> std::vector<uint8_t>
-  {
-    if ((hex_text.size() % 2U) != 0U) {
-      luaL_error(state, "%s must contain an even number of hex characters",
-        field_name == nullptr ? "shape.cooked_payload.data_hex" : field_name);
-    }
-
-    std::vector<uint8_t> bytes {};
-    bytes.reserve(hex_text.size() / 2U);
-    for (size_t i = 0; i < hex_text.size(); i += 2U) {
-      const auto hi = ParseHexNybble(state, hex_text.at(i), field_name);
-      const auto lo = ParseHexNybble(state, hex_text.at(i + 1U), field_name);
-      constexpr auto kNybbleBase = 16U;
-      bytes.push_back(static_cast<uint8_t>((hi * kNybbleBase) + lo));
-    }
-    return bytes;
-  }
-
-  auto ParseCookedPayload(lua_State* state, const int shape_table_index,
-    const physics::ShapePayloadType expected_payload_type)
-    -> physics::CookedShapePayload
-  {
-    lua_getfield(state, shape_table_index, "cooked_payload");
-    const auto payload_table_index = lua_absindex(state, -1);
-    luaL_checktype(state, payload_table_index, LUA_TTABLE);
-
-    const auto payload_type = ParseShapePayloadType(state, payload_table_index);
-    if (payload_type != expected_payload_type) {
-      lua_pop(state, 1);
-      luaL_error(state,
-        "shape.cooked_payload.payload_type does not match this shape type");
-    }
-
-    std::vector<uint8_t> payload_data {};
-
-    lua_getfield(state, payload_table_index, "data");
-    if (lua_isnil(state, -1) == 0) {
-      size_t payload_len = 0;
-      const auto* payload_ptr = luaL_checklstring(state, -1, &payload_len);
-      const auto payload_chars = std::span(payload_ptr, payload_len);
-      payload_data.assign(payload_chars.begin(), payload_chars.end());
-      lua_pop(state, 1);
-    } else {
-      lua_pop(state, 1);
-      lua_getfield(state, payload_table_index, "data_hex");
-      const auto* hex_text = luaL_checkstring(state, -1);
-      const auto hex_view
-        = std::string_view(hex_text == nullptr ? "" : hex_text);
-      payload_data
-        = ParseHexPayloadData(state, hex_view, "shape.cooked_payload.data_hex");
-      lua_pop(state, 1);
-    }
-
-    lua_pop(state, 1);
-
-    if (payload_data.empty()) {
-      luaL_error(state, "shape.cooked_payload data must be non-empty");
-    }
-
-    return physics::CookedShapePayload {
-      .payload_type = payload_type,
-      .data = std::move(payload_data),
-    };
   }
 
   auto SetMetatable(lua_State* state, const char* metatable_name) -> void
@@ -578,8 +452,8 @@ namespace {
 
     child.local_position = CheckVec3Field(
       state, abs_index, "local_position", child.local_position);
-    child.local_rotation
-      = CheckRotationField(state, abs_index, "local_rotation");
+    child.local_rotation = CheckRotationField(
+      state, abs_index, "local_rotation", child.local_rotation);
     child.local_scale
       = CheckVec3Field(state, abs_index, "local_scale", child.local_scale);
     return child;
@@ -967,13 +841,12 @@ auto CheckRotation(lua_State* state, const int index, const char* name) -> Quat
   return value;
 }
 
-auto CheckRotationField(
-  lua_State* state, const int table_index, const char* field) -> Quat
+auto CheckRotationField(lua_State* state, const int table_index,
+  const char* field, const Quat& fallback) -> Quat
 {
   lua_getfield(state, table_index, field);
-  const auto value = lua_isnil(state, -1) == 0
-    ? CheckRotation(state, -1, field)
-    : Quat { 1.0F, 0.0F, 0.0F, 0.0F };
+  const auto value
+    = lua_isnil(state, -1) == 0 ? CheckRotation(state, -1, field) : fallback;
   lua_pop(state, 1);
   return value;
 }
@@ -1032,24 +905,6 @@ auto ParseCollisionShape(lua_State* state, const int table_index)
       .half_height = half_height,
     };
   }
-  if (shape_type_view == "convex_hull") {
-    return physics::ConvexHullShape {
-      .cooked_payload = ParseCookedPayload(
-        state, abs_index, physics::ShapePayloadType::kConvex),
-    };
-  }
-  if (shape_type_view == "triangle_mesh") {
-    return physics::TriangleMeshShape {
-      .cooked_payload
-      = ParseCookedPayload(state, abs_index, physics::ShapePayloadType::kMesh),
-    };
-  }
-  if (shape_type_view == "height_field") {
-    return physics::HeightFieldShape {
-      .cooked_payload = ParseCookedPayload(
-        state, abs_index, physics::ShapePayloadType::kHeightField),
-    };
-  }
   if (shape_type_view == "plane") {
     const auto normal = CheckVec3Field(
       state, abs_index, "normal", physics::PlaneShape {}.normal);
@@ -1072,7 +927,71 @@ auto ParseCollisionShape(lua_State* state, const int table_index)
     return ParseCompoundShape(state, abs_index);
   }
 
+  const auto is_cooked_only = shape_type_view == "convex_hull"
+    || shape_type_view == "triangle_mesh" || shape_type_view == "height_field";
+  if (is_cooked_only) {
+    luaL_error(state,
+      "a shape of type '%s' is made by the cook: give the reference of the "
+      "collision shape instead of a table",
+      shape_type);
+  }
   luaL_error(state, "unsupported shape.type '%s'", shape_type);
+}
+
+auto FindCookedShape(lua_State* state, const int index)
+  -> std::optional<physics::shape::ShapeDesc>
+{
+  auto length = std::size_t { 0U };
+  const auto* const text = lua_tolstring(state, index, &length);
+  const auto key = TryParseAssetGuid({ text, length });
+  if (!key.has_value()) {
+    RaiseMistake(
+      state, "shape", "a table, or the reference of a collision shape");
+  }
+  const auto loader = GetAssetLoader(state);
+  const auto cooked
+    = loader != nullptr ? loader->GetCollisionShapeAsset(*key) : nullptr;
+  const auto engine = GetActiveEngine(state);
+  if (cooked == nullptr || engine == nullptr) {
+    LOG_F(WARNING, "physics: the collision shape {} is not loaded", *key);
+    return std::nullopt;
+  }
+  auto shape = physics::MakeShapeDesc(
+    *cooked, engine->GetEngineConfig().physics.backend);
+  if (shape.has_error()) {
+    LOG_F(ERROR, "physics: the collision shape {} cannot be used: {}", *key,
+      to_string(shape.error()));
+    return std::nullopt;
+  }
+  return std::move(shape).value();
+}
+
+auto FindShape(lua_State* state, const int table_index,
+  physics::PhysicsModule& physics_module, physics::shape::ShapeDesc fallback)
+  -> std::optional<physics::shape::ShapeDesc>
+{
+  auto shape = std::optional { std::move(fallback) };
+  lua_getfield(state, table_index, "shape_id");
+  if (lua_isnil(state, -1) == 0) {
+    const auto made
+      = physics_module.Shapes().GetShapeDesc(CheckShapeId(state, -1).shape_id);
+    if (!made.has_value()) {
+      RaiseMistake(state, "shape_id", "that of a shape that is there");
+    }
+    shape = made.value();
+  }
+  lua_pop(state, 1);
+
+  lua_getfield(state, table_index, "shape");
+  if (lua_type(state, -1) == LUA_TSTRING) {
+    shape = FindCookedShape(state, -1);
+  } else if (lua_isnil(state, -1) == 0) {
+    shape = physics::shape::ShapeDesc {
+      .geometry = ParseCollisionShape(state, -1),
+    };
+  }
+  lua_pop(state, 1);
+  return shape;
 }
 
 auto ParseBodyIdArray(lua_State* state, const int table_index)

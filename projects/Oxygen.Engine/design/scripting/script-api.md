@@ -268,14 +268,6 @@ with a sentence that names `on_scene_mutation` (A3).
 
 The code departs from this design in these places:
 
-- **A script can end the game.** Some calls of
-  [physics](physics-scripting-api.md), and what is kept of a scene that is over,
-  can still crash ([#258](https://github.com/abdes/DroidNet/issues/258),
-  [#259](https://github.com/abdes/DroidNet/issues/259),
-  [#260](https://github.com/abdes/DroidNet/issues/260)).
-- **What is kept of a scene that is over is not harmless.** The environment and
-  its fog, sky and light point at freed memory (A6)
-  ([#260](https://github.com/abdes/DroidNet/issues/260)).
 - **A mistake is mostly an answer.** The scene functions say `false` or `nil` to
   a wrong value, a wrong phase and an unknown name. An assignment such as
   `node.local_position = 5` says nothing at all. Physics does the same for the

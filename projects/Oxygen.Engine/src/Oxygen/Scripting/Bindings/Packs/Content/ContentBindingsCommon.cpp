@@ -22,6 +22,7 @@
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/DescriptorExtensions.h>
 #include <Oxygen/Data/BufferResource.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
@@ -127,7 +128,7 @@ namespace {
         return std::nullopt;
       }
       bytes.at(byte_index++)
-        = static_cast<uint8_t>((*high_nibble << 4U) | *nibble);
+        = static_cast<uint8_t>((uint32_t { *high_nibble } << 4U) | *nibble);
       high_nibble.reset();
     }
 
@@ -136,97 +137,90 @@ namespace {
     }
     return bytes;
   }
+
+  //! Pushes `value` as a userdata that Lua owns. The destructor of `tag` ends
+  //! it.
+  template <typename Userdata>
+  auto PushUserdata(lua_State* state, const int tag, const char* metatable,
+    Userdata value) -> int
+  {
+    void* const memory = lua_newuserdatatagged(state, sizeof(Userdata), tag);
+    std::construct_at(static_cast<Userdata*>(memory), std::move(value));
+    luaL_getmetatable(state, metatable);
+    lua_setmetatable(state, -2);
+    return 1;
+  }
+
+  template <typename Asset>
+  auto PushAsset(lua_State* state, const AssetUserdataKind kind,
+    const char* metatable,
+    std::shared_ptr<const Asset> AssetUserdata::* const member,
+    std::shared_ptr<const Asset> asset) -> int
+  {
+    auto userdata = AssetUserdata {};
+    userdata.kind = kind;
+    userdata.*member = std::move(asset);
+    return PushUserdata(state, kTagAsset, metatable, std::move(userdata));
+  }
 } // namespace
 
 auto PushTextureResource(lua_State* state, const content::ResourceKey key,
   std::shared_ptr<const data::TextureResource> resource) -> int
 {
-  void* const userdata_mem = lua_newuserdatatagged(
-    state, sizeof(TextureResourceUserdata), kTagTextureResource);
-  auto* userdata = new (userdata_mem) TextureResourceUserdata();
-  userdata->key = key;
-  userdata->resource = std::move(resource);
-  luaL_getmetatable(state, kTextureResourceMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushUserdata(state, kTagTextureResource, kTextureResourceMetatableName,
+    TextureResourceUserdata { .key = key, .resource = std::move(resource) });
 }
 
 auto PushBufferResource(lua_State* state, const content::ResourceKey key,
   std::shared_ptr<const data::BufferResource> resource) -> int
 {
-  void* const userdata_mem = lua_newuserdatatagged(
-    state, sizeof(BufferResourceUserdata), kTagBufferResource);
-  auto* userdata = new (userdata_mem) BufferResourceUserdata();
-  userdata->key = key;
-  userdata->resource = std::move(resource);
-  luaL_getmetatable(state, kBufferResourceMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushUserdata(state, kTagBufferResource, kBufferResourceMetatableName,
+    BufferResourceUserdata { .key = key, .resource = std::move(resource) });
 }
 
 auto PushMaterialAsset(
   lua_State* state, std::shared_ptr<const data::MaterialAsset> asset) -> int
 {
-  void* const userdata_mem
-    = lua_newuserdatatagged(state, sizeof(AssetUserdata), kTagAsset);
-  auto* userdata = new (userdata_mem) AssetUserdata();
-  userdata->kind = AssetUserdataKind::kMaterial;
-  userdata->material = std::move(asset);
-  luaL_getmetatable(state, kMaterialAssetMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushAsset(state, AssetUserdataKind::kMaterial,
+    kMaterialAssetMetatableName, &AssetUserdata::material, std::move(asset));
 }
 
 auto PushGeometryAsset(
   lua_State* state, std::shared_ptr<const data::GeometryAsset> asset) -> int
 {
-  void* const userdata_mem
-    = lua_newuserdatatagged(state, sizeof(AssetUserdata), kTagAsset);
-  auto* userdata = new (userdata_mem) AssetUserdata();
-  userdata->kind = AssetUserdataKind::kGeometry;
-  userdata->geometry = std::move(asset);
-  luaL_getmetatable(state, kGeometryAssetMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushAsset(state, AssetUserdataKind::kGeometry,
+    kGeometryAssetMetatableName, &AssetUserdata::geometry, std::move(asset));
+}
+
+auto PushCollisionShapeAsset(lua_State* state,
+  std::shared_ptr<const data::CollisionShapeAsset> asset) -> int
+{
+  return PushAsset(state, AssetUserdataKind::kCollisionShape,
+    kCollisionShapeAssetMetatableName, &AssetUserdata::collision_shape,
+    std::move(asset));
 }
 
 auto PushScriptAsset(
   lua_State* state, std::shared_ptr<const data::ScriptAsset> asset) -> int
 {
-  void* const userdata_mem
-    = lua_newuserdatatagged(state, sizeof(AssetUserdata), kTagAsset);
-  auto* userdata = new (userdata_mem) AssetUserdata();
-  userdata->kind = AssetUserdataKind::kScript;
-  userdata->script = std::move(asset);
-  luaL_getmetatable(state, kScriptAssetMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushAsset(state, AssetUserdataKind::kScript, kScriptAssetMetatableName,
+    &AssetUserdata::script, std::move(asset));
 }
 
 auto PushInputActionAsset(
   lua_State* state, std::shared_ptr<const data::InputActionAsset> asset) -> int
 {
-  void* const userdata_mem
-    = lua_newuserdatatagged(state, sizeof(AssetUserdata), kTagAsset);
-  auto* userdata = new (userdata_mem) AssetUserdata();
-  userdata->kind = AssetUserdataKind::kInputAction;
-  userdata->input_action = std::move(asset);
-  luaL_getmetatable(state, kInputActionAssetMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushAsset(state, AssetUserdataKind::kInputAction,
+    kInputActionAssetMetatableName, &AssetUserdata::input_action,
+    std::move(asset));
 }
 
 auto PushInputMappingContextAsset(lua_State* state,
   std::shared_ptr<const data::InputMappingContextAsset> asset) -> int
 {
-  void* const userdata_mem
-    = lua_newuserdatatagged(state, sizeof(AssetUserdata), kTagAsset);
-  auto* userdata = new (userdata_mem) AssetUserdata();
-  userdata->kind = AssetUserdataKind::kInputMappingContext;
-  userdata->input_mapping_context = std::move(asset);
-  luaL_getmetatable(state, kInputMappingContextAssetMetatableName);
-  lua_setmetatable(state, -2);
-  return 1;
+  return PushAsset(state, AssetUserdataKind::kInputMappingContext,
+    kInputMappingContextAssetMetatableName,
+    &AssetUserdata::input_mapping_context, std::move(asset));
 }
 
 auto RequireResourceKey(lua_State* state, const int arg_index)

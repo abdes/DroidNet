@@ -84,6 +84,7 @@
 #include <Oxygen/Content/Loaders/InputActionLoader.h>
 #include <Oxygen/Content/Loaders/InputMappingContextLoader.h>
 #include <Oxygen/Content/Loaders/MaterialLoader.h>
+#include <Oxygen/Content/Loaders/PhysicsAssetLoader.h>
 #include <Oxygen/Content/Loaders/PhysicsResourceLoader.h>
 #include <Oxygen/Content/Loaders/PhysicsSceneLoader.h>
 #include <Oxygen/Content/Loaders/SceneLoader.h>
@@ -636,6 +637,7 @@ AssetLoader::AssetLoader(
   RegisterLoader(loaders::LoadScriptAsset);
   RegisterLoader(loaders::LoadInputActionAsset);
   RegisterLoader(loaders::LoadInputMappingContextAsset);
+  RegisterLoader(loaders::LoadCollisionShapeAsset);
 
   // Register resource loaders
   RegisterLoader(loaders::LoadBufferResource);
@@ -767,9 +769,10 @@ auto AssetLoader::MutableAssetTelemetry(const data::AssetType type) noexcept
     return &telemetry_stats_.input_action_assets;
   case data::AssetType::kInputMappingContext:
     return &telemetry_stats_.input_mapping_context_assets;
+  case data::AssetType::kCollisionShape:
+    return &telemetry_stats_.collision_shape_assets;
   case data::AssetType::kUnknown:
   case data::AssetType::kPhysicsMaterial:
-  case data::AssetType::kCollisionShape:
     return nullptr;
   }
   return nullptr;
@@ -1039,13 +1042,15 @@ auto AssetLoader::UpdateTelemetrySummaryCVar() -> void
     stats.material_assets[requests] + stats.geometry_assets[requests]
       + stats.scene_assets[requests] + stats.physics_scene_assets[requests]
       + stats.script_assets[requests] + stats.input_action_assets[requests]
-      + stats.input_mapping_context_assets[requests],
+      + stats.input_mapping_context_assets[requests]
+      + stats.collision_shape_assets[requests],
     stats.texture_resources[requests] + stats.buffer_resources[requests]
       + stats.script_resources[requests] + stats.physics_resources[requests],
     stats.material_assets[cache_hits] + stats.geometry_assets[cache_hits]
       + stats.scene_assets[cache_hits] + stats.physics_scene_assets[cache_hits]
       + stats.script_assets[cache_hits] + stats.input_action_assets[cache_hits]
-      + stats.input_mapping_context_assets[cache_hits],
+      + stats.input_mapping_context_assets[cache_hits]
+      + stats.collision_shape_assets[cache_hits],
     stats.texture_resources[cache_hits] + stats.buffer_resources[cache_hits]
       + stats.script_resources[cache_hits]
       + stats.physics_resources[cache_hits]);
@@ -2104,6 +2109,7 @@ auto AssetLoader::RegisterCommands(
         log_typed("script_assets", stats.script_assets);
         log_typed("input_action_assets", stats.input_action_assets);
         log_typed("input_mapping_context", stats.input_mapping_context_assets);
+        log_typed("collision_shape_assets", stats.collision_shape_assets);
       }
       if (scope == "all" || scope == "resource") {
         LOG_SCOPE_F(INFO, "Resource Telemetry");
@@ -2170,7 +2176,8 @@ auto AssetLoader::RegisterCommands(
           + stats.physics_scene_assets.at(TypedLoadMetric::kRequests)
           + stats.script_assets.at(TypedLoadMetric::kRequests)
           + stats.input_action_assets.at(TypedLoadMetric::kRequests)
-          + stats.input_mapping_context_assets.at(TypedLoadMetric::kRequests),
+          + stats.input_mapping_context_assets.at(TypedLoadMetric::kRequests)
+          + stats.collision_shape_assets.at(TypedLoadMetric::kRequests),
         stats.texture_resources.at(TypedLoadMetric::kRequests)
           + stats.buffer_resources.at(TypedLoadMetric::kRequests)
           + stats.script_resources.at(TypedLoadMetric::kRequests)

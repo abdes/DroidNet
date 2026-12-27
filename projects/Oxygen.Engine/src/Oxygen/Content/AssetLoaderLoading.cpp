@@ -62,6 +62,7 @@
 #include <Oxygen/Data/Asset.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/InputActionAsset.h>
@@ -106,6 +107,8 @@ namespace {
       return data::AssetType::kScript;
     } else if constexpr (std::same_as<T, data::InputActionAsset>) {
       return data::AssetType::kInputAction;
+    } else if constexpr (std::same_as<T, data::CollisionShapeAsset>) {
+      return data::AssetType::kCollisionShape;
     } else {
       static_assert(std::same_as<T, data::InputMappingContextAsset>);
       return data::AssetType::kInputMappingContext;
@@ -797,6 +800,71 @@ auto AssetLoader::BindPhysicsSidecarAsync(const data::AssetKey scene_key,
   }
 }
 
+auto AssetLoader::FindPhysicsPayload(const internal::ContentSourceView& view,
+  const data::AssetKey& key) -> internal::BoundPhysicsResource
+{
+  auto index = std::optional<data::pak::core::ResourceIndexT> {};
+  const auto match = internal::ResolveByPrecedence(
+    view.Layers(),
+    [&](const internal::ContentSourceLayer& layer) -> bool {
+      return layer.deleted.contains(key);
+    },
+    [&](const internal::ContentSourceLayer& layer) -> bool {
+      index = layer.source->FindPhysicsResource(key);
+      return index.has_value();
+    });
+  if (match.status != internal::KeyResolutionStatus::kFound
+    || !index.has_value()) {
+    throw ContentLoadError(ContentLoadFailure::kDependencyMissing,
+      "Required physics payload is missing: " + data::to_string(key));
+  }
+  const auto& layer = *match.layer;
+  const auto source = ResolveSourceForId(layer.id);
+  if (!source) {
+    throw ContentLoadError(ContentLoadFailure::kDependencyMissing,
+      "Required physics payload " + data::to_string(key) + " left the mounts");
+  }
+  constexpr auto type_index = static_cast<uint16_t>(
+    IndexOf<data::PhysicsResource, ResourceTypeList>::value);
+  return {
+    .asset_key = key,
+    .key = InternResourceKey(layer.id, type_index, *index),
+    .source = layer.id,
+    .owner = source,
+  };
+}
+
+auto AssetLoader::BindDependenciesAsync(data::CollisionShapeAsset& asset,
+  const internal::DependencyCollector& /*collector*/,
+  internal::ContentBindingBuilder& bindings, LoadRequest request) -> co::Co<>
+{
+  auto keys = std::unordered_set<data::AssetKey> {};
+  const auto add = [&](const data::AssetKey& key) -> void {
+    if (!key.IsNil()) {
+      keys.insert(key);
+    }
+  };
+  add(asset.GetDescriptor().cooked_shape_ref.payload_asset_key);
+  for (const auto& child : asset.GetChildren()) {
+    add(child.payload_asset_key);
+  }
+
+  const auto& view = request.scope.state_->view;
+  auto payloads = data::CollisionShapeAsset::Payloads {};
+  for (const auto& key : keys) {
+    if (!view) {
+      throw ContentLoadError(ContentLoadFailure::kDependencyMissing,
+        "Required physics payload is missing: " + data::to_string(key));
+    }
+    const auto found = FindPhysicsPayload(*view, key);
+    co_await BindResourceAsync<data::PhysicsResource>(
+      found.key, bindings, request);
+    payloads.emplace(
+      key, bindings.FindResource<data::PhysicsResource>(found.key));
+  }
+  asset.SetPayloads(std::move(payloads));
+}
+
 auto AssetLoader::BindDependenciesAsync(data::PhysicsSceneAsset& asset,
   const internal::DependencyCollector& /*collector*/,
   internal::ContentBindingBuilder& bindings, LoadRequest request) -> co::Co<>
@@ -823,37 +891,7 @@ auto AssetLoader::BindDependenciesAsync(data::PhysicsSceneAsset& asset,
       if (!payloads.insert(reference.key).second) {
         continue;
       }
-      auto index = std::optional<data::pak::core::ResourceIndexT> {};
-      const auto match = internal::ResolveByPrecedence(
-        view->Layers(),
-        [&](const internal::ContentSourceLayer& layer) -> bool {
-          return layer.deleted.contains(reference.key);
-        },
-        [&](const internal::ContentSourceLayer& layer) -> bool {
-          index = layer.source->FindPhysicsResource(reference.key);
-          return index.has_value();
-        });
-      if (match.status != internal::KeyResolutionStatus::kFound
-        || !index.has_value()) {
-        throw ContentLoadError(ContentLoadFailure::kDependencyMissing,
-          "Required physics payload is missing: "
-            + data::to_string(reference.key));
-      }
-      const auto& layer = *match.layer;
-      const auto source = ResolveSourceForId(layer.id);
-      if (!source) {
-        throw ContentLoadError(ContentLoadFailure::kDependencyMissing,
-          "Required physics payload " + data::to_string(reference.key)
-            + " left the mounts");
-      }
-      constexpr auto type_index = static_cast<uint16_t>(
-        IndexOf<data::PhysicsResource, ResourceTypeList>::value);
-      frozen->resources.push_back({
-        .asset_key = reference.key,
-        .key = InternResourceKey(layer.id, type_index, *index),
-        .source = layer.id,
-        .owner = source,
-      });
+      frozen->resources.push_back(FindPhysicsPayload(*view, reference.key));
       continue;
     }
     const auto [previous, inserted]
@@ -976,6 +1014,15 @@ auto AssetLoader::LoadInputMappingContextAssetAsyncImpl(
     = co_await LoadAssetPublicationAsync<data::InputMappingContextAsset>(
       key, preferred_source_id, request, CheckoutOwner::kExternal);
   co_return As<data::InputMappingContextAsset>(acquired.owner);
+}
+
+auto AssetLoader::LoadCollisionShapeAssetAsyncImpl(const data::AssetKey& key,
+  std::optional<data::SourceInstanceId> preferred_source_id,
+  LoadRequest request) -> co::Co<std::shared_ptr<data::CollisionShapeAsset>>
+{
+  auto acquired = co_await LoadAssetPublicationAsync<data::CollisionShapeAsset>(
+    key, preferred_source_id, request, CheckoutOwner::kExternal);
+  co_return As<data::CollisionShapeAsset>(acquired.owner);
 }
 
 } // namespace oxygen::content

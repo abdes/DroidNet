@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -28,8 +29,9 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
+  //! Nothing when it names a cooked shape that cannot be had.
   auto ParseShapeDesc(lua_State* state, const int arg_index)
-    -> physics::shape::ShapeDesc
+    -> std::optional<physics::shape::ShapeDesc>
   {
     physics::shape::ShapeDesc desc {};
     const auto desc_index = lua_absindex(state, arg_index);
@@ -39,6 +41,13 @@ namespace {
     if (lua_istable(state, -1) != 0) {
       desc.geometry = ParseCollisionShape(state, -1);
       lua_pop(state, 1);
+    } else if (lua_type(state, -1) == LUA_TSTRING) {
+      const auto cooked = FindCookedShape(state, -1);
+      lua_pop(state, 1);
+      if (!cooked.has_value()) {
+        return std::nullopt;
+      }
+      desc = *cooked;
     } else {
       lua_pop(state, 1);
       desc.geometry = ParseCollisionShape(state, desc_index);
@@ -46,8 +55,8 @@ namespace {
 
     desc.local_position = CheckVec3Field(
       state, desc_index, "local_position", desc.local_position);
-    desc.local_rotation
-      = CheckRotationField(state, desc_index, "local_rotation");
+    desc.local_rotation = CheckRotationField(
+      state, desc_index, "local_rotation", desc.local_rotation);
     desc.local_scale
       = CheckVec3Field(state, desc_index, "local_scale", desc.local_scale);
 
@@ -84,43 +93,11 @@ namespace {
     return desc;
   }
 
-  auto PushPayloadTypeString(
-    lua_State* state, const physics::ShapePayloadType payload_type) -> void
-  {
-    switch (payload_type) {
-    case physics::ShapePayloadType::kConvex:
-      lua_pushstring(state, "convex");
-      return;
-    case physics::ShapePayloadType::kMesh:
-      lua_pushstring(state, "mesh");
-      return;
-    case physics::ShapePayloadType::kHeightField:
-      lua_pushstring(state, "height_field");
-      return;
-    default:
-      lua_pushstring(state, "invalid");
-      return;
-    }
-  }
-
-  auto PushCookedPayload(
-    lua_State* state, const physics::CookedShapePayload& payload) -> void
-  {
-    lua_createtable(state, 0, 2);
-    PushPayloadTypeString(state, payload.payload_type);
-    lua_setfield(state, -2, "payload_type");
-    // A Lua string is a run of chars, which may alias any object's bytes.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-    lua_pushlstring(state, reinterpret_cast<const char*>(payload.data.data()),
-      payload.data.size());
-    lua_setfield(state, -2, "data");
-  }
-
   auto PushCompoundChildren(lua_State* state,
     const std::vector<physics::CompoundShapeChild>& children) -> void;
 
   //! Pushes the table of the shape `shape` holds, in the form
-  //! `ParseCollisionShape` reads.
+  //! `ParseCollisionShape` reads. Of a cooked form, it has the type only.
   template <typename ShapeVariant>
   auto PushShapeGeometryTable(lua_State* state, const ShapeVariant& shape)
     -> void
@@ -163,18 +140,12 @@ namespace {
         } else if constexpr (std::is_same_v<T, physics::ConvexHullShape>) {
           lua_pushstring(state, "convex_hull");
           lua_setfield(state, -2, "type");
-          PushCookedPayload(state, geometry.cooked_payload);
-          lua_setfield(state, -2, "cooked_payload");
         } else if constexpr (std::is_same_v<T, physics::TriangleMeshShape>) {
           lua_pushstring(state, "triangle_mesh");
           lua_setfield(state, -2, "type");
-          PushCookedPayload(state, geometry.cooked_payload);
-          lua_setfield(state, -2, "cooked_payload");
         } else if constexpr (std::is_same_v<T, physics::HeightFieldShape>) {
           lua_pushstring(state, "height_field");
           lua_setfield(state, -2, "type");
-          PushCookedPayload(state, geometry.cooked_payload);
-          lua_setfield(state, -2, "cooked_payload");
         } else if constexpr (std::is_same_v<T, physics::PlaneShape>) {
           lua_pushstring(state, "plane");
           lua_setfield(state, -2, "type");
@@ -282,7 +253,11 @@ namespace {
     }
 
     const auto desc = ParseShapeDesc(state, 1);
-    const auto result = physics_module->Shapes().CreateShape(desc);
+    if (!desc.has_value()) {
+      lua_pushnil(state);
+      return 1;
+    }
+    const auto result = physics_module->Shapes().CreateShape(*desc);
     if (!result.has_value()) {
       lua_pushnil(state);
       return 1;

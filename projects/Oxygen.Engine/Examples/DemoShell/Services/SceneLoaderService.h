@@ -30,7 +30,7 @@
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/ModuleManager.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/Shape/ShapeDesc.h>
 #include <Oxygen/Scene/SceneNode.h>
 
 namespace oxygen::content {
@@ -197,21 +197,10 @@ private:
   auto ResolvePhysicsMaterialAsset(const data::AssetKey& material_asset_key,
     std::string_view binding_kind, uint32_t node_index)
     -> data::pak::physics::PhysicsMaterialAssetDesc;
-  //! Convert cooked collision-shape descriptor to runtime physics shape.
-  auto BuildCollisionShapeFromDescriptor(
-    const content::CollisionShapeData& shape, std::string_view binding_kind,
-    uint32_t node_index) -> physics::CollisionShape;
-  //! Convert one cooked compound child to the runtime shape it holds.
-  auto BuildCompoundChildShape(
-    const data::pak::physics::CompoundShapeChildDesc& child,
-    std::string_view binding_kind, uint32_t node_index)
-    -> physics::CompoundChildShape;
-  //! Resolve cooked shape payload bytes from physics resource table/region.
-  auto ResolveCookedShapePayload(
-    const data::pak::physics::CookedShapePayloadRef& cooked_ref,
-    data::pak::physics::ShapePayloadType expected_payload_type,
+  //! The shape of the simulation that a cooked one describes.
+  auto MakeShape(const content::CollisionShapeData& cooked,
     std::string_view binding_kind, uint32_t node_index) const
-    -> physics::CookedShapePayload;
+    -> physics::shape::ShapeDesc;
 
   //! Legacy hook for geometry dependency readiness (currently no-op).
   void QueueGeometryDependencies(const data::SceneAsset& asset);

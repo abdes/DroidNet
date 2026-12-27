@@ -9,6 +9,7 @@
 #include <Oxygen/Base/TypeList.h>
 #include <Oxygen/Composition/TypeSystem.h>
 #include <Oxygen/Content/Internal/ResourceTypes.h>
+#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
@@ -28,7 +29,8 @@ using AssetTypeList = oxygen::TypeList<
   data::PhysicsSceneAsset,
   data::ScriptAsset,
   data::InputActionAsset,
-  data::InputMappingContextAsset
+  data::InputMappingContextAsset,
+  data::CollisionShapeAsset
   // clang-format on
   >;
 

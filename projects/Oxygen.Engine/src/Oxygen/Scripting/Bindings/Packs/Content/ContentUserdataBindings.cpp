@@ -200,6 +200,47 @@ namespace {
     return 1;
   }
 
+  auto CollisionShapeIsValid(lua_State* state) -> int
+  {
+    const auto& userdata
+      = CheckAssetUserdata(state, 1, kCollisionShapeAssetMetatableName);
+    lua_pushboolean(state, userdata.collision_shape != nullptr ? 1 : 0);
+    return 1;
+  }
+
+  auto CollisionShapeGuid(lua_State* state) -> int
+  {
+    const auto& userdata
+      = CheckAssetUserdata(state, 1, kCollisionShapeAssetMetatableName);
+    if (userdata.collision_shape == nullptr) {
+      lua_pushnil(state);
+      return 1;
+    }
+    const auto guid = data::to_string(userdata.collision_shape->GetAssetKey());
+    lua_pushlstring(state, guid.c_str(), guid.size());
+    return 1;
+  }
+
+  auto CollisionShapeTypeName(lua_State* state) -> int
+  {
+    lua_pushliteral(state, "CollisionShapeAsset");
+    return 1;
+  }
+
+  auto CollisionShapeToString(lua_State* state) -> int
+  {
+    const auto& userdata
+      = CheckAssetUserdata(state, 1, kCollisionShapeAssetMetatableName);
+    if (userdata.collision_shape == nullptr) {
+      lua_pushliteral(state, "CollisionShapeAsset(nil)");
+      return 1;
+    }
+    const auto text = AssetToString(
+      "CollisionShapeAsset", userdata.collision_shape->GetAssetKey());
+    lua_pushlstring(state, text.c_str(), text.size());
+    return 1;
+  }
+
   auto ScriptIsValid(lua_State* state) -> int
   {
     const auto& userdata
@@ -400,6 +441,29 @@ namespace {
     },
   });
 
+  constexpr auto kCollisionShapeAssetMethods = std::to_array<BindingFunction>({
+    {
+      .name = "is_valid",
+      .function = CollisionShapeIsValid,
+      .signature = "() -> boolean",
+    },
+    {
+      .name = "guid",
+      .function = CollisionShapeGuid,
+      .signature = "() -> string?",
+    },
+    {
+      .name = "type_name",
+      .function = CollisionShapeTypeName,
+      .signature = "() -> string",
+    },
+    {
+      .name = "to_string",
+      .function = CollisionShapeToString,
+      .signature = "() -> string",
+    },
+  });
+
   constexpr auto kScriptAssetMethods = std::to_array<BindingFunction>({
     {
       .name = "is_valid",
@@ -488,6 +552,11 @@ namespace {
       .methods = kGeometryAssetMethods,
     },
     {
+      .name = "CollisionShapeAsset",
+      .metatable = kCollisionShapeAssetMetatableName,
+      .methods = kCollisionShapeAssetMethods,
+    },
+    {
       .name = "ScriptAsset",
       .metatable = kScriptAssetMetatableName,
       .methods = kScriptAssetMethods,
@@ -553,6 +622,8 @@ auto RegisterContentUserdataMetatables(lua_State* state) -> void
     MaterialToString);
   RegisterMetatable(state, kGeometryAssetMetatableName, kGeometryAssetMethods,
     GeometryToString);
+  RegisterMetatable(state, kCollisionShapeAssetMetatableName,
+    kCollisionShapeAssetMethods, CollisionShapeToString);
   RegisterMetatable(
     state, kScriptAssetMetatableName, kScriptAssetMethods, ScriptToString);
   RegisterMetatable(state, kInputActionAssetMetatableName,
