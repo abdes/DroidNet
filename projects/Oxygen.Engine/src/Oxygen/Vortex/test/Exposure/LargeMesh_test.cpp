@@ -25,7 +25,17 @@ namespace oxygen::vortex::testing::exposure {
 
 namespace {
 
-  class LargeMeshGpuTest : public ExposureLightingGpuTest { };
+  class LargeMeshGpuTest : public ExposureLightingGpuTest {
+  protected:
+    auto SetUp() -> void override
+    {
+      // Set up in any case: TearDown() also runs for a test that is skipped.
+      ExposureLightingGpuTest::SetUp();
+#ifndef NDEBUG
+      GTEST_SKIP() << "it takes too long without optimization";
+#endif
+    }
+  };
 
   constexpr auto kVertices = std::uint32_t { 10'000'003U };
   constexpr auto kIndices = std::uint32_t { 30'000'003U };
@@ -73,9 +83,6 @@ namespace {
 //! frames to get there, and is drawn when all of it has arrived.
 NOLINT_TEST_F(LargeMeshGpuTest, MeshOfTenMillionVerticesIsDrawn)
 {
-#ifndef NDEBUG
-  GTEST_SKIP() << "it takes too long without optimization";
-#endif
   auto description = data::pak::geometry::GeometryAssetDesc {};
   description.lod_count = 1U;
   for (auto axis = 0U; axis < 3U; ++axis) {
