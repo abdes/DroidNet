@@ -16,10 +16,28 @@
 #include <fmt/chrono.h> // IWYU pragma: keep
 #include <fmt/format.h>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 
 namespace oxygen::examples::ui {
+
+namespace {
+
+  auto VerbosityOf(const LogSeverity severity) -> loguru::Verbosity
+  {
+    switch (severity) {
+    case LogSeverity::kError:
+      return loguru::Verbosity_ERROR;
+    case LogSeverity::kWarning:
+      return loguru::Verbosity_WARNING;
+    case LogSeverity::kInfo:
+      break;
+    }
+    return loguru::Verbosity_INFO;
+  }
+
+} // namespace
 
 auto ContentLog::Add(ContentLogEntry entry) -> std::uint64_t
 {
@@ -28,6 +46,8 @@ auto ContentLog::Add(ContentLogEntry entry) -> std::uint64_t
   if (entry.severity == LogSeverity::kError) {
     ++unseen_errors_;
   }
+  // The program's log has it too, for who does not see the panel.
+  VLOG_F(VerbosityOf(entry.severity), "Content {}", LineOf(entry));
   entries_.push_back(std::move(entry));
   return entries_.back().id;
 }
@@ -90,6 +110,18 @@ auto ContentLog::Matches(const ContentLogEntry& entry, const LogFilter& filter)
   return text.Matches(entry.code) || text.Matches(entry.message)
     || text.Matches(entry.path) || text.Matches(entry.asset)
     || text.Matches(entry.scene);
+}
+
+auto ContentLog::LineOf(const ContentLogEntry& entry) -> std::string
+{
+  auto line = fmt::format("[{}] {}", entry.code, entry.message);
+  if (!entry.details.empty()) {
+    line += ": " + entry.details;
+  }
+  if (!entry.path.empty()) {
+    line += " (" + entry.path + ")";
+  }
+  return line;
 }
 
 auto ContentLog::Text(const LogFilter& filter) const -> std::string

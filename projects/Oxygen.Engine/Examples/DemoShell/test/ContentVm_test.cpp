@@ -461,6 +461,19 @@ namespace {
     EXPECT_EQ(entry.cooked_source, scene->source_path);
   }
 
+  //! A host that was asked for a scene of no mounted source says so.
+  NOLINT_TEST_F(ContentVmTest, SceneThatNobodyHasIsLogged)
+  {
+    auto vm = MakeVm();
+
+    vm->NotifySceneNotFound("Atlantis");
+
+    const auto& entry = vm->Log().Entries().back();
+    EXPECT_EQ(entry.code, ui::log_codes::kSceneNotFound);
+    EXPECT_EQ(entry.scene, "Atlantis");
+    EXPECT_EQ(vm->Log().UnseenErrors(), 1U);
+  }
+
   //! The saved list mounts again, in its order, at the next launch.
   NOLINT_TEST_F(ContentVmTest, RestoresTheMountListFromItsKeys)
   {
@@ -578,6 +591,38 @@ namespace {
     EXPECT_EQ(vm->ChangedImportGroups(),
       std::vector { ui::ImportSettingsGroup::kTextures });
     EXPECT_EQ(vm->ModelRecordOf(model_).generation, generation_);
+  }
+
+  //! The Import tab need not list a model for it to be imported.
+  NOLINT_TEST_F(ContentVmModelTest, ImportsAModelByItsMountPath)
+  {
+    // Arrange
+    settings_.tab.gltf = false;
+    auto vm = MakeVm();
+    ASSERT_EQ(vm->Models().Find(model_), nullptr);
+
+    // Act
+    const auto started = vm->StartImport("/Showcase/SourceMedia/source.gltf",
+      ui::ContentVm::ImportSettingsSource::kRecord);
+    WaitForImport(*vm);
+
+    // Assert
+    EXPECT_TRUE(started.has_value()) << started.error();
+    EXPECT_TRUE(std::ranges::contains(vm->Log().Entries(),
+      ui::log_codes::kImportPublished, &ui::ContentLogEntry::code));
+  }
+
+  NOLINT_TEST_F(ContentVmModelTest, ImportThatCannotStartSaysWhy)
+  {
+    auto vm = MakeVm();
+
+    const auto started = vm->StartImport("/Showcase/SourceMedia/gone.gltf");
+
+    ASSERT_FALSE(started.has_value());
+    EXPECT_FALSE(vm->IsImportInProgress());
+    const auto& entry = vm->Log().Entries().back();
+    EXPECT_EQ(entry.code, ui::log_codes::kImportFailed);
+    EXPECT_EQ(entry.details, started.error());
   }
 
   //! A mounted record's selected generation is restored above the added

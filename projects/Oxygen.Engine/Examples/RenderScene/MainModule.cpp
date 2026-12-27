@@ -312,18 +312,14 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       }
     }
     if (match != nullptr) {
-      pending_scene_load_ = SceneLoadRequest {
-        .key = match->key,
-        .source_kind = match->source_kind,
-        .source_path = match->source_path,
-        .scene_name = match->name,
-      };
       startup_scene_load_requested_ = true;
       LOG_F(INFO,
         "RenderScene: Resolved startup scene override '{}' to scene='{}' "
         "key={} source='{}'",
         *startup_scene_name_, match->virtual_path, data::to_string(match->key),
         match->source_path.string());
+      // The panel asks for it as for any scene, so that it knows about it.
+      vm->RequestSceneLoad(*match);
     } else if (vm && !vm->IsMounting() && !pending_mounts_) {
       // Sources still mounting may hold the scene.
       if (!startup_cooked_root_added_) {
@@ -338,10 +334,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         });
       } else if (!startup_scene_missing_logged_) {
         startup_scene_missing_logged_ = true;
-        LOG_F(WARNING,
-          "RenderScene: Startup scene override '{}' did not match any mounted "
-          "scene",
-          *startup_scene_name_);
+        vm->NotifySceneNotFound(*startup_scene_name_);
       }
     }
   }

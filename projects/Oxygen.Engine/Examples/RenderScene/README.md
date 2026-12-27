@@ -5,6 +5,7 @@ with Vortex and Direct3D12. Use it to inspect materials, lighting, scripts and
 physics, or to explore imported models without an editor.
 
 [Start](#start) · [Load content](#load-content) ·
+[Drive it from a program](#drive-it-from-a-program) ·
 [Lighting](#lighting-and-preview-sun) · [Verify a scene](#verify-a-scene) ·
 [Repeatable runs](#settings-and-repeatable-runs) ·
 [Troubleshooting](#troubleshooting)
@@ -137,6 +138,18 @@ Interactive model imports publish model import records and immutable generations
 in RenderScene's `.scratch` project (see
 [Cook, package and play the examples](#cook-package-and-play-the-examples)).
 
+To import a model again without RenderScene, let ImportTool replay its record.
+This one prints its progress and errors, and suits scripts. From the engine
+folder, with the built tools on the PATH:
+
+```powershell
+$Scratch = "$PWD/Examples/RenderScene/.scratch"
+Oxygen.Cooker.ImportTool --no-tui gltf --root $Scratch --mount "Scratch=$Scratch/Scratch" --mount "Showcase=$PWD/Examples/Showcase/Content" --record "$Scratch/Scratch/main_sponza/NewSponza_Main_glTF_003.gltf.import.json" --output "$Scratch/.cooked/ModelGenerations"
+```
+
+Use `fbx` in place of `gltf` for an FBX model. RenderScene must not import the
+same model at that moment, and mounts the new generation at its next start.
+
 Transform baking can emit geometry variants named `__baked_<node>` while
 preserving scene placement. `mesh.transform_bake_retained` explains why a
 transform remains on a node, such as attachments, animation/skinning, or
@@ -187,6 +200,9 @@ substring.
 - Prefer a full virtual path or key; short substrings can match multiple scenes.
 - With `all.pak` mounted, `--scene` plays the scene from `all.pak` and mounts
   nothing else. The log names the resolved **source path**.
+- The scene loads like one that is picked in the panel: the panel shows it as
+  loaded, and it becomes the scene that the next start restores. When no source
+  has it, the Log tab says so (`scene.not_found`).
 - A scene loads from the top mounted source that holds it. A rebuilt pak is read
   again on **Remount**; a scene load never changes the mount list.
 - Without `--scene`, the UI can restore its last scene. If none loads, the app
@@ -209,6 +225,21 @@ require an exact name match.
 | `--debug-layer=true`, `--aftermath=true`  | Diagnostic tooling; mutually exclusive.                                                                                                                 |
 | `--gpu <name>`, `--gpu-id <id>`           | Prefer a GPU by part of its name or by PCI device id; mutually exclusive.                                                                               |
 | `--list-gpus`, `--json`                   | List the GPUs with their ids, requirements and features, then exit; `--json` prints a typed JSON array.                                                 |
+
+## Drive it from a program
+
+With `--control`, a program can run every command of the panels. These answer
+what a person reads on the screen:
+
+| Command                                            | Its answer                                                                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `demo.content.status`                              | What is being mounted, loaded and imported, and the scene on screen                                                                        |
+| `demo.content.log`                                 | The rows of the Log tab with their `id`. With `after`, only those after that row                                                           |
+| `demo.content.import`, `demo.content.import_as_is` | That the import has started, or why not. They take the model's file or its mount path, such as `/main_sponza/NewSponza_Main_glTF_003.gltf` |
+
+An import takes a while, so its command does not wait for the end. The log then
+gets `import.published`, `import.failed` or `import.cancelled`. Everything in
+the Log tab is in the program's log as well.
 
 ## Lighting and preview sun
 

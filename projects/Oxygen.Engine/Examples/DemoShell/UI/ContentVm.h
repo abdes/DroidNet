@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -126,6 +127,9 @@ public:
   auto NotifySceneLoadCompleted(const data::AssetKey& key, bool success,
     std::string_view error = {}) -> void;
 
+  //! The host was asked for the scene `name` and no mounted source holds it.
+  auto NotifySceneNotFound(std::string_view name) -> void;
+
   //! Mounts the saved list and records and loads the saved scene once its
   //! source is mounted. Runs once.
   auto RestorePersistedState() -> void;
@@ -224,12 +228,18 @@ public:
   [[nodiscard]] auto IsImporterRestartPending() const -> bool;
   auto RestartImportService() -> void;
 
-  auto StartImport(const std::filesystem::path& model,
-    ImportSettingsSource settings = ImportSettingsSource::kPanel) -> void;
+  //! Whether an import has started, or why not. The log has the reason too.
+  using ImportStart = std::expected<void, std::string>;
+
+  //! Imports a model of any source mount, given as a file or as its mount
+  //! path. The log tells how it ends.
+  auto StartImport(const std::filesystem::path& requested,
+    ImportSettingsSource settings = ImportSettingsSource::kPanel)
+    -> ImportStart;
   //! Imports the model `file` with the panel's settings, from anywhere: a
   //! file in no source folder has its folder added as one first, since its
   //! record names it through a source mount. Lists that folder's models.
-  auto ImportFile(const std::filesystem::path& file) -> void;
+  auto ImportFile(const std::filesystem::path& file) -> ImportStart;
   auto CancelActiveImport() -> void;
   [[nodiscard]] auto IsImportInProgress() const -> bool;
   [[nodiscard]] auto GetImportProgress() const -> ImportProgressView;

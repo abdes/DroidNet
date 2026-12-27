@@ -38,6 +38,10 @@ namespace content_commands {
   inline constexpr std::string_view kUnloadScene = "demo.content.unload_scene";
   inline constexpr std::string_view kCancelSceneLoad = "demo.content.cancel_scene_load";
 
+  // For programs that drive the panel.
+  inline constexpr std::string_view kStatus = "demo.content.status";
+  inline constexpr std::string_view kLog = "demo.content.log";
+
   // Import.
   inline constexpr std::string_view kImport = "demo.content.import";
   inline constexpr std::string_view kImportAsIs = "demo.content.import_as_is";

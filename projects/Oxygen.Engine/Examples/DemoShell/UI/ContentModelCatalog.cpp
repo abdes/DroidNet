@@ -188,6 +188,25 @@ auto ContentModelCatalog::SourceMounts() const -> std::vector<SourceMountEntry>
   return entries;
 }
 
+auto ContentModelCatalog::MakeEntry(const content::import::MountTable& mounts,
+  const content::import::MountedSource& source,
+  const content::import::ImportFormat format) -> ModelEntry
+{
+  auto model = ModelEntry {
+    .file = source.file,
+    .mount_path = source.mount_path,
+    .folder = FolderInMount(source.mount_path),
+    .format = format,
+    .identity = ScratchModelVirtualPath(source.mount_path),
+  };
+  auto findings = std::vector<content::import::ImportDiagnostic> {};
+  if (const auto record = content::import::ModelImportRecord::RecordPathOf(
+        mounts, model.identity, findings)) {
+    model.record = *record;
+  }
+  return model;
+}
+
 auto ContentModelCatalog::Scan(
   const std::string_view name, const Formats formats) -> void
 {
@@ -218,18 +237,7 @@ auto ContentModelCatalog::Scan(
     if (!located) {
       continue;
     }
-    auto model = ModelEntry {
-      .file = located->file,
-      .mount_path = located->mount_path,
-      .folder = FolderInMount(located->mount_path),
-      .format = *format,
-      .identity = ScratchModelVirtualPath(located->mount_path),
-    };
-    if (const auto record = content::import::ModelImportRecord::RecordPathOf(
-          *mounts_, model.identity, findings)) {
-      model.record = *record;
-    }
-    models_.push_back(std::move(model));
+    models_.push_back(MakeEntry(*mounts_, *located, *format));
   }
   if (error) {
     LOG_F(WARNING, "Content models: scanning '{}' stopped: {}",
@@ -270,6 +278,28 @@ auto ContentModelCatalog::Find(const std::filesystem::path& file) const
 {
   const auto found = std::ranges::find(models_, file, &ModelEntry::file);
   return found == models_.end() ? nullptr : &*found;
+}
+
+auto ContentModelCatalog::Locate(const std::filesystem::path& model) const
+  -> std::optional<ModelEntry>
+{
+  const auto format = FormatOf(model, Formats {});
+  if (!mounts_ || !format) {
+    return std::nullopt;
+  }
+  auto findings = std::vector<content::import::ImportDiagnostic> {};
+  // A mount path has a root folder and no drive.
+  const auto is_mount_path = model.has_root_directory() && !model.is_absolute();
+  const auto mount_path = model.generic_string();
+  const auto located = is_mount_path
+    ? mounts_->LocateSource(
+        { .text = mount_path, .json_pointer = {} }, findings)
+    : mounts_->MountPathOf(model, findings);
+  if (!located || !Exists(located->file)
+    || mounts_->IsInOutputFolder(located->file)) {
+    return std::nullopt;
+  }
+  return MakeEntry(*mounts_, *located, *format);
 }
 
 auto ContentModelCatalog::ReadRecord(const ModelEntry& model,

@@ -6,6 +6,8 @@
 
 #include <filesystem>
 #include <functional>
+#include <string>
+#include <string_view>
 #include <system_error>
 
 #include "DemoShell/PanelCommands.h"
@@ -14,6 +16,7 @@
 #include "DemoShell/Services/SettingsService.h"
 #include "DemoShell/UI/ContentImportTab.h"
 #include "DemoShell/UI/ContentLoaderPanel.h"
+#include "DemoShell/UI/ContentLog.h"
 #include "DemoShell/UI/ContentLogTab.h"
 #include "DemoShell/UI/ContentMountsTab.h"
 #include "DemoShell/UI/ContentPanelCommands.h"
@@ -22,9 +25,11 @@
 #include "DemoShell/UI/ContentVm.h"
 #include "DemoShell/test/ContentFixtures.h"
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Uuid.h>
+#include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Testing/GTest.h>
@@ -175,6 +180,44 @@ NOLINT_TEST_F(ContentLoaderPanelTest, CommandsChangeTheSettings)
   EXPECT_FALSE(settings_.GetImportTab().fbx);
   ASSERT_EQ(settings_.GetMountSources().size(), 1U);
   EXPECT_EQ(settings_.GetMountSources().front().path, Root() / "Showcase");
+}
+
+//! A program that drives the panel learns that an import did not start, and
+//! what the panel does and has logged.
+NOLINT_TEST_F(ContentLoaderPanelTest, CommandsAnswerPrograms)
+{
+  // Arrange
+  ui::ContentVm vm { observer_ptr { &settings_ }, observer_ptr { &browser_ },
+    nullptr };
+  commands::CommandRegistry registry;
+  PanelCommands commands { observer_ptr { &registry }, nullptr };
+  const ui::ContentLoaderPanel panel { observer_ptr { &vm },
+    observer_ptr { &commands } };
+  const auto run = [&registry](const std::string_view name,
+                     const nlohmann::json& arguments
+                     = nlohmann::json::object()) -> commands::CommandResult {
+    const auto invocation = registry.BindJson(name, arguments);
+    if (invocation.has_error()) {
+      return invocation.error();
+    }
+    return registry.Execute(invocation.value(), {});
+  };
+
+  // Act
+  const auto import = run(cc::kImport, { { "value", "/Nowhere/ship.gltf" } });
+  const auto status = run(cc::kStatus);
+  const auto log = run(cc::kLog);
+
+  // Assert
+  EXPECT_EQ(import.status, commands::ExecutionStatus::kInvalidArguments);
+  EXPECT_FALSE(import.error.empty());
+  EXPECT_TRUE(status.data.at("loaded").is_null());
+  EXPECT_TRUE(status.data.at("importing").is_null());
+  ASSERT_FALSE(log.data.empty());
+  const auto& last = log.data.back();
+  EXPECT_EQ(last.at("code").get<std::string>(), ui::log_codes::kImportFailed);
+  EXPECT_EQ(last.at("details").get<std::string>(), import.error);
+  EXPECT_TRUE(run(cc::kLog, { { "after", last.at("id") } }).data.empty());
 }
 
 //! Commands registered by the panel go away with its `PanelCommands`.

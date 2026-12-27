@@ -16,8 +16,10 @@
 #include "DemoShell/PanelCommands.h"
 #include "DemoShell/Services/ContentSettingsService.h"
 #include "DemoShell/UI/ContentImportProfile.h"
+#include "DemoShell/UI/ContentLog.h"
 #include "DemoShell/UI/ContentPanelCommands.h"
 #include "DemoShell/UI/ContentVm.h"
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -172,6 +174,11 @@ namespace {
           for (const auto& scene : group.scenes) {
             if (nostd::to_string(scene.key) == wanted
               || scene.virtual_path == wanted) {
+              if (const auto* const loading = vm->LoadingScene()) {
+                return commands::CommandResult::Failure(
+                  commands::ExecutionStatus::kError,
+                  loading->name + " is being loaded");
+              }
               vm->RequestSceneLoad(scene);
               return commands::CommandResult::Success();
             }
@@ -192,21 +199,141 @@ namespace {
       "Clear the content panel's log", [vm] -> void { vm->ClearLog(); });
   }
 
+  //! What the panel is doing now, for a program that waits for it.
+  auto StatusOf(const ContentVm& vm) -> nlohmann::json
+  {
+    auto status = nlohmann::json {
+      { "mounting", vm.IsMounting() },
+      { "loading", nullptr },
+      { "loaded", nullptr },
+      { "importing", nullptr },
+    };
+    if (const auto* const loading = vm.LoadingScene()) {
+      status["loading"] = loading->virtual_path;
+    }
+    if (const auto& loaded = vm.GetLoadedScene()) {
+      status["loaded"] = {
+        { "scene", loaded->scene.virtual_path },
+        { "source", loaded->scene.source_path.generic_string() },
+        { "assets", loaded->asset_count },
+        { "milliseconds", loaded->load_time.count() },
+      };
+    }
+    if (vm.IsImportInProgress()) {
+      const auto progress = vm.GetImportProgress();
+      status["importing"] = {
+        { "model", progress.model.generic_string() },
+        { "phase", progress.phase },
+        { "item", progress.item },
+        { "progress", progress.progress },
+      };
+    }
+    return status;
+  }
+
+  auto RegisterQueryCommands(
+    PanelCommands& commands, observer_ptr<ContentVm> vm) -> void
+  {
+    commands.Add({
+      .name = Name(cc::kStatus),
+      .label = "Content Status",
+      .help = "What is mounted, loaded and imported at this moment",
+      .handler = [vm](const commands::CommandArgs&,
+                   const commands::CommandContext&) -> commands::CommandResult {
+        auto status = StatusOf(*vm);
+        auto text = status.dump(2);
+        return commands::CommandResult::Success(
+          std::move(text), std::move(status));
+      },
+    });
+    commands.Add({
+      .name = Name(cc::kLog),
+      .label = "Content Log",
+      .help = "The rows of the content panel's log after the row `after`",
+      .params = {
+        commands::CommandParam {
+          .name = "after",
+          .type = commands::ParamType::kInt,
+          .help = "The last row that the caller has seen",
+          .required = false,
+          .default_value = commands::ParamValue { std::int64_t { 0 } },
+        },
+      },
+      .handler = [vm](const commands::CommandArgs& args,
+                   const commands::CommandContext&) -> commands::CommandResult {
+        const auto after = static_cast<std::uint64_t>(args.GetInt("after"));
+        auto rows = nlohmann::json::array();
+        auto text = std::string {};
+        for (const auto& entry : vm->Log().Entries()) {
+          if (entry.id <= after) {
+            continue;
+          }
+          rows.push_back({
+            { "id", entry.id },
+            { "severity", nostd::to_string(entry.severity) },
+            { "code", entry.code },
+            { "message", entry.message },
+            { "details", entry.details },
+            { "path", entry.path },
+          });
+          text += ContentLog::LineOf(entry) + '\n';
+        }
+        return commands::CommandResult::Success(
+          std::move(text), std::move(rows));
+      },
+    });
+  }
+
+  //! Registers a command that starts the import of a model and fails with the
+  //! reason when it cannot.
+  auto AddImport(PanelCommands& commands, const std::string_view name,
+    std::string label, std::string help,
+    std::function<ContentVm::ImportStart(const std::string&)> start) -> void
+  {
+    commands.Add({
+      .name = Name(name),
+      .label = std::move(label),
+      .help = std::move(help),
+      .params = {
+        commands::CommandParam {
+          .name = "value",
+          .type = commands::ParamType::kString,
+          .help = "The model's file, or its mount path",
+          .required = true,
+          .rest_of_line = true,
+        },
+      },
+      .handler = [start = std::move(start)](const commands::CommandArgs& args,
+                   const commands::CommandContext&) -> commands::CommandResult {
+        const auto& model = args.GetString("value");
+        if (const auto started = start(model); !started) {
+          return commands::CommandResult::Failure(
+            commands::ExecutionStatus::kInvalidArguments, started.error());
+        }
+        return commands::CommandResult::Success("Importing " + model);
+      },
+    });
+  }
+
   auto RegisterImportTabCommands(
     PanelCommands& commands, observer_ptr<ContentVm> vm) -> void
   {
-    commands.AddText(Name(cc::kImport), "Import Model",
-      "Import a model file with the panel's settings",
-      [vm](const std::string& path) -> void { vm->StartImport(path); });
-    commands.AddText(Name(cc::kImportAsIs), "Reimport As Is",
-      "Import a model file with its record's settings",
-      [vm](const std::string& path) -> void {
-        vm->StartImport(path, ContentVm::ImportSettingsSource::kRecord);
+    AddImport(commands, cc::kImport, "Import Model",
+      "Import a model of a source mount with the panel's settings",
+      [vm](const std::string& model) -> ContentVm::ImportStart {
+        return vm->StartImport(model);
       });
-    commands.AddText(Name(cc::kImportFile), "Import Model File",
+    AddImport(commands, cc::kImportAsIs, "Reimport As Is",
+      "Import a model of a source mount with its record's settings",
+      [vm](const std::string& model) -> ContentVm::ImportStart {
+        return vm->StartImport(model, ContentVm::ImportSettingsSource::kRecord);
+      });
+    AddImport(commands, cc::kImportFile, "Import Model File",
       "Import a model file from anywhere, adding its folder as a source "
       "folder when no source folder holds it",
-      [vm](const std::string& path) -> void { vm->ImportFile(path); });
+      [vm](const std::string& file) -> ContentVm::ImportStart {
+        return vm->ImportFile(file);
+      });
     commands.AddAction(Name(cc::kCancelImport), "Cancel Import",
       "Cancel the running import", [vm] -> void { vm->CancelActiveImport(); });
     commands.AddAction(Name(cc::kRefreshModels), "Refresh Models",
@@ -528,6 +655,7 @@ auto RegisterContentCommands(
 {
   RegisterMountCommands(commands, vm);
   RegisterSceneCommands(commands, vm);
+  RegisterQueryCommands(commands, vm);
   RegisterImportTabCommands(commands, vm);
   RegisterContentOptionCommands(commands, vm);
   RegisterGeometryCommands(commands, vm);

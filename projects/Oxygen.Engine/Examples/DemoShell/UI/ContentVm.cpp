@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -658,6 +659,16 @@ auto ContentVm::NotifySceneLoadCompleted(const data::AssetKey& key,
   RememberLoadedScene(loaded);
 }
 
+auto ContentVm::NotifySceneNotFound(const std::string_view name) -> void
+{
+  log_.Add({
+    .severity = LogSeverity::kError,
+    .code = std::string(log_codes::kSceneNotFound),
+    .message = fmt::format("No mounted source has the scene '{}'", name),
+    .scene = std::string(name),
+  });
+}
+
 auto ContentVm::RememberLoadedScene(const LoadedScene& loaded) -> void
 {
   loaded_scene_ = loaded;
@@ -775,18 +786,19 @@ auto ContentVm::RestartImportService() -> void
     = std::make_unique<content::import::AsyncImportService>(running_importer_);
 }
 
-auto ContentVm::StartImport(const std::filesystem::path& model_file,
-  const ImportSettingsSource settings) -> void
+auto ContentVm::StartImport(const std::filesystem::path& requested,
+  const ImportSettingsSource settings) -> ImportStart
 {
   if (IsImportInProgress()) {
-    return;
+    return std::unexpected(
+      import_.model.filename().string() + " is being imported");
   }
-  const auto* model = models_.Find(model_file);
   const auto* mounts = models_.Mounts();
+  const auto model = models_.Locate(requested);
+  const auto& model_file = model ? model->file : requested;
   try {
-    if (model == nullptr || mounts == nullptr) {
-      throw std::invalid_argument(
-        "Not a model of a source mount: " + model_file.string());
+    if (!model || mounts == nullptr) {
+      throw std::invalid_argument("No source mount holds this model");
     }
     auto location = ModelImportRecord::LocateRecord({
       .source = model->file,
@@ -849,13 +861,16 @@ auto ContentVm::StartImport(const std::filesystem::path& model_file,
       .details = error.what(),
       .path = model_file.generic_string(),
     });
+    return std::unexpected(std::string(error.what()));
   }
+  return {};
 }
 
-auto ContentVm::ImportFile(const std::filesystem::path& file) -> void
+auto ContentVm::ImportFile(const std::filesystem::path& file) -> ImportStart
 {
   if (IsImportInProgress()) {
-    return;
+    return std::unexpected(
+      import_.model.filename().string() + " is being imported");
   }
   std::error_code error;
   const auto model = std::filesystem::weakly_canonical(file, error);
@@ -869,7 +884,8 @@ auto ContentVm::ImportFile(const std::filesystem::path& file) -> void
   if (!mount) {
     mount = AddSourceFolder(model.parent_path());
     if (!mount) {
-      return;
+      return std::unexpected(
+        "Its folder cannot be a source folder, and the log says why");
     }
   }
   // The model is listed: its folder's mount, its format shown.
@@ -880,7 +896,7 @@ auto ContentVm::ImportFile(const std::filesystem::path& file) -> void
   tab.glb = tab.glb || own.glb;
   tab.gltf = tab.gltf || own.gltf;
   SetImportTab(tab);
-  StartImport(model);
+  return StartImport(model);
 }
 
 auto ContentVm::CancelActiveImport() -> void

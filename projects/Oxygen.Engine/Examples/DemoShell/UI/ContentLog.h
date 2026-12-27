@@ -34,6 +34,7 @@ namespace log_codes {
     = "mount.generation_failed";
   inline constexpr std::string_view kSceneLoaded = "scene.loaded";
   inline constexpr std::string_view kSceneLoadFailed = "scene.load_failed";
+  inline constexpr std::string_view kSceneNotFound = "scene.not_found";
   inline constexpr std::string_view kSceneLoadCancelled
     = "scene.load_cancelled";
   inline constexpr std::string_view kImportPublished = "import.published";
@@ -94,6 +95,10 @@ public:
     -> std::uint64_t;
 
   auto Clear() -> void;
+
+  //! `entry` in one line, without its time: its code and message, and its
+  //! details and path when it has them.
+  [[nodiscard]] static auto LineOf(const ContentLogEntry& entry) -> std::string;
 
   [[nodiscard]] auto Entries() const noexcept
     -> const std::vector<ContentLogEntry>&

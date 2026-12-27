@@ -134,6 +134,15 @@ public:
   [[nodiscard]] auto Find(const std::filesystem::path& file) const
     -> const ModelEntry*;
 
+  //! The model file `model` of any source mount, listed or not.
+  /*!
+   @param model The file, or its mount path, such as
+     `/Showcase/SourceMedia/DCC/dino-a.fbx`.
+   @return The model, or nothing when no source mount holds such a file.
+  */
+  [[nodiscard]] auto Locate(const std::filesystem::path& model) const
+    -> std::optional<ModelEntry>;
+
   //! Reads the record of `model` for the details of the selected model.
   [[nodiscard]] auto ReadRecord(const ModelEntry& model,
     std::string_view panel_settings,
@@ -154,6 +163,10 @@ public:
     const ModelEntry& model, const TextFilter& filter) -> bool;
 
 private:
+  [[nodiscard]] static auto MakeEntry(const content::import::MountTable& mounts,
+    const content::import::MountedSource& source,
+    content::import::ImportFormat format) -> ModelEntry;
+
   std::optional<content::import::MountTable> mounts_;
   std::vector<ModelEntry> models_;
   std::set<std::filesystem::path> failed_;
