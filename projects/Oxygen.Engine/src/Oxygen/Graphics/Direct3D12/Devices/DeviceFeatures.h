@@ -64,8 +64,8 @@ struct DeviceRequirements {
   //! Direct light is added to the scene color, in either of its formats, by a
   //! compute shader that reads it first.
   bool typed_uav_loads { true };
-  //! The shadow maps of all lamps are drawn at once: the vertex shader says
-  //! into which layer.
+  //! The shadow maps of all local lights are drawn at once: the vertex shader
+  //! says into which layer.
   bool layer_from_vertex_shader { true };
 };
 

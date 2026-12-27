@@ -3,6 +3,7 @@
 // copy at https://opensource.org/licenses/BSD-3-Clause.
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -45,6 +46,7 @@
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
+#include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
@@ -254,15 +256,13 @@ auto ManyLightBaseline::SetupCase() -> void
     output.grid = lighting->InspectGridResources(context.current_view.view_id);
     const auto* owner = RendererPublicationProbe::GetSceneRenderer(*renderer_);
     const auto* shadows = RendererPublicationProbe::GetShadowService(*owner);
-    if (const auto data
-      = shadows->InspectShadowData(context.current_view.view_id)) {
-      output.point_shadows
-        = static_cast<unsigned>(data->cube_local_records.size());
-      output.spot_shadows
-        = static_cast<unsigned>(data->projected_local_records.size());
-      output.quality_omissions
-        = static_cast<unsigned>(data->local_quality_omissions.size());
-    }
+    const auto local_shadows
+      = shadows->InspectLocalShadows(context.current_view.view_id);
+    output.point_shadows = static_cast<unsigned>(local_shadows.points.size());
+    output.spot_shadows = static_cast<unsigned>(local_shadows.spots.size());
+    output.quality_omissions
+      = static_cast<unsigned>(std::ranges::count(local_shadows.references,
+        kShadowCoverageQualityOmitted, &LightShadowReference::coverage_state));
   };
   auto& diagnostics = renderer_->GetDiagnosticsService();
   diagnostics.SetHdrPrecisionControl(HdrPrecisionControl::kProduction);

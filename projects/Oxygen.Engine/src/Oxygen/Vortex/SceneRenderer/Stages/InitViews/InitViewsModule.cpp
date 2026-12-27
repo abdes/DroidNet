@@ -309,10 +309,6 @@ auto InitViewsModule::Execute(const RenderContext& ctx) -> void
     current_motion_vector_status_buffer_.get(),
     previous_motion_vector_status_buffer_.get(),
     velocity_draw_metadata_buffer_.get(), ctx);
-  const auto prepared_scene = KeepScene(ctx);
-  if (prepared_scene != nullptr) {
-    prepared_scene->Prepare(ctx.frame_sequence);
-  }
   const auto runtime_motion_producer
     = renderer_.GetRuntimeMotionProducerModule();
   const auto runtime_motion_snapshot = runtime_motion_producer != nullptr
@@ -321,6 +317,10 @@ auto InitViewsModule::Execute(const RenderContext& ctx) -> void
     : nullptr;
   const auto motion = CollectMaterialMotion(
     runtime_motion_snapshot, renderer_.GetDeformationHistoryCache());
+  const auto prepared_scene = KeepScene(ctx);
+  if (prepared_scene != nullptr) {
+    prepared_scene->Prepare(ctx.frame_sequence, FindDeformedShapes(motion));
+  }
 
   for (const auto& view_entry : ctx.frame_views) {
     if (!view_entry.is_scene_view || view_entry.resolved_view == nullptr) {
@@ -388,7 +388,6 @@ auto InitViewsModule::PublishDraws(sceneprep::PreparedScene& scene) -> void
     frame.transparent_runs = frame.draw_runs.subspan(opaque.size());
     frame.transparent_triangle_count = shown.draws.TriangleCount(draws);
     frame.draw_row_count = static_cast<std::uint32_t>(draws.RowCount());
-    frame.shadow_casters = scene.ShadowCastersOf(view);
 
     frame.bindless_shape_rows_slot = scene.Shapes().OnGpu().GetSrv();
     frame.bindless_draw_rows_slot = draws.OnGpu().GetSrv();

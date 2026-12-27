@@ -1656,8 +1656,8 @@ infrastructure that Vortex must preserve intact:
 9. Every mesh draw, direct or indirect, carries the index of its `DrawRow` in
    `StartInstanceLocation`: `Draw(count, 1, 0, draw_index)`, or the
    `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. A draw for one
-   side of the shadow map of a lamp carries the index of a pair instead, which
-   has the draw and the side. Vertex shaders get the index from
+   side of the shadow map of a local light carries the index of a pair instead,
+   which has the draw and the side. Vertex shaders get the index from
    `ResolveDrawIndex`, the only place that knows how a command says it, and
    forward it to the pixel shader as a `nointerpolation` `DRAW_INDEX` attribute.
    Indirect draws and dispatches use plain `DRAW` and `DISPATCH` command

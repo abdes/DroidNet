@@ -4,13 +4,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-// Finds which casters can be seen on which sides of the shadow maps of lamps,
+// Finds which casters can be seen on which sides of the shadow maps of local lights,
 // and writes a draw command for each such pair.
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
 #include "Vortex/Contracts/Draw/DrawClipBox.hlsli"
 #include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
+#include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowPassContracts.hlsli"
 #include "Vortex/Stages/Occlusion/ListedRuns.hlsli"
 
@@ -36,7 +37,7 @@ void ShadowSidesResetCS(uint3 dispatch_id : SV_DispatchThreadID)
     counts[dispatch_id.x] = 0u;
 }
 
-// True when the lamp reaches the sphere around the box of the caster.
+// True when the local light reaches the sphere around the box of the caster.
 static bool Reaches(float4 reach, float4x4 world, DrawRow caster)
 {
     const float3 middle = mul(world, float4(caster.box_center, 1.0f)).xyz;
@@ -49,7 +50,7 @@ static bool Reaches(float4 reach, float4x4 world, DrawRow caster)
     return dot(apart, apart) <= sum * sum;
 }
 
-// One group takes one lamp and 64 draws.
+// One group takes one local light and 64 draws.
 [shader("compute")]
 [numthreads(DRAWS_PER_GROUP, 1, 1)]
 void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
@@ -74,13 +75,17 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         || !TryLoadShapeRow(draws.shape_rows_slot, caster.shape_index, shape)) {
         return;
     }
+    // The box goes where a material moves the vertices.
+    const float3 offset = ResolveDrawWorldOffset(draws, draw_index);
+    float4x4 world = shape.world;
+    world._m03_m13_m23 += offset;
     StructuredBuffer<ShadowSideLight> lights
         = ResourceDescriptorHeap[pass.lights_srv];
     const ShadowSideLight light = lights[batch.first_light + dispatch_id.y];
 
     // Without a usable box there is nothing to test.
     const bool on_all_sides = caster.always_visible != 0u;
-    if (!on_all_sides && !Reaches(light.reach, shape.world, caster)) {
+    if (!on_all_sides && !Reaches(light.reach, world, caster)) {
         return;
     }
 
@@ -94,7 +99,7 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         const uint side = light.first_side + i;
         if (!on_all_sides
             && IsOutsideClipVolume(
-                ProjectDrawBox(sides[side].light_view_projection, shape.world,
+                ProjectDrawBox(sides[side].light_view_projection, world,
                     caster.box_center, caster.box_extent))) {
             continue;
         }

@@ -42,7 +42,7 @@ auto LightRows::Add() -> LightHandle
   return handle;
 }
 
-auto LightRows::Write(const LightIndex index, const LocalLight& light,
+auto LightRows::Write(const LocalLightIndex index, const LocalLight& light,
   const std::optional<ForwardLocalLightRecord>& record) -> void
 {
   on_cpu_.at(index.get()) = light;
@@ -67,11 +67,11 @@ auto LightRows::AddBatches(
   if (unsent_.empty()) {
     return true;
   }
-  auto lights
-    = unsent_ | std::views::keys | std::ranges::to<std::vector<LightIndex>>();
+  auto lights = unsent_ | std::views::keys
+    | std::ranges::to<std::vector<LocalLightIndex>>();
   std::ranges::sort(lights);
-  const auto batch = row_write_pass.MakeBatch(
-    on_gpu_, lights, [this](const LightIndex light) -> ForwardLocalLightRecord {
+  const auto batch = row_write_pass.MakeBatch(on_gpu_, lights,
+    [this](const LocalLightIndex light) -> ForwardLocalLightRecord {
       return unsent_.at(light);
     });
   if (!batch) {

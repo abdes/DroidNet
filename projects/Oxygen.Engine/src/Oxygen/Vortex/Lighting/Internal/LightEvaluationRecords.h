@@ -29,7 +29,7 @@ namespace oxygen::vortex::lighting::internal {
  \return Why its values cannot be used, when they cannot.
 */
 [[nodiscard]] auto ResolveLocalLightRecord(
-  const LocalLight& light, LightIndex index)
+  const LocalLight& light, LocalLightIndex index)
   -> std::expected<ForwardLocalLightRecord, LightingPreparationError>;
 
 } // namespace oxygen::vortex::lighting::internal

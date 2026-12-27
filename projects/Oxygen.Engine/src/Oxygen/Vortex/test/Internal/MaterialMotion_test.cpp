@@ -8,6 +8,7 @@
 #include <tuple>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/SceneSync/RuntimeMotionProducerModule.h>
 #include <Oxygen/Testing/GTest.h>
@@ -80,6 +81,39 @@ namespace {
     ASSERT_EQ(motion.parts.size(), 1U);
     EXPECT_EQ(motion.current_offsets.front().parameter_block0.front(), 2.0F);
     EXPECT_EQ(motion.previous_offsets.front().parameter_block0.front(), 1.0F);
+  }
+
+  //! Two parts of one plant, and a part that only says that it moves.
+  NOLINT_TEST(MaterialMotionTest, DeformedShapesAreThoseWhoseVerticesMove)
+  {
+    const auto offset_part
+      = [](const std::uint32_t node, const float x) -> auto {
+      auto part = PartOf(node);
+      part.capabilities.uses_world_position_offset = true;
+      part.has_runtime_wpo_input = true;
+      part.wpo_parameter_block0 = { x, 0.0F, 0.0F, 0.0F };
+      return part;
+    };
+    auto other_part = offset_part(1U, -2.0F);
+    other_part.key.submesh_index = data::SubmeshIndex { 1U };
+    auto motion_vector = PartOf(3U);
+    motion_vector.capabilities.uses_motion_vector_world_offset = true;
+    motion_vector.has_runtime_motion_vector_input = true;
+    const auto snapshot = PublishedRuntimeMotionSnapshot {
+      .material_motion_states
+      = { offset_part(1U, 1.0F), other_part, motion_vector },
+    };
+
+    auto history = internal::DeformationHistoryCache {};
+    const auto first = FindDeformedShapes(Collect(snapshot, history, 1U));
+    ASSERT_EQ(first.size(), 1U);
+    EXPECT_EQ(first.front().node, other_part.key.node_handle);
+    EXPECT_FLOAT_EQ(first.front().swing, 2.0F);
+    EXPECT_TRUE(first.front().moves);
+
+    const auto second = FindDeformedShapes(Collect(snapshot, history, 2U));
+    ASSERT_EQ(second.size(), 1U);
+    EXPECT_FALSE(second.front().moves);
   }
 
 } // namespace

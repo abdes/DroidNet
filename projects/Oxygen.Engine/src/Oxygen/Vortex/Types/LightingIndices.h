@@ -27,9 +27,9 @@ inline constexpr AtmosphereLightIndex kInvalidAtmosphereLightIndex {
 
 //! Where the `ForwardLocalLightRecord` of a point or spot light is. The light
 //! keeps it as long as it lives.
-using LightIndex = NamedType<std::uint32_t, struct LightIndexTag, Comparable,
-  Printable, Hashable>;
-inline constexpr LightIndex kInvalidLightIndex {
+using LocalLightIndex = NamedType<std::uint32_t, struct LocalLightIndexTag,
+  Comparable, Printable, Hashable>;
+inline constexpr LocalLightIndex kInvalidLocalLightIndex {
   kInvalidLightingArrayIndexValue,
 };
 
@@ -88,10 +88,10 @@ static_assert(sizeof(AtmosphereLightIndex) == 4U);
 static_assert(alignof(AtmosphereLightIndex) == 4U);
 static_assert(std::is_standard_layout_v<AtmosphereLightIndex>);
 static_assert(std::is_trivially_copyable_v<AtmosphereLightIndex>);
-static_assert(sizeof(LightIndex) == 4U);
-static_assert(alignof(LightIndex) == 4U);
-static_assert(std::is_standard_layout_v<LightIndex>);
-static_assert(std::is_trivially_copyable_v<LightIndex>);
+static_assert(sizeof(LocalLightIndex) == 4U);
+static_assert(alignof(LocalLightIndex) == 4U);
+static_assert(std::is_standard_layout_v<LocalLightIndex>);
+static_assert(std::is_trivially_copyable_v<LocalLightIndex>);
 static_assert(sizeof(LightSelectionIndex) == 4U);
 static_assert(alignof(LightSelectionIndex) == 4U);
 static_assert(std::is_standard_layout_v<LightSelectionIndex>);

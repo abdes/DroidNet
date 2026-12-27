@@ -32,17 +32,13 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Graphics/Common/Types/ResourceViewType.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
-#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
-#include <Oxygen/Vortex/Shadows/Internal/ShadowEligibility.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
-#include <Oxygen/Vortex/Types/LocalLight.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex::shadows::internal {
 
@@ -77,8 +73,6 @@ namespace {
     kHighDirectionalResolution,
     kUltraDirectionalResolution,
   };
-  constexpr auto kLocalRequestedResolutions
-    = std::array { 512U, 1024U, 2048U, 2048U };
 
   auto ResolveDirectionalResolutionRequest(
     const scene::ShadowResolutionHint hint) -> std::uint32_t
@@ -87,16 +81,6 @@ namespace {
     return index < kDirectionalRequestedResolutions.size()
       ? kDirectionalRequestedResolutions.at(index)
       : kDirectionalRequestedResolutions.front();
-  }
-
-  auto ResolveLocalResolutionRequest(const scene::ShadowResolutionHint hint)
-    -> std::uint32_t
-  {
-    const auto index = static_cast<std::size_t>(hint);
-    return index < kLocalRequestedResolutions.size()
-      ? kLocalRequestedResolutions.at(index)
-      : kLocalRequestedResolutions.at(
-          static_cast<std::size_t>(scene::ShadowResolutionHint::kMedium));
   }
 
   auto ResolveDirectionalResolutionBudget(const ShadowQualityTier quality_tier)
@@ -132,9 +116,9 @@ namespace {
 } // namespace
 
 ConventionalShadowTargetAllocator::ConventionalShadowTargetAllocator(
-  Renderer& renderer)
+  Renderer& renderer, MakeRoom make_room)
   : renderer_(renderer)
-
+  , make_room_(std::move(make_room))
 {
 }
 
@@ -148,7 +132,6 @@ ConventionalShadowTargetAllocator::~ConventionalShadowTargetAllocator()
     local_pool_->closed = true;
     local_pool_->reuse.Close();
   }
-  local_content_.clear();
   local_chunks_.clear();
 }
 
@@ -170,7 +153,6 @@ auto ConventionalShadowTargetAllocator::Retire(SurfaceAllocation& allocation)
 auto ConventionalShadowTargetAllocator::Retire(ViewAllocations& allocations)
   -> void
 {
-  allocations.local_owners.clear();
   for (auto& [id, surface] : allocations.directional) {
     Retire(surface);
   }
@@ -183,7 +165,6 @@ auto ConventionalShadowTargetAllocator::OnFrameStart(
     return;
   }
   (void)slot;
-  requested_content_.clear();
   for (auto it = views_.begin(); it != views_.end();) {
     if (it->second.last_used != current_sequence_) {
       Retire(it->second);
@@ -192,33 +173,12 @@ auto ConventionalShadowTargetAllocator::OnFrameStart(
       ++it;
     }
   }
-  std::erase_if(local_content_,
-    [](const auto& entry) -> auto { return entry.second.expired(); });
   PruneLocalChunks();
   std::erase_if(observed_backings_,
     [](const auto& item) -> auto { return item.texture.expired(); });
   std::erase_if(observed_versions_,
     [](const auto& item) -> auto { return item.expired(); });
   current_sequence_ = sequence;
-}
-
-auto ConventionalShadowTargetAllocator::RetainLocalSources(ViewId view_id,
-  std::uint64_t scene_generation, const LocalLights& lights) -> void
-{
-  auto& view = Touch(view_id);
-  auto active = std::unordered_set<scene::NodeHandle> {};
-  for (const auto index : lights.active) {
-    const auto& light = lights.At(index);
-    // Camera rejection never ends a light's ownership.
-    if (HasLocalShadowInfluence(light)) {
-      active.insert(light.source_node);
-    }
-  }
-  std::erase_if(view.local_owners, [&](const auto& owner) -> auto {
-    return static_cast<bool>(view.scene_generation != scene_generation
-      || !active.contains(owner.first));
-  });
-  view.scene_generation = scene_generation;
 }
 
 auto ConventionalShadowTargetAllocator::Touch(ViewId view_id)
@@ -274,17 +234,7 @@ auto ConventionalShadowTargetAllocator::AcquireSurface(
   desc.clear_value = graphics::Color { 0.0F, 0.0F, 0.0F, 0.0F };
   desc.initial_state = graphics::ResourceStates::kDepthWrite;
   desc.allocation_budget = { .owner = renderer_.GetLightingAllocationBudget() };
-  auto surface = std::shared_ptr<graphics::Texture> {};
-  try {
-    surface = gfx->CreateTexture(desc);
-  } catch (const graphics::AllocationBudgetExceeded&) {
-    if (desc.array_size == layers) {
-      throw;
-    }
-    // Spare chunk capacity must not reject otherwise admissible shadows.
-    desc.array_size = layers;
-    surface = gfx->CreateTexture(desc);
-  }
+  auto surface = CreateTexture(desc, layers);
   if (!surface) {
     return false;
   }
@@ -319,11 +269,12 @@ auto ConventionalShadowTargetAllocator::AcquireSurface(
   // Commit only after the replacement and descriptor are complete. The old
   // backing remains charged until deferred retirement and all leases release.
   Retire(current);
+  const auto surface_layers = surface->GetDescriptor().array_size;
   current = {
     .surface = std::move(surface),
     .srv = srv,
     .resolution = { resolution, resolution },
-    .layers = desc.array_size,
+    .layers = surface_layers,
     .last_used = current_sequence_,
   };
   return true;
@@ -354,52 +305,45 @@ auto ConventionalShadowTargetAllocator::AcquireDirectionalSurface(
 
 ConventionalShadowTargetAllocator::LocalAcquisition::~LocalAcquisition()
 {
-  if (committed || !in_place || !previous || !owner) {
+  if (!owner_ || !replaced_) {
     return;
   }
-  auto& backing = *owner->version->slot->backing;
+  auto& backing = *owner_->version->slot->backing;
   std::scoped_lock lock(backing.mutex);
   if (!backing.quarantined
-    && owner->version->state != ShadowMapVersion::State::kSubmitted) {
-    previous->version->accepting = true;
+    && owner_->version->state != ShadowMapVersion::State::kSubmitted) {
+    replaced_->version->accepting = true;
   }
 }
+
 auto ConventionalShadowTargetAllocator::LocalAcquisition::Commit() noexcept
-  -> void
+  -> std::shared_ptr<ShadowMapOwner>
 {
-  assert(owner && alias);
-  *alias = owner;
-  committed = true;
+  replaced_.reset();
+  return std::move(owner_);
 }
-auto ConventionalShadowTargetAllocator::PrepareLocalFamily(
-  std::span<const LocalShadowRequest* const> requests) -> void
+
+auto ConventionalShadowTargetAllocator::CreateTexture(
+  graphics::TextureDesc desc, const std::uint32_t least_layers)
+  -> std::shared_ptr<graphics::Texture>
 {
-  requested_content_.clear();
-  requested_content_.reserve(requests.size());
-  for (const auto* request : requests) {
-    if (request->content.resolution != 0 && request->content.reusable) {
-      requested_content_.push_back(&request->content);
+  auto& gfx = *renderer_.GetGraphics();
+  try {
+    return gfx.CreateTexture(desc);
+  } catch (const graphics::AllocationBudgetExceeded&) {
+    const auto has_more_room = make_room_ && make_room_();
+    if (has_more_room) {
+      PruneLocalChunks();
+      gfx.PollCompletedUses();
+    } else if (desc.array_size == least_layers) {
+      throw;
     }
   }
-  std::ranges::sort(
-    requested_content_, {}, [](const auto* key) -> auto { return key->hash; });
+  // Room for further maps is not worth a map that is missing.
+  desc.array_size = least_layers;
+  return gfx.CreateTexture(desc);
 }
-auto ConventionalShadowTargetAllocator::IsRequested(
-  const LocalShadowContentKey& key) const -> bool
-{
-  if (!key.reusable) {
-    return false;
-  }
-  auto first = std::ranges::lower_bound(requested_content_, key.hash, {},
-    [](const auto* item) -> auto { return item->hash; });
-  for (; first != requested_content_.end() && (*first)->hash == key.hash;
-    ++first) {
-    if (**first == key) {
-      return true;
-    }
-  }
-  return false;
-}
+
 auto ConventionalShadowTargetAllocator::CreateLocalBacking(
   uint32_t resolution, bool cube) -> std::shared_ptr<SharedShadowBacking>
 {
@@ -422,18 +366,11 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
   desc.debug_name
     = cube ? "Vortex.SharedPointShadows" : "Vortex.SharedSpotShadows";
   desc.allocation_budget = { .owner = renderer_.GetLightingAllocationBudget() };
-  try {
-    backing->texture = gfx->CreateTexture(desc);
-  } catch (const graphics::AllocationBudgetExceeded&) {
-    if (desc.array_size == faces) {
-      throw;
-    }
-    desc.array_size = faces;
-    backing->texture = gfx->CreateTexture(desc);
-  }
+  backing->texture = CreateTexture(desc, faces);
   if (!backing->texture) {
     throw std::runtime_error("Local shadow backing allocation failed");
   }
+  const auto layer_count = backing->texture->GetDescriptor().array_size;
   const auto views = std::array {
     graphics::TextureViewRequest {
       .description = {
@@ -445,7 +382,7 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
       .domain = {},
     },
     graphics::TextureViewRequest {
-      .description = LayersDsvDesc(0U, desc.array_size),
+      .description = LayersDsvDesc(0U, layer_count),
       .domain = {},
     },
   };
@@ -459,7 +396,7 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
   backing->registration = std::move(managed->registration);
   backing->resolution = resolution;
   backing->cube = cube;
-  backing->map_capacity = desc.array_size / faces;
+  backing->map_capacity = layer_count / faces;
   backing->map_dsvs.resize(backing->map_capacity);
   backing->queues.reserve(4);
   observed_backings_.push_back(
@@ -573,84 +510,49 @@ auto ConventionalShadowTargetAllocator::PruneLocalChunks() -> void
       });
   });
 }
-auto ConventionalShadowTargetAllocator::FindLocalMap(
-  const LocalShadowContentKey& key) const -> std::shared_ptr<ShadowMapOwner>
+auto ConventionalShadowTargetAllocator::FindReplaceableSlot(
+  const LocalShadowDepth& depth, const std::shared_ptr<ShadowMapOwner>& last)
+  -> std::shared_ptr<ShadowSlotCore>
 {
-  if (!key.reusable) {
+  const auto has_same_shape = last != nullptr
+    && last->version->depth.resolution == depth.resolution
+    && last->version->depth.is_cube == depth.is_cube;
+  if (!has_same_shape) {
+    ++decisions_.first_allocations;
     return nullptr;
   }
-  const auto [first, last] = local_content_.equal_range(key.hash);
-  for (auto it = first; it != last; ++it) {
-    auto owner = it->second.lock();
-    if (!owner) {
-      continue;
-    }
-    const auto& version = *owner->version;
-    std::scoped_lock lock(version.slot->backing->mutex);
-    if (version.accepting
-      && version.state == ShadowMapVersion::State::kSubmitted
-      && !version.slot->backing->quarantined && version.content == key) {
-      return owner;
-    }
+  if (!CanReplaceVersion(*last->version)) {
+    ++decisions_.copy_on_write_reader;
+    return nullptr;
   }
-  return nullptr;
+  ++decisions_.in_place_updates;
+  return last->version->slot;
 }
+
 auto ConventionalShadowTargetAllocator::AcquireLocalMap(
-  ViewId view_id, const LocalShadowRequest& request) -> LocalAcquisition
+  const LocalShadowDepth& depth, std::shared_ptr<ShadowMapOwner> last)
+  -> LocalAcquisition
 {
-  if (!request.content.light.IsValid() || request.content.resolution == 0) {
-    throw std::invalid_argument(
-      "Local shadows require a light identity and resolution");
-  }
-  auto& aliases = Touch(view_id).local_owners;
-  auto& alias = aliases.try_emplace(request.content.light).first->second;
-  LocalAcquisition acquired;
-  acquired.alias = &alias;
-  acquired.previous = alias;
-  if (auto owner = FindLocalMap(request.content)) {
-    acquired.owner = std::move(owner);
-    acquired.reused = true;
-    ++decisions_.cache_hits;
-    return acquired;
+  if (depth.resolution == 0U) {
+    throw std::invalid_argument("A shadow map without a resolution");
   }
   try {
-    ++decisions_.cache_misses;
-    std::shared_ptr<ShadowSlotCore> slot;
-    const bool same_shape = alias
-      && alias->version->slot->backing->resolution == request.content.resolution
-      && alias->version->slot->backing->cube == request.IsCube();
-    const bool family_needs_previous
-      = same_shape && IsRequested(alias->version->content);
-    if (same_shape && !family_needs_previous
-      && CanReplaceVersion(*alias->version)) {
-      slot = alias->version->slot;
-      acquired.in_place = true;
-      ++decisions_.in_place_updates;
-    } else {
-      slot = AcquirePhysicalSlot(request.content.resolution, request.IsCube());
-      if (!alias) {
-        ++decisions_.first_allocations;
-      } else if (!same_shape) {
-        ++decisions_.copy_on_write_shape;
-      } else if (family_needs_previous) {
-        ++decisions_.copy_on_write_family;
-      } else {
-        ++decisions_.copy_on_write_reader;
-      }
+    auto acquired = LocalAcquisition {};
+    auto slot = FindReplaceableSlot(depth, last);
+    const auto is_in_place = slot != nullptr;
+    if (!is_in_place) {
+      slot = AcquirePhysicalSlot(depth.resolution, depth.is_cube);
     }
-    acquired.owner = std::make_shared<ShadowMapOwner>(
-      std::make_shared<ShadowMapVersion>(std::move(slot), request.content));
-    observed_versions_.push_back(acquired.owner->version);
-    if (request.content.reusable) {
-      local_content_.emplace(request.content.hash, acquired.owner);
-    }
-    if (acquired.in_place) {
-      std::scoped_lock lock(alias->version->slot->backing->mutex);
-      alias->version->accepting = false;
+    acquired.owner_ = std::make_shared<ShadowMapOwner>(
+      std::make_shared<ShadowMapVersion>(std::move(slot), depth));
+    observed_versions_.push_back(acquired.owner_->version);
+    if (is_in_place) {
+      std::scoped_lock lock(last->version->slot->backing->mutex);
+      last->version->accepting = false;
+      acquired.replaced_ = std::move(last);
     }
     return acquired;
   } catch (...) {
-    acquired.owner.reset();
     PruneLocalChunks();
     if (auto gfx = renderer_.GetGraphics()) {
       gfx->PollCompletedUses();
@@ -663,19 +565,11 @@ auto ConventionalShadowTargetAllocator::InspectLocalSharing() const
   -> ShadowSharingDiagnostics
 {
   auto result = decisions_;
-  for (const auto& [id, view] : views_) {
-    for (const auto& [light, owner] : view.local_owners) {
-      result.aliases += owner ? 1U : 0U;
-    }
-  }
-  for (const auto& weak : observed_versions_) {
-    if (const auto version = weak.lock()) {
-      ++result.live_versions;
-      result.version_payload_bytes += sizeof(ShadowMapVersion)
-        + (version->content.casters.capacity()
-          * sizeof(std::shared_ptr<const ShadowCasterRecord>));
-    }
-  }
+  result.live_versions
+    = static_cast<std::uint64_t>(std::ranges::count_if(observed_versions_,
+      [](const std::weak_ptr<ShadowMapVersion>& version) -> bool {
+        return !version.expired();
+      }));
   for (const auto& item : observed_backings_) {
     auto texture = item.texture.lock();
     if (!texture) {
@@ -704,13 +598,6 @@ auto ConventionalShadowTargetAllocator::InspectLocalSharing() const
     });
   }
   return result;
-}
-
-auto ConventionalShadowTargetAllocator::ResolveLocalResolution(
-  const scene::ShadowResolutionHint hint) const -> std::uint32_t
-{
-  return (std::min)(ResolveLocalResolutionRequest(hint),
-    ResolveDirectionalResolutionBudget(renderer_.GetShadowQualityTier()));
 }
 
 auto ConventionalShadowTargetAllocator::LocalChunkCapacity(

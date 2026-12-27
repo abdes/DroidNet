@@ -9,7 +9,6 @@
 
 #include <Oxygen/Base/ScopeGuard.h>
 #include <Oxygen/Config/RendererConfig.h>
-#include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Graphics/Common/CommandRecording.h>
 #include <Oxygen/Graphics/Common/Queues.h>
@@ -17,11 +16,10 @@
 #  include <Oxygen/Graphics/Common/test/HeapAllocationFailure.h>
 #endif
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
-#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
@@ -40,28 +38,22 @@ NOLINT_TEST(ShadowRetirementTest, RecordedUseDefersSlotReuseWithoutAllocation)
   const oxygen::ScopeGuard shutdown(
     [&] noexcept -> void { renderer->OnShutdown(); });
   auto allocator = shadows::ConventionalShadowTargetAllocator(*renderer);
-  auto request = shadows::LocalShadowRequest {};
-  request.content.light = oxygen::scene::NodeHandle(1U, 1U);
-  request.content.resolution = 16U;
-  request.content.scene_generation = 1U;
-  const auto view = oxygen::ViewId { 1U };
+  const auto depth
+    = shadows::LocalShadowDepth { .resolution = 16U, .is_cube = false };
 
   for (const bool submitted : { false, true }) {
-    auto acquired = allocator.AcquireLocalMap(view, request);
-    const auto original = acquired.owner->version->slot->handle;
-    auto observed = std::weak_ptr(acquired.owner->version->slot);
+    auto acquired = allocator.AcquireLocalMap(depth, {});
+    const auto original = acquired.Version()->slot->handle;
+    auto observed = std::weak_ptr(acquired.Version()->slot);
     auto recording = graphics->AcquireCommandRecorder(
       graphics->QueueKeyFor(QueueRole::kGraphics), "Retirement test writer",
       oxygen::graphics::SubmissionPolicy::kExplicit);
-    shadows::AttachShadowUse(acquired.owner->version,
-      shadows::ShadowUseMode::kWrite, *recording,
-      graphics->GetResourceRegistry());
+    shadows::AttachShadowUse(acquired.Version(), shadows::ShadowUseMode::kWrite,
+      *recording, graphics->GetResourceRegistry());
     // Keep the fake command-list object alive outside the denial scope;
     // the owner/use callbacks must still release the shadow slot inside it.
     const auto command_list = recording->GetCommandListForInspection();
-    acquired.Commit();
-    auto owner = std::move(acquired.owner);
-    allocator.RetainLocalSources(view, 1U, {});
+    auto owner = acquired.Commit();
     auto queue = graphics->GetFakeCommandQueue(QueueRole::kGraphics);
     ASSERT_NE(queue, nullptr);
     queue->SetAutoComplete(false);
@@ -89,10 +81,9 @@ NOLINT_TEST(ShadowRetirementTest, RecordedUseDefersSlotReuseWithoutAllocation)
 #endif
     EXPECT_TRUE(retained_after_owner_release);
     EXPECT_TRUE(observed.expired());
-    auto next = allocator.AcquireLocalMap(view, request);
-    EXPECT_EQ(next.owner->version->slot->handle.index, original.index);
-    EXPECT_NE(
-      next.owner->version->slot->handle.generation, original.generation);
+    auto next = allocator.AcquireLocalMap(depth, {});
+    EXPECT_EQ(next.Version()->slot->handle.index, original.index);
+    EXPECT_NE(next.Version()->slot->handle.generation, original.generation);
   }
 }
 } // namespace

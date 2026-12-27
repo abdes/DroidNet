@@ -84,7 +84,7 @@ C++ paths are under `src/Oxygen/Vortex/`; shaders are under
 | Owner                                                                                      | Responsibility                                                                         |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `SceneRenderer/SceneRenderer.*`, `Types/FrameLightSelection.h`                             | Select the directional lights of the frame.                                            |
-| `Lighting/Internal/{SceneLights,LightStages,LightRows,ActiveLights,PreparedLights}.*`      | Keep the point and spot lights of a scene, and send what changed.                      |
+| `Lighting/Internal/{SceneLocalLights,LightStages,LightRows,ActiveLights,PreparedLights}.*` | Keep the point and spot lights of a scene, and send what changed.                      |
 | `Lighting/LightingService.*`, `Lighting/Types/FrameLightingInputs.h`                       | Prepare shared data, schedule per-view GPU work and expose valid publications/results. |
 | `Lighting/Internal/LightGridBuilder.*`                                                     | Derive grid metadata and conservative assignment inputs; own no scene state.           |
 | `Lighting/Internal/ForwardLightPublisher.*`, `Types/LightingFrameBindings.h`               | Own light/list allocations and per-view binding publication.                           |

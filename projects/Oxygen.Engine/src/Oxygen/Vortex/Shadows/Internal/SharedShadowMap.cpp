@@ -22,7 +22,7 @@
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Nexus/IndexReuse.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
@@ -210,9 +210,9 @@ auto ShadowSlotCore::RetireAndFinalize() noexcept -> void
   }
 }
 ShadowMapVersion::ShadowMapVersion(
-  std::shared_ptr<ShadowSlotCore> allocation, LocalShadowContentKey key)
+  std::shared_ptr<ShadowSlotCore> allocation, LocalShadowDepth depth)
   : slot(std::move(allocation))
-  , content(std::move(key))
+  , depth(depth)
   , use_contexts {
     {
       { .version = this, .mode = ShadowUseMode::kRead },
@@ -277,6 +277,13 @@ auto CanWriteBacking(const SharedShadowBacking& backing) -> bool
     && std::ranges::none_of(backing.queues, [](const auto& use) -> auto {
          return use.pending_reads != 0 || use.pending_exclusive != 0;
        });
+}
+auto CanReadVersion(const ShadowMapVersion& version) -> bool
+{
+  std::scoped_lock lock(version.slot->backing->mutex);
+  return version.accepting
+    && version.state == ShadowMapVersion::State::kSubmitted
+    && !version.slot->backing->quarantined;
 }
 auto CanReplaceVersion(const ShadowMapVersion& version) -> bool
 {

@@ -5,7 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 // The depth of shadow maps: of a directional cascade, or with SHADOW_SIDES of
-// all sides of the maps of lamps, each draw into the layer of its side. It has
+// all sides of the maps of local lights, each draw into the layer of its side. It has
 // no camera view: every input comes from the pass constants.
 
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
@@ -42,7 +42,7 @@ struct ShadowTarget
     float4x4 light_view_projection;
     float4 shadow_bias_parameters;
     float4 light_direction_to_source;
-    // The range is only there for a lamp.
+    // The range is only there for a local light.
     float4 light_position_and_inv_range;
     uint draw_index;
     uint layer;

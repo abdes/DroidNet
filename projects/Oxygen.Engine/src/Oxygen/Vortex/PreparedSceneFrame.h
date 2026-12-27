@@ -7,14 +7,11 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <span>
-#include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex {
 
@@ -32,8 +29,7 @@ namespace sceneprep {
  the scene, which are the same for all views.
 */
 struct PreparedSceneFrame {
-  //! CPU preparation identity; changes even for a same-frame snapshot rebuild.
-  //! Never part of a semantic shadow-content key. Zero means uncached input.
+  //! Another one each time that the view is prepared, also in the same frame.
   std::uint64_t preparation_revision { 0 };
 
   //! The scene, and what the view keeps of it. Null when nothing is prepared.
@@ -54,9 +50,6 @@ struct PreparedSceneFrame {
   //! Opaque draws whose motion differs from the one of their vertices, by
   //! pipeline.
   std::span<const DrawWithState> motion_vector_draws;
-  //! The opaque draws that cast shadows, at the LODs that the view shows. It is
-  //! another list whenever one of them is different. Null when none is known.
-  std::shared_ptr<const std::vector<ShadowCaster>> shadow_casters;
 
   //! The `ShapeRow` of each shape of the scene, the same ones for all views.
   oxygen::ShaderVisibleIndex bindless_shape_rows_slot {
@@ -104,13 +97,6 @@ struct PreparedSceneFrame {
   {
     // For now validity is trivial; will evolve as fields are populated.
     return true;
-  }
-
-  [[nodiscard]] auto ShadowCasterCount() const -> std::uint32_t
-  {
-    return shadow_casters != nullptr
-      ? static_cast<std::uint32_t>(shadow_casters->size())
-      : 0U;
   }
 };
 

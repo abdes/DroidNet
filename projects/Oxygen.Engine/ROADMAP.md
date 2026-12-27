@@ -210,6 +210,7 @@ link named "Design" leads to it.
 | [VX-OCC-06]        | 💤  | Put&nbsp;off | Mesh-shader raster path                         |
 | [VX-TRANS-01]      | 💤  | Put&nbsp;off | Extended translucency                           |
 | [VX-FAMILY-01]     | 💤  | Put&nbsp;off | Additional rendering families                   |
+| [VX-FOLIAGE-01]    | 💤  | Put&nbsp;off | Grass and plants that bend in the wind          |
 | [Material graphs]  | 💤  | Put&nbsp;off | The engine has none.                            |
 | [Virtual geometry] | 📄  | Proposal     | Very dense meshes, from pages of small clusters |
 
@@ -268,12 +269,13 @@ link named "Design" leads to it.
 
 ### Open items of the engine core
 
-The loop, its modules and its time.
+The loop, its modules and its time, and which scene it runs.
 
-| Item   |     | Kind | What it is                                            |
-| ------ | --- | ---- | ----------------------------------------------------- |
-| [#275] | 🐞  | Bug  | A critical module that fails does not stop the engine |
-| [#276] | 🐞  | Bug  | Examples update the scene a second time in a frame    |
+| Item    |     | Kind         | What it is                                                        |
+| ------- | --- | ------------ | ----------------------------------------------------------------- |
+| [#275]  | 🐞  | Bug          | A critical module that fails does not stop the engine             |
+| [#276]  | 🐞  | Bug          | Examples update the scene a second time in a frame                |
+| [RT-06] | 💤  | Put&nbsp;off | A game goes from one scene to another, and decides which it keeps |
 
 ### Open items of remote control
 
@@ -510,12 +512,13 @@ starts from.
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
 them, and only what changed is written. The first twelve of its fourteen slices
 are done: the index pool of Nexus, lighting from clusters, the shadow maps of
-lamps in one job, one owner for all textures, materials and meshes, the pass
+lights in one job, one owner for all textures, materials and meshes, the pass
 that writes only the rows that changed, the places of shapes, the choice of
 their LODs, draws that are made once for all views, the passes of a view and its
-shadows, which draw from them, and lights that are made once. Which shadows are
-outdated follows. The [plan][VX-SCENE-01] has all slices, with their order and
-state.
+shadows, which draw from them, and lights that are made once. The thirteenth,
+which finds the outdated shadows, is built. Its pictures and its times in the
+player are still to be judged. The [plan][VX-SCENE-01] has all slices, with
+their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
@@ -602,6 +605,31 @@ volumes; water, hair, distortion and light shafts.
 
 Belongs to: Future renderer milestones ·
 [PRD](design/vortex/requirements.md#10-deferred-to-later-phases)
+
+### VX-FOLIAGE-01
+
+**Grass and plants that bend in the wind**, with shadows that bend with them.
+The maintainer wants this one day. What was found on 2026-12-27, while the
+shadows of local lights were moved to the
+[GPU scene](design/proposals/gpu-scene/README.md):
+
+- A material can only shift a whole part, by one vector for each draw
+  (`ResolveMaterialWpoOffset` in `VelocityPublications.hlsli`). No shader bends
+  a mesh vertex by vertex.
+- The depth pass, the base pass and all shadow passes place their vertices with
+  the same function (`MeshPosition.hlsli`), so a picture and its shadows agree.
+- Whoever changes the form of a shape has to say so, and how much room it needs.
+  Otherwise the shadow map of a local light beside it stays as it was.
+  `ChangedShapes` is the place for this, whatever the reason: a material, a
+  skeleton or cloth.
+- Grass that waves beside a local light makes the map of this local light change
+  in each frame. The
+  [still map](design/proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps)
+  keeps this cheap: ground and walls are copied, and only the grass is drawn.
+- Nothing was looked at for the number of blades, how they are authored, or how
+  the wind is described.
+
+Belongs to: Vortex · Beside it: [VX-MOTION-01], [VX-MOTION-02]
 
 ### Material graphs
 
@@ -1180,6 +1208,33 @@ It comes last. With RT-02 it becomes small.
 
 Belongs to: Runtime · [Remote control](design/runtime/remote-control.md)
 
+### RT-06
+
+**A game goes from one scene to another.** The player walks through the outdoor
+world and enters a cave. They have cleared it before, so they turn around at
+once. Then they cast a spell that takes them to the city.
+
+Only the author of the game knows which scenes are worth keeping: the outdoor
+world while the player is in the cave, but not when they are in the city. If the
+engine decided this by itself, there would be a loading screen at each door, or
+all scenes would stay in memory. So a script does it, when the player goes
+through a door or a portal: it loads the next scene, and keeps the last one or
+lets it go.
+
+What was found on 2026-12-27:
+
+- No script can load a scene, let it go, or change to another one. The player
+  [says the same](design/runtime/player.md#limits).
+- The [stage](design/runtime/host.md#the-stage) holds the scene that is shown
+  and the next one behind it. When they are swapped, it lets go of the last one.
+- The renderer is ready for scenes that are kept, and does not decide which ones
+  they are. What it has of a scene stays for as long as the scene is there, and
+  goes when it ends
+  ([a frame with two scenes](design/proposals/gpu-scene/README.md#a-frame-with-two-scenes)).
+
+Belongs to: Runtime + Scripting · [Host](design/runtime/host.md) ·
+[Script API](design/scripting/script-api.md)
+
 ### VX-OFFSCREEN-01
 
 **Headless lifecycle.** Qualify a supported full-engine headless application/CI
@@ -1338,6 +1393,7 @@ original text is in Git:
 [VX-OCC-06]: #vx-occ-06
 [VX-TRANS-01]: #vx-trans-01
 [VX-FAMILY-01]: #vx-family-01
+[VX-FOLIAGE-01]: #vx-foliage-01
 [Material graphs]: #material-graphs
 [EV01-LIGHT-BAKING]: #ev01-light-baking
 [EV01-LIGHT-FINITE-SOURCE]: #ev01-light-finite-source
@@ -1410,6 +1466,7 @@ original text is in Git:
 [RT-03]: #rt-03
 [RT-04]: #rt-04
 [RT-05]: #rt-05
+[RT-06]: #rt-06
 [SR-01]: https://github.com/abdes/DroidNet/issues/102
 [VX-VIS-01]: plan/VX-VIS-01-visibility.md
 [#18]: https://github.com/abdes/DroidNet/issues/18

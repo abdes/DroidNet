@@ -49,7 +49,7 @@ namespace lighting {
   namespace internal {
     class ForwardLightPublisher;
     class LightGridBuilder;
-    class SceneLights;
+    class SceneLocalLights;
     struct BuiltLightGridFrame;
   } // namespace internal
 } // namespace lighting
@@ -86,9 +86,10 @@ public:
    \param scene It was updated.
    \return The lights. They are there until this scene is prepared again.
   */
-  OXGN_VRTX_NDAPI auto PrepareLights(
-    const scene::Scene& scene, frame::SequenceNumber frame) -> LocalLights;
-  //! \pre `PrepareLights` ran for the scene of the inputs, if there is one.
+  OXGN_VRTX_NDAPI auto PrepareLocalLights(const scene::Scene& scene)
+    -> LocalLights;
+  //! \pre `PrepareLocalLights` ran for the scene of the inputs, if there is
+  //! one.
   [[nodiscard]] OXGN_VRTX_API auto BuildLightGrid(
     const FrameLightingInputs& inputs)
     -> std::expected<void, LightingPreparationFailure>;
@@ -119,11 +120,11 @@ public:
     return last_deferred_lighting_state_;
   }
   //! The point and spot lights of all scenes that are drawn.
-  OXGN_VRTX_NDAPI auto GetLightStats() const -> resources::ResidencyStats;
+  OXGN_VRTX_NDAPI auto GetLocalLightStats() const -> resources::ResidencyStats;
 
 private:
   //! Sends what changed of the lights of a scene.
-  auto SendLights(std::uint64_t scene_generation)
+  auto SendLocalLights(std::uint64_t scene_generation)
     -> std::expected<LocalLightTables, LightingPreparationFailure>;
 
   Renderer& renderer_;
@@ -134,8 +135,8 @@ private:
   DeferredLightingState last_deferred_lighting_state_ {};
   //! One for each scene that is drawn, at its lifetime.
   std::unordered_map<std::uint64_t,
-    std::unique_ptr<lighting::internal::SceneLights>>
-    scene_lights_;
+    std::unique_ptr<lighting::internal::SceneLocalLights>>
+    scene_local_lights_;
   std::unique_ptr<lighting::internal::LightGridBuilder> light_grid_builder_;
   std::unique_ptr<lighting::internal::BuiltLightGridFrame> prepared_lighting_;
   std::unique_ptr<lighting::internal::ForwardLightPublisher> publisher_;

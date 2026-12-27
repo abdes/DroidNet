@@ -117,20 +117,20 @@ target_sources(
 )
 
 m_gtest_program(
-  SceneLights
+  SceneLocalLights
   SOURCES
     "Fakes/GpuRows.h"
     "Fakes/Graphics.h"
     "Fakes/StagingProvider.h"
     "Fixtures/LitScene.h"
-    "Fixtures/SceneLightsTest.cpp"
-    "Fixtures/SceneLightsTest.h"
+    "Fixtures/SceneLocalLightsTest.cpp"
+    "Fixtures/SceneLocalLightsTest.h"
     "Lighting/LightStages_test.cpp"
-    "Lighting/SceneLights_edits_test.cpp"
-    "Lighting/SceneLights_test.cpp"
+    "Lighting/SceneLocalLights_edits_test.cpp"
+    "Lighting/SceneLocalLights_test.cpp"
 )
 target_sources(
-  Oxygen.Vortex.SceneLights.Tests
+  Oxygen.Vortex.SceneLocalLights.Tests
   PRIVATE
     "../Lighting/Internal/LightEvaluationRecords.cpp"
 )
@@ -138,13 +138,25 @@ target_sources(
 m_gtest_program(PostProcessService SOURCES "PostProcessService_test.cpp")
 
 m_gtest_program(
+  SceneLocalShadows
+  SOURCES
+    "Fakes/GpuRows.h"
+    "Fakes/Graphics.h"
+    "Fakes/StagingProvider.h"
+    "Fixtures/CasterScene.h"
+    "Fixtures/TestLights.h"
+    "Shadows/LightReach_test.cpp"
+    "Shadows/SceneLocalShadows_test.cpp"
+)
+
+m_gtest_program(
   ShadowService
   SOURCES
+    "Fixtures/CasterScene.h"
     "Fixtures/MeshRasterStateTest.h"
     "Fixtures/TestLights.h"
     "ShadowService_test.cpp"
     "ShadowRetirement_test.cpp"
-    "CanonicalShadowRequests_test.cpp"
 )
 target_compile_definitions(
   Oxygen.Vortex.ShadowService.Tests

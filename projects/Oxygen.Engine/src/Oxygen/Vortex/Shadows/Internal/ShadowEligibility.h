@@ -50,7 +50,7 @@ namespace oxygen::vortex::shadows::internal {
                && (light.shadow_flags & kLightFlagContactShadows) != 0U;
            })
     || std::ranges::any_of(
-      local_lights.active, [&](const LightIndex index) -> bool {
+      local_lights.active, [&](const LocalLightIndex index) -> bool {
         const auto& light = local_lights.At(index);
         return HasLocalShadowInfluence(light, view)
           && (light.flags & kLightFlagContactShadows) != 0U;

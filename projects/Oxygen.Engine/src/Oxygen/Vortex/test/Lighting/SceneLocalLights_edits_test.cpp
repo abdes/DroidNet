@@ -20,15 +20,16 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
-#include <Oxygen/Vortex/test/Fixtures/SceneLightsTest.h>
+#include <Oxygen/Vortex/test/Fixtures/SceneLocalLightsTest.h>
 
 namespace oxygen::vortex::testing {
 namespace {
 
-  //! Whatever is done to the lamps, in any order, they are those that would be
-  //! there if all were made anew.
-  class SceneLightsEditsTest : public SceneLightsTest,
-                               public ::testing::WithParamInterface<unsigned> {
+  //! Whatever is done to the lights, in any order, they are those that
+  //! would be there if all were made anew.
+  class SceneLocalLightsEditsTest
+    : public SceneLocalLightsTest,
+      public ::testing::WithParamInterface<unsigned> {
   protected:
     auto Chance(const unsigned one_in) -> bool
     {
@@ -41,11 +42,11 @@ namespace {
         static_cast<float>(random_() % kSize), 0.0F };
     }
 
-    template <typename Lamp> auto Change(scene::SceneNode& lamp) -> bool
+    template <typename LightType> auto Change(scene::SceneNode& node) -> bool
     {
       constexpr auto kKinds = 4U;
       const auto value = static_cast<float>((random_() % 100U) + 1U);
-      auto light = lamp.GetLight<Lamp>();
+      auto light = node.GetLight<LightType>();
       switch (random_() % kKinds) {
       case 0U:
         return light.SetRange(value);
@@ -61,42 +62,43 @@ namespace {
     auto Edit() -> void
     {
       constexpr auto kKinds = 7U;
-      if (lamps_.empty() || Chance(4U)) {
-        lamps_.push_back(Chance(2U) ? Lamps().AddPoint({}, Somewhere())
-                                    : Lamps().AddSpot({}, Somewhere()));
+      if (nodes_.empty() || Chance(4U)) {
+        nodes_.push_back(Chance(2U) ? Scene().AddPoint({}, Somewhere())
+                                    : Scene().AddSpot({}, Somewhere()));
         return;
       }
-      auto& lamp = lamps_.at(random_() % lamps_.size());
-      const auto is_point = lamp.GetLightAs<scene::PointLight>().has_value();
+      auto& light = nodes_.at(random_() % nodes_.size());
+      const auto is_point = light.GetLightAs<scene::PointLight>().has_value();
       auto done = true;
       switch (random_() % kKinds) {
       case 0U:
-        done = lamp.GetTransform().SetLocalPosition(Somewhere());
+        done = light.GetTransform().SetLocalPosition(Somewhere());
         break;
       case 1U:
-        done = lamp.GetFlags().SetLocalValue(
+        done = light.GetFlags().SetLocalValue(
           scene::SceneNodeFlags::kVisible, Chance(2U));
         break;
       case 2U:
         // The other kind, at the same node.
-        done = lamp.DetachLight()
-          && (is_point ? lamp.GetLight<scene::SpotLight>().Attach()
-                       : lamp.GetLight<scene::PointLight>().Attach());
+        done = light.DetachLight()
+          && (is_point ? light.GetLight<scene::SpotLight>().Attach()
+                       : light.GetLight<scene::PointLight>().Attach());
         break;
       case 3U:
-        std::swap(lamp, lamps_.back());
-        done = Lamps().Get().DestroyNode(lamps_.back());
-        lamps_.pop_back();
+        std::swap(light, nodes_.back());
+        done = Scene().Get().DestroyNode(nodes_.back());
+        nodes_.pop_back();
         break;
       default:
-        done = is_point ? Change<scene::PointLight>(lamp)
-                        : Change<scene::SpotLight>(lamp);
+        done = is_point ? Change<scene::PointLight>(light)
+                        : Change<scene::SpotLight>(light);
         break;
       }
       EXPECT_TRUE(done);
     }
 
-    //! A row that was another lamp's in the last frames is not given out yet.
+    //! A row that was another light's in the last frames is not given out
+    //! yet.
     auto CheckIndices() -> void
     {
       constexpr auto kFramesOnTheirWay = 2U;
@@ -109,7 +111,7 @@ namespace {
         for (auto row = std::size_t { 0U }; row < before.size(); ++row) {
           EXPECT_TRUE(!before.at(row).IsValid() || !now.at(row).IsValid()
             || before.at(row) == now.at(row))
-            << "row " << row << " stands for two lamps";
+            << "row " << row << " stands for two lights";
         }
       }
       last_owners_.push_back(std::move(now));
@@ -121,12 +123,12 @@ namespace {
     // The same in each run.
     // NOLINTNEXTLINE(bugprone-random-generator-seed)
     std::mt19937 random_ { GetParam() };
-    std::vector<scene::SceneNode> lamps_;
+    std::vector<scene::SceneNode> nodes_;
     //! Of the frames that the GPU may still draw.
     std::vector<std::vector<scene::NodeHandle>> last_owners_;
   };
 
-  NOLINT_TEST_P(SceneLightsEditsTest, LightsAreThoseThatTheSceneHasNow)
+  NOLINT_TEST_P(SceneLocalLightsEditsTest, LightsAreThoseThatTheSceneHasNow)
   {
     constexpr auto kFrames = 80U;
     constexpr auto kMostEdits = 6U;
@@ -147,7 +149,7 @@ namespace {
   }
 
   INSTANTIATE_TEST_SUITE_P(
-    Seeds, SceneLightsEditsTest, ::testing::Range(0U, 16U));
+    Seeds, SceneLocalLightsEditsTest, ::testing::Range(0U, 16U));
 
 } // namespace
 } // namespace oxygen::vortex::testing

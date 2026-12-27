@@ -35,7 +35,7 @@
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/ScenePrep/ViewStages.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
@@ -89,7 +89,7 @@ namespace {
     ShapeRows shapes_ { observer_ptr { gfx_.get() } };
     DrawRows draws_ { observer_ptr { gfx_.get() } };
     DrawBins bins_ { observer_ptr { gfx_.get() } };
-    ChangedRows<ShapeIndex> changed_;
+    ChangedShapes changed_;
     std::vector<scene::NodeHandle> nodes_;
   };
 

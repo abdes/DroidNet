@@ -17,9 +17,8 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Resources/ResidentMeshes.h>
 #include <Oxygen/Vortex/ScenePrep/Handles.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -112,7 +111,7 @@ OXGN_VRTX_NDAPI auto SubMeshVisibilityFilter(
 OXGN_VRTX_API auto EmitPerVisibleSubmesh(const ResolvedMesh& mesh,
   std::span<const data::SubmeshIndex> parts, const ShapeRows& shapes,
   resources::MaterialResidency& materials, PreparedShapes& prepared,
-  DrawRows& draws, DrawBins& bins, ChangedRows<ShapeIndex>& changed) -> void;
+  DrawRows& draws, DrawBins& bins, ChangedShapes& changed) -> void;
 
 //! How deep something lies in the picture of a view.
 class ViewDepth {
@@ -137,13 +136,5 @@ OXGN_VRTX_NDAPI auto SortTransparent(const DrawBins& bins,
   const DrawRows& draws, const PreparedShapes& prepared,
   const ShapeRows& shapes, const ShownLods& lods, const ViewDepth& depth)
   -> std::vector<DrawIndex>;
-
-//! What a view with these LODs draws that casts a shadow.
-/*!
- \pre No draws are outdated, as after `ReleaseOutdatedDraws`.
-*/
-OXGN_VRTX_NDAPI auto FindShadowCasters(const PreparedShapes& prepared,
-  const ShapeRows& shapes, const DrawRows& draws, const ShownLods& lods)
-  -> std::vector<ShadowCaster>;
 
 } // namespace oxygen::vortex::sceneprep

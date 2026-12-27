@@ -7,6 +7,8 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include <glm/vec4.hpp>
@@ -33,6 +35,9 @@ using ShapeHandle = nexus::IndexPool<ShapeIndex>::Handle;
 struct ShapeOnCpu {
   scene::NodeHandle node;
   glm::vec4 sphere { 0.0F }; //!< Around it in the world.
+  //! How far its vertices are outside of the sphere at most, in the world.
+  float swing { 0.0F };
+  bool casts_shadow { false }; //!< Never while it is hidden.
   //! The frame in which its place was last written.
   frame::SequenceNumber moved { frame::kInvalidSequenceNumber };
   //! The frame in which it was last written without a motion.
@@ -40,6 +45,16 @@ struct ShapeOnCpu {
   //! Whether its last place is another one than its place.
   bool in_motion { false };
 };
+
+//! Around all that casts a shadow of a shape, in the world. None when it casts
+//! none.
+[[nodiscard]] inline auto CasterSphere(const ShapeOnCpu& shape)
+  -> std::optional<glm::vec4>
+{
+  return shape.casts_shadow ? std::optional { shape.sphere
+    + glm::vec4 { 0.0F, 0.0F, 0.0F, shape.swing } }
+                            : std::nullopt;
+}
 
 //! The rows of the shapes of one scene: where they are, for all views.
 /*!
@@ -75,6 +90,12 @@ public:
   [[nodiscard]] auto At(const ShapeIndex index) const -> const ShapeOnCpu&
   {
     return on_cpu_.at(index.get());
+  }
+
+  //! At the `ShapeIndex`. Some are of no shape.
+  [[nodiscard]] auto OnCpu() const noexcept -> std::span<const ShapeOnCpu>
+  {
+    return on_cpu_;
   }
 
   [[nodiscard]] auto OnGpu() noexcept -> Buffer& { return on_gpu_; }

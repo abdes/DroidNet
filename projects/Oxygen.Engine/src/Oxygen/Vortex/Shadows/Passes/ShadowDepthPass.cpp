@@ -56,6 +56,7 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/CullingViewHistory.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionConfig.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
@@ -336,7 +337,7 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
   }
 
   const auto caster_count = view_input.prepared_scene != nullptr
-    ? view_input.prepared_scene->ShadowCasterCount()
+    ? occlusion::internal::DrawCountOf(view_input.prepared_scene->opaque_runs)
     : 0U;
   last_render_state_.shadow_caster_draw_count = caster_count;
   const auto has_draws = caster_count != 0U;

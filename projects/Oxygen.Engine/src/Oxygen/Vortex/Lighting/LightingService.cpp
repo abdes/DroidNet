@@ -21,7 +21,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightGridBuilder.h>
-#include <Oxygen/Vortex/Lighting/Internal/SceneLights.h>
+#include <Oxygen/Vortex/Lighting/Internal/SceneLocalLights.h>
 #include <Oxygen/Vortex/Lighting/LightingService.h>
 #include <Oxygen/Vortex/Lighting/Passes/DeferredLightPass.h>
 #include <Oxygen/Vortex/Lighting/Types/DeferredShadowInputs.h>
@@ -64,10 +64,10 @@ auto LightingService::OnFrameStart(
   };
   last_deferred_lighting_state_ = {};
   prepared_lighting_.reset();
-  std::erase_if(scene_lights_, [](const auto& entry) -> bool {
+  std::erase_if(scene_local_lights_, [](const auto& entry) -> bool {
     return entry.second->GetScene() == nullptr;
   });
-  for (const auto& [_, lights] : scene_lights_) {
+  for (const auto& [_, lights] : scene_local_lights_) {
     lights->OnFrameStart(slot);
   }
   light_grid_builder_->OnFrameStart(sequence, slot);
@@ -93,29 +93,29 @@ auto LightingService::AttachResources(
   return publisher_->AttachResources(view_id, recorder);
 }
 
-auto LightingService::PrepareLights(
-  const scene::Scene& scene, const frame::SequenceNumber frame) -> LocalLights
+auto LightingService::PrepareLocalLights(const scene::Scene& scene)
+  -> LocalLights
 {
   static const auto kProfile = profiling::CpuProfileScopeDesc {
-    .label = "Vortex.Lighting.PrepareLights",
+    .label = "Vortex.Lighting.PrepareLocalLights",
     .category = profiling::ProfileCategory::kPass,
   };
   const auto profile = profiling::CpuProfileScope(kProfile);
-  auto& kept = scene_lights_[scene.GetLifetimeId().get()];
+  auto& kept = scene_local_lights_[scene.GetLifetimeId().get()];
   if (kept == nullptr) {
-    kept = std::make_unique<lighting::internal::SceneLights>(
+    kept = std::make_unique<lighting::internal::SceneLocalLights>(
       observer_ptr { renderer_.GetGraphics().get() }, scene.weak_from_this());
     kept->OnFrameStart(current_slot_);
   }
-  kept->Prepare(frame);
+  kept->Prepare();
   return kept->Lights();
 }
 
-auto LightingService::SendLights(const std::uint64_t scene_generation)
+auto LightingService::SendLocalLights(const std::uint64_t scene_generation)
   -> std::expected<LocalLightTables, LightingPreparationFailure>
 {
-  const auto found = scene_lights_.find(scene_generation);
-  if (found == scene_lights_.end()) {
+  const auto found = scene_local_lights_.find(scene_generation);
+  if (found == scene_local_lights_.end()) {
     return LocalLightTables {};
   }
   auto& lights = *found->second;
@@ -132,10 +132,10 @@ auto LightingService::SendLights(const std::uint64_t scene_generation)
   return lights.Tables();
 }
 
-auto LightingService::GetLightStats() const -> resources::ResidencyStats
+auto LightingService::GetLocalLightStats() const -> resources::ResidencyStats
 {
   auto all = resources::ResidencyStats {};
-  for (const auto& [_, lights] : scene_lights_) {
+  for (const auto& [_, lights] : scene_local_lights_) {
     all += lights->GetStats();
   }
   return all;
@@ -149,7 +149,7 @@ auto LightingService::BuildLightGrid(const FrameLightingInputs& inputs)
     publisher_->InvalidateViews();
     last_grid_build_state_
       = { .frame_sequence = current_sequence_, .frame_slot = current_slot_ };
-    const auto lights = SendLights(inputs.frame_light_set != nullptr
+    const auto lights = SendLocalLights(inputs.frame_light_set != nullptr
         ? inputs.frame_light_set->scene_generation
         : 0U);
     if (!lights) {

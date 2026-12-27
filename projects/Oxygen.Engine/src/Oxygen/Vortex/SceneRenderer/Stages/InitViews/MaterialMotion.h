@@ -11,6 +11,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/SceneSync/RuntimeMotionProducerModule.h>
+#include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/Types/VelocityPublications.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -47,5 +48,9 @@ struct MaterialMotion {
 OXGN_VRTX_NDAPI auto CollectMaterialMotion(
   observer_ptr<const scenesync::PublishedRuntimeMotionSnapshot> snapshot,
   internal::DeformationHistoryCache& history) -> MaterialMotion;
+
+//! The shapes whose vertices these materials move, each once.
+OXGN_VRTX_NDAPI auto FindDeformedShapes(const MaterialMotion& motion)
+  -> std::vector<sceneprep::DeformedShape>;
 
 } // namespace oxygen::vortex

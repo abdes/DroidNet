@@ -202,10 +202,12 @@ behaviors:
 ```text
 src/Oxygen/Vortex/Shadows/
 |-- ShadowService.h/.cpp
-|-- Internal/   cascade, spot and point setup; conventional target allocation;
-|               caster dependencies; shadow references; shared local maps
+|-- Internal/   cascade setup; conventional target allocation and shared local
+|               maps; SceneLocalShadows with its data (LocalShadowMaps), its stages
+|               (LocalShadowStages), LightReach and LocalShadowTables;
+|               projection and quality of local shadows
 |-- Passes/     CascadeShadowPass, ShadowDepthPass for the sun, ShadowSidesPass
-|               for lamps, ShadowReceiverFitPass, ContactShadowCasterDepthPass;
+|               for local lights, ShadowReceiverFitPass, ContactShadowCasterDepthPass;
 |               Generated.ShadowPassContracts.h
 |-- Types/      frame inputs, shadow records, references, content leases;
 |               Generated.ShadowContracts.h  <- ShaderContracts.yaml
@@ -221,6 +223,15 @@ struct PreparedViewShadowInput {
   ViewId view_id;
   observer_ptr<const PreparedSceneFrame> prepared_scene;
   observer_ptr<const CompositionView> composition_view;
+};
+
+// Once for all views that are drawn next
+struct SceneLocalShadowInputs {
+  observer_ptr<const scene::Scene> scene;
+  LocalLights lights;
+  std::span<const sceneprep::ShapeOnCpu> shapes;
+  observer_ptr<const ChangedShapes> changed_shapes;
+  std::span<const SceneLocalShadowView> views;
 };
 
 struct FrameShadowInputs {
@@ -239,8 +250,11 @@ class ShadowService : public ISubsystemService {
   void OnFrameStart(const FrameContext& frame) override;
   void Shutdown() override;
 
-  /// Stage 8: render directional conventional shadow depths and publish one
-  /// per-view directional shadow payload for each active view.
+  /// Before any view is drawn: finds which maps of local lights are outdated,
+  /// and which map each view reads.
+  void PrepareLocalShadows(const SceneLocalShadowInputs& inputs);
+
+  /// Stage 8: draws the shadow maps that a view needs, and publishes them.
   void RenderShadowDepths(const FrameShadowInputs& inputs);
 
   /// CPU-side inspection hook for tests/diagnostics of one view's directional
@@ -253,10 +267,10 @@ class ShadowService : public ISubsystemService {
 
  private:
   Renderer& renderer_;
-  std::unique_ptr<CascadeShadowSetup> cascade_setup_;
   std::unique_ptr<ConventionalShadowTargetAllocator> allocator_;
-  std::unique_ptr<ShadowDepthPass> depth_pass_;  // the sun
-  std::unique_ptr<ShadowSidesPass> sides_pass_;  // lamps
+  std::unique_ptr<CascadeShadowPass> cascade_shadow_pass_;  // directional lights
+  std::unique_ptr<ShadowSidesPass> sides_pass_;             // local lights
+  std::unordered_map<std::uint64_t, std::unique_ptr<SceneLocalShadows>> scenes_;
 };
 
 }  // namespace oxygen::vortex

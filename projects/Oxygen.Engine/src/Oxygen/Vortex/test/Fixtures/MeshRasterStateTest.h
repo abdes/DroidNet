@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <memory>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -24,7 +23,6 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
 namespace oxygen::vortex::testing {
@@ -67,8 +65,6 @@ public:
     }
     frame_.draw_runs = runs_;
     frame_.opaque_runs = runs_;
-    frame_.shadow_casters = std::make_shared<const std::vector<ShadowCaster>>(
-      frame_.draw_row_count);
   }
   ~CasterFrame() = default;
 

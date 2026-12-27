@@ -8,22 +8,19 @@
 
 #include <expected>
 
-#include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
 struct FrameLightSelection;
-struct LocalLights;
 struct ShadowFrameData;
 
 namespace shadows::internal {
 
-  //! Makes a reference for each directional light, and one for each row of
-  //! the local lights, from the records that are really there.
-  OXGN_VRTX_NDAPI auto BuildShadowReferences(
-    const FrameLightSelection& selection, const LocalLights& local_lights,
-    ShadowFrameData& data, const ResolvedView* view = nullptr)
+  //! Makes a reference for each directional light, from the records that are
+  //! really there.
+  OXGN_VRTX_NDAPI auto BuildDirectionalShadowReferences(
+    const FrameLightSelection& selection, ShadowFrameData& data)
     -> std::expected<void, LightingPreparationFailure>;
 
 } // namespace shadows::internal

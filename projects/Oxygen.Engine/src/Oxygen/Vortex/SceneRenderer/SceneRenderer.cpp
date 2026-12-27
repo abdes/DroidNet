@@ -103,6 +103,7 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
 #include <Oxygen/Vortex/SceneRenderer/Generated.SceneTextureBindings.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneRenderer.h>
@@ -670,7 +671,6 @@ namespace {
     if (ctx.current_view.view_id != kInvalidViewId) {
       out.push_back(PreparedViewShadowInput {
         .view_id = ctx.current_view.view_id,
-        .shadow_caster_dependencies = {},
         .prepared_scene = ctx.current_view.prepared_frame != nullptr
           ? ctx.current_view.prepared_frame
           : observer_ptr<const PreparedSceneFrame> {
@@ -1170,7 +1170,7 @@ auto SceneRenderer::ReportLightingFailure(
   if (previous == reported_lighting_failures_.end()
     || previous->second.error != failure.error
     || previous->second.selection_index != failure.selection_index
-    || previous->second.light_index != failure.light_index
+    || previous->second.local_light_index != failure.local_light_index
     || previous->second.requested_bytes != failure.requested_bytes) {
     LOG_F(ERROR,
       "Lighting preparation failed: reason={} family={} index={} light='{}' "
@@ -1178,7 +1178,7 @@ auto SceneRenderer::ReportLightingFailure(
       static_cast<unsigned>(failure.error),
       static_cast<unsigned>(failure.family),
       failure.family == LightingSelectionFamily::kLocal
-        ? failure.light_index.get()
+        ? failure.local_light_index.get()
         : failure.selection_index.get(),
       failure.light_name, failure.view_id.get(), failure.requested_bytes.get(),
       failure.available_bytes.get());
@@ -1378,6 +1378,7 @@ void SceneRenderer::PrimePreparedViews(RenderContext& ctx)
     init_views_->Execute(ctx);
   }
   BuildFamilyLightGrid(ctx);
+  PrepareFamilyLocalShadows(ctx);
 }
 
 auto SceneRenderer::SelectFamilyLights(const RenderContext& ctx) -> void
@@ -1392,8 +1393,7 @@ auto SceneRenderer::SelectFamilyLights(const RenderContext& ctx) -> void
     BuildFrameLightSelection(
       *scene, scene->GetDirectionalLightResolver(), frame_light_selection_);
     if (lighting_ != nullptr) {
-      frame_local_lights_
-        = lighting_->PrepareLights(*scene, ctx.frame_sequence);
+      frame_local_lights_ = lighting_->PrepareLocalLights(*scene);
     }
   }
   NumberLightSelection();
@@ -1413,6 +1413,50 @@ auto SceneRenderer::BuildFamilyLightGrid(const RenderContext& ctx) -> void
   if (!preparation) {
     family_lighting_failure_ = preparation.error();
   }
+}
+
+auto SceneRenderer::PrepareFamilyLocalShadows(const RenderContext& ctx) -> void
+{
+  const auto scene = ctx.GetScene();
+  if (shadows_ == nullptr || init_views_ == nullptr || scene == nullptr
+    || !ResolveFamilyLightWants(ctx).shadows) {
+    return;
+  }
+  auto views = std::vector<SceneLocalShadowView> {};
+  auto prepared = observer_ptr<const sceneprep::PreparedScene> {};
+  for (const auto& view : ctx.frame_views) {
+    const auto* const frame
+      = view.is_scene_view && view.resolved_view != nullptr
+      ? init_views_->GetPreparedSceneFrame(view.view_id)
+      : nullptr;
+    if (frame == nullptr) {
+      continue;
+    }
+    auto& input = views.emplace_back(SceneLocalShadowView {
+      .view_id = view.view_id,
+      .camera = view.resolved_view,
+      .lods = {},
+    });
+    if (frame->scene != nullptr) {
+      prepared = frame->scene;
+      input.lods = frame->view->lods.All();
+    }
+  }
+  if (views.empty()) {
+    return;
+  }
+  auto inputs = SceneLocalShadowInputs {
+    .scene = observer_ptr<const scene::Scene> { scene.get() },
+    .lights = frame_local_lights_,
+    .shapes = {},
+    .changed_shapes = nullptr,
+    .views = views,
+  };
+  if (prepared != nullptr) {
+    inputs.shapes = prepared->Shapes().OnCpu();
+    inputs.changed_shapes.reset(&prepared->Changed());
+  }
+  shadows_->PrepareLocalShadows(inputs);
 }
 
 auto SceneRenderer::DescribeExposureProductLayout(const RenderContext& ctx)
@@ -2326,25 +2370,10 @@ auto SceneRenderer::RenderCurrentView(
         ? lighting_->InspectForwardLightBindings(input.view_id)
         : nullptr;
     }
-    frame_shadow_preparation_views_.clear();
-    for (const auto& view : ctx.frame_views) {
-      if (!view.is_scene_view || !view.resolved_view) {
-        continue;
-      }
-      frame_shadow_preparation_views_.push_back({
-        .view_id = view.view_id,
-        .shadow_caster_dependencies = {},
-        .prepared_scene = observer_ptr<const PreparedSceneFrame> { init_views_
-            ->GetPreparedSceneFrame(view.view_id) },
-        .resolved_view = view.resolved_view,
-        .composition_view = view.composition_view,
-      });
-    }
     shadows_->RenderShadowDepths(FrameShadowInputs {
       .frame_light_set = &frame_light_selection_,
       .local_lights = frame_local_lights_,
       .active_views = std::span(frame_shadow_views_),
-      .preparation_views = std::span(frame_shadow_preparation_views_),
       .view_recorder = observer_ptr { &recorder },
       .receivers = ResolveShadowReceivers(ctx, scene_textures),
     });
@@ -3144,9 +3173,9 @@ auto SceneRenderer::GetShapeStats() const -> resources::ResidencyStats
                                 : resources::ResidencyStats {};
 }
 
-auto SceneRenderer::GetLightStats() const -> resources::ResidencyStats
+auto SceneRenderer::GetLocalLightStats() const -> resources::ResidencyStats
 {
-  return lighting_ != nullptr ? lighting_->GetLightStats()
+  return lighting_ != nullptr ? lighting_->GetLocalLightStats()
                               : resources::ResidencyStats {};
 }
 

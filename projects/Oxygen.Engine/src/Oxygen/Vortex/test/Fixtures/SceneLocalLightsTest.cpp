@@ -18,7 +18,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightEvaluationRecords.h>
-#include <Oxygen/Vortex/Lighting/Internal/SceneLights.h>
+#include <Oxygen/Vortex/Lighting/Internal/SceneLocalLights.h>
 #include <Oxygen/Vortex/Lighting/Types/ForwardLocalLightRecord.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
@@ -30,7 +30,7 @@
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fakes/StagingProvider.h>
 #include <Oxygen/Vortex/test/Fixtures/LitScene.h>
-#include <Oxygen/Vortex/test/Fixtures/SceneLightsTest.h>
+#include <Oxygen/Vortex/test/Fixtures/SceneLocalLightsTest.h>
 
 namespace oxygen::vortex::upload::internal {
 auto UploaderTagFactory::Get() noexcept -> UploaderTag
@@ -52,7 +52,7 @@ namespace {
   constexpr auto kSlotCount = 2U;
 } // namespace
 
-auto SceneLightsTest::SetUp() -> void
+auto SceneLocalLightsTest::SetUp() -> void
 {
   constexpr auto kAlignment = 16U;
   gfx_ = std::make_shared<FakeGraphics>();
@@ -69,7 +69,7 @@ auto SceneLightsTest::SetUp() -> void
   StartFrame();
 }
 
-auto SceneLightsTest::TearDown() -> void
+auto SceneLocalLightsTest::TearDown() -> void
 {
   // It retires its buffers, which the graphics has to let go.
   lights_.reset();
@@ -80,16 +80,16 @@ auto SceneLightsTest::TearDown() -> void
   gfx_->GetDeferredReclaimer().OnRendererShutdown();
 }
 
-auto SceneLightsTest::KeeperOf(const LitScene& scene) const
-  -> std::unique_ptr<SceneLights>
+auto SceneLocalLightsTest::KeeperOf(const LitScene& scene) const
+  -> std::unique_ptr<SceneLocalLights>
 {
-  auto lights = std::make_unique<SceneLights>(
+  auto lights = std::make_unique<SceneLocalLights>(
     observer_ptr<Graphics> { gfx_.get() }, scene.Get().weak_from_this());
   lights->OnFrameStart(frame::Slot { frame_ % kSlotCount });
   return lights;
 }
 
-auto SceneLightsTest::StartFrame() -> void
+auto SceneLocalLightsTest::StartFrame() -> void
 {
   ++frame_;
   const auto tag = internal::RendererTagFactory::Get();
@@ -100,10 +100,10 @@ auto SceneLightsTest::StartFrame() -> void
   lights_->OnFrameStart(slot);
 }
 
-auto SceneLightsTest::Light() -> bool
+auto SceneLocalLightsTest::Light() -> bool
 {
   scene_.Get().Update();
-  lights_->Prepare(frame::SequenceNumber { frame_ });
+  lights_->Prepare();
 
   written_records_ = 0U;
   written_entries_ = 0U;
@@ -128,54 +128,54 @@ auto SceneLightsTest::Light() -> bool
   return true;
 }
 
-auto SceneLightsTest::IndexOf(const scene::SceneNode& lamp) const
-  -> std::optional<LightIndex>
+auto SceneLocalLightsTest::IndexOf(const scene::SceneNode& light_node) const
+  -> std::optional<LocalLightIndex>
 {
   const auto lights = lights_->Lights();
-  const auto found = std::ranges::find(lights.active, lamp.GetHandle(),
-    [&](const LightIndex light) -> scene::NodeHandle {
+  const auto found = std::ranges::find(lights.active, light_node.GetHandle(),
+    [&](const LocalLightIndex light) -> scene::NodeHandle {
       return lights.At(light).source_node;
     });
   return found != lights.active.end() ? std::optional { *found } : std::nullopt;
 }
 
-auto SceneLightsTest::LightOf(const scene::SceneNode& lamp) const
+auto SceneLocalLightsTest::LightOf(const scene::SceneNode& light_node) const
   -> const LocalLight&
 {
-  const auto index = IndexOf(lamp);
+  const auto index = IndexOf(light_node);
   if (!index) {
-    throw std::out_of_range("the lamp does not shine");
+    throw std::out_of_range("the light does not shine");
   }
   return lights_->Lights().At(*index);
 }
 
-auto SceneLightsTest::RecordOf(const scene::SceneNode& lamp) const
+auto SceneLocalLightsTest::RecordOf(const scene::SceneNode& light_node) const
   -> ForwardLocalLightRecord
 {
-  const auto index = IndexOf(lamp);
+  const auto index = IndexOf(light_node);
   if (!index) {
-    throw std::out_of_range("the lamp does not shine");
+    throw std::out_of_range("the light does not shine");
   }
   return gpu_.Read<ForwardLocalLightRecord>(
     lights_->Rows().OnGpu().GetUav(), index->get());
 }
 
-//! Each lamp that shines is in the list once, with the values of the scene, and
-//! the GPU has the same list.
-auto SceneLightsTest::CheckLights() -> void
+//! Each local light that shines is in the list once, with the values of the
+//! scene, and the GPU has the same list.
+auto SceneLocalLightsTest::CheckLights() -> void
 {
   const auto anew = KeeperOf(scene_);
-  anew->Prepare(frame::SequenceNumber { frame_ });
+  anew->Prepare();
   const auto expected = anew->Lights();
   const auto kept = lights_->Lights();
   EXPECT_EQ(kept.active.size(), expected.active.size());
 
-  auto seen = std::set<LightIndex> {};
+  auto seen = std::set<LocalLightIndex> {};
   for (const auto light : kept.active) {
     EXPECT_TRUE(seen.insert(light).second) << "it is in two places";
     const auto& source = kept.At(light);
     const auto same = std::ranges::find(expected.active, source.source_node,
-      [&](const LightIndex other) -> scene::NodeHandle {
+      [&](const LocalLightIndex other) -> scene::NodeHandle {
         return expected.At(other).source_node;
       });
     if (same == expected.active.end()) {
@@ -192,7 +192,7 @@ auto SceneLightsTest::CheckLights() -> void
     }
   }
   if (!kept.active.empty()) {
-    EXPECT_THAT(gpu_.ReadFirst<LightIndex>(
+    EXPECT_THAT(gpu_.ReadFirst<LocalLightIndex>(
                   lights_->Active().OnGpu().GetUav(), kept.active.size()),
       ::testing::ElementsAreArray(kept.active));
   }

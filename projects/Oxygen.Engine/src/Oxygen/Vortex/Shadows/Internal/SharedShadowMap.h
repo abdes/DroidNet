@@ -18,7 +18,7 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Nexus/IndexReuse.h>
 #include <Oxygen/Nexus/RetirementState.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -114,12 +114,12 @@ struct ShadowMapVersion final {
     const graphics::CommandRecorder* recording { nullptr };
   };
   explicit ShadowMapVersion(
-    std::shared_ptr<ShadowSlotCore> allocation, LocalShadowContentKey key);
+    std::shared_ptr<ShadowSlotCore> allocation, LocalShadowDepth depth);
   ~ShadowMapVersion() = default;
   OXYGEN_MAKE_NON_COPYABLE(ShadowMapVersion)
   OXYGEN_MAKE_NON_MOVABLE(ShadowMapVersion)
   std::shared_ptr<ShadowSlotCore> slot;
-  const LocalShadowContentKey content;
+  const LocalShadowDepth depth;
   State state { State::kRecording }; // protected by backing.mutex
   bool accepting { true };
   size_t read_capabilities { 0 };
@@ -159,5 +159,7 @@ OXGN_VRTX_API auto AttachShadowUse(
   graphics::CommandRecorder& recorder, graphics::ResourceRegistry& registry)
   -> void;
 [[nodiscard]] auto CanWriteBacking(const SharedShadowBacking& backing) -> bool;
+//! Whether views can read it, and all before them can be waited for.
+[[nodiscard]] auto CanReadVersion(const ShadowMapVersion& version) -> bool;
 [[nodiscard]] auto CanReplaceVersion(const ShadowMapVersion& version) -> bool;
 } // namespace oxygen::vortex::shadows::internal

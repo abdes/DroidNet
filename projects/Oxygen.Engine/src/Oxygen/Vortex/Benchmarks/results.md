@@ -748,26 +748,26 @@ runs of 240 frames each, or 480 for sparse-1024, native Release on a Radeon RX
   and 80. Its work on the GPU takes 12 to 13 ms, of which lighting is 5.2 to 5.7
   ms. What swings is the time that the GPU waits between frames.
 
-#### Shadow maps of lamps in one job
+#### Shadow maps of local lights in one job
 
-[One job for the maps of all lamps](../../../../design/proposals/gpu-scene/shadow-maps.md)
-replaced a command list for each lamp and a culling for each side. In the player
-at 2560 × 1440, native Release on a Radeon RX 9070 XT. Median of two runs of 5
-seconds for each build, in turn, each begun with less than 7% load on the CPU
-and 3% on the GPU. The build before is that of commit `a5e34b41d`. In the city,
-a box moves beside each lamp, so every map is drawn in every frame.
+[One job for the maps of all local lights](../../../../design/proposals/gpu-scene/shadow-maps.md)
+replaced a command list for each local light and a culling for each side. In the
+player at 2560 × 1440, native Release on a Radeon RX 9070 XT. Median of two runs
+of 5 seconds for each build, in turn, each begun with less than 7% load on the
+CPU and 3% on the GPU. The build before is that of commit `a5e34b41d`. In the
+city, a box moves beside each local light, so every map is drawn in every frame.
 
-| Scene           | Maps of lamps before | Maps of lamps now | Frames per second |
-| --------------- | -------------------: | ----------------: | ----------------- |
-| City, no lamp   |                    - |                 - | 92 before, 91 now |
-| City, 16 lamps  |               8.3 ms |           0.20 ms | 18 before, 92 now |
-| City, 64 lamps  |              30.3 ms |           0.69 ms | 3 before, 82 now  |
-| City, 144 lamps |     The program ends |           1.32 ms | 81 now            |
-| `LampQuay`, 144 |     The program ends |           0.78 ms | 116 now           |
+| Scene                  | Maps of local lights before | Maps of local lights now | Frames per second |
+| ---------------------- | --------------------------: | -----------------------: | ----------------- |
+| City, no local light   |                           - |                        - | 92 before, 91 now |
+| City, 16 local lights  |                      8.3 ms |                  0.20 ms | 18 before, 92 now |
+| City, 64 local lights  |                     30.3 ms |                  0.69 ms | 3 before, 82 now  |
+| City, 144 local lights |            The program ends |                  1.32 ms | 81 now            |
+| `LampQuay`, 144        |            The program ends |                  0.78 ms | 116 now           |
 
-- **Before** there was one time for the maps of the sun and of the lamps. The
-  1.47 ms of the sun in the city are taken off here.
-- **The picture** of the city without lamps is the same, bit for bit.
+- **Before** there was one time for the maps of the sun and of the local lights.
+  The 1.47 ms of the sun in the city are taken off here.
+- **The picture** of the city without local lights is the same, bit for bit.
 
 #### Reading the shadow matrices from the buffer
 
@@ -914,32 +914,48 @@ is not in it. `Oxygen.Vortex.ScenePrep.Benchmarks` ran each case five times. The
 mean of the still cases varied by less than 2%, and that of the moving ones by
 less than 4%. The rest of the machine used less than 5% of the processor.
 
-| Case                                                  |    Time |
-| ----------------------------------------------------- | ------: |
-| 4,000 shapes, nothing changes, one view               |  8.9 µs |
-| 4,000 shapes, nothing changes, two views              | 17.6 µs |
-| 100,000 shapes, nothing changes, one view             |  215 µs |
-| 4,000 shapes, all of them move, one view              |  645 µs |
-| The same, to find which shadow maps are outdated then |  540 µs |
-| 4,000 shapes, only the choice of their LODs           |  6.0 µs |
-| 100,000 shapes, only the choice of their LODs         |  157 µs |
+| Case                                          |    Time |
+| --------------------------------------------- | ------: |
+| 4,000 shapes, nothing changes, one view       |  8.9 µs |
+| 4,000 shapes, nothing changes, two views      | 17.6 µs |
+| 100,000 shapes, nothing changes, one view     |  215 µs |
+| 4,000 shapes, all of them move, one view      |  446 µs |
+| 4,000 shapes, only the choice of their LODs   |  6.0 µs |
+| 100,000 shapes, only the choice of their LODs |  157 µs |
 
-Finding the outdated maps is in no other row. It is only needed in a frame in
-which a caster changed. The update of the scene itself is not measured here.
+The row in which all shapes move was measured again when shadows no longer
+needed a hash of all casters. It is the median of three runs. The update of the
+scene itself is not measured here.
+
+### Shadow maps of local lights
+
+What the CPU needs in one frame to find the shadow maps that are outdated and to
+choose the maps of one view. Drawing them is not in it. Each case ran three
+times, and the median is given. The rest of the machine used about 1% of the
+processor.
+
+| Case                                                |   Time |
+| --------------------------------------------------- | -----: |
+| 144 local lights, 4,000 shapes, nothing changes     | 2.1 µs |
+| 144 local lights, 4,000 shapes, one of them moves   | 2.2 µs |
+| 144 local lights, 4,000 shapes, all of them move    | 162 µs |
+| 1,000 local lights, 10,000 shapes, all of them move | 692 µs |
+
+With hashes of all casters, the case in which 4,000 shapes move took 540 µs.
 
 ### Point and spot lights
 
-What the CPU needs in one frame to find the lamps that changed, make their rows
-and send them, once for all views. It was measured in the same way, with half of
-the lamps as spot lights. The mean varied by less than 1.5%.
+What the CPU needs in one frame to find the local lights that changed, make
+their rows and send them, once for all views. It was measured in the same way,
+with half of the local lights as spot lights. The mean varied by less than 1.5%.
 
-| Case                            |   Time |
-| ------------------------------- | -----: |
-| 1,000 lamps, nothing changes    | 0.1 µs |
-| 10,000 lamps, nothing changes   | 0.1 µs |
-| 1,000 lamps, one of them moves  | 9.5 µs |
-| 10,000 lamps, one of them moves |  70 µs |
-| 1,000 lamps, all of them move   | 176 µs |
-| 10,000 lamps, all of them move  | 2.2 ms |
+| Case                                   |   Time |
+| -------------------------------------- | -----: |
+| 1,000 local lights, nothing changes    | 0.1 µs |
+| 10,000 local lights, nothing changes   | 0.1 µs |
+| 1,000 local lights, one of them moves  | 9.5 µs |
+| 10,000 local lights, one of them moves |  70 µs |
+| 1,000 local lights, all of them move   | 176 µs |
+| 10,000 local lights, all of them move  | 2.2 ms |
 
-When one lamp changed, the revisions of all are compared.
+When one local light changed, the revisions of all are compared.

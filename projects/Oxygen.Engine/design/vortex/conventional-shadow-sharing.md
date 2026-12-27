@@ -8,9 +8,9 @@ resolution decision, filtering, fade, and strength. Directional cascades and
 contact-caster depth remain view-owned.
 
 Use `ConventionalShadowTargetAllocator` for chunk placement, `ShadowSidesPass`
-for depth production, `ShadowCasterDependencies` for producer inputs, and the
-existing frame-binding publishers for GPU records. Extend these owners in place.
-There is one local-shadow allocation/content path after migration.
+for depth production, `SceneLocalShadows` for which map is outdated and who
+reads it, and `LocalShadowTables` for the GPU records. Extend these owners in
+place. There is one local-shadow allocation/content path after migration.
 
 The supporting Nexus contract is
 [Slot retirement and completion-controlled reuse](../../src/Oxygen/Nexus/Docs/slot-retirement.md).
@@ -34,7 +34,7 @@ The required outcomes are:
 | D3D12 / Headless          | Execute, signal, query completion, wait on another receipt, report device loss, and implement native lifetime retention                          |
 | Backend loader            | One backend incarnation, close/reload exclusion, module ownership, and destruction ordering                                                      |
 | Nexus                     | Slot generation, immediate logical retirement, and completion-authorized finalization                                                            |
-| Vortex shadow service     | Canonical content identity, view aliases, map versions, publication, and whole-backing access ordering                                           |
+| Vortex shadow service     | Which map is outdated, which one each view reads, map versions, publication, and whole-backing access ordering                                   |
 | Existing shadow allocator | Resolution/projection chunks, physical layer placement, and budget admission                                                                     |
 
 Graphics does not include or link Nexus. Vortex connects Graphics completion to
@@ -48,8 +48,8 @@ pins let Graphics retain Vortex state without knowing shadow types.
 | External registration/content lease  | Backend owner token and registration/map state                                   | Renderer or pass                                                                 |
 | Registry managed entry               | Registration core and underlying resource                                        | External lease or strong Graphics owner                                          |
 | Registration core                    | Native resource, registered views, descriptor allocations, registration identity | Graphics facade                                                                  |
-| Shadow pool state                    | Chunk owners, slot/free-list metadata, Nexus core, weak version/slot lookups     | Strong map-version references, Graphics facade, Renderer, ShadowService, or pass |
-| Map version                          | Canonical content record and physical-slot state                                 | Pool, view, or pass                                                              |
+| Shadow pool state                    | Chunk owners, slot/free-list metadata, Nexus core, weak slot lookups             | Strong map-version references, Graphics facade, Renderer, ShadowService, or pass |
+| Map version                          | How its depths are drawn, and its physical-slot state                            | Pool, view, or pass                                                              |
 | Physical-slot state                  | Chunk owner, use counts, retirement ticket, weak pool return target              | Strong pool reference                                                            |
 | Recording                            | Backend owner token, command list, recorder, internal use batch                  | View/pass through raw callbacks                                                  |
 | Submitted retirement batch           | Command list, native allocator, internal registration/map pins, receipt          | External lease or strong Graphics owner                                          |
@@ -67,10 +67,9 @@ can outlive those facades without retaining them or forming a cycle.
 
 View aliases and retained content leases own versions; recorded/submitted uses
 pin those versions internally. A version owns its slot, and a slot owns its
-chunk. The pool's version/slot lookups are weak. A slot's free-list return
-target is weak; if that target has closed or expired, finalization consumes the
-ticket without returning an index. This prevents a `pool -> version -> pool`
-cycle.
+chunk. The pool's slot lookups are weak. A slot's free-list return target is
+weak; if that target has closed or expired, finalization consumes the ticket
+without returning an index. This prevents a `pool -> version -> pool` cycle.
 
 Registration ownership and use retention have separate counters. The chunk holds
 an internal allocation-owner token that keeps registration acquisition open. A
@@ -501,121 +500,73 @@ Retain current chunk sizing: target 64 MiB, at most 64 maps, at least one
 complete projection. Retain the existing retry with exact requested layers when
 spare capacity does not fit the lighting allocation budget.
 
-Remove view ID from physical chunk partitioning. Keep view ID in aliases and
-quality history. A view alias maps `(scene lifetime, ViewId, light NodeHandle)`
-to its selected content version and consumer settings. Selection-list positions
-are stored only in that view's publication.
+Physical chunks do not know views. For each scene and each view,
+`SceneLocalShadows` keeps at the `LocalLightIndex` which map the view reads, and
+with which strength.
 
-### 6.2 Canonical producer identity
+### 6.2 When two views share a map
 
-`LocalShadowContentKey` contains:
+A map is of one light of one scene. Two views share it when they want the same
+resolution, and show each shape near the light at the same LOD. How this is
+found, and when a map is outdated, is in
+[the GPU scene](../proposals/gpu-scene/README.md#what-shadows-do-with-it).
 
-- Scene lifetime and light NodeHandle, including its source generation.
-- Projection kind, resolution, depth format, and depth-producer contract
-  version.
-- Light-space matrices, origin/range, and producer-side bias values.
-- Canonical relevant caster records, compared by value after hash lookup.
-
-Extend `ShadowCasterDependencies` to retain its existing input fields instead of
-only their hash: node/submesh identity, geometry asset/LOD/generation/content
-revision, geometry binding identity, topology/ranges, transform generation and
-matrix, raster flags, and masked material/texture inputs. Preserve material
-generation, alpha/cutoff, UV fields, sampled texture identity/revision, and
-flags that change masked coverage. A sampled texture with unknown continuity
-prevents reuse; a material that performs no texture sampling needs no texture
-revision.
-
-Canonical records describe actual prepared inputs. Two views selecting different
-LODs have different records. Intern equal records across prepared views; do not
-intern only by node or scene generation. Canonicalize once per prepared
-snapshot, then derive each light's membership. Reuse scratch vectors and record
-storage.
-
-Light membership is computed from all prepared shadow casters, including newly
-entering casters. Keep unknown/invalid bounds conservatively. Preserve the
-existing off-screen shadow-only extraction and influence-sphere light admission.
-
-Storage address, target layer, view ID, light index, and frame number are not
-semantic producer inputs. They validate placement/publication, not shared
-content. Geometry binding generations and authoritative content revisions remain
-checks even when target placement is removed from the old fingerprint.
+What a map shows is not written down anywhere. Each change of a shape or a light
+marks the maps that it touches, and a map that is not marked is right. When
+changes were missed, all maps of the scene are drawn again.
 
 ### 6.3 Depth-producing and consumer settings
 
-| Input                                                                     | Content key                                          |
-| ------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Light transform/range, projection, resolution, caster inputs              | Include                                              |
-| Projected-spot constant/slope depth bias                                  | Include                                              |
-| Cube depth encoding, face orientation, depth-producing shader permutation | Include through contract version and matrices/layout |
-| Cube receiver comparison bias and normal offset                           | Exclude; publish per view                            |
-| PCF weights/count, fade, shadow strength                                  | Exclude; publish per view                            |
+| Input                                                                     | Has the map drawn again                   |
+| ------------------------------------------------------------------------- | ----------------------------------------- |
+| Light transform/range, projection, resolution, casters near it            | Yes                                       |
+| Projected-spot constant/slope depth bias                                  | Yes                                       |
+| Cube depth encoding, face orientation, depth-producing shader permutation | They never change while the renderer runs |
+| Cube receiver comparison bias and normal offset                           | No; publish per view                      |
+| PCF weights/count, fade, shadow strength                                  | No; publish per view                      |
 
 Use the established reversed-Z D32 cube producer: unbiased raster depth,
 physical faces `-X,+X,-Y,+Y,-Z,+Z`, and receiver-to-light cube sampling. Cube
 SRVs are `TextureCubeArray`; the cube index is `first_array_layer / 6`. Ordinary
-projected spots retain their linear depth and producer-bias path. Changing those
-producer contracts increments the explicit producer contract version and
-invalidates affected cached content. Sharing does not change their filtering or
-bias formulas.
+projected spots retain their linear depth and producer-bias path. Sharing does
+not change their filtering or bias formulas.
 
 ## 7. Preparation, allocation, and publication
 
-### 7.1 Prepare requests before placement
+### 7.1 Choose the maps before placement
 
-Split point/spot setup into allocation-independent preparation and binding:
+`PrimePreparedViews` calls `ShadowService::PrepareLocalShadows` once for all
+views that are drawn next, after the scene and the views are prepared. It
+decides which map each view reads, and which maps are outdated. It allocates
+nothing and records nothing. Directional and contact depth stay at their stage
+of each view.
 
-- Preparation computes quality, matrices, producer key, consumer parameters, and
-  view-local light identity without an SRV or target layer.
-- Binding writes the acquired canonical SRV/layer into the view's existing
-  `ProjectedLocalShadowRecord` or `CubeLocalShadowRecord`.
-
-There is no placeholder descriptor used to pass the old allocation-validity
-check.
-
-After `PrimePreparedViews` and frame light selection, prepare the active
-family's local requests once. Reuse the existing prepared-view collection and
-pass the family to `ShadowService::PrepareLocalRequests`. This is CPU
-preparation in the existing service, not a new render graph. Directional/contact
-rendering stays at its existing per-view stage.
-
-Key the preparation cache by frame sequence and a CPU preparation revision
-advanced whenever prepared view snapshots are rebuilt. A same-frame offscreen
-re-preparation gets a new revision. This revision controls CPU cache lifetime;
-it does not enter semantic shadow content identity or the GPU ABI.
-
-Preparing the family before placement establishes which aliases request each
-content variant. It permits a common dynamic update to reuse one physical map
-instead of allocating a new map merely because the second view has not rendered
-yet. The single-view entry point prepares a family containing that view. Aliases
-outside that preparation cannot supply new GPU readers through an expired frame
-publication; independently retained content leases are counted separately.
+Knowing all views first permits an update that is common to them to use the same
+physical map, instead of a new one because the second view has not been drawn
+yet. The frame publications of these views are closed first, so that they cannot
+give out new readers of maps that are drawn again.
 
 ### 7.2 Acquire and render
 
-For each prepared request:
+For the view that is drawn:
 
-1. Look up an equal, readable content version using the canonical key.
-2. On a hit, acquire its read capability and bind its canonical placement into
-   the view's record. Create no writer recording and no same-queue self-wait.
-3. On a miss, choose a safely reusable physical slot or acquire another slot
-   from the existing allocator. Reserve the registration, required views,
-   version record, alias updates, and retirement storage before publishing
-   anything.
-4. When all requests of the view have a version, record the new ones together
-   through `ShadowSidesPass`, pinning their targets and using the current
-   prepared writer inputs. Submit this recording before proceeding to a second
-   view that can consume them.
+1. A map that is not outdated is read as it is. There is no writer recording and
+   no same-queue self-wait.
+2. For each outdated map that the view reads, use its physical slot again when
+   that is safe, or acquire another one from the allocator. Reserve the
+   registration, required views, version record and retirement storage before
+   publishing anything.
+3. When memory runs out, let go of the maps of scenes that are not drawn in this
+   frame, and try once more.
+4. Record all of them together through `ShadowSidesPass`, pinning their targets
+   and using the current prepared writer inputs. Submit this recording before
+   proceeding to a second view that can consume them.
 5. On `kSubmitted`, publish these versions with their one receipt. On discard,
    leave it invalid and release unsubmitted ownership. On uncertain execution,
    quarantine the backing as specified in section 4.4.
-6. Commit the view's alias/reference changes only after acquisition and writer
-   publication succeed. Failure leaves previously published versions intact.
-
-The existing per-light cache becomes the shared version cache; do not retain a
-separate per-view content cache beside it. DSV lookup remains
-registration-owned. Missing trustworthy dependencies select independent
-view-owned variants in the same allocator and render path, with content reuse
-disabled for those variants.
+6. Commit the new versions only after the submission. When it fails, all these
+   maps are still outdated.
+7. Send the references and records that are different.
 
 Writer production is serialized on the renderer thread. A version in `Recording`
 is not a hit. Native callers requesting it receive `NotReady`; they do not
@@ -657,19 +608,17 @@ readers.
 
 Use these rules for changes:
 
-| Condition                                                                                           | Action                                                                       |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Equal producer key and readable version                                                             | Reuse version and storage                                                    |
-| Changed key; no old read capability, no unsubmitted pin, all submitted uses precede the write       | Seal/remove old lookup; create new version in the same slot                  |
-| An old content lease/publication can still attach a reader, or an old recording remains unsubmitted | Use another slot; preserve old content                                       |
-| An unordered reader/writer exists on another queue                                                  | Order the whole backing with receipt dependencies, or choose another backing |
-| Required storage exceeds budget/capacity                                                            | Report the existing preparation failure; preserve other published versions   |
+| Condition                                                                                             | Action                                                                       |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| The map is not outdated, and its version can be read                                                  | Reuse version and storage                                                    |
+| The map is outdated; no old read capability, no unsubmitted pin, all submitted uses precede the write | Seal/remove old lookup; create new version in the same slot                  |
+| An old content lease/publication can still attach a reader, or an old recording remains unsubmitted   | Use another slot; preserve old content                                       |
+| An unordered reader/writer exists on another queue                                                    | Order the whole backing with receipt dependencies, or choose another backing |
+| Required storage exceeds budget/capacity                                                              | Report the existing preparation failure; preserve other published versions   |
 
 Before an in-place update, reconcile current family requests and close
 superseded frame-publication acquisition. An independently retained
-`ShadowContentLease` prevents overwriting its version. Cache entries are not
-permission to acquire a sealed version; remove their lookup routes before
-recording the replacement.
+`ShadowContentLease` prevents overwriting its version.
 
 All shadow writers use the graphics queue. Track hazards at chunk/backing
 granularity because barriers currently address all subresources. A free layer in
@@ -735,22 +684,18 @@ bounded; allocating a new map must not leave a half-registered chunk when
 SRV/DSV creation fails. Creation/alias installation is transactional; acquired
 but unpublished slots are rolled back through the no-use path.
 
-Bound engine-owned CPU caches by live aliases, live versions, and the current
-prepared snapshots. Shared-key lookup entries are weak. Erase expired entries on
-retirement and frame maintenance. Do not keep a history keyed by frame sequence.
-Retained external content leases keep their versions explicitly alive; their
-copy-on-write allocations remain subject to the native budget.
+What the CPU keeps is one entry for each light and view, and one byte for each
+shape and view. It goes with the view or the scene. There is no history keyed by
+frame sequence. Retained external content leases keep their versions explicitly
+alive; their copy-on-write allocations remain subject to the native budget.
 
-Keep canonical caster records shared across equal prepared inputs. Per-light
-membership lists contain record identities, not copies of full caster records.
 Deduplicate registration pins per chunk and version pins per recording. Reuse
 scratch capacities after warm-up. Keep registry/queue locks out of draw loops.
 
 Required counters are unique native bytes, spare bytes, pending-retirement
-bytes, alias count, live version count, cache hits/misses, copy-on-write reason,
-writer recordings, reader batches, completion signals, and dependency waits.
-Report CPU allocation counts and retained canonical-record bytes separately from
-GPU bytes.
+bytes, alias count, live version count, maps drawn in place, new allocations,
+copies for a reader, writer recordings, reader batches, completion signals, and
+dependency waits. Report CPU allocation counts separately from GPU bytes.
 
 Unique native bytes count each backing's actual allocation charge once,
 including backings retained only by diagnostics. Pending-retirement bytes are
@@ -777,11 +722,11 @@ label every cache hit a signal reduction or frame-rate improvement.
 - [Native backing](../../src/Oxygen/Graphics/Direct3D12/GraphicResource.h):
   native allocator lifetime and existing budget reservation.
 - [Allocator](../../src/Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.cpp):
-  shared physical slots/chunks and view aliases.
+  shared physical slots/chunks.
 - [Sides pass](../../src/Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.cpp):
   write pins of all maps of a view, and their receipt.
-- [Dependencies](../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp):
-  canonical records and conservative per-light membership.
+- [Scene shadows](../../src/Oxygen/Vortex/Shadows/Internal/SceneLocalShadows.h):
+  which maps are outdated, and which one each view reads.
 - [Service](../../src/Oxygen/Vortex/Shadows/ShadowService.cpp): preparation,
   frame read sets, content leases, and per-view reference publication.
 - [View execution](../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp):

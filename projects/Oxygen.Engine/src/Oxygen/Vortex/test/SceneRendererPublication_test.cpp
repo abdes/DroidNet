@@ -530,8 +530,8 @@ NOLINT_TEST_F(SceneRendererPublicationTest,
     oxygen::kInvalidShaderVisibleIndex);
 }
 
-//! A group with the sun and a lamp is hidden and shown. Each frame draws what
-//! was changed before the scene was updated for it, and nothing that came
+//! A group with the sun and a local light is hidden and shown. Each frame draws
+//! what was changed before the scene was updated for it, and nothing that came
 //! later.
 NOLINT_TEST_F(
   SceneRendererPublicationTest, LightsFollowTheirGroupInTheSameFrame)
@@ -542,13 +542,13 @@ NOLINT_TEST_F(
     = std::make_shared<Scene>("SceneRendererPublicationTest.HiddenGroup");
   auto group = scene->CreateNode("Group");
   auto sun = scene->CreateChildNode(group, "Sun");
-  auto lamp = scene->CreateChildNode(group, "Lamp");
+  auto local_light = scene->CreateChildNode(group, "Local light");
   ASSERT_HAS_VALUE(sun);
-  ASSERT_HAS_VALUE(lamp);
+  ASSERT_HAS_VALUE(local_light);
   ASSERT_TRUE(sun->GetLight<oxygen::scene::DirectionalLight>().Attach({
     .atmosphere_light_slot = oxygen::scene::AtmosphereLightSlot::kPrimary,
   }));
-  ASSERT_TRUE(lamp->GetLight<oxygen::scene::PointLight>().Attach());
+  ASSERT_TRUE(local_light->GetLight<oxygen::scene::PointLight>().Attach());
   auto framebuffer
     = MakeFramebuffer("SceneRendererPublicationTest.HiddenGroup");
 

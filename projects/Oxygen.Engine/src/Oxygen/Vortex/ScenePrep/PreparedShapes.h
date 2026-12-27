@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include <Oxygen/Base/NamedType.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
@@ -67,10 +66,6 @@ struct PreparedShape {
   OXGN_VRTX_NDAPI auto DrawsAt(data::LodIndex lod) const -> const PreparedLod*;
 };
 
-//! Another one whenever something of any shape is different. Zero is none.
-using PreparedRevision = NamedType<std::uint64_t, struct PreparedRevisionTag,
-  Comparable, Printable, DefaultInitialized>;
-
 //! What scene preparation knows of the shapes of one scene.
 /*!
  It stays from frame to frame. A shape that nobody touched for a long time is
@@ -94,8 +89,8 @@ public:
   //! \pre Its node has no shape.
   OXGN_VRTX_API auto Add(PreparedShape shape) -> void;
   OXGN_VRTX_API auto Remove(const scene::NodeHandle& node) -> void;
-  //! The only way to change what is known of a shape, so that `NeedsDraws` and
-  //! `Revision` always tell of it.
+  //! The only way to change what is known of a shape, so that `NeedsDraws`
+  //! always tells of it.
   /*!
    \pre The node has a shape that was prepared.
   */
@@ -124,11 +119,6 @@ public:
     return static_cast<std::uint32_t>(made_lods_.size());
   }
 
-  [[nodiscard]] auto Revision() const noexcept -> PreparedRevision
-  {
-    return revision_;
-  }
-
 private:
   static constexpr auto kNeedsNothing = std::uint8_t { 0xFFU };
 
@@ -138,7 +128,6 @@ private:
   std::vector<PreparedShape> shapes_; //!< At the index of the node.
   //! At the `ShapeIndex`: a bit for each LOD that needs no draws.
   std::vector<std::uint8_t> made_lods_;
-  PreparedRevision revision_ { 1U };
 };
 
 } // namespace oxygen::vortex::sceneprep

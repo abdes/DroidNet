@@ -43,7 +43,7 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Passes/Generated.ShadowPassContracts.h>
@@ -108,12 +108,12 @@ namespace {
     return map.slot->backing->cube ? kCubeLocalShadowFaceCount : 1U;
   }
 
-  //! Adds the sides of `map`, as its content describes them.
+  //! Adds the sides of `map`, as its depths are described.
   auto AddMap(const ShadowMapVersion& map, Job& job) -> void
   {
-    const auto& content = map.content;
+    const auto& depth = map.depth;
     const auto side_count = SideCount(map);
-    const auto reach = content.position_and_inverse_range;
+    const auto reach = depth.position_and_inverse_range;
     job.lights.push_back({
       .reach = glm::vec4 { glm::vec3 { reach }, 1.0F / reach.w },
       .first_side = static_cast<std::uint32_t>(job.sides.size()),
@@ -121,9 +121,9 @@ namespace {
     });
     for (auto side = 0U; side < side_count; ++side) {
       job.sides.push_back({
-        .light_view_projection = content.matrices.at(side),
-        .shadow_bias_parameters = content.bias,
-        .light_direction_to_source = content.direction,
+        .light_view_projection = depth.matrices.at(side),
+        .shadow_bias_parameters = depth.bias,
+        .light_direction_to_source = depth.direction,
         .light_position_and_inv_range = reach,
         .layer = (map.slot->offset * side_count) + side,
       });
@@ -466,7 +466,7 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
   }
   auto constants_srv = kInvalidShaderVisibleIndex;
   const auto caster_count = view.prepared_scene != nullptr
-    ? view.prepared_scene->ShadowCasterCount()
+    ? occlusion::internal::DrawCountOf(view.prepared_scene->opaque_runs)
     : 0U;
   if (caster_count != 0U) {
     PlanRounds(

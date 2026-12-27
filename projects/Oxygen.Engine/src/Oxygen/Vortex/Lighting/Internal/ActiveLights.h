@@ -36,7 +36,7 @@ using ActiveLightSlot
 */
 class ActiveLights {
 public:
-  using List = CompactList<LightIndex, ActiveLightSlot>;
+  using List = CompactList<LocalLightIndex, ActiveLightSlot>;
 
   OXGN_VRTX_API explicit ActiveLights(observer_ptr<Graphics> gfx);
   OXGN_VRTX_API ~ActiveLights();
@@ -45,9 +45,9 @@ public:
   OXYGEN_MAKE_NON_MOVABLE(ActiveLights)
 
   //! Does nothing when it is so already.
-  OXGN_VRTX_API auto Set(LightIndex light, bool is_active) -> void;
+  OXGN_VRTX_API auto Set(LocalLightIndex light, bool is_active) -> void;
 
-  [[nodiscard]] auto All() const noexcept -> std::span<const LightIndex>
+  [[nodiscard]] auto All() const noexcept -> std::span<const LocalLightIndex>
   {
     return list_.Entries();
   }
@@ -77,7 +77,7 @@ private:
   static constexpr auto kNoSlot = ActiveLightSlot { ~0U };
 
   List list_;
-  std::vector<ActiveLightSlot> slots_; //!< At the `LightIndex`.
+  std::vector<ActiveLightSlot> slots_; //!< At the `LocalLightIndex`.
   List::Buffer on_gpu_;
 };
 

@@ -30,7 +30,7 @@ class Graphics;
 
 namespace oxygen::vortex::lighting::internal {
 
-using LightHandle = nexus::IndexPool<LightIndex>::Handle;
+using LightHandle = nexus::IndexPool<LocalLightIndex>::Handle;
 
 //! The point and spot lights of one scene, for all views.
 /*!
@@ -39,8 +39,8 @@ using LightHandle = nexus::IndexPool<LightIndex>::Handle;
 */
 class LightRows {
 public:
-  using Buffer
-    = upload::PersistentStructuredBuffer<ForwardLocalLightRecord, LightIndex>;
+  using Buffer = upload::PersistentStructuredBuffer<ForwardLocalLightRecord,
+    LocalLightIndex>;
 
   OXGN_VRTX_API explicit LightRows(observer_ptr<Graphics> gfx);
   OXGN_VRTX_API ~LightRows();
@@ -55,12 +55,12 @@ public:
   OXGN_VRTX_NDAPI auto Add() -> LightHandle;
   //! \param record None for a light that nobody can compute with. The GPU then
   //! keeps the one from before, which nobody may read.
-  OXGN_VRTX_API auto Write(LightIndex index, const LocalLight& light,
+  OXGN_VRTX_API auto Write(LocalLightIndex index, const LocalLight& light,
     const std::optional<ForwardLocalLightRecord>& record) -> void;
   //! Another light can have the index when no frame uses it any more.
   OXGN_VRTX_API auto Release(LightHandle light) -> void;
 
-  //! At the `LightIndex`. Some are of no light.
+  //! At the `LocalLightIndex`. Some are of no light.
   [[nodiscard]] auto OnCpu() const noexcept -> std::span<const LocalLight>
   {
     return on_cpu_;
@@ -85,9 +85,9 @@ public:
   OXGN_VRTX_NDAPI auto ReleasedCount() const noexcept -> std::uint64_t;
 
 private:
-  nexus::IndexPool<LightIndex> indices_;
+  nexus::IndexPool<LocalLightIndex> indices_;
   std::vector<LocalLight> on_cpu_;
-  std::unordered_map<LightIndex, ForwardLocalLightRecord> unsent_;
+  std::unordered_map<LocalLightIndex, ForwardLocalLightRecord> unsent_;
   Buffer on_gpu_;
 };
 

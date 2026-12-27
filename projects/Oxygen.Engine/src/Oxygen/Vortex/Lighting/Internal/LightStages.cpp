@@ -29,7 +29,6 @@
 #include <Oxygen/Vortex/Lighting/Internal/LightRows.h>
 #include <Oxygen/Vortex/Lighting/Internal/LightStages.h>
 #include <Oxygen/Vortex/Lighting/Internal/PreparedLights.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
@@ -118,11 +117,6 @@ namespace {
       && light.range > 0.0F;
   }
 
-  auto SphereOf(const LocalLight& light) -> glm::vec4
-  {
-    return { light.position, light.range };
-  }
-
 } // namespace
 
 auto LightPreFilter(const scene::Scene& scene, const PreparedLights& prepared)
@@ -172,16 +166,11 @@ auto LightPreFilter(const scene::Scene& scene, const PreparedLights& prepared)
 
 auto LightResolveStage(const scene::Scene& scene,
   const OutdatedLights& outdated, PreparedLights& prepared, LightRows& rows,
-  ActiveLights& active, ChangedRows<LightIndex>& changed) -> void
+  ActiveLights& active) -> void
 {
   // A new node can be where one was that is gone.
   for (const auto& gone : outdated.gone) {
-    const auto index = gone.row.index;
-    changed.push_back({
-      .index = index,
-      .sphere_before = SphereOf(rows.OnCpu()[index.get()]),
-    });
-    active.Set(index, false);
+    active.Set(gone.row.index, false);
     rows.Release(gone.row);
     prepared.Remove(gone.node);
   }
@@ -189,13 +178,6 @@ auto LightResolveStage(const scene::Scene& scene,
   for (const auto& now : outdated.different) {
     const auto* const known = prepared.Find(now.handle);
     const auto row = known != nullptr ? known->row : rows.Add();
-    changed.push_back({
-      .index = row.index,
-      .sphere_before = known != nullptr
-        ? std::optional { SphereOf(rows.OnCpu()[row.index.get()]) }
-        : std::nullopt,
-    });
-
     const auto light = now.kind == LocalLightKind::kPoint
       ? ReadPoint(now)
       : ReadSpot(scene, now);

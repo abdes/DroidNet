@@ -221,7 +221,7 @@ attempt, in Git.
 | A10 | Medium   | Stage placement unaddressed. UE5.7 marks after the base pass and supports VSM neither with forward shading nor with early shadows; Vortex fixes shadows at Stage 8, before the base pass.                                                                                                                                                                                         | UE `DeferredShadingRenderer.cpp:2819-2824, 2843-2852, 3109-3130`; ARCHITECTURE §6.2                                                                                  | VSM-D1; S0                      |
 | A11 | Medium   | Per-frame virtual IDs with string remap keys and a previous-frame page table assume one view per frame. Vortex renders several views per frame, each running Stage 8.                                                                                                                                                                                                             | legacy architecture §3.2, §15 rules 3–4                                                                                                                              | §4.2, §7; S3                    |
 | A12 | Medium   | Selection is a directional-only `RendererConfig` policy. RenderScene parses `--directional-shadows vsm`, but Vortex ignores it, so `vsm` silently renders conventional shadows.                                                                                                                                                                                                   | `Config/RendererConfig.h:25-69`, `Examples/RenderScene/main_impl.cpp:213`, `Examples/DemoShell/Runtime/DemoAppContext.h:82-83`, `Vortex/Shadows/ShadowService.h:106` | VSM-D2; S1                      |
-| A13 | Medium   | Invalidation stacked rendered-primitive history, removed-primitive tracking, reveal tracking and static raster feedback read back to the CPU. Vortex never culls casters by camera visibility, so reveal tracking is unnecessary; fingerprints from `ShadowCasterDependencies` already identify changed casters.                                                                  | legacy architecture §7, §8.3, §12.2                                                                                                                                  | §8.2; S8                        |
+| A13 | Medium   | Invalidation stacked rendered-primitive history, removed-primitive tracking, reveal tracking and static raster feedback read back to the CPU. Vortex never culls casters by camera visibility, so reveal tracking is unnecessary; `ChangedShapes` already says which casters changed.                                                                                             | legacy architecture §7, §8.3, §12.2                                                                                                                                  | §8.2; S8                        |
 | A14 | Low      | `detail_geometry` flag carried without a producer. UE5.7 sets it in pixel marking and uses it to keep small casters out of coarse pages and to cache coarse local pages.                                                                                                                                                                                                          | `VsmPageFlags.hlsli`; legacy plan K-e                                                                                                                                | VSM-D8 (kept); §4.4; S4, S5, S8 |
 | A15 | Low      | HZB "top levels" reduce across the whole pool, mixing unrelated pages. UE5.7 builds page-local top mips.                                                                                                                                                                                                                                                                          | `VsmHzbBuild.hlsl:291-318`; UE `BuildHZBPerPageTop`                                                                                                                  | §5.10; S9                       |
 
@@ -651,8 +651,8 @@ casters render. One 16×16 group per 32×32 tile, as UE's
 **Raster views.** One raster view per (map slot, mip) with a non-empty uncached
 rect. Directional slots have one; local slots up to eight.
 
-**Candidates.** The light's caster set from `ShadowCasterDependencies`, already
-filtered by light influence. Camera visibility never removes a caster.
+**Candidates.** The casters near the light, as the pass for the maps of local
+lights finds them on the GPU. Camera visibility never removes a caster.
 
 **Culling.** The
 [occlusion list builder](../../vortex/occlusion.md#3-indirect-lists) runs with
@@ -832,8 +832,7 @@ recreation retires every entry.
 
 ### 8.2 Caster Level (CPU feeds GPU)
 
-Each frame, ShadowService compares caster fingerprints from
-`ShadowCasterDependencies` with the previous frame:
+Each frame, `ShadowService` reads what changed from `ChangedShapes`:
 
 - a new, removed or changed caster (transform, geometry, LOD, material masking)
   produces its previous and current world spheres

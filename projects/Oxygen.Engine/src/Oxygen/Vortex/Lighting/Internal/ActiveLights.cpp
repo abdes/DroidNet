@@ -20,7 +20,8 @@ ActiveLights::ActiveLights(const observer_ptr<Graphics> gfx)
 
 ActiveLights::~ActiveLights() = default;
 
-auto ActiveLights::Set(const LightIndex light, const bool is_active) -> void
+auto ActiveLights::Set(const LocalLightIndex light, const bool is_active)
+  -> void
 {
   const auto index = std::size_t { light.get() };
   if (index >= slots_.size()) {

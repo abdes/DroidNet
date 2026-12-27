@@ -38,7 +38,7 @@ struct LightingPreparationFailure {
   //! Of a directional light.
   LightSelectionIndex selection_index { kInvalidLightSelectionIndex };
   //! Of a point or spot light, and the name of its node.
-  LightIndex light_index { kInvalidLightIndex };
+  LocalLightIndex local_light_index { kInvalidLocalLightIndex };
   std::string light_name;
   ViewId view_id { kInvalidViewId };
   SizeBytes requested_bytes { 0U };

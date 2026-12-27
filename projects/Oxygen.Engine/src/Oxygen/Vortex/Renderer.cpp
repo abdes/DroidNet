@@ -1512,7 +1512,7 @@ auto Renderer::ReportResidency() const -> commands::CommandResult
   if (scene_renderer_ != nullptr) {
     add("shapes", scene_renderer_->GetShapeStats());
     add("draws", scene_renderer_->GetDrawStats());
-    add("lights", scene_renderer_->GetLightStats());
+    add("local lights", scene_renderer_->GetLocalLightStats());
   }
   return commands::CommandResult::Success(
     fmt::format("{}", fmt::join(lines, "\n")), std::move(data));
@@ -4363,7 +4363,7 @@ auto Renderer::SinglePassHarnessFacade::SetResolvedView(ResolvedViewInput view)
 auto Renderer::SinglePassHarnessFacade::SetPreparedFrame(
   PreparedFrameInput frame) -> SinglePassHarnessFacade&
 {
-  prepared_frame_.emplace(std::move(frame));
+  prepared_frame_.emplace(frame);
   return *this;
 }
 
@@ -4441,7 +4441,7 @@ auto Renderer::RenderGraphHarnessFacade::SetResolvedView(ResolvedViewInput view)
 auto Renderer::RenderGraphHarnessFacade::SetPreparedFrame(
   PreparedFrameInput frame) -> RenderGraphHarnessFacade&
 {
-  prepared_frame_.emplace(std::move(frame));
+  prepared_frame_.emplace(frame);
   return *this;
 }
 

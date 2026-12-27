@@ -107,20 +107,12 @@ namespace {
           shadows.cascades.at(family.first_cascade.get()).surface_srv);
       }
     }
-    if (!shadows.projected_local_records.empty()) {
-      state.consumed_spot_shadow_product = true;
-      state.spot_shadow_count
-        = static_cast<std::uint32_t>(shadows.projected_local_records.size());
-      state.spot_shadow_surface_srv
-        = shadows.projected_local_records.front().surface_srv;
-    }
-    if (!shadows.cube_local_records.empty()) {
-      state.consumed_point_shadow_product = true;
-      state.point_shadow_count
-        = static_cast<std::uint32_t>(shadows.cube_local_records.size());
-      state.point_shadow_surface_srv
-        = shadows.cube_local_records.front().surface_srv;
-    }
+    state.consumed_spot_shadow_product = shadows.spot_maps.count != 0U;
+    state.spot_shadow_count = shadows.spot_maps.count;
+    state.spot_shadow_surface_srv = shadows.spot_maps.first_surface;
+    state.consumed_point_shadow_product = shadows.point_maps.count != 0U;
+    state.point_shadow_count = shadows.point_maps.count;
+    state.point_shadow_surface_srv = shadows.point_maps.first_surface;
   }
 
   auto MakePipeline(const ShaderDebugMode debug_mode)

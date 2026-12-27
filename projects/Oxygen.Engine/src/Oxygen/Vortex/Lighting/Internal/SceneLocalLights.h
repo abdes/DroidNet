@@ -21,8 +21,6 @@
 #include <Oxygen/Vortex/Lighting/Types/LocalLightTables.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
-#include <Oxygen/Vortex/Types/LightingIndices.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -50,14 +48,14 @@ namespace oxygen::vortex::lighting::internal {
 
  The scene does not say when it ends. It is not kept alive by this either.
 */
-class SceneLights {
+class SceneLocalLights {
 public:
-  OXGN_VRTX_API SceneLights(
+  OXGN_VRTX_API SceneLocalLights(
     observer_ptr<Graphics> gfx, std::weak_ptr<const scene::Scene> scene);
-  OXGN_VRTX_API ~SceneLights();
+  OXGN_VRTX_API ~SceneLocalLights();
 
-  OXYGEN_MAKE_NON_COPYABLE(SceneLights)
-  OXYGEN_MAKE_NON_MOVABLE(SceneLights)
+  OXYGEN_MAKE_NON_COPYABLE(SceneLocalLights)
+  OXYGEN_MAKE_NON_MOVABLE(SceneLocalLights)
 
   //! Once in each frame, when the GPU is done with the last one of this slot.
   OXGN_VRTX_API auto OnFrameStart(frame::Slot slot) -> void;
@@ -71,7 +69,7 @@ public:
   /*!
    \pre The scene is there, and was updated.
   */
-  OXGN_VRTX_API auto Prepare(frame::SequenceNumber frame) -> void;
+  OXGN_VRTX_API auto Prepare() -> void;
 
   //! The lights as they are now, to read on the CPU.
   [[nodiscard]] auto Lights() const noexcept -> LocalLights
@@ -86,12 +84,6 @@ public:
   [[nodiscard]] auto Active() const noexcept -> const ActiveLights&
   {
     return active_;
-  }
-  //! The lights that are new, different or gone in this frame.
-  [[nodiscard]] auto ChangedLights() const noexcept
-    -> const ChangedRows<LightIndex>&
-  {
-    return changed_;
   }
   //! Names a light that shines and that nobody can compute with, if any.
   OXGN_VRTX_NDAPI auto FindFailure() const
@@ -124,13 +116,9 @@ private:
   PreparedLights prepared_;
   LightRows rows_;
   ActiveLights active_;
-  ChangedRows<LightIndex> changed_;
 
   //! None when the lights have to be compared, whatever the scene says.
   std::optional<SceneRevisions> seen_;
-  std::optional<frame::SequenceNumber> frame_;
-  //! Whether what changed could not be sent. Then `changed_` goes on.
-  bool was_lost_ { false };
   std::uint64_t sent_bytes_ { 0U };
 };
 

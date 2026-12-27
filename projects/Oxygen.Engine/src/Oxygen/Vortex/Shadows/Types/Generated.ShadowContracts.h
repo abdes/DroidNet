@@ -122,7 +122,7 @@ struct alignas(16) ProjectedLocalShadowRecord {
   float world_texel_size { 0.0F };
   ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
   ShadowArrayLayer array_layer { kInvalidShadowArrayLayer };
-  LightIndex light_index { kInvalidLightIndex };
+  LocalLightIndex light_index { kInvalidLocalLightIndex };
   float shadow_strength { 1.0F };
   glm::vec2 inverse_resolution { 0.0F };
   glm::uvec2 reserved1 { 0U };
@@ -161,7 +161,7 @@ struct alignas(16) CubeLocalShadowRecord {
   //! Cube array.
   ShaderVisibleIndex surface_srv { kInvalidShaderVisibleIndex };
   ShadowArrayLayer first_array_layer { kInvalidShadowArrayLayer };
-  LightIndex light_index { kInvalidLightIndex };
+  LocalLightIndex light_index { kInvalidLocalLightIndex };
   float shadow_strength { 1.0F };
   glm::vec2 inverse_resolution { 0.0F };
   std::uint32_t pcf_sample_count { 29U };

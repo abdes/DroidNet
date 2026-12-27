@@ -146,7 +146,8 @@ auto ResolveDirectionalLightRecords(const FrameLightSelection& input)
   return records;
 }
 
-auto ResolveLocalLightRecord(const LocalLight& light, const LightIndex index)
+auto ResolveLocalLightRecord(
+  const LocalLight& light, const LocalLightIndex index)
   -> std::expected<ForwardLocalLightRecord, LightingPreparationError>
 {
   const auto point = light.kind == LocalLightKind::kPoint;

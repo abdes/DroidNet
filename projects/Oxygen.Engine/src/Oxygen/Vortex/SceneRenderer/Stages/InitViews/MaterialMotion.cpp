@@ -4,12 +4,22 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <ranges>
+#include <unordered_map>
+#include <vector>
+
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/SceneSync/RuntimeMotionProducerModule.h>
 #include <Oxygen/Vortex/Internal/DeformationHistoryCache.h>
+#include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/MaterialMotion.h>
 #include <Oxygen/Vortex/Types/VelocityPublications.h>
 
@@ -158,6 +168,42 @@ auto CollectMaterialMotion(
     motion.previous_motion_vectors.push_back(motion_vectors.previous);
   }
   return motion;
+}
+
+auto FindDeformedShapes(const MaterialMotion& motion)
+  -> std::vector<sceneprep::DeformedShape>
+{
+  constexpr auto kMovesVertices
+    = static_cast<std::uint32_t>(
+        MotionPublicationCapabilityBits::kUsesWorldPositionOffset)
+    | static_cast<std::uint32_t>(
+      MotionPublicationCapabilityBits::kHasRuntimePayload);
+  constexpr auto kHasLastOffset = static_cast<std::uint32_t>(
+    VelocityDrawPublicationFlagBits::kMaterialWpoHistoryValid);
+  const auto offset_of = [](const MaterialWpoPublication& part) -> glm::vec3 {
+    const auto& [x, y, z, _] = part.parameter_block0;
+    return { x, y, z };
+  };
+
+  auto deformed = std::vector<sceneprep::DeformedShape> {};
+  auto places = std::unordered_map<scene::NodeHandle, std::size_t> {};
+  for (const auto& [part, now, last] : std::views::zip(
+         motion.parts, motion.current_offsets, motion.previous_offsets)) {
+    if ((now.capability_flags & kMovesVertices) != kMovesVertices) {
+      continue;
+    }
+    const auto [place, is_new]
+      = places.try_emplace(part.key.node_handle, deformed.size());
+    if (is_new) {
+      deformed.push_back({ .node = part.key.node_handle });
+    }
+    const auto offset = offset_of(now);
+    auto& shape = deformed.at(place->second);
+    shape.swing = (std::max)(shape.swing, glm::length(offset));
+    shape.moves = shape.moves || offset != offset_of(last)
+      || (part.publications.publication_flags & kHasLastOffset) == 0U;
+  }
+  return deformed;
 }
 
 } // namespace oxygen::vortex

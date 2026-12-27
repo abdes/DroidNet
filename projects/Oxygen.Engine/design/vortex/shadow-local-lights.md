@@ -82,11 +82,11 @@ casters. Then:
    shader reads its pair, and says into which layer of the texture the triangle
    goes.
 
-So the CPU gives the same few commands for 8 lamps and for 144. A light can give
-at most one pair for each caster and side, and the buffer of pairs has room for
-all of them: when 1 million are not enough, the lights are done in several
-rounds. No caster is tested for being hidden behind another one, which costs
-more than to draw it.
+So the CPU gives the same few commands for 8 local lights and for 144. A light
+can give at most one pair for each caster and side, and the buffer of pairs has
+room for all of them: when 1 million are not enough, the lights are done in
+several rounds. No caster is tested for being hidden behind another one, which
+costs more than to draw it.
 
 These maps are drawn in the same frame: one that has something else in it, one
 of a light that has none yet, and one whose authored limit became lower. Only
@@ -122,15 +122,16 @@ it once as `lerp(1, map_visibility, shadow_strength)`. This is the normal
 selected quality policy, not a response to memory exhaustion. Manual visual
 approval of the implemented policy was received on 2026-09-24.
 
-Retain view-local light associations independently of selection indices, while
-compatible views share exact immutable per-light depth versions. Canonical
-caster membership and content identity determine compatibility; resolution,
-projection or depth-affecting changes acquire the appropriate new version. Each
+A view keeps its map of each light at the `LocalLightIndex`. Views share a map
+when they want the same resolution and show each shape near the light at the
+same LOD, as
+[the GPU scene](../proposals/gpu-scene/README.md#what-shadows-do-with-it) says.
+A change of the light or of a shape near it has the map drawn again. Each
 physical slot identifies one resolution bucket, chunk and layer range. Adding,
-removing or reordering unrelated lights cannot reinterpret its content.
-Reconcile owners for every active view, including empty or directional-only
-selections. Scene replacement or removal releases that view's aliases while
-other owners and submitted users continue to retain their allocations.
+removing or reordering unrelated lights cannot reinterpret its content. A view
+that is not drawn with its scene lets go of its maps. While the scene is not
+drawn at all, they stay, and they go when it ends. Other views and submitted
+users continue to retain their allocations.
 
 `IndexReuse<ShadowSlotIndex>` and retirement tickets separate generation
 invalidation from safe reuse. A version owns its slot and shared backing;

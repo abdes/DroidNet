@@ -20,19 +20,22 @@ the lights into cells in two steps, where it needed 18 before. Then one compute
 pass reads each opaque pixel once, and adds all lights of its cell. No light has
 a volume, and the CPU gives no command for a light.
 
+For brevity, **light** means a local light in this document: a point light or a
+spot light. A **directional light** is called by its full name.
+
 ## Why
 
-The harbour has 1,000 lamps. For the player who stands on the quay, two or three
-of them reach any one spot on the ground. The GPU should do the work of these
-three.
+The harbour has 1,000 lights. For the player who stands on the quay, two or
+three of them reach any one spot on the ground. The GPU should do the work of
+these three.
 
-Before, it did much more. First it tested each lamp against each cell of the
-view, and did this twice. Then it drew a ball for each lamp. Where three balls
+Before, it did much more. First it tested each light against each cell of the
+view, and did this twice. Then it drew a ball for each light. Where three balls
 lay over one pixel, the surface there was read three times, and the result was
 added to the picture three times.
 
 In scope: sorting lights into cells, and direct light on opaque surfaces. Not in
-scope: what the light of one lamp on one surface is. The
+scope: what one light does to one surface. The
 [model](../../vortex/physically-based-rendering.md) stays, and so does the
 filter of shadows, which [VX-PERF-01](../../../ROADMAP.md#vx-perf-01) makes
 faster.
@@ -41,12 +44,12 @@ faster.
 
 | #     | Situation                                                       | What the player sees                                                                                                                     |
 | ----- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| LC-S1 | A view with 1,000 lamps, a few at each spot                     | The same picture as before, in less time                                                                                                 |
-| LC-S2 | 256 lamps shine on the same wall                                | All of them count. With volumes, 3% of their light was lost in rounding                                                                  |
-| LC-S3 | Lamps with shadows, among them some with contact shadows        | The same shadows as before                                                                                                               |
-| LC-S4 | No lamp at all, or none that reaches into the view              | The sun and the sky only. Nothing is spent on lamps                                                                                      |
-| LC-S5 | A lamp behind the camera, or the camera inside its range        | It lights what it reaches. It is no special case                                                                                         |
-| LC-S6 | Glass in front of a lit wall                                    | Both are lit by the same lamps, with the same numbers                                                                                    |
+| LC-S1 | A view with 1,000 lights, a few at each spot                    | The same picture as before, in less time                                                                                                 |
+| LC-S2 | 256 lights shine on the same wall                               | All of them count. With volumes, 3% of their light was lost in rounding                                                                  |
+| LC-S3 | Lights with shadows, among them some with contact shadows       | The same shadows as before                                                                                                               |
+| LC-S4 | No light at all, or none that reaches into the view             | The sun and the sky only. Nothing is spent on lights                                                                                     |
+| LC-S5 | A light behind the camera, or the camera inside its range       | It lights what it reaches. It is no special case                                                                                         |
+| LC-S6 | Glass in front of a lit wall                                    | Both are lit by the same lights, with the same numbers                                                                                   |
 | LC-S7 | More entries than the memory for lists holds, as in a new scene | The right picture, more slowly for a few frames: cells without room use the list of all lights. The memory grows from what was needed    |
 | LC-S8 | Bounds that are no numbers, or a record of commands that fails  | The view is not drawn, and says why, [as today](../../vortex/lighting-service.md#4-capacity-failure-and-recovery). No light goes missing |
 
@@ -167,7 +170,7 @@ pixel:
    | Step                                                             | Who stops here                                    |
    | ---------------------------------------------------------------- | ------------------------------------------------- |
    | Distance and cone                                                | A light of the cell that does not reach the pixel |
-   | Does the surface face it?                                        | A lamp behind the wall                            |
+   | Does the surface face it?                                        | A light behind the wall                           |
    | Its shadow map, with the function of transparent surfaces        | A pixel in its shadow                             |
    | Contact shadow, if the light has one: 16 steps through the depth | The same                                          |
    | What the surface makes of its light                              |                                                   |
@@ -194,9 +197,9 @@ last row of step 4. The surface knows its kind, and
 [VX-MATERIAL-01](../../../ROADMAP.md) adds them there, for opaque and
 transparent surfaces at once.
 
-### A frame with one lamp more
+### A frame with one light more
 
-A lamp is switched on over the quay, among 1,000 others:
+A light is switched on over the quay, among 1,000 others:
 
 ```mermaid
 sequenceDiagram
@@ -215,14 +218,14 @@ sequenceDiagram
 
 1. The service sends the records. The CPU gives the same two dispatches for
    1,001 lights as for 1.
-2. The blocks around the lamp find it, and their cells get one entry more.
+2. The blocks around the light find it, and their cells get one entry more.
 3. The shadow service draws its map, as today.
 4. The pixels of these cells have one round more in their loop. No other pixel
    notices.
 
 ### A frame without enough memory
 
-The player opens a door, and behind it is a hall with 4,000 lamps:
+The player opens a door, and behind it is a hall with 4,000 lights:
 
 1. The blocks need more entries than the buffer has. The counter goes past its
    end. Each block compares before it writes, and none writes past the end.
@@ -237,7 +240,7 @@ The player opens a door, and behind it is a hall with 4,000 lamps:
 | #   | Decision                                                     | Why                                                                                                                         | Rejected                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | LC1 | One group fills a block of 64 cells, in one dispatch         | [Measured](#limits): the same lists as before, 2.2 to 5 times faster. No counts and sums for all cells, so three buffers go | Each cell against each light. Or a coarse grid in a pass of its own, as Unreal can do (`LightGridInjection.cpp` of 5.7.4, `r.LightCulling.TwoLevel`, off by default): it needs a buffer in between and a barrier. Or each light writes into the cells that it reaches: 3 to 24 times slower than before with up to 4,096 lights, since the whole group waits for its largest light, and its lists have no fixed order. Or to fill them on the CPU: work and data to send for each view |
-| LC2 | One compute pass for all direct light on opaque surfaces     | A pixel is read once and written once. With many lights, nothing is lost by rounding after each                             | Volumes. Or a pass for lamps beside the one for directional lights: all pixels would be read twice                                                                                                                                                                                                                                                                                                                                                                                     |
+| LC2 | One compute pass for all direct light on opaque surfaces     | A pixel is read once and written once. With many lights, nothing is lost by rounding after each                             | Volumes. Or a pass for lights beside the one for directional lights: all pixels would be read twice                                                                                                                                                                                                                                                                                                                                                                                    |
 | LC3 | A cell is 64 × 64 pixels, with 64 slices, in each resolution | [Measured](#limits): the fastest in 1080p, 1440p and 4K, with 1,024 and with 4,096 lights                                   | 32 slices: 17 to 21% slower with 4,096 lights. Or 32 × 32 pixels: a little shorter lists, up to four times the cells, and slower in 4K                                                                                                                                                                                                                                                                                                                                                 |
 | LC4 | A light is a sphere for the cells, a spot too                | The pixel tests the cone anyway, before anything expensive                                                                  | To test the cone for each cell, as Unreal does. The lists get 40% shorter with one spot for each point light, but filling takes 0.05 to 0.07 ms longer with 4,096 lights, and lighting gains 0.02 to 0.08 ms. Not worth a second kind of test                                                                                                                                                                                                                                          |
 | LC5 | Opaque and transparent surfaces call the same function       | They cannot differ, and each improvement serves both                                                                        | A copy for each                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -313,9 +316,9 @@ counted in:
 | LC-P1  | LC-S1, LC1  | Given lights at random and any view, also orthographic, with an offset, and with a last row of half a cell, then each cell has the lights that a test of each pair on the CPU finds, in order and each once | GPU test, 16 seeds                            |
 | LC-P2  | LC-S2, LC2  | Given 256 lights on one wall, then the picture is the sum of 256 pictures with one light each, in 32 bits, within the [limits of the model](../../vortex/lighting-service.md#what-must-be-proven)           | GPU test                                      |
 | LC-P3  | LC-S3       | Given the reference scenes of shadows and contact shadows, then the pictures are those of before                                                                                                            | GPU test, reference images                    |
-| LC-P4  | LC-S4       | Given no lamp, then neither dispatch for the cells is recorded, and directional lights are there                                                                                                            | Unit test, by counting                        |
+| LC-P4  | LC-S4       | Given no light, then neither dispatch for the cells is recorded, and directional lights are there                                                                                                           | Unit test, by counting                        |
 | LC-P5  | LC-S5       | Given cameras inside the range of some lights and lights behind the camera, then the cells have the right lights                                                                                            | GPU test, with LC-P1                          |
-| LC-P6  | LC-S6, LC5  | Given one opaque surface, shaded once by this pass and once by the forward pass, which transparent surfaces use, then both have the same light from lamps                                                   | GPU test                                      |
+| LC-P6  | LC-S6, LC5  | Given one opaque surface, shaded once by this pass and once by the forward pass, which transparent surfaces use, then both have the same light from lights                                                  | GPU test                                      |
 | LC-P7  | LC-S7       | Given a buffer with room for one entry, then the picture is that of a large one, nothing is written past its end, and some frames later all cells have lists                                                | GPU test                                      |
 | LC-P8  | LC-S8       | Given a view whose matrix has no inverse, or a recording that is not submitted, then it is marked as failed with the reason, and the next one is good                                                       | GPU test                                      |
 | LC-P9  | More lights | Given 70,000 lights, then each cell has the right ones                                                                                                                                                      | GPU test                                      |

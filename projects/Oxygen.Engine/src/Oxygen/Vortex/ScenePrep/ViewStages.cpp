@@ -46,13 +46,11 @@
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/ScenePrep/ViewStages.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
-#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -317,7 +315,7 @@ auto SubMeshVisibilityFilter(const RenderableComponent& look,
 auto EmitPerVisibleSubmesh(const ResolvedMesh& mesh,
   const std::span<const data::SubmeshIndex> parts, const ShapeRows& shapes,
   resources::MaterialResidency& materials, PreparedShapes& prepared,
-  DrawRows& draws, DrawBins& bins, ChangedRows<ShapeIndex>& changed) -> void
+  DrawRows& draws, DrawBins& bins, ChangedShapes& changed) -> void
 {
   using enum scene::SceneNodeFlags;
 
@@ -389,9 +387,11 @@ auto EmitPerVisibleSubmesh(const ResolvedMesh& mesh,
       [&](const PreparedLod& was) -> bool { return was.lod == mesh.lod; });
     now.lods.push_back(std::move(made));
   });
-  changed.push_back({
+  const auto caster = CasterSphere(shapes.At(mesh.shape));
+  changed.Add({
     .index = mesh.shape,
-    .sphere_before = shapes.At(mesh.shape).sphere,
+    .caster_before = caster,
+    .caster_now = caster,
   });
 }
 
@@ -453,47 +453,6 @@ auto SortTransparent(const DrawBins& bins, const DrawRows& draws,
 
   return candidates | std::views::transform(&Candidate::draw)
     | std::ranges::to<std::vector>();
-}
-
-auto FindShadowCasters(const PreparedShapes& prepared, const ShapeRows& shapes,
-  const DrawRows& draws, const ShownLods& lods) -> std::vector<ShadowCaster>
-{
-  auto casters = std::vector<ShadowCaster> {};
-  casters.reserve(draws.RowCount());
-  for (const auto& shape : prepared.ByNodeIndex()) {
-    if (!shape.shown) {
-      continue;
-    }
-    const auto* const made = shape.DrawsAt(lods.At(shape.row.index));
-    if (made == nullptr) {
-      continue; // Its mesh is on its way.
-    }
-    const auto place = shape.place;
-    CHECK_F(place.has_value(), "a shape that is drawn has no place");
-    for (const auto& draw : made->draws) {
-      const auto& row = draws.At(draw.row.index);
-      if (!row.passes.IsSet(PassMaskBit::kShadowCaster)) {
-        continue;
-      }
-      const auto has_holes = row.passes.IsSet(PassMaskBit::kMasked);
-      casters.push_back({
-        .record = {
-          .node = shape.node,
-          .place = *place,
-          .lod = made->lod,
-          .submesh = row.part.submesh,
-          .mesh_view = row.part.view,
-          .mesh = made->mesh,
-          .mesh_revision = made->mesh_revision,
-          .state = PipelineStateOf(row.passes),
-          .material = has_holes ? draw.material : MaterialHandle {},
-          .material_revision = draw.holes,
-        },
-        .sphere = shapes.At(shape.row.index).sphere,
-      });
-    }
-  }
-  return casters;
 }
 
 } // namespace oxygen::vortex::sceneprep

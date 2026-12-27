@@ -19,34 +19,34 @@
 
 namespace oxygen::vortex::testing {
 
-//! A scene of lamps.
+//! A scene of local lights.
 class LitScene {
 public:
   auto AddPoint(const scene::PointLightSettings& settings = {},
     const glm::vec3& place = glm::vec3 { 0.0F }) -> scene::SceneNode
   {
-    return AddLamp<scene::PointLight>(settings, place);
+    return AddLight<scene::PointLight>(settings, place);
   }
   auto AddSpot(const scene::SpotLightSettings& settings = {},
     const glm::vec3& place = glm::vec3 { 0.0F }) -> scene::SceneNode
   {
-    return AddLamp<scene::SpotLight>(settings, place);
+    return AddLight<scene::SpotLight>(settings, place);
   }
 
-  //! A lamp whose place is too far away to be a number.
+  //! A local light whose place is too far away to be a number.
   auto AddPointOutOfNumbers() -> scene::SceneNode
   {
     constexpr auto kFar = glm::vec3 { 3.0e38F, 0.0F, 0.0F };
     auto far_away = scene_->CreateNode("Far away");
     EXPECT_TRUE(far_away.GetTransform().SetLocalPosition(kFar));
-    auto lamp = scene_->CreateChildNode(far_away, "Lost lamp");
-    if (!lamp) {
+    auto light = scene_->CreateChildNode(far_away, "Lost local light");
+    if (!light) {
       ADD_FAILURE() << "The scene takes no more nodes";
       return {};
     }
-    EXPECT_TRUE(lamp->GetTransform().SetLocalPosition(kFar));
-    EXPECT_TRUE(lamp->GetLight<scene::PointLight>().Attach());
-    return *lamp;
+    EXPECT_TRUE(light->GetTransform().SetLocalPosition(kFar));
+    EXPECT_TRUE(light->GetLight<scene::PointLight>().Attach());
+    return *light;
   }
 
   [[nodiscard]] auto Get() const noexcept -> scene::Scene& { return *scene_; }
@@ -57,18 +57,18 @@ public:
   }
 
 private:
-  template <typename Lamp, typename Settings>
-  auto AddLamp(const Settings& settings, const glm::vec3& place)
+  template <typename LightType, typename Settings>
+  auto AddLight(const Settings& settings, const glm::vec3& place)
     -> scene::SceneNode
   {
-    auto lamp = scene_->CreateNode("Lamp");
-    EXPECT_TRUE(lamp.GetLight<Lamp>().Attach(settings));
-    EXPECT_TRUE(lamp.GetTransform().SetLocalPosition(place));
-    return lamp;
+    auto light = scene_->CreateNode("Local light");
+    EXPECT_TRUE(light.GetLight<LightType>().Attach(settings));
+    EXPECT_TRUE(light.GetTransform().SetLocalPosition(place));
+    return light;
   }
 
   std::shared_ptr<scene::Scene> scene_ {
-    std::make_shared<scene::Scene>("Lamps"),
+    std::make_shared<scene::Scene>("Local lights"),
   };
 };
 

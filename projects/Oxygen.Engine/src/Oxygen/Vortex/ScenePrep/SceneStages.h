@@ -16,7 +16,7 @@
 #include <Oxygen/Vortex/ScenePrep/LodInputs.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -51,9 +51,23 @@ struct OutdatedShape {
   observer_ptr<const scene::detail::RenderableComponent> shape;
 };
 
+//! A shape whose vertices are not where its mesh has them.
+/*!
+ It is told in each frame in which it is so, whatever moves them.
+*/
+struct DeformedShape {
+  scene::NodeHandle node;
+  //! How far they are from there at most, in the world.
+  float swing { 0.0F };
+  //! Whether they are somewhere else than in the last frame.
+  bool moves { false };
+};
+
 struct OutdatedShapes {
   std::vector<OutdatedShape> different;
   std::vector<PreparedShape> gone;
+  //! Each once. Also those that are not deformed any more, without a swing.
+  std::vector<DeformedShape> deformed;
   //! Whether there are shapes that wait for the next update of their scene.
   bool some_wait { false };
 };
@@ -66,6 +80,16 @@ struct OutdatedShapes {
 */
 OXGN_VRTX_NDAPI auto ExtractionPreFilter(
   const scene::Scene& scene, const PreparedShapes& prepared) -> OutdatedShapes;
+
+//! Adds those shapes that were deformed when the scene was last prepared, and
+//! are not any more.
+/*!
+ \param deformed_last The nodes of those that were.
+*/
+OXGN_VRTX_NDAPI auto DeformationPreFilter(
+  std::span<const DeformedShape> deformed,
+  std::span<const scene::NodeHandle> deformed_last)
+  -> std::vector<DeformedShape>;
 
 //! When a scene is drawn.
 struct SceneFrame {
@@ -81,13 +105,13 @@ struct SceneFrame {
 
  \param changed_last What changed when the scene was last drawn. Shapes that
  moved then, and not since, have stopped. Empty when this was found already.
- \param changed Gets the shapes that are new, different or gone.
+ \param changed Gets the shapes that are new, different or gone, and those that
+ are deformed in another way.
  \return What the GPU has to write, each shape once.
 */
 OXGN_VRTX_NDAPI auto TransformResolveStage(const SceneFrame& frame,
-  const OutdatedShapes& outdated,
-  std::span<const ChangedRow<ShapeIndex>> changed_last,
-  PreparedShapes& prepared, ShapeRows& rows, ChangedRows<ShapeIndex>& changed)
+  const OutdatedShapes& outdated, std::span<const ChangedShape> changed_last,
+  PreparedShapes& prepared, ShapeRows& rows, ChangedShapes& changed)
   -> std::vector<PlaceWrite>;
 
 //! Brings what the choice of LODs reads up to date.
@@ -117,8 +141,7 @@ OXGN_VRTX_API auto ReleaseGoneDraws(
 OXGN_VRTX_NDAPI auto DrawsPreFilter(std::span<const scene::NodeHandle> nodes,
   const ShapeRows& shapes, const resources::ResidentMeshes& meshes,
   const resources::ResidentMaterials& materials, PreparedShapes& prepared,
-  DrawBins& bins, ChangedRows<ShapeIndex>& changed)
-  -> std::vector<scene::NodeHandle>;
+  DrawBins& bins, ChangedShapes& changed) -> std::vector<scene::NodeHandle>;
 
 //! After the last view: lets go the draws that are not right, and that no view
 //! has shown since.

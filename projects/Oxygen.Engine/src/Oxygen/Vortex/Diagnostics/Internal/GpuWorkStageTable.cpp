@@ -43,7 +43,8 @@ namespace {
     Entry(kDepthPrepassLabel, kDepthPrepass, "depth.prepass", "Depth prepass"),
     Entry(
       kShadowDepthsLabel, kShadows, "shadows.depths", "Shadow maps of the sun"),
-    Entry(kShadowSidesLabel, kShadows, "shadows.local", "Shadow maps of lamps"),
+    Entry(kShadowSidesLabel, kShadows, "shadows.local",
+      "Shadow maps of local lights"),
     Entry(kShadowReceiverFitLabel, kShadows, "shadows.receiver_fit",
       "Receiver fit"),
     Entry(kContactShadowCasterDepthLabel, kShadows, "shadows.contact_casters",

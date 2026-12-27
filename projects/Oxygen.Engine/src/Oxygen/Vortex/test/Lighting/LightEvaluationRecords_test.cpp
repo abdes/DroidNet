@@ -38,7 +38,7 @@ namespace {
     };
     const auto directionals = ResolveDirectionalLightRecords(input);
     const auto point = ResolveLocalLightRecord(
-      { .range = 16.0F, .luminous_flux_lm = 1000.0F }, LightIndex { 0U });
+      { .range = 16.0F, .luminous_flux_lm = 1000.0F }, LocalLightIndex { 0U });
     const auto spot = ResolveLocalLightRecord(
       {
         .kind = LocalLightKind::kSpot,
@@ -53,7 +53,7 @@ namespace {
         .source_radius = 0.125F,
         .flags = kLocalLightFlagCastsShadows | kLightFlagContactShadows,
       },
-      LightIndex { 7U });
+      LocalLightIndex { 7U });
     ASSERT_TRUE(directionals.has_value());
     ASSERT_TRUE(point.has_value());
     ASSERT_TRUE(spot.has_value());
@@ -66,7 +66,7 @@ namespace {
     EXPECT_NEAR(
       point->intensity_rgb_cd.r, 1000.0 / (4.0 * std::numbers::pi), 1.0e-5);
     EXPECT_EQ(point->inverse_range_m, 0.0625F);
-    EXPECT_EQ(spot->light_index, LightIndex { 7U });
+    EXPECT_EQ(spot->light_index, LocalLightIndex { 7U });
     EXPECT_EQ(spot->emitted_direction_ws, (glm::vec3 { 0, 0, -1 }));
     EXPECT_NEAR(spot->intensity_rgb_cd.g,
       1000.0 / (2.0 * std::numbers::pi / 3.0), 1.0e-4);
@@ -81,7 +81,7 @@ namespace {
   auto ErrorOf(const LocalLight& light)
     -> std::optional<LightingPreparationError>
   {
-    const auto record = ResolveLocalLightRecord(light, LightIndex { 0U });
+    const auto record = ResolveLocalLightRecord(light, LocalLightIndex { 0U });
     return record ? std::nullopt : std::optional { record.error() };
   }
 
@@ -111,7 +111,7 @@ namespace {
   {
     const auto record = ResolveLocalLightRecord(
       { .range = 0.0F, .luminous_flux_lm = 1000.0F, .source_radius = 0.5F },
-      LightIndex { 0U });
+      LocalLightIndex { 0U });
     ASSERT_TRUE(record.has_value());
     EXPECT_EQ(record->range_m, 0.0F);
     EXPECT_EQ(record->inverse_range_m, 0.0F);

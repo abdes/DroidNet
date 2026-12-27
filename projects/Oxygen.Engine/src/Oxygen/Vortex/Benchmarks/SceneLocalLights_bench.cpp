@@ -28,7 +28,7 @@
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Vortex/Lighting/Internal/SceneLights.h>
+#include <Oxygen/Vortex/Lighting/Internal/SceneLocalLights.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Upload/StagingProvider.h>
@@ -40,10 +40,10 @@ namespace {
 
 using oxygen::observer_ptr;
 
-//! A quay with lamps, every other one a spot light.
+//! A quay with local lights, every other one a spot light.
 class Quay {
 public:
-  explicit Quay(const std::int64_t lamp_count)
+  explicit Quay(const std::int64_t light_count)
   {
     constexpr auto kAlignment = 16U;
     gfx_->CreateCommandQueues(oxygen::graphics::SingleQueueStrategy());
@@ -54,9 +54,10 @@ public:
       oxygen::frame::kFramesInFlight, kAlignment);
     row_write_pass_
       = std::make_unique<oxygen::vortex::RowWritePass>(gfx, *staging_, nullptr);
-    lights_ = std::make_unique<oxygen::vortex::lighting::internal::SceneLights>(
-      gfx, scene_);
-    AddLamps(lamp_count);
+    lights_
+      = std::make_unique<oxygen::vortex::lighting::internal::SceneLocalLights>(
+        gfx, scene_);
+    AddLights(light_count);
     // All of them are sent once.
     LightFrame();
   }
@@ -75,8 +76,8 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(Quay)
   OXYGEN_MAKE_NON_MOVABLE(Quay)
 
-  //! What the lighting service does with the lamps in one frame, before a view
-  //! is lit.
+  //! What the lighting service does with the local lights in one frame, before
+  //! a view is lit.
   auto LightFrame() -> void
   {
     // The GPU has ended the last frame.
@@ -93,7 +94,7 @@ public:
     gfx_->command_lists_.clear();
     gfx_->dispatch_log_.dispatches.clear();
 
-    lights_->Prepare(sequence);
+    lights_->Prepare();
     if (!lights_->SendChanges(*row_write_pass_)) {
       throw std::runtime_error("the rows cannot be sent");
     }
@@ -104,25 +105,25 @@ public:
   {
     constexpr auto kStep = 0.1F;
     way_ += kStep;
-    for (auto& lamp :
-      std::span { lamps_ }.first(static_cast<std::size_t>(count))) {
-      lamp.GetTransform().SetLocalPosition({ way_, 0.0F, 0.0F });
+    for (auto& light :
+      std::span { nodes_ }.first(static_cast<std::size_t>(count))) {
+      light.GetTransform().SetLocalPosition({ way_, 0.0F, 0.0F });
     }
     scene_->Update();
   }
 
 private:
-  auto AddLamps(const std::int64_t count) -> void
+  auto AddLights(const std::int64_t count) -> void
   {
     for (auto i = std::int64_t { 0 }; i < count; ++i) {
-      auto lamp = scene_->CreateNode("Lamp");
+      auto light = scene_->CreateNode("Local light");
       const auto added = i % 2 == 0
-        ? lamp.GetLight<oxygen::scene::PointLight>().Attach()
-        : lamp.GetLight<oxygen::scene::SpotLight>().Attach();
+        ? light.GetLight<oxygen::scene::PointLight>().Attach()
+        : light.GetLight<oxygen::scene::SpotLight>().Attach();
       if (!added) {
         throw std::runtime_error("a node takes no light");
       }
-      lamps_.push_back(lamp);
+      nodes_.push_back(light);
     }
     scene_->Update();
   }
@@ -134,13 +135,13 @@ private:
   std::unique_ptr<oxygen::vortex::RowWritePass> row_write_pass_;
   std::shared_ptr<oxygen::scene::Scene> scene_
     = std::make_shared<oxygen::scene::Scene>("Quay");
-  std::unique_ptr<oxygen::vortex::lighting::internal::SceneLights> lights_;
-  std::vector<oxygen::scene::SceneNode> lamps_;
+  std::unique_ptr<oxygen::vortex::lighting::internal::SceneLocalLights> lights_;
+  std::vector<oxygen::scene::SceneNode> nodes_;
   std::uint64_t frame_ { 0U };
   float way_ { 0.0F };
 };
 
-auto LightStillLamps(benchmark::State& state) -> void
+auto PrepareStillLights(benchmark::State& state) -> void
 {
   auto quay = Quay { state.range(0) };
   for ([[maybe_unused]] auto _ : state) {
@@ -149,7 +150,7 @@ auto LightStillLamps(benchmark::State& state) -> void
 }
 
 //! The update of the scene is not in the time.
-auto LightMovingLamps(benchmark::State& state) -> void
+auto PrepareMovingLights(benchmark::State& state) -> void
 {
   auto quay = Quay { state.range(0) };
   for ([[maybe_unused]] auto _ : state) {
@@ -163,14 +164,14 @@ auto LightMovingLamps(benchmark::State& state) -> void
 constexpr auto kHarbour = 1'000;
 constexpr auto kCity = 10'000;
 
-BENCHMARK(LightStillLamps)
-  ->ArgName("lamps")
+BENCHMARK(PrepareStillLights)
+  ->ArgName("local lights")
   ->Arg(kHarbour)
   ->Arg(kCity)
   ->Unit(benchmark::kMicrosecond);
 
-BENCHMARK(LightMovingLamps)
-  ->ArgNames({ "lamps", "moving" })
+BENCHMARK(PrepareMovingLights)
+  ->ArgNames({ "local lights", "moving" })
   ->Args({ kHarbour, 1 })
   ->Args({ kHarbour, kHarbour })
   ->Args({ kCity, 1 })

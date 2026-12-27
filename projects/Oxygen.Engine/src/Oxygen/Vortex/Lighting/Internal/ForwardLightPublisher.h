@@ -33,7 +33,7 @@ namespace lighting::internal {
     LightingFrameBindings bindings {};
     std::shared_ptr<const BrdfEnergyProduct> brdf_energy;
     //! The shadows of the view have a reference for each row.
-    std::uint32_t light_row_count { 0U };
+    std::uint32_t local_light_row_count { 0U };
   };
 
   class ForwardLightPublisher {

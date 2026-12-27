@@ -203,7 +203,7 @@ namespace {
         internal::RendererTagFactory::Get(), sequence, slot);
       service_->OnFrameStart(sequence, slot);
       scene_.Get().Update();
-      local_lights_ = service_->PrepareLights(scene_.Get(), sequence);
+      local_lights_ = service_->PrepareLocalLights(scene_.Get());
       ASSERT_TRUE(service_->BuildLightGrid(
         { .frame_light_set = &lights_, .active_views = views }));
       WaitForQueueIdle();

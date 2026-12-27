@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -30,10 +30,9 @@
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ViewStages.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -61,7 +60,8 @@ auto PreparedScene::OnFrameStart(const frame::Slot slot) -> void
   passing_views_.clear();
 }
 
-auto PreparedScene::Prepare(const frame::SequenceNumber frame) -> void
+auto PreparedScene::Prepare(const frame::SequenceNumber frame,
+  const std::span<const DeformedShape> deformed) -> void
 {
   const auto scene = scene_.lock();
   CHECK_F(scene != nullptr, "a scene that has ended is prepared");
@@ -71,12 +71,16 @@ auto PreparedScene::Prepare(const frame::SequenceNumber frame) -> void
     ForgetUnsent();
   }
 
-  const auto outdated = FindOutdated(*scene);
+  auto outdated = FindOutdated(*scene);
+  outdated.deformed = DeformationPreFilter(deformed, deformed_);
+  deformed_.assign_range(
+    deformed | std::views::transform(&DeformedShape::node));
 
-  auto changed_last = ChangedRows<ShapeIndex> {};
+  auto changed_last = std::vector<ChangedShape> {};
   if (!frame_ || frame_->number != frame) {
     // Shadows still have to know what changed when the scene was not drawn.
-    changed_last = was_sent ? std::exchange(changed_, {}) : changed_;
+    changed_last = was_sent ? changed_.StartAnew()
+                            : std::ranges::to<std::vector>(changed_.All());
     frame_ = SceneFrame {
       .number = frame,
       .follows_last = frame_ && frame_->number.get() + 1U == frame.get(),
@@ -240,22 +244,6 @@ auto PreparedScene::DrawsOf(const scene::NodeHandle& node,
     | std::views::transform(
       [](const PreparedDraw& draw) -> DrawIndex { return draw.row.index; })
     | std::ranges::to<std::vector>();
-}
-
-auto PreparedScene::ShadowCastersOf(const ViewId view)
-  -> std::shared_ptr<const std::vector<ShadowCaster>>
-{
-  auto& shown = views_.at(view);
-  auto& casters = shown.shadow_casters;
-  const auto lods = shown.lods.All();
-  if (casters.prepared != prepared_.Revision()
-    || !std::ranges::equal(casters.lods, lods)) {
-    casters.all = std::make_shared<const std::vector<ShadowCaster>>(
-      FindShadowCasters(prepared_, shapes_, draws_, shown.lods));
-    casters.prepared = prepared_.Revision();
-    casters.lods.assign_range(lods);
-  }
-  return casters.all;
 }
 
 auto PreparedScene::GetShapeStats() const -> resources::ResidencyStats

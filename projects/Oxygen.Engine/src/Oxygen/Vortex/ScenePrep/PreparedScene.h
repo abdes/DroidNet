@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -31,11 +32,10 @@
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLodsOnGpu.h>
 #include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/MeshRevision.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -61,13 +61,6 @@ struct DrawContent {
   observer_ptr<resources::MaterialResidency> materials;
 };
 
-//! What a view draws that casts a shadow, and what it was found from.
-struct ViewShadowCasters {
-  std::shared_ptr<const std::vector<ShadowCaster>> all;
-  PreparedRevision prepared;
-  std::vector<std::uint8_t> lods;
-};
-
 //! What one view keeps of a scene from frame to frame.
 struct SceneView {
   explicit SceneView(const observer_ptr<Graphics> gfx)
@@ -79,7 +72,6 @@ struct SceneView {
   ShownLods lods;
   ShownLodsOnGpu lods_on_gpu;
   ViewDraws draws;
-  ViewShadowCasters shadow_casters;
 };
 
 //! All that is kept of one scene from frame to frame, for all of its views.
@@ -119,9 +111,11 @@ public:
 
   //! The run of scene preparation for the scene itself.
   /*!
+   \param deformed All shapes whose vertices something moves now, each once.
    \pre The scene is there, and was updated.
   */
-  OXGN_VRTX_API auto Prepare(frame::SequenceNumber frame) -> void;
+  OXGN_VRTX_API auto Prepare(frame::SequenceNumber frame,
+    std::span<const DeformedShape> deformed = {}) -> void;
 
   //! The run of scene preparation for a view of this scene.
   /*!
@@ -155,8 +149,7 @@ public:
   }
 
   //! The shapes that are new, different or gone in this frame.
-  [[nodiscard]] auto ChangedShapes() const noexcept
-    -> const ChangedRows<ShapeIndex>&
+  [[nodiscard]] auto Changed() const noexcept -> const ChangedShapes&
   {
     return changed_;
   }
@@ -169,15 +162,6 @@ public:
   //! there.
   OXGN_VRTX_NDAPI auto DrawsOf(const scene::NodeHandle& node,
     data::LodIndex lod) const -> std::vector<DrawIndex>;
-
-  //! What a view draws that casts a shadow, after `SendChanges`.
-  /*!
-   \return The same list as the last time, as long as nothing in it is
-   different. Then it is not made again.
-   \pre The view was prepared.
-  */
-  OXGN_VRTX_NDAPI auto ShadowCastersOf(ViewId view)
-    -> std::shared_ptr<const std::vector<ShadowCaster>>;
 
   [[nodiscard]] auto Draws() const noexcept -> const DrawRows&
   {
@@ -233,7 +217,8 @@ private:
   std::unordered_map<ViewId, SceneView> views_;
   //! Those that keep nothing for the next frame.
   std::vector<ViewId> passing_views_;
-  ChangedRows<ShapeIndex> changed_;
+  ChangedShapes changed_;
+  std::vector<scene::NodeHandle> deformed_; //!< When it was last prepared.
   //! None when the shapes have to be compared, whatever the scene says.
   std::optional<SceneRevisions> seen_;
   //! When the draws were compared with them last.

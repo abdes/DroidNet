@@ -68,8 +68,8 @@
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowContentLease.h>
-#include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/Types/ViewRenderStatus.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
@@ -331,13 +331,9 @@ namespace {
     std::vector<ShadowContentLease> retained_maps;
     probe->inspect = [&](const auto& ctx, const auto&, unsigned) -> void {
       auto* owner = RendererPublicationProbe::GetSceneRenderer(*renderer_);
-      const auto data
-        = RendererPublicationProbe::GetShadowService(*owner)->InspectShadowData(
-          ctx.current_view.view_id);
-      ASSERT_NE(data, nullptr);
-      records = data->cube_local_records;
-      retained_maps.clear();
       auto* shadows = RendererPublicationProbe::GetShadowService(*owner);
+      records = shadows->InspectLocalShadows(ctx.current_view.view_id).points;
+      retained_maps.clear();
       for (const auto source : light_sources) {
         retained_maps.push_back(
           shadows->RetainLocalContent(ctx.current_view.view_id, source));
@@ -498,9 +494,9 @@ namespace {
     probe->inspect = [&](const auto& ctx, const auto&, unsigned) -> void {
       auto* owner = RendererPublicationProbe::GetSceneRenderer(*renderer_);
       auto* shadows = RendererPublicationProbe::GetShadowService(*owner);
-      const auto data = shadows->InspectShadowData(ctx.current_view.view_id);
-      ASSERT_NE(data, nullptr);
-      ASSERT_EQ(data->projected_local_records.size(), 1U);
+      const auto local_shadows
+        = shadows->InspectLocalShadows(ctx.current_view.view_id);
+      ASSERT_EQ(local_shadows.spots.size(), 1U);
       const auto surfaces
         = shadows->InspectSpotShadowSurfaces(ctx.current_view.view_id);
       ASSERT_EQ(surfaces.size(), 1U);
@@ -508,8 +504,8 @@ namespace {
         ctx.current_view.view_id, light.GetHandle());
       ASSERT_TRUE(retained_shadow);
       surface = retained_shadow.Texture();
-      layer = data->projected_local_records.front().array_layer.get();
-      surface_srv = data->projected_local_records.front().surface_srv.get();
+      layer = local_shadows.spots.front().array_layer.get();
+      surface_srv = local_shadows.spots.front().surface_srv.get();
     };
     std::array<float, 2> depths {};
     for (const bool baked : { false, true }) {
@@ -622,9 +618,9 @@ namespace {
       auto* shadows = RendererPublicationProbe::GetShadowService(*owner);
       const auto data = shadows->InspectShadowData(ctx.current_view.view_id);
       ASSERT_NE(data, nullptr);
-      EXPECT_EQ(data->cube_local_records.size(), 5U);
-      EXPECT_EQ(data->projected_local_records.size(), 9U);
-      EXPECT_EQ(data->local_shadow_references.size(), 14U);
+      EXPECT_EQ(data->point_maps.count, 5U);
+      EXPECT_EQ(data->spot_maps.count, 9U);
+      EXPECT_EQ(data->local_reference_count, 14U);
       const auto surfaces
         = shadows->InspectPointShadowSurfaces(ctx.current_view.view_id);
       ASSERT_FALSE(surfaces.empty());
@@ -820,8 +816,8 @@ namespace {
         = RendererPublicationProbe::GetShadowService(*owner)->InspectShadowData(
           ctx.current_view.view_id);
       ASSERT_NE(shadows, nullptr);
-      EXPECT_EQ(shadows->cube_local_records.size(), is_spot ? 0U : 1U);
-      EXPECT_EQ(shadows->projected_local_records.size(), is_spot ? 1U : 0U);
+      EXPECT_EQ(shadows->point_maps.count, is_spot ? 0U : 1U);
+      EXPECT_EQ(shadows->spot_maps.count, is_spot ? 1U : 0U);
       if (!is_forward) {
         const auto& state = RendererPublicationProbe::GetLightingService(*owner)
                               ->GetLastDeferredLightingState();
@@ -971,7 +967,7 @@ namespace {
     const std::array intents { ViewId { 9101 }, ViewId { 9102 } };
     std::array<std::shared_ptr<const graphics::Texture>, 2> colors;
     std::array<postprocess::ExposurePass::FrameLease, 2> exposures;
-    std::array<ShadowFrameData, 2> shadow_records;
+    std::array<LocalShadows, 2> shadow_records;
     std::array<bool, 2> seen {};
     uint32_t writers = 0;
     probe->prepare = [](RenderContext&) -> void { };
@@ -981,9 +977,8 @@ namespace {
         = ctx.current_view.view_state_handle == handles.front() ? 0U : 1U;
       auto* owner = RendererPublicationProbe::GetSceneRenderer(*renderer_);
       auto* shadows = RendererPublicationProbe::GetShadowService(*owner);
-      const auto data = shadows->InspectShadowData(ctx.current_view.view_id);
-      ASSERT_NE(data, nullptr);
-      shadow_records.at(index) = *data;
+      shadow_records.at(index)
+        = shadows->InspectLocalShadows(ctx.current_view.view_id);
       ASSERT_TRUE(color.valid);
       colors.at(index) = color.texture->shared_from_this();
       exposures.at(index) = color.exposure;
@@ -1060,20 +1055,20 @@ namespace {
         WaitForQueueIdle();
         ASSERT_TRUE(seen.front() && seen.back());
         for (const auto& record : shadow_records) {
-          EXPECT_EQ(record.cube_local_records.size(), 5U);
-          EXPECT_EQ(record.projected_local_records.size(), 9U);
-          EXPECT_EQ(record.local_shadow_references.size(), 14U);
+          EXPECT_EQ(record.points.size(), 5U);
+          EXPECT_EQ(record.spots.size(), 9U);
+          EXPECT_EQ(record.references.size(), 14U);
         }
         const auto& [first_view, second_view] = shadow_records;
         for (size_t index = 0; index < 5; ++index) {
-          const auto& first = first_view.cube_local_records.at(index);
-          const auto& second = second_view.cube_local_records.at(index);
+          const auto& first = first_view.points.at(index);
+          const auto& second = second_view.points.at(index);
           EXPECT_EQ(first.surface_srv, second.surface_srv);
           EXPECT_EQ(first.first_array_layer, second.first_array_layer);
         }
         for (size_t index = 0; index < 9; ++index) {
-          const auto& first = first_view.projected_local_records.at(index);
-          const auto& second = second_view.projected_local_records.at(index);
+          const auto& first = first_view.spots.at(index);
+          const auto& second = second_view.spots.at(index);
           EXPECT_EQ(first.surface_srv, second.surface_srv);
           EXPECT_EQ(first.array_layer, second.array_layer);
         }

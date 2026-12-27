@@ -419,9 +419,8 @@ world-stable at any distance.
 and `O_s` as double-float, replacing `light_view_projection` and
 `shadow_origin_ws`. Directional cascades are per view: built from the view
 frustum and fitted to its receivers. Local records contain nothing
-view-specific, so EX07's cross-view sharing and cache reuse are unaffected; the
-sharing key (`LocalShadowRequest`) hashes `O_s` and the translated matrices
-instead of absolute ones.
+view-specific, so the sharing of maps between views is unaffected:
+`SceneLocalShadows` compares the lights and the shapes, and no matrix.
 
 **Receivers.** A receiver at `T` computes once per shadow record:
 

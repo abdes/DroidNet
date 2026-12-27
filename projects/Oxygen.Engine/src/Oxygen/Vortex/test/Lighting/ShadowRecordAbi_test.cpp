@@ -414,7 +414,7 @@ namespace {
       .world_texel_size = 0.75F,
       .surface_srv = ShaderVisibleIndex { 0x80000001U },
       .array_layer = ShadowArrayLayer { 0x01000003U },
-      .light_index = LightIndex { 0x80000005U },
+      .light_index = LocalLightIndex { 0x80000005U },
       .shadow_strength = 0.25F,
       .inverse_resolution = { 0.0625F, 0.03125F },
     };
@@ -441,7 +441,7 @@ namespace {
     projected_second.light_view_projection *= 8.0F;
     projected_second.surface_srv = kInvalidShaderVisibleIndex;
     projected_second.array_layer = kInvalidShadowArrayLayer;
-    projected_second.light_index = kInvalidLightIndex;
+    projected_second.light_index = kInvalidLocalLightIndex;
     auto cube_second = cube;
     cube_second.pcf_sample_count = 29U;
     for (auto& face : cube_second.face_light_view_projection) {
@@ -449,7 +449,7 @@ namespace {
     }
     cube_second.surface_srv = kInvalidShaderVisibleIndex;
     cube_second.first_array_layer = kInvalidShadowArrayLayer;
-    cube_second.light_index = kInvalidLightIndex;
+    cube_second.light_index = kInvalidLocalLightIndex;
     const auto projected_records = std::array {
       ProjectedLocalShadowRecord {},
       projected,

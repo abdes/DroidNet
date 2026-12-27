@@ -39,9 +39,8 @@ namespace oxygen::vortex::testing {
 
 //! A harbour with crates, that some views look at.
 /*!
- After each frame that is drawn, it looks whether each view has the draws and
- the casters of shadows that the scene has now, found without anything that was
- kept from the frames before.
+ After each frame that is drawn, it looks whether each view has the draws that
+ the scene has now, found without anything that was kept from the frames before.
 */
 class SceneDrawsTest : public GeometryResidencyTest {
 protected:
@@ -137,7 +136,6 @@ private:
   //! Those that the scene has now, at the LODs that the view shows.
   [[nodiscard]] auto DrawsOfScene(const Pane& pane)
     -> std::multiset<DrawValues>;
-  auto CheckCasters(const Pane& pane) -> void;
   [[nodiscard]] auto DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>;
   auto CheckLists() -> void;
 

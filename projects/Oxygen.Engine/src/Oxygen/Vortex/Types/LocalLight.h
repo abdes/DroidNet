@@ -62,12 +62,13 @@ using LocalLightsRevision = NamedType<std::uint64_t,
 
 //! The point and spot lights of a scene that shine now.
 struct LocalLights {
-  //! Those of all lights, also of those that are off, at their `LightIndex`.
+  //! Those of all lights, also of those that are off, at their
+  //! `LocalLightIndex`.
   std::span<const LocalLight> rows;
-  std::span<const LightIndex> active;
+  std::span<const LocalLightIndex> active;
   LocalLightsRevision revision;
 
-  [[nodiscard]] auto At(const LightIndex light) const -> const LocalLight&
+  [[nodiscard]] auto At(const LocalLightIndex light) const -> const LocalLight&
   {
     return rows[light.get()];
   }

@@ -20,7 +20,6 @@
 #include <glm/vec4.hpp>
 
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -34,7 +33,7 @@
 #include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fixtures/LitScene.h>
-#include <Oxygen/Vortex/test/Fixtures/SceneLightsTest.h>
+#include <Oxygen/Vortex/test/Fixtures/SceneLocalLightsTest.h>
 
 namespace oxygen::vortex::testing {
 namespace {
@@ -55,7 +54,7 @@ namespace {
 
   struct Edit {
     std::string name;
-    std::function<bool(SceneNode& lamp)> apply;
+    std::function<bool(SceneNode& light)> apply;
     //! Whether it is what the CPU and the GPU have.
     std::function<bool(const LocalLight&, const ForwardLocalLightRecord&)>
       is_there;
@@ -71,15 +70,15 @@ namespace {
     return info.param.name;
   }
 
-  //! Those that both kinds of lamp take.
-  template <typename Lamp> auto CommonEdits() -> std::vector<Edit>
+  //! Those that both kinds of light take.
+  template <typename LightType> auto CommonEdits() -> std::vector<Edit>
   {
     using Record = ForwardLocalLightRecord;
     return {
       {
         .name = "Place",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetTransform().SetLocalPosition({ 7.0F, 8.0F, 9.0F });
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetTransform().SetLocalPosition({ 7.0F, 8.0F, 9.0F });
         },
         .is_there = [](const LocalLight& light, const Record& record) -> bool {
           constexpr auto kPlace = glm::vec3 { 7.0F, 8.0F, 9.0F };
@@ -88,8 +87,8 @@ namespace {
       },
       {
         .name = "Range",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetRange(4.0F);
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetRange(4.0F);
         },
         .is_there = [](const LocalLight& light, const Record& record) -> bool {
           return light.range == 4.0F && record.range_m == 4.0F
@@ -98,8 +97,8 @@ namespace {
       },
       {
         .name = "Color",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetColor({ 1.0F, 0.0F, 0.0F });
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetColor({ 1.0F, 0.0F, 0.0F });
         },
         .is_there = [](const LocalLight& light, const Record& record) -> bool {
           return light.color == glm::vec3 { 1.0F, 0.0F, 0.0F }
@@ -109,8 +108,8 @@ namespace {
       },
       {
         .name = "Flux",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetLuminousFluxLm(0.0F);
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetLuminousFluxLm(0.0F);
         },
         .is_there = [](const LocalLight& light, const Record& record) -> bool {
           return light.luminous_flux_lm == 0.0F
@@ -119,8 +118,8 @@ namespace {
       },
       {
         .name = "Exposure",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetExposureCompensationEv(2.0F);
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetExposureCompensationEv(2.0F);
         },
         .is_there = [](const LocalLight& light, const Record&) -> bool {
           return light.exposure_compensation_ev == 2.0F;
@@ -128,8 +127,8 @@ namespace {
       },
       {
         .name = "SourceRadius",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetSourceRadius(0.5F);
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetSourceRadius(0.5F);
         },
         .is_there = [](const LocalLight& light, const Record& record) -> bool {
           return light.source_radius == 0.5F && record.source_radius_m == 0.5F;
@@ -137,8 +136,8 @@ namespace {
       },
       {
         .name = "CastsShadows",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetCastsShadows(true);
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetCastsShadows(true);
         },
         .is_there = [](const LocalLight& light, const Record& record) -> bool {
           return light.flags == kLocalLightFlagCastsShadows
@@ -147,8 +146,8 @@ namespace {
       },
       {
         .name = "Shadow",
-        .apply = [](SceneNode& lamp) -> bool {
-          return lamp.GetLight<Lamp>().SetShadow({
+        .apply = [](SceneNode& light) -> bool {
+          return light.GetLight<LightType>().SetShadow({
             .bias = 0.25F,
             .normal_bias = 0.5F,
             .contact_shadows = true,
@@ -172,8 +171,8 @@ namespace {
     auto edits = CommonEdits<SpotLight>();
     edits.push_back({
       .name = "Cone",
-      .apply = [](SceneNode& lamp) -> bool {
-        return lamp.GetLight<SpotLight>().SetConeAnglesRadians(0.1F, 0.2F);
+      .apply = [](SceneNode& light) -> bool {
+        return light.GetLight<SpotLight>().SetConeAnglesRadians(0.1F, 0.2F);
       },
       .is_there = [](const LocalLight& light, const Record& record) -> bool {
         return light.inner_cone_half_angle_radians == 0.1F
@@ -183,8 +182,8 @@ namespace {
     });
     edits.push_back({
       .name = "Direction",
-      .apply = [](SceneNode& lamp) -> bool {
-        return lamp.GetTransform().SetLocalRotation(glm::angleAxis(
+      .apply = [](SceneNode& light) -> bool {
+        return light.GetTransform().SetLocalRotation(glm::angleAxis(
           glm::half_pi<float>(), glm::vec3 { 1.0F, 0.0F, 0.0F }));
       },
       .is_there = [](const LocalLight& light, const Record& record) -> bool {
@@ -198,20 +197,20 @@ namespace {
     return edits;
   }
 
-  class LightEditTest : public SceneLightsTest,
+  class LightEditTest : public SceneLocalLightsTest,
                         public ::testing::WithParamInterface<Edit> {
   protected:
-    //! In the same frame, only the row of this lamp is sent.
-    auto CheckEdit(SceneNode lamp) -> void
+    //! In the same frame, only the row of this local light is sent.
+    auto CheckEdit(SceneNode light) -> void
     {
       ASSERT_TRUE(LightNextFrame());
-      const auto index = IndexOf(lamp);
-      ASSERT_FALSE(GetParam().is_there(LightOf(lamp), RecordOf(lamp)));
+      const auto index = IndexOf(light);
+      ASSERT_FALSE(GetParam().is_there(LightOf(light), RecordOf(light)));
 
-      EXPECT_TRUE(GetParam().apply(lamp));
+      EXPECT_TRUE(GetParam().apply(light));
       ASSERT_TRUE(LightNextFrame());
-      EXPECT_TRUE(GetParam().is_there(LightOf(lamp), RecordOf(lamp)));
-      EXPECT_EQ(IndexOf(lamp), index);
+      EXPECT_TRUE(GetParam().is_there(LightOf(light), RecordOf(light)));
+      EXPECT_EQ(IndexOf(light), index);
       EXPECT_EQ(WrittenRecords(), 1U);
       EXPECT_EQ(WrittenEntries(), 0U);
     }
@@ -220,8 +219,8 @@ namespace {
   class PointEditTest : public LightEditTest { };
   NOLINT_TEST_P(PointEditTest, RowHasTheNewValueInTheSameFrame)
   {
-    Lamps().AddPoint();
-    CheckEdit(Lamps().AddPoint());
+    Scene().AddPoint();
+    CheckEdit(Scene().AddPoint());
   }
   INSTANTIATE_TEST_SUITE_P(Properties, PointEditTest,
     ::testing::ValuesIn(CommonEdits<PointLight>()), NameOf);
@@ -229,18 +228,18 @@ namespace {
   class SpotEditTest : public LightEditTest { };
   NOLINT_TEST_P(SpotEditTest, RowHasTheNewValueInTheSameFrame)
   {
-    Lamps().AddSpot();
-    CheckEdit(Lamps().AddSpot());
+    Scene().AddSpot();
+    CheckEdit(Scene().AddSpot());
   }
   INSTANTIATE_TEST_SUITE_P(
     Properties, SpotEditTest, ::testing::ValuesIn(SpotEdits()), NameOf);
 
-  NOLINT_TEST_F(SceneLightsTest, LampThatFollowsItsParentIsMadeAnew)
+  NOLINT_TEST_F(SceneLocalLightsTest, LightThatFollowsItsParentIsMadeAnew)
   {
-    auto post = Lamps().Get().CreateNode("Post");
-    auto lamp = Lamps().Get().CreateChildNode(post, "Lamp");
-    ASSERT_HAS_VALUE(lamp);
-    ASSERT_TRUE(lamp->GetLight<SpotLight>().Attach());
+    auto post = Scene().Get().CreateNode("Post");
+    auto light = Scene().Get().CreateChildNode(post, "Local light");
+    ASSERT_HAS_VALUE(light);
+    ASSERT_TRUE(light->GetLight<SpotLight>().Attach());
     ASSERT_TRUE(LightNextFrame());
 
     const auto turn
@@ -248,36 +247,36 @@ namespace {
     ASSERT_TRUE(post.GetTransform().SetLocalPosition({ 1.0F, 2.0F, 3.0F }));
     ASSERT_TRUE(post.GetTransform().SetLocalRotation(turn));
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(LightOf(*lamp).position, (glm::vec3 { 1.0F, 2.0F, 3.0F }));
+    EXPECT_EQ(LightOf(*light).position, (glm::vec3 { 1.0F, 2.0F, 3.0F }));
     EXPECT_LT(
-      glm::distance(LightOf(*lamp).direction, turn * space::node::Forward),
+      glm::distance(LightOf(*light).direction, turn * space::node::Forward),
       1.0e-5F);
     EXPECT_EQ(WrittenRecords(), 1U);
   }
 
-  NOLINT_TEST_F(SceneLightsTest, PointThatBecomesASpotKeepsItsRow)
+  NOLINT_TEST_F(SceneLocalLightsTest, PointThatBecomesASpotKeepsItsRow)
   {
-    auto lamp = Lamps().AddPoint();
+    auto light = Scene().AddPoint();
     ASSERT_TRUE(LightNextFrame());
-    const auto index = IndexOf(lamp);
+    const auto index = IndexOf(light);
 
-    ASSERT_TRUE(lamp.DetachLight());
-    ASSERT_TRUE(lamp.GetLight<SpotLight>().Attach());
+    ASSERT_TRUE(light.DetachLight());
+    ASSERT_TRUE(light.GetLight<SpotLight>().Attach());
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(LightOf(lamp).kind, LocalLightKind::kSpot);
-    EXPECT_EQ(RecordOf(lamp).kind, 1U);
-    EXPECT_EQ(IndexOf(lamp), index);
+    EXPECT_EQ(LightOf(light).kind, LocalLightKind::kSpot);
+    EXPECT_EQ(RecordOf(light).kind, 1U);
+    EXPECT_EQ(IndexOf(light), index);
   }
 
   //=== Only what changed
   //===--------------------------------------------------//
 
-  NOLINT_TEST_F(SceneLightsTest, OneOfAThousandLampsIsSentAlone)
+  NOLINT_TEST_F(SceneLocalLightsTest, OneOfAThousandLightsIsSentAlone)
   {
     constexpr auto kCount = 1000U;
-    auto lamps = std::vector<SceneNode> {};
+    auto lights = std::vector<SceneNode> {};
     for (auto i = 0U; i < kCount; ++i) {
-      lamps.push_back(i % 2U == 0U ? Lamps().AddPoint() : Lamps().AddSpot());
+      lights.push_back(i % 2U == 0U ? Scene().AddPoint() : Scene().AddSpot());
     }
     ASSERT_TRUE(LightNextFrame());
     EXPECT_EQ(WrittenRecords(), kCount);
@@ -287,10 +286,9 @@ namespace {
     Gfx().command_lists_.clear();
     ASSERT_TRUE(LightNextFrame());
     EXPECT_TRUE(Gfx().command_lists_.empty());
-    EXPECT_TRUE(Kept().ChangedLights().empty());
 
     ASSERT_TRUE(
-      lamps.at(500U).GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
+      lights.at(500U).GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
     ASSERT_TRUE(LightNextFrame());
     EXPECT_EQ(WrittenRecords(), 1U);
     EXPECT_EQ(WrittenEntries(), 0U);
@@ -298,131 +296,101 @@ namespace {
       Kept().GetStats().sent_bytes, sent + sizeof(ForwardLocalLightRecord));
   }
 
-  NOLINT_TEST_F(SceneLightsTest, ChangedLightsSayWhereTheyWereBefore)
+  NOLINT_TEST_F(SceneLocalLightsTest, LostJobIsSentAgain)
   {
-    auto lamp = Lamps().AddPoint({ .range = 5.0F }, { 1.0F, 2.0F, 3.0F });
+    auto light = Scene().AddPoint({ .range = 5.0F });
     ASSERT_TRUE(LightNextFrame());
-    ASSERT_EQ(Kept().ChangedLights().size(), 1U);
-    EXPECT_EQ(Kept().ChangedLights().front().index, IndexOf(lamp));
-    EXPECT_EQ(Kept().ChangedLights().front().sphere_before, std::nullopt);
-
-    ASSERT_TRUE(lamp.GetTransform().SetLocalPosition({ 9.0F, 0.0F, 0.0F }));
-    ASSERT_TRUE(LightNextFrame());
-    ASSERT_EQ(Kept().ChangedLights().size(), 1U);
-    EXPECT_EQ(Kept().ChangedLights().front().sphere_before,
-      (glm::vec4 { 1.0F, 2.0F, 3.0F, 5.0F }));
-
-    const auto index = IndexOf(lamp);
-    ASSERT_TRUE(Lamps().Get().DestroyNode(lamp));
-    ASSERT_TRUE(LightNextFrame());
-    ASSERT_EQ(Kept().ChangedLights().size(), 1U);
-    EXPECT_EQ(Kept().ChangedLights().front().index, index);
-    EXPECT_EQ(Kept().ChangedLights().front().sphere_before,
-      (glm::vec4 { 9.0F, 0.0F, 0.0F, 5.0F }));
-  }
-
-  NOLINT_TEST_F(SceneLightsTest, LostJobIsSentAgain)
-  {
-    auto lamp = Lamps().AddPoint({ .range = 5.0F });
-    ASSERT_TRUE(LightNextFrame());
-    ASSERT_TRUE(lamp.GetTransform().SetLocalPosition({ 9.0F, 0.0F, 0.0F }));
-    Lamps().AddPoint();
+    ASSERT_TRUE(light.GetTransform().SetLocalPosition({ 9.0F, 0.0F, 0.0F }));
+    Scene().AddPoint();
     Gfx().SetFailSubmission(true);
     EXPECT_FALSE(LightNextFrame());
     Gfx().SetFailSubmission(false);
     ASSERT_TRUE(LightNextFrame());
     EXPECT_EQ(WrittenRecords(), 2U);
     EXPECT_EQ(WrittenEntries(), 1U);
-
-    // The place that the lamp had before the failure is not lost.
-    const auto& changed = Kept().ChangedLights();
-    ASSERT_EQ(changed.size(), 2U);
-    EXPECT_EQ(
-      changed.front().sphere_before, (glm::vec4 { 0.0F, 0.0F, 0.0F, 5.0F }));
-    ASSERT_TRUE(LightNextFrame());
-    EXPECT_TRUE(Kept().ChangedLights().empty());
   }
 
   //=== On and off
   //===---------------------------------------------------------//
 
-  NOLINT_TEST_F(SceneLightsTest, LampThatIsSwitchedOffLeavesTheListAtOnce)
+  NOLINT_TEST_F(SceneLocalLightsTest, LightThatIsSwitchedOffLeavesTheListAtOnce)
   {
-    auto first = Lamps().AddPoint();
-    auto lamp = Lamps().AddPoint();
+    auto first = Scene().AddPoint();
+    auto light = Scene().AddPoint();
     ASSERT_TRUE(LightNextFrame());
-    const auto index = IndexOf(lamp);
+    const auto index = IndexOf(light);
     ASSERT_HAS_VALUE(index);
 
-    ASSERT_TRUE(lamp.GetLight<PointLight>().SetAffectsWorld(false));
+    ASSERT_TRUE(light.GetLight<PointLight>().SetAffectsWorld(false));
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(IndexOf(lamp), std::nullopt);
+    EXPECT_EQ(IndexOf(light), std::nullopt);
     EXPECT_TRUE(IndexOf(first).has_value());
 
-    ASSERT_TRUE(lamp.GetLight<PointLight>().SetAffectsWorld(true));
+    ASSERT_TRUE(light.GetLight<PointLight>().SetAffectsWorld(true));
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(IndexOf(lamp), index);
+    EXPECT_EQ(IndexOf(light), index);
     EXPECT_EQ(WrittenEntries(), 1U);
   }
 
-  NOLINT_TEST_F(SceneLightsTest, LampThatIsHiddenWithItsParentLeavesTheList)
+  NOLINT_TEST_F(
+    SceneLocalLightsTest, LightThatIsHiddenWithItsParentLeavesTheList)
   {
-    auto room = Lamps().Get().CreateNode("Room");
-    auto lamp = Lamps().Get().CreateChildNode(room, "Lamp");
-    ASSERT_HAS_VALUE(lamp);
-    ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
+    auto room = Scene().Get().CreateNode("Room");
+    auto light = Scene().Get().CreateChildNode(room, "Local light");
+    ASSERT_HAS_VALUE(light);
+    ASSERT_TRUE(light->GetLight<PointLight>().Attach());
     ASSERT_TRUE(LightNextFrame());
-    const auto index = IndexOf(*lamp);
+    const auto index = IndexOf(*light);
     ASSERT_HAS_VALUE(index);
 
     SetVisible(room, false);
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(IndexOf(*lamp), std::nullopt);
+    EXPECT_EQ(IndexOf(*light), std::nullopt);
 
     SetVisible(room, true);
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(IndexOf(*lamp), index);
+    EXPECT_EQ(IndexOf(*light), index);
   }
 
-  NOLINT_TEST_F(SceneLightsTest, LampThatReachesNothingIsNotActive)
+  NOLINT_TEST_F(SceneLocalLightsTest, LightThatReachesNothingIsNotActive)
   {
-    auto lamp = Lamps().AddPoint({ .range = 0.0F });
+    auto light = Scene().AddPoint({ .range = 0.0F });
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(IndexOf(lamp), std::nullopt);
+    EXPECT_EQ(IndexOf(light), std::nullopt);
 
-    ASSERT_TRUE(lamp.GetLight<PointLight>().SetRange(2.0F));
+    ASSERT_TRUE(light.GetLight<PointLight>().SetRange(2.0F));
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_TRUE(IndexOf(lamp).has_value());
+    EXPECT_TRUE(IndexOf(light).has_value());
   }
 
   //! What is changed while it is off is there when it is on again.
-  NOLINT_TEST_F(SceneLightsTest, LampThatWasOffHasItsNewValues)
+  NOLINT_TEST_F(SceneLocalLightsTest, LightThatWasOffHasItsNewValues)
   {
-    auto lamp = Lamps().AddPoint();
+    auto light = Scene().AddPoint();
     ASSERT_TRUE(LightNextFrame());
-    SetVisible(lamp, false);
+    SetVisible(light, false);
     ASSERT_TRUE(LightNextFrame());
-    ASSERT_TRUE(lamp.GetLight<PointLight>().SetRange(3.0F));
+    ASSERT_TRUE(light.GetLight<PointLight>().SetRange(3.0F));
     ASSERT_TRUE(LightNextFrame());
-    SetVisible(lamp, true);
+    SetVisible(light, true);
     ASSERT_TRUE(LightNextFrame());
-    EXPECT_EQ(RecordOf(lamp).range_m, 3.0F);
+    EXPECT_EQ(RecordOf(light).range_m, 3.0F);
   }
 
-  //=== Lamps without a usable value
+  //=== Local lights without a usable value
   //===---------------------------------------//
 
-  NOLINT_TEST_F(SceneLightsTest, LampWhosePlaceIsNoNumberIsNamed)
+  NOLINT_TEST_F(SceneLocalLightsTest, LightWhosePlaceIsNoNumberIsNamed)
   {
-    Lamps().AddPoint();
-    auto lost = Lamps().AddPointOutOfNumbers();
+    Scene().AddPoint();
+    auto lost = Scene().AddPointOutOfNumbers();
     ASSERT_TRUE(LightNextFrame());
     const auto failure = Kept().FindFailure();
     ASSERT_HAS_VALUE(failure);
     EXPECT_EQ(failure->error, LightingPreparationError::kInvalidInput);
     EXPECT_EQ(failure->family, LightingSelectionFamily::kLocal);
-    EXPECT_EQ(failure->light_name, "Lost lamp");
-    EXPECT_EQ(failure->light_index, IndexOf(lost));
+    EXPECT_EQ(failure->light_name, "Lost local light");
+    EXPECT_EQ(failure->local_light_index, IndexOf(lost));
 
     SetVisible(lost, false);
     ASSERT_TRUE(LightNextFrame());
@@ -437,12 +405,12 @@ namespace {
     EXPECT_FALSE(Kept().FindFailure().has_value());
   }
 
-  NOLINT_TEST_F(SceneLightsTest, LampThatIsDestroyedFailsNobody)
+  NOLINT_TEST_F(SceneLocalLightsTest, LightThatIsDestroyedFailsNobody)
   {
-    auto lost = Lamps().AddPointOutOfNumbers();
+    auto lost = Scene().AddPointOutOfNumbers();
     ASSERT_TRUE(LightNextFrame());
     ASSERT_TRUE(Kept().FindFailure().has_value());
-    ASSERT_TRUE(Lamps().Get().DestroyNode(lost));
+    ASSERT_TRUE(Scene().Get().DestroyNode(lost));
     ASSERT_TRUE(LightNextFrame());
     EXPECT_FALSE(Kept().FindFailure().has_value());
   }
@@ -450,38 +418,36 @@ namespace {
   //=== Scenes
   //===-------------------------------------------------------------//
 
-  NOLINT_TEST_F(SceneLightsTest, ScenesInTurnsMakeNothingAgain)
+  NOLINT_TEST_F(SceneLocalLightsTest, ScenesInTurnsMakeNothingAgain)
   {
     auto scenes = std::array<LitScene, 2U> {};
     auto kept = std::array { KeeperOf(scenes.at(0)), KeeperOf(scenes.at(1)) };
-    auto number = 0U;
     const auto light = [&](const std::size_t which) -> void {
-      kept.at(which)->Prepare(frame::SequenceNumber { ++number });
+      kept.at(which)->Prepare();
       EXPECT_TRUE(Send(*kept.at(which)));
     };
-    for (auto& lamps : scenes) {
-      lamps.AddPoint();
-      lamps.AddSpot();
-      lamps.Get().Update();
+    for (auto& scene : scenes) {
+      scene.AddPoint();
+      scene.AddSpot();
+      scene.Get().Update();
     }
     light(0U);
     light(1U);
     Gfx().command_lists_.clear();
     for (const auto which : { 0U, 1U, 0U, 1U }) {
       light(which);
-      EXPECT_TRUE(kept.at(which)->ChangedLights().empty());
       EXPECT_EQ(kept.at(which)->GetStats().added, 2U);
     }
     EXPECT_TRUE(Gfx().command_lists_.empty());
   }
 
-  NOLINT_TEST_F(SceneLightsTest, SceneThatEndsIsNotKeptAlive)
+  NOLINT_TEST_F(SceneLocalLightsTest, SceneThatEndsIsNotKeptAlive)
   {
     auto scene = std::optional<LitScene> { std::in_place };
     scene->AddPoint();
     scene->Get().Update();
     const auto kept = KeeperOf(*scene);
-    kept->Prepare(frame::SequenceNumber { 1U });
+    kept->Prepare();
     EXPECT_NE(kept->GetScene(), nullptr);
     scene.reset();
     EXPECT_EQ(kept->GetScene(), nullptr);

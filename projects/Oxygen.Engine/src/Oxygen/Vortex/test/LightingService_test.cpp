@@ -191,14 +191,13 @@ protected:
     service.OnFrameStart(sequence, slot);
   }
 
-  //! Has the lamps of the scene lit, as they are now.
+  //! Has the local lights of the scene lit, as they are now.
   static auto Select(LightingService& service, const LitScene& scene,
     FrameLightSelection& selection) -> void
   {
     scene.Get().Update();
     selection.scene_generation = scene.Generation();
-    std::ignore = service.PrepareLights(
-      scene.Get(), oxygen::frame::SequenceNumber { 1U });
+    std::ignore = service.PrepareLocalLights(scene.Get());
   }
 
   std::shared_ptr<FakeGraphics> graphics_;
@@ -381,7 +380,7 @@ NOLINT_TEST_F(
   ASSERT_FALSE(failure.has_value());
   EXPECT_EQ(failure.error().error,
     oxygen::vortex::LightingPreparationError::kInvalidInput);
-  EXPECT_EQ(failure.error().light_name, "Lost lamp");
+  EXPECT_EQ(failure.error().light_name, "Lost local light");
   EXPECT_EQ(
     service.InspectForwardLightBindings(oxygen::ViewId { 1U }), nullptr);
   EXPECT_EQ(service.ResolveLightingFrameSlot(oxygen::ViewId { 1U }),
@@ -427,7 +426,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   shadow.bindings.selection_revision = initial->selection_revision;
   shadow.bindings.view_generation = initial->view_generation;
   shadow.bindings.view_status_srv = initial->build_status_srv;
-  shadow.local_shadow_references.resize(1U);
+  shadow.local_reference_count = 1U;
   shadow.local_shadow_map_srv = oxygen::ShaderVisibleIndex { 101U };
   ASSERT_TRUE(service.PublishShadowReferences(views.front().view_id, shadow));
   const auto complete
@@ -568,7 +567,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   };
   auto selection = FrameLightSelection {};
   auto scene = LitScene {};
-  auto lamp = scene.AddPoint();
+  auto local_light = scene.AddPoint();
   Select(service, scene, selection);
   const auto input = FrameLightingInputs {
     .frame_light_set = &selection,
@@ -582,7 +581,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   EXPECT_EQ(
     service.InspectForwardLightBindings(views.front().view_id), nullptr);
   ASSERT_TRUE(
-    lamp.GetLight<oxygen::scene::PointLight>().SetAffectsWorld(false));
+    local_light.GetLight<oxygen::scene::PointLight>().SetAffectsWorld(false));
   Select(service, scene, selection);
   ASSERT_TRUE(service.BuildLightGrid(input));
   const auto bindings
@@ -600,7 +599,7 @@ NOLINT_TEST_F(LightingServiceBehaviorTest,
   auto selection = FrameLightSelection {};
   selection.selection_epoch = 1U;
   auto scene = LitScene {};
-  for (auto lamp = 0U; lamp < 1024U; ++lamp) {
+  for (auto local_light = 0U; local_light < 1024U; ++local_light) {
     scene.AddPoint({ .range = 1.0F, .luminous_flux_lm = 100.0F });
   }
   auto resolved = MakeResolvedView(3840.0F, 2160.0F);

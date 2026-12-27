@@ -824,7 +824,7 @@ NOLINT_TEST_F(
         lighting->GetLastGridBuildState().published_view_count);
     }
   };
-  AddPointLight("Lamp");
+  AddPointLight("Local light");
   StartFrame(1U);
   const auto observer = std::make_shared<Observer>();
   observer->lighting.reset(
@@ -850,20 +850,20 @@ NOLINT_TEST_F(
   EXPECT_THAT(observer->lit_views, ::testing::ElementsAre(2U, 2U));
 }
 
-//! A lamp whose place is no number refuses the views that use lighting, and
-//! names it. Those that do not are drawn.
+//! A local light whose place is no number refuses the views that use lighting,
+//! and names it. Those that do not are drawn.
 NOLINT_TEST_F(SceneRendererDeferredCoreTest,
-  LampWhosePlaceIsNoNumberRefusesOnlyViewsWithLighting)
+  LocalLightWhosePlaceIsNoNumberRefusesOnlyViewsWithLighting)
 {
   using oxygen::vortex::ViewRenderFailure;
 
   constexpr auto kFar = glm::vec3 { 3.0e38F, 0.0F, 0.0F };
   auto far_away = scene_->CreateNode("Far away");
-  auto lamp = scene_->CreateChildNode(far_away, "Lost lamp");
-  ASSERT_HAS_VALUE(lamp);
-  ASSERT_TRUE(lamp->GetLight<PointLight>().Attach());
+  auto local_light = scene_->CreateChildNode(far_away, "Lost local light");
+  ASSERT_HAS_VALUE(local_light);
+  ASSERT_TRUE(local_light->GetLight<PointLight>().Attach());
   ASSERT_TRUE(far_away.GetTransform().SetLocalPosition(kFar));
-  ASSERT_TRUE(lamp->GetTransform().SetLocalPosition(kFar));
+  ASSERT_TRUE(local_light->GetTransform().SetLocalPosition(kFar));
 
   auto context = RenderContext {};
   context.scene = oxygen::observer_ptr<Scene> { scene_.get() };
@@ -897,11 +897,11 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
   ASSERT_HAS_VALUE(refused);
   EXPECT_EQ(refused->failure, ViewRenderFailure::kLighting);
   ASSERT_HAS_VALUE(refused->lighting_failure);
-  EXPECT_EQ(refused->lighting_failure->light_name, "Lost lamp");
+  EXPECT_EQ(refused->lighting_failure->light_name, "Lost local light");
   EXPECT_FALSE(context.frame_views.at(0).rendered);
   EXPECT_TRUE(context.frame_views.at(1).rendered);
 
-  ASSERT_TRUE(lamp->GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
+  ASSERT_TRUE(local_light->GetTransform().SetLocalPosition(glm::vec3 { 0.0F }));
   draw(2U);
   EXPECT_TRUE(context.frame_views.at(0).rendered);
   EXPECT_TRUE(context.frame_views.at(1).rendered);
@@ -1926,8 +1926,8 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest,
 NOLINT_TEST_F(SceneRendererDeferredCoreTest, DebugLightingHasTheTermsOfTheMode)
 {
   std::ignore = AddDirectionalLight("Sun");
-  auto lamp = AddPointLight("Lamp");
-  lamp.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
+  auto local_light = AddPointLight("Local light");
+  local_light.GetTransform().SetLocalPosition({ 0.0F, 0.0F, -20.0F });
   PrepareSceneForDrawing();
   const auto view = MakePerspectiveResolvedView(64.0F, 64.0F);
   for (const auto mode : {
@@ -2546,7 +2546,7 @@ NOLINT_TEST_F(SceneRendererDeferredCoreTest, DeferredLightingIsOneDispatch)
   }
 }
 
-//! Without a lamp, nothing is spent on cells.
+//! Without a local light, nothing is spent on cells.
 NOLINT_TEST_F(SceneRendererDeferredCoreTest, NoLocalLightMeansNoCells)
 {
   std::ignore = AddDirectionalLight("Sun");

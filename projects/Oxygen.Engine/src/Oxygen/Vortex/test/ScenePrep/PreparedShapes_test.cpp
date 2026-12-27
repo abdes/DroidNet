@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <utility>
-
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
@@ -64,24 +62,12 @@ namespace {
     EXPECT_FALSE(shapes.NeedsDraws(kShape, kNear)) << "it is gone";
   }
 
-  NOLINT_TEST(PreparedShapesTest, EachChangeGivesAnotherRevision)
+  NOLINT_TEST(PreparedShapesTest, NodesAreThoseThatHaveAShape)
   {
     auto shapes = PreparedShapes {};
-    auto last = shapes.Revision();
-    const auto is_new = [&] -> bool {
-      return std::exchange(last, shapes.Revision()) != shapes.Revision();
-    };
-    EXPECT_NE(last, PreparedRevision {});
-
     shapes.Add(MakeShape());
-    EXPECT_TRUE(is_new());
     EXPECT_THAT(shapes.Nodes(), ElementsAre(kNode));
-    EXPECT_FALSE(is_new()) << "it was only read";
-    shapes.Change(
-      kNode, [](PreparedShape& shape) -> void { shape.mirrored = true; });
-    EXPECT_TRUE(is_new());
     shapes.Remove(kNode);
-    EXPECT_TRUE(is_new());
     EXPECT_THAT(shapes.Nodes(), IsEmpty());
   }
 

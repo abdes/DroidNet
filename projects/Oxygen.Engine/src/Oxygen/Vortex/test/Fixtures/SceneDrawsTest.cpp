@@ -9,7 +9,6 @@
 #include <set>
 #include <span>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -261,7 +260,6 @@ auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
   for (const auto& pane : panes) {
     SCOPED_TRACE(pane.view.get());
     EXPECT_EQ(DrawsOfView(pane), DrawsOfScene(pane));
-    CheckCasters(pane);
   }
   return true;
 }
@@ -446,37 +444,6 @@ auto SceneDrawsTest::DrawsOfScene(const Pane& pane) -> std::multiset<DrawValues>
       }
     });
   return values;
-}
-
-auto SceneDrawsTest::CheckCasters(const Pane& pane) -> void
-{
-  using Part = std::tuple<std::uint32_t, data::LodIndex, data::SubmeshIndex,
-    data::MeshViewIndex, float, float, float, float>;
-  const auto& view = prepared_->View(pane.view);
-  const auto& rows = prepared_->Draws();
-  auto expected = std::multiset<Part> {};
-  for (auto i = 0U; i < static_cast<unsigned>(sceneprep::DrawBin::kTransparent);
-    ++i) {
-    for (const auto draw :
-      prepared_->Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
-      const auto& [part, passes, _] = rows.At(draw);
-      if (passes.IsSet(PassMaskBit::kShadowCaster)
-        && view.lods.At(part.shape) == part.lod) {
-        const auto& shape = prepared_->Shapes().At(part.shape);
-        const auto& sphere = shape.sphere;
-        expected.insert({ shape.node.Index(), part.lod, part.submesh, part.view,
-          sphere.x, sphere.y, sphere.z, sphere.w });
-      }
-    }
-  }
-  auto casters = std::multiset<Part> {};
-  const auto kept = prepared_->ShadowCastersOf(pane.view);
-  for (const auto& [record, sphere] : *kept) {
-    casters.insert({ record.node.Index(), record.lod, record.submesh,
-      record.mesh_view, sphere.x, sphere.y, sphere.z, sphere.w });
-    EXPECT_GT(sphere.w, 0.0F);
-  }
-  EXPECT_EQ(casters, expected);
 }
 
 auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>

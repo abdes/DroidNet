@@ -57,7 +57,8 @@ if(WIN32)
     Oxygen.Vortex.ScenePrep.Benchmarks
     "ChooseLods_bench.cpp"
     "PreparedScene_bench.cpp"
-    "SceneLights_bench.cpp"
+    "SceneLocalLights_bench.cpp"
+    "SceneLocalShadows_bench.cpp"
   )
   target_link_libraries(
     Oxygen.Vortex.ScenePrep.Benchmarks

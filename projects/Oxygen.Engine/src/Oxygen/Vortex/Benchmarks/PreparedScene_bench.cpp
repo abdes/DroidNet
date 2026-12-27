@@ -41,8 +41,6 @@
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.h>
-#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Upload/StagingProvider.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
@@ -62,7 +60,6 @@ namespace {
 using oxygen::observer_ptr;
 using oxygen::ResolvedView;
 using oxygen::ViewId;
-using oxygen::vortex::ShadowCaster;
 
 constexpr auto kParts = 3U;
 
@@ -149,9 +146,6 @@ public:
       || !prepared_->SendChanges(*row_write_pass_)) {
       throw std::runtime_error("the rows cannot be sent");
     }
-    for (auto i = 0U; i < view_count_; ++i) {
-      benchmark::DoNotOptimize(CastersOf(i));
-    }
   }
 
   auto MoveAll() -> void
@@ -163,12 +157,6 @@ public:
         crate.place + glm::vec3 { way_, 0.0F, 0.0F });
     }
     scene_->Update();
-  }
-
-  [[nodiscard]] auto CastersOf(const std::uint32_t view)
-    -> std::shared_ptr<const std::vector<ShadowCaster>>
-  {
-    return prepared_->ShadowCastersOf(ViewId { view + 1U });
   }
 
 private:
@@ -236,7 +224,7 @@ private:
       StartFrame();
       Draw();
     }
-    if (CastersOf(0U)->size() != crates_.size() * kParts) {
+    if (prepared_->Draws().RowCount() < crates_.size() * kParts) {
       throw std::runtime_error("some shapes are not drawn");
     }
   }
@@ -287,21 +275,6 @@ auto DrawMovingShapes(benchmark::State& state) -> void
   }
 }
 
-//! What the shadows add for each view when some casters are different, to find
-//! which maps are outdated.
-auto CompareCasters(benchmark::State& state) -> void
-{
-  using oxygen::vortex::ShadowCasterDependency;
-  auto harbour = Harbour { { .shapes = state.range(0) } };
-  const auto casters = harbour.CastersOf(0U);
-  auto known = oxygen::vortex::shadows::internal::ShadowCasterDependencies {};
-  auto found = std::vector<ShadowCasterDependency> {};
-  for ([[maybe_unused]] auto _ : state) {
-    known.Build(*casters, found);
-    benchmark::DoNotOptimize(found.data());
-  }
-}
-
 constexpr auto kLargeScene = 4'000;
 constexpr auto kHugeWorld = 100'000;
 
@@ -315,11 +288,6 @@ BENCHMARK(DrawStillShapes)
 BENCHMARK(DrawMovingShapes)
   ->ArgNames({ "shapes", "views" })
   ->Args({ kLargeScene, 1 })
-  ->Unit(benchmark::kMicrosecond);
-
-BENCHMARK(CompareCasters)
-  ->ArgName("shapes")
-  ->Arg(kLargeScene)
   ->Unit(benchmark::kMicrosecond);
 
 } // namespace

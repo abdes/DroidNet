@@ -25,7 +25,7 @@
 // the pixel shader as a nointerpolation DRAW_INDEX attribute. Root constants
 // carry pass data only; no command signature changes root arguments.
 //
-// Only a draw for one side of the shadow map of a lamp carries another index:
+// Only a draw for one side of the shadow map of a local light carries another index:
 // that of a ShadowSidePair, which has the draw and the side.
 
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"

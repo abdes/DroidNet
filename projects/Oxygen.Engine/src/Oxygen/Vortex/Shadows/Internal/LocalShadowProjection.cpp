@@ -16,6 +16,8 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_access.hpp>
+#include <glm/vec4.hpp>
 
 #include <Oxygen/Core/Types/ViewHelpers.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
@@ -112,6 +114,58 @@ namespace {
   }
 
 } // namespace
+
+auto HasSameShadowDepth(const LocalLight& left, const LocalLight& right) -> bool
+{
+  const auto is_cube = UsesCubeLocalShadow(left);
+  if (is_cube != UsesCubeLocalShadow(right) || left.position != right.position
+    || left.range != right.range) {
+    return false;
+  }
+  // The sides of a cube always look the same way, and have no bias in them.
+  return is_cube
+    || (left.direction == right.direction
+      && left.outer_cone_half_angle_radians
+        == right.outer_cone_half_angle_radians
+      && left.shadow_bias == right.shadow_bias);
+}
+
+auto HasSameShadow(const LocalLight& left, const LocalLight& right) -> bool
+{
+  return HasSameShadowDepth(left, right)
+    && left.shadow_bias == right.shadow_bias
+    && left.shadow_normal_bias == right.shadow_normal_bias;
+}
+
+auto DescribeShadowDepth(
+  const LocalLight& light, const std::uint32_t resolution) -> LocalShadowDepth
+{
+  constexpr auto kSlopeBiasScale = 3.0F;
+  auto depth = LocalShadowDepth {
+    .resolution = resolution,
+    .is_cube = UsesCubeLocalShadow(light),
+    .position_and_inverse_range
+    = glm::vec4 { light.position, 1.0F / light.range },
+  };
+  if (depth.is_cube) {
+    depth.matrices
+      = PreparePointProjection(light, resolution).face_light_view_projection;
+  } else {
+    const auto spot = PrepareSpotProjection(light, resolution);
+    depth.matrices.front() = spot.light_view_projection;
+    depth.bias = glm::vec4 {
+      spot.depth_bias,
+      spot.depth_bias * kSlopeBiasScale,
+      1.0F,
+      0.0F,
+    };
+    depth.direction = glm::vec4 {
+      glm::vec3 { glm::row(spot.light_view_projection, 3) },
+      0.0F,
+    };
+  }
+  return depth;
+}
 
 auto PreparePointProjection(const LocalLight& light, std::uint32_t resolution)
   -> CubeLocalShadowRecord

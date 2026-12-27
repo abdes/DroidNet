@@ -304,8 +304,7 @@ NOLINT_TEST_F(ExposureGpuTest, FeedbackGridFailurePreservesEarlierPendingCopy)
     internal::RendererTagFactory::Get(), frame::SequenceNumber { 1U },
     frame::Slot { 0U });
   service.OnFrameStart(frame::SequenceNumber { 1U }, frame::Slot { 0U });
-  std::ignore
-    = service.PrepareLights(scene.Get(), frame::SequenceNumber { 1U });
+  std::ignore = service.PrepareLocalLights(scene.Get());
   ASSERT_TRUE(service.BuildLightGrid(inputs));
   WaitForQueueIdle();
   ASSERT_TRUE(service.InspectCompletedGrid(view));

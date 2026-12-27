@@ -53,7 +53,7 @@ namespace {
     EXPECT_NE(prepared.Find(spot.GetHandle()), nullptr);
   }
 
-  NOLINT_TEST(LightPreFilterTest, LampWaitsForTheUpdateOfItsScene)
+  NOLINT_TEST(LightPreFilterTest, LightWaitsForTheUpdateOfItsScene)
   {
     auto scene = vortex::testing::LitScene {};
     scene.AddPoint();
@@ -69,22 +69,22 @@ namespace {
     EXPECT_FALSE(after.some_wait);
   }
 
-  NOLINT_TEST(LightPreFilterTest, LampThatWasTakenAwayIsGone)
+  NOLINT_TEST(LightPreFilterTest, LightThatWasTakenAwayIsGone)
   {
     auto scene = vortex::testing::LitScene {};
-    auto lamp = scene.AddPoint();
+    auto light = scene.AddPoint();
     scene.Get().Update();
     auto prepared = PreparedLights {};
     MarkPrepared(LightPreFilter(scene.Get(), prepared), prepared);
 
-    ASSERT_TRUE(lamp.DetachLight());
+    ASSERT_TRUE(light.DetachLight());
     scene.Get().Update();
     const auto outdated = LightPreFilter(scene.Get(), prepared);
     ASSERT_EQ(outdated.gone.size(), 1U);
-    EXPECT_EQ(outdated.gone.front().node, lamp.GetHandle());
+    EXPECT_EQ(outdated.gone.front().node, light.GetHandle());
   }
 
-  NOLINT_TEST(PreparedLightsTest, OnlyALampThatShinesIsUnusable)
+  NOLINT_TEST(PreparedLightsTest, OnlyALightThatShinesIsUnusable)
   {
     auto lights = PreparedLights {};
     auto light = PreparedLight {

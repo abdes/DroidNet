@@ -351,7 +351,7 @@ auto SpatialLightGrid::Prepare(
   impl_->Ensure(resources.ranges, count, sizeof(ClusterLightRange),
     "LightingService.GridRanges");
   impl_->Ensure(resources.spheres, bindings.local_count, sizeof(glm::vec4),
-    "LightingService.LightSpheres");
+    "LightingService.LocalLightSpheres");
   impl_->Ensure(resources.status, 1U, sizeof(LightGridBuildStatus),
     "LightingService.GridStatus");
   // Cold allocations reserve a small occupancy estimate. Completed GPU counts

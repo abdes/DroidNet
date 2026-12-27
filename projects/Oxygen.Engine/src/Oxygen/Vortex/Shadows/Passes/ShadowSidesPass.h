@@ -25,11 +25,11 @@ namespace shadows {
     struct ShadowMapVersion;
   } // namespace internal
 
-  //! Draws the shadow maps of lamps: all their sides, in one job.
+  //! Draws the shadow maps of local lights: all their sides, in one job.
   /*!
    The CPU gives the same few commands for each texture and pipeline, however
-   many lamps there are. The GPU finds which caster can be seen on which side,
-   and draws each such pair into the layer of its side.
+   many local lights there are. The GPU finds which caster can be seen on which
+   side, and draws each such pair into the layer of its side.
   */
   class ShadowSidesPass {
   public:

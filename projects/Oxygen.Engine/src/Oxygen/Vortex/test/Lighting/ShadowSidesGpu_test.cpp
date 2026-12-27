@@ -41,7 +41,7 @@
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.h>
-#include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.h>
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
@@ -59,12 +59,12 @@ namespace {
   namespace map = oxygen::vortex::shadows::internal;
   using shadows::ShadowSidesPass;
 
-  constexpr auto kPointLamps = 2U;
-  constexpr auto kLamps = kPointLamps + 1U;
+  constexpr auto kPointLights = 2U;
+  constexpr auto kLights = kPointLights + 1U;
 
   class ShadowSidesGpuTest : public exposure::ExposureLightingGpuTest {
   protected:
-    //! A lamp's map as the renderer uses it, and as it should be.
+    //! A light's map as the renderer uses it, and as it should be.
     struct Compared {
       ShadowContentLease used;
       std::shared_ptr<map::ShadowMapOwner> anew;
@@ -80,7 +80,8 @@ namespace {
       return RendererCapabilityFamily::kShadowing;
     }
 
-    //! Two point lamps and a spot lamp over a sheet, with crates between.
+    //! Two point lights and a spot light over a sheet, with crates
+    //! between.
     auto SetUp() -> void override
     {
       ExposureLightingGpuTest::SetUp();
@@ -101,16 +102,16 @@ namespace {
         .casts_shadows = true,
         .shadow = { .resolution_hint = scene::ShadowResolutionHint::kLow },
       };
-      for (auto index = 0U; index < kPointLamps; ++index) {
-        auto& lamp = lamps.at(index);
-        lamp = scene->CreateNode("Lamp " + std::to_string(index));
-        ASSERT_TRUE(lamp.GetLight<scene::PointLight>().Attach(
+      for (auto index = 0U; index < kPointLights; ++index) {
+        auto& light = light_nodes.at(index);
+        light = scene->CreateNode("Light " + std::to_string(index));
+        ASSERT_TRUE(light.GetLight<scene::PointLight>().Attach(
           { .common = common, .range = 3.0F, .luminous_flux_lm = 1.0F }));
-        ASSERT_TRUE(lamp.GetTransform().SetLocalPosition(
+        ASSERT_TRUE(light.GetTransform().SetLocalPosition(
           { static_cast<float>(index) * 0.5F, 0.0F, 0.0F }));
       }
-      auto& spot = lamps.back();
-      spot = scene->CreateNode("Spot lamp");
+      auto& spot = light_nodes.back();
+      spot = scene->CreateNode("Spot light");
       ASSERT_TRUE(spot.GetLight<scene::SpotLight>().Attach(
         { .common = common, .range = 3.0F, .luminous_flux_lm = 1.0F }));
       ASSERT_TRUE(spot.GetTransform().SetLocalRotation(
@@ -140,7 +141,7 @@ namespace {
     }
 
     //! Draws the maps that the view reads once more, all sides of each with all
-    //! casters, in rounds that have room for one lamp only.
+    //! casters, in rounds that have room for one light only.
     auto DrawAnew(const RenderContext& ctx, ShadowSidesPass& pass,
       map::ConventionalShadowTargetAllocator& allocator)
       -> std::vector<Compared>
@@ -158,22 +159,16 @@ namespace {
         auto used
           = Service().RetainLocalContent(input.view_id, light.source_node);
         if (!used) {
-          ADD_FAILURE() << "Lamp " << index.get() << " has no map";
+          ADD_FAILURE() << "Light " << index.get() << " has no map";
           continue;
         }
-        auto request = map::LocalShadowRequest {};
-        map::PrepareLocalShadowRequest(input, light, index,
-          {
-            .resolution = used.Texture()->GetDescriptor().width,
-            .strength = 1.0F,
-          },
-          request);
-        request.content.reusable = false;
-        auto acquired = allocator.AcquireLocalMap(input.view_id, request);
-        acquired.Commit();
-        versions.push_back(acquired.owner->version);
+        auto acquired
+          = allocator.AcquireLocalMap(map::DescribeShadowDepth(light,
+                                        used.Texture()->GetDescriptor().width),
+            {});
+        versions.push_back(acquired.Version());
         result.push_back(
-          { .used = std::move(used), .anew = std::move(acquired.owner) });
+          { .used = std::move(used), .anew = acquired.Commit() });
       }
       pass.OnFrameStart(ctx.frame_sequence, ctx.frame_slot);
       const auto drawn = pass.Record(input, versions);
@@ -238,16 +233,16 @@ namespace {
       return depths;
     }
 
-    auto ExpectSame(const Compared& lamp) -> void
+    auto ExpectSame(const Compared& light) -> void
     {
       auto& registry = Backend().GetResourceRegistry();
-      const auto& version = lamp.anew->version;
+      const auto& version = light.anew->version;
       const auto& slot = *version->slot;
       const auto sides = slot.backing->cube ? kCubeLocalShadowFaceCount : 1U;
-      const auto used = ReadLayers(*lamp.used.Texture(),
-        { .first = lamp.used.FirstLayer(), .count = sides },
+      const auto used = ReadLayers(*light.used.Texture(),
+        { .first = light.used.FirstLayer(), .count = sides },
         [&](graphics::CommandRecorder& recorder) -> void {
-          ASSERT_TRUE(lamp.used.AttachReadback(recorder, registry));
+          ASSERT_TRUE(light.used.AttachReadback(recorder, registry));
         });
       const auto anew = ReadLayers(*slot.backing->texture,
         { .first = slot.offset * sides, .count = sides },
@@ -261,7 +256,7 @@ namespace {
       EXPECT_TRUE(std::ranges::equal(used, anew));
     }
 
-    std::array<scene::SceneNode, kLamps> lamps;
+    std::array<scene::SceneNode, kLights> light_nodes;
     std::array<scene::SceneNode, 4> crates;
   };
 
@@ -271,7 +266,7 @@ namespace {
   {
     auto allocator = map::ConventionalShadowTargetAllocator(*renderer_);
     auto pass = ShadowSidesPass(*renderer_, 1U);
-    auto resolutions = std::array<std::uint32_t, kLamps> {};
+    auto resolutions = std::array<std::uint32_t, kLights> {};
     auto drawn_sides = 0U;
     const auto render_and_compare = [&](const unsigned frames = 1U) -> void {
       auto compared = std::vector<Compared> {};
@@ -290,15 +285,15 @@ namespace {
       };
       ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, frames));
       probe->inspect = {};
-      ASSERT_EQ(compared.size(), kLamps);
-      for (auto index = 0U; index < kLamps; ++index) {
-        SCOPED_TRACE("lamp " + std::to_string(index));
+      ASSERT_EQ(compared.size(), kLights);
+      for (auto index = 0U; index < kLights; ++index) {
+        SCOPED_TRACE("light " + std::to_string(index));
         resolutions.at(index)
           = compared.at(index).used.Texture()->GetDescriptor().width;
         ExpectSame(compared.at(index));
       }
     };
-    constexpr auto kAllSides = (kPointLamps * kCubeLocalShadowFaceCount) + 1U;
+    constexpr auto kAllSides = (kPointLights * kCubeLocalShadowFaceCount) + 1U;
 
     {
       SCOPED_TRACE("the first picture");
@@ -306,9 +301,9 @@ namespace {
       EXPECT_EQ(drawn_sides, kAllSides);
     }
     {
-      SCOPED_TRACE("a lamp moves");
-      ASSERT_TRUE(
-        lamps.front().GetTransform().SetLocalPosition({ -0.3F, 0.2F, 0.1F }));
+      SCOPED_TRACE("a light moves");
+      ASSERT_TRUE(light_nodes.front().GetTransform().SetLocalPosition(
+        { -0.3F, 0.2F, 0.1F }));
       ASSERT_NO_FATAL_FAILURE(render_and_compare());
       EXPECT_EQ(drawn_sides, kCubeLocalShadowFaceCount);
     }
@@ -332,7 +327,7 @@ namespace {
       EXPECT_GT(drawn_sides, 0U);
       EXPECT_LT(drawn_sides, kAllSides);
       ASSERT_NO_FATAL_FAILURE(render_and_compare());
-      for (auto index = 0U; index < kLamps; ++index) {
+      for (auto index = 0U; index < kLights; ++index) {
         EXPECT_LT(resolutions.at(index), near_resolutions.at(index));
       }
       ASSERT_NO_FATAL_FAILURE(render_and_compare());

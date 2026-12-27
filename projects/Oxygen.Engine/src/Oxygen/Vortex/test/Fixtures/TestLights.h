@@ -18,19 +18,20 @@ namespace oxygen::vortex::testing {
 struct TestLights : FrameLightSelection {
   //! They all shine. The index of a light is its place here.
   std::vector<LocalLight> local_lights;
+  //! None as long as a test does not count its changes.
+  LocalLightsRevision revision;
+  //! All of them, as `Local` found them last.
+  std::vector<LocalLightIndex> active;
 
   //! \return They are there until the next call.
   [[nodiscard]] auto Local() -> LocalLights
   {
-    active_.clear();
+    active.clear();
     for (auto row = 0U; row < local_lights.size(); ++row) {
-      active_.emplace_back(row);
+      active.emplace_back(row);
     }
-    return { .rows = local_lights, .active = active_ };
+    return { .rows = local_lights, .active = active, .revision = revision };
   }
-
-private:
-  std::vector<LightIndex> active_;
 };
 
 } // namespace oxygen::vortex::testing

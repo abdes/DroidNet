@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <random>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -40,6 +41,7 @@
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
+#include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/Upload/UploadPolicy.h>
@@ -284,7 +286,7 @@ namespace {
       ASSERT_TRUE(DrawNextFrame(harbour_));
       EXPECT_THAT(writes_, IsEmpty());
       EXPECT_THAT(gfx_->command_lists_, IsEmpty());
-      EXPECT_THAT(harbour_.prepared->ChangedShapes(), IsEmpty());
+      EXPECT_THAT(harbour_.prepared->Changed().All(), IsEmpty());
     }
     EXPECT_EQ(RowOf(harbour_, crate).world[3].x, 3.0F);
   }
@@ -673,15 +675,18 @@ namespace {
     EXPECT_EQ(harbour_.prepared->GetShapeStats().ready, 1U);
   }
 
-  NOLINT_TEST_F(PreparedSceneTest, ChangedShapesTellWhereTheyWereBefore)
+  //=== What shadows get to know
+  //===--------------------------------------------//
+
+  NOLINT_TEST_F(PreparedSceneTest, ChangedShapesTellWhereTheirShadowsWere)
   {
     auto lifted = AddCrate(harbour_, 1.0F);
     auto destroyed = AddCrate(harbour_, 2.0F);
     ASSERT_TRUE(Draw(harbour_));
-    for (const auto& changed : harbour_.prepared->ChangedShapes()) {
-      EXPECT_FALSE(changed.sphere_before.has_value());
+    for (const auto& changed : harbour_.prepared->Changed().All()) {
+      EXPECT_FALSE(changed.caster_before.has_value());
+      EXPECT_TRUE(changed.caster_now.has_value());
     }
-    const auto lifted_shape = harbour_.prepared->FindShape(lifted.GetHandle());
 
     Move(lifted, 11.0F);
     ASSERT_TRUE(harbour_.scene->DestroyNode(destroyed));
@@ -692,16 +697,76 @@ namespace {
 
     // The picture before the failure had them at these places.
     auto before = std::multiset<float> {};
-    for (const auto& changed : harbour_.prepared->ChangedShapes()) {
-      ASSERT_HAS_VALUE(changed.sphere_before);
-      before.insert(changed.sphere_before->x);
+    auto now = std::multiset<float> {};
+    for (const auto& changed : harbour_.prepared->Changed().All()) {
+      ASSERT_HAS_VALUE(changed.caster_before);
+      before.insert(changed.caster_before->x);
+      if (changed.caster_now) {
+        now.insert(changed.caster_now->x);
+      }
     }
     EXPECT_TRUE(before.contains(1.0F));
     EXPECT_TRUE(before.contains(2.0F));
-    EXPECT_EQ(harbour_.prepared->Shapes().At(lifted_shape).sphere.x, 11.0F);
+    EXPECT_TRUE(now.contains(11.0F));
+    EXPECT_FALSE(now.contains(2.0F));
 
     ASSERT_TRUE(DrawNextFrame(harbour_));
-    EXPECT_THAT(harbour_.prepared->ChangedShapes(), IsEmpty());
+    EXPECT_THAT(harbour_.prepared->Changed().All(), IsEmpty());
+  }
+
+  NOLINT_TEST_F(PreparedSceneTest, ShapeWithoutAShadowHasNoCaster)
+  {
+    using enum scene::SceneNodeFlags;
+    auto crate = AddCrate(harbour_, 1.0F);
+    ASSERT_TRUE(Draw(harbour_));
+    for (const auto flag : { kCastsShadows, kVisible }) {
+      for (const auto is_on : { false, true }) {
+        ASSERT_TRUE(crate.GetFlags().SetLocalValue(flag, is_on));
+        ASSERT_TRUE(DrawNextFrame(harbour_));
+        const auto changed = harbour_.prepared->Changed().All();
+        ASSERT_EQ(changed.size(), 1U);
+        EXPECT_EQ(changed.front().caster_before.has_value(), !is_on);
+        EXPECT_EQ(changed.front().caster_now.has_value(), is_on);
+      }
+    }
+  }
+
+  //! Whatever moves its vertices, its shadow is told of it, and has room for
+  //! it.
+  NOLINT_TEST_F(PreparedSceneTest, DeformedShapeChangesUntilItRests)
+  {
+    const auto plant = AddCrate(harbour_, 1.0F);
+    ASSERT_TRUE(Draw(harbour_));
+    const auto size = harbour_.prepared->Shapes()
+                        .At(harbour_.prepared->FindShape(plant.GetHandle()))
+                        .sphere.w;
+    const auto prepare
+      = [&](const std::vector<DeformedShape>& deformed) -> auto {
+      BeginFrame({ &harbour_ });
+      harbour_.scene->Update();
+      harbour_.prepared->Prepare(frame::SequenceNumber { frame_ }, deformed);
+      EXPECT_TRUE(harbour_.prepared->SendChanges(*pass_));
+      return std::ranges::to<std::vector>(harbour_.prepared->Changed().All());
+    };
+    const auto node = plant.GetHandle();
+
+    const auto bent
+      = prepare({ { .node = node, .swing = 0.5F, .moves = true } });
+    ASSERT_EQ(bent.size(), 1U);
+    ASSERT_HAS_VALUE(bent.front().caster_before);
+    ASSERT_HAS_VALUE(bent.front().caster_now);
+    EXPECT_FLOAT_EQ(bent.front().caster_before->w, size);
+    EXPECT_FLOAT_EQ(bent.front().caster_now->w, size + 0.5F);
+
+    EXPECT_THAT(
+      prepare({ { .node = node, .swing = 0.5F, .moves = true } }), SizeIs(1U));
+    EXPECT_THAT(prepare({ { .node = node, .swing = 0.5F } }), IsEmpty())
+      << "it holds still";
+    const auto rests = prepare({});
+    ASSERT_EQ(rests.size(), 1U);
+    ASSERT_HAS_VALUE(rests.front().caster_now);
+    EXPECT_FLOAT_EQ(rests.front().caster_now->w, size);
+    EXPECT_THAT(prepare({}), IsEmpty());
   }
 
   //! After any edits, each shape has its own row with its place, and its last

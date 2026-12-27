@@ -6,8 +6,12 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <numbers>
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec4.hpp>
 
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
@@ -22,6 +26,29 @@ namespace oxygen::vortex::shadows::internal {
   return light.kind == LocalLightKind::kPoint
     || light.outer_cone_half_angle_radians == std::numbers::pi_v<float> / 2.0F;
 }
+
+//! Whether maps of the two have the same depths in them.
+OXGN_VRTX_NDAPI auto HasSameShadowDepth(
+  const LocalLight& left, const LocalLight& right) -> bool;
+
+//! Whether maps of the two have the same depths, and are also read in the same
+//! way.
+OXGN_VRTX_NDAPI auto HasSameShadow(
+  const LocalLight& left, const LocalLight& right) -> bool;
+
+//! How the depths of a map are drawn.
+struct LocalShadowDepth {
+  std::uint32_t resolution { 0U };
+  bool is_cube { false };
+  //! One for each side that there is.
+  std::array<glm::mat4, kCubeLocalShadowFaceCount> matrices {};
+  glm::vec4 bias { 0.0F };
+  glm::vec4 direction { 0.0F };
+  glm::vec4 position_and_inverse_range { 0.0F };
+};
+
+OXGN_VRTX_NDAPI auto DescribeShadowDepth(
+  const LocalLight& light, std::uint32_t resolution) -> LocalShadowDepth;
 
 //! How the six sides of a cube around a light are drawn and read, for a map of
 //! this resolution.

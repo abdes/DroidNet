@@ -57,8 +57,8 @@ static_assert(offsetof(ShadowPassConstants, cascade_records_srv) == 100U);
 static_assert(offsetof(ShadowPassConstants, cascade_index) == 104U);
 static_assert(offsetof(ShadowPassConstants, _pad0) == 108U);
 
-//! One picture of the shadow map of a lamp: a face of a cube, or that of a
-//! spot.
+//! One picture of the shadow map of a local light: a face of a cube, or that of
+//! a spot.
 struct alignas(16) ShadowSide {
   glm::mat4 light_view_projection { 1.0F };
   glm::vec4 shadow_bias_parameters { 0.0F };
@@ -84,7 +84,7 @@ static_assert(offsetof(ShadowSide, _pad0) == 116U);
 static_assert(offsetof(ShadowSide, _pad1) == 120U);
 static_assert(offsetof(ShadowSide, _pad2) == 124U);
 
-//! The sides of one map, and what its lamp reaches.
+//! The sides of one map, and what its local light reaches.
 struct alignas(16) ShadowSideLight {
   //! Middle and range.
   glm::vec4 reach { 0.0F };
@@ -116,7 +116,7 @@ static_assert(sizeof(ShadowSidePair) == 8U);
 static_assert(offsetof(ShadowSidePair, draw_index) == 0U);
 static_assert(offsetof(ShadowSidePair, side) == 4U);
 
-//! Casters of one pipeline, against lamps whose maps are in one texture.
+//! Casters of one pipeline, against local lights whose maps are in one texture.
 struct ShadowSideBatch {
   //! The DrawIndex entries of the casters. Some of them cast no shadow, or are
   //! not at the LOD that is shown.
@@ -144,7 +144,7 @@ static_assert(offsetof(ShadowSideBatch, count_index) == 20U);
 static_assert(offsetof(ShadowSideBatch, _pad0) == 24U);
 static_assert(offsetof(ShadowSideBatch, _pad1) == 28U);
 
-//! Inputs of the job that draws all sides of the maps of lamps.
+//! Inputs of the job that draws all sides of the maps of local lights.
 struct ShadowSidesPassConstants {
   //! The view's published DrawFrameBindings, as the camera passes see it.
   ShaderVisibleIndex draw_frame_slot { kInvalidShaderVisibleIndex };

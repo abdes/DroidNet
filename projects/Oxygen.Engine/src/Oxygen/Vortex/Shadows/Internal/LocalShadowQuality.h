@@ -11,7 +11,9 @@
 #include <cmath>
 #include <cstdint>
 
+#include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
+#include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
 
@@ -21,6 +23,29 @@ struct LocalShadowQuality {
   std::uint32_t resolution { 0U };
   float strength { 0.0F };
 };
+
+//! The finest map that a light can have.
+[[nodiscard]] inline auto ResolveLocalShadowCeiling(
+  const scene::ShadowResolutionHint hint, const ShadowQualityTier tier)
+  -> std::uint32_t
+{
+  constexpr auto kLow = 512U;
+  constexpr auto kMedium = 1024U;
+  constexpr auto kHigh = 2048U;
+  const auto asked = [hint] -> std::uint32_t {
+    switch (hint) {
+    case scene::ShadowResolutionHint::kLow:
+      return kLow;
+    case scene::ShadowResolutionHint::kHigh:
+    case scene::ShadowResolutionHint::kUltra:
+      return kHigh;
+    case scene::ShadowResolutionHint::kMedium:
+      break;
+    }
+    return kMedium;
+  }();
+  return tier == ShadowQualityTier::kLow ? (std::min)(asked, kMedium) : asked;
+}
 
 //! Quantized texel-density policy with a shrink guard band and smooth fading.
 [[nodiscard]] inline auto SelectLocalShadowQuality(const float desired_texels,

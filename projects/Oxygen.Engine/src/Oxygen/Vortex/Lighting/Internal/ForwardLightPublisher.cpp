@@ -199,7 +199,7 @@ auto ForwardLightPublisher::Publish(const BuiltLightGridFrame& built_frame)
         .slot = slot,
         .bindings = bindings,
         .brdf_energy = *moments,
-        .light_row_count = built_frame.local_lights.row_count,
+        .local_light_row_count = built_frame.local_lights.row_count,
       });
   }
   published_views_ = std::move(candidate);
@@ -233,7 +233,7 @@ auto ForwardLightPublisher::PublishShadowReferences(
   }
   auto bindings = it->second.bindings;
   auto brdf_energy = it->second.brdf_energy;
-  const auto light_row_count = it->second.light_row_count;
+  const auto local_light_row_count = it->second.local_light_row_count;
   // Erase the CPU route first. Already recorded readers retain their immutable
   // allocation; a failed replacement cannot expose an earlier successful view.
   published_views_.erase(it);
@@ -246,7 +246,7 @@ auto ForwardLightPublisher::PublishShadowReferences(
   }
   failure.error = LightingPreparationError::kMissingShadow;
   if (shadows.directional_shadow_references.size() != bindings.directional_count
-    || shadows.local_shadow_references.size() != light_row_count
+    || shadows.local_reference_count != local_light_row_count
     || (bindings.directional_count != 0U
       && !shadows.directional_shadow_map_srv.IsValid())
     || (bindings.local_count != 0U
@@ -267,7 +267,7 @@ auto ForwardLightPublisher::PublishShadowReferences(
       .slot = slot,
       .bindings = bindings,
       .brdf_energy = std::move(brdf_energy),
-      .light_row_count = light_row_count,
+      .local_light_row_count = local_light_row_count,
     });
   return {};
 }

@@ -802,8 +802,8 @@ files:
           - {
               name: light_index,
               type: uint,
-              cpp: LightIndex,
-              default: kInvalidLightIndex,
+              cpp: LocalLightIndex,
+              default: kInvalidLocalLightIndex,
             }
           - { name: shadow_strength, type: float, default: "1.0F" }
           - { name: inverse_resolution, type: float2 }
@@ -846,8 +846,8 @@ files:
           - {
               name: light_index,
               type: uint,
-              cpp: LightIndex,
-              default: kInvalidLightIndex,
+              cpp: LocalLightIndex,
+              default: kInvalidLocalLightIndex,
             }
           - { name: shadow_strength, type: float, default: "1.0F" }
           - { name: inverse_resolution, type: float2 }
@@ -985,7 +985,7 @@ files:
           - { name: _pad0, type: uint }
 
       - name: ShadowSide
-        doc: "One picture of the shadow map of a lamp: a face of a cube, or that of a spot."
+        doc: "One picture of the shadow map of a local light: a face of a cube, or that of a spot."
         layout: structured
         size: 128
         align: 16
@@ -1000,7 +1000,7 @@ files:
           - { name: _pad2, type: uint }
 
       - name: ShadowSideLight
-        doc: "The sides of one map, and what its lamp reaches."
+        doc: "The sides of one map, and what its local light reaches."
         layout: structured
         size: 32
         align: 16
@@ -1021,7 +1021,7 @@ files:
           - { name: side, type: uint }
 
       - name: ShadowSideBatch
-        doc: "Casters of one pipeline, against lamps whose maps are in one texture."
+        doc: "Casters of one pipeline, against local lights whose maps are in one texture."
         layout: structured
         size: 32
         align: 4
@@ -1049,7 +1049,7 @@ files:
           - { name: _pad1, type: uint }
 
       - name: ShadowSidesPassConstants
-        doc: Inputs of the job that draws all sides of the maps of lamps.
+        doc: Inputs of the job that draws all sides of the maps of local lights.
         layout: structured
         size: 48
         align: 4

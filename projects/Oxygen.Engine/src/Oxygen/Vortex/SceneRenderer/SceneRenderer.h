@@ -173,7 +173,7 @@ public:
   OXGN_VRTX_NDAPI auto GetShapeStats() const -> resources::ResidencyStats;
   //! The draws of all scenes that are drawn.
   OXGN_VRTX_NDAPI auto GetDrawStats() const -> resources::ResidencyStats;
-  OXGN_VRTX_NDAPI auto GetLightStats() const -> resources::ResidencyStats;
+  OXGN_VRTX_NDAPI auto GetLocalLightStats() const -> resources::ResidencyStats;
   OXGN_VRTX_API void RemoveViewState(ViewId view_id,
     CompositionView::ViewStateHandle view_state_handle
     = CompositionView::kInvalidViewStateHandle);
@@ -239,6 +239,8 @@ private:
   auto SelectFamilyLights(const RenderContext& ctx) -> void;
   //! Sends what changed of them, and sorts them into the grid of each view.
   auto BuildFamilyLightGrid(const RenderContext& ctx) -> void;
+  //! Finds which shadow maps are outdated, and which one each view reads.
+  auto PrepareFamilyLocalShadows(const RenderContext& ctx) -> void;
   //! Gives the selected lights the number of the last ones when nothing of them
   //! is different, and the next number otherwise.
   auto NumberLightSelection() -> void;
@@ -358,7 +360,6 @@ private:
   LocalLightsRevision last_local_lights_revision_;
   std::vector<PreparedViewLightingInput> frame_lighting_views_;
   std::vector<PreparedViewShadowInput> frame_shadow_views_;
-  std::vector<PreparedViewShadowInput> frame_shadow_preparation_views_;
   //! Why no view of the family can be lit. None when they can.
   std::optional<LightingPreparationFailure> family_lighting_failure_;
   bool published_view_post_processed_ { false };

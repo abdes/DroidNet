@@ -12,7 +12,6 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Lighting/Internal/PreparedLights.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -57,11 +56,8 @@ OXGN_VRTX_NDAPI auto LightPreFilter(
   const scene::Scene& scene, const PreparedLights& prepared) -> OutdatedLights;
 
 //! Makes the rows of these lights, and puts those that shine into the list.
-/*!
- \param changed Gets the lights that are new, different or gone.
-*/
 OXGN_VRTX_API auto LightResolveStage(const scene::Scene& scene,
   const OutdatedLights& outdated, PreparedLights& prepared, LightRows& rows,
-  ActiveLights& active, ChangedRows<LightIndex>& changed) -> void;
+  ActiveLights& active) -> void;
 
 } // namespace oxygen::vortex::lighting::internal

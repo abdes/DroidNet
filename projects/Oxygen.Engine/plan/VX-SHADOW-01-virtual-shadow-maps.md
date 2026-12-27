@@ -399,9 +399,9 @@ The faults of the old shaders it corrects:
 
 The work:
 
-- [ ] Fingerprint diff from `ShadowCasterDependencies`; non-reusable casters
-      every frame; per-entry pending lists with light-influence culling and
-      overflow to `Uncached`.
+- [ ] What changed, from `ChangedShapes`; deformed casters every frame;
+      per-entry pending lists with light-influence culling and overflow to
+      `Uncached`.
 - [ ] GPU invalidation through last-epoch page tables with the owner check;
       dynamic invalidation of local coarse pages limited to `kDetailGeometry`
       pages.

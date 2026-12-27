@@ -29,7 +29,7 @@ struct alignas(packing::kShaderDataFieldAlignment) ForwardLocalLightRecord {
   float inverse_cone_cosine_width { 0.0F };
   std::uint32_t kind { 0U };
   std::uint32_t flags { 0U };
-  LightIndex light_index { kInvalidLightIndex };
+  LocalLightIndex light_index { kInvalidLocalLightIndex };
   std::array<std::uint32_t, 3> reserved {};
 
   auto operator==(const ForwardLocalLightRecord&) const -> bool = default;

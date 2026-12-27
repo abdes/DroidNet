@@ -56,7 +56,7 @@ namespace {
     LightingFrameBindings grid_bindings {};
     LightGridResources grid_resources {};
     scene::NodeHandle near_light;
-    std::uint32_t near_light_index = kInvalidLightIndex.get();
+    std::uint32_t near_light_index = kInvalidLocalLightIndex.get();
     void SetUp() override
     {
       ExposureLightingGpuTest::SetUp();
@@ -451,30 +451,32 @@ namespace {
       CountGuaranteedVisibleContributors(workload, workload.views.front()));
   }
 
-  //! What many lamps add to a surface is the sum of what each adds.
-  NOLINT_TEST_F(LightingWorkloadGpuTest, ManyLampsOnOneSurfaceAddUp)
+  //! What many local lights add to a surface is the sum of what each adds.
+  NOLINT_TEST_F(LightingWorkloadGpuTest, ManyLocalLightsOnOneSurfaceAddUp)
   {
-    constexpr auto kLampCount = 256U;
+    constexpr auto kLightCount = 256U;
     constexpr auto kFlux = 0.5F;
     SetSurface(data::MaterialDomain::kOpaque);
-    auto lamps = std::vector<scene::SceneNode> {};
-    const auto add_lamp = [&](const float flux) -> void {
-      auto node = scene->CreateNode("Lamp " + std::to_string(lamps.size()));
+    auto local_lights = std::vector<scene::SceneNode> {};
+    const auto add_local_light = [&](const float flux) -> void {
+      auto node = scene->CreateNode(
+        "Local light " + std::to_string(local_lights.size()));
       ASSERT_TRUE(node.GetLight<scene::PointLight>().Attach({
         .common = { .casts_shadows = false },
         .range = 10.0F,
         .luminous_flux_lm = flux,
       }));
-      lamps.push_back(node);
+      local_lights.push_back(node);
     };
-    ASSERT_NO_FATAL_FAILURE(add_lamp(kFlux * kLampCount));
+    ASSERT_NO_FATAL_FAILURE(add_local_light(kFlux * kLightCount));
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 3U));
     const auto one = ReadFloatTexture(*probe->color).front();
 
     ASSERT_TRUE(
-      lamps.front().GetLight<scene::PointLight>().SetLuminousFluxLm(kFlux));
-    while (lamps.size() < kLampCount) {
-      ASSERT_NO_FATAL_FAILURE(add_lamp(kFlux));
+      local_lights.front().GetLight<scene::PointLight>().SetLuminousFluxLm(
+        kFlux));
+    while (local_lights.size() < kLightCount) {
+      ASSERT_NO_FATAL_FAILURE(add_local_light(kFlux));
     }
     ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, 9U));
     const auto many = ReadFloatTexture(*probe->color).front();

@@ -33,7 +33,7 @@
 #include <Oxygen/Vortex/ScenePrep/PreparedShapes.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
-#include <Oxygen/Vortex/Types/ChangedRows.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
@@ -70,6 +70,13 @@ namespace {
     return outdated.node->GetFlags().GetEffectiveValue(
              scene::SceneNodeFlags::kVisible)
       && outdated.shape->GetGeometry() != nullptr;
+  }
+
+  auto CastsShadow(const OutdatedShape& outdated) -> bool
+  {
+    return IsShown(outdated)
+      && outdated.node->GetFlags().GetEffectiveValue(
+        scene::SceneNodeFlags::kCastsShadows);
   }
 
   //! The place of the shape is another one. Decides about its last place.
@@ -153,18 +160,30 @@ auto ExtractionPreFilter(
   return outdated;
 }
 
+auto DeformationPreFilter(const std::span<const DeformedShape> deformed,
+  const std::span<const scene::NodeHandle> deformed_last)
+  -> std::vector<DeformedShape>
+{
+  auto found = std::vector(deformed.begin(), deformed.end());
+  for (const auto& node : deformed_last) {
+    if (!std::ranges::contains(deformed, node, &DeformedShape::node)) {
+      found.push_back({ .node = node, .moves = true });
+    }
+  }
+  return found;
+}
+
 auto TransformResolveStage(const SceneFrame& frame,
   const OutdatedShapes& outdated,
-  const std::span<const ChangedRow<ShapeIndex>> changed_last,
-  PreparedShapes& prepared, ShapeRows& rows, ChangedRows<ShapeIndex>& changed)
-  -> std::vector<PlaceWrite>
+  const std::span<const ChangedShape> changed_last, PreparedShapes& prepared,
+  ShapeRows& rows, ChangedShapes& changed) -> std::vector<PlaceWrite>
 {
   auto writes = std::vector<PlaceWrite> {};
   // A new node can be where one was that is gone.
   for (const auto& gone : outdated.gone) {
-    changed.push_back({
+    changed.Add({
       .index = gone.row.index,
-      .sphere_before = rows.At(gone.row.index).sphere,
+      .caster_before = CasterSphere(rows.At(gone.row.index)),
     });
     rows.Release(gone.row);
     prepared.Remove(gone.node);
@@ -172,8 +191,7 @@ auto TransformResolveStage(const SceneFrame& frame,
 
   for (const auto& now : outdated.different) {
     const auto& shape = *now.shape;
-    const auto is_new = prepared.Find(now.handle) == nullptr;
-    if (is_new) {
+    if (prepared.Find(now.handle) == nullptr) {
       prepared.Add({
         .node = now.handle,
         .row = rows.Add({ .node = now.handle }),
@@ -182,11 +200,14 @@ auto TransformResolveStage(const SceneFrame& frame,
     const auto& known = *prepared.Find(now.handle);
     const auto index = known.row.index;
     auto& on_cpu = rows.At(index);
-    changed.push_back({
-      .index = index,
-      .sphere_before = is_new ? std::nullopt : std::optional { on_cpu.sphere },
-    });
+    const auto caster_before = CasterSphere(on_cpu);
     on_cpu.sphere = shape.GetWorldBoundingSphere(std::nullopt);
+    on_cpu.casts_shadow = CastsShadow(now);
+    changed.Add({
+      .index = index,
+      .caster_before = caster_before,
+      .caster_now = CasterSphere(on_cpu),
+    });
 
     auto mirrored = known.mirrored;
     if (!HasSamePlace(known, shape)) {
@@ -207,6 +228,24 @@ auto TransformResolveStage(const SceneFrame& frame,
       known_now.start = shape.GetStartRevision();
       known_now.shown = IsShown(now);
       known_now.mirrored = mirrored;
+    });
+  }
+
+  for (const auto& deformed : outdated.deformed) {
+    const auto* const shape = prepared.Find(deformed.node);
+    if (shape == nullptr) {
+      continue;
+    }
+    auto& on_cpu = rows.At(shape->row.index);
+    if (!deformed.moves && on_cpu.swing == deformed.swing) {
+      continue;
+    }
+    const auto caster_before = CasterSphere(on_cpu);
+    on_cpu.swing = deformed.swing;
+    changed.Add({
+      .index = shape->row.index,
+      .caster_before = caster_before,
+      .caster_now = CasterSphere(on_cpu),
     });
   }
 
@@ -249,7 +288,7 @@ auto ReleaseGoneDraws(const std::span<const PreparedShape> gone,
 auto DrawsPreFilter(const std::span<const scene::NodeHandle> nodes,
   const ShapeRows& shapes, const ResidentMeshes& meshes,
   const ResidentMaterials& materials, PreparedShapes& prepared, DrawBins& bins,
-  ChangedRows<ShapeIndex>& changed) -> std::vector<scene::NodeHandle>
+  ChangedShapes& changed) -> std::vector<scene::NodeHandle>
 {
   auto outdated = std::vector<scene::NodeHandle> {};
   for (const auto& node : nodes) {
@@ -281,8 +320,12 @@ auto DrawsPreFilter(const std::span<const scene::NodeHandle> nodes,
         }
       });
       const auto index = shape->row.index;
-      changed.push_back(
-        { .index = index, .sphere_before = shapes.At(index).sphere });
+      const auto caster = CasterSphere(shapes.At(index));
+      changed.Add({
+        .index = index,
+        .caster_before = caster,
+        .caster_now = caster,
+      });
     }
 
     const auto are_right

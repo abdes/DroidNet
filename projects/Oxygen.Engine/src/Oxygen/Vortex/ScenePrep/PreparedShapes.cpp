@@ -81,7 +81,6 @@ auto PreparedShapes::OnChanged(const PreparedShape& shape) -> void
     made |= lod.is_outdated ? 0U : 1U << lod.lod.get();
   }
   made_lods_[index] = static_cast<std::uint8_t>(made);
-  revision_ = PreparedRevision { revision_.get() + 1U };
 }
 
 } // namespace oxygen::vortex::sceneprep

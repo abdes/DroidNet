@@ -59,7 +59,7 @@ static bool TryLoadShadowPassConstants(uint slot, out ShadowPassConstants value)
     return true;
 }
 
-// One picture of the shadow map of a lamp: a face of a cube, or that of a spot.
+// One picture of the shadow map of a local light: a face of a cube, or that of a spot.
 struct ShadowSide
 {
     float4x4 light_view_projection;
@@ -73,7 +73,7 @@ struct ShadowSide
     uint _pad2;
 };
 
-// The sides of one map, and what its lamp reaches.
+// The sides of one map, and what its local light reaches.
 struct ShadowSideLight
 {
     // Middle and range.
@@ -91,7 +91,7 @@ struct ShadowSidePair
     uint side;
 };
 
-// Casters of one pipeline, against lamps whose maps are in one texture.
+// Casters of one pipeline, against local lights whose maps are in one texture.
 struct ShadowSideBatch
 {
     // The DrawIndex entries of the casters. Some of them cast no shadow, or are not at the LOD that is shown.
@@ -115,7 +115,7 @@ static ShadowSideBatch MakeInvalidShadowSideBatch()
     return value;
 }
 
-// Inputs of the job that draws all sides of the maps of lamps.
+// Inputs of the job that draws all sides of the maps of local lights.
 struct ShadowSidesPassConstants
 {
     // The view's published DrawFrameBindings, as the camera passes see it.

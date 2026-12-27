@@ -171,7 +171,7 @@ only what it writes, or decides about:
 | A view shows another LOD                      | `EmitPerVisibleSubmesh` | Rows in `DrawRows`, when this LOD has none                                                              |
 | Its mesh, or the kind of a material           | `EmitPerVisibleSubmesh` | The same                                                                                                |
 | The values of a material                      | `MaterialResidency`     | The material. No draw                                                                                   |
-| The same, of a material with holes            | `EmitPerVisibleSubmesh` | No row. The shape goes into [`ChangedRows`](#telling-others), since its outline is another one          |
+| The same, of a material with holes            | `EmitPerVisibleSubmesh` | No row. The shape goes into [`ChangedShapes`](#telling-others), since its outline is another one        |
 | A light                                       | `LightResolveStage`     | Its row in `LightRows`, and its entry in the list of active ones when it was switched                   |
 | A shape or a light is gone                    | Who writes its rows     | Nothing. Its rows are released                                                                          |
 
@@ -180,7 +180,7 @@ only what it writes, or decides about:
   compared. Lights have one for each kind, and `LightRows` has point and spot
   lights. So in a scene that stands still, seven numbers are compared.
 - **What stopped** has no new revision, so no comparison finds it. But it moved
-  when the scene was last drawn, so it is in [`ChangedRows`](#telling-others).
+  when the scene was last drawn, so it is in [`ChangedShapes`](#telling-others).
   The run for the scene goes over the shapes in there.
 - **Two views in a frame.** A stage records what a row was made from as soon as
   it has put the row into a batch. So the run for the second view finds only
@@ -252,7 +252,7 @@ This is what a run of it does:
 | Who                                                             | For                         | When                                                             |
 | --------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
 | `PreparedScene::SendChanges`, and `MaterialResidency` before it | Shapes, draws and materials | Once, when all views are prepared, and before the first is drawn |
-| `SceneLights::SendChanges`                                      | Lights                      | Once, before the lighting service makes the light grid           |
+| `SceneLocalLights::SendChanges`                                 | Lights                      | Once, before the lighting service makes the light grid           |
 
 When several views made draws, there is a batch from each of them. All are in
 the same command list.
@@ -296,7 +296,7 @@ whatever failed:
   the GPU has it, and is sent with the next batch. It does not depend on what
   happened in between, as the motion of a shape does. So draws that no view
   shows any more are right too.
-- **`ChangedRows` is kept**, and the next run adds to it. So nothing that
+- **`ChangedShapes` is kept**, and the next run adds to it. So nothing that
   shadows have to know is lost.
 
 ## Telling others
@@ -304,28 +304,35 @@ whatever failed:
 `ShadowService` has to know what changed, and also where it was before: a crate
 that is lifted leaves a shadow on the quay that has to go.
 
-`ChangedRows` is the list for this. Whoever finds that a shape or a light is
-new, is different or is gone leaves there which one it is, and its sphere from
-before. A new one has none. A shape whose material with holes became another one
-is in it too, although none of its rows was written.
+`ChangedShapes` is the list for this. Whoever finds that a shape is new, is
+different or is gone leaves there which one it is, with the sphere that its
+shadow had before and the one that it has now. A shape that casts no shadow has
+none. A shape whose material with holes became another one is in it too,
+although none of its rows was written.
 
-There is one list for the shapes of a scene, and one for its lights. Two read
-it:
+There is one list for each scene. Two read it:
 
 | Who                     | What for                                                                                         |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
 | `ShadowService`         | [Checks the maps](README.md#what-shadows-do-with-it) that the old or the new sphere reaches into |
 | `TransformResolveStage` | Finds the shapes that moved when the scene was last drawn, and [have stopped](#the-last-place)   |
 
+- **Whatever moves the vertices of a shape** puts it into the list in each frame
+  in which they are elsewhere, with a sphere that has room for them. A material
+  does it today. Skeletons, cloth and plants that bend can do the same, and need
+  nothing else for their shadows.
 - **It is of one frame.** The first run in a frame goes over the list of the
   last time, and begins a new one. When the scene is drawn again in the same
   frame, the list goes on.
 - **When the scene could not be drawn**, the list goes on too, so that the place
   from before the failure is still in it.
 - **`ShadowService` reads it once for all views**, from where it stopped reading
-  the last time. The list has a number that goes up with each new one. When
-  `ShadowService` finds that it has missed one, because no view had shadows, it
-  checks all its maps of this scene once.
+  the last time. It remembers how many changes there were from the start. When
+  some that it has not read are gone, because no view had shadows, nobody can
+  tell which maps are still good. Then all maps of this scene are drawn once
+  more.
+- **Lights need no list.** Their shadows are compared with the lights that they
+  were made from, and nobody asks where a light was before.
 
 ## Walk through
 
@@ -343,7 +350,7 @@ sequenceDiagram
   Note over S: the crate gets<br/>place revision 812
   S->>T: 812, made from 640
   Note over T: batch of places:<br/>shape 3, Move.<br/>Made from 812
-  Note over T: old sphere into<br/>ChangedRows
+  Note over T: old sphere into<br/>ChangedShapes
   T->>V: sphere of shape 3
   Note over V: same LODs,<br/>nothing to make
   V->>F: all views<br/>are prepared
@@ -359,7 +366,7 @@ sequenceDiagram
 4. The batch is written, with one row in it. Both views are drawn with the bins
    they had, and the culling shader finds the crate at its new place.
 5. In the next frame, the crate stands still. No revision is new, but shape 3 is
-   in `ChangedRows`. The batch of places has one entry, Rest.
+   in `ChangedShapes`. The batch of places has one entry, Rest.
 
 ### The submission fails
 
@@ -393,7 +400,7 @@ The crate is in the picture one frame later, at the index it had from the start.
 | HC4 | The last place is moved on by the GPU                                                                                            | It is there already. The CPU only says what to do                                                                                   | A second copy of the places on the CPU, for the shapes that move                                                                                                                                                                                                                                            |
 | HC8 | The box of a draw is relative to its shape, and the GPU moves it                                                                 | The GPU reads the place of the shape for this draw anyway. A crate that moves costs one row, and not one more for each of its draws | Boxes in the world, made on the CPU: 32 bytes for each draw of what moves, and a batch more. And the box around a turned box is larger than the box itself, so less is culled                                                                                                                               |
 | HC5 | Revisions and handles are recorded when a row is put into a batch. When it fails, all in the batches counts as made from nothing | The run for the next view finds only what is missing. There is one rule for each way to fail, and no index is lost                  | To record the revisions only after the submission: it comes after the last view, so each view would find everything out of date, and make it again. Or to bring back the values from before: they are of no use, since the row has to be written anyway                                                     |
-| HC6 | One list of what was written, with what was there before. It serves for shadows, and for what has stopped                        | It is there anyway when a row is overwritten. Who missed it checks everything once                                                  | A copy of all spheres in `ShadowService`. Or that the writers call it: then they know who reads. Or a second list, of what moved: all in it is in this one already. Or to look at each shape in each frame, for the frame in which it moved: then a scene that stands still costs as much as one that moves |
+| HC6 | One list of what was written, with what was there before. It serves for shadows, and for what has stopped                        | It is there anyway when a row is overwritten. Who missed something makes everything anew, once                                      | A copy of all spheres in `ShadowService`. Or that the writers call it: then they know who reads. Or a second list, of what moved: all in it is in this one already. Or to look at each shape in each frame, for the frame in which it moved: then a scene that stands still costs as much as one that moves |
 | HC7 | Who changes a thing counts: each scene for its shapes and lights, and each residency for what it has                             | Nobody needs a lock, and who changes a thing does not know who reads                                                                | One counter for all: every module would depend on it, and threads would share it. Or that the renderer counts: it would have to watch the scene, and miss what happens while it does not                                                                                                                    |
 
 HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
@@ -425,7 +432,7 @@ HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
 | HC-P4 | S12     | Given a scene that was not drawn for 500 frames, when shapes, meshes and materials changed meanwhile, then after the first run all rows are right, and nothing has a motion                                                                                                                                                                  | Unit test, GPU test    |
 | HC-P5 | S4, S7  | Given rows of any kind at random indices, when a batch of them is written, then these rows are the new ones and all others are as before, also when the buffer grew, and when the submission failed after it grew                                                                                                                            | GPU test               |
 | HC-P6 | S8      | Given a submission that fails, when nothing changes any more and the next one works, then all rows are right, each new one at the index that it got first, and no index is lost. Nothing has a motion                                                                                                                                        | Unit test              |
-| HC-P7 | S9, S11 | Given a crate in the range of a light, when it is lifted out of it, moved or destroyed, then the shadow map of this light is drawn again, also when a submission failed in between. The same when the texture of a leaf with holes arrives. When `ShadowService` missed a frame, then all maps are checked once                              | Unit test, by counting |
+| HC-P7 | S9, S11 | Given a crate in the range of a light, when it is lifted out of it, moved or destroyed, then the shadow map of this light is drawn again, also when a submission failed in between. The same when the texture of a leaf with holes arrives. When `ShadowService` missed a change, then all maps are drawn once                               | Unit test, by counting |
 | HC-P8 | S10     | Given two views that show a new crate at the same LOD, then its draws are made once. When they show it at different LODs, then the draws of each LOD are made once                                                                                                                                                                           | Unit test, by counting |
 | HC-P9 | S9      | Given a material with a texture, when the texture arrives, then the texture has another revision, then the material, and no mesh has                                                                                                                                                                                                         | Unit test              |
 

@@ -53,7 +53,7 @@ means what Vortex calls a local light: a point light or a spot light.
 
 How a pixel finds its lights there, and how all of them are added in one pass,
 is in [Lighting from clusters](lighting-from-clusters.md). Not in scope is what
-the light of one lamp on one surface is.
+what one light does to one surface.
 
 ## What happens
 
@@ -95,7 +95,7 @@ For data that stays on the GPU and changes a little in each frame,
 users: the
 [materials](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp), the
 [shapes and draws](../../../src/Oxygen/Vortex/ScenePrep/PreparedScene.h), and
-the [lights](../../../src/Oxygen/Vortex/Lighting/Internal/SceneLights.h).
+the [lights](../../../src/Oxygen/Vortex/Lighting/Internal/SceneLocalLights.h).
 
 What else is there: the scene
 [updates only what changed](../../runtime/scene-graph.md), and
@@ -105,25 +105,25 @@ What else is there: the scene
 
 The scene always knew what changed, and the renderer did not ask it. So
 everything after it started from nothing, for shapes and for lights, until their
-rows came to stay on the GPU. For shadow maps it is still so.
+rows came to stay on the GPU.
 
 **Shapes**, for 4,000 of them, as it was then:
 
-| Work                                            | Done for  | Time   | Where                                                                                                    |
-| ----------------------------------------------- | --------- | ------ | -------------------------------------------------------------------------------------------------------- |
-| Go over the shapes, take what no view changes   | The scene | 0.6 ms | `ScenePrepPipeline`, which is gone                                                                       |
-| Take shapes apart, make draws, sort, copy, send | Each view | 5.2 ms | `DrawMetadataEmitter`, which is gone                                                                     |
-| Give each caster of a shadow a hash             | Each view | 0.6 ms | [ShadowCasterDependencies.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp) |
-| Find what was hidden in the last frame          | Each view | 0.4 ms | `HistorySlotAllocator`, which is gone                                                                    |
-| Put draws in order for each pass                | Each view | 0.2 ms | `DepthPrepassMeshProcessor` and `BasePassMeshProcessor`, which are gone                                  |
+| Work                                            | Done for  | Time   | Where                                                                   |
+| ----------------------------------------------- | --------- | ------ | ----------------------------------------------------------------------- |
+| Go over the shapes, take what no view changes   | The scene | 0.6 ms | `ScenePrepPipeline`, which is gone                                      |
+| Take shapes apart, make draws, sort, copy, send | Each view | 5.2 ms | `DrawMetadataEmitter`, which is gone                                    |
+| Give each caster of a shadow a hash             | Each view | 0.6 ms | `ShadowCasterDependencies`, which is gone                               |
+| Find what was hidden in the last frame          | Each view | 0.4 ms | `HistorySlotAllocator`, which is gone                                   |
+| Put draws in order for each pass                | Each view | 0.2 ms | `DepthPrepassMeshProcessor` and `BasePassMeshProcessor`, which are gone |
 
 **Lights**, for 1,000 of them, as it was then:
 
-| Work                                                                                           | Done for  | Time or size                    | Where                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------- | --------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Gather them from the scene, compute their records, send these                                  | The scene | 0.4 ms, 84 KB                   | [SceneRenderer.cpp](../../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp), [ForwardLightPublisher.cpp](../../../src/Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.cpp) |
-| Send which shadow belongs to which light                                                       | Each view | 17 KB                           | [ShadowReferenceBuilder.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowReferenceBuilder.cpp)                                                                                 |
-| For each light with a shadow, look at all casters, to see whether its shadow map is still good | Each view | grows with lights times casters | [LocalShadowRequest.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.cpp)                                                                                         |
+| Work                                                                                           | Done for  | Time or size                                          | Where                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gather them from the scene, compute their records, send these                                  | The scene | 0.4 ms, 84 KB                                         | [SceneRenderer.cpp](../../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp), [ForwardLightPublisher.cpp](../../../src/Oxygen/Vortex/Lighting/Internal/ForwardLightPublisher.cpp) |
+| Send which shadow belongs to which light                                                       | Each view | 17 KB, and 448 bytes for each shadow of a point light | `ShadowReferenceBuilder`, which has only directional lights now                                                                                                                      |
+| For each light with a shadow, look at all casters, to see whether its shadow map is still good | Each view | grows with lights times casters                       | `LocalShadowRequest`, which is gone                                                                                                                                                  |
 
 All of it is done in each frame. Most of what is done for each view has nothing
 of the view in it. With two views of one scene:
@@ -208,8 +208,10 @@ Nobody searches, and nothing is sent twice.
 ## Terms
 
 - **Shape**: a node that has something to draw, a `RenderableComponent`.
-- **Light**: a node with a point light or a spot light, a local light in Vortex.
-  A **directional light**, such as the sun, is always called by its full name.
+- **Light**: for brevity, this design says light where Vortex says **local
+  light**: a node with a point light or a spot light. In Vortex, a light is any
+  light. A **directional light**, such as the sun, is always called by its full
+  name here.
 - **LOD**, level of detail: one of the meshes that a shape can be drawn with,
   from many triangles to few. One is chosen for each view, by how large the
   shape is in its picture.
@@ -217,7 +219,7 @@ Nobody searches, and nothing is sent twice.
   each of its LODs.
 - **Index**: where the row of a shape, a draw or a light is in its table. It is
   what a shader gets. Each of the three has a type of its own, which is new:
-  `ShapeIndex`, `DrawIndex` and `LightIndex`.
+  `ShapeIndex`, `DrawIndex` and `LocalLightIndex`.
 - **Row**: all that is known about one shape, one draw or one light, at an index
   that it keeps while it lives.
 - **The CPU part** of a row: the little of it that somebody reads on the CPU, at
@@ -268,7 +270,7 @@ own:
 | --------------------------------------------------- | ---------------- | --------------------------------------------------------------------------- |
 | [Handling changes](handling-changes.md)             | Vortex           | How a change is found, and how only that is written to the GPU              |
 | [Lighting from clusters](lighting-from-clusters.md) | Vortex, Lighting | How a pixel finds its lights, and how all of them are added in one pass     |
-| [Shadow maps of lamps](shadow-maps.md)              | Vortex, Shadows  | How shadow maps are drawn again when much moves, and which of them can wait |
+| [Shadow maps of lights](shadow-maps.md)             | Vortex, Shadows  | How shadow maps are drawn again when much moves, and which of them can wait |
 
 ### Each fact in one place
 
@@ -299,18 +301,18 @@ changed. A run compares the shapes as they are now with this state. What differs
 is what has to be made, and is written into it. A shape that nobody touched for
 500 frames is still in there, and is found to be the same:
 
-| What is kept     | Why                                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PreparedShapes` | For every shape, which rows it has, and the revisions from which they were made. A run compares with these. It also has a byte for each shape, [for speed](#scene-preparation) |
-| `ShapeRows`      | The place of every shape, and the one of the last frame, which is needed for motion in the picture                                                                             |
-| `ChangedRows`    | Which shapes and lights were new, different or gone the last time, and where they were before. Shadows need it, and preparation finds in it which shapes have stopped          |
-| `LodInputs`      | What the choice of the LODs reads of every shape, in one array for each number                                                                                                 |
-| `ShownLods`      | For every shape, the LOD that a view shows. It starts from there, so that a shape at the border between two does not flicker                                                   |
-| `DrawBins`       | All draws of the scene, by the pipeline that they need. A draw is put in or taken out alone, and all others stay where they are                                                |
-| `ViewDraws`      | What only a view knows: the order of its transparent draws                                                                                                                     |
+| What is kept     | Why                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PreparedShapes` | For every shape, which rows it has, and the revisions from which they were made. A run compares with these. It also has a byte for each shape, [for speed](#scene-preparation)  |
+| `ShapeRows`      | The place of every shape, and the one of the last frame, which is needed for motion in the picture                                                                              |
+| `ChangedShapes`  | Which shapes were new, different or gone the last time, and where their shadows were before and are now. Shadows need it, and preparation finds in it which shapes have stopped |
+| `LodInputs`      | What the choice of the LODs reads of every shape, in one array for each number                                                                                                  |
+| `ShownLods`      | For every shape, the LOD that a view shows. It starts from there, so that a shape at the border between two does not flicker                                                    |
+| `DrawBins`       | All draws of the scene, by the pipeline that they need. A draw is put in or taken out alone, and all others stay where they are                                                 |
+| `ViewDraws`      | What only a view knows: the order of its transparent draws                                                                                                                      |
 
 What changed goes from stage to stage within a run. Of what the run before it
-changed, a run needs only `ChangedRows`, to see what has stopped since. In the
+changed, a run needs only `ChangedShapes`, to see what has stopped since. In the
 diagram, the state that is kept is highlighted in a different color.
 
 The stages are in this order for these reasons:
@@ -327,11 +329,13 @@ flowchart TB
   subgraph in_scene["Goes in for the scene"]
     shapes[("Shapes<br/>of Oxygen.Scene")]
     last_prepared[("PreparedShapes<br/>of the last run")]
-    last_changed[("ChangedRows<br/>of the last frame")]
+    last_changed[("ChangedShapes<br/>of the last frame")]
+    deformed[("Deformed shapes<br/>of this frame<br/>and of the last")]
     content[("ResidentMeshes and<br/>ResidentMaterials<br/>of Renderer Core")]
   end
   subgraph once["Once for the scene: Prepare"]
     filter["Extraction-<br/>PreFilter"]
+    deformfilter["Deformation-<br/>PreFilter"]
     transform["Transform-<br/>ResolveStage"]
     drawfilter["Draws-<br/>PreFilter"]
     lodinputs_stage["Update-<br/>LodInputs"]
@@ -362,7 +366,7 @@ flowchart TB
   subgraph final["Comes out"]
     next_prepared[("PreparedShapes<br/>for the next run")]
     viewdraws[("ViewDraws")]
-    changed[("ChangedRows")]
+    changed[("ChangedShapes")]
     bins[("DrawBins")]
   end
   mesh_residency["GeometryResidency<br/>of Renderer Core"]
@@ -370,6 +374,8 @@ flowchart TB
   shapes --> filter
   last_prepared --> filter
   filter --> transform
+  deformed --> deformfilter
+  deformfilter --> transform
   last_changed --> transform
   transform --> shaperows
   transform --> prepared
@@ -466,7 +472,7 @@ flowchart LR
 - **`OcclusionModule`** finds out which draws are hidden from the view. The
   three modules that draw its surfaces leave these out.
 - **`ShadowService`** draws what casts a shadow, at the LODs that the views
-  show. In `ChangedRows` it finds what to draw again.
+  show. In `ChangedShapes` it finds what to draw again.
 
 **Lights**, from the scene to all who read them:
 
@@ -518,21 +524,20 @@ flowchart LR
 
 ### How lights are made
 
-For lights, `SceneLights` is what `PreparedScene` is for shapes: it has all data
-of the lights of a scene, and runs the stages over it. No camera changes a
+For lights, `SceneLocalLights` is what `PreparedScene` is for shapes: it has all
+data of the lights of a scene, and runs the stages over it. No camera changes a
 light, so there is only the run for the scene.
 
 ```mermaid
 flowchart LR
   scene["Oxygen.Scene"]
-  subgraph lights["SceneLights"]
+  subgraph lights["SceneLocalLights"]
     filter["LightPreFilter"]
     resolve["LightResolveStage"]
     prepared[("PreparedLights")]
     rows[("LightRows")]
     active[("ActiveLights")]
-    changed[("ChangedRows")]
-    send["SceneLights::<br/>SendChanges"]
+    send["SceneLocalLights::<br/>SendChanges"]
   end
   scene --> filter
   prepared -->|last run| filter
@@ -540,7 +545,6 @@ flowchart LR
   resolve --> prepared
   resolve --> rows
   resolve --> active
-  resolve --> changed
   rows --> send
   active --> send
 ```
@@ -576,10 +580,10 @@ flowchart LR
   end
   subgraph lighting["LightingService"]
     lightrows[("LightRows,<br/>ActiveLights")]
-    sendlights["SceneLights::<br/>SendChanges"]
+    sendlights["SceneLocalLights::<br/>SendChanges"]
   end
   subgraph shadows["ShadowService"]
-    which[("LightShadowReference<br/>of each view")]
+    which[("LocalShadowTables<br/>of each view")]
   end
   coordinator["UploadCoordinator<br/>of Vortex"]
   gpu[("GPU memory")]
@@ -619,17 +623,20 @@ What holds for all of them:
 - **One writer.** Each stage gets as constant what it does not write. So the
   content of a wrong row has only one place that can have made it wrong.
 
-  | Data                                                           | Its writer                                                                                                      |
-  | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-  | `ShapeRows`, of the scene                                      | `TransformResolveStage`                                                                                         |
-  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`             |
-  | `DrawBins`, of the scene                                       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                   |
-  | `PreparedShapes`, of the scene                                 | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws |
-  | `LightRows`, `ActiveLights` and `PreparedLights`, of the scene | `LightResolveStage`                                                                                             |
-  | `ChangedRows`, of the scene                                    | The stages that find or make a change, for shapes. `LightResolveStage` for lights                               |
-  | `LodInputs`, of the scene                                      | `UpdateLodInputs`, after `TransformResolveStage`                                                                |
-  | `ShownLods`, of a view                                         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                 |
-  | `ViewDraws`, of a view                                         | `SortTransparent`                                                                                               |
+  | Data                                                           | Its writer                                                                                                                                                          |
+  | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `ShapeRows`, of the scene                                      | `TransformResolveStage`                                                                                                                                             |
+  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`                                                                 |
+  | `DrawBins`, of the scene                                       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                                                                       |
+  | `PreparedShapes`, of the scene                                 | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws                                                     |
+  | `LightRows`, `ActiveLights` and `PreparedLights`, of the scene | `LightResolveStage`                                                                                                                                                 |
+  | `ChangedShapes`, of the scene                                  | The stages that find or make a change                                                                                                                               |
+  | `LodInputs`, of the scene                                      | `UpdateLodInputs`, after `TransformResolveStage`                                                                                                                    |
+  | `ShownLods`, of a view                                         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                                                                     |
+  | `ViewDraws`, of a view                                         | `SortTransparent`                                                                                                                                                   |
+  | `ShadowedLocalLights`, of the scene                            | `UpdateShadowedLocalLights`                                                                                                                                         |
+  | `ViewLocalShadows`, of a view                                  | `ChooseMaps` for which map it has, and `DrawOutdatedMaps` for what is in it. `MarkOutdatedLocalShadows` and `FollowLods` only say that a map does not suit any more |
+  | `LocalShadowTables`, of a view                                 | They write themselves, from the two above                                                                                                                           |
 
 - **One direction.** A writer reads the scene and what was written before it,
   and never what comes after it. What was there before comes in as what the last
@@ -767,7 +774,7 @@ already are. These mistakes do not compile:
 
 | Mistake                                                                       | Why it does not compile                                                                                                                                                          |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| To look up a light with the index of a draw                                   | `DrawIndex` and `LightIndex` are two types, and each buffer takes only its own                                                                                                   |
+| To look up a light with the index of a draw                                   | `DrawIndex` and `LocalLightIndex` are two types, and each buffer takes only its own                                                                                              |
 | To compare the look of a shape with a revision of its place, or of a mesh     | Each revision has its own type                                                                                                                                                   |
 | To release a row, or to ask whether it is still the same, with its bare index | `Release` and `IsHandleCurrent` take a handle, with the generation                                                                                                               |
 | To change a row and forget to send it                                         | There is no row on the CPU that could be changed. A writer can only put one into a batch, and the batch is what is sent                                                          |
@@ -837,6 +844,14 @@ it in between. When nobody did, this finds nothing and sends nothing. When
 somebody did, the views of the first time have already recorded their work, and
 still read the rows as they were.
 
+**A scene that is not drawn costs nothing, and loses nothing.** The player goes
+into a cave and turns around at once. When the harbour is drawn again, its rows
+and its shadow maps are there. Only the author of the game knows whether a scene
+is still wanted: whoever keeps it keeps all of this, and whoever lets it go
+frees all of this. Only when the memory for shadows runs out, the shadow maps of
+scenes that are not drawn go first. They are drawn once more when their scene
+comes back.
+
 **When a scene ends**, nobody tells the renderer. For each scene that was drawn,
 it keeps a reference that does not keep the scene alive. At the start of each
 frame it looks whether the scene is still there. If not, it releases all rows,
@@ -887,9 +902,9 @@ has of this kind, or over what the stage before it passes on, and compares:
 | A row without its thing | Releases it. Its thing was not met this time |
 
 - The index of its row is kept there too, with each thing. So nobody searches.
-- Beside the rows, the writers of shapes and of lights leave in
-  [`ChangedRows`](handling-changes.md#telling-others) which are new, different
-  or gone, with the sphere that they had before.
+- Beside the rows, the writers of shapes leave in
+  [`ChangedShapes`](handling-changes.md#telling-others) which are new, different
+  or gone, with the sphere that their shadows had before and have now.
 - **A shape that is hidden** keeps its rows, and its draws are taken out of
   [the bins](#drawbins). When it is shown again, they are put back. A light that
   is off or hidden [keeps its row](#lightrows) in the same way.
@@ -910,12 +925,14 @@ one for each kind of row of each scene that was drawn. It goes with its scene
 - A generation is only worth its place when somebody asks for it. These do, and
   search by node today:
 
-  | Index of | Remembered from frame to frame             |
-  | -------- | ------------------------------------------ |
-  | A shape  | By each view: the LOD that it shows        |
-  | A light  | By each view: the resolution of its shadow |
+  | Index of | Remembered from frame to frame      |
+  | -------- | ----------------------------------- |
+  | A shape  | By each view: the LOD that it shows |
 
 - The handles are only compared when a row was made or removed.
+- For shadows, the light itself is remembered, and not its generation. Whatever
+  has another place, range or cone now gets another map, be it the same light or
+  a new one at its index.
 
 ### PersistentStructuredBuffer
 
@@ -960,11 +977,11 @@ to be marked.
 [`RowWritePass`](handling-changes.md#rowwritepass) writes it, with one batch for
 each kind of data:
 
-| What                                                              | Asked for by                 |
-| ----------------------------------------------------------------- | ---------------------------- |
-| Rows of shapes, draws and materials, the bins, the lists of views | `PreparedScene::SendChanges` |
-| Rows of lights, the list of active ones                           | `SceneLights`                |
-| The shadow references of a view                                   | `ShadowService`              |
+| What                                                                | Asked for by                 |
+| ------------------------------------------------------------------- | ---------------------------- |
+| Rows of shapes, draws and materials, the bins, the lists of views   | `PreparedScene::SendChanges` |
+| Rows of lights, the list of active ones                             | `SceneLocalLights`           |
+| The shadow references of a view, and the records of its shadow maps | `ShadowService`              |
 
 Places with their last places and normals, the records of draws, and lights each
 have one such array. So has each bin of draws. So have the lists, and so have
@@ -1128,6 +1145,7 @@ the next view, and what could not be made is tried again.
 | Stage                                     | Its job                                                                                                                                                          | How often                                                                                              |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `ExtractionPreFilter`                     | Compares the revisions of the shapes, and passes on only those of which something has to be made                                                                 | Once for the scene                                                                                     |
+| `DeformationPreFilter`                    | Finds the shapes whose vertices something moves, as a material does for a plant in the wind, and those that came to rest                                         | Once for the scene                                                                                     |
 | `TransformResolveStage`                   | Resolves the place of a shape. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                                           | Once for the scene                                                                                     |
 | `UpdateLodInputs`                         | Writes what the choice of the LODs reads of these shapes                                                                                                         | Once for the scene                                                                                     |
 | `ReleaseGoneDraws`                        | Lets go the draws of shapes that are gone                                                                                                                        | Once for the scene                                                                                     |
@@ -1140,7 +1158,6 @@ the next view, and what could not be made is tried again.
 | `GeometryResidency::EnsureFrameResources` | Sends the meshes that somebody asked for                                                                                                                         | Once, after the last view                                                                              |
 | `ReleaseOutdatedDraws`                    | Lets go the draws that are not right, and that no view has made again                                                                                            | Once, after the last view                                                                              |
 | `PreparedScene::SendChanges`              | Writes the changed rows of places and draws, and the entries of lists that changed, to the GPU with `RowWritePass`                                               | Once, after the last view                                                                              |
-| `FindShadowCasters`                       | Lists what a view draws that casts a shadow, until `ShadowService` finds with [`LightReach`](#what-shadows-do-with-it) what changed                              | For each view, when a draw, a place or a LOD changed                                                   |
 
 - Each stage gets only the data that it needs, only to read, and can write only
   what comes out of it. The [diagram](#each-fact-in-one-place) shows which.
@@ -1456,17 +1473,76 @@ shapes that cast into it.
 
 A shadow map is good until
 
-- the row of the light changed, or
+- the light has another place, direction, range or cone. The bias of a spot
+  light is drawn into its map, so it counts too. A torch that flickers keeps its
+  map, or
 - a shape that casts shadows changed, came or went, and its sphere reached into
   the range of the light, before the change or after it.
 
-The shadow service asks this once for the scene, about the rows in
-`ChangedRows`, and the answer is for all views. When nothing did, it asks
-nothing (S11). It no longer needs a hash of each caster, or a walk over all
-casters for each light and each view.
+`ShadowService` asks this once for the scene, about the shapes in
+`ChangedShapes`, and the answer is for all views. When nothing changed, it asks
+nothing (S11).
+
+**How the maps are kept.** `ShadowService` has a `SceneLocalShadows` for each
+scene, with the data and the stages, as scene preparation and the lighting
+service have theirs:
+
+```mermaid
+flowchart TB
+  subgraph in_scene["Goes in for the scene"]
+    lights[("LightRows and<br/>ActiveLights")]
+    changed[("ChangedShapes")]
+    shapes[("ShapeRows")]
+  end
+  subgraph once["Once, for all views that are drawn next: Prepare"]
+    update["UpdateShadowed-<br/>LocalLights"]
+    touch["FindTouched-<br/>LocalLights"]
+    mark["MarkOutdated-<br/>LocalShadows"]
+    follow["FollowLods"]
+    choose["ChooseMaps"]
+  end
+  subgraph in_view["Goes in for each view"]
+    lods[("ShownLods")]
+    camera[("ResolvedView")]
+  end
+  subgraph kept["Is kept"]
+    shadowed[("ShadowedLocal-<br/>Lights")]
+    views[("ViewLocalShadows<br/>of each view")]
+    tables[("LocalShadowTables<br/>of each view")]
+  end
+  subgraph drawing["For each view, when it is drawn: Draw"]
+    draw["DrawOutdated-<br/>Maps"]
+    send["RowWritePass"]
+  end
+  lights --> update
+  update --> shadowed
+  update --> touch
+  changed --> touch
+  touch --> mark
+  mark --> views
+  lods --> follow
+  shapes --> follow
+  follow --> views
+  views --> choose
+  camera --> choose
+  shadowed --> choose
+  choose --> views
+  views --> draw
+  shadowed --> draw
+  draw --> views
+  draw --> send
+  send --> tables
+```
+
+- **`ShadowedLocalLights`** has the lights as their shadows were made from them,
+  and the grid that finds those near a shape.
+- **`ViewLocalShadows`** has the map that a view reads of each light, and
+  whether it still suits the view. Views that want the same map have the same
+  one.
+- **`LocalShadowTables`** are what shaders read: which map each light has.
 
 How the maps are then drawn, and which of them can wait, is in
-[Shadow maps of lamps](shadow-maps.md).
+[Shadow maps of lights](shadow-maps.md).
 
 **How it finds the lights that a shape touches.** With 1,000 lights and 10,000
 shapes that move, each pair would be 10 million tests. So lights are in a grid
@@ -1482,14 +1558,19 @@ over the ground, `LightReach`:
   cast shadows are in it.
 - A light that reaches into more than 64 squares is in a short list of its own,
   and is tested against each shape.
-- It is made again when `LightRevision` of all point or spot lights is new.
-- For each shape in `ChangedRows`, the squares of its old and its new sphere are
-  looked up. A light that is found already is not tested again.
+- It is made again when a light has another revision.
+- For each shape in `ChangedShapes`, the squares of its old and its new sphere
+  are looked up. A light that is found already is not tested again.
 
 | Shapes that move, and lights | Each pair, with SIMD | With the grid | To make the grid |
 | ---------------------------- | -------------------- | ------------- | ---------------- |
 | 10,000 and 1,000             | 546 µs               | 118 µs        | 274 µs           |
 | 10,000 and 4,000             | 2,163 µs             | 354 µs        | 866 µs           |
+
+**Two views share a map** when they want the same resolution, and show each
+shape near the light at the same LOD. To find out, their LODs are compared, one
+byte for each shape, and the grid finds the lights near those that differ. This
+is done only when a view needs another map, and once for all lights.
 
 A view gets another map when it wants another resolution, or shows a caster in
 this range at another LOD. This
@@ -1497,9 +1578,11 @@ this range at another LOD. This
 stays good for the views that still use it.
 
 Which map a view uses for which light is an array of the view, with a
-`LightShadowReference` at the index of the light. It is a
-`PersistentStructuredBuffer` too, and changes when the view gets another map for
-a light.
+`LightShadowReference` at the index of the light. How the map is read, such as
+its texture, its matrices and its strength, is a record at the same index, in an
+array for spot lights and one for point lights. All three are
+`PersistentStructuredBuffer`s. When another light comes into the picture,
+nothing of the others is sent.
 
 Shadow maps of directional lights are of the view, since they follow its camera.
 They are drawn in each frame, as today.
@@ -1679,10 +1762,9 @@ shape. It does less than the engine will.
   10,000 shapes need some, this takes about 2 ms, once.
 - **With 100,000 shapes**, comparing takes 0.06 ms for each view, the choice of
   LODs 0.2 ms, and a new place for all 2.6 ms.
-- **Shadows**: for each light with a shadow, the question is asked for each
-  shape that changed. With 100 such lights and 100 shapes that move, these are
-  10,000 tests of a box and a sphere. The answer is for all views. Today, each
-  such light looks at all 4,000 shapes in each frame, for each view.
+- **Shadows**: only the lights in the same squares as a shape that changed are
+  tested against it. The answer is for all views. Before, each light with a
+  shadow looked at all 4,000 shapes in each frame, for each view.
 - **Lights**: how a pixel finds the lights that reach it is decided in
   [D7 of the lighting decisions](../../vortex/lighting-decisions.md#d7--how-lights-are-found).
 - **Memory** on the GPU: 300 bytes for a shape with one draw, about 90 for each
@@ -1744,9 +1826,8 @@ material.
   `TransformResolveStage` makes the rows of `ShapeRows`, which have the last
   place too.
 - **`HistorySlotAllocator`** is gone. A draw keeps its index, for shadows too.
-- **`ShadowCasterDependencies`** goes at the end. Its tests become those of what
-  takes its place. Until then, each caster of a shadow has a record with the
-  revisions of its place, its mesh and its holes.
+- **`ShadowCasterDependencies`** is gone, with its records and hashes.
+  `ChangedShapes` and `LightReach` take its place.
 - **The lists of draws for the GPU** lose their counts of vertices and
   instances. All six shaders that draw meshes take their index from
   `ResolveDrawIndex`.
@@ -1799,7 +1880,7 @@ material.
 // Vortex: a type for each kind of index
 using ShapeIndex = NamedType<std::uint32_t, struct ShapeIndexTag, Comparable>;
 using DrawIndex  = NamedType<std::uint32_t, struct DrawIndexTag, Comparable>;
-using LightIndex = NamedType<std::uint32_t, struct LightIndexTag, Comparable>;
+using LocalLightIndex = NamedType<std::uint32_t, struct LocalLightIndexTag, Comparable>;
 
 // The draws of a scene, by pipeline
 enum class DrawPipeline : std::uint8_t; // 8: holes, both sides, mirrored
@@ -1837,7 +1918,7 @@ public:
 // The indices of one kind of row, from Nexus
 using ShapeIndices = nexus::IndexPool<ShapeIndex>;
 using DrawIndices = nexus::IndexPool<DrawIndex>;
-using LightIndices = nexus::IndexPool<LightIndex>;
+using LightIndices = nexus::IndexPool<LocalLightIndex>;
 
 // Upload: data that stays on the GPU. A shader can write it
 template <typename Row, typename Index> class PersistentStructuredBuffer {
@@ -1863,10 +1944,19 @@ public:
   auto Write(std::span<const RowBatch> batches) -> bool;
 };
 
-// A shape or a light that is new, different or gone, and where it was before
-template <typename Index> struct ChangedRow {
-  Index index;
-  std::optional<glm::vec4> sphere_before; // none when it is new
+// A shape that is new, different or gone, and where its shadow was and is
+struct ChangedShape {
+  ShapeIndex index;
+  std::optional<glm::vec4> caster_before; // none when it cast none
+  std::optional<glm::vec4> caster_now;
+};
+
+// Those of one frame. Who reads it remembers how far
+class ChangedShapes {
+public:
+  auto Count() const -> ChangeCount;
+  auto Since(ChangeCount seen) const // none when some are gone already
+    -> std::optional<std::span<const ChangedShape>>;
 };
 ```
 
