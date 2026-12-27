@@ -50,9 +50,12 @@
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RendererCapability.h>
+#include <Oxygen/Vortex/ScenePrep/DrawRows.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
@@ -60,6 +63,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
+#include <Oxygen/Vortex/test/Fixtures/ShownDraws.h>
 #include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
@@ -102,28 +106,18 @@ auto ExposureLightingGpuTest::Probe::OnPostRenderViewGpu(
   color = extracted.valid ? extracted.texture->shared_from_this() : nullptr;
 
   const auto prepared = hook.render_context.current_view.prepared_frame;
-  draws = prepared ? static_cast<unsigned>(prepared->draw_metadata_bytes.size()
-                       / sizeof(DrawMetadata))
-                   : 0;
+  const auto shown = prepared != nullptr
+    ? vortex::testing::ShownDraws(*prepared)
+    : std::vector<DrawIndex> {};
+  draws = static_cast<unsigned>(shown.size());
   raster_depths.clear();
   early_depth_complete
     = hook.render_context.current_view.IsEarlyDepthComplete();
-  if (prepared) {
-    for (const auto& draw :
-      vortex::testing::RendererPublicationProbe::BasePassDrawCommands(*owner)) {
-      if (draw.draw_index >= prepared->GetDrawMetadata().size()) {
-        continue;
-      }
-      const auto material = prepared->GetDrawMetadata()
-                              .subspan(draw.draw_index, 1)
-                              .front()
-                              .material_handle;
-      const auto item = std::ranges::find_if(
-        prepared->render_items, [material](const auto& value) -> auto {
-          return value.material_handle.get() == material;
-        });
-      ASSERT_NE(item, prepared->render_items.end());
-      raster_depths.push_back(item->world_bounding_sphere.z + 1.0F);
+  for (const auto draw : shown) {
+    const auto& row = prepared->scene->Draws().Rows().At(draw);
+    if (!row.passes.IsSet(PassMaskBit::kTransparent)) {
+      raster_depths.push_back(
+        prepared->scene->Shapes().At(row.part.shape).sphere.z + 1.0F);
     }
   }
   if (inspect) {
@@ -572,6 +566,7 @@ auto ExposureLightingGpuTest::RenderPublishedSurface(bool forward) -> void
   };
   input.exposure_source_view_id = surface_source_id;
   input.render_settings.exposure = settings;
+  input.outline = outline;
   ASSERT_NE(renderer_->PublishRuntimeCompositionView(frame,
               { .composition_view = input,
                 .render_target = observer_ptr { framebuffer.get() },

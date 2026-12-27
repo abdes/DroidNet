@@ -204,7 +204,6 @@ link named "Design" leads to it.
 
 | Item               |     | Kind         | What it is                                      |
 | ------------------ | --- | ------------ | ----------------------------------------------- |
-| [VX-CULL-01]       | 💤  | Put&nbsp;off | Culling stability                               |
 | [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
 | [VX-MATERIAL-03]   | 💤  | Put&nbsp;off | Independent material edits                      |
 | [VX-OCC-05]        | 💤  | Put&nbsp;off | Cluster culling                                 |
@@ -507,26 +506,16 @@ comment stands at each such place, and it goes away when the item is delivered.
 The links that are not named "Design" show the code or the document an item
 starts from.
 
-### VX-CULL-01
-
-**Culling stability.** Reproduce grazing-edge popping; evaluate temporal
-stability beyond the existing 1% bounds inflation. Preserve conservative CPU
-frustum rejection and GPU HZB visibility.
-
-Belongs to: Scene preparation ·
-[Extraction](src/Oxygen/Vortex/ScenePrep/Extractors.h) ·
-[HZB](src/Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.cpp)
-
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first nine of its fourteen slices
-are done: the index pool of Nexus, lighting from clusters, the shadow maps of
-lamps in one job, one owner for all textures, materials and meshes, the pass
-that writes only the rows that changed, the places of shapes, the choice of
-their LODs, and draws that are made once for all views. That all passes draw
-from them, and lights, follow. The [plan][VX-SCENE-01] has all slices, with
-their order and state.
+them, and only what changed is written. The first ten of its fourteen slices are
+done: the index pool of Nexus, lighting from clusters, the shadow maps of lamps
+in one job, one owner for all textures, materials and meshes, the pass that
+writes only the rows that changed, the places of shapes, the choice of their
+LODs, draws that are made once for all views, and the passes of a view, which
+draw from them. Shadows and lights follow. The [plan][VX-SCENE-01] has all
+slices, with their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
@@ -605,7 +594,7 @@ hair are in VX-FAMILY-01.
 
 Belongs to: Translucency ·
 [Scope](design/vortex/translucency.md#32-out-of-scope) ·
-[Sorting](src/Oxygen/Vortex/SceneRenderer/Stages/Translucency/TranslucencyMeshProcessor.cpp)
+[Sorting](src/Oxygen/Vortex/ScenePrep/ViewDraws.cpp)
 
 ### VX-FAMILY-01
 
@@ -1354,7 +1343,6 @@ original text is in Git:
 [Cooker tests]: src/Oxygen/Cooker/test/README.md
 [VX-POST-02]: plan/VX-POST-02-temporal-resolve.md
 [VX-SHADOW-01]: plan/VX-SHADOW-01-virtual-shadow-maps.md
-[VX-CULL-01]: #vx-cull-01
 [VX-GEOMETRY-01]: #vx-geometry-01
 [#111]: https://github.com/abdes/DroidNet/issues/111
 [VX-MATERIAL-03]: #vx-material-03

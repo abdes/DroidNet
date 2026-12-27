@@ -13,7 +13,7 @@
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 
 namespace oxygen::vortex::shadows::internal {
 
@@ -30,7 +30,6 @@ enum class ShadowDepthSource : std::uint8_t {
 
 //! Every draw of the scene that casts shadows, in draw order.
 [[nodiscard]] auto CollectShadowCasters(
-  const PreparedSceneFrame& prepared_scene)
-  -> std::vector<occlusion::internal::IndirectDrawCandidate>;
+  const PreparedSceneFrame& prepared_scene) -> std::vector<DrawWithState>;
 
 } // namespace oxygen::vortex::shadows::internal

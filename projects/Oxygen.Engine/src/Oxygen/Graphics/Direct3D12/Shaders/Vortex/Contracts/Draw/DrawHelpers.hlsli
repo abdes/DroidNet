@@ -9,24 +9,32 @@
 
 // Mesh draw index contract
 //
-// Every mesh draw, direct or indirect, carries the index of its DrawMetadata
-// entry in StartInstanceLocation: DrawInstanced(count, instances, 0,
-// draw_index), or D3D12_DRAW_ARGUMENTS.StartInstanceLocation in an
-// ExecuteIndirect argument buffer with a plain DRAW command signature. The
-// vertex shader reads it as
+// Every mesh draw, direct or indirect, carries the index of its DrawRow in
+// StartInstanceLocation: DrawInstanced(count, 1, 0, draw_index), or
+// D3D12_DRAW_ARGUMENTS.StartInstanceLocation in an ExecuteIndirect argument
+// buffer with a plain DRAW command signature. The vertex shader takes
 //
-//     uint draw_index : SV_StartInstanceLocation
+//     uint start_instance : SV_StartInstanceLocation
 //
-// (Shader Model 6.8) and forwards it to the pixel shader as a nointerpolation
-// DRAW_INDEX attribute. SV_InstanceID still counts from zero within a draw, so
-// instanced draws index their instance data as before. Root constants carry
-// pass data only; no command signature changes root arguments.
+// (Shader Model 6.8), gets the index from ResolveDrawIndex, and forwards it to
+// the pixel shader as a nointerpolation DRAW_INDEX attribute. Root constants
+// carry pass data only; no command signature changes root arguments.
+//
+// Shadows still draw DrawMetadata entries, by their index in that buffer.
 
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
 #include "Vortex/Contracts/Draw/VelocityPublications.hlsli"
 #include "Vortex/Contracts/View/ViewHistoryFrameBindings.hlsli"
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
 #include "Vortex/Contracts/View/ViewFrameBindings.hlsli"
+
+// Which draw an instance of a command belongs to. Nothing else in the shaders of
+// a view knows how a command says it.
+static inline uint ResolveDrawIndex(uint start_instance, uint instance_id)
+{
+    // A command draws one instance.
+    return start_instance + instance_id;
+}
 
 static inline ViewFrameBindings LoadResolvedViewFrameBindings()
 {

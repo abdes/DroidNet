@@ -71,8 +71,7 @@ M05C parity re-check result:
 ### 3.1 In Scope For M05C
 
 - `TranslucencyModule` as the Stage 18 owner.
-- `TranslucencyMeshProcessor` that builds draw commands from the current
-  `PreparedSceneFrame` transparent pass partition.
+- The transparent runs of the current `PreparedSceneFrame`, sorted for the view.
 - Standard alpha-blended material domain support through
   `MaterialDomain::kAlphaBlended` and `PassMaskBit::kTransparent`.
 - Forward-lit shading through the existing
@@ -99,9 +98,9 @@ M05C parity re-check result:
 - Per-primitive translucent sort priority, distance offset, and sort axis.
 - Translucency lighting volume injection. Oxygen's existing forward-lighting
   payload is used directly.
-- Draw-command state merging into `DrawIndexedInstanced` buckets. Stage 18 still
-  sorts per-mesh draw commands on the CPU; they are issued as a GPU-compacted
-  indirect list that keeps the draws in the view frustum, in back-to-front order
+- Draw-command state merging into `DrawIndexedInstanced` buckets. The CPU sorts
+  the draws of each view; they are issued as a GPU-compacted indirect list that
+  keeps the draws in the view frustum, in back-to-front order
   ([occlusion.md §5](occlusion.md#5-consumers)). Per-material sided rasterizer
   selection is implemented through `MeshRasterState` and the translucency
   pipeline-cache key.
@@ -130,8 +129,6 @@ diagnostic geometry view, not an exposed/tonemapped scene render.
 src/Oxygen/Vortex/SceneRenderer/Stages/Translucency/
   TranslucencyModule.h
   TranslucencyModule.cpp
-  TranslucencyMeshProcessor.h
-  TranslucencyMeshProcessor.cpp
 ```
 
 ### 5.2 Module API
@@ -166,7 +163,7 @@ the current view.
 
 | Source                     | Data                                      | Purpose                                                                                  |
 | -------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Stage 2 InitViews          | `PreparedSceneFrame`                      | Transparent draw metadata, materials, bounds, geometry handles.                          |
+| Stage 2 InitViews          | `PreparedSceneFrame`                      | Transparent draws from far to near, as runs, and how many triangles they have.           |
 | Renderer/Core              | bindless scene buffers and view constants | Same draw contract used by Vortex base/forward shaders.                                  |
 | LightingService            | `LightingFrameBindings`                   | Forward direct and positional light evaluation.                                          |
 | ShadowService              | `ShadowFrameBindings`                     | Directional shadow sampling where the shader supports it.                                |
@@ -185,24 +182,17 @@ No new scene texture is allocated in M05C.
 
 ## 6. Mesh Processing
 
-`TranslucencyMeshProcessor` builds commands from the current prepared scene:
-
-1. Accept only draws tagged with `PassMaskBit::kTransparent` and main-view
-   visibility.
-2. Reuse the existing prepared draw metadata: material handle, geometry handle,
-   submesh range, draw index, and bounding sphere.
-3. Reject invalid material/geometry ranges rather than generating dummy draws.
-4. Sort accepted draws back-to-front for the active view.
+[`ViewDraws`](../proposals/gpu-scene/README.md#viewdraws) sorts the transparent
+draws of each view, at the LODs that it shows, from far to near. The pass draws
+them as they come.
 
 Sorting policy:
 
-- Preferred path: use the resolved view camera and prepared draw bounding
-  spheres to compute a conservative far-side depth/distance key.
-- Sparse-bounds fallback path: use `RenderItemData::world_bounding_sphere` and
-  the same view-space key calculation before falling back to scalar distance.
-- Last-resort fallback path: use `sqrt(RenderItemData::sort_distance2)`, not
-  squared distance, so fallback keys remain in linear units.
-- Stable ordering is required for equal keys.
+- The key is the depth of the sphere of the shape along the direction in which
+  the view looks. With a perspective, the far side of the sphere counts.
+- What lies at the side is not deeper, so an orthographic view gets the right
+  order too.
+- Draws at the same depth, as the parts of one shape, go in a fixed order.
 
 This deliberately matches UE's requirement that translucent work is sorted for
 blending, while deferring UE's richer `ETranslucentSortPolicy`, priority, axis,

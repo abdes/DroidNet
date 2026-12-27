@@ -7,6 +7,10 @@
 // Two-phase culling of one view: one thread per draw writes the draw's
 // visibility bits.
 //
+// The draws of a camera view come from the runs of its scene, which have all
+// LODs that some view has shown. Those at another LOD than this view shows are
+// left out first. Shadows still cull all entries of the draw metadata.
+//
 // Phase 1 tests the frustum and pixel-center coverage of every draw. A draw
 // in the frustum is drawn in phase 1 when it was visible last frame, after a
 // history reset, or when occlusion is off.
@@ -24,6 +28,7 @@
 #include "Vortex/Contracts/Shadows/ShadowReceiverFit.hlsli"
 #include "Vortex/Services/Diagnostics/GpuDebug.hlsli"
 #include "Vortex/Stages/Occlusion/Generated.OcclusionContracts.hlsli"
+#include "Vortex/Stages/Occlusion/ListedRuns.hlsli"
 
 cbuffer RootConstants : register(b2, space0)
 {
@@ -74,32 +79,95 @@ OcclusionCullPassConstants LoadPassConstants()
     return c;
 }
 
-float4x4 DrawWorld(
-    OcclusionCullPassConstants c, DrawCullRecord record, uint draw_index)
+// What culling needs to know of a draw.
+struct CullDraw
 {
-    return LoadDrawCullWorld(
-        c.draw_metadata_srv, c.shape_rows_srv, record, draw_index);
+    uint draw_index;
+    bool shown; // Whether the view shows its LOD.
+    uint shape_index;
+    float3 box_center; // Relative to the shape.
+    float3 box_extent;
+    bool box_in_world; // Its box is not relative to the shape.
+    bool always_visible;
+    bool transparent;
+};
+
+uint LoadShownLod(uint shown_lods_srv, uint shape_index)
+{
+    StructuredBuffer<uint> lods = ResourceDescriptorHeap[shown_lods_srv];
+    return (lods[shape_index / 4u] >> ((shape_index % 4u) * 8u)) & 0xFFu;
+}
+
+CullDraw LoadListedDraw(OcclusionCullPassConstants c, uint position)
+{
+    CullDraw draw = (CullDraw)0;
+    draw.draw_index
+        = FindListedDraw(c.runs_srv, c.run_count, position).draw_index;
+    StructuredBuffer<DrawRow> rows = ResourceDescriptorHeap[c.draw_rows_srv];
+    const DrawRow row = rows[draw.draw_index];
+    draw.shown = LoadShownLod(c.shown_lods_srv, row.shape_index) == row.lod;
+    draw.shape_index = row.shape_index;
+    draw.box_center = row.box_center;
+    draw.box_extent = row.box_extent;
+    draw.always_visible = row.always_visible != 0u;
+    draw.transparent = (row.passes & PASS_MASK_TRANSPARENT) != 0u;
+    return draw;
+}
+
+CullDraw LoadShadowDraw(OcclusionCullPassConstants c, uint draw_index)
+{
+    StructuredBuffer<DrawMetadata> metadata
+        = ResourceDescriptorHeap[c.draw_metadata_srv];
+    StructuredBuffer<DrawCullRecord> records
+        = ResourceDescriptorHeap[c.cull_records_srv];
+    const DrawCullRecord record = records[draw_index];
+    CullDraw draw = (CullDraw)0;
+    draw.draw_index = draw_index;
+    draw.shown = true;
+    draw.shape_index = metadata[draw_index].shape_index;
+    draw.box_center = record.box_center;
+    draw.box_extent = record.box_extent;
+    draw.box_in_world = (record.flags & DRAW_CULL_WORLD_SPACE_BOX) != 0u;
+    draw.always_visible = (record.flags & DRAW_CULL_ALWAYS_VISIBLE) != 0u;
+    draw.transparent = (record.flags & DRAW_CULL_TRANSPARENT) != 0u;
+    return draw;
+}
+
+CullDraw LoadCullDraw(OcclusionCullPassConstants c, uint position)
+{
+    if (c.draw_rows_srv != K_INVALID_BINDLESS_INDEX) {
+        return LoadListedDraw(c, position);
+    }
+    return LoadShadowDraw(c, position);
+}
+
+float4x4 DrawWorld(OcclusionCullPassConstants c, CullDraw draw)
+{
+    if (draw.box_in_world || c.shape_rows_srv == K_INVALID_BINDLESS_INDEX) {
+        return float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
+    StructuredBuffer<ShapeRow> shapes = ResourceDescriptorHeap[c.shape_rows_srv];
+    return shapes[draw.shape_index].world;
 }
 
 // Draws the box of a draw in the frustum as GPU debug lines: green when
 // phase 1 draws it, yellow when it waits for phase 2.
-void EmitDrawBounds(OcclusionCullPassConstants c, DrawCullRecord record,
-    uint draw_index, bool phase1)
+void EmitDrawBounds(OcclusionCullPassConstants c, CullDraw draw, bool phase1)
 {
     const GpuDebugBindings debug = LoadGpuDebugBindings(c.debug_bindings_srv);
-    const float4x4 world = DrawWorld(c, record, draw_index);
-    AddGpuDebugBox(debug, mul(world, float4(record.box_center, 1.0f)).xyz,
-        mul(world, float4(record.box_extent.x, 0.0f, 0.0f, 0.0f)).xyz,
-        mul(world, float4(0.0f, record.box_extent.y, 0.0f, 0.0f)).xyz,
-        mul(world, float4(0.0f, 0.0f, record.box_extent.z, 0.0f)).xyz,
+    const float4x4 world = DrawWorld(c, draw);
+    AddGpuDebugBox(debug, mul(world, float4(draw.box_center, 1.0f)).xyz,
+        mul(world, float4(draw.box_extent.x, 0.0f, 0.0f, 0.0f)).xyz,
+        mul(world, float4(0.0f, draw.box_extent.y, 0.0f, 0.0f)).xyz,
+        mul(world, float4(0.0f, 0.0f, draw.box_extent.z, 0.0f)).xyz,
         phase1 ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 1.0f, 0.0f));
 }
 
-ClipBox MakeClipBox(
-    OcclusionCullPassConstants c, DrawCullRecord record, uint draw_index)
+ClipBox MakeClipBox(OcclusionCullPassConstants c, CullDraw draw)
 {
-    return ProjectDrawBox(
-        c.view_projection, DrawWorld(c, record, draw_index), record);
+    return ProjectDrawBox(c.view_projection, DrawWorld(c, draw),
+        draw.box_center, draw.box_extent);
 }
 
 // The box's projection: its pixel rect and nearest device depth, or a box
@@ -252,11 +320,18 @@ void CountStat(OcclusionCullPassConstants c, uint stat, bool counted)
     }
 }
 
+// A draw of a scene keeps its index, so it is its slot too. When another draw
+// gets the index, what the slot says is only a wrong guess for phase 1, and
+// phase 2 corrects it. The entries of the draw metadata have slots of their own.
 uint LoadHistorySlot(OcclusionCullPassConstants c, uint draw_index)
 {
-    if (c.history_slots_srv == K_INVALID_BINDLESS_INDEX)
+    if (c.history_uav == K_INVALID_BINDLESS_INDEX)
     {
         return OCCLUSION_CULL_NO_HISTORY_SLOT;
+    }
+    if (c.history_slots_srv == K_INVALID_BINDLESS_INDEX)
+    {
+        return draw_index;
     }
     StructuredBuffer<uint> slots = ResourceDescriptorHeap[c.history_slots_srv];
     return slots[draw_index];
@@ -276,8 +351,19 @@ void VortexOcclusionStatsClearCS(uint3 dispatch_id : SV_DispatchThreadID)
 void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
 {
     const OcclusionCullPassConstants c = LoadPassConstants();
-    const uint draw_index = dispatch_id.x;
-    const bool active = draw_index < c.draw_count;
+    CullDraw draw = (CullDraw)0;
+    if (dispatch_id.x < c.draw_count)
+    {
+        draw = LoadCullDraw(c, dispatch_id.x);
+        if (!draw.shown)
+        {
+            RWStructuredBuffer<uint> visibility
+                = ResourceDescriptorHeap[c.visibility_uav];
+            visibility[draw.draw_index] = 0u;
+        }
+    }
+    const uint draw_index = draw.draw_index;
+    const bool active = draw.shown;
 
     bool in_planes = false;
     bool in_frustum = false;
@@ -285,18 +371,14 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
     bool phase1 = false;
     if (active)
     {
-        StructuredBuffer<DrawCullRecord> records
-            = ResourceDescriptorHeap[c.cull_records_srv];
-        const DrawCullRecord record = records[draw_index];
-        if ((record.flags & DRAW_CULL_ALWAYS_VISIBLE) != 0u)
+        if (draw.always_visible)
         {
             in_planes = true;
             in_frustum = true;
         }
         else
         {
-            const ScreenBox screen
-                = ProjectBox(c, MakeClipBox(c, record, draw_index));
+            const ScreenBox screen = ProjectBox(c, MakeClipBox(c, draw));
             in_planes = !screen.outside;
             in_frustum = in_planes
                 && (screen.crosses_near || CoversPixelCenter(c, screen));
@@ -337,7 +419,7 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
 
         if (in_frustum && c.debug_bindings_srv != K_INVALID_BINDLESS_INDEX)
         {
-            EmitDrawBounds(c, record, draw_index, phase1);
+            EmitDrawBounds(c, draw, phase1);
         }
     }
 
@@ -353,8 +435,13 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
 void VortexOcclusionPhase2CS(uint3 dispatch_id : SV_DispatchThreadID)
 {
     const OcclusionCullPassConstants c = LoadPassConstants();
-    const uint draw_index = dispatch_id.x;
-    const bool active = draw_index < c.draw_count;
+    CullDraw draw = (CullDraw)0;
+    if (dispatch_id.x < c.draw_count)
+    {
+        draw = LoadCullDraw(c, dispatch_id.x);
+    }
+    const uint draw_index = draw.draw_index;
+    const bool active = draw.shown;
 
     bool phase2 = false;
     bool occluded = false;
@@ -366,22 +453,17 @@ void VortexOcclusionPhase2CS(uint3 dispatch_id : SV_DispatchThreadID)
         uint bits = visibility[draw_index];
         const bool in_frustum = (bits & DRAW_VISIBILITY_IN_FRUSTUM) != 0u;
 
-        StructuredBuffer<DrawCullRecord> records
-            = ResourceDescriptorHeap[c.cull_records_srv];
-        const DrawCullRecord record = records[draw_index];
         bool visible = in_frustum;
-        if (in_frustum && (record.flags & DRAW_CULL_ALWAYS_VISIBLE) == 0u
+        if (in_frustum && !draw.always_visible
             && (c.flags & OCCLUSION_CULL_PYRAMID_VALID) != 0u)
         {
-            const ScreenBox screen
-                = ProjectBox(c, MakeClipBox(c, record, draw_index));
+            const ScreenBox screen = ProjectBox(c, MakeClipBox(c, draw));
             visible = screen.crosses_near || !OccludedByPyramid(c, screen);
         }
 
         phase2 = visible && (bits & DRAW_VISIBILITY_PHASE1_DRAWN) == 0u;
         occluded = in_frustum && !visible;
-        translucent_culled
-            = occluded && (record.flags & DRAW_CULL_TRANSPARENT) != 0u;
+        translucent_culled = occluded && draw.transparent;
         bits |= phase2 ? DRAW_VISIBILITY_PHASE2_DRAWN : 0u;
         bits |= visible ? DRAW_VISIBILITY_VISIBLE : 0u;
         visibility[draw_index] = bits;

@@ -325,9 +325,8 @@ MaterialSurface EvaluateMaterialSurface(
 {
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
     DrawMaterial draw_material;
-    const bool has_material = TryLoadDrawMaterialFromSlots(
-        draw_bindings.draw_metadata_slot,
-        draw_bindings.material_shading_constants_slot, draw_index, draw_material);
+    const bool has_material
+        = TryLoadDrawMaterial(draw_bindings, draw_index, draw_material);
     // A draw without its material is reported and never drawn.
     if (!has_material) {
         ReportGpuDebugInvalidMaterial(

@@ -33,12 +33,9 @@ class Framebuffer;
 class Texture;
 } // namespace oxygen::graphics
 
-namespace oxygen::vortex::occlusion::internal {
-struct IndirectDrawCandidate;
-} // namespace oxygen::vortex::occlusion::internal
-
 namespace oxygen::vortex {
 
+struct DrawRun;
 class Renderer;
 
 namespace shadows {
@@ -128,9 +125,8 @@ namespace shadows {
     //! Draws a slice in two culled phases, or one without occlusion.
     auto RecordSliceDraws(graphics::CommandRecorder& recorder,
       const PreparedViewShadowInput& view_input, const DepthSlice& slice,
-      const SliceTarget& target,
-      std::span<const occlusion::internal::IndirectDrawCandidate> candidates,
-      bool occlusion) -> void;
+      const SliceTarget& target, std::span<const DrawRun> runs, bool occlusion)
+      -> void;
     Renderer& renderer_;
     frame::SequenceNumber current_sequence_ { 0U };
     frame::Slot current_slot_ { frame::kInvalidSlot };

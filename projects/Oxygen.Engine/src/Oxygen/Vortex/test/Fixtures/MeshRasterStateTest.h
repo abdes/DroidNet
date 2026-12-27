@@ -14,9 +14,11 @@
 #include <ranges>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Types/DrawMetadata.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
 namespace oxygen::vortex::testing {
@@ -43,6 +45,23 @@ inline auto MakeRasterStateDraws(const PassMaskBit kind)
   draws.at(2).flags.Set(PassMaskBit::kReverseWinding);
   draws.at(3).flags.Set(PassMaskBit::kReverseWinding);
   return draws;
+}
+
+inline constexpr auto kRasterStateDrawCount = 5U;
+
+//! The draws of `MakeRasterStateDraws`, as runs.
+inline auto MakeRasterStateRuns(const PassMaskBit kind) -> std::vector<DrawRun>
+{
+  auto runs = std::vector<DrawRun> {};
+  for (const auto& draw : MakeRasterStateDraws(kind)) {
+    runs.push_back({
+      .list = ShaderVisibleIndex { 1U },
+      .first = static_cast<std::uint32_t>(runs.size()),
+      .count = 1U,
+      .state = PipelineStateOf(draw.flags),
+    });
+  }
+  return runs;
 }
 
 //! Checks the state active at each draw, rather than an unrelated PSO bind.

@@ -94,8 +94,9 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
     for (uint i = 0u; i < light.side_count; ++i) {
         const uint side = light.first_side + i;
         if (!on_all_sides
-            && IsOutsideClipVolume(ProjectDrawBox(
-                sides[side].light_view_projection, world, record))) {
+            && IsOutsideClipVolume(
+                ProjectDrawBox(sides[side].light_view_projection, world,
+                    record.box_center, record.box_extent))) {
             continue;
         }
         uint found = 0u;

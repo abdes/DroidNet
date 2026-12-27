@@ -254,11 +254,26 @@ namespace {
       DrawNextFrame({ { .view = kPane, .camera = { 1.0F, 0.0F, 0.0F } } }));
     EXPECT_EQ(CommandListCount(), 0U) << "the order is the same";
 
-    ASSERT_TRUE(
-      DrawNextFrame({ { .view = kPane, .camera = { 40.0F, 0.0F, 0.0F } } }));
+    ASSERT_TRUE(DrawNextFrame({ {
+      .view = kPane,
+      .camera = { 40.0F, 0.0F, 0.0F },
+      .direction = { -1.0F, 0.0F, 0.0F },
+    } }));
     EXPECT_THAT(list(), ElementsAre(of_first, of_second));
     EXPECT_EQ(CommandListCount(), 1U);
     EXPECT_EQ(WrittenRows(), 0U);
+  }
+
+  //! What lies at the side is not deeper in the picture, however far it is.
+  NOLINT_TEST_F(SceneDrawsTest, TransparentDrawsGoByTheirDepthInThePicture)
+  {
+    const auto glass = MakeGeometry(
+      "window", { MakeMaterial("glass", MaterialDomain::kAlphaBlended) });
+    const auto ahead = AddCrate(glass, { 10.0F, 0.0F, 0.0F });
+    const auto aside = AddCrate(glass, { 5.0F, 100.0F, 0.0F });
+    DrawUntilReady({ { .view = kPane } });
+    EXPECT_THAT(Prepared().StartView(kPane, true).draws.Transparent(),
+      ElementsAre(*DrawsOf(ahead).begin(), *DrawsOf(aside).begin()));
   }
 
   //! Nothing more has to change for the next frame to be right.

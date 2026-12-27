@@ -36,11 +36,9 @@ namespace oxygen::vortex::occlusion::internal {
 
 //! The visibility history of one culling view, camera or shadow.
 /*!
- Owns the view's history slots and its GPU history, one `uint` per slot.
- Each frame, `Prepare` assigns the draws' slots, uploads their slot words and
- grows the history, copying it so it survives. The history is valid for the
- next frame only when that frame's phase 2 wrote it and its recording was
- submitted (`SetWrittenOnSubmission`).
+ It is on the GPU, one `uint` per slot, and `Prepare` lets it grow without
+ losing what it has. It is valid for the next frame only when that frame's
+ phase 2 wrote it and its recording was submitted (`SetWrittenOnSubmission`).
 */
 class CullingViewHistory {
 public:
@@ -50,8 +48,19 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(CullingViewHistory)
   OXYGEN_DEFAULT_MOVABLE(CullingViewHistory)
 
-  //! Binds this frame's history for `draws`; nothing when an upload or an
-  //! allocation fails, and the view then culls by frustum only.
+  //! Binds this frame's history for draws that keep their index, below
+  //! `index_count`; nothing when there is no memory, and the view then culls by
+  //! frustum only.
+  /*!
+   `reset` discards the history: phase 1 then draws every draw in the
+   frustum.
+  */
+  OXGN_VRTX_API auto Prepare(graphics::CommandRecorder& recorder,
+    const std::shared_ptr<Graphics>& gfx, std::uint32_t index_count, bool reset)
+    -> std::optional<DrawCullHistory>;
+
+  //! The same for entries of the draw metadata, which have another index in
+  //! each frame: each gets the slot that it had.
   /*!
    `reset` discards the history: phase 1 then draws every draw in the
    frustum. `slot_words` is the caller's per-frame upload buffer, already
@@ -72,7 +81,7 @@ public:
 
 private:
   auto EnsureCapacity(graphics::CommandRecorder& recorder,
-    const std::shared_ptr<Graphics>& gfx) -> bool;
+    const std::shared_ptr<Graphics>& gfx, std::uint32_t capacity) -> bool;
 
   std::string debug_name_;
   HistorySlotAllocator slots_;

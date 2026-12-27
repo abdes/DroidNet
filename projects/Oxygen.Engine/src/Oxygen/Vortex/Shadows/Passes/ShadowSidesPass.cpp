@@ -40,6 +40,7 @@
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/Internal/StructuredGpuBuffer.h>
+#include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
@@ -49,6 +50,7 @@
 #include <Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
 namespace oxygen::vortex::shadows {
@@ -58,9 +60,9 @@ namespace {
   namespace bindless_d3d12 = oxygen::bindless::generated::d3d12;
   using internal::ShadowMapVersion;
   using internal::SharedShadowBacking;
-  using occlusion::internal::IndirectDrawCandidate;
   using occlusion::internal::IndirectDrawCommand;
   using vortex::internal::MeshRasterState;
+  using vortex::internal::RasterStateOf;
 
   constexpr auto kRootConstants
     = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kRootConstants);
@@ -137,29 +139,34 @@ namespace {
   }
 
   //! Puts casters with the same pipeline together.
-  auto BinCasters(std::vector<IndirectDrawCandidate> candidates, Job& job)
+  auto BinCasters(const PreparedSceneFrame& scene, Job& job)
     -> std::vector<CasterBin>
   {
+    auto candidates = internal::CollectShadowCasters(scene);
     std::ranges::stable_sort(
-      candidates, {}, [](const IndirectDrawCandidate& caster) -> auto {
-        const auto& state = caster.raster_state;
+      candidates, {}, [](const DrawWithState& caster) -> auto {
+        const auto state = RasterStateOf(caster.state);
         return std::tuple { state.alpha_test, state.double_sided,
           state.reverse_winding };
       });
+    const auto draws = scene.GetDrawMetadata();
     auto bins = std::vector<CasterBin> {};
     job.casters.reserve(candidates.size());
     for (const auto& caster : candidates) {
-      if (bins.empty() || bins.back().raster_state != caster.raster_state) {
+      const auto raster_state = RasterStateOf(caster.state);
+      if (bins.empty() || bins.back().raster_state != raster_state) {
         bins.push_back({
-          .raster_state = caster.raster_state,
+          .raster_state = raster_state,
           .first = static_cast<std::uint32_t>(job.casters.size()),
         });
       }
       ++bins.back().count;
+      const auto& draw = draws[caster.draw_index];
       job.casters.push_back({
         .draw_index = caster.draw_index,
-        .vertex_count = caster.vertex_count,
-        .instance_count = caster.instance_count,
+        .vertex_count
+        = draw.is_indexed != 0U ? draw.index_count : draw.vertex_count,
+        .instance_count = (std::max)(draw.instance_count, 1U),
       });
     }
     return bins;
@@ -504,8 +511,7 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
   }
   auto constants_srv = kInvalidShaderVisibleIndex;
   if (view.prepared_scene != nullptr) {
-    const auto bins
-      = BinCasters(internal::CollectShadowCasters(*view.prepared_scene), job);
+    const auto bins = BinCasters(*view.prepared_scene, job);
     if (!bins.empty()) {
       PlanRounds(ordered, bins, impl_->round_pairs, job);
     }

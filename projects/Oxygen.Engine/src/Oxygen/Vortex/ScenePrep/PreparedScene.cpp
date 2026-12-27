@@ -9,8 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include <glm/vec3.hpp>
-
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
@@ -23,6 +21,8 @@
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/SceneDraws.h>
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
+#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
+#include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -112,12 +112,12 @@ auto PreparedScene::StartView(const ViewId view, const bool keeps_state)
 }
 
 auto PreparedScene::PrepareDraws(
-  SceneView& view, const glm::vec3& camera, const DrawContent& content) -> void
+  SceneView& view, const ViewDepth& depth, const DrawContent& content) -> void
 {
   const auto scene = scene_.lock();
   CHECK_F(scene != nullptr, "a scene that has ended is prepared");
   draws_.MakeMissing(*scene, rows_, view.lods, content, changed_);
-  view.draws.Sort(draws_, rows_, view.lods, camera);
+  view.draws.Sort(draws_, rows_, view.lods, depth);
 }
 
 auto PreparedScene::MakeBatches(RowWritePass& row_write_pass)
@@ -133,7 +133,8 @@ auto PreparedScene::MakeBatches(RowWritePass& row_write_pass)
   }
   auto has_memory = draws_.AddBatches(row_write_pass, batches);
   for (auto& [_, view] : views_) {
-    has_memory = has_memory && view.draws.AddBatches(row_write_pass, batches);
+    has_memory = has_memory && view.draws.AddBatches(row_write_pass, batches)
+      && view.lods_on_gpu.AddBatches(view.lods, row_write_pass, batches);
   }
   return has_memory ? std::optional { std::move(batches) } : std::nullopt;
 }
@@ -154,6 +155,7 @@ auto PreparedScene::SendChanges(RowWritePass& row_write_pass) -> bool
   draws_.OnSent();
   for (auto& [_, view] : views_) {
     view.draws.OnSent();
+    view.lods_on_gpu.OnSent();
   }
   sent_ = true;
   return true;
@@ -164,6 +166,15 @@ auto PreparedScene::FindShape(const scene::NodeHandle& node) const noexcept
 {
   const auto* const shape = shapes_.Find(node);
   return shape != nullptr ? shape->row.index : kInvalidShapeIndex;
+}
+
+auto PreparedScene::DrawsOf(const SceneView& view,
+  const scene::NodeHandle& node) const -> std::vector<DrawIndex>
+{
+  const auto shape = FindShape(node);
+  return shape != kInvalidShapeIndex
+    ? draws_.DrawsOf(shape, view.lods.At(shape))
+    : std::vector<DrawIndex> {};
 }
 
 auto PreparedScene::GetStats() const -> resources::ResidencyStats

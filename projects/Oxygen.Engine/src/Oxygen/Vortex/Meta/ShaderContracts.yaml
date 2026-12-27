@@ -421,7 +421,7 @@ files:
       - name: DrawFrameBindings
         doc: Bindless draw-system routing record of one view.
         layout: structured
-        size: 48
+        size: 64
         align: 16
         loader: { domain: srv_global }
         fields:
@@ -493,7 +493,23 @@ files:
               cpp: BindlessDrawCullRecordsSlot,
               doc: "One DrawCullRecord per draw, in draw-metadata order.",
             }
+          - {
+              name: draw_rows_slot,
+              type: uint,
+              slot: srv_global,
+              cpp: BindlessDrawRowsSlot,
+              doc: "One DrawRow for each draw of the scene. The passes of a view draw from them, and shadows still from the draw metadata.",
+            }
+          - {
+              name: draw_motion_slot,
+              type: uint,
+              slot: srv_global,
+              cpp: BindlessVelocityDrawMetadataSlot,
+              doc: "What moves the vertices of each draw of draw_rows_slot. Invalid when no material of the scene does.",
+            }
           - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
 
       - name: ShapeRow
         doc: |-
@@ -1308,7 +1324,7 @@ files:
       - name: OcclusionCullPassConstants
         doc: Inputs of one two-phase occlusion cull.
         layout: structured
-        size: 192
+        size: 208
         align: 16
         loader: { domain: srv_global }
         fields:
@@ -1367,7 +1383,46 @@ files:
               slot: srv_global,
               doc: "The cascade's receiver mask: casters whose shadow lands on no receiver are outside the frustum.",
             }
+          - {
+              name: draw_rows_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The DrawRow of each draw. Invalid for shadows, which cull the draw metadata.",
+            }
+          - {
+              name: runs_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The ListedRun entries that have the draws to cull.",
+            }
+          - { name: run_count, type: uint }
+          - {
+              name: shown_lods_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The LOD that the view shows of each shape, one byte each.",
+            }
           - { name: _pad0, type: uint }
+
+      - name: ListedRun
+        doc: |-
+          Draws that need the same pipeline, one after the other in a list of
+          DrawIndex.
+        layout: structured
+        size: 16
+        fields:
+          - { name: list_srv, type: uint, slot: srv_global }
+          - {
+              name: first_in_list,
+              type: uint,
+              doc: "Where the run starts in its list.",
+            }
+          - { name: draw_count, type: uint }
+          - {
+              name: first_draw,
+              type: uint,
+              doc: "How many draws the runs before it have.",
+            }
 
       - name: ListCompactionPassConstants
         doc: Inputs of the indirect draw-list compaction.
@@ -1375,38 +1430,28 @@ files:
         size: 48
         loader: { domain: srv_global }
         fields:
-          - { name: candidates_srv, type: uint, slot: srv_global }
-          - { name: segments_srv, type: uint, slot: srv_global }
+          - { name: runs_srv, type: uint, slot: srv_global }
+          - { name: run_count, type: uint }
+          - {
+              name: draw_rows_srv,
+              type: uint,
+              slot: srv_global,
+              doc: "The DrawRow of each draw, for its count of vertices.",
+            }
+          - {
+              name: draw_metadata_srv,
+              type: uint,
+              slot: materials,
+              doc: "Shadows have this in place of the rows.",
+            }
           - { name: visibility_srv, type: uint, slot: srv_global }
           - { name: predicate_mask, type: uint }
-          - { name: candidate_count, type: uint }
+          - { name: draw_count, type: uint }
           - { name: group_count, type: uint }
           - { name: scan_uav, type: uint, slot: any }
           - { name: arguments_uav, type: uint, slot: any }
           - { name: counts_uav, type: uint, slot: any }
           - { name: group_prefix_base, type: uint }
-          - { name: _pad0, type: uint }
-          - { name: _pad1, type: uint }
-
-      - name: IndirectCandidate
-        doc: One draw that may enter an indirect list.
-        layout: structured
-        size: 16
-        fields:
-          - { name: draw_index, type: uint }
-          - { name: vertex_count, type: uint }
-          - { name: instance_count, type: uint }
-          - { name: segment, type: uint }
-
-      - name: IndirectSegment
-        doc: A contiguous run of candidates that compacts into one list.
-        layout: structured
-        size: 16
-        fields:
-          - { name: first_candidate, type: uint }
-          - { name: candidate_count, type: uint }
-          - { name: _pad0, type: uint }
-          - { name: _pad1, type: uint }
 
       - name: HzbBuildPassConstants
         doc: Inputs of one screen HZB pyramid build.

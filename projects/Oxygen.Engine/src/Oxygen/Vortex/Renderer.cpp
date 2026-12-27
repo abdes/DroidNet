@@ -1702,7 +1702,11 @@ namespace {
       .cull_records_slot = BindlessDrawCullRecordsSlot {
         prepared_frame.bindless_draw_cull_records_slot,
       },
-      ._pad0 = 0U,
+      .draw_rows_slot
+      = BindlessDrawRowsSlot { prepared_frame.bindless_draw_rows_slot },
+      .draw_motion_slot = BindlessVelocityDrawMetadataSlot {
+        prepared_frame.bindless_draw_motion_slot,
+      },
     };
   }
 } // namespace

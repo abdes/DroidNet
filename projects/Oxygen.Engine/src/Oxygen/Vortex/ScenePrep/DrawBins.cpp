@@ -13,24 +13,48 @@
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace oxygen::vortex::sceneprep {
+
+namespace {
+
+  // The bits of a bin.
+  constexpr auto kMirrored = 1U;
+  constexpr auto kTwoSided = 2U;
+  constexpr auto kHoles = 4U;
+  static_assert(static_cast<unsigned>(DrawBin::kHolesTwoSidedMirrored)
+    == (kMirrored | kTwoSided | kHoles));
+
+} // namespace
 
 auto BinOf(const PassMask passes) -> DrawBin
 {
   if (passes.IsSet(PassMaskBit::kTransparent)) {
     return DrawBin::kTransparent;
   }
-  constexpr auto kMirrored = 1U;
-  constexpr auto kTwoSided = 2U;
-  constexpr auto kHoles = 4U;
-  static_assert(static_cast<unsigned>(DrawBin::kHolesTwoSidedMirrored)
-    == (kMirrored | kTwoSided | kHoles));
   const auto bin = (passes.IsSet(PassMaskBit::kReverseWinding) ? kMirrored : 0U)
     | (passes.IsSet(PassMaskBit::kDoubleSided) ? kTwoSided : 0U)
     | (passes.IsSet(PassMaskBit::kMasked) ? kHoles : 0U);
   return static_cast<DrawBin>(bin);
+}
+
+auto StateOf(const DrawBin bin) -> PassMask
+{
+  CHECK_F(bin < DrawBin::kTransparent, "the draws of a bin need one pipeline");
+  const auto bits = static_cast<unsigned>(bin);
+  auto state = PassMask {};
+  if ((bits & kMirrored) != 0U) {
+    state.Set(PassMaskBit::kReverseWinding);
+  }
+  if ((bits & kTwoSided) != 0U) {
+    state.Set(PassMaskBit::kDoubleSided);
+  }
+  if ((bits & kHoles) != 0U) {
+    state.Set(PassMaskBit::kMasked);
+  }
+  return state;
 }
 
 DrawBins::DrawBins(const observer_ptr<Graphics> gfx)
@@ -88,6 +112,22 @@ auto DrawBins::Remove(const DrawIndex draw) -> void
   unsent.push_back(place.slot);
   draws.pop_back();
   places_.at(index) = {};
+}
+
+auto DrawBins::Runs() const -> std::vector<DrawRun>
+{
+  auto runs = std::vector<DrawRun> {};
+  for (auto i = 0U; i < static_cast<unsigned>(DrawBin::kTransparent); ++i) {
+    const auto bin = static_cast<DrawBin>(i);
+    if (const auto draws = Draws(bin); !draws.empty()) {
+      runs.push_back({
+        .list = OnGpu(bin)->GetSrv(),
+        .count = static_cast<std::uint32_t>(draws.size()),
+        .state = StateOf(bin),
+      });
+    }
+  }
+  return runs;
 }
 
 auto DrawBins::AddBatches(

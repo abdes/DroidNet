@@ -41,12 +41,20 @@ struct alignas(16) DrawFrameBindings {
   BindlessVelocityDrawMetadataSlot velocity_draw_metadata_slot {};
   //! One DrawCullRecord per draw, in draw-metadata order.
   BindlessDrawCullRecordsSlot cull_records_slot {};
+  //! One DrawRow for each draw of the scene. The passes of a view draw from
+  //! them, and shadows still from the draw metadata.
+  BindlessDrawRowsSlot draw_rows_slot {};
+  //! What moves the vertices of each draw of draw_rows_slot. Invalid when no
+  //! material of the scene does.
+  BindlessVelocityDrawMetadataSlot draw_motion_slot {};
   std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<DrawFrameBindings>);
 static_assert(std::is_trivially_copyable_v<DrawFrameBindings>);
-static_assert(sizeof(DrawFrameBindings) == 48U);
+static_assert(sizeof(DrawFrameBindings) == 64U);
 static_assert(alignof(DrawFrameBindings) == 16U);
 static_assert(offsetof(DrawFrameBindings, draw_metadata_slot) == 0U);
 static_assert(offsetof(DrawFrameBindings, shape_rows_slot) == 4U);
@@ -63,7 +71,11 @@ static_assert(
   offsetof(DrawFrameBindings, previous_motion_vector_status_slot) == 32U);
 static_assert(offsetof(DrawFrameBindings, velocity_draw_metadata_slot) == 36U);
 static_assert(offsetof(DrawFrameBindings, cull_records_slot) == 40U);
-static_assert(offsetof(DrawFrameBindings, _pad0) == 44U);
+static_assert(offsetof(DrawFrameBindings, draw_rows_slot) == 44U);
+static_assert(offsetof(DrawFrameBindings, draw_motion_slot) == 48U);
+static_assert(offsetof(DrawFrameBindings, _pad0) == 52U);
+static_assert(offsetof(DrawFrameBindings, _pad1) == 56U);
+static_assert(offsetof(DrawFrameBindings, _pad2) == 60U);
 
 //! Where a shape is. Its scene has one row for it, which all views share
 //! and which is only written when something of it changes.

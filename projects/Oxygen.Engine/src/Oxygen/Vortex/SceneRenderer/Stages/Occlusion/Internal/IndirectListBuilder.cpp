@@ -13,7 +13,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -30,11 +29,14 @@
 #include <Oxygen/Profiling/GpuEventScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
+#include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/Internal/StructuredGpuBuffer.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/Generated.OcclusionContracts.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
 namespace oxygen::vortex::occlusion::internal {
@@ -86,26 +88,6 @@ namespace {
       buffer, graphics::ResourceStates::kCommon, true);
   }
 
-  //! Cuts `candidates` into runs of equal raster state.
-  auto MakeSegments(std::span<const IndirectDrawCandidate> candidates)
-    -> std::vector<IndirectDrawSegment>
-  {
-    auto segments = std::vector<IndirectDrawSegment> {};
-    for (const auto& [position, candidate] :
-      std::views::enumerate(candidates)) {
-      if (segments.empty()
-        || segments.back().raster_state != candidate.raster_state) {
-        segments.push_back(IndirectDrawSegment {
-          .raster_state = candidate.raster_state,
-          .first_candidate = static_cast<std::uint32_t>(position),
-          .candidate_count = 0U,
-        });
-      }
-      ++segments.back().candidate_count;
-    }
-    return segments;
-  }
-
   //! The scan and argument buffers of one `Build`.
   struct ListBuffers {
     explicit ListBuffers(const std::string& name)
@@ -135,33 +117,32 @@ struct IndirectListBuilder::Impl {
   observer_ptr<Renderer> renderer;
   std::string debug_name;
   std::optional<upload::TransientStructuredBuffer> pass_constants;
-  std::optional<upload::TransientStructuredBuffer> candidate_upload;
-  std::optional<upload::TransientStructuredBuffer> segment_upload;
+  std::optional<upload::TransientStructuredBuffer> runs;
+  std::optional<upload::TransientStructuredBuffer> draws; //!< Of `Upload`.
   std::array<std::optional<graphics::ComputePipelineDesc>, 3> pipelines;
   //! One buffer set per `Build` of the current frame.
   std::vector<std::unique_ptr<ListBuffers>> buffers;
   std::optional<frame::SequenceNumber> frame;
   std::size_t next_buffers { 0U };
 
-  auto EnsureUploads(Graphics& gfx) -> void
+  struct UploadDesc {
+    std::uint32_t stride { 0U };
+    std::string_view name;
+  };
+
+  //! The buffer, made when it is not there yet, and started for this frame.
+  auto Started(std::optional<upload::TransientStructuredBuffer>& buffer,
+    Graphics& gfx, const frame::SequenceNumber sequence, const frame::Slot slot,
+    const UploadDesc& desc) const -> upload::TransientStructuredBuffer&
   {
-    if (pass_constants.has_value()) {
-      return;
-    }
-    const auto make
-      = [&](const std::uint32_t stride,
-          const char* suffix) -> upload::TransientStructuredBuffer {
-      return { observer_ptr { &gfx }, renderer->GetStagingProvider(), stride,
+    if (!buffer.has_value()) {
+      buffer.emplace(observer_ptr { &gfx }, renderer->GetStagingProvider(),
+        desc.stride,
         observer_ptr { &renderer->GetInlineTransfersCoordinator() },
-        debug_name + suffix };
-    };
-    pass_constants.emplace(
-      make(static_cast<std::uint32_t>(sizeof(ListCompactionPassConstants)),
-        ".PassConstants"));
-    candidate_upload.emplace(make(
-      static_cast<std::uint32_t>(sizeof(IndirectCandidate)), ".Candidates"));
-    segment_upload.emplace(
-      make(static_cast<std::uint32_t>(sizeof(IndirectSegment)), ".Segments"));
+        debug_name + std::string { desc.name });
+    }
+    buffer->OnFrameStart(sequence, slot);
+    return *buffer;
   }
 
   auto AcquireBuffers(const frame::SequenceNumber sequence) -> ListBuffers&
@@ -186,57 +167,29 @@ struct IndirectListBuilder::Impl {
     return *pipeline;
   }
 
-  //! Uploads the candidates and segments, then the pass constants that name
-  //! them; the constants' SRV, invalid on failure.
-  auto Upload(const frame::SequenceNumber sequence, const frame::Slot slot,
-    const std::span<const IndirectDrawCandidate> candidates,
-    const std::span<const IndirectDrawSegment> segments,
+  //! Publishes the runs, then the pass constants that name them; the SRV of the
+  //! constants, invalid on failure.
+  auto Publish(Graphics& gfx, const frame::SequenceNumber sequence,
+    const frame::Slot slot, const std::span<const DrawRun> draw_runs,
     ListCompactionPassConstants& constants) -> ShaderVisibleIndex
   {
-    auto gpu_candidates = std::vector<IndirectCandidate> {};
-    gpu_candidates.reserve(candidates.size());
-    auto gpu_segments = std::vector<IndirectSegment> {};
-    gpu_segments.reserve(segments.size());
-    for (const auto& [index, segment] : std::views::enumerate(segments)) {
-      gpu_segments.push_back(IndirectSegment {
-        .first_candidate = segment.first_candidate,
-        .candidate_count = segment.candidate_count,
-      });
-      for (const auto& candidate :
-        candidates.subspan(segment.first_candidate, segment.candidate_count)) {
-        gpu_candidates.push_back(IndirectCandidate {
-          .draw_index = candidate.draw_index,
-          .vertex_count = candidate.vertex_count,
-          .instance_count = candidate.instance_count,
-          .segment = static_cast<std::uint32_t>(index),
-        });
-      }
-    }
-
-    if (!pass_constants.has_value() || !candidate_upload.has_value()
-      || !segment_upload.has_value()) {
+    auto& listed = Started(runs, gfx, sequence, slot,
+      { .stride = sizeof(ListedRun), .name = ".Runs" });
+    constants.runs_srv = PublishRuns(listed, draw_runs);
+    constants.run_count = static_cast<std::uint32_t>(draw_runs.size());
+    if (!constants.runs_srv.IsValid()) {
       return kInvalidShaderVisibleIndex;
     }
-    pass_constants->OnFrameStart(sequence, slot);
-    candidate_upload->OnFrameStart(sequence, slot);
-    segment_upload->OnFrameStart(sequence, slot);
-    const auto candidate_alloc = candidate_upload->Allocate(
-      static_cast<std::uint32_t>(candidates.size()));
-    const auto segment_alloc
-      = segment_upload->Allocate(static_cast<std::uint32_t>(segments.size()));
-    if (!candidate_alloc.has_value() || !segment_alloc.has_value()
-      || !candidate_alloc->TryWriteRange(std::span(gpu_candidates))
-      || !segment_alloc->TryWriteRange(std::span(gpu_segments))) {
+    const auto allocation = Started(pass_constants, gfx, sequence, slot,
+      {
+        .stride = sizeof(ListCompactionPassConstants),
+        .name = ".PassConstants",
+      })
+                              .Allocate(1U);
+    if (!allocation.has_value() || !allocation->TryWriteObject(constants)) {
       return kInvalidShaderVisibleIndex;
     }
-    constants.candidates_srv = candidate_alloc->srv;
-    constants.segments_srv = segment_alloc->srv;
-    const auto constants_alloc = pass_constants->Allocate(1U);
-    if (!constants_alloc.has_value()
-      || !constants_alloc->TryWriteObject(constants)) {
-      return kInvalidShaderVisibleIndex;
-    }
-    return constants_alloc->srv;
+    return allocation->srv;
   }
 
   //! Records the scan, group-prefix and scatter dispatches.
@@ -298,18 +251,56 @@ IndirectListBuilder::IndirectListBuilder(
 
 IndirectListBuilder::~IndirectListBuilder() = default;
 
-auto IndirectListBuilder::Build(graphics::CommandRecorder& recorder,
-  const frame::SequenceNumber frame_sequence, const frame::Slot frame_slot,
-  const std::span<const IndirectDrawCandidate> candidates,
-  const DrawVisibilityProducts& visibility,
-  const DrawVisibilityPredicate predicate) -> IndirectDrawList
+auto IndirectListBuilder::Upload(const frame::SequenceNumber frame_sequence,
+  const frame::Slot frame_slot, const std::span<const DrawWithState> draws)
+  -> std::vector<DrawRun>
 {
-  if (candidates.empty()) {
+  const auto gfx = impl_->renderer->GetGraphics();
+  if (draws.empty() || gfx == nullptr || frame_slot == frame::kInvalidSlot) {
     return {};
   }
+  auto indices = std::vector<std::uint32_t> {};
+  indices.reserve(draws.size());
+  auto runs = std::vector<DrawRun> {};
+  for (const auto& draw : draws) {
+    if (runs.empty() || runs.back().state != draw.state) {
+      runs.push_back({
+        .first = static_cast<std::uint32_t>(indices.size()),
+        .state = draw.state,
+      });
+    }
+    ++runs.back().count;
+    indices.push_back(draw.draw_index);
+  }
+  const auto allocation
+    = impl_
+        ->Started(impl_->draws, *gfx, frame_sequence, frame_slot,
+          { .stride = sizeof(std::uint32_t), .name = ".Draws" })
+        .Allocate(static_cast<std::uint32_t>(indices.size()));
+  if (!allocation.has_value()
+    || !allocation->TryWriteRange(std::span<const std::uint32_t> { indices })) {
+    LOG_F(ERROR, "{}: no memory for a list of {} draws", impl_->debug_name,
+      indices.size());
+    return {};
+  }
+  for (auto& run : runs) {
+    run.list = allocation->srv;
+  }
+  return runs;
+}
+
+auto IndirectListBuilder::Build(graphics::CommandRecorder& recorder,
+  const frame::SequenceNumber frame_sequence, const frame::Slot frame_slot,
+  const IndirectDrawSource& draws, const DrawVisibilityProducts& visibility,
+  const DrawVisibilityPredicate predicate) -> IndirectDrawList
+{
+  if (draws.runs.empty()) {
+    return {};
+  }
+  const auto draw_count = DrawCountOf(draws.runs);
   if (frame_slot == frame::kInvalidSlot) {
-    LOG_F(ERROR, "{}: no frame slot; {} candidates not drawn",
-      impl_->debug_name, candidates.size());
+    LOG_F(ERROR, "{}: no frame slot; {} draws not drawn", impl_->debug_name,
+      draw_count);
     return {};
   }
   auto gfx = impl_->renderer->GetGraphics();
@@ -317,32 +308,31 @@ auto IndirectListBuilder::Build(graphics::CommandRecorder& recorder,
     return {};
   }
 
-  auto segments = MakeSegments(candidates);
-  const auto candidate_count = static_cast<std::uint32_t>(candidates.size());
-  const auto segment_count = static_cast<std::uint32_t>(segments.size());
-  const auto group_count = (candidate_count + kGroupSize - 1U) / kGroupSize;
+  const auto run_count = static_cast<std::uint32_t>(draws.runs.size());
+  const auto group_count = (draw_count + kGroupSize - 1U) / kGroupSize;
 
   auto& buffers = impl_->AcquireBuffers(frame_sequence);
-  if (!buffers.scan.Ensure(gfx, candidate_count + group_count)
-    || !buffers.arguments.Ensure(gfx, candidate_count * kCommandUints)
-    || !buffers.counts.Ensure(gfx, segment_count)) {
+  if (!buffers.scan.Ensure(gfx, draw_count + group_count)
+    || !buffers.arguments.Ensure(gfx, draw_count * kCommandUints)
+    || !buffers.counts.Ensure(gfx, run_count)) {
     return {};
   }
 
-  impl_->EnsureUploads(*gfx);
   const auto keeps_all = predicate.KeepsAll() || !visibility.IsValid();
   auto constants = ListCompactionPassConstants {
+    .draw_rows_srv = draws.draw_rows,
+    .draw_metadata_srv = draws.draw_metadata,
     .visibility_srv = keeps_all ? kInvalidShaderVisibleIndex : visibility.srv,
     .predicate_mask = keeps_all ? 0U : predicate.Mask(),
-    .candidate_count = candidate_count,
+    .draw_count = draw_count,
     .group_count = group_count,
     .scan_uav = buffers.scan.GetUav(),
     .arguments_uav = buffers.arguments.GetUav(),
     .counts_uav = buffers.counts.GetUav(),
-    .group_prefix_base = candidate_count,
+    .group_prefix_base = draw_count,
   };
-  const auto constants_srv = impl_->Upload(
-    frame_sequence, frame_slot, candidates, segments, constants);
+  const auto constants_srv
+    = impl_->Publish(*gfx, frame_sequence, frame_slot, draws.runs, constants);
   if (!constants_srv.IsValid()) {
     LOG_F(ERROR, "{}: failed to upload the list", impl_->debug_name);
     return {};
@@ -358,13 +348,23 @@ auto IndirectListBuilder::Build(graphics::CommandRecorder& recorder,
   }
   impl_->RecordCompaction(recorder, buffers, constants_srv, group_count);
 
-  return IndirectDrawList {
+  auto list = IndirectDrawList {
     .arguments
     = observer_ptr<const graphics::Buffer> { buffers.arguments.GetBuffer() },
     .counts
     = observer_ptr<const graphics::Buffer> { buffers.counts.GetBuffer() },
-    .segments = std::move(segments),
+    .segments = {},
   };
+  auto first_command = 0U;
+  for (const auto& run : draws.runs) {
+    list.segments.push_back({
+      .raster_state = vortex::internal::RasterStateOf(run.state),
+      .first_command = first_command,
+      .room = run.count,
+    });
+    first_command += run.count;
+  }
+  return list;
 }
 
 auto IndirectListBuilder::Draw(graphics::CommandRecorder& recorder,
@@ -382,13 +382,13 @@ auto IndirectListBuilder::Draw(graphics::CommandRecorder& recorder,
     recorder.ExecuteIndirect(*list.arguments, command_desc,
       graphics::CommandRecorder::IndirectExecutionDesc {
         .argument_buffer_range = graphics::BufferRange {
-          static_cast<std::uint64_t>(segment.first_candidate)
+          static_cast<std::uint64_t>(segment.first_command)
             * sizeof(IndirectDrawCommand),
-          static_cast<std::uint64_t>(segment.candidate_count)
+          static_cast<std::uint64_t>(segment.room)
             * sizeof(IndirectDrawCommand),
         },
         .command_count = graphics::CommandRecorder::IndirectCommandCount {
-          segment.candidate_count },
+          segment.room },
         .count_buffer = list.counts,
         .count_buffer_range = graphics::BufferRange {
           static_cast<std::uint64_t>(segment_index) * sizeof(std::uint32_t),

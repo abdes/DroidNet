@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -13,6 +12,7 @@
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -21,16 +21,19 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
 #include <Oxygen/Profiling/ProfileScope.h>
+#include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/SceneSync/RuntimeMotionProducerModule.h>
-#include <Oxygen/Vortex/Internal/DeformationHistoryCache.h>
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -41,15 +44,21 @@
 #include <Oxygen/Vortex/Resources/ResidentTextures.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
 #include <Oxygen/Vortex/ScenePrep/CollectionConfig.h>
+#include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/ScenePrep/FinalizationConfig.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
+#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/InitViews/MaterialMotion.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Types/VelocityPublications.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
@@ -154,241 +163,91 @@ namespace {
     return allocation->srv;
   }
 
-  auto ResolveMotionPublicationCapabilities(
-    const scenesync::MaterialMotionCapabilityFlags& capabilities,
-    const bool has_runtime_payload) -> std::uint32_t
+  //! For shadows, whose draws have the order of the draw metadata.
+  auto MotionOfDrawMetadata(const MaterialMotion& motion,
+    const std::span<
+      const resources::DrawMetadataEmitter::VelocityPublicationSource>
+      draws) -> std::vector<VelocityDrawMetadata>
   {
-    std::uint32_t flags = 0U;
-    if (capabilities.uses_world_position_offset) {
-      flags |= static_cast<std::uint32_t>(
-        MotionPublicationCapabilityBits::kUsesWorldPositionOffset);
+    if (motion.parts.empty()) {
+      return {};
     }
-    if (capabilities.uses_motion_vector_world_offset) {
-      flags |= static_cast<std::uint32_t>(
-        MotionPublicationCapabilityBits::kUsesMotionVectorWorldOffset);
+    auto moving = std::unordered_map<scenesync::RuntimeMaterialMotionKey,
+      observer_ptr<const MovingPart>,
+      scenesync::RuntimeMaterialMotionKeyHash> {};
+    for (const auto& part : motion.parts) {
+      moving.emplace(part.key, observer_ptr { &part });
     }
-    if (capabilities.uses_temporal_responsiveness) {
-      flags |= static_cast<std::uint32_t>(
-        MotionPublicationCapabilityBits::kUsesTemporalResponsiveness);
+    auto of_draws = std::vector<VelocityDrawMetadata>(draws.size());
+    for (const auto& [entry, draw] : std::views::zip(of_draws, draws)) {
+      const auto found = moving.find({
+        .node_handle = draw.node_handle,
+        .geometry_asset_key = draw.geometry_asset_key,
+        .lod_index = draw.lod_index,
+        .submesh_index = draw.submesh_index,
+      });
+      if (found != moving.end()) {
+        entry = found->second->publications;
+      }
     }
-    if (capabilities.has_pixel_animation) {
-      flags |= static_cast<std::uint32_t>(
-        MotionPublicationCapabilityBits::kHasPixelAnimation);
-    }
-    if (has_runtime_payload) {
-      flags |= static_cast<std::uint32_t>(
-        MotionPublicationCapabilityBits::kHasRuntimePayload);
-    }
-    return flags;
+    return of_draws;
   }
 
-  auto BuildMaterialWpoPublication(
-    const scenesync::PublishedRuntimeMaterialMotionState& state)
-    -> MaterialWpoPublication
-  {
-    auto publication = MaterialWpoPublication {
-      .contract_hash = state.contract_hash,
-      .capability_flags = ResolveMotionPublicationCapabilities(
-        state.capabilities, state.has_runtime_wpo_input),
-    };
-    publication.parameter_block0 = state.wpo_parameter_block0;
-    return publication;
-  }
-
-  auto BuildMotionVectorStatusPublication(
-    const scenesync::PublishedRuntimeMaterialMotionState& state)
-    -> MotionVectorStatusPublication
-  {
-    auto publication = MotionVectorStatusPublication {
-      .contract_hash = state.contract_hash,
-      .capability_flags = ResolveMotionPublicationCapabilities(
-        state.capabilities, state.has_runtime_motion_vector_input),
-    };
-    publication.parameter_block0 = state.motion_vector_parameter_block0;
-    return publication;
-  }
-
-  //! The transient buffers that receive one view's velocity publications.
-  struct VelocityPublicationBuffers {
-    upload::TransientStructuredBuffer* current_material_wpo;
-    upload::TransientStructuredBuffer* previous_material_wpo;
-    upload::TransientStructuredBuffer* current_motion_vector_status;
-    upload::TransientStructuredBuffer* previous_motion_vector_status;
-    upload::TransientStructuredBuffer* velocity_draw_metadata;
+  //! What moves the draws of a scene, at the index of their rows.
+  struct DrawMotion {
+    std::vector<VelocityDrawMetadata> rows;
+    //! Those whose motion differs from the one of their vertices, by pipeline.
+    std::vector<DrawWithState> motion_vector_draws;
   };
 
-  auto PublishVelocityPublications(Renderer& renderer,
-    const observer_ptr<const scenesync::PublishedRuntimeMotionSnapshot>
-      snapshot,
-    const observer_ptr<resources::DrawMetadataEmitter> draw_emitter,
-    const VelocityPublicationBuffers& buffers,
-    InitViewsModule::PreparedSceneViewStorage& storage) -> void
+  auto HasGeometry(const scene::Scene& scene, const scene::NodeHandle& node,
+    const data::AssetKey& geometry) -> bool
   {
-    storage.current_material_wpo_publications.clear();
-    storage.previous_material_wpo_publications.clear();
-    storage.current_motion_vector_status_publications.clear();
-    storage.previous_motion_vector_status_publications.clear();
-    storage.velocity_draw_metadata.clear();
-
-    auto& prepared_frame = storage.prepared_frame;
-    prepared_frame.current_material_wpo_publications = {};
-    prepared_frame.previous_material_wpo_publications = {};
-    prepared_frame.current_motion_vector_status_publications = {};
-    prepared_frame.previous_motion_vector_status_publications = {};
-    prepared_frame.velocity_draw_metadata = {};
-    prepared_frame.bindless_current_material_wpo_slot
-      = kInvalidShaderVisibleIndex;
-    prepared_frame.bindless_previous_material_wpo_slot
-      = kInvalidShaderVisibleIndex;
-    prepared_frame.bindless_current_motion_vector_status_slot
-      = kInvalidShaderVisibleIndex;
-    prepared_frame.bindless_previous_motion_vector_status_slot
-      = kInvalidShaderVisibleIndex;
-    prepared_frame.bindless_velocity_draw_metadata_slot
-      = kInvalidShaderVisibleIndex;
-
-    if (draw_emitter == nullptr) {
-      return;
+    using scene::detail::RenderableComponent;
+    const auto found = scene.TryGetNodeImpl(node);
+    if (found == nullptr || !found->HasComponent<RenderableComponent>()) {
+      return false;
     }
+    const auto& now = found->GetComponent<RenderableComponent>().GetGeometry();
+    return now != nullptr && now->GetAssetKey() == geometry;
+  }
 
-    const auto sources = draw_emitter->GetVelocityPublicationSources();
-    if (sources.empty()) {
-      return;
+  auto MotionOfRows(const MaterialMotion& motion, const scene::Scene& scene,
+    const sceneprep::PreparedScene& prepared) -> DrawMotion
+  {
+    if (motion.parts.empty()) {
+      return {};
     }
-
-    const auto draw_count = sources.size();
-    storage.current_material_wpo_publications.assign(draw_count, {});
-    storage.previous_material_wpo_publications.assign(draw_count, {});
-    storage.current_motion_vector_status_publications.assign(draw_count, {});
-    storage.previous_motion_vector_status_publications.assign(draw_count, {});
-    storage.velocity_draw_metadata.assign(draw_count, {});
-
-    auto& deformation_history = renderer.GetDeformationHistoryCache();
-    for (const auto& [draw_index, source] : std::views::enumerate(sources)) {
-      auto& velocity_metadata = storage.velocity_draw_metadata.at(
-        static_cast<std::size_t>(draw_index));
-      velocity_metadata = VelocityDrawMetadata {};
-
-      if (snapshot == nullptr) {
+    const auto& draws = prepared.Draws();
+    auto moving = DrawMotion {};
+    moving.rows.resize(draws.Rows().RowCount());
+    for (const auto& part : motion.parts) {
+      const auto& key = part.key;
+      const auto shape = prepared.FindShape(key.node_handle);
+      if (shape == kInvalidShapeIndex
+        || !HasGeometry(scene, key.node_handle, key.geometry_asset_key)) {
         continue;
       }
-
-      const auto current_state = snapshot->FindMaterialMotionState(
-        scenesync::RuntimeMaterialMotionKey {
-          .node_handle = source.node_handle,
-          .geometry_asset_key = source.geometry_asset_key,
-          .lod_index = source.lod_index,
-          .submesh_index = source.submesh_index,
-        });
-      if (current_state == nullptr) {
-        continue;
-      }
-
-      const auto current_material_wpo
-        = BuildMaterialWpoPublication(*current_state);
-      const auto current_motion_vector_status
-        = BuildMotionVectorStatusPublication(*current_state);
-
-      const auto material_wpo_history
-        = deformation_history.TouchCurrentMaterialWpo(
-          internal::RenderMotionIdentityKey {
-            .node_handle = source.node_handle,
-            .geometry_asset_key = source.geometry_asset_key,
-            .lod_index = source.lod_index,
-            .submesh_index = source.submesh_index,
-            .producer_family = VelocityProducerFamily::kMaterialWpo,
-            .contract_hash = current_material_wpo.contract_hash,
-          },
-          current_material_wpo);
-      const auto motion_vector_status_history
-        = deformation_history.TouchCurrentMotionVectorStatus(
-          internal::RenderMotionIdentityKey {
-            .node_handle = source.node_handle,
-            .geometry_asset_key = source.geometry_asset_key,
-            .lod_index = source.lod_index,
-            .submesh_index = source.submesh_index,
-            .producer_family = VelocityProducerFamily::kMotionVectorStatus,
-            .contract_hash = current_motion_vector_status.contract_hash,
-          },
-          current_motion_vector_status);
-
-      storage.current_material_wpo_publications.at(
-        static_cast<std::size_t>(draw_index)) = material_wpo_history.current;
-      storage.previous_material_wpo_publications.at(
-        static_cast<std::size_t>(draw_index)) = material_wpo_history.previous;
-      storage.current_motion_vector_status_publications.at(
-        static_cast<std::size_t>(draw_index))
-        = motion_vector_status_history.current;
-      storage.previous_motion_vector_status_publications.at(
-        static_cast<std::size_t>(draw_index))
-        = motion_vector_status_history.previous;
-
-      velocity_metadata.current_material_wpo_index
-        = static_cast<std::uint32_t>(draw_index);
-      velocity_metadata.previous_material_wpo_index
-        = static_cast<std::uint32_t>(draw_index);
-      velocity_metadata.current_motion_vector_status_index
-        = static_cast<std::uint32_t>(draw_index);
-      velocity_metadata.previous_motion_vector_status_index
-        = static_cast<std::uint32_t>(draw_index);
-      velocity_metadata.publication_flags |= static_cast<std::uint32_t>(
-        VelocityDrawPublicationFlagBits::kCurrentMaterialWpoValid);
-      velocity_metadata.publication_flags |= static_cast<std::uint32_t>(
-        VelocityDrawPublicationFlagBits::kPreviousMaterialWpoValid);
-      velocity_metadata.publication_flags |= static_cast<std::uint32_t>(
-        VelocityDrawPublicationFlagBits::kCurrentMotionVectorStatusValid);
-      velocity_metadata.publication_flags |= static_cast<std::uint32_t>(
-        VelocityDrawPublicationFlagBits::kPreviousMotionVectorStatusValid);
-      if (material_wpo_history.previous_valid) {
-        velocity_metadata.publication_flags |= static_cast<std::uint32_t>(
-          VelocityDrawPublicationFlagBits::kMaterialWpoHistoryValid);
-      }
-      if (motion_vector_status_history.previous_valid) {
-        velocity_metadata.publication_flags |= static_cast<std::uint32_t>(
-          VelocityDrawPublicationFlagBits::kMotionVectorStatusHistoryValid);
+      for (const auto draw : draws.DrawsOf(shape, key.lod_index)) {
+        const auto& row = draws.Rows().At(draw);
+        if (row.part.submesh != key.submesh_index) {
+          continue;
+        }
+        moving.rows.at(draw.get()) = part.publications;
+        if (part.has_motion_vector_offset
+          && !row.passes.IsSet(PassMaskBit::kTransparent)) {
+          moving.motion_vector_draws.push_back({
+            .draw_index = draw.get(),
+            .state = PipelineStateOf(row.passes),
+          });
+        }
       }
     }
-
-    prepared_frame.current_material_wpo_publications
-      = storage.current_material_wpo_publications;
-    prepared_frame.previous_material_wpo_publications
-      = storage.previous_material_wpo_publications;
-    prepared_frame.current_motion_vector_status_publications
-      = storage.current_motion_vector_status_publications;
-    prepared_frame.previous_motion_vector_status_publications
-      = storage.previous_motion_vector_status_publications;
-    prepared_frame.velocity_draw_metadata = storage.velocity_draw_metadata;
-
-    prepared_frame.bindless_current_material_wpo_slot
-      = PublishTransientPayload(buffers.current_material_wpo,
-        std::span<const MaterialWpoPublication>(
-          storage.current_material_wpo_publications.data(),
-          storage.current_material_wpo_publications.size()),
-        "current material WPO");
-    prepared_frame.bindless_previous_material_wpo_slot
-      = PublishTransientPayload(buffers.previous_material_wpo,
-        std::span<const MaterialWpoPublication>(
-          storage.previous_material_wpo_publications.data(),
-          storage.previous_material_wpo_publications.size()),
-        "previous material WPO");
-    prepared_frame.bindless_current_motion_vector_status_slot
-      = PublishTransientPayload(buffers.current_motion_vector_status,
-        std::span<const MotionVectorStatusPublication>(
-          storage.current_motion_vector_status_publications.data(),
-          storage.current_motion_vector_status_publications.size()),
-        "current motion-vector status");
-    prepared_frame.bindless_previous_motion_vector_status_slot
-      = PublishTransientPayload(buffers.previous_motion_vector_status,
-        std::span<const MotionVectorStatusPublication>(
-          storage.previous_motion_vector_status_publications.data(),
-          storage.previous_motion_vector_status_publications.size()),
-        "previous motion-vector status");
-    prepared_frame.bindless_velocity_draw_metadata_slot
-      = PublishTransientPayload(buffers.velocity_draw_metadata,
-        std::span<const VelocityDrawMetadata>(
-          storage.velocity_draw_metadata.data(),
-          storage.velocity_draw_metadata.size()),
-        "velocity draw metadata");
+    std::ranges::stable_sort(
+      moving.motion_vector_draws, {}, [](const DrawWithState& draw) -> auto {
+        return sceneprep::BinOf(draw.state);
+      });
+    return moving;
   }
 
   auto PublishPreparedSceneFrame(const sceneprep::ScenePrepState& state,
@@ -616,6 +475,8 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
     ? runtime_motion_producer->GetPublishedSnapshot(
         observer_ptr { scene.get() })
     : nullptr;
+  const auto motion = CollectMaterialMotion(
+    runtime_motion_snapshot, renderer_.GetDeformationHistoryCache());
 
   for (const auto& view_entry : ctx.frame_views) {
     if (!view_entry.is_scene_view || view_entry.resolved_view == nullptr) {
@@ -627,7 +488,6 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
 
     const bool keeps_state = view_entry.view_state_handle
       != CompositionView::kInvalidViewStateHandle;
-    const auto camera = view_entry.resolved_view->CameraPosition();
     auto scene_view = observer_ptr<sceneprep::SceneView> {};
     auto shown_lods = observer_ptr<sceneprep::ShownLods> {};
     if (prepared_scene != nullptr) {
@@ -636,14 +496,15 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
       shown_lods.reset(&scene_view->lods);
       shown_lods->Choose(prepared_scene->GetLodInputs(),
         {
-          .position = camera,
+          .position = view_entry.resolved_view->CameraPosition(),
           .focal_length = view_entry.resolved_view->FocalLengthPixels(),
         });
     }
     scene_prep_->PrepareView(*scene, *view_entry.resolved_view,
       ctx.frame_sequence, scene_prep_state_, shown_lods);
     if (scene_view != nullptr) {
-      prepared_scene->PrepareDraws(*scene_view, camera,
+      prepared_scene->PrepareDraws(*scene_view,
+        sceneprep::ViewDepth { *view_entry.resolved_view },
         {
           .meshes = scene_prep_state_.GetGeometryResidency(),
           .materials = scene_prep_state_.GetMaterialResidency(),
@@ -668,26 +529,24 @@ void InitViewsModule::Execute(RenderContext& ctx, SceneTextures& scene_textures)
       = storage.shadow_texture_revisions;
     storage.prepared_frame.exposure
       = ResolvePreparedFrameExposure(*scene, view_entry, post_process_);
-    PublishVelocityPublications(renderer_, runtime_motion_snapshot,
-      scene_prep_state_.GetDrawMetadataEmitter(),
-      VelocityPublicationBuffers {
-        .current_material_wpo = current_material_wpo_buffer_.get(),
-        .previous_material_wpo = previous_material_wpo_buffer_.get(),
-        .current_motion_vector_status
-        = current_motion_vector_status_buffer_.get(),
-        .previous_motion_vector_status
-        = previous_motion_vector_status_buffer_.get(),
-        .velocity_draw_metadata = velocity_draw_metadata_buffer_.get(),
-      },
-      storage);
+    if (const auto draw_emitter = scene_prep_state_.GetDrawMetadataEmitter();
+      draw_emitter != nullptr) {
+      const auto of_draws = MotionOfDrawMetadata(
+        motion, draw_emitter->GetVelocityPublicationSources());
+      storage.prepared_frame.bindless_velocity_draw_metadata_slot
+        = PublishTransientPayload(velocity_draw_metadata_buffer_.get(),
+          std::span { of_draws }, "motion of the draw metadata");
+    }
     storage.published = true;
   }
-  if (prepared_scene != nullptr) {
-    UploadRows(*prepared_scene);
-  }
-
   std::erase_if(prepared_views_,
     [](const auto& entry) -> bool { return !entry.second.published; });
+
+  if (prepared_scene != nullptr) {
+    UploadRows(*prepared_scene);
+    PublishDraws(*prepared_scene);
+    PublishMotion(motion, *prepared_scene);
+  }
 }
 
 auto InitViewsModule::UploadRows(sceneprep::PreparedScene& scene) -> void
@@ -708,6 +567,68 @@ auto InitViewsModule::UploadRows(sceneprep::PreparedScene& scene) -> void
       = materials->GetProceduralGridMaterialsSrvIndex();
     storage.prepared_frame.bindless_shape_rows_slot
       = scene.Shapes().OnGpu().GetSrv();
+  }
+}
+
+auto InitViewsModule::PublishDraws(const sceneprep::PreparedScene& scene)
+  -> void
+{
+  const auto& draws = scene.Draws();
+  const auto opaque = draws.Bins().Runs();
+  for (auto& [view, storage] : prepared_views_) {
+    const auto& shown = scene.View(view);
+    storage.draw_runs = opaque;
+    storage.draw_runs.append_range(shown.draws.Runs(draws.Rows()));
+
+    auto& frame = storage.prepared_frame;
+    frame.scene.reset(&scene);
+    frame.view.reset(&shown);
+    frame.draw_runs = storage.draw_runs;
+    frame.opaque_runs = frame.draw_runs.first(opaque.size());
+    frame.transparent_runs = frame.draw_runs.subspan(opaque.size());
+    frame.transparent_triangle_count = shown.draws.TriangleCount(draws.Rows());
+    frame.draw_row_count = static_cast<std::uint32_t>(draws.Rows().RowCount());
+    frame.bindless_draw_rows_slot = draws.Rows().OnGpu().GetSrv();
+    frame.bindless_shown_lods_slot = shown.lods_on_gpu.OnGpu().GetSrv();
+  }
+}
+
+auto InitViewsModule::PublishMotion(const MaterialMotion& motion,
+  const sceneprep::PreparedScene& prepared) -> void
+{
+  if (motion.parts.empty()) {
+    return;
+  }
+  const auto current_offsets
+    = PublishTransientPayload(current_material_wpo_buffer_.get(),
+      std::span { motion.current_offsets }, "current material WPO");
+  const auto previous_offsets
+    = PublishTransientPayload(previous_material_wpo_buffer_.get(),
+      std::span { motion.previous_offsets }, "previous material WPO");
+  const auto current_motion_vectors
+    = PublishTransientPayload(current_motion_vector_status_buffer_.get(),
+      std::span { motion.current_motion_vectors },
+      "current motion-vector status");
+  const auto previous_motion_vectors
+    = PublishTransientPayload(previous_motion_vector_status_buffer_.get(),
+      std::span { motion.previous_motion_vectors },
+      "previous motion-vector status");
+
+  const auto scene = prepared.GetScene();
+  CHECK_F(scene != nullptr, "a scene that has ended is drawn");
+  const auto of_rows = MotionOfRows(motion, *scene, prepared);
+  const auto rows
+    = PublishTransientPayload(velocity_draw_metadata_buffer_.get(),
+      std::span { of_rows.rows }, "motion of the draws");
+  for (auto& [_, storage] : prepared_views_) {
+    storage.motion_vector_draws = of_rows.motion_vector_draws;
+    auto& frame = storage.prepared_frame;
+    frame.motion_vector_draws = storage.motion_vector_draws;
+    frame.bindless_current_material_wpo_slot = current_offsets;
+    frame.bindless_previous_material_wpo_slot = previous_offsets;
+    frame.bindless_current_motion_vector_status_slot = current_motion_vectors;
+    frame.bindless_previous_motion_vector_status_slot = previous_motion_vectors;
+    frame.bindless_draw_motion_slot = rows;
   }
 }
 

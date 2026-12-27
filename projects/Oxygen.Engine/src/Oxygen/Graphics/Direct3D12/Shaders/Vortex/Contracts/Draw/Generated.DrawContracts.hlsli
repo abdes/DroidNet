@@ -27,7 +27,13 @@ struct DrawFrameBindings
     uint velocity_draw_metadata_slot;
     // One DrawCullRecord per draw, in draw-metadata order.
     uint cull_records_slot;
+    // One DrawRow for each draw of the scene. The passes of a view draw from them, and shadows still from the draw metadata.
+    uint draw_rows_slot;
+    // What moves the vertices of each draw of draw_rows_slot. Invalid when no material of the scene does.
+    uint draw_motion_slot;
     uint _pad0;
+    uint _pad1;
+    uint _pad2;
 };
 
 // A DrawFrameBindings whose bindless slots are all invalid.
@@ -45,6 +51,8 @@ static DrawFrameBindings MakeInvalidDrawFrameBindings()
     value.previous_motion_vector_status_slot = K_INVALID_BINDLESS_INDEX;
     value.velocity_draw_metadata_slot = K_INVALID_BINDLESS_INDEX;
     value.cull_records_slot = K_INVALID_BINDLESS_INDEX;
+    value.draw_rows_slot = K_INVALID_BINDLESS_INDEX;
+    value.draw_motion_slot = K_INVALID_BINDLESS_INDEX;
     return value;
 }
 

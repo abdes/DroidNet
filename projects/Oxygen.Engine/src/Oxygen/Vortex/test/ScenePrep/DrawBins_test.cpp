@@ -1,4 +1,5 @@
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -9,6 +10,7 @@
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 
@@ -36,6 +38,43 @@ namespace {
       DrawBin::kHolesTwoSidedMirrored);
     EXPECT_EQ(BinOf(PassMask { kTransparent, kDoubleSided, kReverseWinding }),
       DrawBin::kTransparent);
+  }
+
+  NOLINT_TEST(DrawBinTest, StateOfABinLeadsBackToIt)
+  {
+    for (auto i = 0U; i < static_cast<unsigned>(DrawBin::kTransparent); ++i) {
+      const auto bin = static_cast<DrawBin>(i);
+      EXPECT_EQ(BinOf(StateOf(bin)), bin);
+      EXPECT_EQ(PipelineStateOf(StateOf(bin)), StateOf(bin));
+    }
+  }
+
+  //! A pass sets a pipeline for each run, and holes hide less than the rest.
+  NOLINT_TEST(DrawBinsTest, EachPipelineHasOneRunAndHolesComeLast)
+  {
+    const auto gfx = std::make_shared<vortex::testing::FakeGraphics>();
+    auto bins = DrawBins { observer_ptr { gfx.get() } };
+    EXPECT_TRUE(bins.Runs().empty());
+
+    // Two draws for each pipeline, as they come.
+    auto draw = 0U;
+    for (auto round = 0U; round < 2U; ++round) {
+      for (auto bin = kBinCount; bin > 0U; --bin) {
+        bins.Add(DrawIndex { draw++ }, static_cast<DrawBin>(bin - 1U));
+      }
+    }
+    const auto runs = bins.Runs();
+    ASSERT_EQ(runs.size(), 8U);
+    auto states = std::set<std::uint32_t> {};
+    for (const auto& run : runs) {
+      EXPECT_EQ(run.first, 0U);
+      EXPECT_EQ(run.count, 2U);
+      EXPECT_TRUE(states.insert(run.state.get()).second);
+    }
+    EXPECT_TRUE(
+      std::ranges::is_sorted(runs, {}, [](const DrawRun& run) -> bool {
+        return run.state.IsSet(PassMaskBit::kMasked);
+      }));
   }
 
   //! Draws come, go and need another pipeline. Each is in its bin once.

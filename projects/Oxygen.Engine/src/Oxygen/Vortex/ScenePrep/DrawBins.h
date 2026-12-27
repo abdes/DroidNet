@@ -13,6 +13,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Upload/PersistentStructuredBuffer.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -43,6 +44,12 @@ enum class DrawBin : std::uint8_t {
 };
 
 OXGN_VRTX_NDAPI auto BinOf(PassMask passes) -> DrawBin;
+
+//! What the pipeline of a bin needs, as from `PipelineStateOf`.
+/*!
+ \pre Not `kTransparent`, whose draws need different ones.
+*/
+OXGN_VRTX_NDAPI auto StateOf(DrawBin bin) -> PassMask;
 
 //! A place in a list of draws.
 using DrawSlot = NamedType<std::uint32_t, struct DrawSlotTag, Comparable>;
@@ -80,6 +87,10 @@ public:
   {
     return observer_ptr<const DrawListBuffer> { bins_[bin].on_gpu.get() };
   }
+
+  //! The bins that have draws, those without holes first, as the GPU has them
+  //! now. Without `kTransparent`.
+  OXGN_VRTX_NDAPI auto Runs() const -> std::vector<DrawRun>;
 
   //! Adds a batch for each bin with entries that the GPU does not have yet.
   /*!

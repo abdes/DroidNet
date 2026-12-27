@@ -33,15 +33,16 @@ static float4x4 LoadDrawCullWorld(uint draw_metadata_srv, uint shape_rows_srv,
     return shapes[metadata[draw_index].shape_index].world;
 }
 
-static ClipBox ProjectDrawBox(
-    float4x4 view_projection, float4x4 world, DrawCullRecord record)
+// `extent` is half of the size of the box.
+static ClipBox ProjectDrawBox(float4x4 view_projection, float4x4 world,
+    float3 center, float3 extent)
 {
     const float4x4 to_clip = mul(view_projection, world);
     ClipBox box;
-    box.center = mul(to_clip, float4(record.box_center, 1.0f));
-    box.axes[0] = mul(to_clip, float4(record.box_extent.x, 0.0f, 0.0f, 0.0f));
-    box.axes[1] = mul(to_clip, float4(0.0f, record.box_extent.y, 0.0f, 0.0f));
-    box.axes[2] = mul(to_clip, float4(0.0f, 0.0f, record.box_extent.z, 0.0f));
+    box.center = mul(to_clip, float4(center, 1.0f));
+    box.axes[0] = mul(to_clip, float4(extent.x, 0.0f, 0.0f, 0.0f));
+    box.axes[1] = mul(to_clip, float4(0.0f, extent.y, 0.0f, 0.0f));
+    box.axes[2] = mul(to_clip, float4(0.0f, 0.0f, extent.z, 0.0f));
     return box;
 }
 

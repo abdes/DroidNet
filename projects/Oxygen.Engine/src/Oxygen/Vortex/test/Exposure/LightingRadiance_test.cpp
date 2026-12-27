@@ -29,6 +29,7 @@
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/SceneRenderer/DepthPrePassPolicy.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
@@ -428,8 +429,7 @@ NOLINT_TEST_F(
             mesh_node.GetRenderable().ResolveSubmeshMaterial(
               oxygen::data::LodIndex { 0 }, oxygen::data::SubmeshIndex { 0 })));
           ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
-          // Register one material first, then the other, to exercise each
-          // actual material-sorted raster order; assert the resulting order.
+          // Both raster orders have to give the same picture.
           if (negative_first) {
             set_blocker(domain, 1);
           } else {
@@ -438,29 +438,17 @@ NOLINT_TEST_F(
           ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
           ASSERT_EQ(probe->raster_depths.size(), 2U);
           if (probe->raster_depths.at(0) != (negative_first ? 0.0F : .25F)) {
-            // Keep the image identical while reversing which scene node owns
-            // each surface; verify the renderer's resulting raster order.
-            const auto negative
-              = mesh_node.GetRenderable().ResolveSubmeshMaterial(
-                oxygen::data::LodIndex { 0 }, oxygen::data::SubmeshIndex { 0 });
-            const auto positive
-              = blocker.GetRenderable().ResolveSubmeshMaterial(
-                oxygen::data::LodIndex { 0 }, oxygen::data::SubmeshIndex { 0 });
-            ASSERT_TRUE(mesh_node.GetRenderable().SetMaterialOverride(
-              FirstSurfaceOf(mesh_node), positive));
-            ASSERT_TRUE(blocker.GetRenderable().SetMaterialOverride(
-              FirstSurfaceOf(blocker), negative));
-            mesh_node.GetTransform().SetLocalPosition({
-              0,
-              0,
-              .25F,
-            });
-            blocker.GetTransform().SetLocalPosition({
-              0,
-              0,
-              0,
-            });
-            std::swap(mesh_node, blocker);
+            // A draw that is shown again goes behind the others.
+            auto& first = negative_first ? blocker : mesh_node;
+            const auto show = [&first](const bool visible) -> void {
+              first.GetFlags().SetLocalValue(
+                scene::SceneNodeFlags::kVisible, visible);
+            };
+            show(false);
+            expected_draws = 1;
+            ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
+            show(true);
+            expected_draws = 2;
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0));
             ASSERT_EQ(probe->raster_depths.size(), 2U);
           }

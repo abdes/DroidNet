@@ -34,10 +34,8 @@ static inline BasePassMaterial LoadClippedBasePassMaterial(
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
     material.procedural_grid_material_constants_slot
         = draw_bindings.procedural_grid_material_constants_slot;
-    material.has_material = TryLoadDrawMaterialFromSlots(
-        draw_bindings.draw_metadata_slot,
-        draw_bindings.material_shading_constants_slot, draw_index,
-        material.draw_material);
+    material.has_material = TryLoadDrawMaterial(
+        draw_bindings, draw_index, material.draw_material);
     // A draw without its material is reported and never drawn.
     if (!material.has_material) {
         ReportGpuDebugInvalidMaterial(

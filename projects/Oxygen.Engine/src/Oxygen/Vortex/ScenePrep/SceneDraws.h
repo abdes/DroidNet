@@ -106,6 +106,11 @@ public:
     return (made_lods_.at(shape.get()) & (1U << lod.get())) != 0U;
   }
 
+  //! The draws of a shape at a LOD. None when it is hidden, or when they are
+  //! not there.
+  OXGN_VRTX_NDAPI auto DrawsOf(ShapeIndex shape, data::LodIndex lod) const
+    -> std::vector<DrawIndex>;
+
   [[nodiscard]] auto Rows() const noexcept -> const DrawRows& { return rows_; }
   [[nodiscard]] auto Bins() const noexcept -> const DrawBins& { return bins_; }
 

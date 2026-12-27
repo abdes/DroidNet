@@ -59,6 +59,7 @@ protected:
   struct Pane {
     ViewId view;
     glm::vec3 camera { 0.0F };
+    glm::vec3 direction { 1.0F, 0.0F, 0.0F }; //!< In which it looks.
   };
 
   auto SetUp() -> void override;

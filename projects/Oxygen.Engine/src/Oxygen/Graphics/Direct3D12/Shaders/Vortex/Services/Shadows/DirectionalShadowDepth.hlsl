@@ -152,7 +152,8 @@ ShadowDepthVSOutput VortexShadowDepthVS(uint vertex_id : SV_VertexID,
         return output;
     }
     const float4 world_position = ComputeMeshWorldPosition(shape.world,
-        vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index));
+        vertex.position, ResolveDrawWorldOffset(draw_bindings,
+            draw_bindings.velocity_draw_metadata_slot, draw_index));
     output.position = mul(target.light_view_projection, world_position);
 #if !defined(CUBE_SHADOW)
     float slope_bias = 0.0f;

@@ -86,9 +86,7 @@ src/Oxygen/Vortex/
     └── Stages/
         └── BasePass/
             ├── BasePassModule.h
-            ├── BasePassModule.cpp
-            ├── BasePassMeshProcessor.h
-            └── BasePassMeshProcessor.cpp
+            └── BasePassModule.cpp
 ```
 
 ### 2.2 Cross-Frame Owners
@@ -235,8 +233,9 @@ struct DrawFrameBindings {
 
 ### 3.3 Per-Draw Velocity Flags
 
-Velocity classification must live in draw metadata or a keyed auxiliary payload,
-not be reconstructed from `render_items[draw_index]`.
+Velocity classification must live in the row of a draw or a payload at its
+index. What materials do to vertices is published at the index of the draw
+(`draw_motion_slot`), and only when some material of the scene does something.
 
 Required per-draw truth:
 
@@ -330,33 +329,27 @@ Stage-9 internal order:
 
 ## 5. Execution Contract
 
-### 5.1 BasePassMeshProcessor
+### 5.1 What Is Drawn
 
-`BasePassMeshProcessor` consumes published draw metadata and emits stage-9 draw
-commands without re-traversing the scene.
-
-Required grouping dimensions:
-
-- material / shader family
-- geometry / LOD
-- masked vs opaque permutation
-- velocity-capable vs non-velocity-capable draw classification
+The opaque runs of `PreparedSceneFrame`: the
+[bins](../proposals/gpu-scene/README.md#drawbins) of the scene, one for each
+pipeline, those without holes first. Materials, meshes and LODs play no part in
+their order, since shaders find them by index and they are no state of the
+command list.
 
 ### 5.2 Stage Execution Flow
 
 ```text
 BasePassModule::Execute(ctx, scene_textures)
   ├─ validate deferred mode + current-view prepared-scene payload
-  ├─ build draw commands from PreparedSceneFrame + draw metadata
-  ├─ compact them into an indirect list on the GPU, keeping the view's drawn
+  ├─ compact the opaque runs into an indirect list on the GPU, keeping the view's drawn
   │  set (occlusion.md §5); deferred, forward, wireframe and the radiance
   │  replay draw the same list, the velocity auxiliary pass its own subset
   ├─ bind framebuffer with GBufferNormal/Material/BaseColor/CustomData
   │  + SceneColor + Velocity + SceneDepth
   ├─ clear color MRTs and Velocity (depth preserved if early-Z complete)
-  ├─ for each draw:
+  ├─ for each run, one command:
   │    ├─ choose opaque or ALPHA_TEST permutation
-  │    ├─ bind material resources + current/previous draw bindings
   │    ├─ vertex shader computes:
   │    │    - current position
   │    │    - previous position from previous rigid/deformation inputs
@@ -456,8 +449,8 @@ accumulation, and no `SceneVelocity` publication occur.
 Required proof surfaces:
 
 1. **Unit tests**
-   - draw metadata carries truthful velocity flags
-   - BasePassMeshProcessor selects masked vs opaque permutations correctly
+   - only parts whose material moves them have a motion
+   - runs with holes use the masked permutation, and each pipeline is set once
    - stage-9 result reports actual MRT binding / eligible draws / emitted draws
 2. **History-cache tests**
    - previous rigid transforms roll forward once per frame

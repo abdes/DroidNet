@@ -80,16 +80,17 @@ private:
   std::uint32_t mask_ { 0U };
 };
 
-//! One view's per-draw visibility for this frame, one `uint` per draw.
+//! One view's per-draw visibility for this frame, one `uint` at the index of
+//! each draw that was tested.
 /*!
  The buffer is in the shader-resource state. An invalid product means the
- view was not culled; lists then keep every candidate. Until phase 2 has run,
+ view was not culled; lists then keep every draw. Until phase 2 has run,
  `kPhase2Drawn` is clear for every draw.
 */
 struct DrawVisibilityProducts {
   observer_ptr<const graphics::Buffer> buffer;
   ShaderVisibleIndex srv { kInvalidShaderVisibleIndex };
-  std::uint32_t draw_count { 0U };
+  std::uint32_t draw_count { 0U }; //!< How many draws were tested.
   //! Phase 2 has written its bits; the visibility is final.
   bool phase2 { false };
 

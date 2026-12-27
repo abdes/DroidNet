@@ -60,15 +60,28 @@ CullingViewHistory::CullingViewHistory(std::string debug_name)
 CullingViewHistory::~CullingViewHistory() = default;
 
 auto CullingViewHistory::Prepare(graphics::CommandRecorder& recorder,
+  const std::shared_ptr<Graphics>& gfx, const std::uint32_t index_count,
+  const bool reset) -> std::optional<DrawCullHistory>
+{
+  const auto valid = *written_ && !reset;
+  *written_ = false;
+  if (!EnsureCapacity(recorder, gfx, index_count)) {
+    return std::nullopt;
+  }
+  return DrawCullHistory {
+    .history = observer_ptr<const graphics::Buffer> { history_->GetBuffer() },
+    .history_uav = history_->GetUav(),
+    .valid = valid,
+  };
+}
+
+auto CullingViewHistory::Prepare(graphics::CommandRecorder& recorder,
   const std::shared_ptr<Graphics>& gfx,
   upload::TransientStructuredBuffer& slot_words,
   const std::span<const PreparedSceneFrame::DrawSource> draws,
   const std::uint32_t draw_count, const bool reset)
   -> std::optional<DrawCullHistory>
 {
-  const auto valid = *written_ && !reset;
-  *written_ = false;
-
   const auto assignments = slots_.Update(draws);
   slot_words_.assign(draw_count, kNoHistorySlot);
   for (const auto& [word, assignment] :
@@ -80,25 +93,19 @@ auto CullingViewHistory::Prepare(graphics::CommandRecorder& recorder,
     || !allocation->TryWriteRange(
       std::span<const std::uint32_t>(slot_words_))) {
     LOG_F(ERROR, "{}: failed to upload the history slots", debug_name_);
+    ClearWritten();
     return std::nullopt;
   }
-  if (!EnsureCapacity(recorder, gfx)) {
-    return std::nullopt;
+  auto binding = Prepare(recorder, gfx, slots_.Capacity(), reset);
+  if (binding.has_value()) {
+    binding->slots_srv = allocation->srv;
   }
-  return DrawCullHistory {
-    .slots_srv = allocation->srv,
-    .history = observer_ptr<const graphics::Buffer> { history_->GetBuffer() },
-    .history_uav = history_->GetUav(),
-    .valid = valid,
-    .stats = nullptr,
-    .stats_uav = kInvalidShaderVisibleIndex,
-  };
+  return binding;
 }
 
 auto CullingViewHistory::EnsureCapacity(graphics::CommandRecorder& recorder,
-  const std::shared_ptr<Graphics>& gfx) -> bool
+  const std::shared_ptr<Graphics>& gfx, const std::uint32_t capacity) -> bool
 {
-  const auto capacity = slots_.Capacity();
   if (history_ != nullptr && history_->GetCapacity() >= capacity) {
     return true;
   }

@@ -82,7 +82,8 @@ ContactShadowCasterDepthVSOutput VortexContactShadowCasterDepthVS(
         return output;
     }
     output.position = ComputeMeshClipPosition(shape.world, vertex.position,
-        ResolveDrawWorldOffset(draw_bindings, draw_index),
+        ResolveDrawWorldOffset(draw_bindings,
+            draw_bindings.velocity_draw_metadata_slot, draw_index),
         pass_constants.view_matrix, pass_constants.projection_matrix);
     return output;
 }

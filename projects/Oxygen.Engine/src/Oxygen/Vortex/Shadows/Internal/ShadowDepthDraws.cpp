@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <cstdint>
 #include <ranges>
 #include <span>
@@ -18,8 +17,8 @@
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace oxygen::vortex::shadows::internal {
@@ -74,24 +73,18 @@ auto MakeShadowDepthPipeline(const graphics::TextureDesc& surface,
 }
 
 auto CollectShadowCasters(const PreparedSceneFrame& prepared_scene)
-  -> std::vector<occlusion::internal::IndirectDrawCandidate>
+  -> std::vector<DrawWithState>
 {
   const auto metadata = prepared_scene.GetDrawMetadata();
-  auto candidates = std::vector<occlusion::internal::IndirectDrawCandidate> {};
+  auto candidates = std::vector<DrawWithState> {};
   candidates.reserve(metadata.size());
-  for (const auto& [position, draw] : std::views::enumerate(metadata)) {
-    if (!draw.flags.IsSet(PassMaskBit::kShadowCaster)) {
-      continue;
+  for (const auto& [index, draw] : std::views::enumerate(metadata)) {
+    if (draw.flags.IsSet(PassMaskBit::kShadowCaster)) {
+      candidates.push_back({
+        .draw_index = static_cast<std::uint32_t>(index),
+        .state = PipelineStateOf(draw.flags),
+      });
     }
-    const auto draw_index = static_cast<std::uint32_t>(position);
-    candidates.push_back(occlusion::internal::IndirectDrawCandidate {
-      .draw_index = draw_index,
-      .vertex_count
-      = draw.is_indexed != 0U ? draw.index_count : draw.vertex_count,
-      .instance_count = (std::max)(draw.instance_count, 1U),
-      .raster_state
-      = vortex::internal::ResolveMeshRasterState(metadata, draw_index),
-    });
   }
   return candidates;
 }

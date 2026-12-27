@@ -26,19 +26,23 @@ auto DrawRows::OnFrameStart(const frame::Slot slot) -> void
   indices_.OnBeginFrame(slot);
 }
 
-auto DrawRows::Add(const DrawOnCpu& draw, const DrawRow& row) -> DrawHandle
+auto DrawRows::Add(const DrawPart& part, const DrawRow& row) -> DrawHandle
 {
   const auto handle = indices_.Allocate();
   if (on_cpu_.size() < indices_.IndexCount()) {
     on_cpu_.resize(indices_.IndexCount());
   }
-  on_cpu_.at(handle.index.get()) = draw;
+  on_cpu_.at(handle.index.get()).part = part;
   Write(handle.index, row);
   return handle;
 }
 
 auto DrawRows::Write(const DrawIndex draw, const DrawRow& row) -> void
 {
+  auto& on_cpu = on_cpu_.at(draw.get());
+  on_cpu.passes = row.passes;
+  on_cpu.vertex_count
+    = row.is_indexed != 0U ? row.index_count : row.vertex_count;
   unsent_.insert_or_assign(draw, row);
 }
 

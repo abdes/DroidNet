@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -33,6 +34,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Vortex/ScenePrep/ShownLodsOnGpu.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Hzb/HzbPyramidBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Hzb/HzbPyramidTexture.h>
@@ -44,6 +46,7 @@
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
@@ -56,9 +59,10 @@ using oxygen::ViewId;
 using oxygen::graphics::CommandRecorder;
 using oxygen::graphics::ResourceStates;
 using oxygen::graphics::Texture;
-using oxygen::vortex::DrawCullFlagBits;
 using oxygen::vortex::DrawCullRecord;
 using oxygen::vortex::DrawMetadata;
+using oxygen::vortex::DrawRow;
+using oxygen::vortex::DrawRun;
 using oxygen::vortex::DrawVisibilityBit;
 using oxygen::vortex::DrawVisibilityPredicate;
 using oxygen::vortex::DrawVisibilityProducts;
@@ -78,11 +82,12 @@ using oxygen::vortex::occlusion::internal::DrawCullDepth;
 using oxygen::vortex::occlusion::internal::DrawCullHistory;
 using oxygen::vortex::occlusion::internal::DrawCullInputs;
 using oxygen::vortex::occlusion::internal::DrawCullPass;
-using oxygen::vortex::occlusion::internal::IndirectDrawCandidate;
+using oxygen::vortex::occlusion::internal::DrawCullSet;
 using oxygen::vortex::occlusion::internal::IndirectDrawCommand;
 using oxygen::vortex::occlusion::internal::IndirectDrawList;
 using oxygen::vortex::occlusion::internal::IndirectListBuilder;
 using oxygen::vortex::occlusion::internal::OcclusionPyramidBinding;
+using oxygen::vortex::sceneprep::LodWord;
 
 constexpr std::uint32_t kExtent = 64U;
 constexpr auto kCommandUints
@@ -249,13 +254,28 @@ protected:
     return texture;
   }
 
-  //! Uploads `draws` as this frame's prepared scene.
+  //! Uploads `draws` as this frame's prepared scene. The index of each is its
+  //! place in `draws`. A shape shows LOD 0 when `shown_lods` does not have it.
   auto PrepareScene(const std::span<const TestDraw> draws,
-    const std::span<const glm::mat4> worlds) -> void
+    const std::span<const glm::mat4> worlds,
+    std::vector<std::uint8_t> shown_lods = {}) -> void
   {
     metadata_.assign(draws.size(), DrawMetadata {});
     records_.clear();
     sources_.clear();
+    auto rows = std::vector<DrawRow> {};
+    auto list = std::vector<std::uint32_t> {};
+    for (const auto& draw : draws) {
+      list.push_back(static_cast<std::uint32_t>(rows.size()));
+      rows.push_back({
+        .vertex_count = 3U,
+        .shape_index = ShapeIndex { draw.transform },
+        .lod = draw.source.lod_index.get(),
+        .box_center = draw.record.box_center,
+        .box_extent = draw.record.box_extent,
+      });
+    }
+    shown_lods.resize(((worlds.size() + 3U) / 4U) * 4U);
     for (const auto& [metadata, draw] : std::views::zip(metadata_, draws)) {
       metadata.shape_index = ShapeIndex { draw.transform };
       metadata.instance_count = 1U;
@@ -270,7 +290,28 @@ protected:
     const auto shapes = MakeShapeRows(worlds);
     const auto [shapes_buffer, shapes_srv] = MakeUploadBuffer(
       std::span<const ShapeRow>(shapes), "Occlusion test shapes");
-    scene_buffers_ = { metadata_buffer, records_buffer, shapes_buffer };
+    const auto [rows_buffer, rows_srv]
+      = MakeUploadBuffer(std::span<const DrawRow>(rows), "Occlusion test rows");
+    const auto [list_buffer, list_srv] = MakeUploadBuffer(
+      std::span<const std::uint32_t>(list), "Occlusion test list of draws");
+    auto lod_words = std::vector<LodWord>(shown_lods.size() / sizeof(LodWord));
+    std::memcpy(lod_words.data(), shown_lods.data(), shown_lods.size());
+    const auto [lods_buffer, lods_srv] = MakeUploadBuffer(
+      std::span<const LodWord>(lod_words), "Occlusion test LODs");
+    scene_buffers_ = {
+      metadata_buffer,
+      records_buffer,
+      shapes_buffer,
+      rows_buffer,
+      list_buffer,
+      lods_buffer,
+    };
+    runs_ = {
+      {
+        .list = list_srv,
+        .count = static_cast<std::uint32_t>(draws.size()),
+      },
+    };
 
     frame_ = PreparedSceneFrame {};
     frame_.draw_metadata_bytes = std::as_bytes(std::span(metadata_));
@@ -278,6 +319,10 @@ protected:
     frame_.bindless_draw_metadata_slot = metadata_srv;
     frame_.bindless_draw_cull_records_slot = records_srv;
     frame_.bindless_shape_rows_slot = shapes_srv;
+    frame_.draw_runs = runs_;
+    frame_.draw_row_count = static_cast<std::uint32_t>(draws.size());
+    frame_.bindless_draw_rows_slot = rows_srv;
+    frame_.bindless_shown_lods_slot = lods_srv;
   }
 
   auto PrepareScene(const std::span<const TestDraw> draws) -> void
@@ -340,6 +385,7 @@ protected:
       .frame_slot = ctx_.frame_slot,
       .prepared_frame
       = oxygen::observer_ptr<const PreparedSceneFrame> { &frame_ },
+      .draws = DrawCullSet::kDrawMetadata,
       .view_projection = view_projection,
       .depth = linear_depth,
       .viewport = view_->Viewport(),
@@ -410,7 +456,8 @@ protected:
   std::vector<DrawMetadata> metadata_;
   std::vector<DrawCullRecord> records_;
   std::vector<PreparedSceneFrame::DrawSource> sources_;
-  std::array<std::shared_ptr<oxygen::graphics::Buffer>, 3> scene_buffers_;
+  std::vector<DrawRun> runs_;
+  std::vector<std::shared_ptr<oxygen::graphics::Buffer>> scene_buffers_;
   PreparedSceneFrame frame_;
 };
 
@@ -528,11 +575,10 @@ NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, OrientedBoxesCullTighterThanAabbs)
     glm::translate(glm::mat4 { 1.0F }, glm::vec3 { 4.0F, 0.0F, -10.0F }) * lean,
     glm::translate(glm::mat4 { 1.0F }, glm::vec3 { 6.5F, 0.0F, -10.0F }) * lean,
   };
-  // The world AABB of the plank at transform 1.
+  // The world AABB of the plank at transform 1, for a shape at the origin.
   const auto aabb = DrawCullRecord {
     .box_center = { 4.0F, 0.0F, -10.0F },
     .box_extent = { 0.89F, 0.2F, 3.97F },
-    .flags = ToUnderlying(DrawCullFlagBits::kWorldSpaceBox),
   };
   const auto draws = std::array {
     Anchor(),
@@ -549,30 +595,49 @@ NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, OrientedBoxesCullTighterThanAabbs)
       kDrawnInPhase1, kOccluded, kDrawnInPhase2, kDrawnInPhase2 }));
 }
 
-//! A LOD switch starts a new history, and a camera cut resets all of it;
-//! neither drops a visible draw.
+//! A view draws a shape only at the LOD that it shows. Neither another LOD nor
+//! a camera cut drops a visible draw.
 NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, LodSwitchAndCameraCutKeepVisibleDraws)
 {
   auto module = OcclusionModule(*renderer_, Enabled());
   const auto view = ViewId { 1U };
   const auto walled = MakeDepth(std::array { kWall });
-  const auto lod0
-    = TestDraw { .record = BesideWall(), .source = Source(1U, 0U) };
-  const auto lod1
-    = TestDraw { .record = BesideWall(), .source = Source(1U, 1U) };
-  const auto hidden = TestDraw { .record = BehindWall(), .source = Source(2U) };
+  const auto draws = std::array {
+    TestDraw { .record = BesideWall(), .source = Source(1U, 0U) },
+    TestDraw { .record = BesideWall(), .source = Source(1U, 1U) },
+    TestDraw { .record = BehindWall(), .source = Source(2U), .transform = 1U },
+  };
+  const auto worlds = std::array { glm::mat4 { 1.0F }, glm::mat4 { 1.0F } };
 
-  PrepareScene(std::array { lod0, hidden });
+  PrepareScene(draws, worlds, { 0U, 0U });
   (void)RunFrame(module, view, *walled);
   EXPECT_EQ(RunFrame(module, view, *walled),
-    (std::vector { kDrawnInPhase1, kOccluded }));
+    (std::vector { kDrawnInPhase1, 0U, kOccluded }));
 
-  PrepareScene(std::array { lod1, hidden });
+  PrepareScene(draws, worlds, { 1U, 0U });
   EXPECT_EQ(RunFrame(module, view, *walled),
-    (std::vector { kDrawnInPhase2, kOccluded }));
+    (std::vector { 0U, kDrawnInPhase2, kOccluded }));
 
   EXPECT_EQ(RunFrame(module, view, *walled, true),
-    (std::vector { kDrawnInPhase1, kDrawnButOccluded }));
+    (std::vector { 0U, kDrawnInPhase1, kDrawnButOccluded }));
+}
+
+//! A crate goes, and another one gets its index. What the view remembers is of
+//! the first one, and must not hide the second.
+NOLINT_TEST_F(
+  TwoPhaseOcclusionGpuTest, DrawWithTheIndexOfAHiddenOneIsDrawnAtOnce)
+{
+  auto module = OcclusionModule(*renderer_, Enabled());
+  const auto view = ViewId { 1U };
+  const auto walled = MakeDepth(std::array { kWall });
+  PrepareScene(
+    std::array { TestDraw { .record = BehindWall(), .source = Source(1U) } });
+  (void)RunFrame(module, view, *walled);
+  EXPECT_EQ(RunFrame(module, view, *walled), std::vector { kOccluded });
+
+  PrepareScene(
+    std::array { TestDraw { .record = BesideWall(), .source = Source(2U) } });
+  EXPECT_EQ(RunFrame(module, view, *walled), std::vector { kDrawnInPhase2 });
 }
 
 //! A large mesh split into mesh views, half behind the wall, draws only its
@@ -691,13 +756,8 @@ NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, DrawnListsHoldExactlyTheFinalSet)
   const auto bits = RunFrame(module, view, *walled);
 
   auto builder = IndirectListBuilder(*renderer_, "Occlusion test list");
-  auto candidates = std::vector<IndirectDrawCandidate> {};
   auto expected = std::vector<std::uint32_t> {};
   for (std::uint32_t draw = 0U; draw < draws.size(); ++draw) {
-    candidates.push_back(IndirectDrawCandidate {
-      .draw_index = draw,
-      .vertex_count = 3U,
-    });
     if ((bits.at(draw) & (kPhase1 | kPhase2)) != 0U) {
       expected.insert(expected.end(), { 3U, 1U, 0U, draw });
     }
@@ -706,7 +766,11 @@ NOLINT_TEST_F(TwoPhaseOcclusionGpuTest, DrawnListsHoldExactlyTheFinalSet)
   const auto list = SubmitCommands(
     "Occlusion test list", [&](CommandRecorder& recorder) -> IndirectDrawList {
       return builder.Build(recorder, ctx_.frame_sequence, ctx_.frame_slot,
-        candidates, visibility, DrawVisibilityPredicate::Drawn());
+        {
+          .runs = frame_.draw_runs,
+          .draw_rows = frame_.bindless_draw_rows_slot,
+        },
+        visibility, DrawVisibilityPredicate::Drawn());
     });
   WaitForQueueIdle();
   ASSERT_EQ(list.segments.size(), 1U);

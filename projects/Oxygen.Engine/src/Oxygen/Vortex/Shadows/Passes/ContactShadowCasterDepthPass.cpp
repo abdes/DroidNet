@@ -41,10 +41,10 @@
 #include <Oxygen/Vortex/Internal/RetainedTexturePool.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
 #include <Oxygen/Vortex/Renderer.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/DepthPrepass/DepthPrepassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
+#include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
 #include <Oxygen/Vortex/Shadows/Passes/ContactShadowCasterDepthPass.h>
 #include <Oxygen/Vortex/Shadows/Passes/Generated.ShadowPassContracts.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
@@ -65,7 +65,6 @@ ContactShadowCasterDepthPass::ContactShadowCasterDepthPass(Renderer& renderer)
       renderer.GetLightingStagingProvider(), kPassConstantsStride,
       observer_ptr { &renderer.GetInlineTransfersCoordinator() },
       "Vortex.ContactShadowCasterDepth.PassConstants")
-  , mesh_processor_(std::make_unique<DepthPrepassMeshProcessor>(renderer))
   , draw_cull_(std::make_unique<occlusion::internal::DrawCullPass>(
       renderer, "Vortex.Stage8.ContactShadowCasterDepth.DrawCull"))
   , list_builder_(std::make_unique<occlusion::internal::IndirectListBuilder>(
@@ -182,7 +181,6 @@ auto ContactShadowCasterDepthPass::Record(const PreparedViewShadowInput& input,
     return {};
   }
   renderer_.GetDiagnosticsService().AttachGpuTimelineCollector(*recorder);
-  mesh_processor_->BuildDrawCommands(*input.prepared_scene, &view, true, true);
   {
     graphics::GpuEventScope scope(*recorder,
       gpu_work::kContactShadowCasterDepthLabel,
@@ -198,14 +196,18 @@ auto ContactShadowCasterDepthPass::Record(const PreparedViewShadowInput& input,
         .frame_sequence = sequence_,
         .frame_slot = slot_,
         .prepared_frame = input.prepared_scene,
+        .draws = occlusion::internal::DrawCullSet::kDrawMetadata,
         .view_projection = view.ProjectionMatrix() * view.ViewMatrix(),
         .viewport = clipped.viewport,
         .scissors = clipped.scissors,
       });
+    const auto runs = list_builder_->Upload(
+      sequence_, slot_, internal::CollectShadowCasters(*input.prepared_scene));
     const auto draw_list = list_builder_->Build(*recorder, sequence_, slot_,
-      occlusion::internal::MakeIndirectDrawCandidates(
-        input.prepared_scene->GetDrawMetadata(),
-        mesh_processor_->GetDrawCommands()),
+      {
+        .runs = runs,
+        .draw_metadata = input.prepared_scene->bindless_draw_metadata_slot,
+      },
       visibility, DrawVisibilityPredicate::Drawn());
     recorder->RequireResourceState(
       *texture, graphics::ResourceStates::kDepthWrite);

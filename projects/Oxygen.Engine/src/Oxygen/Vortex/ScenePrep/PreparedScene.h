@@ -12,8 +12,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <glm/vec3.hpp>
-
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
@@ -30,7 +28,9 @@
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
+#include <Oxygen/Vortex/ScenePrep/ShownLodsOnGpu.h>
 #include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
+#include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -47,11 +47,13 @@ namespace oxygen::vortex::sceneprep {
 //! What one view keeps of a scene from frame to frame.
 struct SceneView {
   explicit SceneView(const observer_ptr<Graphics> gfx)
-    : draws(gfx)
+    : lods_on_gpu(gfx)
+    , draws(gfx)
   {
   }
 
   ShownLods lods;
+  ShownLodsOnGpu lods_on_gpu;
   ViewDraws draws;
 };
 
@@ -100,16 +102,22 @@ public:
   */
   OXGN_VRTX_NDAPI auto StartView(ViewId view, bool keeps_state) -> SceneView&;
 
+  //! \pre The view was started.
+  [[nodiscard]] auto View(const ViewId view) const -> const SceneView&
+  {
+    return views_.at(view);
+  }
+
   //! Makes the draws that the view shows and that are not there yet, and puts
   //! those that are transparent in order.
   /*!
    \pre The LODs of the view are chosen, and the scene is there.
   */
-  OXGN_VRTX_API auto PrepareDraws(SceneView& view, const glm::vec3& camera,
+  OXGN_VRTX_API auto PrepareDraws(SceneView& view, const ViewDepth& depth,
     const DrawContent& content) -> void;
 
   //! Sends what changed since the last time, and nothing else: places, draws,
-  //! bins and the lists of the views.
+  //! bins, and the LODs and lists of the views.
   /*!
    \return False when they could not be sent. The scene must not be drawn then.
   */
@@ -130,6 +138,10 @@ public:
   {
     return changed_;
   }
+
+  //! The draws that a view shows of a node. None when it is hidden.
+  OXGN_VRTX_NDAPI auto DrawsOf(const SceneView& view,
+    const scene::NodeHandle& node) const -> std::vector<DrawIndex>;
 
   //! What the views choose their LODs from.
   [[nodiscard]] auto GetLodInputs() const noexcept -> const LodInputs&

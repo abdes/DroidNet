@@ -29,12 +29,15 @@ namespace oxygen::vortex {
 
 struct RenderContext;
 class Renderer;
+namespace occlusion::internal {
+  class IndirectListBuilder;
+} // namespace occlusion::internal
 
 //! Renders on-demand pick requests and resolves their readbacks.
 /*!
- A request draws the current view's pickable draws (main-view-visible opaque,
- masked and translucent geometry, alpha-tested where masked) into an RG32 UINT
- target the size of the pick rectangle: draw index plus one and device depth,
+ A request draws all draws in the frustum of the current view (opaque, masked
+ and translucent geometry, alpha-tested where masked) into an RG32 UINT target
+ the size of the pick rectangle: draw index plus one and device depth,
  depth-tested so each pixel keeps the nearest surface. The target is copied to
  a readback and resolved into per-node hits when it lands, a few frames later.
 */
@@ -84,6 +87,7 @@ private:
   };
 
   Renderer& renderer_;
+  std::unique_ptr<occlusion::internal::IndirectListBuilder> list_builder_;
   std::vector<PendingPick> pending_;
 };
 

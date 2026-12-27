@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <iterator>
 #include <memory>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -324,7 +325,7 @@ auto SceneDraws::MakePart(const MakeInput& input,
       .box_extent = box.value_or(resources::DrawBox {}).extent,
       .always_visible = box.has_value() ? 0U : 1U,
     };
-    const auto draw = DrawOnCpu {
+    const auto part = DrawPart {
       .shape = input.shape,
       .lod = input.lod,
       .submesh = submesh,
@@ -332,11 +333,11 @@ auto SceneDraws::MakePart(const MakeInput& input,
     };
     const auto known
       = std::ranges::find_if(last, [&](const MadeDraw& was) -> bool {
-          return rows_.At(was.row.index) == draw;
+          return rows_.At(was.row.index).part == part;
         });
     auto handle = DrawHandle {};
     if (known == last.end()) {
-      handle = rows_.Add(draw, row);
+      handle = rows_.Add(part, row);
     } else {
       handle = known->row;
       last.erase(known);
@@ -373,6 +374,23 @@ auto SceneDraws::ReleaseOutdated() -> void
     });
   }
   outdated_.clear();
+}
+
+auto SceneDraws::DrawsOf(const ShapeIndex shape, const data::LodIndex lod) const
+  -> std::vector<DrawIndex>
+{
+  const auto index = std::size_t { shape.get() };
+  if (index >= shapes_.size() || !shapes_.at(index).shown
+    || !HasDraws(shape, lod)) {
+    return {};
+  }
+  const auto& lods = shapes_.at(index).lods;
+  const auto made = std::ranges::find(lods, lod, &MadeLod::lod);
+  CHECK_F(made != lods.end(), "the draws of LOD {} are not there", lod.get());
+  return made->draws
+    | std::views::transform(
+      [](const MadeDraw& draw) -> DrawIndex { return draw.row.index; })
+    | std::ranges::to<std::vector>();
 }
 
 auto SceneDraws::AddBatches(

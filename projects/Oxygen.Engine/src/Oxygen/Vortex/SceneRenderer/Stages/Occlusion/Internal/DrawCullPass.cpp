@@ -41,6 +41,7 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/Generated.OcclusionContracts.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
@@ -104,6 +105,26 @@ namespace {
       buffer, graphics::ResourceStates::kCommon, true);
   }
 
+  //! How many draws are tested.
+  auto TestedDrawCount(const DrawCullInputs& inputs) -> std::uint32_t
+  {
+    const auto& frame = *inputs.prepared_frame;
+    return inputs.draws == DrawCullSet::kRuns
+      ? DrawCountOf(frame.draw_runs)
+      : static_cast<std::uint32_t>(frame.GetDrawMetadata().size());
+  }
+
+  //! Whether the GPU has what a cull reads of the draws.
+  auto AreDrawsPublished(const DrawCullInputs& inputs) -> bool
+  {
+    const auto& frame = *inputs.prepared_frame;
+    return inputs.draws == DrawCullSet::kRuns
+      ? frame.bindless_draw_rows_slot.IsValid()
+        && frame.bindless_shown_lods_slot.IsValid()
+      : frame.bindless_draw_metadata_slot.IsValid()
+        && frame.bindless_draw_cull_records_slot.IsValid();
+  }
+
   auto MakePassConstants(const DrawCullInputs& inputs,
     const ShaderVisibleIndex visibility_uav, const std::uint32_t draw_count)
     -> OcclusionCullPassConstants
@@ -112,6 +133,7 @@ namespace {
     auto flags = std::uint32_t { 0U };
     flags |= inputs.occlusion_enabled ? kOcclusionEnabledFlag : 0U;
     flags |= inputs.history.valid ? kHistoryValidFlag : 0U;
+    const auto culls_runs = inputs.draws == DrawCullSet::kRuns;
     return OcclusionCullPassConstants {
       .view_projection = inputs.view_projection,
       .viewport
@@ -136,6 +158,9 @@ namespace {
       .cascade_records_srv = inputs.cascade_records_srv,
       .cascade_index = inputs.cascade_index,
       .receiver_mask_srv = inputs.receiver_mask_srv,
+      .draw_rows_srv
+      = culls_runs ? frame.bindless_draw_rows_slot : kInvalidShaderVisibleIndex,
+      .shown_lods_srv = frame.bindless_shown_lods_slot,
     };
   }
 
@@ -175,6 +200,7 @@ struct DrawCullPass::Impl {
   observer_ptr<Renderer> renderer;
   std::string debug_name;
   std::optional<upload::TransientStructuredBuffer> pass_constants;
+  std::optional<upload::TransientStructuredBuffer> runs;
   //! One pipeline per `Kernel`.
   std::array<std::optional<graphics::ComputePipelineDesc>, kKernelCount>
     pipelines;
@@ -222,20 +248,41 @@ struct DrawCullPass::Impl {
     return found == used.end() ? nullptr : found->get();
   }
 
-  //! Publishes one phase's constants; nothing when the upload fails.
-  auto PublishConstants(
-    const DrawCullInputs& inputs, const OcclusionCullPassConstants& constants)
-    -> std::optional<ShaderVisibleIndex>
+  auto EnsureUploads() -> void
   {
-    if (!pass_constants.has_value()) {
-      auto gfx = renderer->GetGraphics();
-      pass_constants.emplace(observer_ptr { gfx.get() },
-        renderer->GetStagingProvider(),
-        static_cast<std::uint32_t>(sizeof(OcclusionCullPassConstants)),
-        observer_ptr { &renderer->GetInlineTransfersCoordinator() },
-        debug_name + ".PassConstants");
+    if (pass_constants.has_value()) {
+      return;
     }
+    const auto gfx = renderer->GetGraphics();
+    const auto make
+      = [&](const std::uint32_t stride,
+          const char* suffix) -> upload::TransientStructuredBuffer {
+      return { observer_ptr { gfx.get() }, renderer->GetStagingProvider(),
+        stride, observer_ptr { &renderer->GetInlineTransfersCoordinator() },
+        debug_name + suffix };
+    };
+    pass_constants.emplace(
+      make(sizeof(OcclusionCullPassConstants), ".PassConstants"));
+    runs.emplace(make(sizeof(ListedRun), ".Runs"));
+  }
+
+  //! Publishes one phase's constants, and the runs that they name; nothing when
+  //! the upload fails.
+  auto PublishConstants(const DrawCullInputs& inputs,
+    OcclusionCullPassConstants constants) -> std::optional<ShaderVisibleIndex>
+  {
+    EnsureUploads();
     pass_constants->OnFrameStart(inputs.frame_sequence, inputs.frame_slot);
+    runs->OnFrameStart(inputs.frame_sequence, inputs.frame_slot);
+    if (inputs.draws == DrawCullSet::kRuns) {
+      const auto& draw_runs = inputs.prepared_frame->draw_runs;
+      constants.runs_srv = PublishRuns(*runs, draw_runs);
+      constants.run_count = static_cast<std::uint32_t>(draw_runs.size());
+      if (!constants.runs_srv.IsValid()) {
+        LOG_F(ERROR, "{}: failed to publish the runs", debug_name);
+        return std::nullopt;
+      }
+    }
     const auto allocation = pass_constants->Allocate(1U);
     if (!allocation.has_value() || !allocation->TryWriteObject(constants)) {
       LOG_F(ERROR, "{}: failed to publish the pass constants", debug_name);
@@ -299,11 +346,8 @@ auto DrawCullPass::RunPhase1(graphics::CommandRecorder& recorder,
     || inputs.frame_slot == frame::kInvalidSlot) {
     return {};
   }
-  const auto& prepared_frame = *inputs.prepared_frame;
-  const auto draw_count
-    = static_cast<std::uint32_t>(prepared_frame.GetDrawMetadata().size());
-  if (draw_count == 0U || !prepared_frame.bindless_draw_metadata_slot.IsValid()
-    || !prepared_frame.bindless_draw_cull_records_slot.IsValid()) {
+  const auto draw_count = TestedDrawCount(inputs);
+  if (draw_count == 0U || !AreDrawsPublished(inputs)) {
     return {};
   }
 
@@ -312,7 +356,10 @@ auto DrawCullPass::RunPhase1(graphics::CommandRecorder& recorder,
     return {};
   }
   auto& visibility = impl_->AcquireVisibilityBuffer(inputs.frame_sequence);
-  if (!visibility.Ensure(gfx, draw_count)) {
+  const auto index_count = inputs.draws == DrawCullSet::kRuns
+    ? inputs.prepared_frame->draw_row_count
+    : draw_count;
+  if (!visibility.Ensure(gfx, index_count)) {
     return {};
   }
   const auto constants = impl_->PublishConstants(

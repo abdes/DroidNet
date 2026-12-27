@@ -143,9 +143,8 @@ Design: LLD §5.1, §5.5, §5.6, §8.
 - [ ] `OcclusionCull.hlsl` and `DrawCullPass.cpp`: translated clip matrix
       (`OcclusionModule.cpp:245-252`); world-space boxes translated with
       `DFSubtractDemote`; draw-bound debug boxes in `T`.
-- [ ] `Vortex/ScenePrep/Extractors.h`, `DepthPrepassMeshProcessor.cpp:60`,
-      `TranslucencyMeshProcessor.cpp:45`: frustum, LOD and sort distances in
-      translated space, computed in double.
+- [ ] `Vortex/ScenePrep/Extractors.h` and `ViewDraws.cpp`: frustum, LOD and sort
+      distances in translated space, computed in double.
 - [ ] **Tests.** G1; a CPU visibility test at 100 km comparing translated and
       double reference culling.
 

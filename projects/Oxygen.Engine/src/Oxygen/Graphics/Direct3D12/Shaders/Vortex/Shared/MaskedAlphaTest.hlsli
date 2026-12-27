@@ -7,8 +7,8 @@
 #ifndef OXYGEN_D3D12_SHADERS_RENDERER_MASKEDALPHATEST_HLSLI
 #define OXYGEN_D3D12_SHADERS_RENDERER_MASKEDALPHATEST_HLSLI
 
-// Pure masked alpha test: callers pass the draw-metadata and material slots or
-// the material. Camera passes resolve them through MaskedAlphaTestView.hlsli.
+// Pure masked alpha test: callers pass the bindings of the draws or the
+// material. Camera passes resolve them through MaskedAlphaTestView.hlsli.
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
 #include "Vortex/Contracts/Definitions/MaterialFlags.hlsli"
@@ -22,61 +22,45 @@ struct MaskedAlphaTestResult {
   float cutoff;
 };
 
-// A draw's material with the draw-metadata fields material evaluation needs.
+// A draw's material, with what else material evaluation needs of the draw.
 struct DrawMaterial {
   MaterialShadingConstants constants;
   uint material_handle;
   uint primitive_flags;
 };
 
-static inline bool TryLoadDrawMaterialFromSlots(uint draw_metadata_slot,
-  uint material_shading_constants_slot, uint draw_index,
-  out DrawMaterial material)
+static inline bool TryLoadMaterial(uint material_shading_constants_slot,
+  uint material_index, out MaterialShadingConstants material)
 {
-  material = (DrawMaterial)0;
-
-  if (draw_metadata_slot == K_INVALID_BINDLESS_INDEX
-    || material_shading_constants_slot == K_INVALID_BINDLESS_INDEX
-    || !BX_IN_MATERIALS(draw_metadata_slot)
+  material = (MaterialShadingConstants)0;
+  if (material_shading_constants_slot == K_INVALID_BINDLESS_INDEX
     || !BX_IN_MATERIALS(material_shading_constants_slot)) {
     return false;
   }
-
-  StructuredBuffer<DrawMetadata> draw_meta_buffer
-    = ResourceDescriptorHeap[draw_metadata_slot];
-  uint draw_count = 0u;
-  uint draw_stride = 0u;
-  draw_meta_buffer.GetDimensions(draw_count, draw_stride);
-  if (draw_index >= draw_count) {
-    return false;
-  }
-
-  const DrawMetadata meta = draw_meta_buffer[draw_index];
-
   StructuredBuffer<MaterialShadingConstants> materials
     = ResourceDescriptorHeap[material_shading_constants_slot];
   uint material_count = 0u;
   uint material_stride = 0u;
   materials.GetDimensions(material_count, material_stride);
-  if (meta.material_handle >= material_count) {
+  if (material_index >= material_count) {
     return false;
   }
-
-  material.constants = materials[meta.material_handle];
-  material.material_handle = meta.material_handle;
-  material.primitive_flags = meta.primitive_flags;
+  material = materials[material_index];
   return true;
 }
 
-static inline bool TryLoadMaterialFromSlots(uint draw_metadata_slot,
-  uint material_shading_constants_slot, uint draw_index,
-  out MaterialShadingConstants material)
+static inline bool TryLoadDrawMaterial(
+  DrawFrameBindings bindings, uint draw_index, out DrawMaterial material)
 {
-  DrawMaterial draw_material;
-  const bool loaded = TryLoadDrawMaterialFromSlots(draw_metadata_slot,
-    material_shading_constants_slot, draw_index, draw_material);
-  material = draw_material.constants;
-  return loaded;
+  material = (DrawMaterial)0;
+  DrawRow draw;
+  if (!TryLoadDrawRow(bindings.draw_rows_slot, draw_index, draw)) {
+    return false;
+  }
+  material.material_handle = draw.material_index;
+  material.primitive_flags = draw.primitive_flags;
+  return TryLoadMaterial(bindings.material_shading_constants_slot,
+    draw.material_index, material.constants);
 }
 
 static inline float SampleMaskedMaterialAlpha(
@@ -111,13 +95,16 @@ static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestForMaterial(
   return result;
 }
 
+// For shadows, that draw entries of the draw metadata.
 static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestFromSlots(
   float4 uvs, uint draw_metadata_slot, uint material_shading_constants_slot,
   uint draw_index)
 {
+  DrawMetadata draw;
   MaterialShadingConstants material;
-  if (!TryLoadMaterialFromSlots(draw_metadata_slot,
-        material_shading_constants_slot, draw_index, material)) {
+  if (!TryLoadDrawMetadata(draw_metadata_slot, draw_index, draw)
+    || !TryLoadMaterial(
+      material_shading_constants_slot, draw.material_handle, material)) {
     return (MaskedAlphaTestResult)0;
   }
   return EvaluateMaskedAlphaTestForMaterial(uvs, material);

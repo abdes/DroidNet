@@ -1653,12 +1653,13 @@ infrastructure that Vortex must preserve intact:
    archive format.
 8. Shaders compile as Shader Model 6.8, and the device manager selects only
    adapters that support it.
-9. Every mesh draw, direct or indirect, carries its `DrawMetadata` index in
-   `StartInstanceLocation`: `Draw(count, instances, 0, draw_index)`, or the
-   `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. The vertex shader
-   reads it as `SV_StartInstanceLocation` and forwards it to the pixel shader as
-   a `nointerpolation` `DRAW_INDEX` attribute; `SV_InstanceID` still counts from
-   zero within a draw. Indirect draws and dispatches use plain `DRAW` and
+9. Every mesh draw, direct or indirect, carries the index of its `DrawRow` in
+   `StartInstanceLocation`: `Draw(count, 1, 0, draw_index)`, or the
+   `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. Shadows still
+   carry an index into the `DrawMetadata` of the view. The vertex shaders of a
+   view get the index from `ResolveDrawIndex`, the only place that knows how a
+   command says it, and forward it to the pixel shader as a `nointerpolation`
+   `DRAW_INDEX` attribute. Indirect draws and dispatches use plain `DRAW` and
    `DISPATCH` command signatures that never change root arguments, so one
    signature per kind serves every pipeline. A signature that sets a root
    constant also hangs the driver of the Radeon RX 9070 XT. Root constants carry

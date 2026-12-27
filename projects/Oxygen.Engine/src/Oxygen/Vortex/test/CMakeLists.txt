@@ -86,8 +86,6 @@ m_gtest_program(
 
 m_gtest_program(RenderContext SOURCES "RenderContext_test.cpp")
 
-m_gtest_program(AcceptedDrawView SOURCES "Types/AcceptedDrawView_test.cpp")
-
 m_gtest_program(ViewPickPass SOURCES "Passes/ViewPickPass_test.cpp")
 
 m_gtest_program(
@@ -309,6 +307,8 @@ m_gtest_program(
   SOURCES
     "Internal/DeformationHistoryCache_test.cpp"
 )
+
+m_gtest_program(MaterialMotion SOURCES "Internal/MaterialMotion_test.cpp")
 
 m_gtest_program(
   PreviousViewHistoryCache
@@ -545,6 +545,7 @@ if(WIN32)
       "Exposure/Fp32Only_test.cpp"
       "Exposure/ProceduralGridMaterial_test.cpp"
       "Exposure/SceneDepthDebugMode_test.cpp"
+      "Exposure/EditorAids_test.cpp"
       "Exposure/GpuDebugPrimitives_test.cpp"
       "Exposure/Fp32Reference_test.cpp"
       "Exposure/FrameDomain_test.cpp"

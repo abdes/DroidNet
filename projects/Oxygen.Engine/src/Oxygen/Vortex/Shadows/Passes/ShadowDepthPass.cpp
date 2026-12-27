@@ -63,6 +63,7 @@
 #include <Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 
 namespace oxygen::vortex::shadows {
 
@@ -345,7 +346,7 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
 
   const auto candidates = view_input.prepared_scene != nullptr
     ? internal::CollectShadowCasters(*view_input.prepared_scene)
-    : std::vector<occlusion::internal::IndirectDrawCandidate> {};
+    : std::vector<DrawWithState> {};
   last_render_state_.shadow_caster_draw_count
     = static_cast<std::uint32_t>(candidates.size());
   const auto has_draws = !candidates.empty();
@@ -358,7 +359,13 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
       view_input.view_id.get());
     return last_render_state_;
   }
+  auto runs = std::vector<DrawRun> {};
   if (has_draws) {
+    runs = culling_->lists.Upload(
+      current_sequence_, current_slot_, std::span(candidates));
+    if (runs.empty()) {
+      return last_render_state_;
+    }
     for (const auto& [slice_index, slice] :
       std::views::enumerate(depth_slices)) {
       auto& srv = pass_constants_srvs.at(static_cast<std::size_t>(slice_index));
@@ -422,8 +429,8 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
       if (has_draws) {
         last_render_state_.submitted_draw_count
           += static_cast<std::uint32_t>(candidates.size());
-        RecordSliceDraws(*recorder, view_input, slice, target,
-          std::span(candidates), occlusion);
+        RecordSliceDraws(
+          *recorder, view_input, slice, target, std::span(runs), occlusion);
       }
       ++last_render_state_.rendered_cascade_count;
     }
@@ -459,8 +466,7 @@ auto ShadowDepthPass::PublishPassConstants(
 
 auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
   const PreparedViewShadowInput& view_input, const DepthSlice& slice,
-  const SliceTarget& target,
-  const std::span<const occlusion::internal::IndirectDrawCandidate> candidates,
+  const SliceTarget& target, const std::span<const DrawRun> runs,
   const bool occlusion) -> void
 {
   const auto& prepared_scene = *view_input.prepared_scene;
@@ -485,6 +491,7 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
     .frame_sequence = current_sequence_,
     .frame_slot = current_slot_,
     .prepared_frame = view_input.prepared_scene,
+    .draws = occlusion::internal::DrawCullSet::kDrawMetadata,
     .view_projection = slice.light_view_projection,
     .depth = occlusion::internal::DrawCullDepth::ForProjection(
       slice.light_view_projection),
@@ -512,8 +519,13 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
 
   const auto draw = [&](const DrawVisibilityProducts& visibility,
                       const DrawVisibilityBit phase) -> void {
-    const auto list = culling_->lists.Build(recorder, current_sequence_,
-      current_slot_, candidates, visibility, DrawVisibilityPredicate { phase });
+    const auto list
+      = culling_->lists.Build(recorder, current_sequence_, current_slot_,
+        {
+          .runs = runs,
+          .draw_metadata = prepared_scene.bindless_draw_metadata_slot,
+        },
+        visibility, DrawVisibilityPredicate { phase });
     recorder.RequireResourceState(
       surface, graphics::ResourceStates::kDepthWrite);
     recorder.FlushBarriers();

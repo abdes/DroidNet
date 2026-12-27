@@ -4,11 +4,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -52,12 +50,12 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassMeshProcessor.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/BasePass/BasePassModule.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
-#include <Oxygen/Vortex/Types/VelocityPublications.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 
 namespace oxygen::vortex {
 
@@ -803,93 +801,6 @@ namespace {
       .Build();
   }
 
-  auto TryGetVelocityDrawMetadata(const PreparedSceneFrame& prepared_frame,
-    const std::uint32_t draw_index) -> const VelocityDrawMetadata*
-  {
-    if (draw_index >= prepared_frame.velocity_draw_metadata.size()) {
-      return nullptr;
-    }
-    return &*std::next(
-      prepared_frame.velocity_draw_metadata.begin(), draw_index);
-  }
-
-  auto TryGetCurrentMotionVectorStatusPublication(
-    const PreparedSceneFrame& prepared_frame,
-    const VelocityDrawMetadata& velocity_metadata)
-    -> const MotionVectorStatusPublication*
-  {
-    if (!HasAnyVelocityDrawPublicationFlag(velocity_metadata.publication_flags,
-          VelocityDrawPublicationFlagBits::kCurrentMotionVectorStatusValid)
-      || velocity_metadata.current_motion_vector_status_index
-        == kInvalidVelocityPublicationIndex
-      || velocity_metadata.current_motion_vector_status_index
-        >= prepared_frame.current_motion_vector_status_publications.size()) {
-      return nullptr;
-    }
-    return &*std::next(
-      prepared_frame.current_motion_vector_status_publications.begin(),
-      velocity_metadata.current_motion_vector_status_index);
-  }
-
-  auto TryGetPreviousMotionVectorStatusPublication(
-    const PreparedSceneFrame& prepared_frame,
-    const VelocityDrawMetadata& velocity_metadata)
-    -> const MotionVectorStatusPublication*
-  {
-    if (!HasAnyVelocityDrawPublicationFlag(velocity_metadata.publication_flags,
-          VelocityDrawPublicationFlagBits::kPreviousMotionVectorStatusValid)
-      || velocity_metadata.previous_motion_vector_status_index
-        == kInvalidVelocityPublicationIndex
-      || velocity_metadata.previous_motion_vector_status_index
-        >= prepared_frame.previous_motion_vector_status_publications.size()) {
-      return nullptr;
-    }
-    return &*std::next(
-      prepared_frame.previous_motion_vector_status_publications.begin(),
-      velocity_metadata.previous_motion_vector_status_index);
-  }
-
-  auto MotionVectorStatusUsesAuxiliaryPath(
-    const MotionVectorStatusPublication* const publication) -> bool
-  {
-    return publication != nullptr
-      && HasAnyMotionPublicationCapability(publication->capability_flags,
-        MotionPublicationCapabilityBits::kUsesMotionVectorWorldOffset);
-  }
-
-  auto DrawRequiresMotionVectorWorldOffset(
-    const PreparedSceneFrame& prepared_frame,
-    const BasePassDrawCommand& draw_command) -> bool
-  {
-    const auto* velocity_metadata
-      = TryGetVelocityDrawMetadata(prepared_frame, draw_command.draw_index);
-    if (velocity_metadata == nullptr) {
-      return false;
-    }
-
-    return MotionVectorStatusUsesAuxiliaryPath(
-             TryGetCurrentMotionVectorStatusPublication(
-               prepared_frame, *velocity_metadata))
-      || MotionVectorStatusUsesAuxiliaryPath(
-        TryGetPreviousMotionVectorStatusPublication(
-          prepared_frame, *velocity_metadata));
-  }
-
-  auto MakeVelocityAuxCandidates(const PreparedSceneFrame& prepared_frame,
-    const std::span<const BasePassDrawCommand> draw_commands)
-    -> std::vector<occlusion::internal::IndirectDrawCandidate>
-  {
-    auto candidates
-      = std::vector<occlusion::internal::IndirectDrawCandidate> {};
-    for (const auto& draw_command : draw_commands) {
-      if (DrawRequiresMotionVectorWorldOffset(prepared_frame, draw_command)) {
-        candidates.push_back(occlusion::internal::MakeIndirectDrawCandidate(
-          prepared_frame.GetDrawMetadata(), draw_command));
-      }
-    }
-    return candidates;
-  }
-
   auto BeginPersistentWriteTarget(
     graphics::CommandRecorder& recorder, graphics::Texture& texture) -> void
   {
@@ -995,7 +906,6 @@ namespace {
 BasePassModule::BasePassModule(
   Renderer& renderer, const SceneTexturesConfig& scene_textures_config)
   : renderer_(renderer)
-  , mesh_processor_(std::make_unique<BasePassMeshProcessor>(renderer))
   , list_builder_(std::make_unique<occlusion::internal::IndirectListBuilder>(
       renderer, "Vortex.Stage9.BasePass.Lists"))
 {
@@ -1056,13 +966,15 @@ auto BasePassModule::WriteWireframeConstants(Graphics& gfx,
 }
 
 auto BasePassModule::BuildDrawList(RenderContext& ctx,
-  graphics::CommandRecorder& recorder,
-  const std::span<const occlusion::internal::IndirectDrawCandidate> candidates)
+  graphics::CommandRecorder& recorder, const std::span<const DrawRun> runs)
   -> occlusion::internal::IndirectDrawList
 {
   return list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-    candidates, ctx.current_view.draw_visibility,
-    DrawVisibilityPredicate::Drawn());
+    {
+      .runs = runs,
+      .draw_rows = ctx.current_view.prepared_frame->bindless_draw_rows_slot,
+    },
+    ctx.current_view.draw_visibility, DrawVisibilityPredicate::Drawn());
 }
 
 auto BasePassModule::Execute(RenderContext& ctx,
@@ -1081,8 +993,8 @@ auto BasePassModule::Execute(RenderContext& ctx,
     return last_execution_result_;
   }
 
-  const auto has_current_view_payload = mesh_processor_ != nullptr
-    && ctx.current_view.prepared_frame != nullptr
+  const auto has_current_view_payload
+    = ctx.current_view.prepared_frame != nullptr
     && ctx.current_view.prepared_frame->IsValid();
   if (!has_current_view_payload) {
     return last_execution_result_;
@@ -1090,31 +1002,22 @@ auto BasePassModule::Execute(RenderContext& ctx,
 
   const auto writes_velocity = !forward_solid && config_.write_velocity
     && scene_textures.GetVelocity() != nullptr;
-  const auto draw_command_mode
-    = geometry_view_only ? ShadingMode::kDeferred : config_.shading_mode;
-  mesh_processor_->BuildDrawCommands(
-    *ctx.current_view.prepared_frame, draw_command_mode, writes_velocity);
+  const auto& prepared_frame = *ctx.current_view.prepared_frame;
   last_execution_result_.draw_count
-    = static_cast<std::uint32_t>(mesh_processor_->GetDrawCommands().size());
+    = occlusion::internal::DrawCountOf(prepared_frame.opaque_runs);
 
   auto* gfx = renderer_.GetGraphics().get();
   if (gfx == nullptr || !ctx.view_constants.IsValid()) {
     return last_execution_result_;
   }
-  const auto& prepared_frame = *ctx.current_view.prepared_frame;
-  const auto requires_velocity_aux = writes_velocity
-    && std::ranges::any_of(mesh_processor_->GetDrawCommands(),
-      [&prepared_frame](const BasePassDrawCommand& draw_command) -> bool {
-        return DrawRequiresMotionVectorWorldOffset(
-          prepared_frame, draw_command);
-      });
+  const auto requires_velocity_aux
+    = writes_velocity && !prepared_frame.motion_vector_draws.empty();
 
   graphics::GpuEventScope stage_scope(recorder, gpu_work::kBasePassLabel,
     profiling::ProfileGranularity::kTelemetry,
     profiling::ProfileCategory::kPass);
-  const auto draw_list = BuildDrawList(ctx, recorder,
-    occlusion::internal::MakeIndirectDrawCandidates(
-      prepared_frame.GetDrawMetadata(), mesh_processor_->GetDrawCommands()));
+  const auto draw_list
+    = BuildDrawList(ctx, recorder, prepared_frame.opaque_runs);
 
   last_execution_result_.completed_velocity_for_dynamic_geometry
     = !config_.write_velocity;
@@ -1372,8 +1275,8 @@ auto BasePassModule::Execute(RenderContext& ctx,
       graphics::TextureSlice {},
       graphics::TextureSubResourceSet::EntireTexture());
     const auto velocity_aux_list = BuildDrawList(ctx, recorder,
-      MakeVelocityAuxCandidates(
-        prepared_frame, mesh_processor_->GetDrawCommands()));
+      list_builder_->Upload(ctx.frame_sequence, ctx.frame_slot,
+        prepared_frame.motion_vector_draws));
 
     {
       graphics::GpuEventScope velocity_aux_scope(recorder,
@@ -1454,8 +1357,8 @@ auto BasePassModule::ExecuteWireframeOverlay(RenderContext& ctx,
   if (config_.shading_mode != ShadingMode::kDeferred) {
     return 0U;
   }
-  const auto has_current_view_payload = mesh_processor_ != nullptr
-    && ctx.current_view.prepared_frame != nullptr
+  const auto has_current_view_payload
+    = ctx.current_view.prepared_frame != nullptr
     && ctx.current_view.prepared_frame->IsValid();
   if (!has_current_view_payload) {
     return 0U;
@@ -1467,10 +1370,8 @@ auto BasePassModule::ExecuteWireframeOverlay(RenderContext& ctx,
   }
 
   const auto& prepared_frame = *ctx.current_view.prepared_frame;
-  mesh_processor_->BuildDrawCommands(
-    prepared_frame, config_.shading_mode, false);
   const auto draw_count
-    = static_cast<std::uint32_t>(mesh_processor_->GetDrawCommands().size());
+    = occlusion::internal::DrawCountOf(prepared_frame.opaque_runs);
   if (draw_count == 0U) {
     return 0U;
   }
@@ -1497,9 +1398,8 @@ auto BasePassModule::ExecuteWireframeOverlay(RenderContext& ctx,
     *color, graphics::ResourceStates::kRenderTarget);
   recorder.RequireResourceState(
     scene_textures.GetSceneDepth(), graphics::ResourceStates::kDepthRead);
-  const auto draw_list = BuildDrawList(ctx, recorder,
-    occlusion::internal::MakeIndirectDrawCandidates(
-      prepared_frame.GetDrawMetadata(), mesh_processor_->GetDrawCommands()));
+  const auto draw_list
+    = BuildDrawList(ctx, recorder, prepared_frame.opaque_runs);
   recorder.FlushBarriers();
   recorder.BindFrameBuffer(*geometry_view_framebuffer_);
   SetViewportAndScissor(recorder, ctx, scene_textures);

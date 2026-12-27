@@ -57,13 +57,11 @@
 #include <Oxygen/Vortex/Environment/Types/SkyLightEnvironmentModel.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/RendererTag.h>
 #include <Oxygen/Vortex/Resources/TextureResidency.h>
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/Generated.ExposureContracts.h>
 #include <Oxygen/Vortex/Upload/UploadCoordinator.h>
 #include <Oxygen/Vortex/ViewExtension.h>
@@ -72,6 +70,7 @@
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestTags.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
+#include <Oxygen/Vortex/test/Fixtures/ShownDraws.h>
 #include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
 #include <Oxygen/Vortex/test/Support/FirstSurface.h>
 
@@ -221,9 +220,9 @@ NOLINT_TEST_F(
       color = extracted.valid ? extracted.texture->shared_from_this() : nullptr;
 
       const auto frame = hook.render_context.current_view.prepared_frame;
-      draws = frame ? static_cast<unsigned>(frame->draw_metadata_bytes.size()
-                        / sizeof(DrawMetadata))
-                    : 0;
+      draws = frame != nullptr
+        ? static_cast<unsigned>(vortex::testing::ShownDraws(*frame).size())
+        : 0U;
     }
   };
   auto probe = std::make_shared<Probe>(*renderer_);

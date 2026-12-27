@@ -14,23 +14,15 @@
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
 
-// Resolves the slots through the bound view's frame bindings.
-static inline bool TryLoadMaterialForDraw(
-  uint draw_index, out MaterialShadingConstants material)
-{
-  const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
-  return TryLoadMaterialFromSlots(draw_bindings.draw_metadata_slot,
-    draw_bindings.material_shading_constants_slot, draw_index, material);
-}
-
 static inline MaskedAlphaTestResult EvaluateMaskedAlphaTest(
   float4 uvs, uint draw_index)
 {
-  MaterialShadingConstants material;
-  if (!TryLoadMaterialForDraw(draw_index, material)) {
+  DrawMaterial material;
+  if (!TryLoadDrawMaterial(
+        LoadResolvedDrawFrameBindings(), draw_index, material)) {
     return (MaskedAlphaTestResult)0;
   }
-  return EvaluateMaskedAlphaTestForMaterial(uvs, material);
+  return EvaluateMaskedAlphaTestForMaterial(uvs, material.constants);
 }
 
 #endif // OXYGEN_D3D12_SHADERS_RENDERER_MASKEDALPHATESTVIEW_HLSLI

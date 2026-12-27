@@ -52,9 +52,17 @@ struct DrawCullDepth {
     -> DrawCullDepth;
 };
 
+//! Which draws of a prepared scene a cull tests.
+enum class DrawCullSet : std::uint8_t {
+  kRuns, //!< Those of the runs, at the LODs that the view shows.
+  kDrawMetadata, //!< All entries of the draw metadata: what shadows draw.
+};
+
 //! A culling view's visibility history and counters, owned by the caller.
 struct DrawCullHistory {
-  //! One slot word per draw, from `HistorySlotAllocator::Assignment`.
+  //! For `kDrawMetadata`, one slot word per draw, from
+  //! `HistorySlotAllocator::Assignment`. For `kRuns`, the slot of a draw is its
+  //! index.
   ShaderVisibleIndex slots_srv { kInvalidShaderVisibleIndex };
   //! One `uint` per slot: 1 when the draw was visible after the last phase 2.
   observer_ptr<const graphics::Buffer> history;
@@ -72,6 +80,7 @@ struct DrawCullInputs {
   frame::SequenceNumber frame_sequence { 0U };
   frame::Slot frame_slot { frame::kInvalidSlot };
   observer_ptr<const PreparedSceneFrame> prepared_frame;
+  DrawCullSet draws { DrawCullSet::kRuns };
   //! The matrix the rasterizer uses, jitter included. Occlusion requires
   //! reversed-Z.
   glm::mat4 view_projection { 1.0F };

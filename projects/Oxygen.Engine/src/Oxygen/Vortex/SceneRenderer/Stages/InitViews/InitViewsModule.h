@@ -22,10 +22,12 @@
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
 
+struct MaterialMotion;
 struct RenderContext;
 class Renderer;
 class RowWritePass;
@@ -57,13 +59,8 @@ public:
     std::vector<ShadowCasterSource> shadow_caster_sources;
     std::vector<MaterialShadingConstants> shadow_materials;
     std::vector<std::uint64_t> shadow_texture_revisions;
-    std::vector<MaterialWpoPublication> current_material_wpo_publications;
-    std::vector<MaterialWpoPublication> previous_material_wpo_publications;
-    std::vector<MotionVectorStatusPublication>
-      current_motion_vector_status_publications;
-    std::vector<MotionVectorStatusPublication>
-      previous_motion_vector_status_publications;
-    std::vector<VelocityDrawMetadata> velocity_draw_metadata;
+    std::vector<DrawRun> draw_runs;
+    std::vector<DrawWithState> motion_vector_draws;
     PreparedSceneFrame prepared_frame {};
   };
 
@@ -105,6 +102,10 @@ private:
    drawn with rows that are not there.
   */
   auto UploadRows(sceneprep::PreparedScene& scene) -> void;
+  //! Gives each view the draws of the scene, as the GPU has them now.
+  auto PublishDraws(const sceneprep::PreparedScene& scene) -> void;
+  auto PublishMotion(const MaterialMotion& motion,
+    const sceneprep::PreparedScene& prepared) -> void;
 
   std::uint64_t next_preparation_revision_ { 1 };
   Renderer& renderer_;

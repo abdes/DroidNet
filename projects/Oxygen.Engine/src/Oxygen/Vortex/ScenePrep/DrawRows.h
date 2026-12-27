@@ -14,6 +14,7 @@
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/PersistentStructuredBuffer.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -26,14 +27,21 @@ namespace oxygen::vortex::sceneprep {
 
 using DrawHandle = nexus::IndexPool<DrawIndex>::Handle;
 
-//! The little of a `DrawRow` that somebody reads on the CPU: what it draws.
-struct DrawOnCpu {
+//! What a draw draws.
+struct DrawPart {
   ShapeIndex shape { kInvalidShapeIndex };
   data::LodIndex lod;
   data::SubmeshIndex submesh;
   data::MeshViewIndex view;
 
-  auto operator==(const DrawOnCpu&) const -> bool = default;
+  auto operator==(const DrawPart&) const -> bool = default;
+};
+
+//! The little of a `DrawRow` that somebody reads on the CPU.
+struct DrawOnCpu {
+  DrawPart part;
+  PassMask passes;
+  std::uint32_t vertex_count { 0U }; //!< With indices, how many of them.
 };
 
 //! The rows of the draws of one scene, for all views.
@@ -54,7 +62,7 @@ public:
   OXGN_VRTX_API auto OnFrameStart(frame::Slot slot) -> void;
 
   //! Gives a draw a row, which it keeps until `Release`.
-  OXGN_VRTX_NDAPI auto Add(const DrawOnCpu& draw, const DrawRow& row)
+  OXGN_VRTX_NDAPI auto Add(const DrawPart& part, const DrawRow& row)
     -> DrawHandle;
   //! The draw looks different from now on.
   OXGN_VRTX_API auto Write(DrawIndex draw, const DrawRow& row) -> void;

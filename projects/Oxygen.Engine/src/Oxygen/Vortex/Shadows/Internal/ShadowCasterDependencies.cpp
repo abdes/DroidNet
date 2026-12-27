@@ -92,8 +92,7 @@ auto ShadowCasterDependencies::Build(const PreparedSceneFrame& scene,
     HashCombine(hash, draw.vertex_count);
     HashCombine(hash, record.submesh);
     HashCombine(hash, ComputeFNV1a64(&source.world, sizeof(source.world)));
-    const auto raster
-      = vortex::internal::ResolveMeshRasterState({ &draw, 1U }, 0U);
+    const auto raster = vortex::internal::RasterStateOf(draw.flags);
     record.double_sided = raster.double_sided;
     record.reverse_winding = raster.reverse_winding;
     HashCombine(hash, raster.alpha_test);

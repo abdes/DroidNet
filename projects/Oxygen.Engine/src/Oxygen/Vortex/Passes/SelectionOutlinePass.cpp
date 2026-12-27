@@ -41,7 +41,6 @@
 #include <Oxygen/Profiling/ProfileScope.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Diagnostics/Internal/GpuWorkStageTable.h>
-#include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/Internal/PerViewStructuredPublisher.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
 #include <Oxygen/Vortex/Passes/RenderPass.h>
@@ -49,7 +48,9 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
-#include <Oxygen/Vortex/Types/AcceptedDrawView.h>
+#include <Oxygen/Vortex/ScenePrep/DrawRows.h>
+#include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
+#include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ViewOutline.h>
 
@@ -246,16 +247,13 @@ auto SelectionOutlinePass::Record(RenderContext& ctx,
   if (outline.IsEmpty() || inputs.target == nullptr || view_id == kInvalidViewId
     || ctx.current_view.resolved_view == nullptr
     || ctx.current_view.prepared_frame == nullptr
+    || ctx.current_view.prepared_frame->scene == nullptr
     || !ctx.view_constants.IsValid()
     || inputs.target->GetDescriptor().color_attachments.empty()) {
     return 0U;
   }
-  const auto& prepared_frame = *ctx.current_view.prepared_frame;
-  const auto metadata = prepared_frame.GetDrawMetadata();
-  const auto sources = prepared_frame.draw_sources;
-  if (metadata.empty() || sources.size() != metadata.size()) {
-    return 0U;
-  }
+  const auto& scene = *ctx.current_view.prepared_frame->scene;
+  const auto& view = *ctx.current_view.prepared_frame->view;
 
   // Active wins over outlined for a node listed in both.
   auto levels = std::unordered_map<scene::NodeHandle, float> {};
@@ -268,24 +266,13 @@ auto SelectionOutlinePass::Record(RenderContext& ctx,
   }
 
   struct OutlinedDraw {
-    std::uint32_t draw_index { 0U };
+    DrawIndex draw;
     float level { 0.0F };
   };
   auto draws = std::vector<OutlinedDraw> {};
-  const auto accept_mask = PassMask {
-    PassMaskBit::kOpaque,
-    PassMaskBit::kMasked,
-    PassMaskBit::kTransparent,
-  };
-  for (const auto [draw, draw_index] :
-    AcceptedDrawView(prepared_frame, accept_mask)) {
-    if (!draw->flags.IsSet(PassMaskBit::kMainViewVisible)) {
-      continue;
-    }
-    if (const auto it
-      = levels.find(sources.subspan(draw_index, 1).front().node);
-      it != levels.end()) {
-      draws.push_back({ .draw_index = draw_index, .level = it->second });
+  for (const auto& [node, level] : levels) {
+    for (const auto draw : scene.DrawsOf(view, node)) {
+      draws.push_back({ .draw = draw, .level = level });
     }
   }
   if (draws.empty()) {
@@ -361,22 +348,19 @@ auto SelectionOutlinePass::Record(RenderContext& ctx,
     });
   SetViewportAndScissor(recorder, ctx, width, height);
   auto current_alpha_test = std::optional<bool> {};
-  for (const auto& draw : draws) {
-    const auto raster
-      = internal::ResolveMeshRasterState(metadata, draw.draw_index);
-    if (current_alpha_test != raster.alpha_test) {
-      recorder.SetPipelineState(BuildMaskPipelineDesc(raster.alpha_test));
+  for (const auto& [draw, level] : draws) {
+    const auto& row = scene.Draws().Rows().At(draw);
+    const auto alpha_test = row.passes.IsSet(PassMaskBit::kMasked);
+    if (current_alpha_test != alpha_test) {
+      recorder.SetPipelineState(BuildMaskPipelineDesc(alpha_test));
       recorder.SetGraphicsRootConstantBufferView(
         view_constants, ctx.view_constants.GpuAddress());
-      current_alpha_test = raster.alpha_test;
+      current_alpha_test = alpha_test;
     }
-    const auto& dm = metadata.subspan(draw.draw_index, 1).front();
     recorder.SetGraphicsRoot32BitConstant(root_constants,
-      (draw.level == kActiveLevel ? active_constants : outlined_constants)
-        .get(),
+      (level == kActiveLevel ? active_constants : outlined_constants).get(),
       1U);
-    recorder.Draw(dm.is_indexed != 0U ? dm.index_count : dm.vertex_count,
-      (std::max)(dm.instance_count, 1U), 0U, draw.draw_index);
+    recorder.Draw(row.vertex_count, 1U, 0U, draw.get());
   }
 
   // Composite: the band around the mask over the view output.

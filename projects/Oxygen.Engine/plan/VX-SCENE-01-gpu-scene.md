@@ -2,7 +2,7 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S10 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S11 is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -48,7 +48,7 @@ S14 comes last, since it needs both and the job of S3.
 | S7                | Only the places that changed are sent                          | S6      | 1 session | Done        | [Tests and rows](#s7-places)                         |
 | S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Done        | [Tests, times and pictures](#s8-lods)                |
 | S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Done        | [Tests and draws](#s9-draws)                         |
-| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Not started | -                                                    |
+| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Done        | [Tests and pictures](#s10-the-passes-of-a-view)      |
 | S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Not started | -                                                    |
 | S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Not started | -                                                    |
 | S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Not started | -                                                    |
@@ -83,7 +83,8 @@ S14 comes last, since it needs both and the job of S3.
 
 Two items of the [roadmap](../ROADMAP.md#open-items-of-vortex) are settled too:
 one-pass point shadows with S3, and VX-ATLAS-01 with S6, since the atlas goes.
-VX-VIEW-01 and VX-CULL-01 are with S10.
+So is VX-CULL-01 with S10, since the GPU alone decides what a view sees.
+VX-VIEW-01 follows with S11.
 
 ## S1: the index pool
 
@@ -387,26 +388,62 @@ Occlusion, depth, base pass, translucency, outline and picking read them.
 Shaders get their draw from `ResolveDrawIndex`. The culling shader leaves out
 what is at another LOD. For it, `ShownLods` goes to the GPU too.
 
-**What goes.** `DepthPrepassMeshProcessor`, `BasePassMeshProcessor` and
-`HistorySlotAllocator`.
+Until S11, shadows still draw the old way. So the culling shader and the lists
+for the GPU take both kinds of draws.
+
+**What goes.** `DepthPrepassMeshProcessor`, `BasePassMeshProcessor`,
+`TranslucencyMeshProcessor` and `AcceptedDrawView`.
 
 **Done when:**
 
 - P18 and P26 pass, and the reference pictures are those of today.
+
+**Proof.** In Release. On the CPU, `EachPassDrawsEachPipelineOnceAndHolesLast`
+in `Oxygen.Vortex.SceneRendererDeferredCore.Tests` counts the commands of depth
+and base pass for 800 draws with all 8 pipelines (P26). On the GPU,
+`DrawWithTheIndexOfAHiddenOneIsDrawnAtOnce` in `Oxygen.Vortex.Occlusion.Tests`
+(P18), and with it the other tests of culling and lists there. `EditorAids` in
+`Oxygen.Vortex.Exposure.Tests` picks and outlines nodes, which had no test.
+
+21 scenes were drawn in RenderScene before and after, New Sponza and the Bistro
+among them. The 15 that stand still are the same to one step of 255 in each
+pixel. In the other 6, only what moves differs.
+
+Shadows still make the draws of today for each view, so the time of a frame says
+little before S11.
 
 ## S11: shadows, and the end of the old way
 
 **What changes.** The shadow maps of the sun, `ShadowSidesPass` and the pass for
 contact shadows read the bins.
 
-**What goes.** The draws for each view, `ScenePrepState`, `RenderItemProto`
-where only the old way used it, the merging of equal parts, and `render_items`.
+When the culling of a view fails, `ListCompaction.hlsl` leaves out the other
+LODs itself. Since S10 it keeps all draws then, so a shape is drawn at several
+LODs at once.
+
+`RuntimeMotionProducerModule` in `SceneSync` publishes only the parts whose
+material was given a motion. Today it goes over all nodes, LODs and parts of the
+scene in each frame, also when nothing moves, while the renderer skips all parts
+without a motion. The snapshot is still taken in `kPublishViews`, as the
+[design of motion](../design/vortex/runtime-motion-producers.md) says.
+
+**What goes.** In `RuntimeMotionProducerModule`, the walk over the scene and
+`skinned_pose_states`, which nobody reads. Skinned motion comes with
+[VX-MOTION-01](../ROADMAP.md#vx-motion-01). In the renderer, the draws for each
+view, `ScenePrepState`, `RenderItemProto` where only the old way used it, the
+merging of equal parts, `render_items`, and `HistorySlotAllocator`, which the
+shadow maps of the sun need until then.
 
 **Done when:**
 
 - P26 passes for shadows, and their reference pictures are those of today.
 - The CPU needs less than 1 ms for the first view of 4,000 shapes when nothing
   changes (P15). Today, it is 7 ms.
+- A test in `RuntimeMotionProducerModule_test.cpp` shows that a snapshot has
+  only the parts that were given a motion, and none in a scene without any.
+  `WorldPositionOffsetMovesShadow` still passes.
+- A test in `IndirectLists_test.cpp` shows that a list made without visibility
+  has only the LODs that the view shows.
 
 ## S12: lights
 

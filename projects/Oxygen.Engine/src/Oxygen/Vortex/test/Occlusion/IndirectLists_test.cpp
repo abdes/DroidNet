@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -20,39 +21,47 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/DrawCullPass.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Types/DrawCullRecord.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/test/Occlusion/OcclusionGpuTest.h>
 
 namespace {
 
+using oxygen::ShaderVisibleIndex;
 using oxygen::graphics::Buffer;
 using oxygen::graphics::CommandRecorder;
 using oxygen::vortex::DrawCullFlagBits;
 using oxygen::vortex::DrawCullRecord;
 using oxygen::vortex::DrawMetadata;
+using oxygen::vortex::DrawRow;
+using oxygen::vortex::DrawRun;
 using oxygen::vortex::DrawVisibilityBit;
 using oxygen::vortex::DrawVisibilityPredicate;
 using oxygen::vortex::DrawVisibilityProducts;
+using oxygen::vortex::DrawWithState;
+using oxygen::vortex::PassMask;
+using oxygen::vortex::PassMaskBit;
 using oxygen::vortex::ShapeIndex;
 using oxygen::vortex::ShapeRow;
 using oxygen::vortex::ToUnderlying;
-using oxygen::vortex::internal::MeshRasterState;
 using oxygen::vortex::occlusion::internal::DrawCullInputs;
 using oxygen::vortex::occlusion::internal::DrawCullPass;
-using oxygen::vortex::occlusion::internal::IndirectDrawCandidate;
+using oxygen::vortex::occlusion::internal::DrawCullSet;
 using oxygen::vortex::occlusion::internal::IndirectDrawCommand;
 using oxygen::vortex::occlusion::internal::IndirectDrawList;
+using oxygen::vortex::occlusion::internal::IndirectDrawSource;
 using oxygen::vortex::occlusion::internal::IndirectListBuilder;
 
 constexpr auto kCommandUints
@@ -71,52 +80,51 @@ private:
   std::uint32_t state_ { 0x9E3779B9U };
 };
 
-//! Candidates whose raster state changes every few draws, so the list has
-//! many segments. Draw indices run backwards, like a back-to-front sort.
-auto MakeCandidates(const std::uint32_t count)
-  -> std::vector<IndirectDrawCandidate>
+//! The draws of a list, and what their rows say.
+struct TestList {
+  std::vector<DrawWithState> draws;
+  std::vector<std::uint32_t> vertex_counts; //!< At the draw index.
+};
+
+//! Draws whose state changes every few draws, so the list has many runs. Draw
+//! indices run backwards, like a back-to-front sort.
+auto MakeList(const std::uint32_t count) -> TestList
 {
-  constexpr auto kStates = std::array {
-    MeshRasterState {},
-    MeshRasterState { .double_sided = true },
-    MeshRasterState { .alpha_test = true, .reverse_winding = true },
+  const auto states = std::array {
+    PassMask {},
+    PassMask { PassMaskBit::kDoubleSided },
+    PassMask { PassMaskBit::kMasked, PassMaskBit::kReverseWinding },
   };
   auto noise = Noise {};
-  auto candidates = std::vector<IndirectDrawCandidate> {};
+  auto list = TestList {};
   auto state = std::size_t { 0U };
   for (std::uint32_t index = 0U; index < count; ++index) {
     if (noise.Next() % 37U == 0U) {
-      state = (state + 1U) % kStates.size();
+      state = (state + 1U) % states.size();
     }
-    candidates.push_back(IndirectDrawCandidate {
+    list.draws.push_back({
       .draw_index = count - 1U - index,
-      .vertex_count = 3U * ((index % 7U) + 1U),
-      .instance_count = (index % 3U) + 1U,
-      .raster_state = kStates.at(state),
+      .state = states.at(state),
     });
+    list.vertex_counts.push_back(3U * ((index % 7U) + 1U));
   }
-  return candidates;
+  return list;
 }
 
-//! The commands the CPU expects for one segment: its kept candidates in order.
-auto ExpectedSegmentCommands(
-  const std::span<const IndirectDrawCandidate> segment,
+//! The commands the CPU expects for one run: its kept draws in order.
+auto ExpectedCommands(const TestList& list,
+  const std::span<const DrawWithState> run,
   const std::vector<std::uint32_t>& visibility,
   const DrawVisibilityPredicate predicate) -> std::vector<std::uint32_t>
 {
   auto commands = std::vector<std::uint32_t> {};
-  for (const auto& candidate : segment) {
+  for (const auto& draw : run) {
     if (!predicate.KeepsAll()
-      && (visibility.at(candidate.draw_index) & predicate.Mask()) == 0U) {
+      && (visibility.at(draw.draw_index) & predicate.Mask()) == 0U) {
       continue;
     }
     commands.insert(commands.end(),
-      {
-        candidate.vertex_count,
-        candidate.instance_count,
-        0U,
-        candidate.draw_index,
-      });
+      { list.vertex_counts.at(draw.draw_index), 1U, 0U, draw.draw_index });
   }
   return commands;
 }
@@ -124,20 +132,48 @@ auto ExpectedSegmentCommands(
 class IndirectListsGpuTest
   : public oxygen::vortex::testing::occlusion::OcclusionGpuTest {
 protected:
+  //! A row for each draw. With `RowT` as `DrawMetadata`, what shadows draw.
+  template <typename RowT>
+  auto MakeRows(const std::span<const std::uint32_t> vertex_counts)
+    -> std::pair<std::shared_ptr<Buffer>, ShaderVisibleIndex>
+  {
+    auto rows = std::vector<RowT> {};
+    for (const auto count : vertex_counts) {
+      // Both ways to have vertices.
+      const auto is_indexed = static_cast<std::uint32_t>(rows.size() % 2U);
+      rows.push_back({
+        .is_indexed = is_indexed,
+        .index_count = is_indexed != 0U ? count : 0U,
+        .vertex_count = is_indexed != 0U ? 0U : count,
+      });
+    }
+    return MakeUploadBuffer(std::span<const RowT>(rows), "Indirect list rows");
+  }
+
   //! Builds a list on the GPU and waits for it.
-  auto BuildList(IndirectListBuilder& builder,
-    const std::span<const IndirectDrawCandidate> candidates,
+  auto BuildList(IndirectListBuilder& builder, const IndirectDrawSource& draws,
+    const DrawVisibilityProducts& visibility,
+    const DrawVisibilityPredicate predicate) -> IndirectDrawList
+  {
+    auto list = SubmitCommands("Indirect list build",
+      [&](CommandRecorder& recorder) -> IndirectDrawList {
+        return builder.Build(recorder, ctx_.frame_sequence, ctx_.frame_slot,
+          draws, visibility, predicate);
+      });
+    WaitForQueueIdle();
+    return list;
+  }
+
+  auto BuildList(IndirectListBuilder& builder, const TestList& draws,
     const DrawVisibilityProducts& visibility,
     const DrawVisibilityPredicate predicate) -> IndirectDrawList
   {
     NextFrame();
-    auto list = SubmitCommands("Indirect list build",
-      [&](CommandRecorder& recorder) -> IndirectDrawList {
-        return builder.Build(recorder, ctx_.frame_sequence, ctx_.frame_slot,
-          candidates, visibility, predicate);
-      });
-    WaitForQueueIdle();
-    return list;
+    const auto [rows, rows_srv] = MakeRows<DrawRow>(draws.vertex_counts);
+    const auto runs
+      = builder.Upload(ctx_.frame_sequence, ctx_.frame_slot, draws.draws);
+    return BuildList(
+      builder, { .runs = runs, .draw_rows = rows_srv }, visibility, predicate);
   }
 
   //! Each segment's count followed by its compacted commands.
@@ -152,7 +188,7 @@ protected:
       auto commands = count == 0U
         ? std::vector<std::uint32_t> {}
         : ReadUints(*list.arguments,
-            static_cast<std::uint64_t>(segment.first_candidate)
+            static_cast<std::uint64_t>(segment.first_command)
               * sizeof(IndirectDrawCommand),
             count * kCommandUints);
       segments.push_back(std::move(commands));
@@ -160,8 +196,7 @@ protected:
     return segments;
   }
 
-  auto ExpectListMatchesCpu(const IndirectDrawList& list,
-    const std::span<const IndirectDrawCandidate> candidates,
+  auto ExpectListMatchesCpu(const IndirectDrawList& list, const TestList& draws,
     const std::vector<std::uint32_t>& visibility,
     const DrawVisibilityPredicate predicate) -> void
   {
@@ -170,14 +205,14 @@ protected:
     auto covered = std::size_t { 0U };
     for (std::size_t index = 0U; index < list.segments.size(); ++index) {
       const auto& segment = list.segments.at(index);
-      EXPECT_EQ(segment.first_candidate, covered);
-      covered += segment.candidate_count;
-      const auto expected = ExpectedSegmentCommands(
-        candidates.subspan(segment.first_candidate, segment.candidate_count),
+      EXPECT_EQ(segment.first_command, covered);
+      covered += segment.room;
+      const auto expected = ExpectedCommands(draws,
+        std::span(draws.draws).subspan(segment.first_command, segment.room),
         visibility, predicate);
       EXPECT_EQ(segments.at(index), expected) << "segment " << index;
     }
-    EXPECT_EQ(covered, candidates.size());
+    EXPECT_EQ(covered, draws.draws.size());
   }
 };
 
@@ -188,23 +223,72 @@ NOLINT_TEST_F(IndirectListsGpuTest, KeepAllListsEqualCpuDrawOrder)
   auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
   for (const auto count : { 1U, 255U, 256U, 257U, 1000U, 70001U }) {
     TRACE_GCHECK_F(([&] -> void {
-      const auto candidates = MakeCandidates(count);
-      const auto list = BuildList(builder, candidates,
-        DrawVisibilityProducts {}, DrawVisibilityPredicate {});
-      ExpectListMatchesCpu(list, candidates, {}, DrawVisibilityPredicate {});
+      const auto draws = MakeList(count);
+      const auto list = BuildList(
+        builder, draws, DrawVisibilityProducts {}, DrawVisibilityPredicate {});
+      ExpectListMatchesCpu(list, draws, {}, DrawVisibilityPredicate {});
     }()),
-      fmt::format("{} candidates", count));
+      fmt::format("{} draws", count));
   }
 }
 
-//! The lists keep exactly the candidates whose visibility matches the
-//! predicate, in candidate order within every segment.
+//! Shadows have entries of the draw metadata in place of rows.
+NOLINT_TEST_F(IndirectListsGpuTest, DrawMetadataGivesTheSameCommands)
+{
+  auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
+  const auto draws = MakeList(300U);
+  NextFrame();
+  const auto [metadata, metadata_srv]
+    = MakeRows<DrawMetadata>(draws.vertex_counts);
+  const auto runs
+    = builder.Upload(ctx_.frame_sequence, ctx_.frame_slot, draws.draws);
+  const auto list
+    = BuildList(builder, { .runs = runs, .draw_metadata = metadata_srv },
+      DrawVisibilityProducts {}, DrawVisibilityPredicate {});
+  ExpectListMatchesCpu(list, draws, {}, DrawVisibilityPredicate {});
+}
+
+//! The draws of a scene are in a list for each pipeline. Threads that run
+//! together can be in different ones.
+NOLINT_TEST_F(IndirectListsGpuTest, RunsCanBeInDifferentLists)
+{
+  constexpr auto kDraws = 700U;
+  constexpr auto kSkipped = 5U; // Entries before each run.
+  auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
+  auto draws = TestList {};
+  for (auto draw = 0U; draw < kDraws; ++draw) {
+    draws.vertex_counts.push_back(3U * (draw + 1U));
+  }
+  NextFrame();
+  auto buffers = std::vector<std::shared_ptr<Buffer>> {};
+  auto runs = std::vector<DrawRun> {};
+  auto next = 0U;
+  for (const auto count : { 1U, 3U, 40U, 2U, 300U, 354U }) {
+    auto entries = std::vector<std::uint32_t>(kSkipped, ~0U);
+    for (auto i = 0U; i < count; ++i) {
+      entries.push_back(next);
+      draws.draws.push_back({ .draw_index = next++, .state = {} });
+    }
+    const auto [buffer, srv] = MakeDeviceBuffer(
+      std::span<const std::uint32_t>(entries), "Indirect list bin");
+    buffers.push_back(buffer);
+    runs.push_back({ .list = srv, .first = kSkipped, .count = count });
+  }
+  ASSERT_EQ(next, kDraws);
+  const auto [rows, rows_srv] = MakeRows<DrawRow>(draws.vertex_counts);
+  const auto list = BuildList(builder, { .runs = runs, .draw_rows = rows_srv },
+    DrawVisibilityProducts {}, DrawVisibilityPredicate {});
+  ExpectListMatchesCpu(list, draws, {}, DrawVisibilityPredicate {});
+}
+
+//! The lists keep exactly the draws whose visibility matches the predicate, in
+//! their order within every run.
 NOLINT_TEST_F(IndirectListsGpuTest, CompactionMatchesCpuFilter)
 {
   auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
   for (const auto count : { 300U, 70001U }) {
     TRACE_GCHECK_F(([&] -> void {
-      const auto candidates = MakeCandidates(count);
+      const auto draws = MakeList(count);
       auto noise = Noise {};
       auto visibility = std::vector<std::uint32_t>(count);
       for (auto& bits : visibility) {
@@ -222,11 +306,11 @@ NOLINT_TEST_F(IndirectListsGpuTest, CompactionMatchesCpuFilter)
              DrawVisibilityPredicate::Drawn(),
              DrawVisibilityPredicate { DrawVisibilityBit::kInFrustum },
            }) {
-        const auto list = BuildList(builder, candidates, products, predicate);
-        ExpectListMatchesCpu(list, candidates, visibility, predicate);
+        const auto list = BuildList(builder, draws, products, predicate);
+        ExpectListMatchesCpu(list, draws, visibility, predicate);
       }
     }()),
-      fmt::format("{} candidates", count));
+      fmt::format("{} draws", count));
   }
 }
 
@@ -235,7 +319,7 @@ NOLINT_TEST_F(IndirectListsGpuTest, RebuildsAreIdentical)
 {
   auto builder = IndirectListBuilder(*renderer_, "Indirect list test");
   constexpr auto kCount = 5000U;
-  const auto candidates = MakeCandidates(kCount);
+  const auto draws = MakeList(kCount);
   auto noise = Noise {};
   auto visibility = std::vector<std::uint32_t>(kCount);
   for (auto& bits : visibility) {
@@ -251,10 +335,8 @@ NOLINT_TEST_F(IndirectListsGpuTest, RebuildsAreIdentical)
   const auto predicate
     = DrawVisibilityPredicate { DrawVisibilityBit::kPhase1Drawn };
 
-  const auto first
-    = ReadList(BuildList(builder, candidates, products, predicate));
-  const auto second
-    = ReadList(BuildList(builder, candidates, products, predicate));
+  const auto first = ReadList(BuildList(builder, draws, products, predicate));
+  const auto second = ReadList(BuildList(builder, draws, products, predicate));
   EXPECT_EQ(first, second);
 }
 
@@ -323,6 +405,7 @@ protected:
             = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
                 &frame,
               },
+            .draws = DrawCullSet::kDrawMetadata,
             .view_projection = view_projection,
             .viewport = {
               .top_left_x = 0.0F,

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <glm/ext/matrix_clip_space.hpp>
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/vec3.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -45,6 +46,7 @@
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
 #include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/DrawMetadata.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
@@ -63,10 +65,13 @@ namespace {
   constexpr auto kPartIndices = 3U;
 
   //! It sees the whole harbour, wherever the camera is.
-  auto MakeView(const glm::vec3& camera) -> ResolvedView
+  auto MakeView(const glm::vec3& camera, const glm::vec3& direction)
+    -> ResolvedView
   {
     constexpr auto kFar = 10'000.0F;
+    constexpr auto kUp = glm::vec3 { 0.0F, 0.0F, 1.0F };
     auto params = ResolvedView::Params {
+      .view_matrix = glm::lookAtRH(camera, camera + direction, kUp),
       .proj_matrix = glm::orthoRH_ZO(-kFar, kFar, -kFar, kFar, -kFar, kFar),
       .camera_position = camera,
       .near_plane = -kFar,
@@ -249,12 +254,12 @@ auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
   auto of_today = std::vector<std::multiset<DrawValues>> {};
   for (const auto& pane : panes) {
     drawn_views_.insert(pane.view);
-    const auto resolved = MakeView(pane.camera);
+    const auto resolved = MakeView(pane.camera, pane.direction);
     auto& view = prepared_->StartView(pane.view, true);
     view.lods.Choose(prepared_->GetLodInputs(), { .position = pane.camera });
     pipeline_->PrepareView(
       *scene_, resolved, sequence, *today_, observer_ptr { &view.lods });
-    prepared_->PrepareDraws(view, pane.camera,
+    prepared_->PrepareDraws(view, sceneprep::ViewDepth { resolved },
       {
         .meshes = observer_ptr { &Residency() },
         .materials = observer_ptr { materials_.get() },
@@ -300,7 +305,7 @@ auto SceneDrawsTest::DrawsOf(const scene::SceneNode& crate) const
     ++bin) {
     for (const auto draw :
       prepared_->Draws().Bins().Draws(static_cast<sceneprep::DrawBin>(bin))) {
-      if (prepared_->Draws().Rows().At(draw).shape == shape) {
+      if (prepared_->Draws().Rows().At(draw).part.shape == shape) {
         found.insert(draw);
       }
     }
@@ -339,7 +344,9 @@ auto SceneDrawsTest::UavsOfLists() const -> std::vector<ShaderVisibleIndex>
         ->GetUav());
   }
   for (const auto view : drawn_views_) {
-    uavs.push_back(prepared_->StartView(view, true).draws.OnGpu().GetUav());
+    const auto& kept = prepared_->StartView(view, true);
+    uavs.push_back(kept.draws.OnGpu().GetUav());
+    uavs.push_back(kept.lods_on_gpu.OnGpu().GetUav());
   }
   return uavs;
 }
@@ -409,7 +416,10 @@ auto SceneDrawsTest::CheckLists() -> void
     for (const auto draw : in_bin) {
       EXPECT_TRUE(seen.insert(draw).second) << "it is in two places";
       EXPECT_EQ(sceneprep::BinOf(RowOf(draw).passes), bin);
-      const auto& part = draws.Rows().At(draw);
+      const auto& on_cpu = draws.Rows().At(draw);
+      EXPECT_EQ(on_cpu.passes, RowOf(draw).passes);
+      EXPECT_EQ(on_cpu.vertex_count, RowOf(draw).index_count);
+      const auto& part = on_cpu.part;
       EXPECT_TRUE(draws.HasDraws(part.shape, part.lod));
       EXPECT_EQ(RowOf(draw).shape_index, part.shape);
       EXPECT_EQ(RowOf(draw).lod, part.lod.get());
@@ -459,7 +469,7 @@ auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>
     ++i) {
     for (const auto draw :
       draws.Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
-      const auto& part = draws.Rows().At(draw);
+      const auto& part = draws.Rows().At(draw).part;
       if (view.lods.At(part.shape) == part.lod) {
         shown.push_back(draw);
       }
@@ -471,6 +481,12 @@ auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>
       ::testing::ElementsAreArray(transparent));
   }
   shown.insert(shown.end(), transparent.begin(), transparent.end());
+
+  if (const auto lods = view.lods.All(); !lods.empty()) {
+    const auto& on_gpu = gpu_.at(view.lods_on_gpu.OnGpu().GetUav());
+    EXPECT_EQ(std::memcmp(on_gpu.data(), lods.data(), lods.size()), 0)
+      << "the GPU leaves out other LODs";
+  }
 
   auto values = std::multiset<DrawValues> {};
   for (const auto draw : shown) {

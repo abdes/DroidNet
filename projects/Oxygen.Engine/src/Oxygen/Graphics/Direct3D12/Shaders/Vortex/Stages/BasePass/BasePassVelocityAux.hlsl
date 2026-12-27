@@ -5,20 +5,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Shared/MaskedAlphaTestView.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
-#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
-#include "Vortex/Contracts/Draw/Vertex.hlsli"
+#include "Vortex/Shared/MeshVertex.hlsli"
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
 
-#define BX_VERTEX_TYPE Vertex
-#include "Core/Bindless/BindlessHelpers.hlsl"
-#include "Vortex/Services/Diagnostics/GpuDebugView.hlsli"
-
-// Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli); they read only the pass constants
-// root constant.
+// Mesh shaders read only the pass constants of the root constants.
 cbuffer RootConstants : register(b2, space0)
 {
     uint g_PassConstantsIndex : packoffset(c0.y);
@@ -44,35 +36,25 @@ static float2 ClipToNdc(float4 clip_position)
 [shader("vertex")]
 BasePassVelocityAuxVSOutput BasePassVelocityAuxVS(
     uint vertex_id : SV_VertexID, uint instance_id : SV_InstanceID,
-    uint draw_index : SV_StartInstanceLocation)
+    uint start_instance : SV_StartInstanceLocation)
 {
+    const uint draw_index = ResolveDrawIndex(start_instance, instance_id);
     BasePassVelocityAuxVSOutput output = (BasePassVelocityAuxVSOutput)0;
     output.draw_index = draw_index;
     output.position = float4(0.0f, 0.0f, 0.0f, 1.0f);
 
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
 
-    DrawMetadata metadata;
-    if (!BX_LoadDrawMetadata(
-            draw_bindings.draw_metadata_slot, draw_index, metadata)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.draw_metadata_slot);
+    MeshVertex mesh;
+    if (!TryLoadMeshVertex(draw_bindings, draw_index, vertex_id, mesh)) {
         return output;
     }
-
-    const uint actual_vertex_index
-        = BX_ResolveVertexIndex(metadata, vertex_id);
-    const Vertex vertex
-        = BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
+    const Vertex vertex = mesh.vertex;
+    const ShapeRow shape = mesh.shape;
     output.uv = float4(vertex.texcoord, vertex.texcoord1);
-
-    ShapeRow shape;
-    if (!TryLoadInstanceShape(draw_bindings, metadata, instance_id, shape)) {
-        ReportGpuDebugInvalidBindless(draw_bindings.shape_rows_slot);
-        return output;
-    }
     VelocityDrawMetadata velocity_metadata = MakeInvalidVelocityDrawMetadata();
     LoadVelocityDrawMetadata(
-        draw_bindings.velocity_draw_metadata_slot, draw_index, velocity_metadata);
+        draw_bindings.draw_motion_slot, draw_index, velocity_metadata);
     ViewHistoryFrameBindings view_history;
     if (!TryLoadResolvedViewHistoryFrameBindings(view_history)) {
         return output;

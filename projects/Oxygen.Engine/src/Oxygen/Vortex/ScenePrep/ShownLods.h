@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -45,6 +46,12 @@ public:
   [[nodiscard]] auto At(const ShapeIndex shape) const -> data::LodIndex
   {
     return data::LodIndex { shown_.at(shape.get()) };
+  }
+
+  //! One for each shape, at its `ShapeIndex`.
+  [[nodiscard]] auto All() const noexcept -> std::span<const std::uint8_t>
+  {
+    return shown_;
   }
 
   //! The LOD that it showed before the last `Choose`.

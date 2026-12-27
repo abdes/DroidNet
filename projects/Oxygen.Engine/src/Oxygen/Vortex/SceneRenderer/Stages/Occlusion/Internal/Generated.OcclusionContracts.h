@@ -55,12 +55,20 @@ struct alignas(16) OcclusionCullPassConstants {
   //! The cascade's receiver mask: casters whose shadow lands on no receiver are
   //! outside the frustum.
   ShaderVisibleIndex receiver_mask_srv { kInvalidShaderVisibleIndex };
+  //! The DrawRow of each draw. Invalid for shadows, which cull the draw
+  //! metadata.
+  ShaderVisibleIndex draw_rows_srv { kInvalidShaderVisibleIndex };
+  //! The ListedRun entries that have the draws to cull.
+  ShaderVisibleIndex runs_srv { kInvalidShaderVisibleIndex };
+  std::uint32_t run_count { 0U };
+  //! The LOD that the view shows of each shape, one byte each.
+  ShaderVisibleIndex shown_lods_srv { kInvalidShaderVisibleIndex };
   std::uint32_t _pad0 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<OcclusionCullPassConstants>);
 static_assert(std::is_trivially_copyable_v<OcclusionCullPassConstants>);
-static_assert(sizeof(OcclusionCullPassConstants) == 192U);
+static_assert(sizeof(OcclusionCullPassConstants) == 208U);
 static_assert(alignof(OcclusionCullPassConstants) == 16U);
 static_assert(offsetof(OcclusionCullPassConstants, view_projection) == 0U);
 static_assert(offsetof(OcclusionCullPassConstants, viewport) == 64U);
@@ -83,71 +91,64 @@ static_assert(
   offsetof(OcclusionCullPassConstants, cascade_records_srv) == 176U);
 static_assert(offsetof(OcclusionCullPassConstants, cascade_index) == 180U);
 static_assert(offsetof(OcclusionCullPassConstants, receiver_mask_srv) == 184U);
-static_assert(offsetof(OcclusionCullPassConstants, _pad0) == 188U);
+static_assert(offsetof(OcclusionCullPassConstants, draw_rows_srv) == 188U);
+static_assert(offsetof(OcclusionCullPassConstants, runs_srv) == 192U);
+static_assert(offsetof(OcclusionCullPassConstants, run_count) == 196U);
+static_assert(offsetof(OcclusionCullPassConstants, shown_lods_srv) == 200U);
+static_assert(offsetof(OcclusionCullPassConstants, _pad0) == 204U);
+
+//! Draws that need the same pipeline, one after the other in a list of
+//! DrawIndex.
+struct ListedRun {
+  ShaderVisibleIndex list_srv { kInvalidShaderVisibleIndex };
+  //! Where the run starts in its list.
+  std::uint32_t first_in_list { 0U };
+  std::uint32_t draw_count { 0U };
+  //! How many draws the runs before it have.
+  std::uint32_t first_draw { 0U };
+};
+
+static_assert(std::is_standard_layout_v<ListedRun>);
+static_assert(std::is_trivially_copyable_v<ListedRun>);
+static_assert(sizeof(ListedRun) == 16U);
+static_assert(offsetof(ListedRun, list_srv) == 0U);
+static_assert(offsetof(ListedRun, first_in_list) == 4U);
+static_assert(offsetof(ListedRun, draw_count) == 8U);
+static_assert(offsetof(ListedRun, first_draw) == 12U);
 
 //! Inputs of the indirect draw-list compaction.
 struct ListCompactionPassConstants {
-  ShaderVisibleIndex candidates_srv { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex segments_srv { kInvalidShaderVisibleIndex };
+  ShaderVisibleIndex runs_srv { kInvalidShaderVisibleIndex };
+  std::uint32_t run_count { 0U };
+  //! The DrawRow of each draw, for its count of vertices.
+  ShaderVisibleIndex draw_rows_srv { kInvalidShaderVisibleIndex };
+  //! Shadows have this in place of the rows.
+  ShaderVisibleIndex draw_metadata_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex visibility_srv { kInvalidShaderVisibleIndex };
   std::uint32_t predicate_mask { 0U };
-  std::uint32_t candidate_count { 0U };
+  std::uint32_t draw_count { 0U };
   std::uint32_t group_count { 0U };
   ShaderVisibleIndex scan_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex arguments_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex counts_uav { kInvalidShaderVisibleIndex };
   std::uint32_t group_prefix_base { 0U };
-  std::uint32_t _pad0 { 0U };
-  std::uint32_t _pad1 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<ListCompactionPassConstants>);
 static_assert(std::is_trivially_copyable_v<ListCompactionPassConstants>);
 static_assert(sizeof(ListCompactionPassConstants) == 48U);
-static_assert(offsetof(ListCompactionPassConstants, candidates_srv) == 0U);
-static_assert(offsetof(ListCompactionPassConstants, segments_srv) == 4U);
-static_assert(offsetof(ListCompactionPassConstants, visibility_srv) == 8U);
-static_assert(offsetof(ListCompactionPassConstants, predicate_mask) == 12U);
-static_assert(offsetof(ListCompactionPassConstants, candidate_count) == 16U);
-static_assert(offsetof(ListCompactionPassConstants, group_count) == 20U);
-static_assert(offsetof(ListCompactionPassConstants, scan_uav) == 24U);
-static_assert(offsetof(ListCompactionPassConstants, arguments_uav) == 28U);
-static_assert(offsetof(ListCompactionPassConstants, counts_uav) == 32U);
-static_assert(offsetof(ListCompactionPassConstants, group_prefix_base) == 36U);
-static_assert(offsetof(ListCompactionPassConstants, _pad0) == 40U);
-static_assert(offsetof(ListCompactionPassConstants, _pad1) == 44U);
-
-//! One draw that may enter an indirect list.
-struct IndirectCandidate {
-  std::uint32_t draw_index { 0U };
-  std::uint32_t vertex_count { 0U };
-  std::uint32_t instance_count { 0U };
-  std::uint32_t segment { 0U };
-};
-
-static_assert(std::is_standard_layout_v<IndirectCandidate>);
-static_assert(std::is_trivially_copyable_v<IndirectCandidate>);
-static_assert(sizeof(IndirectCandidate) == 16U);
-static_assert(offsetof(IndirectCandidate, draw_index) == 0U);
-static_assert(offsetof(IndirectCandidate, vertex_count) == 4U);
-static_assert(offsetof(IndirectCandidate, instance_count) == 8U);
-static_assert(offsetof(IndirectCandidate, segment) == 12U);
-
-//! A contiguous run of candidates that compacts into one list.
-struct IndirectSegment {
-  std::uint32_t first_candidate { 0U };
-  std::uint32_t candidate_count { 0U };
-  std::uint32_t _pad0 { 0U };
-  std::uint32_t _pad1 { 0U };
-};
-
-static_assert(std::is_standard_layout_v<IndirectSegment>);
-static_assert(std::is_trivially_copyable_v<IndirectSegment>);
-static_assert(sizeof(IndirectSegment) == 16U);
-static_assert(offsetof(IndirectSegment, first_candidate) == 0U);
-static_assert(offsetof(IndirectSegment, candidate_count) == 4U);
-static_assert(offsetof(IndirectSegment, _pad0) == 8U);
-static_assert(offsetof(IndirectSegment, _pad1) == 12U);
+static_assert(offsetof(ListCompactionPassConstants, runs_srv) == 0U);
+static_assert(offsetof(ListCompactionPassConstants, run_count) == 4U);
+static_assert(offsetof(ListCompactionPassConstants, draw_rows_srv) == 8U);
+static_assert(offsetof(ListCompactionPassConstants, draw_metadata_srv) == 12U);
+static_assert(offsetof(ListCompactionPassConstants, visibility_srv) == 16U);
+static_assert(offsetof(ListCompactionPassConstants, predicate_mask) == 20U);
+static_assert(offsetof(ListCompactionPassConstants, draw_count) == 24U);
+static_assert(offsetof(ListCompactionPassConstants, group_count) == 28U);
+static_assert(offsetof(ListCompactionPassConstants, scan_uav) == 32U);
+static_assert(offsetof(ListCompactionPassConstants, arguments_uav) == 36U);
+static_assert(offsetof(ListCompactionPassConstants, counts_uav) == 40U);
+static_assert(offsetof(ListCompactionPassConstants, group_prefix_base) == 44U);
 
 //! Inputs of one screen HZB pyramid build.
 struct alignas(16) HzbBuildPassConstants {

@@ -40,9 +40,10 @@ publish opaque `SceneVelocity`.
   consumes the current view only
 - masked opaque participation here is depth-policy work only; masked materials
   still belong to the deferred opaque/base-pass contract
-- stage 3 applies an explicit stage-local front-to-back refinement within the
-  accepted opaque and masked depth buckets using the current view plus the
-  published per-draw bounds; it must not rely on accidental upstream ordering
+- stage 3 draws the [bins](../proposals/gpu-scene/README.md#drawbins) of the
+  scene, one for each pipeline, those without holes first. They have no order by
+  distance: what is hidden is already left out, so a sort gains next to nothing,
+  and it breaks up the runs of equal pipelines
 - under the active desktop deferred opaque-velocity policy, stage 3 must not
   publish opaque `SceneVelocity`
 - any future depth-pass velocity path must be enabled only through an explicit
@@ -60,9 +61,7 @@ src/Oxygen/Vortex/
     └── Stages/
         └── DepthPrepass/
             ├── DepthPrepassModule.h
-            ├── DepthPrepassModule.cpp
-            ├── DepthPrepassMeshProcessor.h
-            └── DepthPrepassMeshProcessor.cpp
+            └── DepthPrepassModule.cpp
 ```
 
 ### 2.2 Public API Shape
@@ -126,18 +125,13 @@ After stage 3:
 DepthPrepassModule::Execute(ctx, scene_textures)
   ├─ if mode == kDisabled -> return
   ├─ read current-view PreparedSceneFrame
-  ├─ build stage-local depth draw commands
-  │    ├─ partition accepted draws into opaque vs masked buckets
-  │    ├─ stable-sort each bucket front-to-back using the published draw bounds
-  │    └─ fall back to accepted-draw order only if the current view or bounds are unavailable
-  ├─ compact the commands into an indirect list on the GPU, keeping the draws
-  │  the view's cull marked phase 1 (occlusion.md §3)
+  ├─ compact the opaque runs into an indirect list on the GPU, keeping the
+  │  draws the view's cull marked phase 1 (occlusion.md §3)
   ├─ bind depth-only framebuffer
-  ├─ issue the list: one ExecuteIndirect per run of equal raster state, so
-  │  opaque draws precede masked draws with the alpha-test permutation;
-  │  with virtual shadow maps the run key also includes resolved Receive
-  │  Shadows, and each run sets the stencil reference that writes the
-  │  shadow-receiver bit
+  ├─ issue the list: one ExecuteIndirect per run, at most 8, so opaque draws
+  │  precede masked draws with the alpha-test permutation; with virtual
+  │  shadow maps the key of a bin also includes resolved Receive Shadows, and
+  │  each run sets the stencil reference that writes the shadow-receiver bit
   ├─ copy SceneDepth -> PartialDepth
   └─ publish completeness state
 ```
@@ -170,7 +164,7 @@ _Not built._ An opaque draw needs 12 bytes of each vertex, its position, and
 fetches the 80 bytes of `data::Vertex`. A masked draw needs 20. A second buffer
 that holds only positions would save most of that fetch, and give the same depth
 to the bit, because the positions are the same. It costs a second buffer for
-each mesh, in the asset, the uploader and the draw metadata.
+each mesh, in the asset, the uploader and the rows of draws.
 
 It is worth building when profiling shows that vertex fetch dominates the
 prepass, which needs scenes of more than a million triangles in it.
@@ -179,9 +173,8 @@ prepass, which needs scenes of more than a million triangles in it.
 
 1. **Unit test:** depth-prepass draw command count and masked participation
    follow the prepared-scene payload.
-2. **Ordering test:** opaque and masked depth buckets are refined front-to-back
-   using the documented stage-local key, and equal-key cases preserve their
-   original relative order.
+2. **Unit test:** each pipeline is set once at most and has one command, and
+   those with holes come last.
 3. **Integration test:** SceneDepth and PartialDepth become valid after stage 3.
 4. **Policy test:** stage 3 never marks or publishes opaque `SceneVelocity`
    under the active desktop deferred base-pass velocity policy.
