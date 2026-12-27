@@ -85,6 +85,7 @@
 #include <Oxygen/Vortex/ViewExtension.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureGpuFixture.h>
 #include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureLightingFixture.h>
+#include <Oxygen/Vortex/test/Exposure/Fixtures/ExposureTestGraphics.h>
 #include <Oxygen/Vortex/test/Fakes/AssetLoader.h>
 #include <Oxygen/Vortex/test/Fixtures/RendererPublicationProbe.h>
 #include <Oxygen/Vortex/test/Fixtures/TexturePayloads.h>
@@ -1971,6 +1972,25 @@ namespace {
       EXPECT_TRUE(capture->EndCapture());
     }
     RecordProperty("retained_capture_revision", second.Revision());
+  }
+
+  //! Nothing keeps the scene color of the last frame, so it is used again.
+  NOLINT_TEST_F(IblSurfaceGpuTest, NoTextureIsMadeWhenNothingChanges)
+  {
+    constexpr auto kFramesToSettle = 12U;
+    constexpr auto kFrames = 9U;
+    Sky().SetCubemapResource(AddUniformCube({ 0.25F, 0.5F, 1.0F, 1.0F }));
+    ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, kFramesToSettle));
+    ASSERT_TRUE(SkyState().usable);
+
+    auto& backend = FailureBackend();
+    backend.resource_creations.Reset();
+    backend.count_resource_creations = true;
+    ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, kFrames));
+    backend.count_resource_creations = false;
+    const auto made = backend.resource_creations.Snapshot();
+    ASSERT_HAS_VALUE(made);
+    EXPECT_EQ(made->textures, 0U);
   }
 
   NOLINT_TEST_F(IblSurfaceGpuTest, GainOnlyEditsReachNextFrameWithoutRecapture)

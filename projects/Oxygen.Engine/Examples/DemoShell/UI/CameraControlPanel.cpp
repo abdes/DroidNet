@@ -466,7 +466,7 @@ void CameraControlPanel::DrawCameraModeTab()
     ImGui::SeparatorText("Fly Settings");
 
     float speed = vm_->GetFlyMoveSpeed();
-    if (ImGui::SliderFloat("Move Speed", &speed, 0.1F, 1000.0F, "%.2F",
+    if (ImGui::SliderFloat("Speed", &speed, 0.1F, 1000.0F, "%.2F",
           ImGuiSliderFlags_Logarithmic)) {
       commands_->RunFloat(kFlySpeed, speed);
     }

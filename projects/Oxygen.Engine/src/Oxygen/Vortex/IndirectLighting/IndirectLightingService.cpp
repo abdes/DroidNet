@@ -38,21 +38,15 @@ auto IndirectLightingService::Record(RenderContext& ctx,
     || textures.GetGBufferCount() < 3U) {
     return false;
   }
-  auto graphics = renderer_.GetGraphics();
+  auto graphics = renderer_->GetGraphics();
   if (!graphics) {
     return false;
   }
-  if (!framebuffer_
-    || framebuffer_->GetDescriptor().color_attachments.at(0).texture.get()
-      != textures.GetSceneColorResource().get()) {
-    if (framebuffer_) {
-      graphics->RegisterDeferredRelease(std::move(framebuffer_));
-    }
-    framebuffer_ = graphics->CreateFramebuffer(
-      graphics::FramebufferDesc {}.AddColorAttachment(
-        textures.GetSceneColorResource()));
-  }
-  if (!framebuffer_) {
+  // It is not kept: the scene color could not be used again as long as it is.
+  auto framebuffer = graphics->CreateFramebuffer(
+    graphics::FramebufferDesc {}.AddColorAttachment(
+      textures.GetSceneColorResource()));
+  if (!framebuffer) {
     return false;
   }
   namespace root = bindless::generated::d3d12;
@@ -122,7 +116,7 @@ auto IndirectLightingService::Record(RenderContext& ctx,
     gpu_work::kIndirectLightingLabel, profiling::ProfileGranularity::kTelemetry,
     profiling::ProfileCategory::kPass);
   recorder.FlushBarriers();
-  recorder.BindFrameBuffer(*framebuffer_);
+  recorder.BindFrameBuffer(*framebuffer);
   const auto extent = textures.GetExtent();
   if (ctx.current_view.resolved_view) {
     const auto viewport = internal::ResolveClampedViewportState(
@@ -152,6 +146,7 @@ auto IndirectLightingService::Record(RenderContext& ctx,
   recorder.SetGraphicsRoot32BitConstant(
     root_constants, kInvalidShaderVisibleIndex.get(), 1U);
   recorder.Draw(3U, 1U, 0U, 0U);
+  graphics->RegisterDeferredRelease(std::move(framebuffer));
   return true;
 }
 } // namespace oxygen::vortex
