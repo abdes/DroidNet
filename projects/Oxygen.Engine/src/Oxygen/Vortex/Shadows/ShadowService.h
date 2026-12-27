@@ -20,6 +20,7 @@
 #include <Oxygen/Vortex/Shadows/Internal/SceneLocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Passes/ShadowReceiverFitPass.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/Shadows/Types/LocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowContentLease.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
@@ -56,6 +57,12 @@ public:
     std::uint32_t rendered_cascade_count { 0U };
     std::uint32_t rendered_spot_shadow_count { 0U };
     std::uint32_t rendered_point_shadow_count { 0U };
+    //! Sides of these maps that were outdated.
+    std::uint32_t local_side_count { 0U };
+    //! Of these, those that were copied, and got only the moving casters.
+    std::uint32_t copied_local_side_count { 0U };
+    //! Sides of still maps, which are only there to be copied.
+    std::uint32_t still_side_count { 0U };
     //! Draws times sides. The GPU leaves out most of them.
     std::uint32_t submitted_draw_count { 0U };
     //! The draws in which it looks for casters.
@@ -159,8 +166,10 @@ private:
   auto DrawLocalShadows(SceneLocalShadows& scene,
     const PreparedViewShadowInput& input, PublishedView& view)
     -> shadows::internal::DrawnLocalShadows;
-  //! Lets go of the maps of scenes that are not drawn in this frame.
+  //! Lets go of the maps of scenes that are not drawn in this frame, and of
+  //! still maps.
   auto MakeRoom() -> bool;
+  auto DropStillMaps() -> bool;
 
   //! What was drawn for the view is not read any more.
   auto ClosePublication(ViewId view) -> void;
@@ -182,7 +191,8 @@ private:
   std::unique_ptr<shadows::ShadowSidesPass> sides_pass_;
   //! At the lifetime id of the scene.
   std::unordered_map<std::uint64_t, std::unique_ptr<SceneLocalShadows>> scenes_;
-  //! Sides that may still be drawn in this frame for another resolution.
+  LocalShadowSettings local_settings_; //!< Of this frame.
+  //! Sides that may still be drawn in this frame for another resolution or LOD.
   std::uint32_t refinement_sides_left_ { 0U };
   std::unique_ptr<shadows::CascadeShadowPass> cascade_shadow_pass_;
   std::unique_ptr<shadows::ContactShadowCasterDepthPass> contact_depth_pass_;

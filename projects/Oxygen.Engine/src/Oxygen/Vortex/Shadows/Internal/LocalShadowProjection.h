@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <numbers>
 
@@ -26,6 +27,23 @@ namespace oxygen::vortex::shadows::internal {
   return light.kind == LocalLightKind::kPoint
     || light.outer_cone_half_angle_radians == std::numbers::pi_v<float> / 2.0F;
 }
+
+//! Sides of a shadow map, one bit for each. A spot has only the first one.
+using ShadowSides = std::bitset<kCubeLocalShadowFaceCount>;
+
+//! All that a map with six sides, or with one, has.
+[[nodiscard]] constexpr auto AllSides(const bool is_cube) -> ShadowSides
+{
+  return is_cube ? ~ShadowSides {} : ShadowSides { 1U };
+}
+
+//! The sides on which something in the sphere can be seen from the light.
+/*!
+ \param sphere It is in the range of the light. It is on all sides when nobody
+ knows how large it is.
+*/
+OXGN_VRTX_NDAPI auto FindTouchedSides(
+  const LocalLight& light, const glm::vec4& sphere) -> ShadowSides;
 
 //! Whether maps of the two have the same depths in them.
 OXGN_VRTX_NDAPI auto HasSameShadowDepth(

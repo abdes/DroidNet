@@ -35,6 +35,10 @@ namespace {
       EXPECT_GT(stats.at("bytes"), 0);
       EXPECT_GT(stats.at("sent_bytes"), 0);
     }
+    const auto& lighting = result.data.at("lighting and shadows");
+    EXPECT_GT(lighting.at("bytes"), 0);
+    EXPECT_GE(lighting.at("most_bytes"), lighting.at("bytes"));
+    EXPECT_GE(lighting.at("limit_bytes"), lighting.at("bytes"));
   }
 
 } // namespace

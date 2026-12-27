@@ -25,9 +25,13 @@
 #include <glm/geometric.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Config/RendererConfig.h>
+#include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/Bindless/Generated.RootSignature.D3D12.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
@@ -62,6 +66,7 @@
 #include <Oxygen/Vortex/Shadows/ShadowService.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
@@ -1833,6 +1838,43 @@ NOLINT_TEST_F(ShadowSharingTest, LostJobLeavesNoMapAndTheNextFrameDrawsAll)
   Render(3);
   EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, kLights);
   EXPECT_EQ(CountResolution(inputs.at(0).view_id, 64.0F), kLights);
+}
+NOLINT_TEST_F(ShadowSharingTest, ConsoleSetsLocalShadowsWhileTheyAreDrawn)
+{
+  auto commands = oxygen::commands::CommandRegistry {};
+  auto console
+    = oxygen::console::Console { oxygen::observer_ptr { &commands } };
+  renderer_->RegisterConsoleBindings(oxygen::observer_ptr { &console });
+  const auto run = [&](const std::string_view line) -> void {
+    EXPECT_EQ(
+      console.Execute(line).status, oxygen::commands::ExecutionStatus::kOk);
+  };
+  const auto view_id = inputs.at(0).view_id;
+  LookFrom(9.0F);
+  Render(1);
+  EXPECT_EQ(CountResolution(view_id, 128.0F), 1U);
+  run("vtx.local_shadows.max_resolution 100");
+  Render(2);
+  EXPECT_EQ(CountResolution(view_id, 64.0F), 1U) << "a lower limit counts now";
+
+  const auto move_crate = [&](const float along) -> void {
+    harbour.MoveTo(crate, { along, 0.0F, -1.0F, 0.1F });
+  };
+  move_crate(0.1F);
+  Render(3);
+  EXPECT_GT(service->GetLastRenderState().copied_local_side_count, 0U);
+  run("vtx.local_shadows.still_maps false");
+  move_crate(0.0F);
+  Render(4);
+  EXPECT_GT(service->GetLastRenderState().local_side_count, 0U);
+  EXPECT_EQ(service->GetLastRenderState().copied_local_side_count, 0U);
+
+  run("vtx.local_shadows.refined_sides_per_frame 18");
+  EXPECT_EQ(renderer_->GetLocalShadowSettings().refined_sides_per_frame, 18U);
+  run("vtx.lighting.memory_limit_mib 256");
+  EXPECT_EQ(renderer_->GetLightingMemoryLimit(),
+    oxygen::SizeBytes { 256ULL * 1024U * 1024U });
+  renderer_->RegisterConsoleBindings({});
 }
 NOLINT_TEST_F(ShadowSharingTest,
   ExclusiveReadbackBlocksReadersUntilSubmissionThenOrdersThem)

@@ -19,6 +19,16 @@
 
 namespace oxygen::vortex::shadows::internal {
 
+//! Whether anybody knows how large the sphere is. If not, it can be anywhere.
+OXGN_VRTX_NDAPI auto HasKnownSize(const glm::vec4& sphere) -> bool;
+
+//! The sphere, a little larger, so that rounding never leaves out what it
+//! touches.
+[[nodiscard]] inline auto WithMargin(const glm::vec4& sphere) -> glm::vec4
+{
+  return { sphere.x, sphere.y, sphere.z, (sphere.w * 1.01F) + 1.0e-4F };
+}
+
 //! All that a light reaches.
 struct LightSphere {
   LocalLightIndex light {};
@@ -41,13 +51,14 @@ public:
 
   OXGN_VRTX_API auto Rebuild(std::span<const LightSphere> lights) -> void;
 
-  //! Marks the lights whose range the sphere reaches into.
+  //! Finds the lights whose range the sphere reaches into.
   /*!
    \param sphere Reaches everything when nobody knows how large it is.
-   \param found At the `LocalLightIndex`. Those that are marked already stay.
+   \param found Only what is found is in it then. A light can be in it several
+   times.
   */
   OXGN_VRTX_API auto FindTouched(
-    const glm::vec4& sphere, std::vector<bool>& found) const -> void;
+    const glm::vec4& sphere, std::vector<LocalLightIndex>& found) const -> void;
 
 private:
   //! At which place in `lights_` a light is.

@@ -769,6 +769,37 @@ city, a box moves beside each local light, so every map is drawn in every frame.
   The 1.47 ms of the sun in the city are taken off here.
 - **The picture** of the city without local lights is the same, bit for bit.
 
+#### Still maps of local lights
+
+What never moved is
+[drawn once and then copied](../../../../design/proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps),
+and only the sides that something touches are worked on. Both scenes have 144
+local lights with something that moves beside each. In the player at 2560 ×
+1440, Release with Tracy on a Radeon RX 9070 XT, with less than 4% load on the
+CPU before each run. Mean of a frame, from two runs of 5 seconds that differ by
+less than 3%:
+
+| GPU, all maps of local lights | Without still maps | With still maps |
+| ----------------------------- | -----------------: | --------------: |
+| `LampQuay`                    |            0.48 ms |         0.22 ms |
+| City                          |            0.44 ms |         0.15 ms |
+
+**On the CPU**, `LampQuay` needs 0.46 to 0.51 ms in the median frame, and 0.49
+to 0.55 ms in the mean, from thirteen runs. Of this, 0.05 ms find what is
+outdated and choose the maps. About half of the rest are the copies, some 600 of
+them: each moving thing also reaches the lights beside its own.
+
+**The memory of all lighting and shadows**, of the 4 GiB that are allowed:
+
+| Scene                                   | Without still maps | With still maps |
+| --------------------------------------- | -----------------: | --------------: |
+| City, no local light                    |            126 MiB |         126 MiB |
+| City, 144 local lights                  |            391 MiB |         649 MiB |
+| `LampQuay`, 144 local lights            |            204 MiB |         402 MiB |
+| Harbour, 1,000 lights, everything moves |            175 MiB |         175 MiB |
+
+In the harbour the lights move themselves, so nothing is copied.
+
 #### Reading the shadow matrices from the buffer
 
 The shader copied the six matrices of a cube shadow to a local array. It now
@@ -978,3 +1009,7 @@ moves.
 | Not in it: the places in the scene |          3 µs |                           6 µs |           690 µs |
 
 Drawing is not in it: to record the passes and to send them to the GPU.
+
+With still maps, it was measured again. When everything moves, it takes 0.83 to
+0.94 ms together: when all lights are others, nobody has to search for the
+shapes near them.

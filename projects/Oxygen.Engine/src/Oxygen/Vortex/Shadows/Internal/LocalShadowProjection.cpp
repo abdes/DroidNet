@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
@@ -20,6 +21,7 @@
 #include <glm/vec4.hpp>
 
 #include <Oxygen/Core/Types/ViewHelpers.h>
+#include <Oxygen/Vortex/Shadows/Internal/LightReach.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
@@ -114,6 +116,51 @@ namespace {
   }
 
 } // namespace
+
+/*!
+ What is seen on a side is a pyramid with its tip at the light. The sphere
+ touches it when it touches the nearest of its four planes.
+*/
+auto FindTouchedSides(const LocalLight& light, const glm::vec4& sphere)
+  -> ShadowSides
+{
+  const auto is_cube = UsesCubeLocalShadow(light);
+  if (!HasKnownSize(sphere)) {
+    return AllSides(is_cube);
+  }
+  const auto middle = glm::vec3 { sphere };
+  const auto radius = WithMargin(sphere).w;
+  // The sides of a cube are 90 degrees wide.
+  constexpr auto kOfHalfSide = glm::one_over_root_two<float>();
+  const auto half_angle = light.outer_cone_half_angle_radians;
+  const auto sine = is_cube ? kOfHalfSide : std::sin(half_angle);
+  const auto cosine = is_cube ? kOfHalfSide : std::cos(half_angle);
+  const auto touches = [&](const float ahead, const glm::vec3 aside) -> bool {
+    const auto farthest = (std::max)({
+      std::abs(aside.x),
+      std::abs(aside.y),
+      std::abs(aside.z),
+    });
+    return (farthest * cosine) - (ahead * sine) <= radius;
+  };
+
+  auto touched = ShadowSides {};
+  if (!is_cube) {
+    const auto seen
+      = glm::vec3 { BuildSpotViewMatrix(light) * glm::vec4 { middle, 1.0F } };
+    // The view looks along its negative Z.
+    touched.set(0U, touches(-seen.z, { seen.x, seen.y, 0.0F }));
+    return touched;
+  }
+  const auto apart = middle - light.position;
+  for (const auto& [side, direction] :
+    std::views::enumerate(kPointFaceDirections)) {
+    const auto ahead = glm::dot(apart, direction);
+    touched.set(static_cast<std::size_t>(side),
+      touches(ahead, apart - (ahead * direction)));
+  }
+  return touched;
+}
 
 auto HasSameShadowDepth(const LocalLight& left, const LocalLight& right) -> bool
 {

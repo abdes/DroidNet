@@ -1141,6 +1141,8 @@ auto CommandRecorder::CopyTexture(const graphics::Texture& src,
   auto resolved_src_sub = src_subresources.Resolve(src_desc, false);
   auto resolved_dst_sub = dst_subresources.Resolve(dst_desc, false);
 
+  const auto is_whole = src_slice == TextureSlice {};
+
   // Iterate over array slices and mip levels
   for (UINT si = 0; si < resolved_src_sub.num_array_slices; ++si) {
     for (UINT mi = 0; mi < resolved_src_sub.num_mip_levels; ++mi) {
@@ -1163,7 +1165,8 @@ auto CommandRecorder::CopyTexture(const graphics::Texture& src,
       dst_loc.pResource = dst_resource;
       dst_loc.SubresourceIndex = dst_subresource_index;
 
-      // Setup source box (region to copy)
+      // Setup source box (region to copy). Depth can only be copied without
+      // one, as whole subresources.
       D3D12_BOX src_box = {};
       src_box.left = resolved_src_slice.x;
       src_box.top = resolved_src_slice.y;
@@ -1174,7 +1177,8 @@ auto CommandRecorder::CopyTexture(const graphics::Texture& src,
 
       // Copy texture region
       d3d12_command_list->CopyTextureRegion(&dst_loc, resolved_dst_slice.x,
-        resolved_dst_slice.y, resolved_dst_slice.z, &src_loc, &src_box);
+        resolved_dst_slice.y, resolved_dst_slice.z, &src_loc,
+        is_whole ? nullptr : &src_box);
     }
   }
 }

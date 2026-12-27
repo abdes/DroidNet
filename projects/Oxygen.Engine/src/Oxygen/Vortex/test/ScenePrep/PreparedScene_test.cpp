@@ -83,6 +83,7 @@ namespace {
     struct Row {
       glm::mat4 world { 0.0F };
       glm::mat4 last_world { 0.0F };
+      bool has_moved { false };
     };
 
     auto Apply(const std::vector<PlaceWrite>& writes) -> void
@@ -92,6 +93,10 @@ namespace {
           rows_.resize(write.shape.get() + 1U);
         }
         auto& row = rows_.at(write.shape.get());
+        row.has_moved = write.has_moved != 0U;
+        if (write.change == PlaceChange::kKeep) {
+          continue;
+        }
         if (write.change != PlaceChange::kCorrect) {
           row.last_world
             = write.change == PlaceChange::kReset ? write.world : row.world;
@@ -700,9 +705,9 @@ namespace {
     auto now = std::multiset<float> {};
     for (const auto& changed : harbour_.prepared->Changed().All()) {
       ASSERT_HAS_VALUE(changed.caster_before);
-      before.insert(changed.caster_before->x);
+      before.insert(changed.caster_before->sphere.x);
       if (changed.caster_now) {
-        now.insert(changed.caster_now->x);
+        now.insert(changed.caster_now->sphere.x);
       }
     }
     EXPECT_TRUE(before.contains(1.0F));
@@ -755,8 +760,10 @@ namespace {
     ASSERT_EQ(bent.size(), 1U);
     ASSERT_HAS_VALUE(bent.front().caster_before);
     ASSERT_HAS_VALUE(bent.front().caster_now);
-    EXPECT_FLOAT_EQ(bent.front().caster_before->w, size);
-    EXPECT_FLOAT_EQ(bent.front().caster_now->w, size + 0.5F);
+    EXPECT_FLOAT_EQ(bent.front().caster_before->sphere.w, size);
+    EXPECT_FLOAT_EQ(bent.front().caster_now->sphere.w, size + 0.5F);
+    EXPECT_FALSE(bent.front().caster_before->has_moved);
+    EXPECT_TRUE(bent.front().caster_now->has_moved);
 
     EXPECT_THAT(
       prepare({ { .node = node, .swing = 0.5F, .moves = true } }), SizeIs(1U));
@@ -765,8 +772,48 @@ namespace {
     const auto rests = prepare({});
     ASSERT_EQ(rests.size(), 1U);
     ASSERT_HAS_VALUE(rests.front().caster_now);
-    EXPECT_FLOAT_EQ(rests.front().caster_now->w, size);
+    EXPECT_FLOAT_EQ(rests.front().caster_now->sphere.w, size);
     EXPECT_THAT(prepare({}), IsEmpty());
+  }
+
+  //! A door is a still caster until it opens, and never again after that.
+  NOLINT_TEST_F(PreparedSceneTest, ShapeHasMovedFromItsFirstMoveOn)
+  {
+    auto door = AddCrate(harbour_, 1.0F);
+    const auto wall = AddCrate(harbour_, 2.0F);
+    ASSERT_TRUE(Draw(harbour_));
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_FALSE(RowOf(harbour_, door).has_moved);
+
+    Move(door, 1.5F);
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_TRUE(RowOf(harbour_, door).has_moved);
+    const auto changed = harbour_.prepared->Changed().All();
+    ASSERT_EQ(changed.size(), 1U);
+    ASSERT_HAS_VALUE(changed.front().caster_before);
+    ASSERT_HAS_VALUE(changed.front().caster_now);
+    EXPECT_FALSE(changed.front().caster_before->has_moved);
+    EXPECT_TRUE(changed.front().caster_now->has_moved);
+
+    for (auto i = 0U; i < 3U; ++i) {
+      ASSERT_TRUE(DrawNextFrame(harbour_));
+    }
+    EXPECT_TRUE(RowOf(harbour_, door).has_moved) << "it rests";
+    EXPECT_FALSE(RowOf(harbour_, wall).has_moved);
+  }
+
+  //! What it was is not forgotten when it could not be sent.
+  NOLINT_TEST_F(PreparedSceneTest, FirstMoveIsNotLostWithAFailedFrame)
+  {
+    auto door = AddCrate(harbour_, 1.0F);
+    ASSERT_TRUE(Draw(harbour_));
+    Move(door, 1.5F);
+    staging_->SetFails(true);
+    EXPECT_FALSE(DrawNextFrame(harbour_));
+    staging_->SetFails(false);
+    ASSERT_TRUE(DrawNextFrame(harbour_));
+    EXPECT_TRUE(RowOf(harbour_, door).has_moved);
+    EXPECT_EQ(RowOf(harbour_, door).world[3].x, 1.5F);
   }
 
   //! After any edits, each shape has its own row with its place, and its last

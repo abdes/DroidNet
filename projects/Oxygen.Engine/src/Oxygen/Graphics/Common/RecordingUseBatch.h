@@ -6,10 +6,14 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
+#include <Oxygen/Base/Hash.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Graphics/Common/Registration.h>
 #include <Oxygen/Graphics/Common/Submission.h>
@@ -84,9 +88,25 @@ public:
 private:
   struct OpaqueEntry {
     std::shared_ptr<const void> owner;
-    uint64_t kind;
-    void* context;
+    uint64_t kind {};
+    void* context {};
     OpaqueUseHooks hooks;
+  };
+  //! Two uses with the same one are the same use.
+  struct OpaqueKey {
+    const void* owner { nullptr };
+    uint64_t kind { 0 };
+
+    auto operator==(const OpaqueKey&) const -> bool = default;
+  };
+  struct OpaqueKeyHash {
+    [[nodiscard]] auto operator()(const OpaqueKey& key) const noexcept -> size_t
+    {
+      auto hash = size_t { 0 };
+      HashCombine(hash, key.owner);
+      HashCombine(hash, key.kind);
+      return hash;
+    }
   };
   BackendIncarnationId backend_ { 0 };
   QueueIdentity queue_ { 0 };
@@ -94,6 +114,8 @@ private:
   bool resolved_ { false };
   std::vector<RegistrationUse> registrations_;
   std::vector<OpaqueEntry> opaque_;
+  //! Of all entries. A recording can have hundreds, and asks for each again.
+  std::unordered_set<OpaqueKey, OpaqueKeyHash> opaque_keys_;
   std::vector<CompletionReceipt> dependencies_;
 };
 } // namespace oxygen::graphics

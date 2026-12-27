@@ -61,10 +61,6 @@ namespace oxygen::vortex {
 
 namespace {
 
-  //! Sides that are drawn in one frame only for another resolution: two point
-  //! lights, or twelve spots. When the camera moves fast, all others wait.
-  constexpr auto kRefinementSidesPerFrame = 12U;
-
   //! Samples of the map of a point light, for each pixel.
   auto PointPcfSampleCount(const ShadowQualityTier tier) -> std::uint32_t
   {
@@ -166,8 +162,13 @@ auto ShadowService::OnFrameStart(
   };
   std::erase_if(scenes_,
     [](const auto& entry) -> bool { return !entry.second->HasScene(); });
-  refinement_sides_left_ = kRefinementSidesPerFrame;
+  local_settings_ = renderer_.GetLocalShadowSettings();
+  refinement_sides_left_ = local_settings_.refined_sides_per_frame;
   allocator_->OnFrameStart(sequence, slot);
+  // Now, so that their memory is there before a map that views read needs it.
+  if (!local_settings_.has_still_maps || !allocator_->HasRoomForStillMaps()) {
+    DropStillMaps();
+  }
   sides_pass_->OnFrameStart(sequence, slot);
   cascade_shadow_pass_->OnFrameStart(sequence, slot);
   contact_depth_pass_->OnFrameStart(sequence, slot);
@@ -253,8 +254,8 @@ auto ShadowService::PrepareLocalShadows(const SceneLocalShadowInputs& inputs)
       observer_ptr { renderer_.GetGraphics().get() },
       inputs.scene->weak_from_this());
   }
-  kept->Prepare(inputs, current_sequence_, renderer_.GetShadowQualityTier(),
-    refinement_sides_left_);
+  kept->Prepare(
+    inputs, current_sequence_, local_settings_, refinement_sides_left_);
 }
 
 auto ShadowService::FindLocalShadows(const FrameShadowInputs& inputs) const
@@ -274,7 +275,16 @@ auto ShadowService::MakeRoom() -> bool
   for (const auto& [_, scene] : scenes_) {
     has_more_room = scene->MakeRoom(current_sequence_) || has_more_room;
   }
-  return has_more_room;
+  return DropStillMaps() || has_more_room;
+}
+
+auto ShadowService::DropStillMaps() -> bool
+{
+  auto had_any = false;
+  for (const auto& [_, scene] : scenes_) {
+    had_any = scene->DropStillMaps() || had_any;
+  }
+  return had_any;
 }
 
 auto ShadowService::DrawLocalShadows(SceneLocalShadows& scene,
@@ -286,8 +296,8 @@ auto ShadowService::DrawLocalShadows(SceneLocalShadows& scene,
       .allocator = observer_ptr { allocator_.get() },
       .sides_pass = observer_ptr { sides_pass_.get() },
       .row_write_pass = renderer_.GetRowWritePass(),
-      .point_pcf_samples
-      = PointPcfSampleCount(renderer_.GetShadowQualityTier()),
+      .point_pcf_samples = PointPcfSampleCount(local_settings_.tier),
+      .has_still_maps = local_settings_.has_still_maps,
     });
 
   const auto add_map = [](const shadows::internal::ShadowSlotCore& slot,
@@ -365,6 +375,9 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
   last_render_state_.rendered_cascade_count = 0U;
   last_render_state_.rendered_spot_shadow_count = 0U;
   last_render_state_.rendered_point_shadow_count = 0U;
+  last_render_state_.local_side_count = 0U;
+  last_render_state_.copied_local_side_count = 0U;
+  last_render_state_.still_side_count = 0U;
   last_render_state_.submitted_draw_count = 0U;
   last_render_state_.shadow_caster_draw_count = 0U;
   last_render_state_.selection_epoch = inputs.frame_light_set != nullptr
@@ -385,8 +398,7 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
       auto& view_data = published.data;
       auto& directional_surfaces = published.directional_surfaces;
       auto rendered_cascade_count = 0U;
-      auto rendered_spot_shadow_count = 0U;
-      auto rendered_point_shadow_count = 0U;
+      auto local_lights = shadows::internal::DrawnLocalShadows {};
       auto submitted_draw_count = 0U;
       auto shadow_caster_draw_count = 0U;
 
@@ -458,12 +470,9 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
       }
 
       if (scene != nullptr && scene->FindView(view_input.view_id) != nullptr) {
-        const auto local_lights
-          = DrawLocalShadows(*scene, view_input, published);
-        rendered_spot_shadow_count = local_lights.spot_maps;
-        rendered_point_shadow_count = local_lights.point_maps;
-        submitted_draw_count
-          += local_lights.caster_count * local_lights.side_count;
+        local_lights = DrawLocalShadows(*scene, view_input, published);
+        submitted_draw_count += local_lights.caster_count
+          * (local_lights.side_count + local_lights.still_side_count);
         shadow_caster_draw_count
           = (std::max)(shadow_caster_draw_count, local_lights.caster_count);
       }
@@ -550,10 +559,12 @@ auto ShadowService::RenderShadowDepths(const FrameShadowInputs& inputs) -> void
 
       last_render_state_.published_view_count += 1U;
       last_render_state_.rendered_cascade_count += rendered_cascade_count;
-      last_render_state_.rendered_spot_shadow_count
-        += rendered_spot_shadow_count;
-      last_render_state_.rendered_point_shadow_count
-        += rendered_point_shadow_count;
+      last_render_state_.rendered_spot_shadow_count += local_lights.spot_maps;
+      last_render_state_.rendered_point_shadow_count += local_lights.point_maps;
+      last_render_state_.local_side_count += local_lights.side_count;
+      last_render_state_.copied_local_side_count
+        += local_lights.copied_side_count;
+      last_render_state_.still_side_count += local_lights.still_side_count;
       last_render_state_.submitted_draw_count += submitted_draw_count;
       last_render_state_.shadow_caster_draw_count += shadow_caster_draw_count;
       if (view_data.bindings.directional_record_count > 0U) {

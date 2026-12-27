@@ -41,25 +41,29 @@ public:
     const auto shape
       = ShapeIndex { static_cast<std::uint32_t>(shapes_.size()) };
     shapes_.push_back({ .sphere = sphere, .casts_shadow = true });
-    changed_.Add({ .index = shape, .caster_now = sphere });
+    changed_.Add({
+      .index = shape,
+      .caster_now = sceneprep::CasterOf(shapes_.back()),
+    });
     return shape;
   }
   auto MoveTo(const ShapeIndex shape, const glm::vec4& sphere) -> void
   {
     auto& kept = shapes_.at(shape.get());
-    const auto before = sceneprep::CasterSphere(kept);
+    const auto before = sceneprep::CasterOf(kept);
+    kept.has_moved = kept.has_moved || kept.sphere != sphere;
     kept.sphere = sphere;
     changed_.Add({
       .index = shape,
       .caster_before = before,
-      .caster_now = sceneprep::CasterSphere(kept),
+      .caster_now = sceneprep::CasterOf(kept),
     });
   }
   auto Remove(const ShapeIndex shape) -> void
   {
     changed_.Add({
       .index = shape,
-      .caster_before = sceneprep::CasterSphere(shapes_.at(shape.get())),
+      .caster_before = sceneprep::CasterOf(shapes_.at(shape.get())),
     });
     shapes_.at(shape.get()) = {};
   }

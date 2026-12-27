@@ -69,6 +69,11 @@ struct ShapeRow
     float4x4 last_world;
     // Turns normals into the world: the inverse transpose of the upper 3x3.
     float4x4 normals;
+    // 1 from its first move on, or when something moves its vertices, and for good.
+    uint has_moved;
+    uint _pad0;
+    uint _pad1;
+    uint _pad2;
 };
 
 // Loads element `index` of `slot`; false, with `value` invalid, when `slot` is

@@ -37,10 +37,11 @@ void VortexWriteRowsCS(uint3 thread_id : SV_DispatchThreadID)
     }
 }
 
-// Where the matrices of a ShapeRow are, in words.
+// Where the fields of a ShapeRow are, in words.
 static const uint WORLD = 0u;
 static const uint LAST_WORLD = 16u;
 static const uint NORMALS = 32u;
+static const uint HAS_MOVED = 48u;
 static const uint MATRIX_WORDS = 16u;
 static const uint COLUMN_WORDS = 4u;
 
@@ -88,8 +89,8 @@ static void StoreNormals(RWStructuredBuffer<uint> rows, uint normals,
     StoreColumn(rows, normals, 3u, float4(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
-// The rows are those of shapes, and the entries say where each shape is now and
-// what becomes of its last place.
+// The rows are those of shapes, and the entries say where each shape is now,
+// what becomes of its last place, and whether it has ever moved.
 [shader("compute")]
 [numthreads(ROWS_PER_GROUP, 1, 1)]
 void VortexWritePlacesCS(uint3 thread_id : SV_DispatchThreadID)
@@ -105,8 +106,12 @@ void VortexWritePlacesCS(uint3 thread_id : SV_DispatchThreadID)
     const uint entry = thread_id.x * PLACE_WRITE_WORDS;
     const uint row = entries[entry] * batch.row_words;
     const uint change = entries[entry + 1u];
-    const uint place = entry + 2u;
+    const uint place = entry + 3u;
 
+    rows[row + HAS_MOVED] = entries[entry + 2u];
+    if (change == PLACE_KEEP) {
+        return;
+    }
     uint word;
     if (change != PLACE_CORRECT) {
         for (word = 0u; word < MATRIX_WORDS; ++word) {

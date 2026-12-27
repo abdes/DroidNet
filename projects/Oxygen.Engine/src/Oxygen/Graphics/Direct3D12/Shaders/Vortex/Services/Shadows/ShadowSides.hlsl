@@ -89,6 +89,8 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         return;
     }
 
+    const uint kind = shape.has_moved != 0u ? SHADOW_CASTERS_MOVING
+                                            : SHADOW_CASTERS_STILL;
     StructuredBuffer<ShadowSide> sides = ResourceDescriptorHeap[pass.sides_srv];
     RWStructuredBuffer<uint> counts = ResourceDescriptorHeap[pass.counts_uav];
     RWStructuredBuffer<ShadowSidePair> pairs
@@ -97,6 +99,9 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         = ResourceDescriptorHeap[pass.commands_uav];
     for (uint i = 0u; i < light.side_count; ++i) {
         const uint side = light.first_side + i;
+        if ((sides[side].casters & kind) == 0u) {
+            continue;
+        }
         if (!on_all_sides
             && IsOutsideClipVolume(
                 ProjectDrawBox(sides[side].light_view_projection, world,

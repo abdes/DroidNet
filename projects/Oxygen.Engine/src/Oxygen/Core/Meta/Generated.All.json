@@ -2,7 +2,7 @@
   "source": "projects/Oxygen.Engine/src/Oxygen/Core/Meta/Bindless.yaml",
   "source_version": "2.0.0",
   "tool_version": "1.2.2",
-  "generated": "2026-11-05 16:11:51",
+  "generated": "2026-12-27 14:21:31",
   "schema_version": "2.0.0",
   "defaults": {
     "invalid_index": 4294967295
@@ -142,7 +142,7 @@
             "id": "DSV:cpu",
             "type": "DSV",
             "shader_visible": false,
-            "capacity": 1024,
+            "capacity": 8192,
             "base_index": 2005120,
             "allow_growth": false
           }

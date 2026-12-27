@@ -26,6 +26,7 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Time/SimulationClock.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Graphics/Common/AllocationBudget.h>
@@ -121,6 +122,7 @@ namespace testing {
 class RowWritePass;
 class SceneRenderer;
 struct RendererPublicationState;
+struct LocalShadowSettings;
 
 class Renderer : public engine::EngineModule {
   OXYGEN_TYPED(Renderer)
@@ -581,7 +583,7 @@ public:
   OXGN_VRTX_API auto RegisterConsoleBindings(
     observer_ptr<console::Console> console) noexcept -> void override;
   //! `vtx.residency.stats` tells what the residencies of textures, materials
-  //! and meshes have, as text and as data.
+  //! and meshes have, and the memory of lighting, as text and as data.
   OXGN_VRTX_API auto RegisterCommands(
     observer_ptr<commands::CommandRegistry> commands) noexcept -> void override;
   OXGN_VRTX_API auto ApplyConsoleCVars(
@@ -816,6 +818,13 @@ public:
   [[nodiscard]] OXGN_VRTX_API auto
   GetAerialPerspectiveLutSampleCountMaxPerSlice() const noexcept -> float;
   [[nodiscard]] OXGN_VRTX_API auto GetOcclusionEnabled() const noexcept -> bool;
+
+  //! What the console asks of the shadow maps of local lights now.
+  OXGN_VRTX_NDAPI auto GetLocalShadowSettings() const noexcept
+    -> LocalShadowSettings;
+  //! The most memory for lighting and shadows: what the host started with, or
+  //! what the console asks for now.
+  OXGN_VRTX_NDAPI auto GetLightingMemoryLimit() const noexcept -> SizeBytes;
   //! Whether lights that request contact shadows get them
   //! (`vtx.shadows.contact.enable`).
   [[nodiscard]] OXGN_VRTX_API auto GetContactShadowsEnabled() const noexcept

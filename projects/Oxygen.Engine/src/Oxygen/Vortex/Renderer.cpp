@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -20,6 +21,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <tuple>
 #include <unordered_map>
@@ -45,6 +47,7 @@
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/Scissors.h>
@@ -105,6 +108,7 @@
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
 #include <Oxygen/Vortex/SceneRenderer/ShadingMode.h>
 #include <Oxygen/Vortex/ShaderDebugMode.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/SurfaceLayerSource.h>
 #include <Oxygen/Vortex/Types/CompositingTask.h>
 #include <Oxygen/Vortex/Types/EnvironmentLightingState.h>
@@ -216,6 +220,14 @@ namespace {
   constexpr auto kCVarVortexOcclusionEnabled = "vtx.occlusion.enable";
   constexpr auto kCVarVortexContactShadowsEnabled
     = "vtx.shadows.contact.enable";
+  constexpr auto kCVarVortexLightingMemoryLimit
+    = "vtx.lighting.memory_limit_mib";
+  constexpr auto kCVarVortexLocalShadowsMaxResolution
+    = "vtx.local_shadows.max_resolution";
+  constexpr auto kCVarVortexLocalShadowsRefinedSides
+    = "vtx.local_shadows.refined_sides_per_frame";
+  constexpr auto kCVarVortexLocalShadowsStillMaps
+    = "vtx.local_shadows.still_maps";
 
   //! Default and accepted range of a numeric tuning variable. The console
   //! definition and the getter that clamps its value share one instance.
@@ -224,6 +236,35 @@ namespace {
     T min;
     T max;
   };
+
+  constexpr auto kDefaultLocalShadows = LocalShadowSettings {};
+  constexpr CVarRange<std::int64_t> kLocalShadowResolutionRange {
+    .fallback = kDefaultLocalShadows.max_resolution,
+    .min = 32,
+    .max = kDefaultLocalShadows.max_resolution,
+  };
+  constexpr CVarRange<std::int64_t> kLocalShadowRefinedSidesRange {
+    .fallback = kDefaultLocalShadows.refined_sides_per_frame,
+    .min = 6, // One point light, or nothing would ever get finer.
+    .max = 6'000,
+  };
+
+  constexpr auto kBytesPerMebibyte = std::uint64_t { 1024U } * 1024U;
+
+  //! In MiB. A host can start with less or more than the console allows else.
+  auto LightingMemoryRange(const RendererConfig& config)
+    -> CVarRange<std::int64_t>
+  {
+    constexpr auto kLeast = std::int64_t { 64 };
+    constexpr auto kMost = std::int64_t { 65'536 };
+    const auto by_host = static_cast<std::int64_t>(
+      config.lighting_allocation_limit_bytes / kBytesPerMebibyte);
+    return {
+      .fallback = by_host,
+      .min = (std::min)(kLeast, by_host),
+      .max = (std::max)(kMost, by_host),
+    };
+  }
 
   constexpr CVarRange<double> kLocalFogMaxDensityRange {
     .fallback = 0.01,
@@ -1461,6 +1502,47 @@ auto Renderer::RegisterConsoleBindings(
     .min_value = std::nullopt,
     .max_value = std::nullopt,
   });
+
+  const auto memory_range = LightingMemoryRange(config_);
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLightingMemoryLimit),
+    .help = "The most memory for lighting and shadows, in MiB. The host says "
+            "with how much it starts",
+    .default_value = memory_range.fallback,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = static_cast<double>(memory_range.min),
+    .max_value = static_cast<double>(memory_range.max),
+  });
+
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLocalShadowsMaxResolution),
+    .help = "Pixels along the edge of the largest shadow map of a local "
+            "light. The next lower power of two counts",
+    .default_value = kLocalShadowResolutionRange.fallback,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = static_cast<double>(kLocalShadowResolutionRange.min),
+    .max_value = static_cast<double>(kLocalShadowResolutionRange.max),
+  });
+
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLocalShadowsRefinedSides),
+    .help = "Sides of shadow maps of local lights that are drawn in one frame "
+            "only for a better resolution or LOD. A point light has six",
+    .default_value = kLocalShadowRefinedSidesRange.fallback,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = static_cast<double>(kLocalShadowRefinedSidesRange.min),
+    .max_value = static_cast<double>(kLocalShadowRefinedSidesRange.max),
+  });
+
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarVortexLocalShadowsStillMaps),
+    .help = "Keep what never moved in shadow maps of its own, so that it is "
+            "not drawn again when something else moves near a local light",
+    .default_value = kDefaultLocalShadows.has_still_maps,
+    .flags = console::CVarFlags::kArchive,
+    .min_value = std::nullopt,
+    .max_value = std::nullopt,
+  });
 }
 
 namespace {
@@ -1492,7 +1574,7 @@ auto Renderer::RegisterCommands(
     .label = "Residency Statistics",
     .help
     = "Tell which textures, materials, meshes, places of shapes and lights "
-      "are on the GPU, and what was sent there",
+      "are on the GPU, what was sent there, and the memory of lighting",
     .flags = commands::CommandFlags::kDevOnly,
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
@@ -1525,6 +1607,22 @@ auto Renderer::ReportResidency() const -> commands::CommandResult
     add("draws", scene_renderer_->GetDrawStats());
     add("local lights", scene_renderer_->GetLocalLightStats());
   }
+  const auto lighting = lighting_allocation_budget_->Snapshot();
+  const auto mebibytes = [](const SizeBytes bytes) -> double {
+    return static_cast<double>(bytes.get())
+      / static_cast<double>(kBytesPerMebibyte);
+  };
+  lines.push_back(fmt::format(
+    "lighting and shadows: {:.1f} MiB in use, {:.1f} MiB at most so far, and "
+    "{:.1f} MiB allowed",
+    mebibytes(lighting.allocated), mebibytes(lighting.peak_allocated),
+    mebibytes(lighting.limits.total)));
+  LOG_F(INFO, "{}", lines.back());
+  data["lighting and shadows"] = {
+    { "bytes", lighting.allocated.get() },
+    { "most_bytes", lighting.peak_allocated.get() },
+    { "limit_bytes", lighting.limits.total.get() },
+  };
   return commands::CommandResult::Success(
     fmt::format("{}", fmt::join(lines, "\n")), std::move(data));
 }
@@ -2056,6 +2154,7 @@ auto Renderer::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void
       tag, context->GetFrameSequenceNumber(), frame_slot_);
   }
   BeginResidencyFrame();
+  lighting_allocation_budget_->SetTotalLimit(GetLightingMemoryLimit());
 
   if (scene_renderer_) {
     scene_renderer_->OnFrameStart(*context);
@@ -3557,6 +3656,48 @@ auto Renderer::GetOcclusionEnabled() const noexcept -> bool
     }
   }
   return true;
+}
+
+auto Renderer::GetLocalShadowSettings() const noexcept -> LocalShadowSettings
+{
+  auto settings = kDefaultLocalShadows;
+  settings.tier = GetShadowQualityTier();
+  if (console_ == nullptr) {
+    return settings;
+  }
+  const auto read
+    = [this](const std::string_view name,
+        const CVarRange<std::int64_t>& range) noexcept -> std::uint32_t {
+    auto value = range.fallback;
+    std::ignore = console_->TryGetCVarValue<std::int64_t>(name, value);
+    return static_cast<std::uint32_t>(std::clamp(value, range.min, range.max));
+  };
+  settings.max_resolution = std::bit_floor(
+    read(kCVarVortexLocalShadowsMaxResolution, kLocalShadowResolutionRange));
+  settings.refined_sides_per_frame
+    = read(kCVarVortexLocalShadowsRefinedSides, kLocalShadowRefinedSidesRange);
+  std::ignore = console_->TryGetCVarValue<bool>(
+    kCVarVortexLocalShadowsStillMaps, settings.has_still_maps);
+  return settings;
+}
+
+auto Renderer::GetLightingMemoryLimit() const noexcept -> SizeBytes
+{
+  const auto by_host = SizeBytes { config_.lighting_allocation_limit_bytes };
+  if (console_ == nullptr) {
+    return by_host;
+  }
+  const auto range = LightingMemoryRange(config_);
+  auto value = range.fallback;
+  std::ignore = console_->TryGetCVarValue<std::int64_t>(
+    kCVarVortexLightingMemoryLimit, value);
+  // The host can ask for a part of a MiB.
+  return value == range.fallback
+    ? by_host
+    : SizeBytes {
+        static_cast<std::uint64_t>(std::clamp(value, range.min, range.max))
+          * kBytesPerMebibyte,
+      };
 }
 
 auto Renderer::GetContactShadowsEnabled() const noexcept -> bool

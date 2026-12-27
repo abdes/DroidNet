@@ -491,7 +491,7 @@ files:
           Where a shape is. Its scene has one row for it, which all views share
           and which is only written when something of it changes.
         layout: structured
-        size: 192
+        size: 208
         loader: { domain: srv_global, array: true }
         fields:
           - { name: world, type: float4x4 }
@@ -505,6 +505,14 @@ files:
               type: float4x4,
               doc: "Turns normals into the world: the inverse transpose of the upper 3x3.",
             }
+          - {
+              name: has_moved,
+              type: uint,
+              doc: "1 from its first move on, or when something moves its vertices, and for good.",
+            }
+          - { name: _pad0, type: uint }
+          - { name: _pad1, type: uint }
+          - { name: _pad2, type: uint }
 
       - name: DrawRow
         doc: |-
@@ -954,6 +962,19 @@ files:
           type: uint,
           value: 8256,
         }
+      - {
+          cpp: kShadowCastersStill,
+          hlsl: SHADOW_CASTERS_STILL,
+          type: uint,
+          value: 1,
+          doc: "Bits of ShadowSide::casters.",
+        }
+      - {
+          cpp: kShadowCastersMoving,
+          hlsl: SHADOW_CASTERS_MOVING,
+          type: uint,
+          value: 2,
+        }
     structs:
       - name: ShadowPassConstants
         doc: Inputs of the depth of one directional cascade.
@@ -995,9 +1016,13 @@ files:
           - { name: light_direction_to_source, type: float4 }
           - { name: light_position_and_inv_range, type: float4 }
           - { name: layer, type: uint, doc: "In the texture that has the map." }
+          - {
+              name: casters,
+              type: uint,
+              doc: "Which ones are drawn into it: SHADOW_CASTERS_STILL, SHADOW_CASTERS_MOVING or both.",
+            }
           - { name: _pad0, type: uint }
           - { name: _pad1, type: uint }
-          - { name: _pad2, type: uint }
 
       - name: ShadowSideLight
         doc: "The sides of one map, and what its local light reaches."
@@ -1161,11 +1186,12 @@ files:
       - { cpp: kPlaceMove, hlsl: PLACE_MOVE, type: uint, value: 1 }
       - { cpp: kPlaceCorrect, hlsl: PLACE_CORRECT, type: uint, value: 2 }
       - { cpp: kPlaceRest, hlsl: PLACE_REST, type: uint, value: 3 }
+      - { cpp: kPlaceKeep, hlsl: PLACE_KEEP, type: uint, value: 4 }
       - {
           cpp: kPlaceWriteWords,
           hlsl: PLACE_WRITE_WORDS,
           type: uint,
-          value: 18,
+          value: 19,
         }
     structs:
       - name: RowWriteBatch

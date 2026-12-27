@@ -2,8 +2,8 @@
 
 - **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
   and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S1 to S13 are done, and
-  S14 is next.
+- **Status:** Active on the branch `feature/gpu-scene`. S1 to S14 are done, and
+  the full verification is next.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -53,7 +53,7 @@ S14 comes last, since it needs both and the job of S3.
 | S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Done        | [Tests, times and pictures](#s11-shadows-and-the-end-of-the-old-way) |
 | S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Done        | [Tests](#s12-lights)                                                 |
 | S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Done        | [Tests, times and pictures](#s13-which-shadows-are-outdated)         |
-| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Not started | -                                                                    |
+| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Done        | [Tests and times](#s14-still-and-moving-casters)                     |
 | Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                                                    |
 
 **Where each part of the two documents of the GPU scene is built:**
@@ -568,14 +568,32 @@ only: 9 µs when nothing changes.
 [second map](../design/proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps)
 for lights with moving casters, copies, and only the sides that changed. A shape
 whose vertices something moves is a moving caster, also when its place never
-changes: `ShapeRows` knows it by its swing. A caster at another LOD waits in the
-line of S3.
+changes. A caster at another LOD waits in the line of S3. The memory for
+lighting, the largest map, the sides for a better resolution in a frame, and the
+still maps can be set in the console.
+
+**What goes.** The map as what gets outdated.
 
 **Done when:**
 
 - SM-P1 to SM-P4, SM-P6 and SM-P9 pass.
 - The scene of S3 needs less than 1.5 ms on the GPU for all maps, and less than
   0.5 ms on the CPU.
+
+**Proof.** In Release. `Oxygen.Vortex.SceneLocalShadows.Tests` 32, by counting:
+nothing is drawn when only the camera moves (SM-P1), only the sides that a crate
+touches are copied (SM-P2), and a door has the still map drawn once (SM-P6).
+`MapsAreAsIfDrawnAnewAfterAnyEdits` compares the maps on the GPU with maps that
+are drawn anew, bit for bit, after each of 960 frames with about 2,400 random
+changes and 16 seeds (SM-P3). `MapsAreTheSameWithoutRoomForStillMaps` does the
+same when there is no memory for still maps (SM-P9). 24 cases about shadows of
+`Oxygen.Vortex.LightingImageReference.Tests` pass, with these two. The other
+cases of this program were not run.
+
+The scene of S3
+[needs](../src/Oxygen/Vortex/Benchmarks/results.md#still-maps-of-local-lights)
+0.22 ms on the GPU, and 0.46 to 0.51 ms on the CPU in the median frame. So the
+CPU is at its target, and not safely below it (SM-P4).
 
 ## Only for this work
 

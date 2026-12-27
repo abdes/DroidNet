@@ -11,13 +11,16 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <unordered_set>
 #include <utility>
 
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/TextureType.h>
@@ -111,6 +114,15 @@ namespace {
   auto ResolveDepthSrvFormat(const Format format) -> Format
   {
     return format == Format::kDepth32 ? Format::kR32Float : format;
+  }
+
+  //! Whether a map with these depths fits into the place of `last`.
+  auto HasSameShape(const LocalShadowDepth& depth,
+    const std::shared_ptr<ShadowMapOwner>& last) -> bool
+  {
+    return last != nullptr
+      && last->version->depth.resolution == depth.resolution
+      && last->version->depth.is_cube == depth.is_cube;
   }
 
 } // namespace
@@ -344,9 +356,35 @@ auto ConventionalShadowTargetAllocator::CreateTexture(
   return gfx.CreateTexture(desc);
 }
 
-auto ConventionalShadowTargetAllocator::CreateLocalBacking(
-  uint32_t resolution, bool cube) -> std::shared_ptr<SharedShadowBacking>
+auto ConventionalShadowTargetAllocator::HasRoomForStillMaps(
+  const SizeBytes size) const -> bool
 {
+  constexpr auto kPartForOthers = 8U; // an eighth
+  const auto memory = renderer_.GetLightingAllocationBudget()->Snapshot();
+  const auto limit = memory.limits.total.get();
+  return memory.allocated.get() + size.get()
+    <= limit - (limit / kPartForOthers);
+}
+
+auto ConventionalShadowTargetAllocator::CreateStillTexture(
+  const graphics::TextureDesc& desc) -> std::shared_ptr<graphics::Texture>
+{
+  const auto size = SizeBytes {
+    std::uint64_t { desc.width } * desc.height * desc.array_size
+      * sizeof(float),
+  };
+  if (!HasRoomForStillMaps(size)) {
+    throw graphics::AllocationBudgetExceeded { size, SizeBytes { 0U } };
+  }
+  return renderer_.GetGraphics()->CreateTexture(desc);
+}
+
+auto ConventionalShadowTargetAllocator::CreateLocalBacking(
+  const LocalShadowDepth& depth, const MapPurpose purpose)
+  -> std::shared_ptr<SharedShadowBacking>
+{
+  const auto resolution = depth.resolution;
+  const auto cube = depth.is_cube;
   auto gfx = renderer_.GetGraphics();
   if (!gfx) {
     throw std::logic_error("Graphics backend is unavailable");
@@ -363,10 +401,12 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
   desc.use_clear_value = true;
   desc.clear_value = graphics::Color { 0, 0, 0, 0 };
   desc.initial_state = graphics::ResourceStates::kDepthWrite;
-  desc.debug_name
-    = cube ? "Vortex.SharedPointShadows" : "Vortex.SharedSpotShadows";
+  const auto is_still = purpose == MapPurpose::kStill;
+  desc.debug_name = std::string { "Vortex." } + (is_still ? "Still" : "Shared")
+    + (cube ? "PointShadows" : "SpotShadows");
   desc.allocation_budget = { .owner = renderer_.GetLightingAllocationBudget() };
-  backing->texture = CreateTexture(desc, faces);
+  backing->texture
+    = is_still ? CreateStillTexture(desc) : CreateTexture(desc, faces);
   if (!backing->texture) {
     throw std::runtime_error("Local shadow backing allocation failed");
   }
@@ -396,8 +436,10 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
   backing->registration = std::move(managed->registration);
   backing->resolution = resolution;
   backing->cube = cube;
+  backing->purpose = purpose;
   backing->map_capacity = layer_count / faces;
   backing->map_dsvs.resize(backing->map_capacity);
+  backing->layer_dsvs.resize(layer_count);
   backing->queues.reserve(4);
   observed_backings_.push_back(
     { .backing = backing, .texture = backing->texture });
@@ -406,31 +448,43 @@ auto ConventionalShadowTargetAllocator::CreateLocalBacking(
 auto ConventionalShadowTargetAllocator::EnsureSlotView(
   const ShadowSlotCore& slot) -> void
 {
-  auto& dsv = slot.backing->map_dsvs.at(slot.offset);
-  if (dsv->IsValid()) {
+  auto& backing = *slot.backing;
+  // It is made last: when it is there, all are.
+  auto& map_dsv = backing.map_dsvs.at(slot.offset);
+  if (map_dsv->IsValid()) {
     return;
   }
   auto& registry = renderer_.GetGraphics()->GetResourceRegistry();
-  auto lease = registry.AcquireManaged(slot.backing->registration.Identity());
+  auto lease = registry.AcquireManaged(backing.registration.Identity());
   if (!lease) {
     throw std::logic_error("Local shadow backing is retired");
   }
-  const auto faces = slot.backing->cube ? kCubeLocalShadowFaceCount : 1U;
-  const auto view = registry.AcquireManagedView<graphics::Texture>(
-    *lease, LayersDsvDesc(slot.offset * faces, faces));
-  if (!view) {
-    throw std::runtime_error("Local shadow DSV creation failed");
+  const auto view_of = [&](const std::uint32_t first,
+                         const std::uint32_t count) -> graphics::NativeView {
+    const auto view = registry.AcquireManagedView<graphics::Texture>(
+      *lease, LayersDsvDesc(first, count));
+    if (!view) {
+      throw std::runtime_error("Local shadow DSV creation failed");
+    }
+    return view->view;
+  };
+  const auto side_count = backing.cube ? kCubeLocalShadowFaceCount : 1U;
+  const auto first_layer = slot.offset * side_count;
+  for (auto layer = first_layer; layer < first_layer + side_count; ++layer) {
+    backing.layer_dsvs.at(layer) = view_of(layer, 1U);
   }
-  dsv = view->view;
+  map_dsv = view_of(first_layer, side_count);
 }
 auto ConventionalShadowTargetAllocator::AcquirePhysicalSlot(
-  uint32_t resolution, bool cube) -> std::shared_ptr<ShadowSlotCore>
+  const LocalShadowDepth& depth, const MapPurpose purpose)
+  -> std::shared_ptr<ShadowSlotCore>
 {
   std::shared_ptr<SharedShadowBacking> backing;
   uint32_t offset = 0;
   for (const auto& candidate : local_chunks_) {
-    if (candidate->resolution != resolution || candidate->cube != cube
-      || !CanWriteBacking(*candidate)) {
+    const auto suits = candidate->resolution == depth.resolution
+      && candidate->cube == depth.is_cube && candidate->purpose == purpose;
+    if (!suits || !CanWriteBacking(*candidate)) {
       continue;
     }
     std::array<bool, 64> occupied {};
@@ -455,7 +509,7 @@ auto ConventionalShadowTargetAllocator::AcquirePhysicalSlot(
       local_chunks_.reserve(
         (std::max)(size_t { 4 }, local_chunks_.capacity() * 2));
     }
-    backing = CreateLocalBacking(resolution, cube);
+    backing = CreateLocalBacking(depth, purpose);
     offset = 0;
   }
   auto slot = std::make_shared<ShadowSlotCore>();
@@ -510,43 +564,60 @@ auto ConventionalShadowTargetAllocator::PruneLocalChunks() -> void
       });
   });
 }
-auto ConventionalShadowTargetAllocator::FindReplaceableSlot(
-  const LocalShadowDepth& depth, const std::shared_ptr<ShadowMapOwner>& last)
-  -> std::shared_ptr<ShadowSlotCore>
-{
-  const auto has_same_shape = last != nullptr
-    && last->version->depth.resolution == depth.resolution
-    && last->version->depth.is_cube == depth.is_cube;
-  if (!has_same_shape) {
-    ++decisions_.first_allocations;
-    return nullptr;
-  }
-  if (!CanReplaceVersion(*last->version)) {
-    ++decisions_.copy_on_write_reader;
-    return nullptr;
-  }
-  ++decisions_.in_place_updates;
-  return last->version->slot;
-}
 
 auto ConventionalShadowTargetAllocator::AcquireLocalMap(
   const LocalShadowDepth& depth, std::shared_ptr<ShadowMapOwner> last)
   -> LocalAcquisition
+{
+  if (!HasSameShape(depth, last)) {
+    ++decisions_.first_allocations;
+    return Acquire(depth, MapPurpose::kForViews, nullptr, nullptr);
+  }
+  if (!CanReplaceVersion(*last->version)) {
+    ++decisions_.copy_on_write_reader;
+    return Acquire(depth, MapPurpose::kForViews, nullptr, nullptr);
+  }
+  ++decisions_.in_place_updates;
+  auto slot = last->version->slot;
+  return Acquire(
+    depth, MapPurpose::kForViews, std::move(slot), std::move(last));
+}
+
+auto ConventionalShadowTargetAllocator::TryAcquireStillMap(
+  const LocalShadowDepth& depth, std::shared_ptr<ShadowMapOwner> last)
+  -> std::optional<LocalAcquisition>
+{
+  if (HasSameShape(depth, last) && CanReplaceVersion(*last->version)) {
+    auto slot = last->version->slot;
+    return Acquire(depth, MapPurpose::kStill, std::move(slot), std::move(last));
+  }
+  if (still_refused_ == current_sequence_) {
+    return std::nullopt;
+  }
+  try {
+    return Acquire(depth, MapPurpose::kStill, nullptr, nullptr);
+  } catch (const graphics::AllocationBudgetExceeded&) {
+    still_refused_ = current_sequence_;
+    return std::nullopt;
+  }
+}
+
+auto ConventionalShadowTargetAllocator::Acquire(const LocalShadowDepth& depth,
+  const MapPurpose purpose, std::shared_ptr<ShadowSlotCore> slot,
+  std::shared_ptr<ShadowMapOwner> last) -> LocalAcquisition
 {
   if (depth.resolution == 0U) {
     throw std::invalid_argument("A shadow map without a resolution");
   }
   try {
     auto acquired = LocalAcquisition {};
-    auto slot = FindReplaceableSlot(depth, last);
-    const auto is_in_place = slot != nullptr;
-    if (!is_in_place) {
-      slot = AcquirePhysicalSlot(depth.resolution, depth.is_cube);
+    if (slot == nullptr) {
+      slot = AcquirePhysicalSlot(depth, purpose);
     }
     acquired.owner_ = std::make_shared<ShadowMapOwner>(
       std::make_shared<ShadowMapVersion>(std::move(slot), depth));
     observed_versions_.push_back(acquired.owner_->version);
-    if (is_in_place) {
+    if (last != nullptr) {
       std::scoped_lock lock(last->version->slot->backing->mutex);
       last->version->accepting = false;
       acquired.replaced_ = std::move(last);

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -16,6 +17,7 @@
 #include <glm/vec2.hpp>
 
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Graphics/Common/Detail/DeferredReclaimer.h>
@@ -80,6 +82,12 @@ namespace shadows::internal {
       {
         return owner_->version;
       }
+      //! Whether it has the place of the last one, with all that was drawn
+      //! there.
+      [[nodiscard]] auto IsInPlace() const noexcept -> bool
+      {
+        return replaced_ != nullptr;
+      }
       //! It was drawn, and takes the place of the other one for good.
       OXGN_VRTX_NDAPI auto Commit() noexcept -> std::shared_ptr<ShadowMapOwner>;
 
@@ -101,6 +109,19 @@ namespace shadows::internal {
     [[nodiscard]] OXGN_VRTX_API auto AcquireLocalMap(
       const LocalShadowDepth& depth, std::shared_ptr<ShadowMapOwner> last)
       -> LocalAcquisition;
+
+    //! The same for a still map, which is not worth the memory of others.
+    /*!
+     \return None when it would leave too little memory for the maps that views
+     read.
+    */
+    OXGN_VRTX_NDAPI auto TryAcquireStillMap(const LocalShadowDepth& depth,
+      std::shared_ptr<ShadowMapOwner> last) -> std::optional<LocalAcquisition>;
+
+    //! Whether enough memory is left for the maps that views read, after
+    //! something of this size was made.
+    OXGN_VRTX_NDAPI auto HasRoomForStillMaps(
+      SizeBytes size = SizeBytes { 0U }) const -> bool;
 
     OXGN_VRTX_API auto RetainDirectionalSurfaces(
       std::span<const LightSelectionIndex> selections) -> void;
@@ -135,16 +156,21 @@ namespace shadows::internal {
     frame::SequenceNumber current_sequence_ { 0U };
     std::unordered_map<ViewId, ViewAllocations> views_;
     //! With as many layers as there is memory for, and `least_layers` at least.
+    //! Others let go of their maps for it.
     auto CreateTexture(graphics::TextureDesc desc, std::uint32_t least_layers)
       -> std::shared_ptr<graphics::Texture>;
-    auto CreateLocalBacking(std::uint32_t resolution, bool cube)
+    //! \throws graphics::AllocationBudgetExceeded if it is not worth its
+    //! memory.
+    auto CreateStillTexture(const graphics::TextureDesc& desc)
+      -> std::shared_ptr<graphics::Texture>;
+    auto CreateLocalBacking(const LocalShadowDepth& depth, MapPurpose purpose)
       -> std::shared_ptr<SharedShadowBacking>;
-    auto AcquirePhysicalSlot(std::uint32_t resolution, bool cube)
+    auto AcquirePhysicalSlot(const LocalShadowDepth& depth, MapPurpose purpose)
       -> std::shared_ptr<ShadowSlotCore>;
-    //! The slot of `last`, when the new map can have it.
-    [[nodiscard]] auto FindReplaceableSlot(const LocalShadowDepth& depth,
-      const std::shared_ptr<ShadowMapOwner>& last)
-      -> std::shared_ptr<ShadowSlotCore>;
+    //! A new version in `slot`, or at another place when there is none.
+    auto Acquire(const LocalShadowDepth& depth, MapPurpose purpose,
+      std::shared_ptr<ShadowSlotCore> slot,
+      std::shared_ptr<ShadowMapOwner> last) -> LocalAcquisition;
     auto EnsureSlotView(const ShadowSlotCore& slot) -> void;
     auto PruneLocalChunks() -> void;
     std::shared_ptr<ShadowSlotPool> local_pool_ {
@@ -160,6 +186,9 @@ namespace shadows::internal {
     std::vector<ObservedBacking> observed_backings_;
     std::vector<std::weak_ptr<ShadowMapVersion>> observed_versions_;
     ShadowSharingDiagnostics decisions_;
+    //! In which frame there was no room for a still map. Nobody asks again in
+    //! it.
+    std::optional<frame::SequenceNumber> still_refused_;
   };
 
 } // namespace shadows::internal

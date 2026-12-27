@@ -283,6 +283,7 @@ set(
   "Lighting/Types/LightGridPassConstants.h"
   "Types/LightingIndices.h"
   "Shadows/Types/LocalShadows.h"
+  "Shadows/Types/LocalShadowSettings.h"
   "Shadows/Types/ShadowFrameData.h"
   "Shadows/Types/ShadowReceiverView.h"
   "Shadows/Types/FrameShadowInputs.h"

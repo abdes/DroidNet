@@ -8,6 +8,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include <glm/mat3x3.hpp>
@@ -183,7 +184,7 @@ auto TransformResolveStage(const SceneFrame& frame,
   for (const auto& gone : outdated.gone) {
     changed.Add({
       .index = gone.row.index,
-      .caster_before = CasterSphere(rows.At(gone.row.index)),
+      .caster_before = CasterOf(rows.At(gone.row.index)),
     });
     rows.Release(gone.row);
     prepared.Remove(gone.node);
@@ -200,13 +201,15 @@ auto TransformResolveStage(const SceneFrame& frame,
     const auto& known = *prepared.Find(now.handle);
     const auto index = known.row.index;
     auto& on_cpu = rows.At(index);
-    const auto caster_before = CasterSphere(on_cpu);
+    const auto caster_before = CasterOf(on_cpu);
     on_cpu.sphere = shape.GetWorldBoundingSphere(std::nullopt);
     on_cpu.casts_shadow = CastsShadow(now);
+    on_cpu.has_moved = on_cpu.has_moved
+      || (known.place.has_value() && known.place != shape.GetPlaceRevision());
     changed.Add({
       .index = index,
       .caster_before = caster_before,
-      .caster_now = CasterSphere(on_cpu),
+      .caster_now = CasterOf(on_cpu),
     });
 
     auto mirrored = known.mirrored;
@@ -218,6 +221,7 @@ auto TransformResolveStage(const SceneFrame& frame,
       writes.push_back({
         .shape = index,
         .change = ChangePlace(frame, known, shape, on_cpu),
+        .has_moved = on_cpu.has_moved ? 1U : 0U,
         .world = world,
       });
       mirrored = glm::determinant(glm::mat3 { world }) < 0.0F;
@@ -231,6 +235,7 @@ auto TransformResolveStage(const SceneFrame& frame,
     });
   }
 
+  auto first_deformed = std::vector<ShapeIndex> {};
   for (const auto& deformed : outdated.deformed) {
     const auto* const shape = prepared.Find(deformed.node);
     if (shape == nullptr) {
@@ -240,12 +245,15 @@ auto TransformResolveStage(const SceneFrame& frame,
     if (!deformed.moves && on_cpu.swing == deformed.swing) {
       continue;
     }
-    const auto caster_before = CasterSphere(on_cpu);
+    const auto caster_before = CasterOf(on_cpu);
     on_cpu.swing = deformed.swing;
+    if (!std::exchange(on_cpu.has_moved, true)) {
+      first_deformed.push_back(shape->row.index);
+    }
     changed.Add({
       .index = shape->row.index,
       .caster_before = caster_before,
-      .caster_now = CasterSphere(on_cpu),
+      .caster_now = CasterOf(on_cpu),
     });
   }
 
@@ -253,7 +261,24 @@ auto TransformResolveStage(const SceneFrame& frame,
     auto& on_cpu = rows.At(last.index);
     if (on_cpu.in_motion && on_cpu.moved != frame.number) {
       on_cpu.in_motion = false;
-      writes.push_back({ .shape = last.index, .change = PlaceChange::kRest });
+      writes.push_back({
+        .shape = last.index,
+        .change = PlaceChange::kRest,
+        .has_moved = 1U,
+      });
+    }
+  }
+  for (const auto index : first_deformed) {
+    // Its row can be written already, since its place is another one too.
+    const auto written = std::ranges::find(writes, index, &PlaceWrite::shape);
+    if (written != writes.end()) {
+      written->has_moved = 1U;
+    } else {
+      writes.push_back({
+        .shape = index,
+        .change = PlaceChange::kKeep,
+        .has_moved = 1U,
+      });
     }
   }
   return writes;
@@ -320,7 +345,7 @@ auto DrawsPreFilter(const std::span<const scene::NodeHandle> nodes,
         }
       });
       const auto index = shape->row.index;
-      const auto caster = CasterSphere(shapes.At(index));
+      const auto caster = CasterOf(shapes.At(index));
       changed.Add({
         .index = index,
         .caster_before = caster,

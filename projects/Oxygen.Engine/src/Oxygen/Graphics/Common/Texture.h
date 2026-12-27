@@ -138,6 +138,8 @@ struct TextureSlice {
    dimensions fully resolved to actual values.
    */
   OXGN_GFX_NDAPI auto Resolve(const TextureDesc& desc) const -> TextureSlice;
+
+  auto operator==(const TextureSlice&) const -> bool = default;
 };
 
 //! Defines a set of texture sub-resources across multiple mip levels and array

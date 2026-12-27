@@ -21,7 +21,8 @@ inline constexpr std::uint32_t kPlaceReset = 0U;
 inline constexpr std::uint32_t kPlaceMove = 1U;
 inline constexpr std::uint32_t kPlaceCorrect = 2U;
 inline constexpr std::uint32_t kPlaceRest = 3U;
-inline constexpr std::uint32_t kPlaceWriteWords = 18U;
+inline constexpr std::uint32_t kPlaceKeep = 4U;
+inline constexpr std::uint32_t kPlaceWriteWords = 19U;
 
 //! Rows that go to one buffer. For each of them, the entries have its
 //! index, and then its words, or for a place a PlaceWrite.

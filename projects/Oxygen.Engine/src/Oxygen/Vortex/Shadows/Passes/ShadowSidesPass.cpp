@@ -6,12 +6,15 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glm/ext/vector_float3.hpp>
@@ -28,6 +31,7 @@
 #include <Oxygen/Graphics/Common/CommandRecording.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/PipelineState.h>
+#include <Oxygen/Graphics/Common/ResourceRegistry.h>
 #include <Oxygen/Graphics/Common/Submission.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Graphics/Common/Types/ClearFlags.h>
@@ -59,6 +63,7 @@ namespace {
 
   namespace bindless_d3d12 = oxygen::bindless::generated::d3d12;
   using internal::ShadowMapVersion;
+  using internal::ShadowSides;
   using internal::SharedShadowBacking;
   using occlusion::internal::IndirectDrawCommand;
   using vortex::internal::MeshRasterState;
@@ -92,98 +97,227 @@ namespace {
     std::uint32_t batch_count { 0U };
   };
 
+  //! Sides of one map that get the same casters.
+  struct SidesToDraw {
+    std::shared_ptr<ShadowMapVersion> map;
+    ShadowSides sides;
+    std::uint32_t casters { 0U }; //!< As in `ShadowSide`.
+  };
+
   //! All that the GPU gets for one job, and the commands that go with it.
   struct Job {
+    //! What is drawn before the copies: still maps, and sides without a copy.
+    std::vector<SidesToDraw> whole;
+    std::vector<SidesToDraw> moving; //!< On the copies.
+
     std::vector<ShadowSide> sides;
     std::vector<ShadowSideLight> lights;
     std::vector<ShadowSideBatch> gpu_batches;
     std::vector<Batch> batches; //!< As many as `gpu_batches`.
-    std::vector<Round> rounds;
+    std::vector<Round> whole_rounds;
+    std::vector<Round> moving_rounds;
     //! Pairs that the largest round needs.
     std::uint32_t pair_room { 0U };
   };
 
-  auto SideCount(const ShadowMapVersion& map) -> std::uint32_t
+  //! Calls `visit` with the number of each side.
+  auto ForEachSide(const ShadowSides sides,
+    const std::invocable<std::uint32_t> auto& visit) -> void
   {
-    return map.slot->backing->cube ? kCubeLocalShadowFaceCount : 1U;
+    for (auto side = 0U; side < sides.size(); ++side) {
+      if (sides.test(side)) {
+        visit(side);
+      }
+    }
   }
 
-  //! Adds the sides of `map`, as its depths are described.
-  auto AddMap(const ShadowMapVersion& map, Job& job) -> void
+  //! Sides that come one after the other.
+  struct SideRun {
+    std::uint32_t first { 0U };
+    std::uint32_t count { 0U };
+  };
+
+  //! Calls `visit` with each run of sides, as long as it can be.
+  auto ForEachRun(
+    const ShadowSides sides, const std::invocable<SideRun> auto& visit) -> void
   {
+    auto run = SideRun {};
+    ForEachSide(sides, [&](const std::uint32_t side) -> void {
+      if (run.count != 0U && side != run.first + run.count) {
+        visit(std::exchange(run, {}));
+      }
+      run = { .first = side - run.count, .count = run.count + 1U };
+    });
+    if (run.count != 0U) {
+      visit(run);
+    }
+  }
+
+  auto LayerOf(const ShadowMapVersion& map, const std::uint32_t side)
+    -> std::uint32_t
+  {
+    const auto& slot = *map.slot;
+    return (slot.offset * (slot.backing->cube ? kCubeLocalShadowFaceCount : 1U))
+      + side;
+  }
+
+  //! Calls `visit` with the texture of each map that there is. Maps in one
+  //! texture that come one after the other are one call.
+  auto ForEachTexture(std::ranges::input_range auto&& maps,
+    const std::invocable<const graphics::Texture&> auto& visit) -> void
+  {
+    auto last = observer_ptr<const graphics::Texture> {};
+    for (const auto& map : maps) {
+      if (map == nullptr || map->slot->backing->texture.get() == last.get()) {
+        continue;
+      }
+      last.reset(map->slot->backing->texture.get());
+      visit(*last);
+    }
+  }
+
+  //! What is drawn, with the maps in one texture one after the other.
+  auto PlanJob(const std::span<const ShadowMapWork> work) -> Job
+  {
+    auto job = Job {};
+    const auto add
+      = [](std::vector<SidesToDraw>& to, SidesToDraw drawing) -> void {
+      if (drawing.sides.any()) {
+        to.push_back(std::move(drawing));
+      }
+    };
+    for (const auto& map : work) {
+      add(job.whole,
+        {
+          .map = map.still_map,
+          .sides = map.still_outdated,
+          .casters = kShadowCastersStill,
+        });
+      add(job.whole,
+        {
+          .map = map.map,
+          .sides = map.outdated & ~map.copied,
+          .casters = kShadowCastersStill | kShadowCastersMoving,
+        });
+      add(job.moving,
+        {
+          .map = map.map,
+          .sides = map.copied,
+          .casters = kShadowCastersMoving,
+        });
+    }
+    for (auto* drawings : { &job.whole, &job.moving }) {
+      std::ranges::stable_sort(
+        *drawings, {}, [](const SidesToDraw& drawing) -> const void* {
+          return drawing.map->slot->backing.get();
+        });
+    }
+    return job;
+  }
+
+  //! Adds the sides, as the depths of their map are described.
+  auto AddSides(const SidesToDraw& drawing, Job& job) -> void
+  {
+    const auto& map = *drawing.map;
     const auto& depth = map.depth;
-    const auto side_count = SideCount(map);
     const auto reach = depth.position_and_inverse_range;
     job.lights.push_back({
       .reach = glm::vec4 { glm::vec3 { reach }, 1.0F / reach.w },
       .first_side = static_cast<std::uint32_t>(job.sides.size()),
-      .side_count = side_count,
+      .side_count = static_cast<std::uint32_t>(drawing.sides.count()),
     });
-    for (auto side = 0U; side < side_count; ++side) {
+    ForEachSide(drawing.sides, [&](const std::uint32_t side) -> void {
       job.sides.push_back({
         .light_view_projection = depth.matrices.at(side),
         .shadow_bias_parameters = depth.bias,
         .light_direction_to_source = depth.direction,
         .light_position_and_inv_range = reach,
-        .layer = (map.slot->offset * side_count) + side,
+        .layer = LayerOf(map, side),
+        .casters = drawing.casters,
       });
-    }
+    });
   }
 
   //! Cuts the work into rounds that have room for all pairs that can be.
   /*!
-   A light can give at most one pair for each draw and side, so nothing is
-   ever left out. A light that alone needs more than `round_pairs` has a round
-   for itself, and the buffer is as large as that round needs.
+   A map can give at most one pair for each draw and side, so nothing is ever
+   left out. A map that alone needs more than `round_pairs` has a round for
+   itself, and the buffer is as large as that round needs.
   */
-  auto PlanRounds(const std::span<const std::shared_ptr<ShadowMapVersion>> maps,
+  auto PlanRounds(const std::span<const SidesToDraw> drawings,
     const std::span<const DrawRun> runs, const std::uint32_t round_pairs,
-    Job& job) -> void
+    Job& job) -> std::vector<Round>
   {
+    auto rounds = std::vector<Round> {};
     const auto draw_count = occlusion::internal::DrawCountOf(runs);
     auto used = 0U; // pairs of this round
     auto left = 0U;
+    const auto sides_of = [&](const std::size_t index) -> std::uint32_t {
+      return static_cast<std::uint32_t>(drawings[index].sides.count());
+    };
     auto first = std::size_t { 0U };
-    while (first < maps.size()) {
-      const auto& backing = maps[first]->slot->backing;
-      const auto side_count = SideCount(*maps[first]);
-      const auto light_room = side_count * draw_count;
-      if (light_room > left) {
-        job.rounds.push_back({
+    while (first < drawings.size()) {
+      const auto& backing = drawings[first].map->slot->backing;
+      const auto first_room = sides_of(first) * draw_count;
+      if (first_room > left) {
+        rounds.push_back({
           .first_batch = static_cast<std::uint32_t>(job.batches.size()),
         });
         used = 0U;
-        left = (std::max)(round_pairs, light_room);
+        left = (std::max)(round_pairs, first_room);
       }
-      // This light, and those after it in the same texture that still fit.
-      const auto fitting = left / light_room;
-      auto light_count = 1U;
-      while (light_count < fitting && first + light_count < maps.size()
-        && maps[first + light_count]->slot->backing == backing) {
-        ++light_count;
+      // This map, and those after it in the same texture that still fit.
+      const auto first_light = static_cast<std::uint32_t>(job.lights.size());
+      auto side_count = 0U;
+      auto end = first;
+      while (end < drawings.size()
+        && drawings[end].map->slot->backing == backing
+        && (side_count + sides_of(end)) * draw_count <= left) {
+        side_count += sides_of(end);
+        AddSides(drawings[end], job);
+        ++end;
       }
       for (const auto& run : runs) {
-        const auto room = light_count * side_count * run.count;
+        const auto room = side_count * run.count;
         job.gpu_batches.push_back({
           .list_srv = run.list,
           .first_in_list = run.first,
           .draw_count = run.count,
-          .first_light = static_cast<std::uint32_t>(first),
+          .first_light = first_light,
           .first_pair = used,
           .count_index = static_cast<std::uint32_t>(job.batches.size()),
         });
         job.batches.push_back({
           .backing = observer_ptr<const SharedShadowBacking> { backing.get() },
           .raster_state = RasterStateOf(run.state),
-          .light_count = light_count,
+          .light_count = static_cast<std::uint32_t>(end - first),
           .room = room,
         });
-        ++job.rounds.back().batch_count;
+        ++rounds.back().batch_count;
         used += room;
       }
-      left -= light_count * light_room;
+      left -= side_count * draw_count;
       job.pair_room = (std::max)(job.pair_room, used);
-      first += light_count;
+      first = end;
+    }
+    return rounds;
+  }
+
+  //! Keeps the maps alive for the GPU, and everybody else away from them until
+  //! the job is submitted.
+  auto AttachMaps(const std::span<const ShadowMapWork> work,
+    graphics::CommandRecorder& recorder, graphics::ResourceRegistry& registry)
+    -> void
+  {
+    using enum internal::ShadowUseMode;
+    for (const auto& map : work) {
+      internal::AttachShadowUse(map.map, kWrite, recorder, registry);
+      if (map.still_map != nullptr) {
+        // It is read alone. What reads together with views cannot be in one
+        // recording with a write to the same texture.
+        internal::AttachShadowUse(map.still_map,
+          map.still_outdated.any() ? kWrite : kReadback, recorder, registry);
+      }
     }
   }
 
@@ -299,20 +433,72 @@ struct ShadowSidesPass::Impl {
       : kInvalidShaderVisibleIndex;
   }
 
-  //! Clears all layers of the maps, and nothing else in their textures.
+  //! Clears these sides, and nothing else in their textures.
   static auto Clear(graphics::CommandRecorder& recorder,
-    const std::span<const std::shared_ptr<ShadowMapVersion>> maps) -> void
+    const std::span<const SidesToDraw> drawings) -> void
   {
-    for (const auto& map : maps) {
-      recorder.RequireResourceState(
-        *map->slot->backing->texture, graphics::ResourceStates::kDepthWrite);
-    }
-    recorder.FlushBarriers();
-    for (const auto& map : maps) {
+    RequireDepthWrite(recorder, drawings);
+    for (const auto& [map, sides, _] : drawings) {
       const auto& backing = *map->slot->backing;
-      recorder.ClearDepthStencilView(*backing.texture,
-        backing.map_dsvs.at(map->slot->offset), graphics::ClearFlags::kDepth,
-        0.0F, 0U);
+      const auto clear = [&](const graphics::NativeView& dsv) -> void {
+        recorder.ClearDepthStencilView(
+          *backing.texture, dsv, graphics::ClearFlags::kDepth, 0.0F, 0U);
+      };
+      if (sides == internal::AllSides(backing.cube)) {
+        clear(backing.map_dsvs.at(map->slot->offset));
+        continue;
+      }
+      ForEachSide(sides, [&](const std::uint32_t side) -> void {
+        clear(backing.layer_dsvs.at(LayerOf(*map, side)));
+      });
+    }
+  }
+
+  static auto RequireDepthWrite(graphics::CommandRecorder& recorder,
+    const std::span<const SidesToDraw> drawings) -> void
+  {
+    ForEachTexture(drawings | std::views::transform(&SidesToDraw::map),
+      [&](const graphics::Texture& texture) -> void {
+        recorder.RequireResourceState(
+          texture, graphics::ResourceStates::kDepthWrite);
+      });
+    recorder.FlushBarriers();
+  }
+
+  //! Copies sides from still maps into the maps that views read.
+  static auto Copy(graphics::CommandRecorder& recorder,
+    const std::span<const ShadowMapWork> work) -> void
+  {
+    auto copying = work
+      | std::views::filter(
+        [](const ShadowMapWork& map) -> bool { return map.copied.any(); });
+    ForEachTexture(copying | std::views::transform(&ShadowMapWork::still_map),
+      [&](const graphics::Texture& texture) -> void {
+        recorder.RequireResourceState(
+          texture, graphics::ResourceStates::kCopySource);
+      });
+    ForEachTexture(copying | std::views::transform(&ShadowMapWork::map),
+      [&](const graphics::Texture& texture) -> void {
+        recorder.RequireResourceState(
+          texture, graphics::ResourceStates::kCopyDest);
+      });
+    recorder.FlushBarriers();
+    const auto layers
+      = [](const ShadowMapVersion& map,
+          const SideRun run) -> graphics::TextureSubResourceSet {
+      return {
+        .base_mip_level = 0U,
+        .num_mip_levels = 1U,
+        .base_array_slice = LayerOf(map, run.first),
+        .num_array_slices = run.count,
+      };
+    };
+    for (const auto& map : copying) {
+      ForEachRun(map.copied, [&](const SideRun run) -> void {
+        recorder.CopyTexture(*map.still_map->slot->backing->texture, {},
+          layers(*map.still_map, run), *map.map->slot->backing->texture, {},
+          layers(*map.map, run));
+      });
     }
   }
 
@@ -391,8 +577,8 @@ struct ShadowSidesPass::Impl {
     }
   }
 
-  //! Records the whole job.
-  auto RecordJob(graphics::CommandRecorder& recorder, const Job& job,
+  //! Has the counts of all batches begin at zero.
+  auto ResetCounts(graphics::CommandRecorder& recorder, const Job& job,
     const ShaderVisibleIndex constants_srv) const -> void
   {
     static const auto kResetPipeline
@@ -408,9 +594,36 @@ struct ShadowSidesPass::Impl {
     recorder.Dispatch(GroupsFor(static_cast<std::uint32_t>(job.batches.size()),
                         kCountsPerGroup),
       1U, 1U);
-    for (const auto& round : job.rounds) {
+  }
+
+  auto DrawRounds(graphics::CommandRecorder& recorder, const Job& job,
+    const std::span<const Round> rounds,
+    const ShaderVisibleIndex constants_srv) const -> void
+  {
+    for (const auto& round : rounds) {
       FindPairs(recorder, job, round, constants_srv);
       DrawPairs(recorder, job, round, constants_srv);
+    }
+  }
+
+  //! Records the whole job. Without constants, there is no caster.
+  auto RecordJob(graphics::CommandRecorder& recorder, const Job& job,
+    const std::span<const ShadowMapWork> work,
+    const ShaderVisibleIndex constants_srv) const -> void
+  {
+    const auto has_casters = constants_srv.IsValid();
+    Clear(recorder, job.whole);
+    if (has_casters) {
+      ResetCounts(recorder, job, constants_srv);
+      DrawRounds(recorder, job, job.whole_rounds, constants_srv);
+    }
+    if (job.moving.empty()) {
+      return;
+    }
+    Copy(recorder, work);
+    if (has_casters) {
+      RequireDepthWrite(recorder, job.moving);
+      DrawRounds(recorder, job, job.moving_rounds, constants_srv);
     }
   }
 
@@ -445,10 +658,9 @@ auto ShadowSidesPass::OnFrameStart(
 }
 
 auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
-  const std::span<const std::shared_ptr<ShadowMapVersion>> maps)
-  -> std::optional<Result>
+  const std::span<const ShadowMapWork> work) -> std::optional<Result>
 {
-  if (maps.empty()) {
+  if (work.empty()) {
     return Result {};
   }
   const auto gfx = impl_->renderer.GetGraphics();
@@ -456,21 +668,15 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
     return std::nullopt;
   }
 
-  // Maps in one texture are drawn together.
-  auto ordered = std::vector(maps.begin(), maps.end());
-  std::ranges::stable_sort(ordered, {},
-    [](const auto& map) -> const void* { return map->slot->backing.get(); });
-  auto job = Job {};
-  for (const auto& map : ordered) {
-    AddMap(*map, job);
-  }
+  auto job = PlanJob(work);
   auto constants_srv = kInvalidShaderVisibleIndex;
   const auto caster_count = view.prepared_scene != nullptr
     ? occlusion::internal::DrawCountOf(view.prepared_scene->opaque_runs)
     : 0U;
   if (caster_count != 0U) {
-    PlanRounds(
-      ordered, view.prepared_scene->opaque_runs, impl_->round_pairs, job);
+    const auto runs = view.prepared_scene->opaque_runs;
+    job.whole_rounds = PlanRounds(job.whole, runs, impl_->round_pairs, job);
+    job.moving_rounds = PlanRounds(job.moving, runs, impl_->round_pairs, job);
     if (!view.draw_frame_slot.IsValid()) {
       LOG_F(ERROR, "Shadow maps: view {} has casters but no published draws",
         view.view_id.get());
@@ -479,7 +685,7 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
     constants_srv = impl_->Publish(job, view);
     if (!constants_srv.IsValid()) {
       LOG_F(ERROR, "Shadow maps: no memory for {} pairs of {} maps",
-        job.pair_room, maps.size());
+        job.pair_room, work.size());
       return std::nullopt;
     }
   }
@@ -492,31 +698,28 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
   }
   impl_->renderer.GetDiagnosticsService().AttachGpuTimelineCollector(
     *recording);
-  for (const auto& map : ordered) {
-    internal::AttachShadowUse(map, internal::ShadowUseMode::kWrite, *recording,
-      gfx->GetResourceRegistry());
-  }
+  AttachMaps(work, *recording, gfx->GetResourceRegistry());
   {
     const graphics::GpuEventScope scope(*recording, gpu_work::kShadowSidesLabel,
       profiling::ProfileGranularity::kTelemetry,
       profiling::ProfileCategory::kPass);
-    Impl::Clear(*recording, ordered);
-    if (constants_srv.IsValid()) {
-      impl_->RecordJob(*recording, job, constants_srv);
-    }
-    for (const auto& map : ordered) {
-      recording->RequireResourceStateFinal(*map->slot->backing->texture,
-        graphics::ResourceStates::kShaderResource);
-    }
+    impl_->RecordJob(*recording, job, work, constants_srv);
+    const auto let_read = [&](const graphics::Texture& texture) -> void {
+      recording->RequireResourceStateFinal(
+        texture, graphics::ResourceStates::kShaderResource);
+    };
+    ForEachTexture(work | std::views::transform(&ShadowMapWork::map), let_read);
+    ForEachTexture(
+      work | std::views::transform(&ShadowMapWork::still_map), let_read);
   }
   if (recording.SubmitWithReceipt().outcome
     != graphics::SubmissionOutcome::kSubmitted) {
     return std::nullopt;
   }
   return Result {
-    .side_count = static_cast<std::uint32_t>(job.sides.size()),
     .caster_count = caster_count,
-    .round_count = static_cast<std::uint32_t>(job.rounds.size()),
+    .round_count = static_cast<std::uint32_t>(
+      job.whole_rounds.size() + job.moving_rounds.size()),
   };
 }
 

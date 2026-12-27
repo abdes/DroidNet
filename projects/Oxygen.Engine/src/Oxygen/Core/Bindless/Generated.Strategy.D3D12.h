@@ -10,7 +10,7 @@
 // Source-Version: 2.0.0
 // Schema-Version: 2.0.0
 // Tool: BindlessCodeGen 1.2.2
-// Generated: 2026-10-13 18:08:18
+// Generated: 2026-12-27 14:21:31
 
 #pragma once
 
@@ -22,7 +22,7 @@ static constexpr const char* kStrategyJson = R"OXJ(
     "source": "projects/Oxygen.Engine/src/Oxygen/Core/Meta/Bindless.yaml",
     "source_version": "2.0.0",
     "tool_version": "1.2.2",
-    "generated": "2026-10-13 18:08:18",
+    "generated": "2026-12-27 14:21:31",
     "format": "BindlessStrategy.D3D12/1",
     "schema_version": "2.0.0"
   },
@@ -68,7 +68,7 @@ static constexpr const char* kStrategyJson = R"OXJ(
       "base_index": 2004096
     },
     "DSV:cpu": {
-      "capacity": 1024,
+      "capacity": 8192,
       "shader_visible": false,
       "allow_growth": false,
       "growth_factor": 0.0,

@@ -18,6 +18,7 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Nexus/IndexPool.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/Upload/PersistentStructuredBuffer.h>
@@ -38,6 +39,9 @@ struct ShapeOnCpu {
   //! How far its vertices are outside of the sphere at most, in the world.
   float swing { 0.0F };
   bool casts_shadow { false }; //!< Never while it is hidden.
+  //! Whether it ever went to another place, or something moved its vertices. It
+  //! stays so, also when it rests.
+  bool has_moved { false };
   //! The frame in which its place was last written.
   frame::SequenceNumber moved { frame::kInvalidSequenceNumber };
   //! The frame in which it was last written without a motion.
@@ -46,14 +50,17 @@ struct ShapeOnCpu {
   bool in_motion { false };
 };
 
-//! Around all that casts a shadow of a shape, in the world. None when it casts
-//! none.
-[[nodiscard]] inline auto CasterSphere(const ShapeOnCpu& shape)
-  -> std::optional<glm::vec4>
+//! What casts the shadow of a shape. None when it casts none.
+[[nodiscard]] inline auto CasterOf(const ShapeOnCpu& shape)
+  -> std::optional<ShadowCaster>
 {
-  return shape.casts_shadow ? std::optional { shape.sphere
-    + glm::vec4 { 0.0F, 0.0F, 0.0F, shape.swing } }
-                            : std::nullopt;
+  if (!shape.casts_shadow) {
+    return std::nullopt;
+  }
+  return ShadowCaster {
+    .sphere = shape.sphere + glm::vec4 { 0.0F, 0.0F, 0.0F, shape.swing },
+    .has_moved = shape.has_moved,
+  };
 }
 
 //! The rows of the shapes of one scene: where they are, for all views.

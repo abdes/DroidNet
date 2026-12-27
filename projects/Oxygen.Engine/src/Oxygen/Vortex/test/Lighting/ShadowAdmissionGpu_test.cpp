@@ -26,6 +26,7 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/ScopeGuard.h>
+#include <Oxygen/Commands/Command.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Bindless/Generated.BindlessAbi.h>
 #include <Oxygen/Core/Bindless/Types.h>
@@ -1106,6 +1107,10 @@ namespace {
   NOLINT_TEST_F(ShadowAdmissionGpuTest,
     RetainedShadowReadbackSurvivesUnsubmittedFrameSlotRollovers)
   {
+    // It counts the textures of the maps that somebody reads.
+    ASSERT_EQ(
+      fixture_console.Execute("vtx.local_shadows.still_maps false").status,
+      commands::ExecutionStatus::kOk);
     auto light = scene->CreateNode("Retained capture spot");
     ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach({
       .common = {

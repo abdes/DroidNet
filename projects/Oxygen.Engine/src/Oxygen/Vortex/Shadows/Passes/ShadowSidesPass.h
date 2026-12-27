@@ -13,6 +13,8 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
+#include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -21,11 +23,23 @@ namespace oxygen::vortex {
 class Renderer;
 
 namespace shadows {
-  namespace internal {
-    struct ShadowMapVersion;
-  } // namespace internal
+  //! How one map that views read is brought up to date.
+  struct ShadowMapWork {
+    //! A version that nobody has written yet. What the last version had on its
+    //! other sides is still in the place of the map.
+    std::shared_ptr<internal::ShadowMapVersion> map;
+    internal::ShadowSides outdated; //!< All others stay as they are.
+    //! The map with only the still casters. None when nothing is copied.
+    std::shared_ptr<internal::ShadowMapVersion> still_map;
+    //! Of the outdated sides, those that are copied from there and then get the
+    //! moving casters. The others are cleared, and get all casters.
+    internal::ShadowSides copied;
+    //! Of the copied sides, those that have to be drawn there first. When there
+    //! is one, nobody has written that version yet either.
+    internal::ShadowSides still_outdated;
+  };
 
-  //! Draws the shadow maps of local lights: all their sides, in one job.
+  //! Draws the shadow maps of local lights: all outdated sides, in one job.
   /*!
    The CPU gives the same few commands for each texture and pipeline, however
    many local lights there are. The GPU finds which caster can be seen on which
@@ -37,7 +51,7 @@ namespace shadows {
     static constexpr std::uint32_t kDefaultRoundPairs = 1U << 20U;
 
     struct Result {
-      std::uint32_t side_count { 0U };
+      //! Draws in which the GPU looks for casters.
       std::uint32_t caster_count { 0U };
       //! How often the GPU finds pairs and draws them.
       std::uint32_t round_count { 0U };
@@ -53,18 +67,17 @@ namespace shadows {
     OXGN_VRTX_API auto OnFrameStart(
       frame::SequenceNumber sequence, frame::Slot slot) -> void;
 
-    //! Draws all sides of `maps` with all casters of the view's scene, in one
-    //! command list that it submits.
+    //! Does all of `work` with the casters of the view's scene, in one command
+    //! list that it submits.
     /*!
      \param view The scene, and the published draws that the casters are in.
-     \param maps Versions that nobody has written yet, each once.
+     \param work Each map once.
      \return What was submitted; empty when it was not, and then none of the
-     maps can be read.
+     new versions can be read.
      \throws internal::ShadowUseUnavailable if a map cannot be written now.
     */
     [[nodiscard]] OXGN_VRTX_API auto Record(const PreparedViewShadowInput& view,
-      std::span<const std::shared_ptr<internal::ShadowMapVersion>> maps)
-      -> std::optional<Result>;
+      std::span<const ShadowMapWork> work) -> std::optional<Result>;
 
   private:
     struct Impl;

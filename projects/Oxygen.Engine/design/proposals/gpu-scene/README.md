@@ -623,20 +623,20 @@ What holds for all of them:
 - **One writer.** Each stage gets as constant what it does not write. So the
   content of a wrong row has only one place that can have made it wrong.
 
-  | Data                                                           | Its writer                                                                                                                                                          |
-  | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `ShapeRows`, of the scene                                      | `TransformResolveStage`                                                                                                                                             |
-  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`                                                                 |
-  | `DrawBins`, of the scene                                       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                                                                       |
-  | `PreparedShapes`, of the scene                                 | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws                                                     |
-  | `LightRows`, `ActiveLights` and `PreparedLights`, of the scene | `LightResolveStage`                                                                                                                                                 |
-  | `ChangedShapes`, of the scene                                  | The stages that find or make a change                                                                                                                               |
-  | `LodInputs`, of the scene                                      | `UpdateLodInputs`, after `TransformResolveStage`                                                                                                                    |
-  | `ShownLods`, of a view                                         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                                                                     |
-  | `ViewDraws`, of a view                                         | `SortTransparent`                                                                                                                                                   |
-  | `ShadowedLocalLights`, of the scene                            | `UpdateShadowedLocalLights`                                                                                                                                         |
-  | `ViewLocalShadows`, of a view                                  | `ChooseMaps` for which map it has, and `DrawOutdatedMaps` for what is in it. `MarkOutdatedLocalShadows` and `FollowLods` only say that a map does not suit any more |
-  | `LocalShadowTables`, of a view                                 | They write themselves, from the two above                                                                                                                           |
+  | Data                                                           | Its writer                                                                                                                                                    |
+  | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `ShapeRows`, of the scene                                      | `TransformResolveStage`                                                                                                                                       |
+  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`                                                           |
+  | `DrawBins`, of the scene                                       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                                                                 |
+  | `PreparedShapes`, of the scene                                 | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws                                               |
+  | `LightRows`, `ActiveLights` and `PreparedLights`, of the scene | `LightResolveStage`                                                                                                                                           |
+  | `ChangedShapes`, of the scene                                  | The stages that find or make a change                                                                                                                         |
+  | `LodInputs`, of the scene                                      | `UpdateLodInputs`, after `TransformResolveStage`                                                                                                              |
+  | `ShownLods`, of a view                                         | `ChooseLods`. `MeshResolver` goes back to the last LOD where the mesh of the new one is missing                                                               |
+  | `ViewDraws`, of a view                                         | `SortTransparent`                                                                                                                                             |
+  | `ShadowedLocalLights`, of the scene                            | `UpdateShadowedLocalLights`                                                                                                                                   |
+  | `ViewLocalShadows`, of a view                                  | `ChooseMaps` for which map it has, and `DrawOutdatedMaps` for what is in it. `MarkOutdatedLocalShadows` and `FollowLods` only say what does not suit any more |
+  | `LocalShadowTables`, of a view                                 | They write themselves, from the two above                                                                                                                     |
 
 - **One direction.** A writer reads the scene and what was written before it,
   and never what comes after it. What was there before comes in as what the last
@@ -1084,7 +1084,7 @@ called:
   the memory that they take, and how many came, went and were sent since the
   start. It is the same `ResidencyStats` for all three, and for the rows of
   shapes, draws and lights. The console command `vtx.residency.stats` shows it,
-  and gives it to programs as data.
+  with the memory of lighting and shadows, and gives it to programs as data.
 
 #### What a material shows until its texture is there
 
@@ -1255,6 +1255,7 @@ them.
 | A new shape                   | A new row                                 |
 | Another place                 | The place, the last place and the normals |
 | A row without its shape       | Nothing in the row. It releases it        |
+| The first move of a shape     | That it has moved, which stays for good   |
 
 - **The last place** is kept beside the new one, for motion in the picture. It
   is on the GPU, which takes the old place as the last one when it writes the
@@ -1496,7 +1497,7 @@ flowchart TB
   end
   subgraph once["Once, for all views that are drawn next: Prepare"]
     update["UpdateShadowed-<br/>LocalLights"]
-    touch["FindTouched-<br/>LocalLights"]
+    touch["FindTouched-<br/>Shadows"]
     mark["MarkOutdated-<br/>LocalShadows"]
     follow["FollowLods"]
     choose["ChooseMaps"]
@@ -1538,7 +1539,7 @@ flowchart TB
   and the grid that finds those near a shape.
 - **`ViewLocalShadows`** has the map that a view reads of each light, and
   whether it still suits the view. Views that want the same map have the same
-  one.
+  one. The map itself knows which of its sides are outdated.
 - **`LocalShadowTables`** are what shaders read: which map each light has.
 
 How the maps are then drawn, and which of them can wait, is in
@@ -1560,7 +1561,8 @@ over the ground, `LightReach`:
   and is tested against each shape.
 - It is made again when a light has another revision.
 - For each shape in `ChangedShapes`, the squares of its old and its new sphere
-  are looked up. A light that is found already is not tested again.
+  are looked up. For each light that is found, the sides of its map are found
+  that the sphere touches.
 
 | Shapes that move, and lights | Each pair, with SIMD | With the grid | To make the grid |
 | ---------------------------- | -------------------- | ------------- | ---------------- |
@@ -1911,8 +1913,8 @@ struct LodInputs {
 class LightReach {
 public:
   auto Rebuild(std::span<const LightSphere> lights) -> void;
-  auto FindTouched(const glm::vec4& sphere, std::vector<bool>& found) const
-    -> void;
+  auto FindTouched(const glm::vec4& sphere,
+    std::vector<LocalLightIndex>& found) const -> void;
 };
 
 // The indices of one kind of row, from Nexus
@@ -1944,11 +1946,17 @@ public:
   auto Write(std::span<const RowBatch> batches) -> bool;
 };
 
+// What casts a shadow. One that has never moved is a still caster
+struct ShadowCaster {
+  glm::vec4 sphere;
+  bool has_moved;
+};
+
 // A shape that is new, different or gone, and where its shadow was and is
 struct ChangedShape {
   ShapeIndex index;
-  std::optional<glm::vec4> caster_before; // none when it cast none
-  std::optional<glm::vec4> caster_now;
+  std::optional<ShadowCaster> caster_before; // none when it cast none
+  std::optional<ShadowCaster> caster_now;
 };
 
 // Those of one frame. Who reads it remembers how far

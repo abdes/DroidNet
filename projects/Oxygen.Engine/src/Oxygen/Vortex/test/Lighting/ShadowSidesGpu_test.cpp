@@ -11,6 +11,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <random>
 #include <span>
 #include <string>
 #include <utility>
@@ -21,9 +22,12 @@
 #include <glm/ext/vector_float3.hpp>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Commands/Command.h>
 #include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Format.h>
+#include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/MaterialDomain.h>
+#include <Oxygen/Graphics/Common/AllocationBudget.h>
 #include <Oxygen/Graphics/Common/Buffer.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Graphics/Common/CommandRecording.h>
@@ -35,6 +39,7 @@
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -119,7 +124,7 @@ namespace {
 
       // The sheet and the crates have different pipelines.
       SetSurface(data::MaterialDomain::kMasked);
-      const auto paint = MakeEmissiveMaterial(0.0F);
+      paint = MakeEmissiveMaterial(0.0F);
       for (auto index = 0U; index < crates.size(); ++index) {
         auto& crate = crates.at(index);
         crate = scene->CreateNode("Crate " + std::to_string(index));
@@ -132,6 +137,9 @@ namespace {
           { (static_cast<float>(index) * 0.1F) - 0.15F, 0.1F, -0.7F }));
       }
       expected_draws = 1U + static_cast<unsigned>(crates.size());
+      anew_maps
+        = std::make_unique<map::ConventionalShadowTargetAllocator>(*renderer_);
+      anew_pass = std::make_unique<ShadowSidesPass>(*renderer_, 1U);
     }
 
     [[nodiscard]] auto Service() -> ShadowService&
@@ -153,7 +161,7 @@ namespace {
       const auto lights
         = RendererPublicationProbe::GetLocalLights(scene_renderer);
       auto result = std::vector<Compared> {};
-      auto versions = std::vector<std::shared_ptr<map::ShadowMapVersion>> {};
+      auto work = std::vector<shadows::ShadowMapWork> {};
       for (const auto index : lights.active) {
         const auto& light = lights.At(index);
         auto used
@@ -166,16 +174,19 @@ namespace {
           = allocator.AcquireLocalMap(map::DescribeShadowDepth(light,
                                         used.Texture()->GetDescriptor().width),
             {});
-        versions.push_back(acquired.Version());
+        work.push_back({
+          .map = acquired.Version(),
+          .outdated = map::AllSides(acquired.Version()->depth.is_cube),
+        });
         result.push_back(
           { .used = std::move(used), .anew = acquired.Commit() });
       }
       pass.OnFrameStart(ctx.frame_sequence, ctx.frame_slot);
-      const auto drawn = pass.Record(input, versions);
-      EXPECT_TRUE(drawn.has_value());
-      if (drawn) {
-        EXPECT_EQ(drawn->caster_count, expected_draws);
-        EXPECT_EQ(drawn->round_count, versions.size());
+      const auto job = pass.Record(input, work);
+      EXPECT_TRUE(job.has_value());
+      if (job) {
+        EXPECT_EQ(job->caster_count, expected_draws);
+        EXPECT_EQ(job->round_count, work.size());
       }
       return result;
     }
@@ -256,19 +267,10 @@ namespace {
       EXPECT_TRUE(std::ranges::equal(used, anew));
     }
 
-    std::array<scene::SceneNode, kLights> light_nodes;
-    std::array<scene::SceneNode, 4> crates;
-  };
-
-  //! After each frame, whatever changed before it, the maps are those that one
-  //! gets by drawing them from nothing.
-  NOLINT_TEST_F(ShadowSidesGpuTest, MapsInUseAreAsIfDrawnAnew)
-  {
-    auto allocator = map::ConventionalShadowTargetAllocator(*renderer_);
-    auto pass = ShadowSidesPass(*renderer_, 1U);
-    auto resolutions = std::array<std::uint32_t, kLights> {};
-    auto drawn_sides = 0U;
-    const auto render_and_compare = [&](const unsigned frames = 1U) -> void {
+    //! Renders, and compares the maps that the view read with maps that are
+    //! drawn anew.
+    auto RenderAndCompare(const unsigned frames = 1U) -> void
+    {
       auto compared = std::vector<Compared> {};
       probe->inspect
         = [&](const RenderContext& ctx, const SceneTextureExtractRef&,
@@ -277,11 +279,8 @@ namespace {
         if (draws != expected_draws || !compared.empty()) {
           return;
         }
-        const auto& state = Service().GetLastRenderState();
-        drawn_sides
-          = (state.rendered_point_shadow_count * kCubeLocalShadowFaceCount)
-          + state.rendered_spot_shadow_count;
-        compared = DrawAnew(ctx, pass, allocator);
+        drawn = Service().GetLastRenderState();
+        compared = DrawAnew(ctx, *anew_pass, *anew_maps);
       };
       ASSERT_NO_FATAL_FAILURE(RenderSurface(false, 0.0F, frames));
       probe->inspect = {};
@@ -292,20 +291,83 @@ namespace {
           = compared.at(index).used.Texture()->GetDescriptor().width;
         ExpectSame(compared.at(index));
       }
-    };
-    constexpr auto kAllSides = (kPointLights * kCubeLocalShadowFaceCount) + 1U;
+    }
 
+    //! Something happens to a crate or a light, as in a game.
+    auto EditAtRandom(std::mt19937& random) -> void
+    {
+      const auto pick = [&](const std::size_t count) -> std::size_t {
+        return random() % count;
+      };
+      const auto along = [&] -> float {
+        return (static_cast<float>(pick(200U)) * 0.01F) - 1.0F;
+      };
+      auto& crate = crates.at(pick(crates.size()));
+      switch (pick(8U)) {
+      case 0U: {
+        // Another one falls where it was, and has never moved.
+        const auto geometry = crate.GetRenderable().GetGeometry();
+        ASSERT_TRUE(scene->DestroyNode(crate));
+        crate = scene->CreateNode("Another crate");
+        crate.GetRenderable().SetGeometry(geometry);
+        ASSERT_TRUE(crate.GetRenderable().SetMaterialOverride(
+          FirstSurfaceOf(crate), paint));
+        ASSERT_TRUE(crate.GetTransform().SetLocalScale({ 0.1F, 0.1F, 0.1F }));
+        ASSERT_TRUE(
+          crate.GetTransform().SetLocalPosition({ along(), along(), along() }));
+        break;
+      }
+      case 1U:
+        ASSERT_TRUE(crate.GetFlags().SetLocalValue(
+          scene::SceneNodeFlags::kCastsShadows, pick(2U) == 0U));
+        break;
+      case 2U:
+        ASSERT_TRUE(light_nodes.at(pick(kLights))
+            .GetTransform()
+            .SetLocalPosition({ along() * 0.5F, along() * 0.5F, 0.0F }));
+        break;
+      default:
+        ASSERT_TRUE(
+          crate.GetTransform().SetLocalPosition({ along(), along(), along() }));
+        break;
+      }
+    }
+
+    auto TearDown() -> void override
+    {
+      anew_pass.reset();
+      anew_maps.reset();
+      ExposureLightingGpuTest::TearDown();
+    }
+
+    static constexpr auto kAllSides
+      = (kPointLights * kCubeLocalShadowFaceCount) + 1U;
+
+    std::array<scene::SceneNode, kLights> light_nodes;
+    std::array<scene::SceneNode, 4> crates;
+    std::shared_ptr<const data::MaterialAsset> paint; //!< Of the crates.
+    std::unique_ptr<map::ConventionalShadowTargetAllocator> anew_maps;
+    std::unique_ptr<ShadowSidesPass> anew_pass;
+    //! What the last picture needed.
+    ShadowService::RenderState drawn;
+    std::array<std::uint32_t, kLights> resolutions {};
+  };
+
+  //! After each frame, whatever changed before it, the maps are those that one
+  //! gets by drawing them from nothing.
+  NOLINT_TEST_F(ShadowSidesGpuTest, MapsInUseAreAsIfDrawnAnew)
+  {
     {
       SCOPED_TRACE("the first picture");
-      ASSERT_NO_FATAL_FAILURE(render_and_compare(3U));
-      EXPECT_EQ(drawn_sides, kAllSides);
+      ASSERT_NO_FATAL_FAILURE(RenderAndCompare(3U));
+      EXPECT_EQ(drawn.local_side_count, kAllSides);
     }
     {
       SCOPED_TRACE("a light moves");
       ASSERT_TRUE(light_nodes.front().GetTransform().SetLocalPosition(
         { -0.3F, 0.2F, 0.1F }));
-      ASSERT_NO_FATAL_FAILURE(render_and_compare());
-      EXPECT_EQ(drawn_sides, kCubeLocalShadowFaceCount);
+      ASSERT_NO_FATAL_FAILURE(RenderAndCompare());
+      EXPECT_EQ(drawn.local_side_count, kCubeLocalShadowFaceCount);
     }
     {
       SCOPED_TRACE("a crate moves, but the job is lost");
@@ -315,24 +377,77 @@ namespace {
       ASSERT_NO_FATAL_FAILURE(
         RenderSurface(false, 0.0F, 1U, ExpectedViewOutcome::kRejected));
       FailureBackend().fail_recorder_name.clear();
-      ASSERT_NO_FATAL_FAILURE(render_and_compare());
-      EXPECT_EQ(drawn_sides, kAllSides);
+      ASSERT_NO_FATAL_FAILURE(RenderAndCompare());
+      EXPECT_GT(drawn.copied_local_side_count, 0U);
+      EXPECT_LT(drawn.local_side_count, kAllSides);
     }
     {
       SCOPED_TRACE("the camera goes away");
       const auto near_resolutions = resolutions;
       ASSERT_TRUE(camera.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 6.0F }));
-      ASSERT_NO_FATAL_FAILURE(render_and_compare());
+      ASSERT_NO_FATAL_FAILURE(RenderAndCompare());
       // Not all maps can get their new resolution in one frame.
-      EXPECT_GT(drawn_sides, 0U);
-      EXPECT_LT(drawn_sides, kAllSides);
-      ASSERT_NO_FATAL_FAILURE(render_and_compare());
+      EXPECT_GT(drawn.local_side_count, 0U);
+      EXPECT_LT(drawn.local_side_count, kAllSides);
+      ASSERT_NO_FATAL_FAILURE(RenderAndCompare());
       for (auto index = 0U; index < kLights; ++index) {
         EXPECT_LT(resolutions.at(index), near_resolutions.at(index));
       }
-      ASSERT_NO_FATAL_FAILURE(render_and_compare());
-      EXPECT_EQ(drawn_sides, 0U);
+      ASSERT_NO_FATAL_FAILURE(RenderAndCompare());
+      EXPECT_EQ(drawn.local_side_count, 0U);
     }
+  }
+
+  //! Whatever happens in a level, and however often.
+  class ShadowSidesRandomGpuTest : public ShadowSidesGpuTest {
+  protected:
+    //! \return How many sides were copied from still maps.
+    auto PlayAtRandom(const std::uint32_t seeds) -> std::uint32_t
+    {
+      constexpr auto kFrames = 60U;
+      constexpr auto kMostEdits = 6U;
+      auto copied = 0U;
+      for (auto seed = 0U; seed < seeds; ++seed) {
+        SCOPED_TRACE("seed " + std::to_string(seed));
+        // The same in each run.
+        // NOLINTNEXTLINE(bugprone-random-generator-seed)
+        auto random = std::mt19937 { seed };
+        for (auto frame_index = 0U; frame_index < kFrames; ++frame_index) {
+          SCOPED_TRACE("frame " + std::to_string(frame_index));
+          for (auto edits = random() % kMostEdits; edits > 0U; --edits) {
+            EditAtRandom(random);
+          }
+          RenderAndCompare();
+          if (HasFailure()) {
+            return copied;
+          }
+          copied += drawn.copied_local_side_count;
+        }
+      }
+      return copied;
+    }
+  };
+
+  NOLINT_TEST_F(ShadowSidesRandomGpuTest, MapsAreAsIfDrawnAnewAfterAnyEdits)
+  {
+    ASSERT_NO_FATAL_FAILURE(RenderAndCompare(3U));
+    EXPECT_GT(PlayAtRandom(16U), 0U);
+  }
+
+  //! There is only room for the maps that the view reads.
+  NOLINT_TEST_F(ShadowSidesRandomGpuTest, MapsAreTheSameWithoutRoomForStillMaps)
+  {
+    ASSERT_NO_FATAL_FAILURE(RenderAndCompare(3U));
+    // An eighth has to stay free after a still map was made.
+    const auto allocated
+      = renderer_->GetLightingAllocationBudget()->Snapshot().allocated.get();
+    constexpr auto kBytesPerMebibyte = 1024ULL * 1024ULL;
+    ASSERT_EQ(fixture_console
+                .Execute("vtx.lighting.memory_limit_mib "
+                  + std::to_string(allocated * 8U / 7U / kBytesPerMebibyte))
+                .status,
+      commands::ExecutionStatus::kOk);
+    EXPECT_EQ(PlayAtRandom(4U), 0U);
   }
 
 } // namespace

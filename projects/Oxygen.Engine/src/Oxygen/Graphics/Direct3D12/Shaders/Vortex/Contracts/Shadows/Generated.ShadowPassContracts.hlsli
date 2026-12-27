@@ -22,6 +22,9 @@ static const uint SHADOW_RECEIVER_MASK_MARKED_OFFSET = 0u;
 static const uint SHADOW_RECEIVER_MASK_DILATED_OFFSET = 4096u;
 static const uint SHADOW_RECEIVER_MASK_COARSE_OFFSET = 8192u;
 static const uint SHADOW_RECEIVER_MASK_BLOCK = 8256u;
+// Bits of ShadowSide::casters.
+static const uint SHADOW_CASTERS_STILL = 1u;
+static const uint SHADOW_CASTERS_MOVING = 2u;
 
 // Inputs of the depth of one directional cascade.
 struct ShadowPassConstants
@@ -68,9 +71,10 @@ struct ShadowSide
     float4 light_position_and_inv_range;
     // In the texture that has the map.
     uint layer;
+    // Which ones are drawn into it: SHADOW_CASTERS_STILL, SHADOW_CASTERS_MOVING or both.
+    uint casters;
     uint _pad0;
     uint _pad1;
-    uint _pad2;
 };
 
 // The sides of one map, and what its local light reaches.

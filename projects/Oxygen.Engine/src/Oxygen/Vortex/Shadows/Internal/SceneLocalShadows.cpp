@@ -14,7 +14,6 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowMaps.h>
@@ -22,6 +21,7 @@
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowTables.h>
 #include <Oxygen/Vortex/Shadows/Internal/SceneLocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/Types/ChangedShapes.h>
 
 namespace oxygen::vortex::shadows::internal {
@@ -46,15 +46,15 @@ auto SceneLocalShadows::StartFrame(const frame::SequenceNumber frame) -> void
 }
 
 auto SceneLocalShadows::Prepare(const SceneLocalShadowInputs& inputs,
-  const frame::SequenceNumber frame, const ShadowQualityTier tier,
+  const frame::SequenceNumber frame, const LocalShadowSettings& settings,
   std::uint32_t& sides_left) -> void
 {
   StartFrame(frame);
 
-  auto touched = UpdateShadowedLocalLights(inputs.lights, shadowed_);
+  auto changes = UpdateShadowedLocalLights(inputs.lights, shadowed_);
   if (inputs.changed_shapes != nullptr) {
-    FindTouchedLights(
-      inputs.changed_shapes->Since(seen_shapes_), shadowed_.reach, touched);
+    FindTouchedShadows(
+      inputs.changed_shapes->Since(seen_shapes_), shadowed_, changes);
     seen_shapes_ = inputs.changed_shapes->Count();
   }
 
@@ -67,7 +67,7 @@ auto SceneLocalShadows::Prepare(const SceneLocalShadowInputs& inputs,
   }
   auto all_views = std::vector<observer_ptr<const ViewLocalShadows>> {};
   for (auto& [_, view] : views_) {
-    MarkOutdatedLocalShadows(touched, shadowed_, view.shadows);
+    MarkOutdatedLocalShadows(changes, shadowed_, view.shadows);
     all_views.emplace_back(&view.shadows);
   }
   for (const auto& [input, view] : std::views::zip(inputs.views, choosing)) {
@@ -79,7 +79,7 @@ auto SceneLocalShadows::Prepare(const SceneLocalShadowInputs& inputs,
       .shapes = inputs.shapes,
       .all_views = all_views,
       .frame = frame,
-      .tier = tier,
+      .settings = settings,
     },
     choosing, sides_left);
 }
@@ -88,8 +88,8 @@ auto SceneLocalShadows::Draw(const PreparedViewShadowInput& input,
   const Drawer& drawer) -> DrawnLocalShadows
 {
   auto& view = views_.at(input.view_id);
-  const auto drawn = DrawOutdatedMaps(
-    input, shadowed_, view.shadows, *drawer.allocator, *drawer.sides_pass);
+  const auto drawn = DrawOutdatedMaps(input, shadowed_, view.shadows,
+    *drawer.allocator, *drawer.sides_pass, drawer.has_still_maps);
   if (drawer.row_write_pass == nullptr
     || !view.tables.Send(
       DescribeLocalShadows(shadowed_, view.shadows, drawer.point_pcf_samples),
@@ -136,6 +136,20 @@ auto SceneLocalShadows::MakeRoom(const frame::SequenceNumber frame) -> bool
   }
   views_.clear();
   return true;
+}
+
+auto SceneLocalShadows::DropStillMaps() -> bool
+{
+  auto had_any = false;
+  for (auto& [_, view] : views_) {
+    for (const auto& shadow : view.shadows.lights) {
+      if (shadow.map != nullptr && shadow.map->still.drawn != nullptr) {
+        shadow.map->still = {};
+        had_any = true;
+      }
+    }
+  }
+  return had_any;
 }
 
 } // namespace oxygen::vortex::shadows::internal

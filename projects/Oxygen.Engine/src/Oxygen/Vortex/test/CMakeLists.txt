@@ -146,6 +146,7 @@ m_gtest_program(
     "Fixtures/CasterScene.h"
     "Fixtures/TestLights.h"
     "Shadows/LightReach_test.cpp"
+    "Shadows/LocalShadowProjection_test.cpp"
     "Shadows/SceneLocalShadows_test.cpp"
 )
 

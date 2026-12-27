@@ -24,8 +24,12 @@ namespace {
   auto Find(const LightReach& reach, const std::size_t light_count,
     const glm::vec4& sphere) -> std::vector<bool>
   {
+    auto touched = std::vector<LocalLightIndex> {};
+    reach.FindTouched(sphere, touched);
     auto found = std::vector<bool>(light_count);
-    reach.FindTouched(sphere, found);
+    for (const auto light : touched) {
+      found.at(light.get()) = true;
+    }
     return found;
   }
 

@@ -14,13 +14,13 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowMaps.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowStages.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowTables.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -46,8 +46,8 @@ namespace oxygen::vortex::shadows::internal {
 
  ### In each frame in which the scene is drawn
 
- 1. `Prepare`, once each time before its views are drawn. It finds which maps
- are outdated, and which map each view reads.
+ 1. `Prepare`, once each time before its views are drawn. It finds which sides
+    of the maps are outdated, and which map each view reads.
  2. `Draw`, for each view when it is drawn. A map that several views read is
     drawn for the first of them.
 
@@ -71,7 +71,7 @@ public:
 
   //! \param sides_left As in `ChooseMaps`.
   OXGN_VRTX_API auto Prepare(const SceneLocalShadowInputs& inputs,
-    frame::SequenceNumber frame, ShadowQualityTier tier,
+    frame::SequenceNumber frame, const LocalShadowSettings& settings,
     std::uint32_t& sides_left) -> void;
 
   //! What a view needs to draw the shadow maps of its local lights.
@@ -81,6 +81,8 @@ public:
     observer_ptr<RowWritePass> row_write_pass;
     //! Of a point light, for each pixel.
     std::uint32_t point_pcf_samples { 0U };
+    //! Whether new still maps can be made, and those that are there are used.
+    bool has_still_maps { true };
   };
 
   //! Draws the outdated maps of a view, and sends which map each light has.
@@ -112,6 +114,12 @@ public:
    \return Whether there were any.
   */
   OXGN_VRTX_API auto MakeRoom(frame::SequenceNumber frame) -> bool;
+  //! Lets go of all still maps. Their memory is there when the GPU is done with
+  //! them.
+  /*!
+   \return Whether there were any.
+  */
+  OXGN_VRTX_API auto DropStillMaps() -> bool;
 
 private:
   struct View {

@@ -46,12 +46,14 @@ enum class PlaceChange : std::uint32_t {
   kCorrect = kPlaceCorrect, //!< It stays: the shape has moved already.
   //! It becomes the one that the shape has, and this one stays.
   kRest = kPlaceRest,
+  kKeep = kPlaceKeep, //!< Both stay. Only something else of the row changed.
 };
 
 //! Has the GPU write the `ShapeRow` of a shape.
 struct PlaceWrite {
   ShapeIndex shape {};
   PlaceChange change { PlaceChange::kReset };
+  std::uint32_t has_moved { 0U }; //!< As in the row, whatever the change is.
   glm::mat4 world { 1.0F };
 };
 static_assert(sizeof(PlaceWrite) == kPlaceWriteWords * sizeof(std::uint32_t));

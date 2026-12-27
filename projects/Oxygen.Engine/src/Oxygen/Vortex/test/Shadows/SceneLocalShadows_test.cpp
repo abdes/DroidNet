@@ -27,10 +27,12 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Core/Types/ByteUnits.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewHelpers.h>
+#include <Oxygen/Graphics/Common/AllocationBudget.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
@@ -49,6 +51,7 @@
 #include <Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
@@ -182,7 +185,8 @@ namespace {
       staging_->NotifyFrameStart(tag, sequence, slot);
       allocator_->OnFrameStart(sequence, slot);
       sides_pass_->OnFrameStart(sequence, slot);
-      sides_left_ = kSidesPerFrame;
+      sides_left_ = settings_.refined_sides_per_frame;
+      drawn_sides_ = {};
     }
 
     //! Prepares both panes, or only the first `count`.
@@ -190,8 +194,7 @@ namespace {
     {
       shadows_->Prepare(
         harbour_.MakeInputs(lights_, std::span { views_ }.first(count)),
-        frame::SequenceNumber { number_ }, ShadowQualityTier::kHigh,
-        sides_left_);
+        frame::SequenceNumber { number_ }, settings_, sides_left_);
       harbour_.SkipFrame();
     }
 
@@ -205,7 +208,11 @@ namespace {
           .sides_pass = observer_ptr { sides_pass_.get() },
           .row_write_pass = observer_ptr { row_write_pass_.get() },
           .point_pcf_samples = 1U,
+          .has_still_maps = settings_.has_still_maps,
         });
+      drawn_sides_.all += drawn.side_count;
+      drawn_sides_.copied += drawn.copied_side_count;
+      drawn_sides_.still += drawn.still_side_count;
       written_references_ = 0U;
       written_records_ = 0U;
       for (const auto& batch : gpu_.Write(staging_->Uploads())) {
@@ -250,7 +257,19 @@ namespace {
       return ShadowOf(kPane, light).map == ShadowOf(kOtherPane, light).map;
     }
 
-    static constexpr auto kSidesPerFrame = 12U;
+    //! Sides that were drawn in the last frame, for both panes.
+    struct Sides {
+      std::uint32_t all { 0U }; //!< Of maps that are read.
+      std::uint32_t copied { 0U };
+      std::uint32_t still { 0U };
+
+      auto operator==(const Sides&) const -> bool = default;
+    };
+    auto SidesOfNextFrame() -> Sides
+    {
+      DrawNextFrame();
+      return drawn_sides_;
+    }
 
     std::shared_ptr<FakeGraphics> gfx_;
     std::unique_ptr<Renderer> renderer_;
@@ -268,7 +287,9 @@ namespace {
     std::array<PreparedViewShadowInput, 2U> views_;
     GpuRows gpu_;
     std::uint32_t number_ { 0U };
+    LocalShadowSettings settings_;
     std::uint32_t sides_left_ { 0U };
+    Sides drawn_sides_;
     std::uint32_t written_references_ { 0U };
     std::uint32_t written_records_ { 0U };
     //! Where the last rows of this size were written.
@@ -399,8 +420,189 @@ namespace {
     EXPECT_TRUE(ShareMap(0U));
   }
 
+  //=== Which sides are drawn, and how
+  //===--------------------------------------//
+
+  constexpr auto kAllSides = kCubeLocalShadowFaceCount;
+  // Each is on one side of a light in the middle.
+  constexpr auto kLeft = glm::vec4 { -3.0F, 0.0F, 0.0F, 0.5F };
+  constexpr auto kRight = glm::vec4 { 3.0F, 0.0F, 0.0F, 0.5F };
+  constexpr auto kFurtherRight = glm::vec4 { 3.5F, 0.0F, 0.0F, 0.5F };
+
+  NOLINT_TEST_F(SceneLocalShadowsTest, NoSideIsDrawnWhenOnlyTheCameraMoves)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kLeft);
+    DrawNextFrame();
+    harbour_.MoveTo(crate, kRight);
+    DrawNextFrame();
+    for (const auto height : { 10.1F, 10.2F, 9.9F }) {
+      camera_ = LookFrom(height);
+      EXPECT_EQ(SidesOfNextFrame(), Sides {});
+    }
+  }
+
+  //! Only the sides that the crate leaves and comes to, and only the crate.
+  NOLINT_TEST_F(SceneLocalShadowsTest, OnlySidesThatACrateTouchesAreDrawn)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = kAllSides }));
+
+    harbour_.MoveTo(crate, kFurtherRight);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U, .still = 1U }));
+    harbour_.MoveTo(crate, kRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U }))
+      << "what stands still is there already";
+    harbour_.MoveTo(crate, kLeft);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 2U, .copied = 2U, .still = 1U }));
+    EXPECT_EQ(SidesOfNextFrame(), Sides {});
+  }
+
+  //! It opens, rests, and closes again.
+  NOLINT_TEST_F(SceneLocalShadowsTest, DoorHasTheStillMapDrawnOnce)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto door = harbour_.Add(kRight);
+    DrawNextFrame();
+    harbour_.MoveTo(door, kFurtherRight);
+    EXPECT_EQ(SidesOfNextFrame().still, 1U);
+    for (auto i = 0U; i < 3U; ++i) {
+      EXPECT_EQ(SidesOfNextFrame(), Sides {});
+    }
+    harbour_.MoveTo(door, kRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U }));
+  }
+
+  //! What never moved is part of the still map, so this side of it is outdated.
+  NOLINT_TEST_F(SceneLocalShadowsTest, StillCasterThatComesOutdatesTheStillMap)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    harbour_.MoveTo(crate, kFurtherRight);
+    DrawNextFrame();
+
+    harbour_.Add(kRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = 1U }));
+    harbour_.MoveTo(crate, kRight);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U, .still = 1U }));
+    harbour_.MoveTo(crate, kFurtherRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U }));
+  }
+
+  //! All of its sides are others, so there is nothing to copy.
+  NOLINT_TEST_F(SceneLocalShadowsTest, LightThatSwingsIsDrawnWithoutCopies)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    harbour_.MoveTo(crate, kFurtherRight);
+    DrawNextFrame();
+    for (auto i = 1U; i < 4U; ++i) {
+      lights_.local_lights.front().position.y = 0.1F * static_cast<float>(i);
+      harbour_.MoveTo(crate, i % 2U == 0U ? kRight : kFurtherRight);
+      EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = kAllSides }));
+    }
+    harbour_.MoveTo(crate, kRight);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U, .still = 1U }))
+      << "it hangs still again";
+  }
+
+  NOLINT_TEST_F(SceneLocalShadowsTest, JobThatIsLostIsDoneWithTheNextOne)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    harbour_.MoveTo(crate, kFurtherRight);
+    gfx_->SetFailSubmission(true);
+    EXPECT_THROW(DrawNextFrame(), std::runtime_error);
+    gfx_->SetFailSubmission(false);
+    harbour_.MoveTo(crate, kLeft);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 2U, .copied = 2U, .still = 2U }));
+  }
+
+  //! Without still maps, the same sides get all casters.
+  NOLINT_TEST_F(SceneLocalShadowsTest, StillMapsGoWhenNobodyWantsThem)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    harbour_.MoveTo(crate, kFurtherRight);
+    DrawNextFrame();
+    EXPECT_TRUE(shadows_->DropStillMaps());
+    EXPECT_FALSE(shadows_->DropStillMaps());
+    settings_.has_still_maps = false;
+    harbour_.MoveTo(crate, kRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = 1U }));
+    settings_.has_still_maps = true;
+    harbour_.MoveTo(crate, kFurtherRight);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U, .still = 1U }));
+  }
+
+  //! A shadow that somebody sees is worth more than one that saves time.
+  NOLINT_TEST_F(SceneLocalShadowsTest, NoStillMapIsMadeWhenMemoryIsShort)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    auto& memory = *renderer_->GetLightingAllocationBudget();
+    const auto limit = memory.Snapshot().limits.total;
+    memory.SetTotalLimit(SizeBytes { 1U });
+    harbour_.MoveTo(crate, kFurtherRight);
+    EXPECT_EQ(SidesOfNextFrame(), (Sides { .all = 1U }));
+    memory.SetTotalLimit(limit);
+    harbour_.MoveTo(crate, kRight);
+    EXPECT_EQ(
+      SidesOfNextFrame(), (Sides { .all = 1U, .copied = 1U, .still = 1U }));
+  }
+
   //=== Which map a view reads
   //===----------------------------------------------//
+
+  //! A shape at another LOD is no shadow at a wrong place.
+  NOLINT_TEST_F(SceneLocalShadowsTest, AnotherLodWaitsForItsTurn)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    const auto map = ShadowOf(kPane, 0U).map;
+
+    settings_.refined_sides_per_frame = 0U;
+    harbour_.ShowLod(kPane, crate, 1U);
+    harbour_.ShowLod(kOtherPane, crate, 1U);
+    EXPECT_EQ(SidesOfNextFrame(), Sides {});
+    EXPECT_EQ(ShadowOf(kPane, 0U).map, map);
+    harbour_.MoveTo(crate, kFurtherRight);
+    EXPECT_EQ(SidesOfNextFrame().all, 1U) << "a wrong place cannot wait";
+
+    settings_.refined_sides_per_frame = kAllSides;
+    EXPECT_EQ(SidesOfNextFrame().all, kAllSides);
+    EXPECT_TRUE(ShareMap(0U));
+    EXPECT_EQ(SidesOfNextFrame(), Sides {});
+  }
+
+  //! The map cannot have the crate at both LODs.
+  NOLINT_TEST_F(SceneLocalShadowsTest, ViewDoesNotWaitWhereAnotherOneDraws)
+  {
+    lights_.local_lights = { MakeLight({ 0.0F, 0.0F, 0.0F }) };
+    const auto crate = harbour_.Add(kRight);
+    DrawNextFrame();
+    settings_.refined_sides_per_frame = 0U;
+    harbour_.ShowLod(kOtherPane, crate, 1U);
+    EXPECT_EQ(SidesOfNextFrame(), Sides {});
+    EXPECT_TRUE(ShareMap(0U));
+
+    harbour_.MoveTo(crate, kFurtherRight);
+    EXPECT_EQ(SidesOfNextFrame().all, 1U + kAllSides);
+    EXPECT_FALSE(ShareMap(0U));
+  }
 
   //! Two lights, and a crate beside the first one.
   NOLINT_TEST_F(SceneLocalShadowsTest, ViewsShareOnlyWhereTheyShowTheSameLods)
@@ -575,10 +777,10 @@ namespace {
       };
       const auto shapes = harbour_.Shapes();
       for (auto i = 0U; i < shapes.size(); ++i) {
-        const auto caster = sceneprep::CasterSphere(shapes[i]);
+        const auto caster = sceneprep::CasterOf(shapes[i]);
         if (caster
-          && glm::distance(glm::vec3 { *caster }, light.position)
-            <= caster->w + light.range) {
+          && glm::distance(glm::vec3 { caster->sphere }, light.position)
+            <= caster->sphere.w + light.range) {
           content.shapes.insert(
             { i, edits_.at(i), harbour_.LodOf(view, ShapeIndex { i }) });
         }
@@ -616,6 +818,8 @@ namespace {
     constexpr auto kShapes = 30U;
     constexpr auto kChancesOfFailure = 12U;
 
+    // Nobody waits, so each map shows what its view shows.
+    settings_.refined_sides_per_frame = kLights * kAllSides * 2U;
     const auto far_camera = LookFrom(17.0F);
     for (auto seed = 0U; seed < kSeeds; ++seed) {
       SCOPED_TRACE(seed);

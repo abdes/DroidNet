@@ -38,6 +38,9 @@ namespace oxygen::vortex::shadows::internal {
 
 namespace {
 
+  //! Local lights, at their `LocalLightIndex`.
+  using LightMask = std::vector<bool>;
+
   //! Adds the lights near a shape that is at another LOD in the two lists.
   /*!
    Shapes that only one of them has are not looked at. They are new for the
@@ -48,20 +51,52 @@ namespace {
     const std::span<const sceneprep::ShapeOnCpu> shapes,
     const LightReach& reach, LightMask& found) -> void
   {
+    auto touched = std::vector<LocalLightIndex> {};
     for (const auto& [one, other, shape] :
       std::views::zip(left, right, shapes)) {
       if (one == other) {
         continue;
       }
-      if (const auto caster = CasterSphere(shape)) {
-        reach.FindTouched(*caster, found);
+      if (const auto caster = CasterOf(shape)) {
+        reach.FindTouched(caster->sphere, touched);
+        for (const auto light : touched) {
+          found.at(light.get()) = true;
+        }
       }
     }
   }
 
-  auto SideCount(const LocalLight& light) -> std::uint32_t
+  auto CanBeRead(const std::shared_ptr<ShadowMapOwner>& drawn) -> bool
   {
-    return UsesCubeLocalShadow(light) ? kCubeLocalShadowFaceCount : 1U;
+    return drawn != nullptr && CanReadVersion(*drawn->version);
+  }
+
+  //! The sides of a map of the light that have to be drawn before it is right.
+  auto OutdatedSides(const LocalShadowMap& map, const LocalLight& light)
+    -> ShadowSides
+  {
+    const auto all = AllSides(UsesCubeLocalShadow(light));
+    return CanBeRead(map.drawn) ? map.outdated & all : all;
+  }
+
+  //! Nothing in it is right any more.
+  auto MarkAllSides(LocalShadowMap& map) -> void
+  {
+    map.depth.reset();
+    map.outdated.set();
+    map.crossed.reset();
+    map.still.outdated.set();
+  }
+
+  auto Mark(const ShadowChange& change, LocalShadowMap& map) -> void
+  {
+    if (change.everything) {
+      MarkAllSides(map);
+      return;
+    }
+    map.outdated |= change.by_still_casters | change.by_moving_casters;
+    map.crossed |= change.by_moving_casters;
+    map.still.outdated |= change.by_still_casters;
   }
 
   //! How often `from` would have to double or halve to be `to`.
@@ -71,12 +106,6 @@ namespace {
     const auto [low, high] = std::minmax(from, to);
     return static_cast<std::uint32_t>(
       std::bit_width(high) - std::bit_width(low));
-  }
-
-  auto IsReadable(const LocalShadowMap& map) -> bool
-  {
-    return !map.is_outdated && map.drawn != nullptr
-      && CanReadVersion(*map.drawn->version);
   }
 
   class MapChooser {
@@ -107,16 +136,19 @@ namespace {
         if (Share(*view, light, resolution)) {
           continue;
         }
-        const auto sides = SideCount(choice_.shadowed->lights.at(light.get()));
+        const auto sides = AllSides(
+          UsesCubeLocalShadow(choice_.shadowed->lights.at(light.get())))
+                             .count();
         if (sides <= sides_left) {
-          sides_left -= sides;
+          sides_left -= static_cast<std::uint32_t>(sides);
           TakeOwn(*view, light, resolution);
         }
       }
     }
 
   private:
-    //! A view that reads a right map of another resolution for now.
+    //! A view that reads a map of another resolution, or with shapes at other
+    //! LODs, for now.
     struct Waiting {
       observer_ptr<ViewLocalShadows> view;
       LocalLightIndex light {};
@@ -141,7 +173,9 @@ namespace {
         return;
       }
       const auto ceiling
-        = ResolveLocalShadowCeiling(light.shadow_resolution_hint, choice_.tier);
+        = (std::min)(ResolveLocalShadowCeiling(
+                       light.shadow_resolution_hint, choice_.settings.tier),
+          choice_.settings.max_resolution);
       const auto last = shadow.map != nullptr ? shadow.map->resolution : 0U;
       const auto [resolution, strength]
         = EvaluateLocalShadowQuality(light, view.camera.get(), ceiling, last);
@@ -151,17 +185,35 @@ namespace {
       }
       shadow.coverage = kShadowCoverageComplete;
       shadow.strength = strength;
-      if (shadow.suits && last == resolution) {
+      const auto outdated = shadow.map != nullptr
+        ? OutdatedSides(*shadow.map, light)
+        : ShadowSides {};
+      const auto is_drawn_for = outdated.any()
+        ? FindSharer(*view.kept, index)
+        : observer_ptr<const ViewLocalShadows> {};
+      // A shape that the two show at different LODs came near the light.
+      if (shadow.suits && is_drawn_for != nullptr
+        && ShowOtherLods(*view.kept, *is_drawn_for, index)) {
+        shadow.suits = false;
+      }
+      const auto fits = shadow.suits && last == resolution;
+      const auto shares
+        = (!fits || outdated.any()) && Share(*view.kept, index, resolution);
+      if (shares) {
+        return;
+      }
+      if (fits) {
         shadow.waiting_since.reset();
         return;
       }
-      if (Share(*view.kept, index, resolution)) {
-        return;
-      }
-      // The map that the view reads now is right, only finer or coarser than it
-      // should be. A lower limit counts at once.
+      // Each shadow is at its place in the map that the view reads now. It is
+      // only finer or coarser than it should be. A lower limit counts at once.
+      const auto keeps_a_side = shadow.map != nullptr
+        && outdated != AllSides(UsesCubeLocalShadow(light));
+      const auto is_drawn_at_other_lods
+        = !shadow.suits && is_drawn_for != nullptr;
       const auto can_wait
-        = shadow.suits && last <= ceiling && IsReadable(*shadow.map);
+        = keeps_a_side && last <= ceiling && !is_drawn_at_other_lods;
       if (!can_wait) {
         TakeOwn(*view.kept, index, resolution);
         return;
@@ -174,6 +226,22 @@ namespace {
         .steps = ResolutionSteps(last, resolution),
         .since = *shadow.waiting_since,
       });
+    }
+
+    //! Another view that reads the same map, and that it suits.
+    [[nodiscard]] auto FindSharer(const ViewLocalShadows& view,
+      const LocalLightIndex light) const -> observer_ptr<const ViewLocalShadows>
+    {
+      const auto& map = view.lights.at(light.get()).map;
+      const auto found = std::ranges::find_if(
+        choice_.all_views, [&](const auto& other) -> bool {
+          return other.get() != &view && light.get() < other->lights.size()
+            && other->lights.at(light.get()).map == map
+            && other->lights.at(light.get()).suits;
+        });
+      return found != choice_.all_views.end()
+        ? *found
+        : observer_ptr<const ViewLocalShadows> {};
     }
 
     //! Takes the map of another view that shows the same, if there is one.
@@ -202,14 +270,9 @@ namespace {
     {
       auto map = view.lights.at(light.get()).map;
       const auto is_free = map != nullptr && map->resolution == resolution
-        && std::ranges::none_of(
-          choice_.all_views, [&](const auto& other) -> bool {
-            return other.get() != &view && light.get() < other->lights.size()
-              && other->lights.at(light.get()).map == map
-              && other->lights.at(light.get()).suits;
-          });
+        && FindSharer(view, light) == nullptr;
       if (is_free) {
-        map->is_outdated = true;
+        MarkAllSides(*map);
       } else {
         map = std::make_shared<LocalShadowMap>(
           LocalShadowMap { .resolution = resolution });
@@ -261,22 +324,100 @@ namespace {
     std::vector<Difference> differences_;
   };
 
+  //! Brings one map up to date, with its still map where that saves work.
+  class MapDrawing {
+  public:
+    //! \param outdated The sides that are not right in what was drawn last.
+    MapDrawing(const LocalLight& light, LocalShadowMap& map,
+      const ShadowSides outdated, ConventionalShadowTargetAllocator& allocator)
+      : map_(&map)
+      , place_(allocator.AcquireLocalMap(DepthOf(light, map), map.drawn))
+      // A map at another place has nothing of the last one in it.
+      , work_ {
+        .map = place_.Version(),
+        .outdated
+        = place_.IsInPlace() ? outdated : AllSides(UsesCubeLocalShadow(light)),
+      }
+    {
+    }
+
+    //! Takes the sides from the still map that are right in it, or that are
+    //! worth to be drawn there first.
+    auto UseStillMap(ConventionalShadowTargetAllocator& allocator) -> void
+    {
+      const auto& still = map_->still;
+      auto ready = CanBeRead(still.drawn) ? ~still.outdated : ShadowSides {};
+      auto copied = work_.outdated & (ready | map_->crossed);
+      if ((copied & ~ready).any()) {
+        auto place
+          = allocator.TryAcquireStillMap(work_.map->depth, still.drawn);
+        if (!place) {
+          copied &= ready;
+        } else {
+          if (!place->IsInPlace()) {
+            ready.reset();
+          }
+          still_place_.emplace(std::move(*place));
+        }
+      }
+      if (copied.any()) {
+        work_.copied = copied;
+        work_.still_outdated = copied & ~ready;
+        work_.still_map
+          = still_place_ ? still_place_->Version() : still.drawn->version;
+      }
+    }
+
+    [[nodiscard]] auto Work() const -> const ShadowMapWork& { return work_; }
+
+    //! It was submitted.
+    auto Commit() -> void
+    {
+      map_->drawn = place_.Commit();
+      map_->outdated.reset();
+      map_->crossed.reset();
+      if (still_place_) {
+        if (!still_place_->IsInPlace()) {
+          map_->still.outdated.set();
+        }
+        map_->still.drawn = still_place_->Commit();
+        map_->still.outdated &= ~work_.still_outdated;
+      }
+    }
+
+  private:
+    static auto DepthOf(const LocalLight& light, LocalShadowMap& map)
+      -> const LocalShadowDepth&
+    {
+      return map.depth
+        ? *map.depth
+        : map.depth.emplace(DescribeShadowDepth(light, map.resolution));
+    }
+
+    observer_ptr<LocalShadowMap> map_;
+    ConventionalShadowTargetAllocator::LocalAcquisition place_;
+    ShadowMapWork work_;
+    //! Only when something is drawn into the still map.
+    std::optional<ConventionalShadowTargetAllocator::LocalAcquisition>
+      still_place_;
+  };
+
 } // namespace
 
 auto UpdateShadowedLocalLights(
-  const LocalLights& lights, ShadowedLocalLights& kept) -> LightMask
+  const LocalLights& lights, ShadowedLocalLights& kept) -> ShadowChanges
 {
-  auto have_other_depths = LightMask(lights.rows.size());
+  auto changes = ShadowChanges(lights.rows.size());
   if (lights.revision != LocalLightsRevision {}
     && std::exchange(kept.seen, lights.revision) == lights.revision) {
-    return have_other_depths;
+    return changes;
   }
   kept.lights.resize(lights.rows.size());
   kept.changes.resize(lights.rows.size());
   for (auto i = std::size_t { 0U }; i < lights.rows.size(); ++i) {
     const auto& now = lights.rows[i];
     auto& last = kept.lights.at(i);
-    have_other_depths.at(i) = !HasSameShadowDepth(last, now);
+    changes.at(i).everything = !HasSameShadowDepth(last, now);
     kept.changes.at(i) += HasSameShadow(last, now) ? 0U : 1U;
     last = now;
   }
@@ -295,41 +436,60 @@ auto UpdateShadowedLocalLights(
     }
   }
   kept.reach.Rebuild(spheres);
-  return have_other_depths;
+  return changes;
 }
 
-auto FindTouchedLights(
+auto FindTouchedShadows(
   const std::optional<std::span<const ChangedShape>> changed,
-  const LightReach& reach, LightMask& touched) -> void
+  const ShadowedLocalLights& shadowed, ShadowChanges& changes) -> void
 {
   if (!changed) {
-    touched.assign(touched.size(), true);
+    std::ranges::fill(changes, ShadowChange { .everything = true });
     return;
   }
+  // As when a ship sails with all its lights.
+  const auto is_known = [&](const LocalLightIndex light) -> bool {
+    return changes.at(light.get()).everything;
+  };
+  if (std::ranges::all_of(shadowed.casting, is_known)) {
+    return;
+  }
+
+  auto touched = std::vector<LocalLightIndex> {};
+  const auto touch = [&](const ShadowCaster& caster) -> void {
+    shadowed.reach.FindTouched(caster.sphere, touched);
+    for (const auto light : touched) {
+      auto& change = changes.at(light.get());
+      if (!change.everything) {
+        (caster.has_moved ? change.by_moving_casters : change.by_still_casters)
+          |= FindTouchedSides(shadowed.lights.at(light.get()), caster.sphere);
+      }
+    }
+  };
   for (const auto& shape : *changed) {
     if (shape.caster_before) {
-      reach.FindTouched(*shape.caster_before, touched);
+      touch(*shape.caster_before);
     }
     if (shape.caster_now && shape.caster_now != shape.caster_before) {
-      reach.FindTouched(*shape.caster_now, touched);
+      touch(*shape.caster_now);
     }
   }
 }
 
-auto MarkOutdatedLocalShadows(const LightMask& touched,
+auto MarkOutdatedLocalShadows(const ShadowChanges& changes,
   const ShadowedLocalLights& shadowed, ViewLocalShadows& view) -> void
 {
-  view.lights.resize(touched.size());
-  auto casts = LightMask(touched.size());
+  view.lights.resize(changes.size());
+  auto casts = LightMask(changes.size());
   for (const auto light : shadowed.casting) {
     casts.at(light.get()) = true;
   }
-  for (auto i = std::size_t { 0U }; i < touched.size(); ++i) {
-    auto& shadow = view.lights.at(i);
-    if (!casts.at(i)) {
+  for (const auto& [shadow, change, has_shadow] :
+    std::views::zip(view.lights, changes, casts)) {
+    if (!has_shadow) {
       shadow = {};
-    } else if (touched.at(i)) {
-      shadow.suits = false;
+    } else if (shadow.map != nullptr) {
+      Mark(change, *shadow.map);
     }
   }
 }
@@ -362,44 +522,49 @@ auto ChooseMaps(const MapChoice& choice,
 
 auto DrawOutdatedMaps(const PreparedViewShadowInput& input,
   const ShadowedLocalLights& shadowed, ViewLocalShadows& view,
-  ConventionalShadowTargetAllocator& allocator, ShadowSidesPass& sides_pass)
-  -> DrawnLocalShadows
+  ConventionalShadowTargetAllocator& allocator, ShadowSidesPass& sides_pass,
+  const bool has_still_maps) -> DrawnLocalShadows
 {
-  struct Drawing {
-    observer_ptr<LocalShadowMap> map;
-    ConventionalShadowTargetAllocator::LocalAcquisition place;
-  };
-  auto drawing = std::vector<Drawing> {};
-  auto versions = std::vector<std::shared_ptr<ShadowMapVersion>> {};
+  auto drawing = std::vector<MapDrawing> {};
+  drawing.reserve(shadowed.casting.size());
+  auto work = std::vector<ShadowMapWork> {};
+  work.reserve(shadowed.casting.size());
   auto drawn = DrawnLocalShadows {};
   for (const auto index : shadowed.casting) {
     const auto& shadow = view.lights.at(index.get());
-    if (shadow.coverage != kShadowCoverageComplete || IsReadable(*shadow.map)) {
+    const auto& light = shadowed.lights.at(index.get());
+    if (shadow.coverage != kShadowCoverageComplete) {
       continue;
     }
-    const auto& light = shadowed.lights.at(index.get());
-    drawing.push_back({
-      .map = observer_ptr { shadow.map.get() },
-      .place = allocator.AcquireLocalMap(
-        DescribeShadowDepth(light, shadow.map->resolution), shadow.map->drawn),
-    });
-    versions.push_back(drawing.back().place.Version());
+    const auto outdated = OutdatedSides(*shadow.map, light);
+    if (outdated.none()) {
+      continue;
+    }
+    drawing.emplace_back(light, *shadow.map, outdated, allocator);
+    if (has_still_maps) {
+      drawing.back().UseStillMap(allocator);
+    }
+    work.push_back(drawing.back().Work());
     ++(UsesCubeLocalShadow(light) ? drawn.point_maps : drawn.spot_maps);
+    const auto count = [](const ShadowSides sides) -> std::uint32_t {
+      return static_cast<std::uint32_t>(sides.count());
+    };
+    drawn.side_count += count(work.back().outdated);
+    drawn.copied_side_count += count(work.back().copied);
+    drawn.still_side_count += count(work.back().still_outdated);
   }
   if (drawing.empty()) {
     return drawn;
   }
-  const auto result = sides_pass.Record(input, versions);
+  const auto result = sides_pass.Record(input, work);
   if (!result) {
     throw std::runtime_error(
       "The shadow maps of local lights were not submitted");
   }
-  for (auto& [map, place] : drawing) {
-    map->drawn = place.Commit();
-    map->is_outdated = false;
+  for (auto& map : drawing) {
+    map.Commit();
   }
   drawn.caster_count = result->caster_count;
-  drawn.side_count = result->side_count;
   return drawn;
 }
 

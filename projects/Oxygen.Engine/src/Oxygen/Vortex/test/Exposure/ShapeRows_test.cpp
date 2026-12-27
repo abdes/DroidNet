@@ -53,7 +53,9 @@ namespace {
   auto RowAt(const glm::mat4& world, const glm::mat4& last_world) -> ShapeRow
   {
     return {
-      .world = world, .last_world = last_world, .normals = NormalsOf(world)
+      .world = world,
+      .last_world = last_world,
+      .normals = NormalsOf(world),
     };
   }
 
@@ -68,7 +70,8 @@ namespace {
     return true;
   }
 
-  //! What becomes of the last place, and the normals that the GPU makes.
+  //! What becomes of the last place, the normals that the GPU makes, and what
+  //! is known of its past.
   NOLINT_TEST_F(ExposureGpuTest, ShapeRowsKeepTheirLastPlace)
   {
     const auto gfx = observer_ptr { renderer_->GetGraphics().get() };
@@ -106,10 +109,16 @@ namespace {
       { .shape = ShapeIndex { 5U }, .world = c },
     }));
     ASSERT_TRUE(write({
-      { .shape = ShapeIndex { 1U }, .change = PlaceChange::kRest },
+      { .shape = ShapeIndex { 1U },
+        .change = PlaceChange::kRest,
+        .has_moved = 1U },
       { .shape = ShapeIndex { 2U },
         .change = PlaceChange::kCorrect,
+        .has_moved = 1U,
         .world = c },
+      { .shape = ShapeIndex { 5U },
+        .change = PlaceChange::kKeep,
+        .has_moved = 1U },
     }));
 
     auto readback
@@ -130,6 +139,7 @@ namespace {
     std::memcpy(rows.data(), mapped->Bytes().data(), sizeof(rows));
     WaitForQueueIdle();
 
+    constexpr auto kHasMoved = std::array { 0U, 1U, 1U, 0U, 0U, 1U };
     // What is flat has no normals of its own.
     const auto expected = std::array<ShapeRow, kShapes> {
       RowAt(b, b),
@@ -139,12 +149,13 @@ namespace {
       ShapeRow { .world = flat, .last_world = flat },
       RowAt(c, c),
     };
-    for (const auto& [index, row, wanted] :
-      std::views::zip(std::views::iota(0U), rows, expected)) {
+    for (const auto& [index, row, wanted, has_moved] :
+      std::views::zip(std::views::iota(0U), rows, expected, kHasMoved)) {
       SCOPED_TRACE(index);
       EXPECT_EQ(row.world, wanted.world);
       EXPECT_EQ(row.last_world, wanted.last_world);
       EXPECT_TRUE(IsNear(row.normals, wanted.normals));
+      EXPECT_EQ(row.has_moved, has_moved);
     }
   }
 

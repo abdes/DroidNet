@@ -19,13 +19,13 @@
 #include <glm/vec4.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewHelpers.h>
 #include <Oxygen/Vortex/Shadows/Internal/SceneLocalShadows.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
+#include <Oxygen/Vortex/Shadows/Types/LocalShadowSettings.h>
 #include <Oxygen/Vortex/Types/LightFlags.h>
 #include <Oxygen/Vortex/Types/LocalLight.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
@@ -121,7 +121,7 @@ public:
     auto sides_left = 0U;
     shadows_.Prepare(scene_.MakeInputs(lights_, { &view_, 1U }),
       oxygen::frame::SequenceNumber { ++frame_ },
-      oxygen::ShadowQualityTier::kHigh, sides_left);
+      oxygen::vortex::LocalShadowSettings {}, sides_left);
     benchmark::DoNotOptimize(shadows_.FindView(view_.view_id).get());
   }
   auto EndFrame() -> void { scene_.SkipFrame(); }

@@ -387,7 +387,7 @@ auto EmitPerVisibleSubmesh(const ResolvedMesh& mesh,
       [&](const PreparedLod& was) -> bool { return was.lod == mesh.lod; });
     now.lods.push_back(std::move(made));
   });
-  const auto caster = CasterSphere(shapes.At(mesh.shape));
+  const auto caster = CasterOf(shapes.At(mesh.shape));
   changed.Add({
     .index = mesh.shape,
     .caster_before = caster,

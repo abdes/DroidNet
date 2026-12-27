@@ -15,7 +15,8 @@ static const uint PLACE_RESET = 0u;
 static const uint PLACE_MOVE = 1u;
 static const uint PLACE_CORRECT = 2u;
 static const uint PLACE_REST = 3u;
-static const uint PLACE_WRITE_WORDS = 18u;
+static const uint PLACE_KEEP = 4u;
+static const uint PLACE_WRITE_WORDS = 19u;
 
 // Rows that go to one buffer. For each of them, the entries have its
 // index, and then its words, or for a place a PlaceWrite.

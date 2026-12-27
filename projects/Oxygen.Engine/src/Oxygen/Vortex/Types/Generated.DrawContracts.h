@@ -75,14 +75,24 @@ struct ShapeRow {
   glm::mat4 last_world { 1.0F };
   //! Turns normals into the world: the inverse transpose of the upper 3x3.
   glm::mat4 normals { 1.0F };
+  //! 1 from its first move on, or when something moves its vertices, and for
+  //! good.
+  std::uint32_t has_moved { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<ShapeRow>);
 static_assert(std::is_trivially_copyable_v<ShapeRow>);
-static_assert(sizeof(ShapeRow) == 192U);
+static_assert(sizeof(ShapeRow) == 208U);
 static_assert(offsetof(ShapeRow, world) == 0U);
 static_assert(offsetof(ShapeRow, last_world) == 64U);
 static_assert(offsetof(ShapeRow, normals) == 128U);
+static_assert(offsetof(ShapeRow, has_moved) == 192U);
+static_assert(offsetof(ShapeRow, _pad0) == 196U);
+static_assert(offsetof(ShapeRow, _pad1) == 200U);
+static_assert(offsetof(ShapeRow, _pad2) == 204U);
 
 //! One draw of the GPU scene: a part of a shape at one LOD. Its scene has
 //! one row for it, which all views share. Nothing in it depends on a

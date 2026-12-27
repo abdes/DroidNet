@@ -23,7 +23,9 @@ The required outcomes are:
 - Removing a view does not unregister storage used by another view or recording.
 - Delayed managed uses retain their resources until execution completes.
 - Memory exhaustion reports the existing lighting-preparation failure. It does
-  not drop requested shadows, reduce resolution, or wait for GPU space.
+  not drop requested shadows, reduce resolution, or wait for GPU space. The
+  [still maps](../proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps),
+  which only save time, are let go before that.
 - At most one backend incarnation is active or retiring in a process.
 
 ## 2. Module and ownership boundaries

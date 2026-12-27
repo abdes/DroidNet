@@ -48,6 +48,26 @@ namespace {
     EXPECT_EQ(budget.Snapshot().rejected_requests, 1U);
   }
 
+  //! What is there stays, and nothing more comes until there is room again.
+  NOLINT_TEST(AllocationBudgetTest, LimitCanBecomeLowerThanWhatIsThere)
+  {
+    auto budget = AllocationBudget({
+      .total = SizeBytes { 10U },
+      .compact_indices = SizeBytes { 10U },
+      .driver_headroom = SizeBytes { 0U },
+    });
+    auto kept = budget.TryReserve(SizeBytes { 7U });
+    ASSERT_HAS_VALUE(kept);
+    budget.SetTotalLimit(SizeBytes { 4U });
+    EXPECT_FALSE(budget.TryReserve(SizeBytes { 1U }));
+    EXPECT_EQ(budget.Snapshot().last_available, SizeBytes { 0U });
+    EXPECT_EQ(budget.Snapshot().allocated, SizeBytes { 7U });
+    kept.reset();
+    EXPECT_TRUE(budget.TryReserve(SizeBytes { 4U }));
+    budget.SetTotalLimit(SizeBytes { 20U });
+    EXPECT_TRUE(budget.TryReserve(SizeBytes { 20U }));
+  }
+
   NOLINT_TEST(AllocationBudgetTest, FullUint64EnvelopeCannotWrap)
   {
     constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();

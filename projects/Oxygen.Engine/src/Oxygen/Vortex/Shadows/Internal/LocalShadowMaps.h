@@ -13,6 +13,7 @@
 
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/Shadows/Internal/LightReach.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
@@ -35,14 +36,31 @@ struct ShadowedLocalLights {
   LightReach reach; //!< Of these.
 };
 
+//! A second map of a local light, with only the casters that never moved.
+/*!
+ Its sides are copied into the map that views read. A side is only drawn when it
+ is needed.
+*/
+struct StillShadowMap {
+  ShadowSides outdated { ~ShadowSides {} };
+  std::shared_ptr<ShadowMapOwner> drawn; //!< None as long as nobody needed it.
+};
+
 //! A shadow map of a local light. All views that want the same one share it.
 struct LocalShadowMap {
   std::uint32_t resolution { 0U };
-  //! Whether it does not show how things are now. The first view that needs it
-  //! then draws it.
-  bool is_outdated { true };
+  //! How it is drawn. None when the light is another one since then.
+  std::optional<LocalShadowDepth> depth;
+  //! Sides that do not show how things are now. The first view that needs the
+  //! map then draws them. The bits of sides that a spot does not have mean
+  //! nothing.
+  ShadowSides outdated { ~ShadowSides {} };
+  //! Of these, those that a moving caster changed. It will do so again, so it
+  //! is worth to have them in the still map.
+  ShadowSides crossed;
   //! What was drawn last. None before the first time.
   std::shared_ptr<ShadowMapOwner> drawn;
+  StillShadowMap still;
 };
 
 //! What a view keeps of the shadow of a local light.
@@ -50,10 +68,10 @@ struct ViewLocalShadow {
   //! None when it has no shadow, or a shadow too small to see. It stays when
   //! the light does not reach into the picture.
   std::shared_ptr<LocalShadowMap> map;
-  //! Whether the map has all shapes at the LODs that the view shows, and where
-  //! they are now, once it is not outdated.
+  //! Whether the map has all shapes at the LODs that the view shows, once it is
+  //! not outdated.
   bool suits { false };
-  //! Since when another resolution fits better.
+  //! Since when another resolution or LOD fits better.
   std::optional<frame::SequenceNumber> waiting_since;
   float strength { 0.0F };
   //! As shaders and tools read it, for example `kShadowCoverageComplete`.

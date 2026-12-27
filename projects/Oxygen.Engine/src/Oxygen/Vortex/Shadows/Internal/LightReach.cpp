@@ -20,6 +20,7 @@
 
 #include <Oxygen/Base/Hash.h>
 #include <Oxygen/Vortex/Shadows/Internal/LightReach.h>
+#include <Oxygen/Vortex/Types/LightingIndices.h>
 
 namespace oxygen::vortex::shadows::internal {
 
@@ -79,13 +80,13 @@ namespace {
     return squares.Count() <= double { LightReach::kMostSquares };
   }
 
-  auto IsKnown(const glm::vec4& sphere) -> bool
-  {
-    return std::isfinite(sphere.x) && std::isfinite(sphere.y)
-      && std::isfinite(sphere.z) && std::isfinite(sphere.w) && sphere.w > 0.0F;
-  }
-
 } // namespace
+
+auto HasKnownSize(const glm::vec4& sphere) -> bool
+{
+  return std::isfinite(sphere.x) && std::isfinite(sphere.y)
+    && std::isfinite(sphere.z) && std::isfinite(sphere.w) && sphere.w > 0.0F;
+}
 
 /*!
  It counts how many lights each hash has, then where each begins, and then puts
@@ -127,25 +128,20 @@ auto LightReach::Rebuild(const std::span<const LightSphere> lights) -> void
 }
 
 auto LightReach::FindTouched(
-  const glm::vec4& sphere, std::vector<bool>& found) const -> void
+  const glm::vec4& sphere, std::vector<LocalLightIndex>& found) const -> void
 {
-  if (!IsKnown(sphere)) {
-    for (const auto& light : lights_) {
-      found[light.light.get()] = true;
-    }
+  if (!HasKnownSize(sphere)) {
+    found.assign_range(lights_ | std::views::transform(&LightSphere::light));
     return;
   }
+  found.clear();
   const auto middle = glm::vec3 { sphere };
-  // A little more, so that rounding never leaves out a light.
-  const auto radius = (sphere.w * 1.01F) + 1.0e-4F;
+  const auto radius = WithMargin(sphere).w;
   const auto test = [&](const LightSphere& light) -> void {
-    if (found[light.light.get()]) {
-      return;
-    }
     const auto apart = middle - light.position;
     const auto reach = radius + light.range;
     if (glm::dot(apart, apart) <= reach * reach) {
-      found[light.light.get()] = true;
+      found.push_back(light.light);
     }
   };
 

@@ -20,14 +20,22 @@
 
 namespace oxygen::vortex {
 
+//! What casts the shadow of a shape.
+struct ShadowCaster {
+  glm::vec4 sphere { 0.0F }; //!< Around all of it, in the world.
+  //! Whether it has ever moved. If not, it is a still caster.
+  bool has_moved { false };
+
+  auto operator==(const ShadowCaster&) const -> bool = default;
+};
+
 //! A shape that is new, different or gone.
 struct ChangedShape {
   ShapeIndex index {};
-  //! Around all that casts a shadow of it, in the world. None when it cast none
-  //! before, or was not there.
-  std::optional<glm::vec4> caster_before;
-  //! The same now. None when it casts none any more, or is gone.
-  std::optional<glm::vec4> caster_now;
+  //! None when it cast no shadow before, or was not there.
+  std::optional<ShadowCaster> caster_before;
+  //! None when it casts no shadow any more, or is gone.
+  std::optional<ShadowCaster> caster_now;
 };
 
 //! How many changes there were from the start.

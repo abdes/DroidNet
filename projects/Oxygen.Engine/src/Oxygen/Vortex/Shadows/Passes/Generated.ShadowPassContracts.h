@@ -31,6 +31,9 @@ inline constexpr std::uint32_t kShadowReceiverMaskMarkedOffset = 0U;
 inline constexpr std::uint32_t kShadowReceiverMaskDilatedOffset = 4096U;
 inline constexpr std::uint32_t kShadowReceiverMaskCoarseOffset = 8192U;
 inline constexpr std::uint32_t kShadowReceiverMaskBlock = 8256U;
+//! Bits of ShadowSide::casters.
+inline constexpr std::uint32_t kShadowCastersStill = 1U;
+inline constexpr std::uint32_t kShadowCastersMoving = 2U;
 
 //! Inputs of the depth of one directional cascade.
 struct alignas(16) ShadowPassConstants {
@@ -66,9 +69,11 @@ struct alignas(16) ShadowSide {
   glm::vec4 light_position_and_inv_range { 0.0F };
   //! In the texture that has the map.
   std::uint32_t layer { 0U };
+  //! Which ones are drawn into it: SHADOW_CASTERS_STILL, SHADOW_CASTERS_MOVING
+  //! or both.
+  std::uint32_t casters { 0U };
   std::uint32_t _pad0 { 0U };
   std::uint32_t _pad1 { 0U };
-  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<ShadowSide>);
@@ -80,9 +85,9 @@ static_assert(offsetof(ShadowSide, shadow_bias_parameters) == 64U);
 static_assert(offsetof(ShadowSide, light_direction_to_source) == 80U);
 static_assert(offsetof(ShadowSide, light_position_and_inv_range) == 96U);
 static_assert(offsetof(ShadowSide, layer) == 112U);
-static_assert(offsetof(ShadowSide, _pad0) == 116U);
-static_assert(offsetof(ShadowSide, _pad1) == 120U);
-static_assert(offsetof(ShadowSide, _pad2) == 124U);
+static_assert(offsetof(ShadowSide, casters) == 116U);
+static_assert(offsetof(ShadowSide, _pad0) == 120U);
+static_assert(offsetof(ShadowSide, _pad1) == 124U);
 
 //! The sides of one map, and what its local light reaches.
 struct alignas(16) ShadowSideLight {

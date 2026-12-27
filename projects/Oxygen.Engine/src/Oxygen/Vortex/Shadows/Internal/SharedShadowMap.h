@@ -52,6 +52,15 @@ struct ShadowSlotPool final {
   std::size_t free_count { 0 };
   bool closed { false };
 };
+//! Who reads the maps of a texture.
+/*!
+ A texture is copied from or written, but not both at once. So maps that are
+ copied are not in one texture with those that they are copied to.
+*/
+enum class MapPurpose : std::uint8_t {
+  kForViews,
+  kStill, //!< It has only the still casters, and is copied.
+};
 enum class ShadowUseMode : uint8_t { kRead, kWrite, kReadback };
 struct SharedShadowBacking final {
   struct QueueUse {
@@ -67,8 +76,10 @@ struct SharedShadowBacking final {
   ShaderVisibleIndex srv { kInvalidShaderVisibleIndex };
   //! All layers, to draw into the maps of many lights at once.
   graphics::NativeView all_layers_dsv;
-  //! The layers of each map, to clear it.
+  //! The layers of each map, to clear all of it.
   std::vector<graphics::NativeView> map_dsvs;
+  //! Each layer by itself, to clear one side of a map.
+  std::vector<graphics::NativeView> layer_dsvs;
   std::vector<QueueUse> queues;
   std::optional<graphics::CompletionReceipt> latest_exclusive;
   //! The recording that has the pending exclusive uses. It can write several
@@ -77,6 +88,7 @@ struct SharedShadowBacking final {
   uint32_t resolution { 0 };
   uint32_t map_capacity { 0 };
   bool cube { false };
+  MapPurpose purpose { MapPurpose::kForViews };
   bool has_submission { false };
   bool quarantined { false };
 };

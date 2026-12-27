@@ -71,29 +71,43 @@ reduction.
 
 ### Which maps are drawn
 
-`ShadowService` gives all maps that are not right to `ShadowSidesPass`, in one
-command list for the view that is rendered. A map is drawn whole, with all
-casters. Then:
+`ShadowService` gives all sides that are not right to `ShadowSidesPass`, in one
+command list for the view that is rendered:
 
-1. Its layers are cleared.
-2. One dispatch for each texture and pipeline finds the pairs of a caster and a
-   side on which it can be seen. A group takes one light and 64 casters.
-3. One `ExecuteIndirect` for each texture and pipeline draws them. The vertex
-   shader reads its pair, and says into which layer of the texture the triangle
-   goes.
+1. **A side that a moving caster changed is copied** from a second map of the
+   light, which has only the casters that never moved. Then only the moving
+   casters are drawn. The side of the second map is drawn when it is needed for
+   the first time.
+2. **Any other side is cleared**, and gets all casters.
 
-So the CPU gives the same few commands for 8 local lights and for 144. A light
-can give at most one pair for each caster and side, and the buffer of pairs has
-room for all of them: when 1 million are not enough, the lights are done in
-several rounds. No caster is tested for being hidden behind another one, which
-costs more than to draw it.
+To draw, one dispatch for each texture and pipeline finds the pairs of a caster
+and a side on which it can be seen. A group takes one map and 64 casters. Then
+one `ExecuteIndirect` for each texture and pipeline draws them. The vertex
+shader reads its pair, and says into which layer of the texture the triangle
+goes.
 
-These maps are drawn in the same frame: one that has something else in it, one
-of a light that has none yet, and one whose authored limit became lower. Only
-another resolution can wait. In each frame, up to 12 sides are drawn for it: two
-point lights, or twelve spots. The one whose resolution is most wrong comes
-first, then the one that waits longest. When the map has to be drawn for another
-reason, it gets the right resolution with it.
+So the CPU gives the same few commands for 8 local lights and for 144, and a
+clear or a copy for each side. A map can give at most one pair for each caster
+and side, and the buffer of pairs has room for all of them: when 1 million are
+not enough, the maps are done in several rounds. No caster is tested for being
+hidden behind another one, which costs more than to draw it.
+
+These sides are drawn in the same frame: those on which something else is seen,
+those of a light that has no map yet, and those of a map whose limit became
+lower. Only another resolution, and casters at another LOD, can wait. In each
+frame, up to 12 sides are drawn for them: two point lights, or twelve spots. The
+one whose resolution is most wrong comes first, then the one that waits longest.
+When all sides have to be drawn for another reason, the map gets the right
+resolution with it.
+
+These can be set in the console while the game runs:
+
+| Variable                                    | What it sets                                                   | Default          |
+| ------------------------------------------- | -------------------------------------------------------------- | ---------------- |
+| `vtx.lighting.memory_limit_mib`             | The most memory for all lighting and shadows                   | That of the host |
+| `vtx.local_shadows.max_resolution`          | The largest side of a map, down to the next power of two       | 2048             |
+| `vtx.local_shadows.refined_sides_per_frame` | Sides that are drawn in a frame for a better resolution or LOD | 12               |
+| `vtx.local_shadows.still_maps`              | Whether lights can have the second map                         | On               |
 
 The reasons are in
 [the design of the GPU scene](../proposals/gpu-scene/shadow-maps.md#decisions).
