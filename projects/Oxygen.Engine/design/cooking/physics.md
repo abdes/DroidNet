@@ -284,7 +284,8 @@ motor ([#134](https://github.com/abdes/DroidNet/issues/134)), whether joined
 bodies collide ([#135](https://github.com/abdes/DroidNet/issues/135)) and
 skinned soft bodies ([#137](https://github.com/abdes/DroidNet/issues/137)).
 
-Not refused yet, though they should be: a second body on a node
+Not refused yet, though they should be: a second body on a node, with which the
+physics does not start in the game
 ([#173](https://github.com/abdes/DroidNet/issues/173)), a layer above 31
 ([#159](https://github.com/abdes/DroidNet/issues/159)), and
 [settings that nothing obeys](../physics/physics-scene.md#what-has-no-effect-yet).

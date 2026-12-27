@@ -11,10 +11,14 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <fmt/format.h>
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/ext/quaternion_geometric.hpp>
 #include <glm/geometric.hpp>
@@ -23,10 +27,16 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/ResourceHandle.h>
 #include <Oxygen/Base/Result.h>
+#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Commands/Params.h>
+#include <Oxygen/Console/CVar.h>
+#include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/Engine/IAsyncEngine.h> // IWYU pragma: keep
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
@@ -48,7 +58,9 @@
 #include <Oxygen/Physics/System/IVehicleApi.h>
 #include <Oxygen/Physics/System/IWorldApi.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
+#include <Oxygen/PhysicsModule/CookedScenePhysics.h>
 #include <Oxygen/PhysicsModule/Internal/NodePlace.h>
+#include <Oxygen/PhysicsModule/Internal/SceneCreation.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -56,6 +68,11 @@
 
 namespace oxygen::physics {
 namespace {
+
+  constexpr auto kCVarGravity = std::string_view { "phys.gravity" };
+  constexpr auto kCommandStats = std::string_view { "phys.stats" };
+  //! In m/s^2. The Sun has 274.
+  constexpr auto kStrongestGravity = 1000.0;
 
   auto FixedDeltaSeconds(observer_ptr<engine::FrameContext> context) -> float
   {
@@ -475,8 +492,8 @@ auto PhysicsModule::OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
   physics_system_ = *std::move(physics_system_result);
   CHECK_NOTNULL_F(physics_system_.get());
 
-  const auto world_result
-    = physics_system_->Worlds().CreateWorld(world::WorldDesc {});
+  const auto world_result = physics_system_->Worlds().CreateWorld(
+    world::WorldDesc { .limits = engine_->GetEngineConfig().physics.limits });
   CHECK_F(world_result.has_value(),
     "PhysicsModule failed to create simulation world.");
   world_id_ = *world_result;
@@ -486,38 +503,103 @@ auto PhysicsModule::OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
   return true;
 }
 
+auto PhysicsModule::RegisterConsoleBindings(
+  const observer_ptr<console::Console> console) noexcept -> void
+{
+  if (console == nullptr) {
+    return;
+  }
+  static_cast<void>(console->RegisterCVar(console::CVarDefinition {
+    .name = std::string { kCVarGravity },
+    .help = "How strongly bodies are pulled down, in m/s^2. What is at rest "
+            "notices a change when something touches it",
+    .default_value = gravity_,
+    .flags = console::CVarFlags::kNone,
+    .min_value = -kStrongestGravity,
+    .max_value = kStrongestGravity,
+  }));
+}
+
+auto PhysicsModule::ApplyConsoleCVars(
+  const observer_ptr<const console::Console> console) noexcept -> void
+{
+  auto gravity = gravity_;
+  if (console == nullptr || physics_system_ == nullptr
+    || !console->TryGetCVarValue<double>(kCVarGravity, gravity)
+    || gravity == gravity_) {
+    return;
+  }
+  const auto changed = physics_system_->Worlds().SetGravity(
+    world_id_, space::move::Down * static_cast<float>(gravity));
+  if (changed.has_error()) {
+    LOG_F(ERROR, "The gravity stays as it is: {}", to_string(changed.error()));
+    return;
+  }
+  gravity_ = gravity;
+}
+
+auto PhysicsModule::RegisterCommands(
+  const observer_ptr<commands::CommandRegistry> registry) noexcept -> void
+{
+  if (registry == nullptr) {
+    return;
+  }
+  static_cast<void>(registry->Register(commands::CommandDefinition {
+    .name = std::string { kCommandStats },
+    .label = "Physics Statistics",
+    .help = "Count what is simulated for the scene, and what passed between "
+            "the scene and the simulation",
+    .handler = [this](const commands::CommandArgs&,
+                 const commands::CommandContext&) -> commands::CommandResult {
+      return commands::CommandResult::Success(DescribeStatistics());
+    },
+  }));
+}
+
+auto PhysicsModule::DescribeStatistics() -> std::string
+{
+  auto awake = std::vector<system::ActiveBodyTransform>(
+    body_to_binding_.size() + character_to_binding_.size());
+  const auto awake_count = physics_system_->Worlds()
+                             .GetActiveBodyTransforms(world_id_, awake)
+                             .value_or(std::size_t { 0U });
+  auto vehicles = std::size_t { 0U };
+  auto soft_bodies = std::size_t { 0U };
+  for (const auto& id : aggregate_to_binding_ | std::views::keys) {
+    if (Vehicles().GetState(world_id_, id).has_value()) {
+      ++vehicles;
+    } else if (SoftBodies().GetState(world_id_, id).has_value()) {
+      ++soft_bodies;
+    }
+  }
+  return fmt::format("bodies: {}, awake with the characters: {}\n"
+                     "characters: {}\n"
+                     "vehicles: {}\n"
+                     "soft bodies: {}\n"
+                     "groups: {}\n"
+                     "places given to the simulation: {}\n"
+                     "places taken from it: {}\n"
+                     "contact events: {}\n",
+    body_to_binding_.size(), awake_count, character_to_binding_.size(),
+    vehicles, soft_bodies,
+    aggregate_to_binding_.size() - vehicles - soft_bodies,
+    diagnostics_.kinematic_push_success, diagnostics_.scene_pull_success,
+    diagnostics_.event_drain_count);
+}
+
 auto PhysicsModule::OnShutdown() noexcept -> void
 {
   CHECK_NOTNULL_F(physics_system_.get());
   CHECK_F(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
 
-  UnregisterObservedSceneObserver();
-
-  // Teardown contract: aggregate domains (vehicle/articulation/soft-body)
-  // may reference rigid bodies. Always destroy aggregates before bodies.
-  DestroyAllTrackedAggregates();
-  DestroyAllTrackedCharacters();
-  DestroyAllTrackedBodies();
-
+  ReleaseScene();
   [[maybe_unused]] const auto result
     = physics_system_->Worlds().DestroyWorld(world_id_);
 
   world_id_ = kInvalidWorldId;
   physics_system_.reset();
   engine_ = nullptr;
-  pending_transform_updates_.clear();
-  teleported_nodes_.clear();
-  moving_kinematic_nodes_.clear();
-  steps_until_arrival_ = 0U;
-  expected_character_transform_updates_.clear();
-  soft_body_sync_logged_.clear();
-  soft_body_initial_center_of_mass_.clear();
-  soft_body_motion_confirmed_logged_.clear();
-  scene_events_.clear();
-  bindings_.Clear();
-  character_bindings_.Clear();
-  aggregate_bindings_.Clear();
 }
 
 auto PhysicsModule::OnFrameStart(
@@ -527,7 +609,17 @@ auto PhysicsModule::OnFrameStart(
   DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kFrameStart,
     "PhysicsModule::OnFrameStart must run only during kFrameStart.");
   steps_taken_this_frame_ = 0U;
-  SyncSceneObserver(context);
+  const auto scene = context->GetScene();
+  // A new scene can have the address of one that is gone.
+  const auto is_observed = scene == observed_scene_
+    && (scene == nullptr || !observed_scene_owner_.expired());
+  if (is_observed) {
+    return;
+  }
+  ReleaseScene();
+  if (scene != nullptr) {
+    ObserveScene(*scene);
+  }
 }
 
 auto PhysicsModule::FlushStructuralChanges() -> void
@@ -947,34 +1039,58 @@ auto PhysicsModule::OnNodeDestroyed(
   }
 }
 
-auto PhysicsModule::SyncSceneObserver(
-  observer_ptr<engine::FrameContext> context) -> void
+auto PhysicsModule::StartScenePhysics(scene::Scene& scene,
+  const std::span<const scene::SceneNode> nodes,
+  const CookedScenePhysics& physics) -> Result<void, ScenePhysicsFailure>
 {
-  if (context == nullptr) {
-    return;
+  ReleaseScene();
+  ObserveScene(scene);
+  auto created
+    = internal::CreateScenePhysics(observer_ptr { this }, nodes, physics);
+  if (created.has_error()) {
+    ReleaseScene();
+    return created;
   }
+  // The scene still has to report the places that its nodes got while it was
+  // built. The characters started there, so nobody has moved them since.
+  expected_character_transform_updates_.insert_range(
+    node_to_character_binding_ | std::views::keys);
+  const auto& asset = physics.Asset();
+  LOG_F(INFO,
+    "Physics of scene '{}' started: {} bodies, {} characters, {} soft bodies, "
+    "{} joints, {} vehicles, {} groups",
+    scene.GetName(), body_to_binding_.size(), character_to_binding_.size(),
+    asset.GetBindings<data::pak::physics::SoftBodyBindingRecord>().size(),
+    asset.GetBindings<data::pak::physics::JointBindingRecord>().size(),
+    asset.GetBindings<data::pak::physics::VehicleBindingRecord>().size(),
+    asset.GetBindings<data::pak::physics::AggregateBindingRecord>().size());
+  return created;
+}
 
-  const auto scene = context->GetScene();
-  if (scene == observed_scene_) {
-    return;
-  }
+auto PhysicsModule::ObserveScene(scene::Scene& scene) -> void
+{
+  observed_scene_ = observer_ptr { &scene };
+  observed_scene_owner_ = scene.weak_from_this();
+  [[maybe_unused]] const auto registered
+    = scene.RegisterObserver(observer_ptr<scene::ISceneObserver> { this },
+      scene::SceneMutationMask::kTransformChanged
+        | scene::SceneMutationMask::kTeleported
+        | scene::SceneMutationMask::kParentChanged
+        | scene::SceneMutationMask::kNodeDestroyed);
+  DCHECK_F(registered,
+    "PhysicsModule failed to register scene observer for mutations.");
+}
 
-  const auto had_previous_scene
-    = observed_scene_ != nullptr || !observed_scene_owner_.expired();
+auto PhysicsModule::ReleaseScene() -> void
+{
   UnregisterObservedSceneObserver();
 
-  // Teardown contract: destroy aggregates before body domain state.
-  if (had_previous_scene && !aggregate_to_binding_.empty()) {
-    DestroyAllTrackedAggregates();
-  }
-  if (had_previous_scene && !character_to_binding_.empty()) {
-    DestroyAllTrackedCharacters();
-  }
-  if (had_previous_scene && !body_to_binding_.empty()) {
-    DestroyAllTrackedBodies();
-  }
+  // Vehicles, soft bodies and groups refer to bodies, so they go first. A joint
+  // goes with its bodies.
+  DestroyAllTrackedAggregates();
+  DestroyAllTrackedCharacters();
+  DestroyAllTrackedBodies();
 
-  // DestroyAllTrackedBodies() already clears bindings and indices.
   pending_transform_updates_.clear();
   teleported_nodes_.clear();
   moving_kinematic_nodes_.clear();
@@ -983,20 +1099,10 @@ auto PhysicsModule::SyncSceneObserver(
   soft_body_sync_logged_.clear();
   soft_body_initial_center_of_mass_.clear();
   soft_body_motion_confirmed_logged_.clear();
-  observed_scene_ = scene;
-  observed_scene_owner_ = (scene != nullptr) ? scene->weak_from_this()
-                                             : std::weak_ptr<scene::Scene> {};
 
-  if (observed_scene_ != nullptr) {
-    [[maybe_unused]] const auto registered = observed_scene_->RegisterObserver(
-      observer_ptr<scene::ISceneObserver> { this },
-      scene::SceneMutationMask::kTransformChanged
-        | scene::SceneMutationMask::kTeleported
-        | scene::SceneMutationMask::kParentChanged
-        | scene::SceneMutationMask::kNodeDestroyed);
-    DCHECK_F(registered,
-      "PhysicsModule failed to register scene observer for mutations.");
-  }
+  // Nobody asks for the contacts of a scene that is gone.
+  static_cast<void>(TakePendingEvents());
+  scene_events_.clear();
 }
 
 auto PhysicsModule::UnregisterObservedSceneObserver() -> void
@@ -1010,7 +1116,7 @@ auto PhysicsModule::UnregisterObservedSceneObserver() -> void
   observed_scene_owner_.reset();
 }
 
-auto PhysicsModule::RemoveBinding(const ResourceHandle& binding_handle) -> bool
+auto PhysicsModule::RemoveBinding(const ResourceHandle binding_handle) -> bool
 {
   const auto* binding = bindings_.FindExclusive(binding_handle);
   if (binding == nullptr) {
@@ -1022,7 +1128,7 @@ auto PhysicsModule::RemoveBinding(const ResourceHandle& binding_handle) -> bool
   return bindings_.Erase(binding_handle);
 }
 
-auto PhysicsModule::RemoveCharacterBinding(const ResourceHandle& binding_handle)
+auto PhysicsModule::RemoveCharacterBinding(const ResourceHandle binding_handle)
   -> bool
 {
   const auto* binding = character_bindings_.FindExclusive(binding_handle);
@@ -1035,7 +1141,7 @@ auto PhysicsModule::RemoveCharacterBinding(const ResourceHandle& binding_handle)
   return character_bindings_.Erase(binding_handle);
 }
 
-auto PhysicsModule::RemoveAggregateBinding(const ResourceHandle& binding_handle)
+auto PhysicsModule::RemoveAggregateBinding(const ResourceHandle binding_handle)
   -> bool
 {
   const auto* binding = aggregate_bindings_.FindExclusive(binding_handle);
@@ -1155,28 +1261,59 @@ auto PhysicsModule::DestroyAllTrackedAggregates() -> void
   aggregate_bindings_.Clear();
 }
 
-auto PhysicsModule::DrainPhysicsEvents() -> void
+auto PhysicsModule::DestroyVehicle(
+  const WorldId world_id, const AggregateId vehicle_id) -> PhysicsResult<void>
+{
+  auto destroyed = Vehicles().DestroyVehicle(world_id, vehicle_id);
+  if (destroyed.has_value()) {
+    ForgetAggregate(vehicle_id);
+  }
+  return destroyed;
+}
+
+auto PhysicsModule::DestroySoftBody(
+  const WorldId world_id, const AggregateId soft_body_id) -> PhysicsResult<void>
+{
+  auto destroyed = SoftBodies().DestroySoftBody(world_id, soft_body_id);
+  if (destroyed.has_value()) {
+    ForgetAggregate(soft_body_id);
+  }
+  return destroyed;
+}
+
+auto PhysicsModule::ForgetAggregate(const AggregateId aggregate_id) -> void
+{
+  if (const auto found = aggregate_to_binding_.find(aggregate_id);
+    found != aggregate_to_binding_.end()) {
+    static_cast<void>(RemoveAggregateBinding(found->second));
+  }
+}
+
+auto PhysicsModule::TakePendingEvents() -> std::vector<events::PhysicsEvent>
 {
   CHECK_NOTNULL_F(physics_system_.get());
   CHECK_F(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
 
   auto& event_api = physics_system_->Events();
-  const auto pending_result = event_api.GetPendingEventCount(world_id_);
-  if (!pending_result.has_value() || pending_result.value() == 0U) {
+  auto taken = std::vector<events::PhysicsEvent>(
+    event_api.GetPendingEventCount(world_id_).value_or(std::size_t { 0U }));
+  if (!taken.empty()) {
+    taken.resize(
+      event_api.DrainEvents(world_id_, taken).value_or(std::size_t { 0U }));
+  }
+  return taken;
+}
+
+auto PhysicsModule::DrainPhysicsEvents() -> void
+{
+  const auto raw_events = TakePendingEvents();
+  if (raw_events.empty()) {
     return;
   }
-
-  std::vector<events::PhysicsEvent> raw_events(pending_result.value());
   diagnostics_.event_drain_calls += 1;
-  const auto drain_result = event_api.DrainEvents(world_id_, raw_events);
-  if (!drain_result.has_value()) {
-    return;
-  }
-
-  const auto drained_count = std::min(drain_result.value(), raw_events.size());
-  diagnostics_.event_drain_count += drained_count;
-  scene_events_.reserve(scene_events_.size() + drained_count);
+  diagnostics_.event_drain_count += raw_events.size();
+  scene_events_.reserve(scene_events_.size() + raw_events.size());
   const auto resolve_scene_node_for_event
     = [this](const BodyId body_id,
         const uint64_t user_data) -> std::optional<scene::NodeHandle> {
@@ -1192,8 +1329,7 @@ auto PhysicsModule::DrainPhysicsEvents() -> void
     return GetNodeForAggregateId(
       AggregateId { static_cast<uint32_t>(user_data) });
   };
-  for (size_t i = 0; i < drained_count; ++i) {
-    const auto& raw_event = raw_events[i];
+  for (const auto& raw_event : raw_events) {
     if (raw_event.type == events::PhysicsEventType::kTriggerBegin) {
       LOG_F(INFO,
         "PhysicsModule: trigger activated (body_a={} body_b={} user_data_a={} "

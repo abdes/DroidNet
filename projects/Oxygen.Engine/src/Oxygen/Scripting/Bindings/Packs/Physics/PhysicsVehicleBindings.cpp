@@ -291,8 +291,8 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto result = physics_module->Vehicles().DestroyVehicle(
-      handle.world_id, handle.aggregate_id);
+    const auto result
+      = physics_module->DestroyVehicle(handle.world_id, handle.aggregate_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }

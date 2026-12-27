@@ -38,6 +38,8 @@ public:
    - Caller must invoke this from allowed scene-mutation phases
      (`kGameplay` or `kSceneMutation`).
    - Scene node must be valid and owned by the currently observed scene.
+   - The body starts where the node is in the world.
+   - A node has one body. A second one is refused, and the first one stays.
    - On success, PhysicsModule side tables are updated
      (`NodeHandle <-> BodyId`) and subsequent sync phases manage this node as
      part of the physics subset.
@@ -51,15 +53,21 @@ public:
 
    Failure:
    - Returns `std::nullopt` if module/world/node preconditions are not met,
-     ownership contracts are violated (character/aggregate already mapped), or
-     body creation fails.
+     the node already has a body, a character or an aggregate, or body creation
+     fails.
   */
   OXGN_PHSYNC_API static auto AttachRigidBody(
     observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
-    const body::BodyDesc& desc) -> std::optional<BodyId>;
+    const body::BodySettings& settings) -> std::optional<BodyId>;
   OXGN_PHSYNC_API static auto AttachRigidBodyDetailed(
     observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
-    const body::BodyDesc& desc) -> PhysicsResult<BodyId>;
+    const body::BodySettings& settings) -> PhysicsResult<BodyId>;
+
+  //! The node says where the body starts, so nobody else can.
+  static auto AttachRigidBody(observer_ptr<PhysicsModule>, scene::SceneNode&,
+    const body::BodyDesc&) -> std::optional<BodyId> = delete;
+  static auto AttachRigidBodyDetailed(observer_ptr<PhysicsModule>,
+    scene::SceneNode&, const body::BodyDesc&) -> PhysicsResult<BodyId> = delete;
 
   OXGN_PHSYNC_API static auto GetRigidBody(
     observer_ptr<PhysicsModule> physics_module, const scene::NodeHandle& node)
@@ -73,6 +81,7 @@ public:
    - Scene node must be valid and owned by the currently observed scene.
    - Node must not already be mapped as a rigid body.
    - Node must not already be mapped as an aggregate.
+   - A node has one character. A second one is refused, and the first one stays.
    - Character motion is command-authoritative: use
      `ScenePhysics::MoveCharacter` for movement intent.
    - Successful `ScenePhysics::MoveCharacter` calls apply
@@ -85,10 +94,17 @@ public:
   */
   OXGN_PHSYNC_API static auto AttachCharacter(
     observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
-    const character::CharacterDesc& desc) -> std::optional<CharacterId>;
+    const character::CharacterSettings& settings) -> std::optional<CharacterId>;
   OXGN_PHSYNC_API static auto AttachCharacterDetailed(
     observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
-    const character::CharacterDesc& desc) -> PhysicsResult<CharacterId>;
+    const character::CharacterSettings& settings) -> PhysicsResult<CharacterId>;
+
+  //! The node says where the character starts, so nobody else can.
+  static auto AttachCharacter(observer_ptr<PhysicsModule>, scene::SceneNode&,
+    const character::CharacterDesc&) -> std::optional<CharacterId> = delete;
+  static auto AttachCharacterDetailed(observer_ptr<PhysicsModule>,
+    scene::SceneNode&, const character::CharacterDesc&)
+    -> PhysicsResult<CharacterId> = delete;
 
   OXGN_PHSYNC_API static auto GetCharacter(
     observer_ptr<PhysicsModule> physics_module, const scene::NodeHandle& node)

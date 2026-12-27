@@ -2,7 +2,7 @@
 
 - **Purpose:** How the player runs one cooked scene as a game would, lets it be
   stopped and played again, and tells others how it goes.
-- **Status:** Partly built. Physics is missing: [PH-01](../../ROADMAP.md#ph-01).
+- **Status:** Built.
 - **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -105,10 +105,11 @@ a launcher. The player gives it to itself when it starts. Then:
 3. The content is mounted: all of it, or nothing. What was mounted before is
    replaced, so nothing old can be seen (L7).
 4. The scene is loaded and [built](scene-instantiation.md), behind the
-   [stage](host.md#the-stage), and its
-   [physics is started](../physics/scene-and-simulation.md#beginning-and-end).
-   The window says "Loading".
-5. It is shown at the start of a frame.
+   [stage](host.md#the-stage), and its physics is loaded. The window says
+   "Loading".
+5. At the start of a frame, its
+   [physics is started](../physics/scene-and-simulation.md#beginning-and-end),
+   and it is shown.
 6. "Play" gets its answer, with the name of the camera.
 
 Steps 3 to 5 are one task, a [coroutine](../engine/coroutines.md) that takes
@@ -203,8 +204,6 @@ plays again, and the harbour is there.
 ## Limits
 
 - **One scene at a time.** A script cannot go on to the next level.
-- **Physics is not built yet** (L-D6). Crates hang in the air, and nothing
-  collides. [PH-01](../../ROADMAP.md#ph-01) brings it.
 - **It is made for trying out, and is not yet what a studio would ship.** For
   this there is still missing: the choice of a display, what happens when the
   graphics card is lost during a game, reports of crashes, exit codes that tell

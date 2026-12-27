@@ -5,7 +5,6 @@
 //===----------------------------------------------------------------------===//
 
 #include <cmath>
-#include <cstdint>
 #include <limits>
 #include <optional>
 #include <string_view>
@@ -153,13 +152,6 @@ namespace {
     }
     lua_pop(state, 1);
 
-    lua_getfield(state, desc_index, "cluster_count");
-    desc.cluster_count = static_cast<uint32_t>(luaL_checkinteger(state, -1));
-    lua_pop(state, 1);
-    if (desc.cluster_count == 0U) {
-      luaL_error(state, "soft_body.cluster_count must be > 0");
-    }
-
     lua_getfield(state, desc_index, "material_params");
     if (lua_isnil(state, -1) == 0) {
       desc.material_params = ParseMaterialParams(state, -1);
@@ -284,8 +276,8 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    const auto result = physics_module->SoftBodies().DestroySoftBody(
-      handle.world_id, handle.aggregate_id);
+    const auto result
+      = physics_module->DestroySoftBody(handle.world_id, handle.aggregate_id);
     lua_pushboolean(state, result.has_value() ? 1 : 0);
     return 1;
   }

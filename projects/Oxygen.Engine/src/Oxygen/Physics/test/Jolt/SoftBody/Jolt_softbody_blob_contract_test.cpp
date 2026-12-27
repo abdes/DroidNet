@@ -58,7 +58,6 @@ NOLINT_TEST_F(
 
   const auto created = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
-      .cluster_count = 4U,
       .settings_blob = MakeInvalidNonCookedSoftBodyBlob(),
     });
   ASSERT_TRUE(created.has_error());

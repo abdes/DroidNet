@@ -97,6 +97,7 @@ set(
   "CollisionLayers.h"
   "Events/PhysicsEvents.h"
   "Handles.h"
+  "InvalidSetting.h"
   "Joint/JointDesc.h"
   "Body/BodyDesc.h"
   "PhysicsError.h"
@@ -128,6 +129,7 @@ set(
 
 set(
   OXYGEN_PHYSICS_PRIVATE_SOURCES
+  "InvalidSetting.cpp"
   "Physics.cpp"
   "Internal/ToStringConverters.cpp"
 )

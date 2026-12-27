@@ -38,11 +38,11 @@ NOLINT_TEST_F(
   ASSERT_TRUE(world.has_value());
   const auto world_id = world.value();
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(6U);
+  const auto soft_body_settings_blob
+    = MakeSoftBodySettingsBlob({ .points_per_side = 6U });
   const auto soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 6U,
       .material_params = softbody::SoftBodyMaterialParams {
         .stiffness = 0.0F,
         .damping = 0.0F,
@@ -126,11 +126,10 @@ NOLINT_TEST_F(JoltSoftBodyDomainTest, AnchorBodyCreateReturnsNotImplemented)
   const auto anchor = bodies.CreateBody(world_id, anchor_desc);
   ASSERT_TRUE(anchor.has_value());
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(4U);
+  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob();
   const auto soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = anchor.value(),
-      .cluster_count = 4U,
       .settings_blob = soft_body_settings_blob,
     });
   ASSERT_TRUE(soft_body.has_error());
@@ -154,11 +153,11 @@ NOLINT_TEST_F(
   ASSERT_TRUE(world.has_value());
   const auto world_id = world.value();
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(5U);
+  const auto soft_body_settings_blob
+    = MakeSoftBodySettingsBlob({ .points_per_side = 5U });
   const auto soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 5U,
       .material_params = softbody::SoftBodyMaterialParams {
         .stiffness = 0.1F,
         .damping = 0.03F,
@@ -230,11 +229,11 @@ NOLINT_TEST_F(
   ASSERT_TRUE(world.has_value());
   const auto world_id = world.value();
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(5U);
+  const auto soft_body_settings_blob
+    = MakeSoftBodySettingsBlob({ .points_per_side = 5U });
   const auto soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
       .anchor_body_id = kInvalidBodyId,
-      .cluster_count = 5U,
       .material_params = softbody::SoftBodyMaterialParams {
         .stiffness = 0.1F,
         .damping = 0.01F,
@@ -250,8 +249,8 @@ NOLINT_TEST_F(
   const auto soft_body_id = soft_body.value();
 
   for (int i = 0; i < 32; ++i) {
-    const auto stiffness = 0.1F + static_cast<float>(i) * 0.02F;
-    const auto damping = 0.01F + static_cast<float>(i % 5) * 0.03F;
+    const auto stiffness = 0.1F + (static_cast<float>(i) * 0.02F);
+    const auto damping = 0.01F + (static_cast<float>(i % 5) * 0.03F);
     EXPECT_TRUE(soft_bodies
         .SetMaterialParams(world_id, soft_body_id,
           softbody::SoftBodyMaterialParams {

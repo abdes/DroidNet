@@ -322,10 +322,8 @@ The code departs from this design in these places:
   instead ([#180](https://github.com/abdes/DroidNet/issues/180)).
 - **A wrong phase is an answer, and not an error.**
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
-- **A body starts at the origin of the world** (P2)
-  ([#185](https://github.com/abdes/DroidNet/issues/185)), a second body is
-  accepted ([#173](https://github.com/abdes/DroidNet/issues/173)), and there is
-  no teleport ([#180](https://github.com/abdes/DroidNet/issues/180)).
+- **There is no teleport**
+  ([#180](https://github.com/abdes/DroidNet/issues/180)).
 - **Contacts are fetched, and one frame late**
   ([#182](https://github.com/abdes/DroidNet/issues/182)). What else is missing
   in contacts and answers is listed in

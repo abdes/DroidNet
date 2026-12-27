@@ -35,6 +35,10 @@ namespace oxygen::control {
 class EventLog;
 } // namespace oxygen::control
 
+namespace oxygen::physics {
+class PhysicsModule;
+} // namespace oxygen::physics
+
 namespace oxygen::player {
 
 struct SessionLoad;
@@ -44,10 +48,11 @@ struct PlayOutcome;
 /*!
  Begins a session at once. A session mounts the launch mounts in order, loads
  the scene by virtual path and instantiates it with scripts and starting input
- contexts, in one task that the module cancels when the session ends; the
- finished scene is staged and published at the next frame start. The one main
- view renders through the scene's active camera every frame, so a script that
- moves or switches the camera moves the view.
+ contexts, in one task that the module cancels when the session ends. At the
+ next frame start, the physics module starts the physics of the finished scene,
+ which is then staged and published. The one main view renders through the
+ scene's active camera every frame, so a script that moves or switches the
+ camera moves the view.
 
  Without a scene (stopped, loading, failed) the window shows why. Play
  (`ngin.session.begin`, from the toolbar, the console or a remote client)
@@ -130,6 +135,8 @@ private:
   //! Replies to a Play whose session was stopped before it began.
   auto FinishWithdrawnSession() -> void;
   auto FinishLoad() -> void;
+  //! Starts the physics of a loaded scene. When it fails, so has the load.
+  auto StartPhysics(SessionLoad& load) const -> void;
   auto ReportPauseChanges() -> void;
   auto LogSessionLeftovers() const -> void;
   auto ReportUnknownStartupCVars() -> void;
@@ -174,6 +181,7 @@ private:
 
   scripting::ScriptDiagnosticHandlerId diagnostic_handler_ {};
   observer_ptr<scripting::ScriptingModule> scripting_ { nullptr };
+  observer_ptr<physics::PhysicsModule> physics_ { nullptr };
   vortex::GpuTimelineLease gpu_work_lease_;
   std::uint64_t gpu_work_revision_ { 0U };
   std::optional<std::uint32_t> reported_fps_;

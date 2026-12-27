@@ -36,6 +36,7 @@
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/InvalidSetting.h>
 #include <Oxygen/Physics/Jolt/Converters.h>
 #include <Oxygen/Physics/Jolt/JoltSoftBodies.h>
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
@@ -51,43 +52,6 @@ constexpr double kMinAbsSurfaceRestVolume = 1.0e-8;
 auto SoftBodyUnknown() -> oxygen::ErrValue<oxygen::physics::PhysicsError>
 {
   return oxygen::Err(oxygen::physics::PhysicsError::kInvalidArgument);
-}
-
-[[nodiscard]] auto IsMaterialParamsValid(
-  const oxygen::physics::softbody::SoftBodyMaterialParams& params) noexcept
-  -> bool
-{
-  // Damping upper bound: Jolt's mLinearDamping is a velocity decay coefficient
-  // (dv/dt = -c*v). Values above ~10 cause numerical instability.
-  constexpr float kMaxDamping = 10.0F;
-  return std::isfinite(params.stiffness) && std::isfinite(params.damping)
-    && std::isfinite(params.edge_compliance)
-    && std::isfinite(params.shear_compliance)
-    && std::isfinite(params.bend_compliance)
-    && std::isfinite(params.volume_compliance)
-    && std::isfinite(params.pressure_coefficient)
-    && std::isfinite(params.tether_max_distance_multiplier)
-    && params.stiffness >= 0.0F && params.damping >= 0.0F
-    && params.damping <= kMaxDamping && params.edge_compliance >= 0.0F
-    && params.shear_compliance >= 0.0F && params.bend_compliance >= 0.0F
-    && params.volume_compliance >= 0.0F && params.pressure_coefficient >= 0.0F
-    && params.tether_max_distance_multiplier >= 1.0F;
-}
-
-[[nodiscard]] auto IsSettingsScaleValid(
-  const oxygen::Vec3& settings_scale) noexcept -> bool
-{
-  return std::isfinite(settings_scale.x) && std::isfinite(settings_scale.y)
-    && std::isfinite(settings_scale.z) && settings_scale.x > 0.0F
-    && settings_scale.y > 0.0F && settings_scale.z > 0.0F;
-}
-
-[[nodiscard]] auto IsCollisionResponseValid(const float restitution,
-  const float friction, const float vertex_radius) noexcept -> bool
-{
-  return std::isfinite(restitution) && restitution >= 0.0F
-    && std::isfinite(friction) && friction >= 0.0F
-    && std::isfinite(vertex_radius) && vertex_radius >= 0.0F;
 }
 
 auto RestoreSharedSettingsFromBlob(const std::span<const uint8_t> blob)
@@ -272,11 +236,6 @@ auto PrepareSharedSettingsForRuntime(JPH::SoftBodySharedSettings& settings,
   const oxygen::physics::softbody::SoftBodyMaterialParams& params,
   const oxygen::Vec3& settings_scale, std::string& error_reason) -> bool
 {
-  if (!IsSettingsScaleValid(settings_scale)) {
-    error_reason = "settings_scale must be finite and > 0";
-    return false;
-  }
-
   if (!ValidateSharedSettings(settings, error_reason)) {
     return false;
   }
@@ -387,22 +346,7 @@ auto oxygen::physics::jolt::JoltSoftBodies::CreateSoftBody(
   if (!HasWorld(world_id)) {
     return Err(PhysicsError::kWorldNotFound);
   }
-  if (desc.cluster_count == 0U) {
-    return Err(PhysicsError::kInvalidArgument);
-  }
-  if (desc.settings_blob.empty()) {
-    return Err(PhysicsError::kInvalidArgument);
-  }
-  if (!IsMaterialParamsValid(desc.material_params)) {
-    return Err(PhysicsError::kInvalidArgument);
-  }
-  if (!IsSettingsScaleValid(desc.settings_scale)
-    || !IsCollisionResponseValid(
-      desc.restitution, desc.friction, desc.vertex_radius)) {
-    return Err(PhysicsError::kInvalidArgument);
-  }
-  if (desc.solver_iteration_count == 0U
-    || !std::isfinite(desc.gravity_factor)) {
+  if (desc.settings_blob.empty() || FindInvalidSetting(desc).has_value()) {
     return Err(PhysicsError::kInvalidArgument);
   }
   if (!IsInSimulationRange(desc.initial_position)
@@ -440,8 +384,8 @@ auto oxygen::physics::jolt::JoltSoftBodies::CreateSoftBody(
       desc.settings_scale, validation_error)) {
     LOG_F(ERROR,
       "JoltSoftBodies: invalid shared settings blob for create "
-      "(cluster_count={}, reason='{}').",
-      desc.cluster_count, validation_error);
+      "(reason='{}').",
+      validation_error);
     shared_settings = nullptr;
   }
   if (shared_settings == nullptr) {
@@ -453,14 +397,14 @@ auto oxygen::physics::jolt::JoltSoftBodies::CreateSoftBody(
     = ResolveRuntimePressure(desc.material_params, has_volume_constraints);
   const auto bounds = ComputeSettingsBounds(*shared_settings);
   LOG_F(INFO,
-    "JoltSoftBodies: create topology summary (cluster_count={} vertices={} "
+    "JoltSoftBodies: create topology summary (vertices={} "
     "faces={} edges={} volumes={} lra={} pressure={:.4f} "
     "solver_iterations={} gravity_factor={:.3f} "
     "scale=[{:.3f},{:.3f},{:.3f}] restitution={:.3f} friction={:.3f} "
     "vertex_radius={:.3f} "
     "bounds_min=[{:.3f},{:.3f},{:.3f}] bounds_max=[{:.3f},{:.3f},{:.3f}]).",
-    desc.cluster_count, shared_settings->mVertices.size(),
-    shared_settings->mFaces.size(), shared_settings->mEdgeConstraints.size(),
+    shared_settings->mVertices.size(), shared_settings->mFaces.size(),
+    shared_settings->mEdgeConstraints.size(),
     shared_settings->mVolumeConstraints.size(),
     shared_settings->mLRAConstraints.size(), runtime_pressure,
     desc.solver_iteration_count, desc.gravity_factor, desc.settings_scale.x,
@@ -517,7 +461,6 @@ auto oxygen::physics::jolt::JoltSoftBodies::CreateSoftBody(
       .world_id = world_id,
       .jolt_body_id = soft_body_jolt_id,
       .registered_body_id = registered_body_id,
-      .cluster_count = desc.cluster_count,
       .material_params = desc.material_params,
       .settings_blob = std::vector<uint8_t> {
         desc.settings_blob.begin(),
@@ -535,10 +478,9 @@ auto oxygen::physics::jolt::JoltSoftBodies::CreateSoftBody(
     });
   LOG_F(INFO,
     "JoltSoftBodies: created soft body (world_id={} aggregate_id={} "
-    "jolt_body_id={} registered_body_id={} cluster_count={}).",
+    "jolt_body_id={} registered_body_id={}).",
     world_id.get(), soft_body_id.get(),
-    soft_body_jolt_id.GetIndexAndSequenceNumber(), registered_body_id.get(),
-    desc.cluster_count);
+    soft_body_jolt_id.GetIndexAndSequenceNumber(), registered_body_id.get());
   NoteStructuralChange(world_id);
   return Ok(soft_body_id);
 }
@@ -598,7 +540,7 @@ auto oxygen::physics::jolt::JoltSoftBodies::SetMaterialParams(
   if (!HasWorld(world_id)) {
     return Err(PhysicsError::kWorldNotFound);
   }
-  if (!IsMaterialParamsValid(params)) {
+  if (FindInvalidSetting(params).has_value()) {
     return Err(PhysicsError::kInvalidArgument);
   }
 

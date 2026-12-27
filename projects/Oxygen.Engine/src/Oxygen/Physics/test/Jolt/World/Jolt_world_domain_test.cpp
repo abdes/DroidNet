@@ -6,6 +6,9 @@
 
 #include <array>
 
+#include <Oxygen/Core/Constants.h>
+#include <Oxygen/Physics/Body/BodyDesc.h>
+#include <Oxygen/Physics/System/IBodyApi.h>
 #include <Oxygen/Physics/System/IWorldApi.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
 #include <Oxygen/Physics/test/Jolt/Jolt_test_fixture.h>
@@ -68,6 +71,55 @@ NOLINT_TEST_F(JoltWorldDomainTest, StepOnEmptyWorldSucceeds)
     worlds.Step(world_id, 1.0F / 60.0F, 4, 1.0F / 120.0F).has_value());
   EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
 }
+
+NOLINT_TEST_F(JoltWorldDomainTest, FullWorldRefusesAnotherBody)
+{
+  RequireBackend();
+
+  auto& worlds = System().Worlds();
+  auto& bodies = System().Bodies();
+  auto world_desc = world::WorldDesc {};
+  world_desc.limits.max_bodies = 2U;
+  const auto world = worlds.CreateWorld(world_desc);
+  ASSERT_TRUE(world.has_value());
+
+  EXPECT_TRUE(bodies.CreateBody(*world, body::BodyDesc {}).has_value());
+  EXPECT_TRUE(bodies.CreateBody(*world, body::BodyDesc {}).has_value());
+  EXPECT_TRUE(bodies.CreateBody(*world, body::BodyDesc {}).has_error());
+
+  EXPECT_TRUE(worlds.DestroyWorld(*world).has_value());
+}
+
+// Jolt itself stops a debug build here.
+#ifdef NDEBUG
+//! More contacts than the world has room for, and more work than its memory
+//! has. It overlooks contacts and is slower, but the game goes on.
+NOLINT_TEST_F(JoltWorldDomainTest, StepGoesOnWithoutRoomForAllContacts)
+{
+  RequireBackend();
+
+  auto& worlds = System().Worlds();
+  auto& bodies = System().Bodies();
+  auto world_desc = world::WorldDesc {};
+  world_desc.limits.max_contacts = 8U;
+  world_desc.limits.step_memory_bytes = 1024U;
+  const auto world = worlds.CreateWorld(world_desc);
+  ASSERT_TRUE(world.has_value());
+  constexpr auto kCrates = 64;
+  for (auto index = 0; index < kCrates; ++index) {
+    auto crate = body::BodyDesc {};
+    crate.type = body::BodyType::kDynamic;
+    crate.initial_position = Vec3 { 0.1F * static_cast<float>(index), 0, 0 };
+    ASSERT_TRUE(bodies.CreateBody(*world, crate).has_value());
+  }
+
+  for (auto step = 0; step < 3; ++step) {
+    EXPECT_TRUE(worlds.Step(*world, 1.0F / 60.0F, 1, 1.0F / 60.0F).has_value());
+  }
+
+  EXPECT_TRUE(worlds.DestroyWorld(*world).has_value());
+}
+#endif
 
 NOLINT_TEST_F(JoltWorldDomainTest, ActiveBodyTransformsEmptyWhenNoBodies)
 {

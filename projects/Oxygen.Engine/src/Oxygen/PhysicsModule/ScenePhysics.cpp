@@ -31,24 +31,23 @@ namespace internal {
 
 namespace {
 
-  //! The character starts where its node is, also when that was written in this
-  //! frame.
-  auto StartAtNode(const scene::SceneNode& node,
-    const character::CharacterDesc& desc) -> character::CharacterDesc
+  //! What gets a body starts where its node is, also when that was written in
+  //! this frame.
+  template <typename Desc, typename Settings>
+  auto StartAtNode(const scene::SceneNode& node, const Settings& settings)
+    -> Desc
   {
     const auto place = internal::ComputeWorldPlace(node);
-    auto placed = desc;
-    placed.initial_position = place.position;
-    placed.initial_rotation = place.rotation;
-    return placed;
+    return Desc { settings, place.position, place.rotation };
   }
 
 } // namespace
 
 auto ScenePhysics::AttachRigidBody(observer_ptr<PhysicsModule> physics_module,
-  scene::SceneNode& node, const body::BodyDesc& desc) -> std::optional<BodyId>
+  scene::SceneNode& node, const body::BodySettings& settings)
+  -> std::optional<BodyId>
 {
-  const auto result = AttachRigidBodyDetailed(physics_module, node, desc);
+  const auto result = AttachRigidBodyDetailed(physics_module, node, settings);
   if (!result.has_value()) {
     LOG_F(ERROR, "ScenePhysics::AttachRigidBody CreateBody failed: {}",
       to_string(result.error()));
@@ -59,7 +58,7 @@ auto ScenePhysics::AttachRigidBody(observer_ptr<PhysicsModule> physics_module,
 
 auto ScenePhysics::AttachRigidBodyDetailed(
   observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
-  const body::BodyDesc& desc) -> PhysicsResult<BodyId>
+  const body::BodySettings& settings) -> PhysicsResult<BodyId>
 {
   if (!physics_module || !node.IsValid()) {
     return Err(PhysicsError::kInvalidArgument);
@@ -87,6 +86,10 @@ auto ScenePhysics::AttachRigidBodyDetailed(
     != kInvalidAggregateId) {
     return Err(PhysicsError::kAlreadyExists);
   }
+  if (physics_module->GetBodyIdForNode(scene_tag, node.GetHandle())
+    != kInvalidBodyId) {
+    return Err(PhysicsError::kAlreadyExists);
+  }
 
   auto& body_api = physics_module->Bodies();
   const auto world_id = physics_module->GetWorldId();
@@ -96,8 +99,8 @@ auto ScenePhysics::AttachRigidBodyDetailed(
     return Err(PhysicsError::kNotInitialized);
   }
 
-  // Create the body
-  const auto result = body_api.CreateBody(world_id, desc);
+  const auto result = body_api.CreateBody(
+    world_id, StartAtNode<body::BodyDesc>(node, settings));
   if (!result.has_value()) {
     return Err(result.error());
   }
@@ -105,7 +108,7 @@ auto ScenePhysics::AttachRigidBodyDetailed(
   const BodyId body_id = result.value();
 
   physics_module->RegisterNodeBodyMapping(
-    scene_tag, node.GetHandle(), body_id, desc.type);
+    scene_tag, node.GetHandle(), body_id, settings.type);
 
   return PhysicsResult<BodyId>::Ok(body_id);
 }
@@ -127,10 +130,10 @@ auto ScenePhysics::GetRigidBody(observer_ptr<PhysicsModule> physics_module,
 }
 
 auto ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> physics_module,
-  scene::SceneNode& node, const character::CharacterDesc& desc)
+  scene::SceneNode& node, const character::CharacterSettings& settings)
   -> std::optional<CharacterId>
 {
-  const auto result = AttachCharacterDetailed(physics_module, node, desc);
+  const auto result = AttachCharacterDetailed(physics_module, node, settings);
   if (!result.has_value()) {
     LOG_F(ERROR, "ScenePhysics::AttachCharacter CreateCharacter failed: {}",
       to_string(result.error()));
@@ -141,7 +144,7 @@ auto ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> physics_module,
 
 auto ScenePhysics::AttachCharacterDetailed(
   observer_ptr<PhysicsModule> physics_module, scene::SceneNode& node,
-  const character::CharacterDesc& desc) -> PhysicsResult<CharacterId>
+  const character::CharacterSettings& settings) -> PhysicsResult<CharacterId>
 {
   if (!physics_module || !node.IsValid()) {
     return Err(PhysicsError::kInvalidArgument);
@@ -169,6 +172,10 @@ auto ScenePhysics::AttachCharacterDetailed(
     != kInvalidAggregateId) {
     return Err(PhysicsError::kAlreadyExists);
   }
+  if (physics_module->GetCharacterIdForNode(scene_tag, node.GetHandle())
+    != kInvalidCharacterId) {
+    return Err(PhysicsError::kAlreadyExists);
+  }
 
   auto& character_api = physics_module->Characters();
   const auto world_id = physics_module->GetWorldId();
@@ -178,8 +185,8 @@ auto ScenePhysics::AttachCharacterDetailed(
     return Err(PhysicsError::kNotInitialized);
   }
 
-  const auto result
-    = character_api.CreateCharacter(world_id, StartAtNode(node, desc));
+  const auto result = character_api.CreateCharacter(
+    world_id, StartAtNode<character::CharacterDesc>(node, settings));
   if (!result.has_value()) {
     return Err(result.error());
   }

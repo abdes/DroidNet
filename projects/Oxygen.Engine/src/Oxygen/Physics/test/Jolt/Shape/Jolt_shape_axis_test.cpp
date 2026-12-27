@@ -282,20 +282,20 @@ NOLINT_TEST_F(JoltShapeAxisTest, CompoundOfOneChildIsThatChildPlaced)
 NOLINT_TEST_F(JoltShapeAxisTest, CompoundWithAPlaneMustBeStatic)
 {
   AssertBackendAvailabilityContract();
-  EXPECT_TRUE(backend::MustBeStatic(CompoundShape {
+  EXPECT_TRUE(MustBeStatic(CompoundShape {
     .children = {
       CompoundShapeChild { .shape = PlaneShape {} },
       CompoundShapeChild { .shape = SphereShape {} },
     },
   }));
-  EXPECT_FALSE(backend::MustBeStatic(CompoundShape {
+  EXPECT_FALSE(MustBeStatic(CompoundShape {
     .children = {
       CompoundShapeChild { .shape = BoxShape {} },
       CompoundShapeChild { .shape = SphereShape {} },
     },
   }));
-  EXPECT_TRUE(backend::MustBeStatic(PlaneShape {}));
-  EXPECT_FALSE(backend::MustBeStatic(ConeShape {}));
+  EXPECT_TRUE(MustBeStatic(PlaneShape {}));
+  EXPECT_FALSE(MustBeStatic(ConeShape {}));
 }
 
 NOLINT_TEST_F(JoltShapeAxisTest, AxialPrimitiveDimensionsRejectInvalidValues)

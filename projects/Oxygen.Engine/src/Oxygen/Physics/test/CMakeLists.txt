@@ -45,6 +45,7 @@ if(OXYGEN_PHYSICS_BACKEND STREQUAL "jolt")
     Jolt
     SOURCES
       "Jolt/Jolt_test_fixture.h"
+      "Jolt/JoltSettings.h"
       "TestBlobBuilders.h"
       "TestBlobBuilders.cpp"
       "Jolt/Body/Jolt_body_basic_test.cpp"

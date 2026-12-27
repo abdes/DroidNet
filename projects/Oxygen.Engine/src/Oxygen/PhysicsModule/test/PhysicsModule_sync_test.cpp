@@ -100,7 +100,7 @@ NOLINT_TEST_F(
   RunFrameStart();
   scene_->Update();
 
-  body::BodyDesc desc {};
+  body::BodySettings desc {};
   desc.type = body::BodyType::kDynamic;
   const auto body = ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, node, desc);
@@ -118,7 +118,7 @@ NOLINT_TEST_F(
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(character);
   EXPECT_NE(*character, kInvalidCharacterId);
   EXPECT_EQ(FakeState().character_create_calls, 1U);
@@ -134,7 +134,7 @@ NOLINT_TEST_F(
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(character);
 
   RunFixedSimulation();
@@ -154,7 +154,7 @@ NOLINT_TEST_F(
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(character);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 9.0F, 8.0F, 7.0F }));
@@ -179,7 +179,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterNodeTransformWrite_Death)
 
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(character);
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 9.0F, 8.0F, 7.0F }));
@@ -196,7 +196,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterNodeTransformWriteAfterMove_Death)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {}));
+      node, character::CharacterSettings {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
   ASSERT_HAS_VALUE(character);
@@ -226,7 +226,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, GetCharacterReturnsHandleForAttachedNode)
 
   const auto attached = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(attached);
 
   const auto queried = ScenePhysics::GetCharacter(
@@ -253,7 +253,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveUpdatesRootNodeTransform)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {}));
+      node, character::CharacterSettings {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
   ASSERT_HAS_VALUE(character);
@@ -285,7 +285,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveWithParentUsesWorldToLocal)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      child, character::CharacterDesc {}));
+      child, character::CharacterSettings {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, child.GetHandle());
   ASSERT_HAS_VALUE(character);
@@ -317,7 +317,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveWithDirtyParentUsesLocalChain)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      child, character::CharacterDesc {}));
+      child, character::CharacterSettings {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, child.GetHandle());
   ASSERT_HAS_VALUE(character);
@@ -346,7 +346,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveThenSyncObserversIsStable)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {}));
+      node, character::CharacterSettings {}));
   const auto character = ScenePhysics::GetCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node.GetHandle());
   ASSERT_HAS_VALUE(character);
@@ -375,9 +375,9 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsWhenCharacterExists)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {}));
+      node, character::CharacterSettings {}));
 
-  body::BodyDesc body_desc {};
+  body::BodySettings body_desc {};
   body_desc.type = body::BodyType::kDynamic;
   EXPECT_FALSE(ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, node, body_desc)
@@ -395,9 +395,9 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyWhenCharacterExists_Death)
 
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {}));
+      node, character::CharacterSettings {}));
 
-  body::BodyDesc body_desc {};
+  body::BodySettings body_desc {};
   body_desc.type = body::BodyType::kDynamic;
   NOLINT_EXPECT_DEATH(
     (void)ScenePhysics::AttachRigidBody(
@@ -414,14 +414,14 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterFailsWhenRigidBodyExists)
   RunFrameStart();
   scene_->Update();
 
-  body::BodyDesc body_desc {};
+  body::BodySettings body_desc {};
   body_desc.type = body::BodyType::kDynamic;
   ASSERT_HAS_VALUE(ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, node, body_desc));
 
   EXPECT_FALSE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
+      node, character::CharacterSettings {})
       .has_value());
 }
 #endif
@@ -434,14 +434,14 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterWhenRigidBodyExists_Death)
   RunFrameStart();
   scene_->Update();
 
-  body::BodyDesc body_desc {};
+  body::BodySettings body_desc {};
   body_desc.type = body::BodyType::kDynamic;
   ASSERT_HAS_VALUE(ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, node, body_desc));
 
   NOLINT_EXPECT_DEATH((void)ScenePhysics::AttachCharacter(
                         observer_ptr<PhysicsModule> { module_.get() }, node,
-                        character::CharacterDesc {}),
+                        character::CharacterSettings {}),
     ".*");
 }
 #endif
@@ -460,7 +460,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsWhenAggregateExists)
   module_->RegisterNodeAggregateMapping(node.GetHandle(), aggregate.value(),
     aggregate::AggregateAuthority::kSimulation);
 
-  body::BodyDesc body_desc {};
+  body::BodySettings body_desc {};
   body_desc.type = body::BodyType::kDynamic;
   EXPECT_FALSE(ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, node, body_desc)
@@ -482,7 +482,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyWhenAggregateExists_Death)
   module_->RegisterNodeAggregateMapping(node.GetHandle(), aggregate.value(),
     aggregate::AggregateAuthority::kSimulation);
 
-  body::BodyDesc body_desc {};
+  body::BodySettings body_desc {};
   body_desc.type = body::BodyType::kDynamic;
   NOLINT_EXPECT_DEATH(
     (void)ScenePhysics::AttachRigidBody(
@@ -507,7 +507,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterFailsWhenAggregateExists)
 
   EXPECT_FALSE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node, character::CharacterDesc {})
+      node, character::CharacterSettings {})
       .has_value());
 }
 #endif
@@ -528,7 +528,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachCharacterWhenAggregateExists_Death)
 
   NOLINT_EXPECT_DEATH((void)ScenePhysics::AttachCharacter(
                         observer_ptr<PhysicsModule> { module_.get() }, node,
-                        character::CharacterDesc {}),
+                        character::CharacterSettings {}),
     ".*");
 }
 #endif
@@ -548,7 +548,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyFailsForUnobservedSceneNode)
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
 
-  body::BodyDesc desc {};
+  body::BodySettings desc {};
   desc.type = body::BodyType::kDynamic;
   const auto body = ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module_.get() }, other_node, desc);
@@ -571,7 +571,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, AttachRigidBodyUnobservedSceneNode_Death)
   ASSERT_TRUE(other_node.IsValid());
   other_scene->Update();
 
-  body::BodyDesc desc {};
+  body::BodySettings desc {};
   desc.type = body::BodyType::kDynamic;
 
   NOLINT_EXPECT_DEATH(
@@ -778,7 +778,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMayGetAnotherParent)
   scene_->Update();
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      guard, character::CharacterDesc {}));
+      guard, character::CharacterSettings {}));
 
   ASSERT_TRUE(scene_->ReparentNode(guard, boat, true));
   scene_->Update();
@@ -900,7 +900,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneCharacters)
   scene_a->Update();
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node_a, character::CharacterDesc {}));
+      node_a, character::CharacterSettings {}));
   EXPECT_EQ(FakeState().characters.size(), 1U);
 
   auto scene_b = std::make_shared<scene::Scene>("SceneBCharacter");
@@ -913,7 +913,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneSwitchDestroysPreviousSceneCharacters)
   scene_b->Update();
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      node_b, character::CharacterDesc {}));
+      node_b, character::CharacterSettings {}));
   EXPECT_EQ(FakeState().characters.size(), 1U);
 
   SetActiveScene(scene_a);
@@ -1042,7 +1042,6 @@ NOLINT_TEST_F(
   const auto created_soft_body
     = soft_bodies.CreateSoftBody(module_->GetWorldId(),
       softbody::SoftBodyDesc {
-        .cluster_count = 4U,
         .settings_blob = soft_body_blob,
       });
   ASSERT_HAS_VALUE(created_soft_body);
@@ -1217,7 +1216,6 @@ NOLINT_TEST_F(
   const auto created_soft_body
     = soft_bodies.CreateSoftBody(module_->GetWorldId(),
       softbody::SoftBodyDesc {
-        .cluster_count = 4U,
         .settings_blob = soft_body_blob,
       });
   ASSERT_HAS_VALUE(created_soft_body);
@@ -1328,7 +1326,6 @@ NOLINT_TEST_F(
   const std::array<uint8_t, 1> soft_body_blob { 0x1U };
   const auto soft_body = soft_bodies.CreateSoftBody(module_->GetWorldId(),
     softbody::SoftBodyDesc {
-      .cluster_count = 4U,
       .settings_blob = soft_body_blob,
     });
   ASSERT_HAS_VALUE(soft_body);
@@ -1372,7 +1369,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DestroyNodeDestroysTrackedCharacter)
   scene_->Update();
   const auto character = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, node,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(character);
   ASSERT_EQ(FakeState().characters.size(), 1U);
 
@@ -1700,7 +1697,6 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
 
   const std::array<uint8_t, 1> soft_body_blob { 1U };
   auto soft_body_desc = softbody::SoftBodyDesc {};
-  soft_body_desc.cluster_count = 2U;
   soft_body_desc.settings_blob = std::span<const uint8_t> {
     soft_body_blob.data(),
     soft_body_blob.size(),
@@ -1741,7 +1737,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharactersDoNotCrowdOutBodies)
   ASSERT_HAS_VALUE(body);
   ASSERT_HAS_VALUE(
     ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
-      sailor, character::CharacterDesc {}));
+      sailor, character::CharacterSettings {}));
 
   constexpr auto kBodyOfSailor = BodyId { 1000U };
   constexpr auto kPlace = Vec3 { 0.0F, 0.0F, 3.0F };
@@ -1766,7 +1762,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterStartsWhereItsNodeWasPutNow)
 
   const auto attached = ScenePhysics::AttachCharacter(
     observer_ptr<PhysicsModule> { module_.get() }, *sailor,
-    character::CharacterDesc {});
+    character::CharacterSettings {});
   ASSERT_HAS_VALUE(attached);
   EXPECT_EQ(
     FakeState().characters.at(*attached).position, Vec3(10.0F, 2.0F, 0.0F));
@@ -1782,7 +1778,6 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SoftBodyKeepsTheTurnOfThisFrame)
   const auto soft_body
     = module_->SoftBodies().CreateSoftBody(module_->GetWorldId(),
       softbody::SoftBodyDesc {
-        .cluster_count = 4U,
         .settings_blob = kSettings,
       });
   ASSERT_HAS_VALUE(soft_body);

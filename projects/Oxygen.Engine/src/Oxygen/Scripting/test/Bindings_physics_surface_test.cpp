@@ -177,7 +177,7 @@ function on_fixed_simulation()
     },
     constraint_settings_blob = "x",
   }) ~= nil then error("vehicle.create must be blocked in fixed_simulation") end
-  if physics.soft_body.create({ cluster_count = 1 }) ~= nil then error("soft_body.create must be blocked in fixed_simulation") end
+  if physics.soft_body.create({}) ~= nil then error("soft_body.create must be blocked in fixed_simulation") end
 end
 )lua" },
     .chunk_name = ScriptChunkName { "physics_fixed_sim_block" },

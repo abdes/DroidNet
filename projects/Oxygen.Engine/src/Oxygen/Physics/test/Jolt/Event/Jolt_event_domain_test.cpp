@@ -287,10 +287,9 @@ NOLINT_TEST_F(
   const auto trigger_body = bodies.CreateBody(world_id, trigger_desc);
   ASSERT_TRUE(trigger_body.has_value());
 
-  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob(4U);
+  const auto soft_body_settings_blob = MakeSoftBodySettingsBlob();
   const auto soft_body = soft_bodies.CreateSoftBody(world_id,
     softbody::SoftBodyDesc {
-      .cluster_count = 4U,
       .initial_position = Vec3 { 0.0F, 3.0F, 0.0F },
       .settings_blob = soft_body_settings_blob,
       .solver_iteration_count = 8U,

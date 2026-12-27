@@ -6,12 +6,9 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <span>
-#include <string_view>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -19,37 +16,19 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Config/PathFinder.h>
-#include <Oxygen/Content/CollisionShapeData.h>
 #include <Oxygen/Content/InputContextHydration.h>
-#include <Oxygen/Content/ResourceKey.h>
-#include <Oxygen/Content/ResourceTable.h>
+#include <Oxygen/Content/ResidencyPolicy.h>
 #include <Oxygen/Core/Types/AssetKey.h>
-#include <Oxygen/Data/PakFormat.h>
-#include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Data/ScriptResource.h>
-#include <Oxygen/Engine/ModuleEvent.h>
-#include <Oxygen/Engine/ModuleManager.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/Physics/Shape/ShapeDesc.h>
 #include <Oxygen/Scene/SceneNode.h>
 
 namespace oxygen::content {
 class IAssetLoader;
-class ContentLoadScope;
 } // namespace oxygen::content
 
 namespace oxygen::data {
 class SceneAsset;
-class PhysicsSceneAsset;
-class PhysicsResource;
-class InputActionAsset;
-class InputMappingContextAsset;
-class ScriptResource; // Add forward declaration for ScriptResource
 } // namespace oxygen::data
-
-namespace oxygen {
-class AsyncEngine;
-}
 
 namespace oxygen::scripting {
 class IScriptCompilationService;
@@ -58,18 +37,17 @@ class IScriptSourceResolver;
 
 namespace oxygen::scene {
 class Scene;
-class SceneEnvironment;
 } // namespace oxygen::scene
+
 namespace oxygen::physics {
-class PhysicsModule;
-}
+class CookedScenePhysics;
+} // namespace oxygen::physics
 
 namespace oxygen::examples {
 
 //! Result payload for a completed scene load.
 struct PendingSceneSwap {
   std::shared_ptr<data::SceneAsset> asset;
-  std::shared_ptr<data::PhysicsSceneAsset> physics_asset;
   data::AssetKey scene_key;
 };
 
@@ -79,6 +57,11 @@ struct BuiltScene {
   scene::SceneNode camera;
   //! The input contexts the scene starts with once it is active.
   std::vector<content::StartingInputContext> input_contexts;
+  //! The nodes of the scene, by their index in its file.
+  std::vector<scene::SceneNode> nodes;
+  //! The physics of the scene, to be started by the physics module; null when
+  //! it has none.
+  std::shared_ptr<const physics::CookedScenePhysics> physics;
 };
 
 //! Async scene loading and instantiation service.
@@ -94,7 +77,7 @@ class SceneLoaderService
 public:
   //! Create the service with the asset loader and initial viewport size.
   SceneLoaderService(content::IAssetLoader& loader, Extent<uint32_t> viewport,
-    std::filesystem::path source_pak_path, observer_ptr<AsyncEngine> engine,
+    std::filesystem::path source_pak_path,
     observer_ptr<scripting::IScriptCompilationService> compilation_service,
     PathFinder path_finder);
   //! Destroy the loader service.
@@ -119,12 +102,10 @@ public:
   //! Build the runtime scene from a loaded asset.
   //! Instantiates `asset` into `scene` (engine scene instantiation with
   //! scripts) and returns the camera to view through, a fallback camera when
-  //! the scene has none, with the input contexts the scene starts with.
+  //! the scene has none, with the input contexts the scene starts with and its
+  //! physics, loaded and not started. Throws when the physics does not load.
   auto BuildSceneAsync(scene::Scene& scene,
     std::shared_ptr<const data::SceneAsset> asset) -> co::Co<BuiltScene>;
-  //! Hydrate physics sidecar after scene graph/runtime components are built.
-  auto HydratePhysicsSidecar(const data::PhysicsSceneAsset& physics_asset)
-    -> co::Co<>;
 
   //! Mark the result as consumed and begin cleanup.
   void MarkConsumed();
@@ -133,79 +114,7 @@ public:
 
 private:
   //! Handle completion of the async scene load.
-  void OnSceneLoaded(
-    std::shared_ptr<data::SceneAsset> asset, content::ContentLoadScope scope);
-  //! Handle completion of the async physics sidecar load.
-  void OnPhysicsSceneLoaded(std::shared_ptr<data::SceneAsset> scene_asset,
-    data::AssetKey sidecar_key,
-    std::shared_ptr<data::PhysicsSceneAsset> physics_asset);
-  //! Resolve the mandatory physics sidecar key for the scene.
-
-  //! Track module lifecycle and cache PhysicsModule when available.
-  void OnModuleAttached(const engine::ModuleEvent& event);
-  //! Resolve a live PhysicsModule instance, refreshing cached pointer.
-  auto ResolvePhysicsModule() -> observer_ptr<physics::PhysicsModule>;
-  //! Hydrate supported physics bindings from sidecar into runtime scene.
-  void HydratePhysicsBindings(const data::PhysicsSceneAsset& physics_asset);
-  //! Begin one hydration window and activate transform-readiness guard.
-  void BeginHydrationWindow();
-  //! End hydration window and invalidate transform-readiness guard.
-  void EndHydrationWindow() noexcept;
-  //! Ensure world transforms are materialized exactly once per hydration
-  //! window.
-  void ResolveHydrationTransforms();
-  //! Read world-space pose for a runtime node after hydration barrier.
-  auto ReadHydrationWorldPose(size_t node_index) const -> std::pair<Vec3, Quat>;
-  using PhysicsPayloads = std::unordered_map<content::ResourceKey,
-    std::shared_ptr<data::PhysicsResource>>;
-  auto FindHydrationPayload(content::ResourceKey key) const noexcept
-    -> observer_ptr<const data::PhysicsResource>;
-  //! Acquire payload owners for the complete sidecar hydration window.
-  auto PreloadPhysicsDependencyResources(
-    const data::PhysicsSceneAsset& physics_asset) -> co::Co<PhysicsPayloads>;
-  //! Attach rigid-body bindings; hard-fail on invalid/unsupported data.
-  void HydrateRigidBodyBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::RigidBodyBindingRecord> bindings,
-    const std::unordered_set<uint32_t>& ccd_forbidden_node_indices);
-  //! Attach character bindings; hard-fail on invalid/unsupported data.
-  void HydrateCharacterBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::CharacterBindingRecord> bindings);
-  //! Attach soft-body bindings and register aggregate mappings.
-  void HydrateSoftBodyBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::SoftBodyBindingRecord> bindings);
-  //! Attach vehicle bindings and register aggregate mappings.
-  void HydrateVehicleBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::VehicleBindingRecord> bindings,
-    std::span<const data::pak::physics::VehicleWheelBindingRecord>
-      wheel_bindings);
-  //! Attach aggregate bindings and register aggregate mappings.
-  void HydrateAggregateBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::AggregateBindingRecord> bindings,
-    std::span<const data::pak::physics::RigidBodyBindingRecord>
-      rigid_body_bindings);
-  //! Attach collider-only bindings as static trigger bodies.
-  void HydrateColliderBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::ColliderBindingRecord> bindings);
-  //! Attach joint bindings between already-hydrated rigid bodies.
-  void HydrateJointBindings(physics::PhysicsModule& physics_module,
-    std::span<const data::pak::physics::JointBindingRecord> bindings);
-  //! Resolve and decode cooked collision shape descriptor by asset key.
-  auto ResolveCollisionShapeAsset(const data::AssetKey& shape_asset_key,
-    std::string_view binding_kind, uint32_t node_index)
-    -> content::CollisionShapeData;
-  //! Resolve and decode cooked physics material descriptor by asset key.
-  auto ResolvePhysicsMaterialAsset(const data::AssetKey& material_asset_key,
-    std::string_view binding_kind, uint32_t node_index)
-    -> data::pak::physics::PhysicsMaterialAssetDesc;
-  //! The shape of the simulation that a cooked one describes.
-  auto MakeShape(const content::CollisionShapeData& cooked,
-    std::string_view binding_kind, uint32_t node_index) const
-    -> physics::shape::ShapeDesc;
-
-  //! Legacy hook for geometry dependency readiness (currently no-op).
-  void QueueGeometryDependencies(const data::SceneAsset& asset);
-  //! Clear local pin bookkeeping (non-destructive).
-  void ClearGeometryReadiness();
+  void OnSceneLoaded(std::shared_ptr<data::SceneAsset> asset);
 
   //! Ensure active camera is valid and viewport is applied.
   void EnsureCameraAndViewport(scene::Scene& scene);
@@ -222,6 +131,8 @@ private:
   PathFinder path_finder_;
 
   PendingSceneSwap swap_ {};
+  //! What was mounted when the load began; the physics comes from it too.
+  content::ContentLoadScope load_scope_;
   std::vector<scene::SceneNode> runtime_nodes_;
   scene::SceneNode active_camera_;
   bool ready_ { false };
@@ -229,17 +140,6 @@ private:
   bool consumed_ { false };
   int linger_frames_ { 0 };
 
-  std::unordered_set<data::AssetKey> pending_geometry_keys_;
-  std::vector<data::AssetKey> ready_geometry_keys_;
-
-  PhysicsPayloads hydration_payloads_;
-  observer_ptr<const data::PhysicsSceneAsset> current_physics_context_;
-  observer_ptr<scene::Scene> runtime_scene_;
-  bool hydration_window_active_ { false };
-  bool hydration_transforms_resolved_ { false };
-  observer_ptr<AsyncEngine> engine_;
-  engine::ModuleManager::Subscription physics_module_subscription_;
-  observer_ptr<physics::PhysicsModule> physics_module_;
   observer_ptr<scripting::IScriptCompilationService> compilation_service_;
   std::unique_ptr<scripting::IScriptSourceResolver> source_resolver_;
 };

@@ -26,15 +26,14 @@ struct JoltCharacterTuning final {
   float hit_reduction_cos_max_angle { 0.0F };
 };
 
-struct CharacterDesc final {
+//! What a character is, and not where.
+struct CharacterSettings {
   //! What stops it. A capsule fits best, since it has no edge that catches.
   PlacedShape shape {
     .geometry = CapsuleShape { .radius = 0.5F, .half_height = 1.0F },
   };
   //! What rays and moving bodies meet. Without it, they meet `shape`.
   std::optional<PlacedShape> inner_shape;
-  Vec3 initial_position { 0.0F, 0.0F, 0.0F };
-  Quat initial_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   //! How it presses on what it stands on.
   float mass_kg { 80.0F };
   //! The steepest ground it walks on. Steeper ground is a wall.
@@ -57,6 +56,12 @@ struct CharacterDesc final {
   CollisionLayer collision_layer { kCollisionLayerDefault };
   CollisionMask collision_mask { kCollisionMaskAll };
   uint64_t user_data { 0 };
+};
+
+//! A character and where it starts in the world.
+struct CharacterDesc final : CharacterSettings {
+  Vec3 initial_position { 0.0F, 0.0F, 0.0F };
+  Quat initial_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
 };
 
 //! What a character is to do for the time of one move.

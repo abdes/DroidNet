@@ -37,7 +37,8 @@ OXYGEN_DEFINE_FLAGS_OPERATORS(BodyFlags)
 
 OXGN_PHYS_NDAPI auto to_string(BodyFlags value) -> std::string;
 
-struct BodyDesc final {
+//! What a body is, and not where.
+struct BodySettings {
   BodyType type { BodyType::kStatic };
   BodyFlags flags { BodyFlags::kEnableGravity };
   /*! Convenience initial shape.
@@ -50,8 +51,6 @@ struct BodyDesc final {
   Vec3 shape_local_position { 0.0F, 0.0F, 0.0F };
   Quat shape_local_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   Vec3 shape_local_scale { 1.0F, 1.0F, 1.0F };
-  Vec3 initial_position { 0.0F, 0.0F, 0.0F };
-  Quat initial_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   float mass_kg { 1.0F };
   float linear_damping { 0.05F };
   float angular_damping { 0.05F };
@@ -60,6 +59,12 @@ struct BodyDesc final {
   float restitution { 0.0F };
   CollisionLayer collision_layer { kCollisionLayerDefault };
   CollisionMask collision_mask { kCollisionMaskAll };
+};
+
+//! A body and where it starts in the world.
+struct BodyDesc final : BodySettings {
+  Vec3 initial_position { 0.0F, 0.0F, 0.0F };
+  Quat initial_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
 };
 
 } // namespace oxygen::physics::body

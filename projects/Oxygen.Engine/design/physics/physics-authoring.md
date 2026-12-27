@@ -359,9 +359,9 @@ gas, brake and steering, and the simulation does the rest.
 
 - **Wheels** are nodes with a rigid body of their own. The vehicle finds the
   ground beneath them itself. So a wheel's body is best kinematic, only notices,
-  and has an empty mask. A wheel names its axle, counted from the front, and its
-  side. The front is the [engine's forward](../../src/Oxygen/Core/Constants.h),
-  -Y.
+  and has an empty mask. A static one is refused, since it would stay behind. A
+  wheel names its axle, counted from the front, and its side. The front is the
+  [engine's forward](../../src/Oxygen/Core/Constants.h), -Y.
 - The **engine** has a largest torque. Its curve gives the share of it that is
   there at each share of the highest engine speed. Its inertia says how slowly
   it speeds up.

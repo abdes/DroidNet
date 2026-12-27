@@ -2,9 +2,8 @@
 
 - **Purpose:** What the person who makes a level decides about how its objects
   move and collide, and how those decisions reach the running simulation.
-- **Status:** Partly built. The examples, not the physics module, create the
-  bodies ([beginning and end](scene-and-simulation.md#beginning-and-end)), and
-  [part of what an author can state](#what-has-no-effect-yet) does nothing yet.
+- **Status:** Partly built.
+  [Part of what an author can state](#what-has-no-effect-yet) does nothing yet.
 - **Reviewed:** 2026-12-23
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -128,8 +127,9 @@ What they promise:
   the scene it was cooked for, or an error that names the broken rule. Given a
   scene, it says whether it is that one.
 - **The loader** hands out a physics scene when its shapes and materials are in
-  memory and its prepared data has been found. That data is read later, when the
-  host builds the bodies.
+  memory and its prepared data has been found.
+- **The physics module** creates everything that a physics scene describes, or
+  nothing. It has read the prepared data before.
 
 ### What a designer can say
 
@@ -147,8 +147,9 @@ Each kind of binding is a statement about a node.
 
 A node has at most one binding of each kind. Joints are the exception, since a
 post can hold two gates. It also has at most one body, so a rigid body, a
-collider, a character and a soft body exclude each other. A second one is not
-refused yet ([#173](https://github.com/abdes/DroidNet/issues/173)).
+collider, a character and a soft body exclude each other. With a second one, the
+physics does not start. The cook does not refuse it yet
+([#173](https://github.com/abdes/DroidNet/issues/173)).
 
 A rigid body has one of three types. A _static_ body never moves, like the arch.
 A _dynamic_ body belongs to the simulation, like a crate. A _kinematic_ body is
@@ -258,16 +259,18 @@ the physics of a lamp.
 
 ### When the physics cannot start
 
-The physics is loaded [by the host](../content/asset-loader.md#dependencies),
+The physics is loaded [for the host](../content/asset-loader.md#dependencies),
 after its scene and as a separate asset. The scene's own load only finds out
 which physics belongs to it. So a missing shape stops the physics, not the scene
 (S7). The physics is not handed out with one crate less: the player would fall
-through, and nothing would say why.
+through, and nothing would say why. The host gets the reason in words that an
+author can use: which node, which kind of binding, and the setting that is
+wrong.
 
 What follows is the host's decision. A courtyard without physics is a picture,
-which is enough for a tool that shows scenes and useless for a game. The
-examples do not start a scene whose physics does not load. A scene that never
-had physics is no fault, and runs as it is (S11).
+which is enough for a tool that shows scenes and useless for a game. The player
+and the examples do not show a scene whose physics does not start. A scene that
+never had physics is no fault, and runs as it is (S11).
 
 ### What has no effect yet
 
@@ -315,27 +318,30 @@ sequenceDiagram
   participant L as Asset loader
   participant H as Host
   participant P as Physics module
-  L->>H: 1. scene, key of<br/>its physics
-  H->>L: 2. physics, by key
-  L-->>H: physics, shapes,<br/>materials
-  Note over H: 3. do the two fit?
+  L->>H: 1. scene
+  H->>P: 2. its physics?
+  P->>L: physics, by key
+  L-->>P: physics, shapes,<br/>materials, data
+  Note over P: 3. do the two fit?
+  P-->>H: ready
   Note over H: 4. build the nodes
-  H->>P: 5. bodies, then<br/>what joins them
+  H->>P: 5. start on these nodes
+  Note over P: bodies, then<br/>what joins them
 ```
 
 1. The game asks for the courtyard. The load also finds the physics that names
    it: twenty crates that name one shape, the arch, the gate, its post, a hinge
    and a flag.
-2. The game asks for that physics, in the same
+2. The game asks the physics module to load that physics, in the same
    [view of the mounts](../content/asset-loader.md#mounts-and-views) as the
-   scene.
-3. Key, number of nodes and layout agree.
-4. The nodes exist and their places in the world are known. A body starts where
-   its node is, whatever its parents are.
-5. All prepared data is read before the first body is created, so no body waits
-   for a file. A later kind refers to an earlier one, so the order is fixed:
-   rigid bodies, colliders, characters, soft bodies, joints, vehicles, groups.
-   From here on, [scene and simulation](scene-and-simulation.md) applies.
+   scene. All prepared data is read here, so no body waits for a file later.
+3. Key, number of nodes, layout and backend agree.
+4. The nodes exist.
+5. The module creates the bodies just before the scene is shown. A body starts
+   where its node is, whatever its parents are. A later kind refers to an
+   earlier one, so the order is fixed: rigid bodies, colliders, characters, soft
+   bodies, joints, vehicles, groups. From here on,
+   [scene and simulation](scene-and-simulation.md) applies.
 
 ## Decisions
 

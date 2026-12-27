@@ -28,7 +28,7 @@ local function pressed(action)
 end
 
 function script.on_gameplay(self, dt)
-  -- The physics of a scene comes a moment after its nodes.
+  -- Without its physics, the scene has no vehicle to drive.
   local vehicle = vehicle_api.get_exact(self.node)
   if vehicle == nil then
     return

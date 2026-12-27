@@ -41,7 +41,9 @@ namespace engine {
 }
 namespace data {
   class SceneAsset;
-  class PhysicsSceneAsset;
+}
+namespace physics {
+  class CookedScenePhysics;
 }
 } // namespace oxygen
 
@@ -133,8 +135,12 @@ private:
 
   auto ResetMainViewState(observer_ptr<engine::FrameContext> context = nullptr)
     -> void;
-  auto ClearSceneRuntime(const char* reason) -> void;
+  auto ClearSceneRuntime(observer_ptr<engine::FrameContext> context = nullptr)
+    -> void;
   auto StageFallbackScene() -> void;
+  auto ReplaceWithFallbackScene(observer_ptr<engine::FrameContext> context)
+    -> void;
+  auto StartStagedPhysics(observer_ptr<engine::FrameContext> context) -> void;
 
   auto ApplySkyLightLifecycleProofToggle(
     oxygen::scene::Scene& scene, std::uint64_t frame_index) -> void;
@@ -145,6 +151,10 @@ private:
     std::filesystem::path source_path;
     std::string scene_name;
   };
+  struct StagedPhysics {
+    std::vector<scene::SceneNode> nodes;
+    std::shared_ptr<const physics::CookedScenePhysics> physics;
+  };
 
   // Scene and rendering.
   host::ActiveScene active_scene_;
@@ -154,8 +164,8 @@ private:
 
   std::shared_ptr<oxygen::examples::SceneLoaderService> scene_loader_;
   bool scene_load_cancel_requested_ { false };
-  std::shared_ptr<data::PhysicsSceneAsset> pending_physics_sidecar_;
-  bool scene_published_this_frame_ { false };
+  //! The physics of the staged scene, which starts when it is published.
+  std::optional<StagedPhysics> staged_physics_;
 
   // Content and scene state
   std::optional<data::AssetKey> current_scene_key_;

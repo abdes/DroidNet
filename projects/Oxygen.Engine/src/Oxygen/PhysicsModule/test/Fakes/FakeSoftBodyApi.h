@@ -27,7 +27,7 @@ public:
     if (world_id != state_->world_id || !state_->world_created) {
       return Err(PhysicsError::kWorldNotFound);
     }
-    if (desc.cluster_count == 0U || desc.settings_blob.empty()) {
+    if (desc.settings_blob.empty()) {
       return Err(PhysicsError::kInvalidArgument);
     }
 
@@ -109,7 +109,7 @@ public:
   }
 
 private:
-  observer_ptr<BackendState> state_ {};
+  observer_ptr<BackendState> state_;
 };
 
 } // namespace oxygen::physics::test::detail

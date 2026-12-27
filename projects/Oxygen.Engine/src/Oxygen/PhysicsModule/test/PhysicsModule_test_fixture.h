@@ -102,14 +102,17 @@ protected:
     RunFrameStart();
     scene_->Update();
 
-    body::BodyDesc desc {};
+    body::BodySettings desc {};
     desc.type = type;
     return ScenePhysics::AttachRigidBody(
       observer_ptr<PhysicsModule> { module_.get() }, node, desc);
   }
 
+  //! A new frame begins with this scene.
   auto SetActiveScene(std::shared_ptr<scene::Scene> scene) -> void
   {
+    frame_.SetCurrentPhase(
+      core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
     scene_ = std::move(scene);
     frame_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }
@@ -121,9 +124,9 @@ protected:
 
   std::shared_ptr<scene::Scene> scene_;
   engine::FrameContext frame_;
-  co::testing::TestEventLoop loop_ {};
+  co::testing::TestEventLoop loop_;
   std::unique_ptr<PhysicsModule> module_;
-  observer_ptr<detail::FakePhysicsSystem> fake_physics_ {};
+  observer_ptr<detail::FakePhysicsSystem> fake_physics_;
 };
 
 } // namespace oxygen::physics::test

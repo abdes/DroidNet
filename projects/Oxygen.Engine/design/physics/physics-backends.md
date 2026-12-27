@@ -257,7 +257,7 @@ ten parts would be built ten times.
 
 - **One caller at a time.** The domains are not made for several threads. All
   calls come from the phases of the frame, between two steps.
-- **How much fits** into a world is fixed: see
+- **How much fits** into a world is decided when it is made: see
   [contact and queries](contact-and-queries.md#limits).
 - **One world** exists today, for the scene in play.
 - **Gravity** points down along Z, and is set for a world as a whole.

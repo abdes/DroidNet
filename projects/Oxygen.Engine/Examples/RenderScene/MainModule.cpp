@@ -46,6 +46,8 @@
 #include <Oxygen/Host/HostViews.h>
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/PhysicsModule/CookedScenePhysics.h>
+#include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Environment/EnvironmentInterfaces.h>
@@ -192,7 +194,7 @@ auto MainModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
     pending_scene_load_.reset();
     scene_load_cancel_requested_ = false;
     scene_loader_.reset();
-    pending_physics_sidecar_.reset();
+    staged_physics_.reset();
     active_scene_load_key_.reset();
 
     // The scene is looked for in the mounted sources first; the cooked
@@ -216,7 +218,7 @@ void MainModule::OnShutdown() noexcept
   auto& shell = GetShell();
   shell.CancelContentImport();
   ReleaseCurrentSceneAsset("module shutdown");
-  ClearSceneRuntime("module shutdown");
+  ClearSceneRuntime();
   Base::OnShutdown();
 }
 
@@ -224,24 +226,17 @@ auto MainModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
   -> void
 {
   DCHECK_NOTNULL_F(context);
-  scene_published_this_frame_ = false;
 
   // Scene swaps and clears happen at frame start only: the frame context
   // keeps a non-owning scene pointer for the rest of the frame. The host
   // publishes a staged scene in the base frame start; retire the main view's
   // history before, so it cannot carry over to the new scene.
   if (pending_scene_clear_) {
-    loaded_scene_active_ = false;
     LOG_F(INFO, "RenderScene: Applying deferred scene clear at frame start");
-    ResetMainViewState(context);
-    active_scene_ = {};
-    main_camera_ = {};
-    scene_loader_.reset();
-    active_scene_load_key_.reset();
-    Stage().Clear();
-    StageFallbackScene();
+    ReplaceWithFallbackScene(context);
     pending_scene_clear_ = false;
   }
+  StartStagedPhysics(context);
   if (Stage().HasStagedScene()) {
     ResetMainViewState(context);
   }
@@ -264,7 +259,6 @@ auto MainModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
 auto MainModule::OnScenePublished(engine::FrameContext& context) -> void
 {
   Base::OnScenePublished(context);
-  scene_published_this_frame_ = true;
   loaded_scene_active_ = current_scene_key_.has_value();
   active_scene_ = Stage().GetActiveScene();
   main_camera_ = Stage().TakePublishedMainCamera();
@@ -358,7 +352,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     scene_load_cancel_requested_ = false;
     pending_scene_load_.reset();
     scene_loader_.reset();
-    pending_physics_sidecar_.reset();
+    staged_physics_.reset();
     active_scene_load_key_.reset();
   }
 
@@ -374,7 +368,6 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           request.source_kind == data::CookedSourceKind::kPak
             ? request.source_path
             : std::filesystem::path {},
-          observer_ptr { Host().engine.get() },
           observer_ptr { &Host().engine->GetScriptCompilationService() },
           PathFinder(std::make_shared<const PathFinderConfig>(
                        Host().engine->GetEngineConfig().path_finder_config),
@@ -400,7 +393,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     }
   }
 
-  if (scene_loader_ && !Stage().HasStagedScene() && !pending_physics_sidecar_) {
+  if (scene_loader_ && !Stage().HasStagedScene()) {
     if (scene_loader_->IsReady()) {
       auto loader = scene_loader_;
       auto swap = loader->GetResult();
@@ -426,10 +419,8 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         auto built = BuiltScene {};
         try {
           built = co_await loader->BuildSceneAsync(*staged_scene, swap.asset);
-          pending_physics_sidecar_ = swap.physics_asset;
         } catch (const std::exception& ex) {
           Stage().DiscardStagedScene();
-          pending_physics_sidecar_.reset();
           LOG_F(ERROR,
             "RenderScene: Scene build/hydration failed (scene_key={} "
             "error='{}')",
@@ -445,7 +436,6 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
           co_return;
         } catch (...) {
           Stage().DiscardStagedScene();
-          pending_physics_sidecar_.reset();
           LOG_F(ERROR,
             "RenderScene: Scene build/hydration failed (scene_key={} "
             "error='unknown')",
@@ -464,13 +454,18 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
 
         Stage().SetStagedMainCamera(std::move(built.camera));
         Stage().SetStagedInputContexts(std::move(built.input_contexts));
+        if (built.physics != nullptr) {
+          staged_physics_ = StagedPhysics {
+            .nodes = std::move(built.nodes),
+            .physics = std::move(built.physics),
+          };
+        }
         active_scene_asset_pin_ = swap.asset;
         current_scene_key_ = swap.scene_key;
         LOG_F(INFO,
           "RenderScene: Scene build staged successfully "
-          "(scene_key={} physics_sidecar={})",
-          data::to_string(swap.scene_key),
-          pending_physics_sidecar_ ? "pending" : "none");
+          "(scene_key={} physics={})",
+          data::to_string(swap.scene_key), staged_physics_.has_value());
       } else {
         LOG_F(ERROR, "RenderScene: Scene build missing asset or loader");
         if (const auto vm = shell.GetContentVm()) {
@@ -481,7 +476,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       }
 
       scene_loader_ = std::move(loader);
-      if (scene_loader_ && !pending_physics_sidecar_) {
+      if (scene_loader_) {
         scene_loader_->MarkConsumed();
       }
     } else if (scene_loader_->IsFailed()) {
@@ -497,34 +492,6 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       scene_loader_.reset();
     } else if (scene_loader_->IsConsumed() && scene_loader_->Tick()) {
       scene_loader_.reset();
-    }
-  }
-
-  if (pending_physics_sidecar_) {
-    const bool can_hydrate_now = active_scene_.IsValid()
-      && !Stage().HasStagedScene() && !scene_published_this_frame_
-      && scene_loader_ && !scene_loader_->IsFailed();
-    if (can_hydrate_now) {
-      try {
-        co_await scene_loader_->HydratePhysicsSidecar(
-          *pending_physics_sidecar_);
-        LOG_F(
-          INFO, "RenderScene: Deferred physics sidecar hydration completed");
-        pending_physics_sidecar_.reset();
-        scene_loader_->MarkConsumed();
-      } catch (const std::exception& ex) {
-        LOG_F(ERROR, "RenderScene: Deferred physics hydration failed: {}",
-          ex.what());
-        pending_physics_sidecar_.reset();
-        if (active_scene_load_key_.has_value()) {
-          if (const auto vm = shell.GetContentVm()) {
-            vm->NotifySceneLoadCompleted(
-              *active_scene_load_key_, false, ex.what());
-          }
-          active_scene_load_key_.reset();
-        }
-        scene_loader_->MarkConsumed();
-      }
     }
   }
 
@@ -638,15 +605,51 @@ auto MainModule::ResetMainViewState(
   main_view_state_.Reset(context, ResolveRenderer(), main_view_id_);
 }
 
-auto MainModule::ClearSceneRuntime(const char* /*reason*/) -> void
+auto MainModule::ClearSceneRuntime(
+  const observer_ptr<engine::FrameContext> context) -> void
 {
-  ResetMainViewState();
+  loaded_scene_active_ = false;
+  ResetMainViewState(context);
   active_scene_ = {};
   main_camera_ = {};
   scene_loader_.reset();
-  pending_physics_sidecar_.reset();
+  staged_physics_.reset();
   active_scene_load_key_.reset();
   Stage().Clear();
+}
+
+auto MainModule::ReplaceWithFallbackScene(
+  const observer_ptr<engine::FrameContext> context) -> void
+{
+  ClearSceneRuntime(context);
+  StageFallbackScene();
+}
+
+//! A scene whose physics does not start is not shown. The one before it has
+//! lost its physics by then, so it goes too.
+auto MainModule::StartStagedPhysics(
+  const observer_ptr<engine::FrameContext> context) -> void
+{
+  const auto staged = std::exchange(staged_physics_, std::nullopt);
+  if (!staged.has_value() || !Stage().HasStagedScene()) {
+    return;
+  }
+  const auto module = Host().engine->GetModule<physics::PhysicsModule>();
+  CHECK_F(module.has_value(), "RenderScene runs with the physics module");
+  const auto started = module->get().StartScenePhysics(
+    *Stage().GetStagedScene(), staged->nodes, *staged->physics);
+  if (!started.has_error()) {
+    return;
+  }
+  LOG_F(ERROR, "RenderScene: The physics of the scene does not start: {}",
+    started.error().message);
+  if (const auto vm = GetShell().GetContentVm();
+    vm && active_scene_load_key_.has_value()) {
+    vm->NotifySceneLoadCompleted(
+      *active_scene_load_key_, false, started.error().message);
+  }
+  ReleaseCurrentSceneAsset("physics does not start");
+  ReplaceWithFallbackScene(context);
 }
 
 auto MainModule::StageFallbackScene() -> void

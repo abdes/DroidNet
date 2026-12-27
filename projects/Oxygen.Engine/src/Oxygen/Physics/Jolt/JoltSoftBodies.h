@@ -47,11 +47,10 @@ public:
 private:
   struct SoftBodyState final {
     WorldId world_id { kInvalidWorldId };
-    JPH::BodyID jolt_body_id {};
+    JPH::BodyID jolt_body_id;
     BodyId registered_body_id { kInvalidBodyId };
-    uint32_t cluster_count { 0U };
     softbody::SoftBodyMaterialParams material_params {};
-    std::vector<uint8_t> settings_blob {};
+    std::vector<uint8_t> settings_blob;
     Vec3 settings_scale { 1.0F, 1.0F, 1.0F };
     CollisionLayer collision_layer { kCollisionLayerDefault };
     CollisionMask collision_mask { kCollisionMaskAll };
@@ -79,15 +78,15 @@ private:
   [[nodiscard]] auto ConsumePendingStructuralChangeCount(WorldId world_id)
     -> size_t;
 
-  observer_ptr<JoltWorld> world_ {};
-  mutable std::mutex mutex_ {};
+  observer_ptr<JoltWorld> world_;
+  mutable std::mutex mutex_;
   static constexpr uint32_t kSoftBodyAggregateIdBase { 0x30000000U };
   static constexpr uint32_t kSoftBodyAggregateIdMax { 0x3FFFFFFFU };
   uint32_t next_soft_body_id_ { kSoftBodyAggregateIdBase };
-  std::unordered_map<AggregateId, SoftBodyState> soft_bodies_ {};
-  std::unordered_map<WorldId, size_t> pending_structural_changes_ {};
+  std::unordered_map<AggregateId, SoftBodyState> soft_bodies_;
+  std::unordered_map<WorldId, size_t> pending_structural_changes_;
   std::unordered_map<AggregateId, softbody::SoftBodyMaterialParams>
-    pending_material_rebuilds_ {};
+    pending_material_rebuilds_;
 };
 
 } // namespace oxygen::physics::jolt

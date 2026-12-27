@@ -74,10 +74,9 @@ writes mounts the cooked root and binds the project's source mounts, so editing
 a scene's script reloads it while playing; `Tools/play <Example> -- --help`
 lists the player's options.
 
-`Tools/play` runs a scene's rendering, scripts and input, but not its physics:
-`Oxygen.Player` has no physics module and reads no physics sidecar, so a scene
-with one, such as `PhysicsDomains`, loads with no issues and its bodies stay
-still. Load such a scene in RenderScene itself, which hydrates the sidecar.
+`Tools/play` runs a scene as a game would: its rendering, scripts, input and
+physics. A scene whose physics cannot start is not shown, and the window says
+why.
 
 RenderScene's ad-hoc model imports go to `.scratch`, a scratch project that
 mounts the examples' `Showcase` mount (`Showcase/Content`), with the local
@@ -317,7 +316,7 @@ Check each stage when confirming a load or investigating an empty viewport.
 | Loaded        | `SceneLoader: Scene summary` with expected counts; no dependency/hash failures.                                  |
 | Built         | Renderable/material/light/script attachment diagnostics and `Scene build staged successfully`.                   |
 | Published     | A subsequent `Published staged scene at frame-start` for that load. Startup fallback publication does not count. |
-| Physics ready | If present: sidecar validation and `Deferred physics sidecar hydration completed`.                               |
+| Physics ready | If present: `Physics of scene ... started`, with the number of bodies.                                           |
 | Rendered      | Native viewport inspection and screenshot after loading, uploads, scripts, and exposure settle.                  |
 
 Also check camera motion, resize, and scene switching. Compare loose/PAK loads
@@ -417,19 +416,18 @@ palette.
 
 ## Troubleshooting
 
-| Symptom                                          | Check first                                                                                                                                                                                                                                                                         |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Missing/wrong scene                              | Index exists; exact token; logged source path; persisted mounts/duplicate generations.                                                                                                                                                                                              |
-| Successful exit before content appears           | Frame budget expired during loading. Increase it and verify publication before capture.                                                                                                                                                                                             |
-| Black, tiny, or offscreen scene                  | Camera, near/far planes, exposure, the toolbar view mode, selected profile, and the named preview decision. Hidden/off authored sun designations block preview; an untagged directional may instead be borrowed without changing its visibility or authored intensity in Use Scene. |
-| Preview sun is unavailable                       | Read the reason beneath the checkbox. A named authored sun or Primary/Secondary assignment reserves the role even when hidden or off. Wait for a scene load if no scene is ready.                                                                                                   |
-| A premade has no sunlight                        | A profile does not enable preview. Check Preview sun if offered; otherwise inspect the named authored sun and its visibility.                                                                                                                                                       |
-| `No physics sidecar found ... (scene-only load)` | Expected for scenes without physics; not a load failure.                                                                                                                                                                                                                            |
-| `has no resolved sun directional light`          | Expected for the startup placeholder, preview-disabled scenes without a sun, or directional lights without a sun/environment role. Inspect the loaded scene's preview decision.                                                                                                     |
-| Script scene summary has zero renderables        | Check script attachment, compilation, and runtime creation.                                                                                                                                                                                                                         |
-| Sidecar/dependency/schema/hash failures          | Use matching built/cooked generations and review diagnostics. Recook incompatible content with `Tools/cook`.                                                                                                                                                                        |
-| Skybox placeholder                               | Layout/output, valid dimensions, import status, and resource key.                                                                                                                                                                                                                   |
-| Selecting a file unexpectedly starts a cook      | The Import tab selects a model and imports only on Import; the Scenes tab loads already-cooked scenes.                                                                                                                                                                              |
+| Symptom                                     | Check first                                                                                                                                                                                                                                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing/wrong scene                         | Index exists; exact token; logged source path; persisted mounts/duplicate generations.                                                                                                                                                                                              |
+| Successful exit before content appears      | Frame budget expired during loading. Increase it and verify publication before capture.                                                                                                                                                                                             |
+| Black, tiny, or offscreen scene             | Camera, near/far planes, exposure, the toolbar view mode, selected profile, and the named preview decision. Hidden/off authored sun designations block preview; an untagged directional may instead be borrowed without changing its visibility or authored intensity in Use Scene. |
+| Preview sun is unavailable                  | Read the reason beneath the checkbox. A named authored sun or Primary/Secondary assignment reserves the role even when hidden or off. Wait for a scene load if no scene is ready.                                                                                                   |
+| A premade has no sunlight                   | A profile does not enable preview. Check Preview sun if offered; otherwise inspect the named authored sun and its visibility.                                                                                                                                                       |
+| `has no resolved sun directional light`     | Expected for the startup placeholder, preview-disabled scenes without a sun, or directional lights without a sun/environment role. Inspect the loaded scene's preview decision.                                                                                                     |
+| Script scene summary has zero renderables   | Check script attachment, compilation, and runtime creation.                                                                                                                                                                                                                         |
+| Sidecar/dependency/schema/hash failures     | Use matching built/cooked generations and review diagnostics. Recook incompatible content with `Tools/cook`.                                                                                                                                                                        |
+| Skybox placeholder                          | Layout/output, valid dimensions, import status, and resource key.                                                                                                                                                                                                                   |
+| Selecting a file unexpectedly starts a cook | The Import tab selects a model and imports only on Import; the Scenes tab loads already-cooked scenes.                                                                                                                                                                              |
 
 ## Contributor source map
 
@@ -438,8 +436,8 @@ These paths are available in the source checkout:
 | Responsibility                                | Source                                                                                                                                                                                                                             |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CLI, startup CVars and engine modules         | [main_impl.cpp](main_impl.cpp)                                                                                                                                                                                                     |
-| Mounts, scene selection and deferred physics  | [MainModule.cpp](MainModule.cpp)                                                                                                                                                                                                   |
-| Scene construction and hydration              | [SceneLoaderService.cpp](../DemoShell/Services/SceneLoaderService.cpp)                                                                                                                                                             |
+| Mounts, scene selection and start of physics  | [MainModule.cpp](MainModule.cpp)                                                                                                                                                                                                   |
+| Scene construction                            | [SceneLoaderService.cpp](../DemoShell/Services/SceneLoaderService.cpp)                                                                                                                                                             |
 | Content panel: mounts, scenes, import, log    | [DemoShell README](../DemoShell/README.md#content-loader), [ContentVm.cpp](../DemoShell/UI/ContentVm.cpp), [ContentMountApplier.cpp](../DemoShell/Runtime/ContentMountApplier.cpp)                                                 |
 | Settings lifecycle and camera persistence     | [SettingsService.cpp](../DemoShell/Services/SettingsService.cpp), [CameraSettingsService.cpp](../DemoShell/Services/CameraSettingsService.cpp)                                                                                     |
 | Environment UI and cubemap binding            | [EnvironmentDebugPanel.cpp](../DemoShell/UI/EnvironmentDebugPanel.cpp), [SkyboxService.cpp](../DemoShell/Services/SkyboxService.cpp)                                                                                               |

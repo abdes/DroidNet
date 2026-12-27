@@ -39,6 +39,7 @@
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RunHost.h>
 #include <Oxygen/Host/RuntimeCli.h>
+#include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Player/LaunchFile.h>
 #include <Oxygen/Player/PlayerModule.h>
 #include <Oxygen/SceneSync/SceneObserverSyncModule.h>
@@ -235,6 +236,9 @@ auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
   host::RegisterRequiredModule(engine,
     std::make_unique<oxygen::scripting::ScriptingModule>(
       oxygen::engine::kScriptingModulePriority));
+  host::RegisterRequiredModule(engine,
+    std::make_unique<oxygen::physics::PhysicsModule>(
+      oxygen::engine::kPhysicsModulePriority));
   host::RegisterRequiredModule(engine,
     std::make_unique<player::PlayerModule>(context, std::move(launch),
       std::move(launch_path), std::move(cvar_names)));

@@ -10,8 +10,6 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
-#include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -20,50 +18,24 @@
 
 #include "DemoShell/Services/SceneLoaderService.h"
 
-#include <Oxygen/Base/Macros.h>
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Types/Geometry.h>
-#include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Config/PathFinderConfig.h>
-#include <Oxygen/Content/CollisionShapeData.h>
-#include <Oxygen/Content/ContentMounts.h>
-#include <Oxygen/Content/DependencyRequirementError.h>
 #include <Oxygen/Content/IAssetLoader.h>
-#include <Oxygen/Content/ResidencyPin.h>
-#include <Oxygen/Content/ResidencyPolicy.h>
-#include <Oxygen/Content/ResourceKey.h>
-#include <Oxygen/Cooker/testing/DescriptorDefects.h>
-#include <Oxygen/Cooker/testing/PhysicsSidecarBuilder.h>
+#include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
-#include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
-#include <Oxygen/Data/BufferResource.h>
-#include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
-#include <Oxygen/Data/InputActionAsset.h>
-#include <Oxygen/Data/InputMappingContextAsset.h>
 #include <Oxygen/Data/MaterialAsset.h>
-#include <Oxygen/Data/PakFormat_core.h>
 #include <Oxygen/Data/PakFormat_geometry.h>
-#include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/Data/PakFormat_render.h>
-#include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/PakFormat_world.h>
-#include <Oxygen/Data/PhysicsResource.h>
-#include <Oxygen/Data/PhysicsSceneAsset.h>
 #include <Oxygen/Data/SceneAsset.h>
-#include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/Schema/Generated.SceneComponents.h>
-#include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Data/ScriptResource.h>
-#include <Oxygen/Data/SourceKey.h>
-#include <Oxygen/Data/TextureResource.h>
 #include <Oxygen/Data/Vertex.h>
-#include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
@@ -279,26 +251,18 @@ namespace {
     return std::nullopt;
   }
 
-  class SceneLoaderTestAssetLoader final : public content::IAssetLoader {
+  //! Has the scenes, geometries and materials that a test gives it.
+  class SceneLoaderTestAssetLoader final
+    : public content::testing::StubAssetLoader {
   public:
-    SceneLoaderTestAssetLoader() = default;
-    ~SceneLoaderTestAssetLoader() override = default;
-
-    OXYGEN_MAKE_NON_COPYABLE(SceneLoaderTestAssetLoader)
-    OXYGEN_DEFAULT_MOVABLE(SceneLoaderTestAssetLoader)
+    using StubAssetLoader::GetGeometryAsset;
+    using StubAssetLoader::GetMaterialAsset;
+    using StubAssetLoader::StartLoadScene;
 
     auto PutScene(const data::AssetKey& key,
       std::shared_ptr<data::SceneAsset> scene) -> void
     {
       scenes_.insert_or_assign(key, std::move(scene));
-    }
-
-    auto PutPhysicsSidecar(const data::AssetKey& scene_key,
-      const data::AssetKey& sidecar_key,
-      std::shared_ptr<data::PhysicsSceneAsset> sidecar) -> void
-    {
-      sidecar_keys_by_scene_.insert_or_assign(scene_key, sidecar_key);
-      sidecars_.insert_or_assign(sidecar_key, std::move(sidecar));
     }
 
     auto PutGeometry(const data::AssetKey& key,
@@ -313,109 +277,6 @@ namespace {
       materials_.insert_or_assign(key, std::move(material));
     }
 
-    void StartLoadMaterialAsset(const data::AssetKey& key,
-      data::SourceKey source, const content::LoadRequest& /*request*/,
-      MaterialCallback on_complete) override
-    {
-      const auto asset = GetMaterialAsset(key);
-      on_complete(asset && asset->GetSourceKey() == source ? asset : nullptr);
-    }
-
-    void StartLoadGeometryAsset(const data::AssetKey& key,
-      data::SourceKey source, const content::LoadRequest& /*request*/,
-      GeometryCallback on_complete) override
-    {
-      const auto asset = GetGeometryAsset(key);
-      on_complete(asset && asset->GetSourceKey() == source ? asset : nullptr);
-    }
-
-    void StartLoadScene(const data::AssetKey& key, data::SourceKey source,
-      const content::LoadRequest& /*request*/,
-      SceneCallback on_complete) override
-    {
-      const auto found = scenes_.find(key);
-      on_complete(
-        found != scenes_.end() && found->second->GetSourceKey() == source
-          ? found->second
-          : nullptr);
-    }
-
-    void StartLoadScriptAsset(const data::AssetKey& /*key*/,
-      data::SourceKey /*source*/, const content::LoadRequest& /*request*/,
-      ScriptCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadPhysicsSceneAsset(const data::AssetKey& key,
-      data::SourceKey source, const content::LoadRequest& /*request*/,
-      PhysicsSceneCallback on_complete) override
-    {
-      const auto asset = GetPhysicsSceneAsset(key);
-      on_complete(asset && asset->GetSourceKey() == source ? asset : nullptr);
-    }
-
-    [[nodiscard]] auto GetMaterialAsset(
-      const data::AssetKey& key, const data::Asset& /*context_asset*/)
-      -> std::shared_ptr<data::MaterialAsset> override
-    {
-      return GetMaterialAsset(key);
-    }
-
-    [[nodiscard]] auto GetGeometryAsset(
-      const data::AssetKey& key, const data::Asset& /*context_asset*/)
-      -> std::shared_ptr<data::GeometryAsset> override
-    {
-      return GetGeometryAsset(key);
-    }
-
-    [[nodiscard]] auto GetScriptAsset(
-      const data::AssetKey& /*key*/, const data::Asset& /*context_asset*/)
-      -> std::shared_ptr<data::ScriptAsset> override
-    {
-      return nullptr;
-    }
-
-    void StartLoadTexture(
-      content::ResourceKey /*key*/, TextureCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadTexture(
-      content::CookedResourceData<data::TextureResource> /*cooked*/,
-      TextureCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadBuffer(
-      content::ResourceKey /*key*/, BufferCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadBuffer(
-      content::CookedResourceData<data::BufferResource> /*cooked*/,
-      BufferCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadMaterialAsset(
-      const data::AssetKey& key, MaterialCallback on_complete) override
-    {
-      const auto it = materials_.find(key);
-      on_complete(it == materials_.end() ? nullptr : it->second);
-    }
-
-    void StartLoadGeometryAsset(
-      const data::AssetKey& key, GeometryCallback on_complete) override
-    {
-      const auto it = geometries_.find(key);
-      on_complete(it == geometries_.end() ? nullptr : it->second);
-    }
-
     void StartLoadScene(
       const data::AssetKey& key, SceneCallback on_complete) override
     {
@@ -423,419 +284,36 @@ namespace {
       on_complete(it == scenes_.end() ? nullptr : it->second);
     }
 
-    void StartLoadScriptAsset(
-      const data::AssetKey& /*key*/, ScriptCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadInputMappingContextAsset(const data::AssetKey& /*key*/,
-      InputMappingContextCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    void StartLoadPhysicsSceneAsset(
-      const data::AssetKey& key, PhysicsSceneCallback on_complete) override
-    {
-      const auto it = sidecars_.find(key);
-      on_complete(it == sidecars_.end() ? nullptr : it->second);
-    }
-
-    void StartLoadPhysicsResource(content::ResourceKey /*key*/,
-      PhysicsResourceCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-
-    auto AddPakFile(const std::filesystem::path& /*path*/) -> void override { }
-    auto AddLooseCookedRoot(const std::filesystem::path& /*path*/)
-      -> void override
-    {
-    }
-    auto DoMountLooseCookedGeneration(const std::filesystem::path& /*path*/,
-      std::optional<data::SourceKey> /*replaces*/) -> data::SourceKey override
-    {
-      throw std::logic_error(
-        "Scene hydration test loader does not mount disk generations");
-    }
-    auto RetireLooseCookedGeneration(data::SourceKey /*source_key*/)
-      -> bool override
-    {
-      return false;
-    }
-
-    [[nodiscard]] auto UnmetRequirements(data::SourceKey /*source_key*/) const
-      -> std::vector<content::FailedRequirement> override
-    {
-      return {};
-    }
-    auto ClearMounts() -> void override { }
-    auto WaitForPendingLoadsAsync() -> co::Co<> override { co_return; }
-    auto PrepareMountsAsync(std::vector<content::ContentMount> /*mounts*/)
-      -> co::Co<content::PreparedMountSet> override
-    {
-      throw std::logic_error(
-        "Scene hydration test loader does not prepare disk mounts");
-    }
-    auto CommitPreparedMounts(content::PreparedMountSet&& prepared)
-      -> content::MountRetirement override
-    {
-      [[maybe_unused]] const auto discarded = std::move(prepared);
-      throw std::logic_error(
-        "Scene hydration test loader does not commit disk mounts");
-    }
-    auto TrimCache() -> void override { }
-    auto ProcessPendingReleases() -> void override { }
-
-    auto SetResidencyPolicy(const content::ResidencyPolicy& policy)
-      -> void override
-    {
-      residency_policy_ = policy;
-    }
-    [[nodiscard]] auto GetResidencyPolicy() const noexcept
-      -> content::ResidencyPolicy override
-    {
-      return residency_policy_;
-    }
-    [[nodiscard]] auto QueryResidencyPolicyState() const
-      -> content::ResidencyPolicyState override
-    {
-      return content::ResidencyPolicyState { .policy = residency_policy_ };
-    }
-    [[nodiscard]] auto EnumerateMountedScenes() const
-      -> std::vector<MountedSceneEntry> override
-    {
-      return {};
-    }
-
-    [[nodiscard]] auto ReadMountedSceneHierarchyAsync(data::AssetKey /*key*/)
-      -> co::Co<std::optional<SceneHierarchy>> override
-    {
-      co_return std::nullopt;
-    }
-    [[nodiscard]] auto ReadMountedSceneNodeAsync(
-      data::AssetKey /*key*/, std::vector<data::NodeId> /*path*/)
-      -> co::Co<std::optional<SceneNodeValues>> override
-    {
-      co_return std::nullopt;
-    }
-    auto StartReadMountedSceneHierarchy(const data::AssetKey& /*key*/,
-      SceneHierarchyCallback on_complete) -> void override
-    {
-      on_complete(std::nullopt);
-    }
-    auto StartReadMountedSceneNode(const data::AssetKey& /*key*/,
-      std::vector<data::NodeId> /*path*/, SceneNodeValuesCallback on_complete)
-      -> void override
-    {
-      on_complete(std::nullopt);
-    }
-    [[nodiscard]] auto EnumerateMountedInputContextsAsync()
-      -> co::Co<std::vector<MountedInputContextEntry>> override
-    {
-      co_return std::vector<MountedInputContextEntry> {};
-    }
-    [[nodiscard]] auto EnumerateMountedSources() const
-      -> std::vector<MountedSourceEntry> override
-    {
-      return {};
-    }
-
-    auto RegisterConsoleBindings(
-      observer_ptr<console::Console> /*console*/) noexcept -> void override
-    {
-    }
-    auto ApplyConsoleCVars(const console::Console& /*console*/) -> void override
-    {
-    }
-
-    [[nodiscard]] auto PeekTexture(content::ResourceKey /*key*/) const
-      -> observer_ptr<const data::TextureResource> override
-    {
-      return {};
-    }
-
-    [[nodiscard]] auto GetTexture(content::ResourceKey /*key*/)
-      -> std::shared_ptr<data::TextureResource> override
-    {
-      return nullptr;
-    }
-    [[nodiscard]] auto GetBuffer(content::ResourceKey /*key*/)
-      -> std::shared_ptr<data::BufferResource> override
-    {
-      return nullptr;
-    }
-    [[nodiscard]] auto GetMaterialAsset(const data::AssetKey& key)
-      -> std::shared_ptr<data::MaterialAsset> override
-    {
-      const auto it = materials_.find(key);
-      return it == materials_.end() ? nullptr : it->second;
-    }
-    [[nodiscard]] auto GetGeometryAsset(const data::AssetKey& key)
+    [[nodiscard]] auto GetGeometryAsset(
+      const data::AssetKey& key, const data::Asset& /*context_asset*/)
       -> std::shared_ptr<data::GeometryAsset> override
     {
       const auto it = geometries_.find(key);
       return it == geometries_.end() ? nullptr : it->second;
     }
-    [[nodiscard]] auto GetScriptAsset(const data::AssetKey& /*key*/)
-      -> std::shared_ptr<data::ScriptAsset> override
-    {
-      return nullptr;
-    }
-    [[nodiscard]] auto GetScriptResource(content::ResourceKey /*key*/)
-      -> std::shared_ptr<data::ScriptResource> override
-    {
-      return nullptr;
-    }
-    auto LoadScriptResourceAsync(content::ResourceKey /*key*/)
-      -> co::Co<std::shared_ptr<data::ScriptResource>> override
-    {
-      co_return nullptr;
-    }
-    [[nodiscard]] auto ResolveTextureResourceKey(
-      std::string_view /*virtual_path*/)
-      -> std::optional<content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
 
-    auto MakeTextureResourceKey(oxygen::data::SourceKey /*source_key*/,
-      oxygen::data::pak::core::ResourceIndexT /*resource_index*/)
-      -> std::optional<oxygen::content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
-
-    [[nodiscard]] auto MakeTextureResourceKeyForAsset(
-      const data::Asset& /*context_asset*/,
-      data::ResourceReferenceIndex /*resource_index*/)
-      -> std::optional<content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
-
-    [[nodiscard]] auto MakeScriptResourceKeyForAsset(
-      const data::Asset& /*context_asset*/,
-      data::ResourceReferenceIndex /*resource_index*/)
-      -> std::optional<content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
-
-    [[nodiscard]] auto GetPhysicsSceneAsset(const data::AssetKey& key)
-      -> std::shared_ptr<data::PhysicsSceneAsset> override
-    {
-      const auto it = sidecars_.find(key);
-      return it == sidecars_.end() ? nullptr : it->second;
-    }
-    [[nodiscard]] auto GetPhysicsResource(content::ResourceKey /*key*/)
-      -> std::shared_ptr<data::PhysicsResource> override
-    {
-      return nullptr;
-    }
-    auto LoadPhysicsResourceAsync(content::ResourceKey /*key*/)
-      -> co::Co<std::shared_ptr<data::PhysicsResource>> override
-    {
-      co_return nullptr;
-    }
-    [[nodiscard]] auto MakePhysicsResourceKey(data::SourceKey /*source_key*/,
-      data::pak::core::ResourceIndexT /*resource_index*/)
-      -> std::optional<content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
-    [[nodiscard]] auto MakePhysicsResourceKeyForAsset(
-      const data::Asset& /*context_asset*/,
-      data::pak::core::ResourceIndexT /*resource_index*/)
-      -> std::optional<content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
-    [[nodiscard]] auto MakePhysicsResourceKeyForAsset(
-      const data::Asset& /*context_asset*/,
-      const data::AssetKey& /*resource_asset_key*/)
-      -> std::optional<content::ResourceKey> override
-    {
-      return std::nullopt;
-    }
-    [[nodiscard]] auto ReadCollisionShapeForAsset(
-      const data::Asset& /*context_asset*/,
-      const data::AssetKey& /*shape_asset_key*/) const
-      -> std::optional<content::CollisionShapeData> override
-    {
-      return std::nullopt;
-    }
-    [[nodiscard]] auto ReadPhysicsMaterialAssetDescForAsset(
-      const data::Asset& /*context_asset*/,
-      const data::AssetKey& /*material_asset_key*/) const
-      -> std::optional<data::pak::physics::PhysicsMaterialAssetDesc> override
-    {
-      return std::nullopt;
-    }
-
-    [[nodiscard]] auto GetInputActionAsset(
+    [[nodiscard]] auto GetMaterialAsset(
       const data::AssetKey& key, const data::Asset& /*context_asset*/)
-      -> std::shared_ptr<data::InputActionAsset> override
+      -> std::shared_ptr<data::MaterialAsset> override
     {
-      return GetInputActionAsset(key);
-    }
-
-    [[nodiscard]] auto GetInputActionAsset(const data::AssetKey& /*key*/)
-      -> std::shared_ptr<data::InputActionAsset> override
-    {
-      return nullptr;
-    }
-    [[nodiscard]] auto GetInputMappingContextAsset(
-      const data::AssetKey& /*key*/)
-      -> std::shared_ptr<data::InputMappingContextAsset> override
-    {
-      return nullptr;
-    }
-    [[nodiscard]] auto GetHydratedScriptSlots(
-      const data::SceneAsset& /*scene_asset*/,
-      const data::pak::scripting::ScriptingComponentRecord& /*component*/) const
-      -> std::vector<HydratedScriptSlot> override
-    {
-      return {};
-    }
-    [[nodiscard]] auto FindPhysicsSidecarAssetKeyForScene(
-      const data::Asset& scene) const -> std::optional<data::AssetKey> override
-    {
-      const auto it = sidecar_keys_by_scene_.find(scene.GetAssetKey());
-      return it == sidecar_keys_by_scene_.end()
-        ? std::nullopt
-        : std::optional<data::AssetKey> { it->second };
-    }
-
-    [[nodiscard]] auto HasTexture(content::ResourceKey /*key*/) const noexcept
-      -> bool override
-    {
-      return false;
-    }
-    [[nodiscard]] auto HasBuffer(content::ResourceKey /*key*/) const noexcept
-      -> bool override
-    {
-      return false;
-    }
-    [[nodiscard]] auto HasMaterialAsset(
-      const data::AssetKey& key) const noexcept -> bool override
-    {
-      return materials_.contains(key);
-    }
-    [[nodiscard]] auto HasGeometryAsset(
-      const data::AssetKey& key) const noexcept -> bool override
-    {
-      return geometries_.contains(key);
-    }
-    [[nodiscard]] auto HasScriptAsset(
-      const data::AssetKey& /*key*/) const noexcept -> bool override
-    {
-      return false;
-    }
-    [[nodiscard]] auto HasPhysicsSceneAsset(
-      const data::AssetKey& key) const noexcept -> bool override
-    {
-      return sidecars_.contains(key);
-    }
-    void StartLoadCollisionShapeAsset(const data::AssetKey& /*key*/,
-      CollisionShapeCallback on_complete) override
-    {
-      on_complete(nullptr);
-    }
-    [[nodiscard]] auto GetCollisionShapeAsset(const data::AssetKey& /*key*/)
-      -> std::shared_ptr<data::CollisionShapeAsset> override
-    {
-      return nullptr;
-    }
-    [[nodiscard]] auto HasCollisionShapeAsset(
-      const data::AssetKey& /*key*/) const noexcept -> bool override
-    {
-      return false;
-    }
-
-    [[nodiscard]] auto HasInputActionAsset(
-      const data::AssetKey& /*key*/) const noexcept -> bool override
-    {
-      return false;
-    }
-    [[nodiscard]] auto HasInputMappingContextAsset(
-      const data::AssetKey& /*key*/) const noexcept -> bool override
-    {
-      return false;
-    }
-
-    auto PinResource(content::ResourceKey /*key*/)
-      -> content::ResidencyPin override
-    {
-      return {};
-    }
-
-    auto PinAsset(const data::AssetKey& /*key*/)
-      -> content::ResidencyPin override
-    {
-      return {};
-    }
-
-    auto SubscribeResourceEvictions(TypeId resource_type,
-      EvictionHandler handler) -> EvictionSubscription override
-    {
-      const content::EvictionSubscriptionId id { next_subscription_id_++ };
-      eviction_handlers_[resource_type].insert_or_assign(
-        id, std::move(handler));
-      return MakeEvictionSubscription(resource_type, id,
-        observer_ptr<IAssetLoader> { this }, eviction_alive_token_);
-    }
-
-    [[nodiscard]] auto MintSyntheticTextureKey()
-      -> content::ResourceKey override
-    {
-      return content::ResourceKey { next_resource_key_++ };
-    }
-    [[nodiscard]] auto MintSyntheticBufferKey() -> content::ResourceKey override
-    {
-      return content::ResourceKey { next_resource_key_++ };
-    }
-
-    [[nodiscard]] auto MintSyntheticScriptKey() -> content::ResourceKey override
-    {
-      return content::ResourceKey { next_resource_key_++ };
+      const auto it = materials_.find(key);
+      return it == materials_.end() ? nullptr : it->second;
     }
 
   private:
-    void UnsubscribeResourceEvictions(TypeId resource_type,
-      const content::EvictionSubscriptionId id) noexcept override
-    {
-      const auto it = eviction_handlers_.find(resource_type);
-      if (it == eviction_handlers_.end()) {
-        return;
-      }
-      it->second.erase(id);
-    }
-
-    content::ResidencyPolicy residency_policy_ {};
     std::unordered_map<data::AssetKey, std::shared_ptr<data::SceneAsset>>
       scenes_;
-    std::unordered_map<data::AssetKey, data::AssetKey> sidecar_keys_by_scene_;
-    std::unordered_map<data::AssetKey, std::shared_ptr<data::PhysicsSceneAsset>>
-      sidecars_;
     std::unordered_map<data::AssetKey, std::shared_ptr<data::GeometryAsset>>
       geometries_;
     std::unordered_map<data::AssetKey, std::shared_ptr<data::MaterialAsset>>
       materials_;
-    std::unordered_map<TypeId,
-      std::unordered_map<content::EvictionSubscriptionId, EvictionHandler>>
-      eviction_handlers_;
-    uint64_t next_subscription_id_ { 1U };
-    std::shared_ptr<int> eviction_alive_token_ { std::make_shared<int>(0) };
-    uint64_t next_resource_key_ { 1U };
   };
 
   auto MakeService(content::IAssetLoader& loader)
     -> std::shared_ptr<SceneLoaderService>
   {
     return std::make_shared<SceneLoaderService>(loader, kViewportExtent,
-      std::filesystem::path {}, nullptr, nullptr,
+      std::filesystem::path {}, nullptr,
       PathFinder(std::make_shared<const PathFinderConfig>(),
         std::filesystem::current_path()));
   }
@@ -852,50 +330,11 @@ namespace {
     return data::AssetKey::FromVirtualPath("/Game/Tests/SceneLoader/a.oscene");
   }
 
-  auto SidecarKey() -> data::AssetKey
-  {
-    return data::AssetKey::FromVirtualPath("/Game/Tests/SceneLoader/a.opscene");
-  }
-
-  //! What a test sidecar says about the scene it belongs to; the defaults
-  //! describe the one-node scene `StartLoadWithSidecar` loads.
-  struct SidecarTarget final {
-    data::AssetKey scene_key = SceneKey();
-    uint32_t node_count = 1U;
-    bool matches_content = true;
-  };
-
-  //! Starts loading a one-node scene whose physics sidecar names `target`.
-  auto StartLoadWithSidecar(SceneLoaderTestAssetLoader& loader,
-    const SidecarTarget& target) -> std::shared_ptr<SceneLoaderService>
-  {
-    using cooker::testing::DescriptorDefects;
-    auto scene = MinimalScene(1U).Build(SceneKey());
-    auto sidecar = cooker::testing::PhysicsSidecarBuilder {}.Bytes(
-      SceneKey(), scene->GetRawData(), "PhysicsScene");
-    if (!target.matches_content) {
-      DescriptorDefects::CorruptSidecarSceneLayout(sidecar);
-    }
-    if (target.scene_key != SceneKey()) {
-      DescriptorDefects::SetSidecarScene(sidecar, target.scene_key);
-    }
-    if (target.node_count != 1U) {
-      DescriptorDefects::SetSidecarNodeCount(sidecar, target.node_count);
-    }
-    loader.PutScene(SceneKey(), scene);
-    loader.PutPhysicsSidecar(SceneKey(), SidecarKey(),
-      std::make_shared<data::PhysicsSceneAsset>(
-        SidecarKey(), std::move(sidecar)));
-    auto service = MakeService(loader);
-    service->StartLoad(SceneKey());
-    return service;
-  }
 } // namespace
 
-//=== Loading a scene and its physics sidecar ===----------------------------//
+//=== Loading a scene ===----------------------------------------------------//
 
-//! A scene without a physics sidecar loads on its own.
-NOLINT_TEST(SceneLoaderServiceLoadTest, LoadsASceneThatHasNoSidecar)
+NOLINT_TEST(SceneLoaderServiceLoadTest, LoadsAScene)
 {
   auto loader = SceneLoaderTestAssetLoader {};
   loader.PutScene(SceneKey(), MinimalScene(1U).Build(SceneKey()));
@@ -905,59 +344,16 @@ NOLINT_TEST(SceneLoaderServiceLoadTest, LoadsASceneThatHasNoSidecar)
 
   ASSERT_TRUE(service->IsReady());
   const auto result = service->GetResult();
-  EXPECT_THAT(result.asset, ::testing::NotNull());
-  EXPECT_THAT(result.physics_asset, ::testing::IsNull());
-}
-
-//! A sidecar cooked for this scene's key, content and node count loads with
-//! it.
-NOLINT_TEST(SceneLoaderServiceLoadTest, LoadsASceneWithItsSidecar)
-{
-  auto loader = SceneLoaderTestAssetLoader {};
-
-  const auto service = StartLoadWithSidecar(loader, {});
-
-  ASSERT_TRUE(service->IsReady());
-  EXPECT_FALSE(service->IsFailed());
-  const auto result = service->GetResult();
   EXPECT_EQ(result.scene_key, SceneKey());
   EXPECT_THAT(result.asset, ::testing::NotNull());
-  EXPECT_THAT(result.physics_asset, ::testing::NotNull());
 }
 
-//! A sidecar cooked for other content of the scene fails the load.
-NOLINT_TEST(SceneLoaderServiceLoadTest, RejectsASidecarOfOtherSceneContent)
+NOLINT_TEST(SceneLoaderServiceLoadTest, FailsWithoutTheScene)
 {
   auto loader = SceneLoaderTestAssetLoader {};
+  auto service = MakeService(loader);
 
-  const auto service
-    = StartLoadWithSidecar(loader, { .matches_content = false });
-
-  EXPECT_TRUE(service->IsFailed());
-  EXPECT_FALSE(service->IsReady());
-}
-
-//! A sidecar that names another scene fails the load.
-NOLINT_TEST(SceneLoaderServiceLoadTest, RejectsASidecarOfAnotherScene)
-{
-  auto loader = SceneLoaderTestAssetLoader {};
-
-  const auto service = StartLoadWithSidecar(loader,
-    {
-      .scene_key
-      = data::AssetKey::FromVirtualPath("/Game/Tests/SceneLoader/b.oscene"),
-    });
-
-  EXPECT_TRUE(service->IsFailed());
-  EXPECT_FALSE(service->IsReady());
-}
-
-//! A sidecar cooked for another node count fails the load.
-NOLINT_TEST(SceneLoaderServiceLoadTest, RejectsASidecarOfAnotherNodeCount)
-{
-  auto loader = SceneLoaderTestAssetLoader {};
-
-  const auto service = StartLoadWithSidecar(loader, { .node_count = 2U });
+  service->StartLoad(SceneKey());
 
   EXPECT_TRUE(service->IsFailed());
   EXPECT_FALSE(service->IsReady());

@@ -82,7 +82,6 @@ protected:
     context_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }
 
-protected:
   std::shared_ptr<scene::Scene> scene_;
   engine::FrameContext context_;
   physics::test::detail::FakePhysicsSystem* fake_system_ { nullptr };
@@ -107,7 +106,7 @@ if type(soft.get_state) ~= "function" then error("missing soft_body.get_state") 
 if type(soft.get_authority) ~= "function" then error("missing soft_body.get_authority") end
 if type(soft.flush_structural_changes) ~= "function" then error("missing soft_body.flush_structural_changes") end
 
-if soft.create({ cluster_count = 1 }) ~= nil then
+if soft.create({}) ~= nil then
   error("soft_body.create should return nil without module")
 end
 if soft.flush_structural_changes() ~= nil then
@@ -195,7 +194,6 @@ end
   const auto soft_body
     = fake_system_->SoftBodies().CreateSoftBody(physics_module_->GetWorldId(),
       physics::softbody::SoftBodyDesc {
-        .cluster_count = 4U,
         .settings_blob = soft_blob,
       });
   ASSERT_TRUE(soft_body.has_value());

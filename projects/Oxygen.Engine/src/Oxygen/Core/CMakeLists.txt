@@ -81,6 +81,7 @@ set(
   "SafeCall.h"
   "Scripting/ScriptExecutable.h"
   "Meta/Physics/Backend.h"
+  "Meta/Physics/WorldLimits.h"
   "Meta/Scripting/ScriptCompileMode.h"
   "Types/AssetKey.h"
   "Types/DescriptorExtensions.h"

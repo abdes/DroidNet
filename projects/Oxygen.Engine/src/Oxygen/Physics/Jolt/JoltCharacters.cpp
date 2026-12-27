@@ -6,13 +6,9 @@
 
 #include <Jolt/Jolt.h> // IWYU pragma: keep (must always be first)
 
-#include <algorithm>
-#include <array>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <mutex>
-#include <numbers>
 #include <optional>
 
 #include <Jolt/Core/Reference.h>
@@ -34,10 +30,12 @@
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Character/CharacterController.h>
 #include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/InvalidSetting.h>
 #include <Oxygen/Physics/Jolt/Converters.h>
 #include <Oxygen/Physics/Jolt/JoltCharacters.h>
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
 #include <Oxygen/Physics/PhysicsError.h>
+#include <Oxygen/Physics/Shape.h>
 #include <Oxygen/Physics/Shape/PlacedShape.h>
 #include <Oxygen/Physics/SimulationRange.h>
 
@@ -53,36 +51,10 @@ using oxygen::physics::PhysicsResult;
 
 auto UpAxis() -> JPH::Vec3 { return jolt::ToJoltVec3(oxygen::space::move::Up); }
 
-auto AreSettingsValid(const character::CharacterDesc& desc) -> bool
-{
-  const auto is_positive_or_zero = [](const float value) -> bool {
-    return std::isfinite(value) && value >= 0.0F;
-  };
-  const auto distances = std::array {
-    desc.step_height,
-    desc.step_down_distance,
-    desc.character_padding,
-    desc.predictive_contact_distance,
-  };
-  const auto has_valid_distances
-    = std::ranges::all_of(distances, is_positive_or_zero);
-  const auto has_valid_strength = is_positive_or_zero(desc.mass_kg)
-    && is_positive_or_zero(desc.max_strength);
-  const auto has_valid_slope = is_positive_or_zero(desc.max_slope_angle_radians)
-    && desc.max_slope_angle_radians <= std::numbers::pi_v<float> / 2.0F;
-  const auto has_valid_recovery
-    = is_positive_or_zero(desc.penetration_recovery_speed)
-    && desc.penetration_recovery_speed <= 1.0F;
-  const auto has_valid_reduction
-    = std::abs(desc.jolt.hit_reduction_cos_max_angle) <= 1.0F;
-  return has_valid_distances && has_valid_strength && has_valid_slope
-    && has_valid_recovery && has_valid_reduction;
-}
-
 auto MakePlacedShape(const oxygen::physics::PlacedShape& shape)
   -> PhysicsResult<JPH::RefConst<JPH::Shape>>
 {
-  if (jolt::MustBeStatic(shape.geometry)) {
+  if (oxygen::physics::MustBeStatic(shape.geometry)) {
     return Err(PhysicsError::kInvalidArgument);
   }
   const auto built = jolt::MakeShape(shape.geometry);
@@ -184,7 +156,8 @@ auto oxygen::physics::jolt::JoltCharacters::CreateCharacter(
     return Err(PhysicsError::kWorldNotFound);
   }
   if (!IsInSimulationRange(desc.initial_position)
-    || !IsValidRotation(desc.initial_rotation) || !AreSettingsValid(desc)) {
+    || !IsValidRotation(desc.initial_rotation)
+    || FindInvalidSetting(desc).has_value()) {
     return Err(PhysicsError::kInvalidArgument);
   }
 

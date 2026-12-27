@@ -194,7 +194,9 @@ and [`AssetLoader.h`](../../src/Oxygen/Content/AssetLoader.h). There are two
 forms:
 
 - **Awaited:** `LoadAssetAsync<T>` and `LoadResourceAsync<T>`. The result is the
-  object or null, and a failure is an exception.
+  object or null, and a failure is an exception. Code that only knows the
+  interface awaits `LoadSceneAsync`, `LoadPhysicsSceneAsync` and
+  `LoadInputMappingContextAsync`, which give null for a failure.
 - **With a callback:** the `StartLoad*` functions, for code that is not a
   coroutine. They only adapt the awaited form, so the two cannot differ in what
   they load.

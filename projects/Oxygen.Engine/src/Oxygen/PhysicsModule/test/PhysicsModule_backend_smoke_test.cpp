@@ -62,7 +62,7 @@ NOLINT_TEST(PhysicsModuleBackendSmokeTest, InjectedBackendRunsBasicLifecycle)
   ASSERT_TRUE(node.IsValid());
   scene->Update();
 
-  body::BodyDesc desc {};
+  body::BodySettings desc {};
   desc.type = body::BodyType::kKinematic;
   ASSERT_TRUE(ScenePhysics::AttachRigidBody(
     observer_ptr<PhysicsModule> { module.get() }, node, desc)
