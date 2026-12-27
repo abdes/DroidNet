@@ -66,7 +66,7 @@ Identity and references:
 | Boundary cohort   | `BoundaryCohortId`; set whose boundary encoding and revision must agree                                                       |
 
 The cluster is deliberately the same unit as the accepted
-[cluster culling design](../../vortex/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05):
+[cluster culling design](../../vortex/occlusion.md#91-cluster-culling-through-vertex-pulling-vx-occ-05):
 local bounds, a normal cone and a fixed triangle budget so a draw of
 `visible_clusters × 128 × 3` vertices decodes cluster and triangle from
 `SV_VertexID`. A classic mesh compiled to this format has only finest clusters,

@@ -1,9 +1,8 @@
 # VX-SCENE-01: the GPU scene
 
-- **Purpose:** Deliver [the GPU scene](../design/proposals/gpu-scene/README.md)
-  and the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
-- **Status:** Active on the branch `feature/gpu-scene`. S1 to S14 are done, and
-  the full verification is next.
+- **Purpose:** Deliver [the GPU scene](../design/vortex/gpu-scene/README.md) and
+  the [index pool](../src/Oxygen/Nexus/Docs/index-pool.md) of Nexus.
+- **Status:** Done. All slices and the full verification are done.
 - **Reviewed:** Not yet
 
 At the end, a frame costs what changed in it, and not what is in the scene: on
@@ -15,17 +14,17 @@ the CPU, in what is sent, in light and in shadows.
   shadow maps of the sun: [VX-PERF-01](../ROADMAP.md#vx-perf-01).
 - **Other ways to draw**, such as one draw for many equal shapes. The design
   only
-  [keeps the way open](../design/proposals/gpu-scene/README.md#what-later-ways-of-drawing-find-here).
+  [keeps the way open](../design/vortex/gpu-scene/README.md#what-later-ways-of-drawing-find-here).
 
 ## Slices
 
 S1 to S3 each make the renderer of today faster, and need nothing of each other.
 
 **S4 to S13 build the GPU scene itself**, which is
-[its main document](../design/proposals/gpu-scene/README.md) and
-[Handling changes](../design/proposals/gpu-scene/handling-changes.md). Each is
-one session. The new way grows beside the old one, which draws the picture until
-the new one takes over:
+[its main document](../design/vortex/gpu-scene/README.md) and
+[Handling changes](../design/vortex/gpu-scene/handling-changes.md). Each is one
+session. The new way grows beside the old one, which draws the picture until the
+new one takes over:
 
 - S4 to S7 lay the ground. After each, the engine runs and shows what it did
   before.
@@ -38,38 +37,38 @@ the new one takes over:
 
 S14 comes last, since it needs both and the job of S3.
 
-| Slice             | Result                                                         | Needs   | Size      | State       | Proof                                                                |
-| ----------------- | -------------------------------------------------------------- | ------- | --------- | ----------- | -------------------------------------------------------------------- |
-| S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done        | [Tests](#s1-the-index-pool)                                          |
-| S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done        | [Tests and times](#s2-lighting-from-clusters)                        |
-| S3                | 144 lights with moving shadows run, all in one job             | -       | 1 session | Done        | [Tests and times](#s3-shadow-maps-in-one-job)                        |
-| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done        | [Tests and memory](#s4-textures)                                     |
-| S5                | So is each material and each mesh                              | S4      | 1 session | Done        | [Tests](#s5-materials-and-meshes)                                    |
-| S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Done        | [Tests and memory](#s6-only-what-changed-is-written)                 |
-| S7                | Only the places that changed are sent                          | S6      | 1 session | Done        | [Tests and rows](#s7-places)                                         |
-| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Done        | [Tests, times and pictures](#s8-lods)                                |
-| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Done        | [Tests and draws](#s9-draws)                                         |
-| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Done        | [Tests and pictures](#s10-the-passes-of-a-view)                      |
-| S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Done        | [Tests, times and pictures](#s11-shadows-and-the-end-of-the-old-way) |
-| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Done        | [Tests](#s12-lights)                                                 |
-| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Done        | [Tests, times and pictures](#s13-which-shadows-are-outdated)         |
-| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Done        | [Tests and times](#s14-still-and-moving-casters)                     |
-| Full verification | Once, for the whole feature                                    | S14     | -         | Not started | -                                                                    |
+| Slice             | Result                                                         | Needs   | Size      | State | Proof                                                                |
+| ----------------- | -------------------------------------------------------------- | ------- | --------- | ----- | -------------------------------------------------------------------- |
+| S1                | Thousands of indices come and go in a frame for nearly nothing | -       | 1 session | Done  | [Tests](#s1-the-index-pool)                                          |
+| S2                | One pass lights all opaque surfaces from clusters              | -       | 1 session | Done  | [Tests and times](#s2-lighting-from-clusters)                        |
+| S3                | 144 lights with moving shadows run, all in one job             | -       | 1 session | Done  | [Tests and times](#s3-shadow-maps-in-one-job)                        |
+| S4                | Each texture is on the GPU once, with one owner                | S1      | 1 session | Done  | [Tests and memory](#s4-textures)                                     |
+| S5                | So is each material and each mesh                              | S4      | 1 session | Done  | [Tests](#s5-materials-and-meshes)                                    |
+| S6                | Only the materials that changed are sent, in one batch         | S5      | 1 session | Done  | [Tests and memory](#s6-only-what-changed-is-written)                 |
+| S7                | Only the places that changed are sent                          | S6      | 1 session | Done  | [Tests and rows](#s7-places)                                         |
+| S8                | One loop chooses the LODs of all shapes                        | S7      | 1 session | Done  | [Tests, times and pictures](#s8-lods)                                |
+| S9                | Draws are made once for the scene, and are those of today      | S8      | 1 session | Done  | [Tests and draws](#s9-draws)                                         |
+| S10               | All passes of a view draw from the GPU scene                   | S9      | 1 session | Done  | [Tests and pictures](#s10-the-passes-of-a-view)                      |
+| S11               | So do shadows, and the old way is gone                         | S3,S10  | 1 session | Done  | [Tests, times and pictures](#s11-shadows-and-the-end-of-the-old-way) |
+| S12               | Lights are made once, and only those that changed are sent     | S2,S7   | 1 session | Done  | [Tests](#s12-lights)                                                 |
+| S13               | Nobody searches for outdated shadows                           | S11,S12 | 1 session | Done  | [Tests, times and pictures](#s13-which-shadows-are-outdated)         |
+| S14               | What stands still is not drawn into shadow maps again          | S13     | 1 session | Done  | [Tests and times](#s14-still-and-moving-casters)                     |
+| Full verification | Once, for the whole feature                                    | S14     | -         | Done  | [Tests](#full-verification)                                          |
 
 **Where each part of the two documents of the GPU scene is built:**
 
-| Part of the design                                                                                                                                                                                                                                              | Slices                                                   |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| [Textures, materials and meshes](../design/proposals/gpu-scene/README.md#textures-materials-and-meshes), and [who counts](../design/proposals/gpu-scene/handling-changes.md#in-the-renderer) in the renderer                                                    | S4, S5                                                   |
-| [Persistent buffer](../design/proposals/gpu-scene/README.md#persistentstructuredbuffer) and [RowWritePass](../design/proposals/gpu-scene/handling-changes.md#rowwritepass)                                                                                      | S6, and S7 for places                                    |
-| [Revisions](../design/proposals/gpu-scene/README.md#revisions), and [finding what changed](../design/proposals/gpu-scene/handling-changes.md#finding-what-changed)                                                                                              | S6 materials, S7 places, S9 looks and meshes, S12 lights |
-| [ShapeRows](../design/proposals/gpu-scene/README.md#shaperows), [the last place](../design/proposals/gpu-scene/handling-changes.md#the-last-place), and the run of [scene preparation](../design/proposals/gpu-scene/README.md#scene-preparation) for the scene | S7                                                       |
-| [When it fails](../design/proposals/gpu-scene/handling-changes.md#when-it-fails), [two views](../design/proposals/gpu-scene/README.md#a-frame-with-two-views) and [two scenes](../design/proposals/gpu-scene/README.md#a-frame-with-two-scenes) in a frame      | S7, then S9 for draws and S12 for lights                 |
-| [Choosing the LODs](../design/proposals/gpu-scene/README.md#choosing-the-lods)                                                                                                                                                                                  | S8                                                       |
-| [DrawRows](../design/proposals/gpu-scene/README.md#drawrows), [DrawBins](../design/proposals/gpu-scene/README.md#drawbins), [ViewDraws](../design/proposals/gpu-scene/README.md#viewdraws), and the runs for the views                                          | S9 makes them, S10 and S11 read them                     |
-| [ChangedShapes](../design/proposals/gpu-scene/handling-changes.md#telling-others)                                                                                                                                                                               | S7                                                       |
-| [LightRows](../design/proposals/gpu-scene/README.md#lightrows)                                                                                                                                                                                                  | S12                                                      |
-| [What shadows do with it](../design/proposals/gpu-scene/README.md#what-shadows-do-with-it)                                                                                                                                                                      | S13                                                      |
+| Part of the design                                                                                                                                                                                                                                     | Slices                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| [Textures, materials and meshes](../design/vortex/gpu-scene/README.md#textures-materials-and-meshes), and [who counts](../design/vortex/gpu-scene/handling-changes.md#in-the-renderer) in the renderer                                                 | S4, S5                                                   |
+| [Persistent buffer](../design/vortex/gpu-scene/README.md#persistentstructuredbuffer) and [RowWritePass](../design/vortex/gpu-scene/handling-changes.md#rowwritepass)                                                                                   | S6, and S7 for places                                    |
+| [Revisions](../design/vortex/gpu-scene/README.md#revisions), and [finding what changed](../design/vortex/gpu-scene/handling-changes.md#finding-what-changed)                                                                                           | S6 materials, S7 places, S9 looks and meshes, S12 lights |
+| [ShapeRows](../design/vortex/gpu-scene/README.md#shaperows), [the last place](../design/vortex/gpu-scene/handling-changes.md#the-last-place), and the run of [scene preparation](../design/vortex/gpu-scene/README.md#scene-preparation) for the scene | S7                                                       |
+| [When it fails](../design/vortex/gpu-scene/handling-changes.md#when-it-fails), [two views](../design/vortex/gpu-scene/README.md#a-frame-with-two-views) and [two scenes](../design/vortex/gpu-scene/README.md#a-frame-with-two-scenes) in a frame      | S7, then S9 for draws and S12 for lights                 |
+| [Choosing the LODs](../design/vortex/gpu-scene/README.md#choosing-the-lods)                                                                                                                                                                            | S8                                                       |
+| [DrawRows](../design/vortex/gpu-scene/README.md#drawrows), [DrawBins](../design/vortex/gpu-scene/README.md#drawbins), [ViewDraws](../design/vortex/gpu-scene/README.md#viewdraws), and the runs for the views                                          | S9 makes them, S10 and S11 read them                     |
+| [ChangedShapes](../design/vortex/gpu-scene/handling-changes.md#telling-others)                                                                                                                                                                         | S7                                                       |
+| [LightRows](../design/vortex/gpu-scene/README.md#lightrows)                                                                                                                                                                                            | S12                                                      |
+| [What shadows do with it](../design/vortex/gpu-scene/README.md#what-shadows-do-with-it)                                                                                                                                                                | S13                                                      |
 
 ## Issues
 
@@ -112,7 +111,7 @@ in one call, and 23 ns one by one (P12).
 ## S2: lighting from clusters
 
 **What changes.** As in
-[its design](../design/proposals/gpu-scene/lighting-from-clusters.md).
+[its design](../design/vortex/gpu-scene/lighting-from-clusters.md).
 `SpatialLightGrid.hlsl` gets `LightBoundsCS` and `LightBlocksCS`, with 64
 slices. `DeferredLighting.hlsl` lights all opaque surfaces in one dispatch.
 `LocalLights.hlsli` has the loop that opaque and transparent surfaces share.
@@ -152,11 +151,11 @@ those of LC-P10, with New Sponza from 71 to between 70 and 80 frames per second.
 ## S3: shadow maps in one job
 
 **What changes.** `ShadowSidesPass`, which draws all sides that it is given, as
-in [its design](../design/proposals/gpu-scene/shadow-maps.md#drawing-them-all).
-In this slice, an outdated map has all its sides drawn, with all casters.
+in [its design](../design/vortex/gpu-scene/shadow-maps.md#drawing-them-all). In
+this slice, an outdated map has all its sides drawn, with all casters.
 `ShadowService` gives all maps of a scene to one command list. A change of the
 resolution
-[waits in line](../design/proposals/gpu-scene/shadow-maps.md#what-can-wait).
+[waits in line](../design/vortex/gpu-scene/shadow-maps.md#what-can-wait).
 Showcase gets a scene with 144 lights and a moving box beside each.
 
 **What goes.** The way of a local map through `ShadowDepthPass`, with its
@@ -183,11 +182,11 @@ of shadows (SM-P12). The
 ## S4: textures
 
 **What changes.** `TextureResidency` in Renderer Core, once, as in
-[the design](../design/proposals/gpu-scene/README.md#textures-materials-and-meshes),
+[the design](../design/vortex/gpu-scene/README.md#textures-materials-and-meshes),
 with `ResidentTextures` as its data. It counts a revision with a type of its
 own. Materials, post processing and the sky ask it, and hold what they use. A
 material shows no
-[wrong value](../design/proposals/gpu-scene/README.md#what-a-material-shows-until-its-texture-is-there)
+[wrong value](../design/vortex/gpu-scene/README.md#what-a-material-shows-until-its-texture-is-there)
 while a texture is on its way.
 
 **What goes.** `TextureBinder`, three times.
@@ -250,7 +249,7 @@ again, its picture is complete.
 ## S6: only what changed is written
 
 **What changes.** `PersistentStructuredBuffer`, and
-[`RowWritePass`](../design/proposals/gpu-scene/handling-changes.md#rowwritepass)
+[`RowWritePass`](../design/vortex/gpu-scene/handling-changes.md#rowwritepass)
 with `WriteRows`. Materials use both. When a write fails, it is tried again in
 the next frame.
 
@@ -277,7 +276,7 @@ stood still, nothing was sent.
 ## S7: places
 
 **What changes.** The rest of
-[Handling changes](../design/proposals/gpu-scene/handling-changes.md), for the
+[Handling changes](../design/vortex/gpu-scene/handling-changes.md), for the
 places of shapes. Scene preparation gets its run for the scene:
 `ExtractionPreFilter` compares revisions, `PreparedShapes` keeps from what a row
 was made, and `TransformResolveStage` writes `ShapeRows` and `ChangedShapes`.
@@ -315,8 +314,8 @@ is changed between the update of a scene and its picture.
 ## S8: LODs
 
 **What changes.** `LodInputs`, and
-[one loop](../design/proposals/gpu-scene/README.md#choosing-the-lods) that
-writes `ShownLods`. The pipeline of today takes the LOD of a shape from there.
+[one loop](../design/vortex/gpu-scene/README.md#choosing-the-lods) that writes
+`ShownLods`. The pipeline of today takes the LOD of a shape from there.
 
 When the mesh of a new LOD is not on the GPU yet, the view goes on with the last
 one.
@@ -344,9 +343,9 @@ for 100,000. No shader changed, so no GPU tests were run.
 ## S9: draws
 
 **What changes.** The runs of
-[scene preparation](../design/proposals/gpu-scene/README.md#scene-preparation)
-for the views make only what is missing. `DrawMetadataEmitter` writes `DrawRows`
-and `DrawBins`, once for all views, and `DrawMetadataSortAndPartitionFinalizer`
+[scene preparation](../design/vortex/gpu-scene/README.md#scene-preparation) for
+the views make only what is missing. `DrawMetadataEmitter` writes `DrawRows` and
+`DrawBins`, once for all views, and `DrawMetadataSortAndPartitionFinalizer`
 writes `ViewDraws`. They are on the GPU, and nobody reads them there yet. The
 draws of today are made beside them.
 
@@ -498,7 +497,7 @@ a driver.
 
 **What changes.** `ShadowService` keeps the shadow maps of a scene in
 `SceneLocalShadows`, and finds once for all views
-[which of them are outdated](../design/proposals/gpu-scene/README.md#what-shadows-do-with-it),
+[which of them are outdated](../design/vortex/gpu-scene/README.md#what-shadows-do-with-it),
 with `ChangedShapes` and `LightReach`. What a view remembers of a light is at
 the index of the light. `CascadeShadowPass` has only directional lights.
 
@@ -526,7 +525,7 @@ made from.
 - The maintainer has seen the city, also with all 8 pipelines mixed, New Sponza,
   and several views of one scene.
 - The harbour of the design is measured as a whole, against its
-  [limits](../design/proposals/gpu-scene/README.md#limits).
+  [limits](../design/vortex/gpu-scene/README.md#limits).
 
 **Proof.** The maintainer has seen the city with all 8 pipelines mixed and New
 Sponza, and both are right. Several views of one scene are shown by the scenario
@@ -565,7 +564,7 @@ only: 9 µs when nothing changes.
 ## S14: still and moving casters
 
 **What changes.** A
-[second map](../design/proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps)
+[second map](../design/vortex/gpu-scene/shadow-maps.md#when-a-light-has-two-maps)
 for lights with moving casters, copies, and only the sides that changed. A shape
 whose vertices something moves is a moving caster, also when its place never
 changes. A caster at another LOD waits in the line of S3. The memory for
@@ -594,6 +593,20 @@ The scene of S3
 [needs](../src/Oxygen/Vortex/Benchmarks/results.md#still-maps-of-local-lights)
 0.22 ms on the GPU, and 0.46 to 0.51 ms on the CPU in the median frame. So the
 CPU is at its target, and not safely below it (SM-P4).
+
+## Full verification
+
+`master` had nothing that the branch lacked. In Release, all test programs of
+the engine pass:
+
+- **339 without a GPU.** One had to be corrected: it took a parcel that lies on
+  a post for a part of the post.
+- **16 on the GPU**, one after the other. The five of the renderer have 509
+  cases, and with them all reference pictures of lighting and shadows.
+
+The hooks pass for all files of the branch. `oxytidy` ran for each slice on the
+files that it changed. The times are those of the slices, and were not measured
+again.
 
 ## Only for this work
 

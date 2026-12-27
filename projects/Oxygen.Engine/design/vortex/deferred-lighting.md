@@ -26,8 +26,8 @@ Exposure history remains owned by PostProcessService.
 `LightingService::RenderDeferredLighting` invokes `DeferredLightPass` for each
 view. One compute dispatch lights all opaque surfaces: each pixel is read once,
 gets the light of all directional lights and of all lights of its
-[cell](../proposals/gpu-scene/lighting-from-clusters.md), and is written once.
-The light of the sky is added by stage 13.
+[cell](gpu-scene/lighting-from-clusters.md), and is written once. The light of
+the sky is added by stage 13.
 
 ### 1.2 Stage Position
 
@@ -74,15 +74,9 @@ lifetimes are defined by the
 
 ## 3. One pass for all lights
 
-`DeferredLightingCS` works in groups of 8 x 8 pixels. For each pixel it:
-
-1. reads the depth, and stops where nothing was drawn;
-2. reads the surface once, and stops where it is unlit: the base pass has
-   already written its base color and its emission;
-3. prepares what is the same for all lights;
-4. adds the directional lights, in a loop;
-5. looks up its cell, and adds the lights of its list, in a loop;
-6. multiplies by the pre-exposure once, reads the scene color, adds, and writes.
+[Lighting from clusters](gpu-scene/lighting-from-clusters.md#lighting-the-surfaces)
+has the steps of `DeferredLightingCS`. An unlit surface is left as it is: the
+base pass has already written its base color and its emission.
 
 No light has geometry, so the place of the camera, the projection and the size
 of a source are no special cases. The CPU gives the same commands for any number
@@ -137,16 +131,10 @@ term of these lights are variants of the shader, which replace the sum here.
 ### 5.2 Point and spot lights
 
 `AccumulateLocalLights` in `LocalLights.hlsli` is the loop over the lights of a
-cell, for opaque and for transparent surfaces. For each light, the cheapest test
-comes first:
-
-1. `PrepareLocalEmitterInput` computes the direction to the center, the inverse
-   distance and the attenuation by range and cone, and rejects a light that does
-   not reach the place.
-2. A light behind the horizon of the surface is rejected.
-3. `ComputeLocalLightVisibility` reads the shadow map of the light, and traces
-   its contact shadow only where the map leaves light.
-4. `EvaluatePreparedLocalEmitterLobes` evaluates the response of the surface.
+cell, for opaque and for transparent surfaces. The
+[order of its tests](gpu-scene/lighting-from-clusters.md#lighting-the-surfaces)
+is that of their cost. `PrepareLocalEmitterInput`, `ComputeLocalLightVisibility`
+and `EvaluatePreparedLocalEmitterLobes` do them.
 
 There is no runtime quadrature or shadow lookup inside a source-sampling loop.
 Ordinary spots use projected shadow records; points and 90-degree soft spots use

@@ -153,7 +153,7 @@ from raster.
 ## Visibility and history
 
 Cluster culling is the accepted
-[cluster culling through vertex pulling](../../vortex/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05)
+[cluster culling through vertex pulling](../../vortex/occlusion.md#91-cluster-culling-through-vertex-pulling-vx-occ-05)
 level, applied to virtual clusters. It reuses the occlusion module's culling
 records, visibility bits, `IndirectListBuilder` compaction and two-phase
 structure:

@@ -41,7 +41,7 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-FOG-02]        | ⬜  | Later            | Volumetric fog without flicker, bands or blocky shafts, and without temporal anti-aliasing                                                    | [#20]                                     |
 | [VX-VIS-01] ¹      | 🚧  | In&nbsp;progress | A shown light works under a hidden parent, and a view can hide objects. The first works, and lacks tests                                      | [Plan][VX-VIS-01]                         |
 | [VX-VIEW-03]       | ⬜  | Later            | Precise far from the origin, with the double-precision scene of [SN-01]                                                                       | [Camera-relative rendering]               |
-| [VX-SCENE-01]      | 🚧  | In&nbsp;progress | 10,000 meshes and thousands of lights: only what changed is prepared and sent.                                                                | [Plan][VX-SCENE-01], [GPU scene]          |
+| [VX-SCENE-01]      | ✅  | Done             | 10,000 meshes and thousands of lights: only what changed is prepared and sent.                                                                | [Plan][VX-SCENE-01], [GPU scene]          |
 | VX-MULTIVIEW-01    | ✅  | Done             | Each scenario of the MultiView example has one place of its own, and a panel that says what to try                                            | [MultiView](Examples/MultiView/README.md) |
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
@@ -520,15 +520,14 @@ that are made once for all views, the passes of a view and its shadows, which
 draw from them, lights that are made once, the search for outdated shadows, and
 shadow maps in which what stands still is not drawn again. A scene with 4,000
 shapes and 1,000 lights now takes 0.03 ms on the CPU when nothing moves, and 1
-ms when everything does. The full verification of the whole is left. The
-[plan][VX-SCENE-01] has all slices, with their order and state.
+ms when everything does. All tests of the engine passed. The [plan][VX-SCENE-01]
+has all slices, with their order and state.
 
-VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
-and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
+VX-PERF-01, [VX-VIEW-03], [VX-MATERIAL-01] and [VX-LIGHT-01] can start now.
 
-Belongs to: Vortex · [Design](design/proposals/gpu-scene/README.md) ·
+Belongs to: Vortex · [Design](design/vortex/gpu-scene/README.md) ·
 [Index pool](src/Oxygen/Nexus/Docs/index-pool.md) ·
-[Handling changes](design/proposals/gpu-scene/handling-changes.md) ·
+[Handling changes](design/vortex/gpu-scene/handling-changes.md) ·
 [How lights are found](design/vortex/lighting-decisions.md#d7--how-lights-are-found)
 
 ### VX-PERF-01
@@ -548,11 +547,15 @@ the order of what it costs in New Sponza, the city and the many-light recipes:
 
 The order, one slice for each. There is no plan yet:
 
-| #   | Slice                                      | When                                                            | Why there                                                                                           | State    |
-| --- | ------------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
-| 1   | The filter of point shadows                | After S2 of VX-SCENE-01, which gives it its place in one shader | Most of the 17.7 of 29.5 ms that lighting takes in New Sponza. The better filter alone added 5.9 ms | ⬜ Later |
-| 2   | The shadow maps of the sun                 | After S11 of VX-SCENE-01                                        | 1.5 of the 5.2 ms of the city, in each frame                                                        | ⬜ Later |
-| 3   | Every other pass, the most expensive first | After VX-SCENE-01                                               | They read other data from then on, so what is measured before is no longer true                     | ⬜ Later |
+| #   | Slice                                      | When                              | Why there                                                                                           | State    |
+| --- | ------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
+| 1   | The filter of point shadows                | Any time: it is in one shader now | Most of the 17.7 of 29.5 ms that lighting takes in New Sponza. The better filter alone added 5.9 ms | ⬜ Later |
+| 2   | The shadow maps of the sun                 | Any time                          | 1.5 of the 5.2 ms of the city, in each frame                                                        | ⬜ Later |
+| 3   | Every other pass, the most expensive first | After the first two               | They read the GPU scene now, so what was measured before it is no longer true                       | ⬜ Later |
+
+Known already: the copies of still shadow maps take about half of the CPU time
+of local shadows, which is only just at its target
+([#278](https://github.com/abdes/DroidNet/issues/278)).
 
 Belongs to: Vortex · [Results so far](src/Oxygen/Vortex/Benchmarks/results.md) ·
 [Compared with Unreal](design/vortex/deferred-lighting.md#93-compared-with-unreal-engine-57)
@@ -579,7 +582,7 @@ Belongs to: Materials / authoring ·
 occlusion LLD.
 
 Belongs to: Occlusion ·
-[Design](design/vortex/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05)
+[Design](design/vortex/occlusion.md#91-cluster-culling-through-vertex-pulling-vx-occ-05)
 
 ### VX-OCC-06
 
@@ -587,7 +590,7 @@ Belongs to: Occlusion ·
 in the occlusion LLD.
 
 Belongs to: Occlusion + Graphics ·
-[Design](design/vortex/occlusion.md#102-mesh-shader-raster-path-vx-occ-06)
+[Design](design/vortex/occlusion.md#92-mesh-shader-raster-path-vx-occ-06)
 
 ### VX-TRANS-01
 
@@ -652,7 +655,7 @@ Belongs to: Future renderer milestones ·
 **Grass and plants that bend in the wind**, with shadows that bend with them.
 The maintainer wants this one day. What was found on 2026-12-27, while the
 shadows of local lights were moved to the
-[GPU scene](design/proposals/gpu-scene/README.md):
+[GPU scene](design/vortex/gpu-scene/README.md):
 
 - A material can only shift a whole part, by one vector for each draw
   (`ResolveMaterialWpoOffset` in `VelocityPublications.hlsli`). No shader bends
@@ -665,7 +668,7 @@ shadows of local lights were moved to the
   skeleton or cloth.
 - Grass that waves beside a local light makes the map of this local light change
   in each frame. The
-  [still map](design/proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps)
+  [still map](design/vortex/gpu-scene/shadow-maps.md#when-a-light-has-two-maps)
   keeps this cheap: ground and walls are copied, and only the grass is drawn.
 - Nothing was looked at for the number of blades, how they are authored, or how
   the wind is described.
@@ -1271,7 +1274,7 @@ What was found on 2026-12-27:
 - The renderer is ready for scenes that are kept, and does not decide which ones
   they are. What it has of a scene stays for as long as the scene is there, and
   goes when it ends
-  ([a frame with two scenes](design/proposals/gpu-scene/README.md#a-frame-with-two-scenes)).
+  ([a frame with two scenes](design/vortex/gpu-scene/README.md#a-frame-with-two-scenes)).
 
 Belongs to: Runtime + Scripting · [Host](design/runtime/host.md) ·
 [Script API](design/scripting/script-api.md)
@@ -1392,7 +1395,7 @@ original text is in Git:
 [VX-VIEW-03]: plan/VX-VIEW-03-camera-relative-rendering.md
 [VX-SCENE-01]: plan/VX-SCENE-01-gpu-scene.md
 [VX-PERF-01]: #vx-perf-01
-[GPU scene]: design/proposals/gpu-scene/README.md
+[GPU scene]: design/vortex/gpu-scene/README.md
 [Camera-relative rendering]:
   design/proposals/camera-relative-rendering/README.md
 [Exposure]: design/vortex/exposure.md

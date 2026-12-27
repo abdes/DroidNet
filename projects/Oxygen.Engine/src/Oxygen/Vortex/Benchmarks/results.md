@@ -719,7 +719,7 @@ ms** for Instancing.
 
 #### Lighting from clusters
 
-[One pass that lights from cells](../../../../design/proposals/gpu-scene/lighting-from-clusters.md)
+[One pass that lights from cells](../../../../design/vortex/gpu-scene/lighting-from-clusters.md)
 replaced one volume for each light. GPU time of the whole frame, median of three
 runs of 240 frames each, or 480 for sparse-1024, native Release on a Radeon RX
 9070 XT, on the same day and machine. The volumes are those of commit
@@ -750,7 +750,7 @@ runs of 240 frames each, or 480 for sparse-1024, native Release on a Radeon RX
 
 #### Shadow maps of local lights in one job
 
-[One job for the maps of all local lights](../../../../design/proposals/gpu-scene/shadow-maps.md)
+[One job for the maps of all local lights](../../../../design/vortex/gpu-scene/shadow-maps.md)
 replaced a command list for each local light and a culling for each side. In the
 player at 2560 × 1440, native Release on a Radeon RX 9070 XT. Median of two runs
 of 5 seconds for each build, in turn, each begun with less than 7% load on the
@@ -772,7 +772,7 @@ city, a box moves beside each local light, so every map is drawn in every frame.
 #### Still maps of local lights
 
 What never moved is
-[drawn once and then copied](../../../../design/proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps),
+[drawn once and then copied](../../../../design/vortex/gpu-scene/shadow-maps.md#when-a-light-has-two-maps),
 and only the sides that something touches are worked on. Both scenes have 144
 local lights with something that moves beside each. In the player at 2560 ×
 1440, Release with Tracy on a Radeon RX 9070 XT, with less than 4% load on the
@@ -1013,3 +1013,8 @@ Drawing is not in it: to record the passes and to send them to the GPU.
 With still maps, it was measured again. When everything moves, it takes 0.83 to
 0.94 ms together: when all lights are others, nobody has to search for the
 shapes near them.
+
+**The scene color is used again** from frame to frame in scenes with a sky
+light. Before, the pass for it kept the texture of the last frame, so a new one
+of 59 MB was made in each frame. In the harbour with nothing moving, the player
+now draws 3,640 to 3,750 frames in 5 seconds, and not 1,920 to 1,990.

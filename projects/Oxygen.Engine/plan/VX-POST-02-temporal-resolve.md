@@ -109,8 +109,9 @@ Design: LLD §5. Findings T1–T4.
 - [ ] Base pass (deferred and forward), `BasePassVelocityAux.hlsl`,
       `BasePassVelocityMerge.hlsl`: stable matrices; velocity and flags for
       changed draws, cleared flag for unchanged ones; the merge sets the flag.
-- [ ] `TransformUploader`: add a world-transform-unchanged draw flag to the draw
-      contract schema and set it.
+- [ ] `ShapeRow`: a shape without a motion has its place as its last place. Let
+      the vertex shaders take that as the world-transform-unchanged flag, or add
+      one that `RowWrite.hlsl` sets.
 - [ ] Invalid view history: previous = current only for the camera; object
       motion stays.
 - [ ] **Tests.** G1: static scene and camera give zero velocity; moving object
@@ -130,8 +131,8 @@ Design: LLD §4, §7. Findings T5–T7.
       (`OcclusionModule.cpp:121`), `RetainedTexturePool` artifacts, ground grid
       (`GroundGridPass.h:91`), cascade quality (`CascadeShadowPass.h:131`) and
       shadow occlusion. Roll-forward only after a successful view frame, also
-      for `PreviousViewHistoryCache`, `RigidTransformHistoryCache` and
-      `DeformationHistoryCache` (`Renderer.cpp:2391-2393, 3992`).
+      for `PreviousViewHistoryCache` and `DeformationHistoryCache`
+      (`Renderer.cpp:2391-2393, 3992`).
 - [ ] Material mip bias from `texture_mip_bias`.
 - [ ] Volumetric fog reprojects with the stable matrices.
 - [ ] **Tests.** Sequence length and values for 100 % and 50 %; history survives

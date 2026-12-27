@@ -151,7 +151,9 @@ used by bindless descriptor systems and resource tables.
 
 Key types:
 
-- `GenerationTracker`, `FrameDrivenSlotReuse`, `TimelineGatedSlotReuse`.
+- `IndexPool` for what ends with a frame, `IndexReuse` for what waits for a
+  certain piece of work on the GPU, `GenerationTracker` and
+  `TimelineGatedSlotReuse`.
 
 ## Serialization & Streams (Serio)
 

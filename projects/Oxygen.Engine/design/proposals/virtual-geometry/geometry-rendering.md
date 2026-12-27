@@ -123,17 +123,19 @@ did not.
 
 The existing local-map reuse decision is CPU-side and precedes GPU selection.
 `LightReach` finds the lights whose range the sphere of a changed shape reaches
-into, and only their maps are drawn again. A shape that is in `ChangedShapes` in
-each frame has the maps near it drawn in each frame. Virtual casters use this:
+into, and only the sides of their maps that it touches are drawn again. A shape
+that is in `ChangedShapes` in each frame has these sides drawn in each frame. As
+a
+[moving caster](../../vortex/gpu-scene/shadow-maps.md#when-a-light-has-two-maps),
+it is drawn on a copy of what stands still. Virtual casters use this:
 
 - Every admitted virtual caster that can contribute to a shadow, including
   off-camera instances, is in `ChangedShapes` in each frame. Conservative world
   bounds are used, and invalid or unavailable bounds never justify omitting a
   contributor.
-- Only the maps of lights that a virtual caster reaches are drawn again, whole.
-  Other lights keep theirs. For point lights the acquisition unit is the whole
-  cube, so all six faces refresh; independent face caching is outside this
-  change. Directional maps keep their refresh policy and include virtual draws.
+- Only the sides that a virtual caster touches are drawn again, with all moving
+  casters. Other sides and other lights keep theirs. Directional maps keep their
+  refresh policy and include virtual draws.
 - This needs no GPU readback and is correct when arriving detail changes a
   shadow cut with no CPU-known revision change. Its cost is the lost cache hits
   and cross-view reuse of affected products, plus the existing copy-on-write

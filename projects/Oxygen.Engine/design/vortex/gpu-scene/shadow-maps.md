@@ -2,8 +2,8 @@
 
 - **Purpose:** How the shadow maps of point and spot lights are kept right when
   much moves, for the least work in a frame.
-- **Status:** Accepted, and [built](#what-is-built). The
-  [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the slices.
+- **Status:** Built. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the
+  proof.
 - **Reviewed:** Not yet
 
 [Why](#why) · [What happens](#what-happens) · [Before](#before) ·
@@ -32,22 +32,22 @@ drawn again into each side of each map.
 
 In scope: the maps of point lights and spot lights. Not in scope: the maps of
 directional lights, which follow the camera, how a shader filters a map, and
-[virtual shadow maps](../virtual-shadow-maps/README.md).
+[virtual shadow maps](../../proposals/virtual-shadow-maps/README.md).
 
 ## What happens
 
-| #      | Situation                                                  | What the player sees                                                                                                        |
-| ------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| SM-S1  | Nothing near a light changes                               | Its shadows. No work is done for them                                                                                       |
-| SM-S2  | A crate swings beside a light                              | Its shadow moves with it, in the same frame. Only the sides of the map that it touches are worked on                        |
-| SM-S3  | Crates swing beside 144 lights                             | The same for all of them, in one go                                                                                         |
-| SM-S4  | A light swings                                             | All of its shadows move with it, in the same frame                                                                          |
-| SM-S5  | A door that was never opened opens                         | Its shadow moves in the same frame. In this one frame, the sides that it touches are drawn anew                             |
-| SM-S6  | A crate is destroyed, hidden or painted, or a mesh arrives | The shadow is right in the same frame                                                                                       |
-| SM-S7  | The camera runs through a street with 100 lights           | Shadows get finer a few frames after the light comes near. They are never wrong, and the frame does not get longer          |
-| SM-S8  | A level is loaded                                          | All shadows are there in the first picture. This frame is longer                                                            |
-| SM-S9  | There is no memory for a second map of a light             | The same shadows, with more work for this light                                                                             |
-| SM-S10 | The submission fails                                       | The view is not drawn, [as today](../../vortex/lighting-service.md#4-capacity-failure-and-recovery), and all is tried again |
+| #      | Situation                                                  | What the player sees                                                                                               |
+| ------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| SM-S1  | Nothing near a light changes                               | Its shadows. No work is done for them                                                                              |
+| SM-S2  | A crate swings beside a light                              | Its shadow moves with it, in the same frame. Only the sides of the map that it touches are worked on               |
+| SM-S3  | Crates swing beside 144 lights                             | The same for all of them, in one go                                                                                |
+| SM-S4  | A light swings                                             | All of its shadows move with it, in the same frame                                                                 |
+| SM-S5  | A door that was never opened opens                         | Its shadow moves in the same frame. In this one frame, the sides that it touches are drawn anew                    |
+| SM-S6  | A crate is destroyed, hidden or painted, or a mesh arrives | The shadow is right in the same frame                                                                              |
+| SM-S7  | The camera runs through a street with 100 lights           | Shadows get finer a few frames after the light comes near. They are never wrong, and the frame does not get longer |
+| SM-S8  | A level is loaded                                          | All shadows are there in the first picture. This frame is longer                                                   |
+| SM-S9  | There is no memory for a second map of a light             | The same shadows, with more work for this light                                                                    |
+| SM-S10 | The submission fails                                       | [The view is not drawn](../lighting-service.md#4-capacity-failure-and-recovery), and all is tried again            |
 
 ## Before
 
@@ -92,14 +92,6 @@ flowchart LR
   copy --> find["One dispatch:<br/>which caster<br/>is on which side?"]
   find --> draw["One draw for<br/>each pipeline,<br/>into all sides"]
 ```
-
-## What is built
-
-All of it.
-[Which maps are drawn](../../vortex/shadow-local-lights.md#which-maps-are-drawn)
-says how it works in the renderer, and
-[what shadows do with the GPU scene](README.md#what-shadows-do-with-it) how the
-outdated maps are found once for the scene.
 
 ## Terms
 
@@ -172,7 +164,7 @@ has one map.
 needs for its shadow:**
 
 - It is only made when an eighth of the
-  [memory for lighting](../../vortex/lighting-decisions.md#d6--default-resource-envelope)
+  [memory for lighting](../lighting-decisions.md#d6--default-resource-envelope)
   is still free after it.
 - When less than that is free, all still maps are let go at the start of the
   next frame, before a full map has to look for room.
@@ -242,8 +234,7 @@ stand in line:
   can have it drawn at its LODs. So when something else changes in it, the view
   that waits gets a map of its own at once.
 - A lower limit that somebody sets for the resolution
-  [counts at once](../../vortex/shadow-local-lights.md#conventional-local-quality-and-allocation),
-  as today.
+  [counts at once](../shadow-local-lights.md#resolution-and-strength).
 
 **Nothing else ever waits.** A shadow at a wrong place is a fault that everybody
 sees. Also a light without any map does not wait, since it would shine through
@@ -288,7 +279,7 @@ of the still map.
 | SM1 | The sides of all maps are one job, drawn into all layers at once                 | [Measured](#limits): 64 lights need 0.6 ms on the GPU in one job. The CPU gives a few commands, however many lights there are                                                            | Side by side, as before. Or six sides at once, but light by light: still a dispatch, barriers and a submission for each light                                                                                                                                      |
 | SM2 | Casters that never moved are in a map of their own, which is copied              | The more there is around a light, the more it saves: 23 lights that reach a whole building go from 44 to 1.1 ms. Unreal does the same, with static and movable things                    | To draw all casters each time: simpler, and as fast in a scene of boxes, but not with real meshes. Or to let the shaders read two maps: each of the 29 comparisons of a pixel would be done twice                                                                  |
 | SM3 | A caster is a moving one from its first move on, and for good                    | It needs nobody to mark anything, and is always right. Things of physics move in their first frames, while the level is loaded. So a still map is drawn anew at most once for each shape | To use the mark `static`: it is a hint of the author, which can be missing or wrong. Or to make a caster still again after some time: each time that it starts to move, still maps are drawn anew, and this is what makes a frame long                             |
-| SM4 | The side is what gets outdated, and not the map                                  | A crate touches one to three of six sides                                                                                                                                                | Whole maps, as today. Or rectangles in a side: the GPU cannot copy a part of a depth texture                                                                                                                                                                       |
+| SM4 | The side is what gets outdated, and not the map                                  | A crate touches one to three of six sides                                                                                                                                                | Whole maps, as before. Or rectangles in a side: the GPU cannot copy a part of a depth texture                                                                                                                                                                      |
 | SM5 | Only a finer or coarser map can wait. A shadow at a wrong place never does       | Nobody sees that a map comes four frames later. Everybody sees a shadow that stays behind                                                                                                | A limit for all maps: it hides the problem in a wrong picture. Unreal has a limit too, off by default, and also uses it only where the resolution changed. Or no limit at all: each light in a street is drawn anew when the camera passes, in the same few frames |
 | SM6 | Maps of lights do not look for what is hidden                                    | Two thirds of the time on the GPU went when it was off. In a still map, a caster is drawn once                                                                                           | A depth pyramid for each side, as before                                                                                                                                                                                                                           |
 | SM7 | The buffer of pairs is large enough by calculation, and otherwise done in rounds | Nothing can be left out, and nobody has to wait for the GPU to say how much it needed                                                                                                    | To let it grow from what was needed: a frame with a crowd would lack shadows. Or to count first and then write: one dispatch and one barrier more, in each frame                                                                                                   |
@@ -311,11 +302,15 @@ without a still map, or when the light itself moves.
 | 340    | 256            | 12,000             | 1,200              | 17.2 ms     | 1.29 ms                 |
 | 23     | 1,024          | 2,000              | 4,800              | 43.8 ms     | 1.09 ms                 |
 
-- **What can be set while the game runs**, in the console: the memory for all
-  lighting (`vtx.lighting.memory_limit_mib`), the largest side of a map
-  (`vtx.local_shadows.max_resolution`), how many sides are drawn in a frame for
-  a better resolution or LOD (`vtx.local_shadows.refined_sides_per_frame`), and
-  whether there are still maps (`vtx.local_shadows.still_maps`).
+- **What can be set while the game runs**, in the console:
+
+  | Variable                                    | What it sets                                                   | Default          |
+  | ------------------------------------------- | -------------------------------------------------------------- | ---------------- |
+  | `vtx.lighting.memory_limit_mib`             | The most memory for all lighting and shadows                   | That of the host |
+  | `vtx.local_shadows.max_resolution`          | The largest side of a map, down to the next power of two       | 2048             |
+  | `vtx.local_shadows.refined_sides_per_frame` | Sides that are drawn in a frame for a better resolution or LOD | 12               |
+  | `vtx.local_shadows.still_maps`              | Whether lights can have the second map                         | On               |
+
 - **To find the pairs** takes 0.02 ms for 144 lights and 12,000 draws, and the
   CPU gives all commands in 0.4 ms. Most of this is a clear for each light.
 - **The target** is less than 1.5 ms on the GPU for 144 lights with something
@@ -330,7 +325,7 @@ without a still map, or when the light itself moves.
   lights, and 44 ms for the building.
 - **Memory**: a point light with 512 pixels has 6 MB, and with 1,024 it has 24
   MB. A light with a still map has this twice. The
-  [limits of lighting](../../vortex/lighting-decisions.md#d6--default-resource-envelope)
+  [limits of lighting](../lighting-decisions.md#d6--default-resource-envelope)
   stay.
 - **The GPU has to take the layer from the vertex shader.** In Direct3D 12 this
   is
@@ -361,10 +356,10 @@ without a still map, or when the light itself moves.
   depth has a variant that reads its pair and gives the layer.
 - **`ShadowCasterDependencies`** is gone, with its records and hashes.
 - **Sharing of maps between views** stays. What changes in
-  [its design](../../vortex/conventional-shadow-sharing.md) is that all lights
-  are recorded in one command list with one receipt.
-- **[Shadows of local lights](../../vortex/shadow-local-lights.md)** says when a
-  changed resolution is drawn.
+  [its design](../conventional-shadow-sharing.md) is that all lights are
+  recorded in one command list with one receipt.
+- **[Shadows of local lights](../shadow-local-lights.md)** says which resolution
+  a map has.
 - **The times that the GPU reports** have an entry for the maps of lights,
   beside the one of the sun.
 

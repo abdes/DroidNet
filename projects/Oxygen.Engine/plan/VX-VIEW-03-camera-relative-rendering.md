@@ -49,11 +49,11 @@ paths are under the Vortex shader root.
 | View history         | `ViewHistoryFrameBindings` (`ShaderContracts.yaml:116-124`) has no origin and keeps three current fields no shader reads (stable projection, jitter, view rect). `BasePassVelocityAux.hlsl:118-121` substitutes the current clip position when history is invalid.                                                                                                      |
 | Mesh vertex shaders  | 6 entry points (`BasePassGBuffer`, `BasePassVelocityAux`, `DepthPrepass`, `ForwardMesh_VS`, `DirectionalShadowDepth`, `ContactShadowCasterDepth`) used by about 11 pipelines, including selection outline and view pick (`DepthPrepass`). Previous positions and the shadow and forward clip transforms are hand-written beside `Contracts/Draw/MeshPosition.hlsli`.    |
 | Depth reconstruction | 11 live shader files call `Shared/PositionReconstruction.hlsli`, more through `DeferredShadingCommon.hlsli`; 4 are unfinished VSM shaders. Conventional receivers reconstruct in `Services/Shadows/Conventional/ShadowReceiverCommon.hlsli:85-87`. CPU: `Vortex/Passes/ViewPickPass.cpp:266, 407`, `CascadeShadowSetup.cpp:83-87`.                                      |
-| Lights               | `LightEvaluationRecords.cpp:202` absolute `position_ws`; `DeferredLightPacketBuilder.cpp:68-77` absolute volume matrix; `SpatialLightGrid.hlsl:65-69` absolute view matrix.                                                                                                                                                                                             |
+| Lights               | `LightEvaluationRecords.cpp` writes the absolute `position_ws` of a light into its row, once for all views, and only when it changes; `SpatialLightGrid.hlsl` has an absolute view matrix. There is no volume for a light.                                                                                                                                              |
 | Shadows              | `CascadeShadowSetup.cpp:128-143, 276-323` snaps in absolute float; the GPU fit snaps again against the float `light_space_origin` (`ConventionalShadowReceiverAnalysis.hlsl:180-185`). Local records carry absolute `light_view_projection` and `shadow_origin_ws`; `HasSameShadowDepth` compares the places of lights in absolute float (`LocalShadowProjection.cpp`). |
 | Environment          | `AtmosphereView.cpp:138-202` and `LocalFogVolumeState.cpp:127-154` already translate, in float, from the absolute camera position (`EnvironmentLightingService.cpp:483-490`); height fog uses the absolute camera height (`HeightFog.hlsli:57-107`); local fog tiled culling takes world-space frustum planes.                                                          |
 | Materials and editor | `ForwardMaterialEval.hlsli:34-56` stable grid; `GroundGridPass.cpp:323-434` (the only positional double math, `dvec2`); `ViewOverlay.hlsl`, `GpuDebugDraw.hlsl` take absolute positions.                                                                                                                                                                                |
-| Hand-written records | Not in the schema: `LightGridPassConstants`, `DeferredLightConstants`, `ForwardLocalLightRecord`, `EnvironmentViewData`, `GroundGridPassConstants`, local fog instances, `IblSkySnapshot`, the transform buffers.                                                                                                                                                       |
+| Hand-written records | Not in the schema: `LightGridPassConstants`, `ForwardLocalLightRecord`, `EnvironmentViewData`, `GroundGridPassConstants`, local fog instances, `IblSkySnapshot`.                                                                                                                                                                                                        |
 
 ## Only for this work
 
@@ -131,13 +131,14 @@ Design: LLD §5.2, §5.3, §6, §8.
 
 Design: LLD §5.1, §5.5, §5.6, §8.
 
-- [ ] `Vortex/Resources/TransformUploader.{h,cpp}`: `WorldTransform` records for
-      current and previous worlds; the transform buffers become schema entries.
+- [ ] `ShapeRow` (`Vortex/Meta/ShaderContracts.yaml`): `WorldTransform` for the
+      place and the last place. `RowWrite.hlsl`, which writes the rows and makes
+      the last place and the normals, follows.
 - [ ] The shared mesh-position helper (`MeshPosition.hlsli`) takes
       `WorldTransform`, the world-space offsets and a double-float origin; all
       six vertex shaders compute current and previous positions through it.
-      `BX_TryLoadInstanceWorldMatrix` returns `WorldTransform`; the receiver
-      fit's translucent boxes (`ShadowReceiverCommon.hlsli:110-138`) read it.
+      `TryLoadShapeRow` gives `WorldTransform`; the receiver fit's translucent
+      boxes (`ShadowReceiverCommon.hlsli:110-138`) read it.
 - [ ] Contact-shadow caster inputs record: camera origin and translated
       matrices.
 - [ ] `OcclusionCull.hlsl` and `DrawCullPass.cpp`: translated clip matrix
@@ -152,15 +153,16 @@ Design: LLD §5.1, §5.5, §5.6, §8.
 
 Design: LLD §4, §6.
 
-- [ ] `LightEvaluationRecords.cpp`: `translated_position`;
-      `DeferredLightPacketBuilder.cpp`: translated volume matrices;
-      `DeferredLightPass.cpp`: CPU light frustum tests in translated space.
+- [ ] `LightEvaluationRecords.cpp`: the place of a light stays absolute, in the
+      two parts that it needs to be exact. The record has 12 bytes that nobody
+      uses for the second part. The GPU subtracts the camera.
 - [ ] `LightGridBuilder.cpp:220`, `SpatialLightGrid.cpp:411-420`,
       `LocalShadowQuality.h:69`, `ShadowEligibility.h:31`: CPU light tests in
       translated space.
-- [ ] Point, spot and forward lighting shaders read translated positions.
-- [ ] `LightGridPassConstants`, `DeferredLightConstants` and
-      `ForwardLocalLightRecord` move into the schema.
+- [ ] `LocalLights.hlsli`, which all who shade use, and `SpatialLightGrid.hlsl`
+      translate the place of a light.
+- [ ] `LightGridPassConstants` and `ForwardLocalLightRecord` move into the
+      schema.
 - [ ] **Tests.** G1; light record unit tests at 100 km.
 
 ### S5 — Shadows

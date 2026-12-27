@@ -2,8 +2,8 @@
 
 - **Purpose:** How the renderer finds out what changed in a scene, and how only
   that is written to the GPU.
-- **Status:** Accepted. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) says
-  what is built.
+- **Status:** Built. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the
+  proof.
 - **Reviewed:** Not yet
 
 [The problem](#the-problem) · [The idea](#the-idea) ·

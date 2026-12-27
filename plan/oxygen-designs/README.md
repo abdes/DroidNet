@@ -317,7 +317,7 @@ set is worked on.
 | Today                                                              | Under the baseline                                                            | Status at its top               |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------- |
 | `design/vortex/occlusion.md`                                       | `design/vortex/occlusion.md`                                                  | Built, not checked yet          |
-| `design/vortex/sceneprep-refactor.md`                              | `design/vortex/scene-preparation.md`                                          | Built, not checked yet          |
+| `design/vortex/sceneprep-refactor.md`                              | `design/vortex/init-views.md`, merged                                         | Built, not checked yet          |
 | `design/proposals/temporal-resolve/README.md`                      | `design/proposals/temporal-resolve/README.md`                                 | Accepted                        |
 | `design/vortex/milestones/VTX-M05D/`                               | `plan/vortex/VTX-M05D/`                                                       | A plan: done                    |
 | `design/vortex/replaced/conventional-shadow-map-architecture.md`   | `design/vortex/replaced/cascaded-shadow-maps.md`                              | Replaced, by the shadow service |

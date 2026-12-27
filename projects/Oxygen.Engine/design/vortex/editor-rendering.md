@@ -128,7 +128,7 @@ direct-shadow attenuation only, retaining direct illumination, AO, IBL and
 casting. Do not turn the material Unlit or mutate a shared material. Targets:
 `Vortex/Shadows/ShadowService`, `Passes/CascadeShadowPass`,
 `Internal/CascadeShadowSetup`, `ConventionalShadowTargetAllocator`,
-`ShadowCasterCulling`, `Generated.ShadowContracts.h`; ScenePrep `ViewStages`,
+`ShadowSidesPass`, `Generated.ShadowContracts.h`; ScenePrep `ViewStages`,
 `Resources/DrawPasses`; HLSL GBufferMaterialOutput, BasePassGBuffer,
 directional/local direct-light and shadow receiver helpers.
 

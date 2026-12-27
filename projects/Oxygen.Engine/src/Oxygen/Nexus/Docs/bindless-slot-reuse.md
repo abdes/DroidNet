@@ -103,7 +103,7 @@ descriptor allocator.
   work with separate timelines). Lifecycle: allocate → use across frames →
   release when the subsystem’s GPU timeline completes.
 - Intentional non-strategy cases:
-  - Full-frame rewritten buffers (for example draw metadata streams) where
+  - Full-frame rewritten buffers (for example the constants of a pass) where
     indices are rewritten densely each frame and no slot release/reuse occurs.
   - CPU-only identities that no GPU work reads (for example TextureResidency
     entries, which async loads validate). Use `IndexPool` and `ReleaseNow`;

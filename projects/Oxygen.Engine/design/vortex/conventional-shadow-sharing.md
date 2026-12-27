@@ -24,8 +24,8 @@ The required outcomes are:
 - Delayed managed uses retain their resources until execution completes.
 - Memory exhaustion reports the existing lighting-preparation failure. It does
   not drop requested shadows, reduce resolution, or wait for GPU space. The
-  [still maps](../proposals/gpu-scene/shadow-maps.md#when-a-light-has-two-maps),
-  which only save time, are let go before that.
+  [still maps](gpu-scene/shadow-maps.md#when-a-light-has-two-maps), which only
+  save time, are let go before that.
 - At most one backend incarnation is active or retiring in a process.
 
 ## 2. Module and ownership boundaries
@@ -510,22 +510,22 @@ with which strength.
 
 A map is of one light of one scene. Two views share it when they want the same
 resolution, and show each shape near the light at the same LOD. How this is
-found, and when a map is outdated, is in
-[the GPU scene](../proposals/gpu-scene/README.md#what-shadows-do-with-it).
-
-What a map shows is not written down anywhere. Each change of a shape or a light
-marks the maps that it touches, and a map that is not marked is right. When
-changes were missed, all maps of the scene are drawn again.
+found is in [the GPU scene](gpu-scene/README.md#what-shadows-do-with-it), and
+[when a side is outdated](gpu-scene/shadow-maps.md#which-sides-are-outdated) in
+its shadow maps. A
+[still map](gpu-scene/shadow-maps.md#when-a-light-has-two-maps) belongs to the
+map that the views read, and no view reads it.
 
 ### 6.3 Depth-producing and consumer settings
 
-| Input                                                                     | Has the map drawn again                   |
-| ------------------------------------------------------------------------- | ----------------------------------------- |
-| Light transform/range, projection, resolution, casters near it            | Yes                                       |
-| Projected-spot constant/slope depth bias                                  | Yes                                       |
-| Cube depth encoding, face orientation, depth-producing shader permutation | They never change while the renderer runs |
-| Cube receiver comparison bias and normal offset                           | No; publish per view                      |
-| PCF weights/count, fade, shadow strength                                  | No; publish per view                      |
+| Input                                                                     | What is drawn again                                |
+| ------------------------------------------------------------------------- | -------------------------------------------------- |
+| Light transform/range, projection, resolution                             | All sides                                          |
+| Casters near the light                                                    | The sides that they touch                          |
+| Projected-spot constant/slope depth bias                                  | The one side                                       |
+| Cube depth encoding, face orientation, depth-producing shader permutation | Nothing: they never change while the renderer runs |
+| Cube receiver comparison bias and normal offset                           | Nothing; publish per view                          |
+| PCF weights/count, fade, shadow strength                                  | Nothing; publish per view                          |
 
 Use the established reversed-Z D32 cube producer: unbiased raster depth,
 physical faces `-X,+X,-Y,+Y,-Z,+Z`, and receiver-to-light cube sampling. Cube
@@ -539,9 +539,9 @@ not change their filtering or bias formulas.
 
 `PrimePreparedViews` calls `ShadowService::PrepareLocalShadows` once for all
 views that are drawn next, after the scene and the views are prepared. It
-decides which map each view reads, and which maps are outdated. It allocates
-nothing and records nothing. Directional and contact depth stay at their stage
-of each view.
+decides which map each view reads, and which sides of the maps are outdated. It
+allocates nothing and records nothing. Directional and contact depth stay at
+their stage of each view.
 
 Knowing all views first permits an update that is common to them to use the same
 physical map, instead of a new one because the second view has not been drawn
@@ -552,14 +552,16 @@ give out new readers of maps that are drawn again.
 
 For the view that is drawn:
 
-1. A map that is not outdated is read as it is. There is no writer recording and
-   no same-queue self-wait.
-2. For each outdated map that the view reads, use its physical slot again when
-   that is safe, or acquire another one from the allocator. Reserve the
-   registration, required views, version record and retirement storage before
-   publishing anything.
+1. A map without an outdated side is read as it is. There is no writer recording
+   and no same-queue self-wait.
+2. For each other map that the view reads, use its physical slot again when that
+   is safe. Its sides that are not outdated stay in it. When it is not safe,
+   acquire another one from the allocator, and bring all of its sides up to
+   date. Reserve the registration, required views, version record and retirement
+   storage before publishing anything.
 3. When memory runs out, let go of the maps of scenes that are not drawn in this
-   frame, and try once more.
+   frame and of all still maps, and try once more. A still map is never a reason
+   to do so: when there is no room for it, the map is drawn without.
 4. Record all of them together through `ShadowSidesPass`, pinning their targets
    and using the current prepared writer inputs. Submit this recording before
    proceeding to a second view that can consume them.
@@ -567,7 +569,7 @@ For the view that is drawn:
    leave it invalid and release unsubmitted ownership. On uncertain execution,
    quarantine the backing as specified in section 4.4.
 6. Commit the new versions only after the submission. When it fails, all these
-   maps are still outdated.
+   sides are still outdated.
 7. Send the references and records that are different.
 
 Writer production is serialized on the renderer thread. A version in `Recording`
@@ -610,26 +612,27 @@ readers.
 
 Use these rules for changes:
 
-| Condition                                                                                             | Action                                                                       |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| The map is not outdated, and its version can be read                                                  | Reuse version and storage                                                    |
-| The map is outdated; no old read capability, no unsubmitted pin, all submitted uses precede the write | Seal/remove old lookup; create new version in the same slot                  |
-| An old content lease/publication can still attach a reader, or an old recording remains unsubmitted   | Use another slot; preserve old content                                       |
-| An unordered reader/writer exists on another queue                                                    | Order the whole backing with receipt dependencies, or choose another backing |
-| Required storage exceeds budget/capacity                                                              | Report the existing preparation failure; preserve other published versions   |
+| Condition                                                                                            | Action                                                                                   |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| The map is not outdated, and its version can be read                                                 | Reuse version and storage                                                                |
+| A side is outdated; no old read capability, no unsubmitted pin, all submitted uses precede the write | Seal/remove old lookup; create new version in the same slot, which keeps the other sides |
+| An old content lease/publication can still attach a reader, or an old recording remains unsubmitted  | Use another slot; preserve old content                                                   |
+| An unordered reader/writer exists on another queue                                                   | Order the whole backing with receipt dependencies, or choose another backing             |
+| Required storage exceeds budget/capacity                                                             | Report the existing preparation failure; preserve other published versions               |
 
 Before an in-place update, reconcile current family requests and close
 superseded frame-publication acquisition. An independently retained
 `ShadowContentLease` prevents overwriting its version.
 
 All shadow writers use the graphics queue. Track hazards at chunk/backing
-granularity because barriers currently address all subresources. A free layer in
-a backing with an unsubmitted reader is not an independent copy-on-write target.
-A recording that writes one map of a backing can write others of it too, and no
-other recording can use the backing until then. Choose a different backing in
-that case. On one queue, record/submit accesses to each backing in order; do not
-record two first-use transitions from the initial depth-write state and then
-submit them in an arbitrary order.
+granularity because barriers currently address all subresources. For the same
+reason, still maps are in backings of their own: they are copied while the
+others are written. A free layer in a backing with an unsubmitted reader is not
+an independent copy-on-write target. A recording that writes one map of a
+backing can write others of it too, and no other recording can use the backing
+until then. Choose a different backing in that case. On one queue, record/submit
+accesses to each backing in order; do not record two first-use transitions from
+the initial depth-write state and then submit them in an arbitrary order.
 
 For a submitted cross-queue reader, a later writer waits on its receipt before
 the backing transition. A cross-queue reader waits on the published writer
@@ -682,9 +685,10 @@ removing a registry entry is not a memory saving while the native allocation
 survives.
 
 Account for descriptor exhaustion as well as bytes. The current DSV heap is
-bounded; allocating a new map must not leave a half-registered chunk when
-SRV/DSV creation fails. Creation/alias installation is transactional; acquired
-but unpublished slots are rolled back through the no-use path.
+bounded, and a map has a view for each side and one for all of them; allocating
+a new map must not leave a half-registered chunk when SRV/DSV creation fails.
+Creation/alias installation is transactional; acquired but unpublished slots are
+rolled back through the no-use path.
 
 What the CPU keeps is one entry for each light and view, and one byte for each
 shape and view. It goes with the view or the scene. There is no history keyed by
@@ -728,7 +732,7 @@ label every cache hit a signal reduction or frame-rate improvement.
 - [Sides pass](../../src/Oxygen/Vortex/Shadows/Passes/ShadowSidesPass.cpp):
   write pins of all maps of a view, and their receipt.
 - [Scene shadows](../../src/Oxygen/Vortex/Shadows/Internal/SceneLocalShadows.h):
-  which maps are outdated, and which one each view reads.
+  which sides are outdated, and which map each view reads.
 - [Service](../../src/Oxygen/Vortex/Shadows/ShadowService.cpp): preparation,
   frame read sets, content leases, and per-view reference publication.
 - [View execution](../../src/Oxygen/Vortex/SceneRenderer/SceneRenderer.cpp):

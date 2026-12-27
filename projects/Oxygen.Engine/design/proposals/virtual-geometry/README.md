@@ -55,7 +55,7 @@ Facts the design is written against, verified on `master`:
 | Culling    | GPU two-phase occlusion over mesh views (about 4096 triangles, Morton-ordered) already feeds depth, base, translucency and shadow passes through `ExecuteIndirect` lists. Cluster culling is a documented next step.                                                                                                                    |
 | Depth      | `DepthPrePassCompleteness` (`kDisabled`, `kIncomplete`, `kComplete`) gates scene depth, shadow receivers and the screen HZB.                                                                                                                                                                                                            |
 | Scene data | Since the data-contract rework: one immutable inputs record per pass, no in-place rewrites, descriptors and buffers retired by submission receipts.                                                                                                                                                                                     |
-| Shadows    | Conventional shadows reuse maps keyed by caster dependencies. Virtual shadow maps are designed but not implemented; their shader tree is a retired-renderer remnant.                                                                                                                                                                    |
+| Shadows    | Conventional shadows keep their maps, and draw the sides again that a changed shape touches. Virtual shadow maps are designed but not implemented; their shader tree is a retired-renderer remnant.                                                                                                                                     |
 | Nexus      | `IndexReuse` with move-only retirement tickets, `RetirementState` owner/use/pin accounting (two production adopters). No paging.                                                                                                                                                                                                        |
 | Graphics   | Managed registrations, `RecordingUseBatch`, `CompletionReceipt`, allocation budgets, `ExecuteIndirect` (draw, dispatch, optional GPU count). No capability query, reserved resources, enhanced barriers or runnable mesh shaders.                                                                                                       |
 | Upload     | `UploadCoordinator::Submit`, immutable 2D texture upload, bounded `GpuFeedbackPool`. Ticket `Cancel` is logical and does not stop a submitted copy.                                                                                                                                                                                     |
@@ -136,7 +136,7 @@ Each decision is binding for this proposal and states its rationale.
    LOD choices cannot guarantee crack-free boundaries.
 4. **One cluster unit with occlusion.** The cluster of this format is the
    cluster of
-   [cluster culling through vertex pulling](../../vortex/occlusion.md#101-cluster-culling-through-vertex-pulling-vx-occ-05),
+   [cluster culling through vertex pulling](../../vortex/occlusion.md#91-cluster-culling-through-vertex-pulling-vx-occ-05),
    about 128 triangles with bounds and a normal cone. A classic mesh compiles to
    the same cluster records with every level resident, so occlusion's cluster
    culling and this proposal share one asset format, one culling level and one
@@ -288,11 +288,11 @@ changes none of them.
 
 | Accepted document                                                              | Interaction                                                                                                                                |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Occlusion §10.1-10.2](../../vortex/occlusion.md)                              | Cluster culling and its asset format are this proposal's cluster unit (decision 4); the mesh-shader path waits on Graphics `DispatchMesh`. |
+| [Occlusion §9.1-9.2](../../vortex/occlusion.md)                                | Cluster culling and its asset format are this proposal's cluster unit (decision 4); the mesh-shader path waits on Graphics `DispatchMesh`. |
 | [Virtual shadow maps](../virtual-shadow-maps/README.md)                        | Its page allocation (epoch-age free list, LRU, prefix-scan bucket sort) would consume the shared Nexus kernels (decision 11).              |
 | [Vortex architecture §6.2](../../vortex/architecture.md)                       | Fills the reserved Stage 4 and the reserved `GeometryVirtualizationService` family.                                                        |
 | [Upload](../../vortex/upload.md), [GPU feedback](../../vortex/gpu-feedback.md) | Consumed unchanged.                                                                                                                        |
-| [Shadow service](../../vortex/shadow-service.md)                               | Extends caster dependencies with virtual casters (see [rendering](geometry-rendering.md#shadow-and-temporal-identity)).                    |
+| [Shadow service](../../vortex/shadow-service.md)                               | Puts virtual casters among the changed shapes (see [rendering](geometry-rendering.md#shadow-and-temporal-identity)).                       |
 | [Open items](../../../ROADMAP.md#to-decide)                                    | Geometry virtualization is a reserved family there; scheduling it updates them.                                                            |
 
 ## Out of scope

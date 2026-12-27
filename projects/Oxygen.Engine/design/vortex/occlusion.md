@@ -13,13 +13,12 @@ view (§4):
 
 The same machinery runs for the camera view and for each cascade of a
 directional light (§6.4). The maps of point and spot lights
-[do without it](shadow-local-lights.md#which-maps-are-drawn). Every pass draws
-its visibility through GPU-compacted `ExecuteIndirect` lists (§5).
+[do without it](gpu-scene/shadow-maps.md#drawing-them-all). Every pass draws its
+visibility through GPU-compacted `ExecuteIndirect` lists (§5).
 
-The draws are those of
-[the GPU scene](../proposals/gpu-scene/README.md#drawbins): rows that all views
-share, in one bin for each pipeline. Cameras and shadows read the same ones, and
-each leaves out what does not count for it.
+The draws are those of [the GPU scene](gpu-scene/README.md#drawbins): rows that
+all views share, in one bin for each pipeline. Cameras and shadows read the same
+ones, and each leaves out what does not count for it.
 
 Correctness never depends on history:
 
@@ -29,10 +28,7 @@ Correctness never depends on history:
 The culling unit is a mesh view. The cooker splits large submeshes into
 spatially coherent mesh views, so large meshes are culled in parts (§2.1).
 Cluster culling and a mesh-shader raster path are the documented next steps
-(§10).
-
-This design replaces the CPU-readback tester (§9). That design culled from
-results one or more frames old and had no recovery for a wrong cull.
+(§9).
 
 ## 1. Scope And Context
 
@@ -84,14 +80,14 @@ with the corrections in §4.5.
 
 ### 1.4 Rejected Alternatives
 
-| Alternative                                  | Why rejected                                                                                                                                                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CPU readback of HZB results (previous model) | Culls from 1-3 frame old results: disocclusion pops in late. The prepass drew draws the base pass skipped, leaving depth with no GBuffer.                                                                                       |
-| Same-frame predication of base-pass draws    | Culls the base pass only; the prepass and shadows still draw everything. The graphics layer has no predication API.                                                                                                             |
-| Phase 1 against reprojected previous HZB     | Reprojection leaves holes and needs a depth-reprojection pass. It only saves overdraw during fast camera motion. Two phases test against real current depth instead.                                                            |
-| Atomic-append compaction                     | Nondeterministic order: equal-depth surfaces flicker. Loses the back-to-front order of translucent draws.                                                                                                                       |
-| Per-instance culling inside batches          | There are no batches: each draw has a row and a box of its own.                                                                                                                                                                 |
-| Compute triangle culling                     | Fixed-function rasterization already discards back-facing and zero-area triangles. Compute culling pays off only for very high triangle counts with expensive vertex work; cluster cone culling (§10.1) covers the useful part. |
+| Alternative                                  | Why rejected                                                                                                                                                                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CPU readback of HZB results (previous model) | Culls from 1-3 frame old results: disocclusion pops in late. The prepass drew draws the base pass skipped, leaving depth with no GBuffer.                                                                                      |
+| Same-frame predication of base-pass draws    | Culls the base pass only; the prepass and shadows still draw everything. The graphics layer has no predication API.                                                                                                            |
+| Phase 1 against reprojected previous HZB     | Reprojection leaves holes and needs a depth-reprojection pass. It only saves overdraw during fast camera motion. Two phases test against real current depth instead.                                                           |
+| Atomic-append compaction                     | Nondeterministic order: equal-depth surfaces flicker. Loses the back-to-front order of translucent draws.                                                                                                                      |
+| Per-instance culling inside batches          | There are no batches: each draw has a row and a box of its own.                                                                                                                                                                |
+| Compute triangle culling                     | Fixed-function rasterization already discards back-facing and zero-area triangles. Compute culling pays off only for very high triangle counts with expensive vertex work; cluster cone culling (§9.1) covers the useful part. |
 
 ## 2. Data Model
 
@@ -185,8 +181,8 @@ A list is made of runs of draws and a visibility predicate:
 - A run has draws that need the same pipeline: the same `MeshRasterState`
   (masked, double-sided, reverse winding). Depth and base pass take the bins of
   the scene, at most 8, those without holes first. They are
-  [not sorted by distance](../proposals/gpu-scene/README.md#drawbins), since
-  what is hidden is already left out.
+  [not sorted by distance](gpu-scene/README.md#drawbins), since what is hidden
+  is already left out.
 - Translucent draws are sorted back to front by the CPU for each view, and cut
   wherever the next one needs another pipeline. So their order holds across
   runs.
@@ -494,40 +490,13 @@ Pass markers, inside `Vortex.Stage3.DepthPrepass`:
 8. A capture of a controlled scene shows fewer base-pass and shadow draws with
    occlusion enabled, and an image identical to occlusion disabled.
 
-## 9. Superseded Design
-
-The CPU-readback `HzbOcclusionTester` and `OcclusionFrameResults`
-(`visible_by_draw` bytes) are removed:
-
-- The base pass stops reading `ctx.current_view.occlusion_results`.
-- The unused shadow culling shaders `VsmInstanceCulling.hlsl` and
-  `ConventionalShadowCasterCulling.hlsl` are replaced by the shared list
-  builder.
-
-Documents updated with the implementation:
-
-- ARCHITECTURE stage table rows 3, 5 and 8
-- [depth-prepass.md](depth-prepass.md) (two phases)
-- [base-pass.md](base-pass.md) (indirect lists)
-- [translucency.md](translucency.md)
-- [shadow-service.md](shadow-service.md) (two-phase caster lists)
-
-[roadmap](../../ROADMAP.md#to-decide):
-
-- VX-OCC-01 (shadow reuse of camera visibility) is resolved by §6.4: no reuse.
-- VX-OCC-02 (AABB candidates) is resolved by §2.1.
-
-- VX-OCC-05 and VX-OCC-06 track §10.
-- VX-CULL-01 (popping at the edge of the picture) is gone for camera views: the
-  CPU no longer rejects what they draw.
-
-## 10. Future Culling Granularity
+## 9. Future Culling Granularity
 
 Mesh views of a few thousand triangles are the granularity this design delivers.
 The two steps below are where finer granularity goes next. They build on §2-§5
 without replacing any of it.
 
-### 10.1 Cluster Culling Through Vertex Pulling (VX-OCC-05)
+### 9.1 Cluster Culling Through Vertex Pulling (VX-OCC-05)
 
 **What it is.** The cooker partitions each mesh view into clusters of about 128
 triangles, each with:
@@ -564,7 +533,7 @@ Each cluster of a draw then needs a history of its own.
 
 **Sequencing.** It starts after VX-OCC-04 meets its validation gates (§8).
 
-### 10.2 Mesh-Shader Raster Path (VX-OCC-06)
+### 9.2 Mesh-Shader Raster Path (VX-OCC-06)
 
 **Deferred because a capability is missing.**
 
@@ -573,7 +542,7 @@ Each cluster of a draw then needs a history of its own.
   `DispatchMesh` command.
 - It does not detect the hardware mesh-shader tier.
 
-**What it would add.** With clusters (§10.1) in place, an amplification shader
+**What it would add.** With clusters (§9.1) in place, an amplification shader
 would cull clusters and a mesh shader would emit their triangles. That replaces
 the vertex-pulling decode and its padding. It changes efficiency, not which
 triangles are culled.
@@ -581,6 +550,6 @@ triangles are culled.
 **Prerequisites.**
 
 1. Graphics-layer mesh pipeline and `DispatchMesh` support, with tier detection.
-2. §10.1 clusters.
+2. §9.1 clusters.
 3. The vertex-pulling path kept as the fallback for hardware without mesh
    shaders.

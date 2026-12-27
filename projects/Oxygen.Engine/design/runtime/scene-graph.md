@@ -10,29 +10,29 @@ for future enhancement.
 
 ## Component/Feature Completion Summary
 
-| Component/Feature           | Status              | Notes                                      |
-| --------------------------- | ------------------- | ------------------------------------------ |
-| Node Creation/Destruction   | ✅ Complete         | Full API with batch operations             |
-| Hierarchy Management        | ✅ Complete         | Re-parenting within a scene                |
-| Transform System            | ✅ Complete         | TRS decomposition, lazy evaluation         |
-| Flag System                 | ✅ Complete         | 6 flags with 5-bit layout, inheritance     |
-| Metadata (Name, Properties) | ✅ Complete         | ObjectMetadata component                   |
-| Handle/View Pattern         | ✅ Complete         | ResourceTable + weak_ptr safety            |
-| Node Cloning                | ✅ Complete         | Single node and hierarchy cloning          |
-| Scene Traversal             | ✅ Complete         | Non-recursive, visitor/filter patterns     |
-| Scene Query System          | ✅ Complete         | Path-based and predicate queries           |
-| ScenePrettyPrinter          | ✅ Complete         | Multi-format visualization                 |
-| Scene Update System         | ✅ Complete         | Only what changed: flags, then places      |
-| Component Attachment System | ✅ Complete         | Full Composition system                    |
-| Tagging/Layer System        | ❌ Not Started      | Only basic flag system exists              |
-| Camera Component            | ✅ Complete         | Perspective & Orthographic, runtime attach |
-| Mesh/Renderable Component   | ✅ Phase 1 Complete | See renderable-component.md                |
-| Light Component             | 🚧 In Progress      | **Next priority: implement for rendering** |
-| Scene Serialization         | ❌ Not Started      | Deferred until after rendering components  |
-| Scene Events/Notifications  | ✅ Complete         | [Events and revisions](scene-changes.md)   |
-| Culling/Visibility System   | ❌ Not Started      | No spatial partitioning                    |
-| Multi-threaded Update       | ❌ Not Started      | Single-threaded only (tests exist)         |
-| Physics/Collider Component  | ❌ Not Started      | No physics integration                     |
+| Component/Feature           | Status           | Notes                                                                       |
+| --------------------------- | ---------------- | --------------------------------------------------------------------------- |
+| Node Creation/Destruction   | ✅ Complete      | Full API with batch operations                                              |
+| Hierarchy Management        | ✅ Complete      | Re-parenting within a scene                                                 |
+| Transform System            | ✅ Complete      | TRS decomposition, lazy evaluation                                          |
+| Flag System                 | ✅ Complete      | 6 flags with 5-bit layout, inheritance                                      |
+| Metadata (Name, Properties) | ✅ Complete      | ObjectMetadata component                                                    |
+| Handle/View Pattern         | ✅ Complete      | ResourceTable + weak_ptr safety                                             |
+| Node Cloning                | ✅ Complete      | Single node and hierarchy cloning                                           |
+| Scene Traversal             | ✅ Complete      | Non-recursive, visitor/filter patterns                                      |
+| Scene Query System          | ✅ Complete      | Path-based and predicate queries                                            |
+| ScenePrettyPrinter          | ✅ Complete      | Multi-format visualization                                                  |
+| Scene Update System         | ✅ Complete      | Only what changed: flags, then places                                       |
+| Component Attachment System | ✅ Complete      | Full Composition system                                                     |
+| Tagging/Layer System        | ❌ Not Started   | Only basic flag system exists                                               |
+| Camera Component            | ✅ Complete      | Perspective & Orthographic, runtime attach                                  |
+| Mesh/Renderable Component   | ✅ Complete      | [Renderable component](../../src/Oxygen/Scene/Docs/renderable-component.md) |
+| Light Component             | ✅ Complete      | [Light properties](../vortex/lighting-properties.md)                        |
+| Scene Serialization         | ❌ Not Started   | Not planned yet                                                             |
+| Scene Events/Notifications  | ✅ Complete      | [Events and revisions](scene-changes.md)                                    |
+| Culling/Visibility System   | Not in the scene | The renderer does it on the GPU: [occlusion](../vortex/occlusion.md)        |
+| Multi-threaded Update       | ❌ Not Started   | Single-threaded only (tests exist)                                          |
+| Physics/Collider Component  | ❌ Not Started   | No physics integration                                                      |
 
 ## Table of Contents
 
@@ -579,33 +579,25 @@ not from the size of the scene.
 
 #### Critical Missing Infrastructure
 
-1. **Mesh/Renderable and Light Components**
-   - **Missing Capabilities**: No rendering or lighting components implemented
-     yet.
-   - **Impact**: Scene graph cannot be visualized or rendered; blocks
-     integration with renderer and content pipeline.
-   - **Priority**: Highest. These are the next features to implement, as they
-     unlock rendering and engine integration.
-
-2. Serialization Infrastructure
+1. Serialization Infrastructure
    - **Missing Capabilities**: Scene save/load functionality, node state
      persistence, hierarchy restoration, cross-session compatibility
    - **Impact**: Limits content pipeline integration and scene persistence
    - **Priority**: Deferred. Not urgent due to presence of TestSceneFactory and
      current focus on rendering.
 
-3. Multi-threading Support
+2. Multi-threading Support
    - **Current Limitations**: Single-threaded update cycle, no parallel
      transform processing, sequential flag propagation, synchronization
      primitives absent
    - **Impact**: Cannot leverage multi-core systems for large scenes
 
-4. Advanced Culling Integration
+3. Advanced Culling Integration
    - **Missing Systems**: Frustum culling integration, occlusion culling
      support, LOD system integration, spatial partitioning
    - **Impact**: Performance limitations for complex scenes with many objects
 
-5. Event System Architecture
+4. Event System Architecture
    - **Built since**: [events and revisions](scene-changes.md) tell others what
      has changed
 
@@ -647,49 +639,15 @@ not from the size of the scene.
 
 ## Enhancement Recommendations
 
-### Priority 1: Rendering Component Implementations (Highest Priority)
-
-**Rationale:**
-
-The component system infrastructure is complete and robust. The most urgent next
-step is to implement the Mesh/Renderable and Light components, enabling actual
-scene rendering and visual output. This will unlock the ability to test,
-validate, and demonstrate the scene system in real-world rendering scenarios.
-Serialization and other infrastructure are deferred until after rendering
-support is in place.
-
-**Implementation Strategy:**
-
-- Implement Mesh/Renderable and Light components as first-class scene
-  components.
-- Integrate with the existing component attachment, dependency, and update
-  systems.
-- Ensure type-safe APIs and support for runtime attachment/detachment.
-- Provide basic test coverage and documentation for new components.
-
-See Renderable implementation plan in `renderable-component.md` for detailed
-API, data mapping, renderer bridge, and trackable tasks.
-
-**Benefits:**
-
-- Enables rendering of scene content (geometry, lighting) for the first time.
-- Validates the extensibility and performance of the component system.
-- Provides a foundation for further rendering, culling, and visibility features.
-
-**Timeline:** 1-2 months per component type (Mesh, Light)
-
-### Priority 2: Serialization Infrastructure
+### Priority 1: Serialization Infrastructure
 
 - Design and implement scene save/load with component-aware serialization.
 - Integrate with the Composition system for automatic component serialization.
 - Add versioning and migration support for future compatibility.
-- Timeline: After rendering components are functional and tested.
 
-### Priority 3: Performance Optimization and Feature Extensions
+### Priority 2: Performance Optimization and Feature Extensions
 
-- Multi-threading support for update and traversal (after rendering is in
-  place).
-- Spatial partitioning and culling systems for rendering optimization.
+- Multi-threading support for update and traversal.
 - Animation system bridge for transform/scene animation.
 - Quality-of-life tools and utility extensions.
 
@@ -699,8 +657,6 @@ API, data mapping, renderer bridge, and trackable tasks.
 
 The Oxygen Engine Scene System provides a mature, extensible, and
 high-performance foundation for 3D scene management. With the core architecture,
-component system, and camera support complete, the immediate next step is to
-implement Mesh/Renderable and Light components. This will enable rendering,
-unlock further system validation, and provide a basis for future enhancements
-such as serialization, multi-threading, and advanced culling. The system is
-well-positioned for production use and further growth.
+component system, cameras, renderables and lights complete, it is a basis for
+serialization and multi-threading. The system is well-positioned for production
+use and further growth.

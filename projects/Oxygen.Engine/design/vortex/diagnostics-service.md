@@ -668,8 +668,8 @@ the occlusion cull constants).
   count ends at `min(requested, capacity)` and overflow is never drawn.
 - `GpuDebugView.hlsli` is camera-only. It reaches the bindings through the bound
   view and reports invalid accesses:
-  - mesh vertex shaders report draw-metadata and transform loads that fail their
-    domain and bounds checks;
+  - mesh vertex shaders report loads of the rows of draws and shapes that fail
+    their domain and bounds checks;
   - base-pass and forward pixels whose material cannot be loaded report the
     materials slot and discard: a draw without its material is never drawn.
 

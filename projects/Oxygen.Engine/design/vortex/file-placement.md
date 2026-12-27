@@ -140,8 +140,8 @@ src/Oxygen/Vortex/
 │
 │   ── Requalified Vortex Subsystems ───────────────────────────────────────
 │
-├── ScenePrep/                         scene traversal → render items
-├── Resources/                         geometry uploader, material/texture binders
+├── ScenePrep/                         what changed in a scene → rows and bins of draws
+├── Resources/                         residency of meshes, materials and textures
 ├── Upload/                            ring-buffer staging, persistent rows, upload coordinator
 │
 │   ── Cross-Cutting Types ────────────────────────────────────────────────
@@ -380,7 +380,7 @@ src/Oxygen/Graphics/Direct3D12/Shaders/
     │
     ├── Contracts/                    ← stable published structs + binding accessors
     │   ├── Definitions/                 scene/light/material/shared enums + ABI constants
-    │   ├── Draw/                        draw metadata, vertex/material payloads
+    │   ├── Draw/                        rows of shapes and draws, vertex/material payloads
     │   ├── View/                        view/view-history/view-color contracts
     │   ├── Scene/                       scene textures, GBuffer, HZB contracts
     │   ├── Lighting/                    published lighting-frame contracts

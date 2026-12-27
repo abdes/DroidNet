@@ -40,10 +40,10 @@ publish opaque `SceneVelocity`.
   consumes the current view only
 - masked opaque participation here is depth-policy work only; masked materials
   still belong to the deferred opaque/base-pass contract
-- stage 3 draws the [bins](../proposals/gpu-scene/README.md#drawbins) of the
-  scene, one for each pipeline, those without holes first. They have no order by
-  distance: what is hidden is already left out, so a sort gains next to nothing,
-  and it breaks up the runs of equal pipelines
+- stage 3 draws the [bins](gpu-scene/README.md#drawbins) of the scene, one for
+  each pipeline, those without holes first. They have no order by distance: what
+  is hidden is already left out, so a sort gains next to nothing, and it breaks
+  up the runs of equal pipelines
 - under the active desktop deferred opaque-velocity policy, stage 3 must not
   publish opaque `SceneVelocity`
 - any future depth-pass velocity path must be enabled only through an explicit

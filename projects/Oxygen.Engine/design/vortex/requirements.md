@@ -94,12 +94,9 @@ not staged replacement of parallel renderer products.
 13. **Phase-traceable feature activation.** Every major feature family must be
     traceable in the design and plan documents to a specific activation phase,
     current activation state, and intended final target state.
-14. **Correctness-first deferred lighting policy.** The initial deferred
-    lighting implementation follows the proven desktop-engine pattern:
-    fullscreen lighting for directional lights and bounded deferred/light-volume
-    passes for local lights first; tiled or clustered deferred are later
-    optimization paths justified by profiling, not day-one architectural
-    commitments.
+14. **Correctness-first deferred lighting policy.** Another way to light must
+    first be shown to be right, and profiling must justify it. This is how
+    [clusters](lighting-decisions.md#d7--how-lights-are-found) were chosen.
 15. **Cubemap skybox and static SkyLight capability.** Vortex must support a
     non-procedural cubemap sky background and a static specified-cubemap
     SkyLight as distinct capabilities. A shared source cubemap is allowed, but
@@ -265,10 +262,9 @@ The Vortex renderer must deliver these architectural outcomes:
     later documented phases. The published `SceneTextureBindings` ABI already
     reserves stable invalid slots for `GBufferE/F` so Phase `7E` can activate
     them without reshaping the binding contract.
-18. **Staged deferred-lighting implementation.** The initial deferred-lighting
-    path uses a fullscreen deferred pass for directional lights and one-pass
-    bounded-volume deferred lighting for point and spot lights; tiled or
-    clustered deferred remain explicitly later optimization paths.
+18. **One pass for deferred lighting.** One compute pass lights all opaque
+    surfaces, with all directional lights and with the point and spot lights of
+    the [cluster](gpu-scene/lighting-from-clusters.md) of each pixel.
 19. **Static cubemap environment baseline.** The first post-baseline environment
     milestone must deliver a production-clean static cubemap workflow:
     authored/imported cubemap assets, skybox background rendering, and static
@@ -319,10 +315,9 @@ The Vortex renderer must deliver these architectural outcomes:
     first active subset, but their later activation must remain explicitly
     planned and traceable. The planned owning phases are: `SSAO` → `7B`,
     `LightingChannelsTexture` → `7E`, `GBufferE/F` → `7E`.
-19. The initial deferred-lighting path prioritizes correctness, debuggability,
-    and integration safety over first-pass optimization complexity.
-20. Tiled or clustered deferred are optimization candidates only after the
-    baseline deferred path is proven and profiled.
+19. Deferred lighting puts correctness, debuggability and integration safety
+    before speed.
+20. A light is never left out to save time or memory.
 21. Static specified-cubemap SkyLight parity is part of the production desktop
     target. Captured-scene SkyLight, real-time sky capture, cubemap blend
     transitions, distance-field ambient occlusion / SkyLight occlusion,
@@ -365,9 +360,8 @@ The Vortex renderer is successful when:
     API-contract, and runtime-ownership levels.
 18. The first active `SceneTextures` subset provides `SceneColor`, `SceneDepth`,
     `PartialDepth`, `GBufferA-D`, `Stencil`, `Velocity`, and `CustomDepth`.
-19. The first deferred-lighting implementation is a correctness-first
-    fullscreen-plus-bounded-volume path rather than a tiled or clustered
-    deferred optimization path.
+19. Opaque and transparent surfaces find their local lights in the same
+    clusters, and are lit by the same function.
 20. A cubemap skybox can be validated visually as background rendering without
     claiming SkyLight parity. SkyLight parity requires proof that scene surfaces
     receive environment lighting from the authored SkyLight state, not merely

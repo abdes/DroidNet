@@ -34,11 +34,12 @@ overlays, missing shadows, and cross-domain index misuse.
 The renderer currently relies on these semantic domains from the authored
 bindless metadata:
 
-- **Global SRV domain** — shared structured-buffer SRVs and selected semantic
-  texture SRVs consumed through global-domain shader helpers
-- **Materials domain** — material and draw-metadata buffers
-- **Textures domain** — texture binder outputs and texture SRVs consumed as
-  texture-domain resources
+- **Global SRV domain** — shared structured-buffer SRVs, the rows of shapes,
+  draws and lights among them, and selected semantic texture SRVs consumed
+  through global-domain shader helpers
+- **Materials domain** — material buffers
+- **Textures domain** — the textures of `TextureResidency`, and texture SRVs
+  consumed as texture-domain resources
 - **Samplers domain** — global bindless samplers
 
 The exact capacities and bases come from generated metadata. Renderer code must

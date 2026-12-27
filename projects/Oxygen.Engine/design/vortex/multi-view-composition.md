@@ -533,20 +533,21 @@ that produces a `View screen overlay` batch.
 The following work may execute once per render batch or once per scene/frame
 when inputs are compatible:
 
-| Stage / service       | Sharing rule                                                                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frame scene traversal | Once per scene/frame, then cached candidate refinement per view. This preserves the `InitViews` traversal contract.                                                             |
-| Stage 6 light data    | Frame light set is shared. Per-view clustered/tiled products are keyed per view when needed.                                                                                    |
-| Stage 8 shadow depths | Directional, spot, and point shadow maps are light/scene products. They should be reused across views unless a view-specific show flag or quality override requires separation. |
-| Environment LUTs      | Sky/atmosphere LUTs that are physically shared by scene/time are shared. Aerial perspective and view-depth dependent products are per view.                                     |
-| Static GPU resources  | Geometry, material constants, textures, and transform publications are shared by bindless index.                                                                                |
+| Stage / service            | Sharing rule                                                                                                                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame scene traversal      | Once per scene/frame, then cached candidate refinement per view. This preserves the `InitViews` traversal contract.                                                                                                               |
+| Stage 6 light data         | Frame light set is shared. Per-view clustered/tiled products are keyed per view when needed.                                                                                                                                      |
+| Stage 8 shadow depths      | Directional, spot, and point shadow maps are light/scene products. Those of point and spot lights are shared by views that want the same resolution and LODs. Those of directional lights follow the camera, and are of the view. |
+| Environment LUTs           | Sky/atmosphere LUTs that are physically shared by scene/time are shared. Aerial perspective and view-depth dependent products are per view.                                                                                       |
+| Data that stays on the GPU | Meshes, materials and textures, and the [rows](gpu-scene/README.md#what-belongs-to-whom) of shapes, draws and lights, are shared by index.                                                                                        |
 
 ### 8.2 Per-View Work
 
 The following products are per view unless a later design proves a safe
 multi-view representation:
 
-- `PreparedSceneFrame` draw metadata and per-view visibility
+- in `PreparedSceneFrame`, the LOD that the view shows of each shape, and the
+  order of its transparent draws
 - `ViewConstants`
 - `SceneTextureBindings`
 - scene depth, GBuffers, scene color, velocity
@@ -730,8 +731,8 @@ These are shared across view packets in a compatible batch:
 - shadow atlas/surfaces for camera-independent shadows
 - bindless descriptor tables and root bindings
 
-Per-view culling changes draw metadata, not the identity or upload count of
-underlying world/material resources.
+Per-view culling changes the lists that the GPU makes for the view, not the rows
+or the upload count of underlying world/material resources.
 
 ## 10. Resource State Contract
 

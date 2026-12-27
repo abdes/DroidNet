@@ -14,12 +14,12 @@ validation of this complete path, including pre-existing defects and necessary
 dependencies in scene/editor input, shaders, shadows and resource lifetime. Both
 correctness and performance must pass; an existing limitation is repair work.
 
-| Stage/consumer | Responsibility                                                                                                                                                                      |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stage 6        | Prepare shared immutable light records and record/publish per-view culling products before their first consumer.                                                                    |
-| Stage 12       | Evaluate deferred direct lighting into SceneColor from the canonical frame-light selection. One pass [reads the clusters](../proposals/gpu-scene/lighting-from-clusters.md) for it. |
-| Forward        | Consume the same physical records, relevant per-view lists and matching shadows, including supported translucent receivers.                                                         |
-| Stage 13       | Indirect/IBL ownership stays under its [own contract](captured-sky-ibl.md#1-ownership-and-scope). Stage 12 records direct lighting only; the ambient bridge is removed.             |
+| Stage/consumer | Responsibility                                                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stage 6        | Prepare shared immutable light records and record/publish per-view culling products before their first consumer.                                                        |
+| Stage 12       | Evaluate deferred direct lighting into SceneColor from the canonical frame-light selection. One pass [reads the clusters](gpu-scene/lighting-from-clusters.md) for it.  |
+| Forward        | Consume the same physical records, relevant per-view lists and matching shadows, including supported translucent receivers.                                             |
+| Stage 13       | Indirect/IBL ownership stays under its [own contract](captured-sky-ibl.md#1-ownership-and-scope). Stage 12 records direct lighting only; the ambient bridge is removed. |
 
 Use existing renderer, LightingService, ShadowService, publication, allocator,
 recorder and fence-retirement owners. The service does not own scene light
@@ -102,9 +102,9 @@ layered over `LightingFrameBindings`.
 `FrameLightSelection` contains the ordered directional lights, the scene
 generation and the selection revision, which is another one when any light is
 different. Point and spot lights stay on the GPU in
-[LightRows](../proposals/gpu-scene/README.md#lightrows): each has an index that
-it keeps as long as it lives, and only what changed is sent. The active ones are
-in a list. Both kinds retain `scene::NodeHandle source_node`, including its node
+[LightRows](gpu-scene/README.md#lightrows): each has an index that it keeps as
+long as it lives, and only what changed is sent. The active ones are in a list.
+Both kinds retain `scene::NodeHandle source_node`, including its node
 generation, for CPU mutation, errors and shadow association. Use integer fields
 for indices, flags and enums rather than encoding them as floats.
 
@@ -159,10 +159,9 @@ not another authored-light authority.
 | Evaluation     | Linear color, resolved physical intensity, supported attenuation parameters and source-radius meaning. |
 | Association    | Typed flags and the index of the light; view-specific shadow lookup is separate from physical data.    |
 
-The incompatible historical 96-byte payloads and disconnected culler are
-retired. The active local evaluation record is 80 bytes, with integer kind,
-flags and light index. Same-size assertions or pointer casts do not prove ABI
-compatibility; retain no alternate legacy payload/consumer.
+The local evaluation record is 80 bytes, with integer kind, flags and light
+index. Same-size assertions or pointer casts do not prove ABI compatibility;
+retain no alternate legacy payload/consumer.
 
 EX07A freezes each record/binding's field types, units, offsets, stride,
 alignment, reserved-zero bytes and invalid sentinels. C++ size/offset assertions
@@ -296,25 +295,14 @@ in a stable family order independent of command-recording order, and fail only
 affected views unless a shared product fails. Unused cached allocations are
 reclaimable only after their fences permit it.
 
-[Two dispatches](../proposals/gpu-scene/lighting-from-clusters.md#filling-the-cells)
-fill the cells. `LightBoundsCS` writes the sphere of each light, seen from the
-camera and made larger by the error of the computation. `LightBlocksCS` has one
-group for a block of 4 x 4 x 4 cells: it finds the lights that touch the block,
-tests them against each cell, and takes the memory for its lists from one
-counter. Cells that have all lights of the block share one list. Point and spot
-lights are spheres for the cells; perspective uses logarithmic depth slices and
-orthographic uses signed linear slices.
-
-Memory is given out in pages of 64 entries, to a block as a whole. A block whose
-lists do not fit writes none of them: its cells use the complete-list sentinel,
-and no list is ever partial. The counter goes on past the end, so it says how
-much was needed. Completed GPU status readbacks drive subsequent growth with 25%
-headroom, from a start of up to four indices per cell and a page per block;
-allocation is capped by a fair share across active views and frame slots, actual
-demand, available aggregate budget and the wire limit. Oversized storage is
-retired through the existing reclaimer. Never reserve the full
-`cluster_count * local_count` product as the cold allocation. Readbacks use the
-existing manager and do not stall the CPU for sizing.
+[Lighting from clusters](gpu-scene/lighting-from-clusters.md#filling-the-cells)
+says how the cells get their lists, and what happens when a list has no room.
+The buffer of the lists starts with up to four indices per cell and a page per
+block. It grows to what was needed plus 25%. It is capped by a fair share across
+active views and frame slots, actual demand, available aggregate budget and the
+wire limit. Oversized storage is retired through the existing reclaimer. Never
+reserve the full `cluster_count * local_count` product as the cold allocation.
+Readbacks use the existing manager and do not stall the CPU for sizing.
 
 All counts/byte products/offsets are checked in uint64 before GPU narrowing. The
 uint32 index sentinel reserves 0xffffffff: valid element indices are at most
@@ -326,10 +314,7 @@ performance gates. Bound dispatch dimensions and per-workgroup work; do not
 introduce unchecked count-dependent execution or silently truncate it.
 
 Declare total-light, directional, per-view index-memory and shadow capacities
-separately. They must accommodate the required qualification envelope. Existing
-32-entry cells and four-point/eight-spot shadow arrays are audit inputs, not
-automatic approval of final limits. EX07A publishes supported limits/reasons to
-callers and freezes them before consumer implementation.
+separately. They must accommodate the required qualification envelope.
 
 In-envelope inputs require complete lists using conservative sizing, compact
 allocation and/or bounded overflow storage. A per-cell cap cannot authorize

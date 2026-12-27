@@ -31,9 +31,10 @@ local-slot identity. Removing the final allocation owner invalidates its
 generation; reuse waits for all recording/GPU uses to release. Content validity
 remains separate from physical-slot lifetime. The D32 production cutover,
 focused tests and static-scene Tracy comparison are complete. The user visually
-approved the conventional-shadow changes on 2026-09-24. Per-light caster
-dependencies and projected-quality behavior are specified in
-[the local-shadow contract](shadow-local-lights.md#ex07-production-contract).
+approved the conventional-shadow changes on 2026-09-24. Which sides of a map are
+drawn again is in [the shadow maps of lights](gpu-scene/shadow-maps.md), and
+which resolution a map has in
+[the shadows of local lights](shadow-local-lights.md#resolution-and-strength).
 
 The reasons behind fitting the cascades to the receivers, and behind the
 receiver mask, are in the
@@ -125,8 +126,8 @@ The published directional shadow product is consumed later by:
 
 - [architecture.md](architecture.md) Section 8 - subsystem service ownership
 - [architecture.md](architecture.md) Section 6.2 - Stage 8 ownership
-- [shadow-local-lights.md](shadow-local-lights.md) - VTX-M05D local-light
-  conventional shadow expansion after the CSM parity/stability gate
+- [shadow-local-lights.md](shadow-local-lights.md) - shadows of point and spot
+  lights
 
 ## 1.4 VTX-M05D Directional CSM Parity Gate
 
@@ -339,11 +340,13 @@ change has an explicitly accepted quality/cost tradeoff; see the
 
 ### Compatible local-map ownership
 
-`PrepareLocalRequests` receives the whole preparation family before individual
-views render. Exact canonical caster/depth identities allow matching lights to
-share immutable `ShadowMapVersion` contents even when view-local light lists or
-indices differ. Per-view GPU publications keep their own association and
-physical placement; directional/contact maps remain view-specific.
+`PrepareLocalShadows` receives all views of a scene that are drawn next, before
+any of them renders. Views that want the same resolution, and show the shapes
+near a light at the same LODs,
+[share a map](conventional-shadow-sharing.md#62-when-two-views-share-a-map) even
+when their lists of lights differ. Per-view GPU publications keep their own
+association and physical placement; directional/contact maps remain
+view-specific.
 
 `SharedShadowBacking` owns the native texture, managed registration and
 immutable views. Versions own physical slots; view owners, retained content and

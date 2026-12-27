@@ -10,13 +10,13 @@
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
 [Impact](#impact) · [Reference](#reference)
 
-Materials, meshes, textures, and soon each draw of a scene, are known by an
-index into a table. `IndexPool` gives out these indices. It knows which are
-free, refuses an index whose life is over, and gives none out again before the
-frames that may still read it are done. An index costs 8 bytes, and to release
-one takes no memory and cannot fail. The one limit: it is for things whose end
-is known by frames. What waits for a certain piece of work on the GPU keeps its
-[ticket](slot-retirement.md).
+Materials, meshes and textures, and the shapes, draws and lights of a scene, are
+known by an index into a table. `IndexPool` gives out these indices. It knows
+which are free, refuses an index whose life is over, and gives none out again
+before the frames that may still read it are done. An index costs 8 bytes, and
+to release one takes no memory and cannot fail. The one limit: it is for things
+whose end is known by frames. What waits for a certain piece of work on the GPU
+keeps its [ticket](slot-retirement.md).
 
 ## Why
 
@@ -217,12 +217,12 @@ and no second way back for each step.
 
 ### Who uses it
 
-| Owner                                                                                                     | Releases with          | What went there                                                                                            |
-| --------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `MaterialResidency`                                                                                       | `Release`              | `free_indices_`, `next_handle_index_`, `slot_reclaimer_`, and what puts an index back when something fails |
-| `GeometryResidency`                                                                                       | `Release`              | The same                                                                                                   |
-| `TextureResidency`, for its entries                                                                       | `ReleaseNow`           | `free_entry_indices_`, `next_entry_index_`, and the ticket that is finished at once                        |
-| The rows of shapes, draws and lights of the [GPU scene](../../../../design/proposals/gpu-scene/README.md) | `Release`, with a span | Not built yet. They begin with it                                                                          |
+| Owner                                                                                                  | Releases with          | What went there                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `MaterialResidency`                                                                                    | `Release`              | `free_indices_`, `next_handle_index_`, `slot_reclaimer_`, and what puts an index back when something fails |
+| `GeometryResidency`                                                                                    | `Release`              | The same                                                                                                   |
+| `TextureResidency`, for its entries                                                                    | `ReleaseNow`           | `free_entry_indices_`, `next_entry_index_`, and the ticket that is finished at once                        |
+| The rows of shapes, draws and lights of the [GPU scene](../../../../design/vortex/gpu-scene/README.md) | `Release`, with a span | Not built yet. They begin with it                                                                          |
 
 **Shadow maps and the products of the sky** stay with `IndexReuse` and
 `RetirementState`. Their slots wait for a piece of work on the GPU and for their
@@ -269,7 +269,7 @@ a Ryzen 9 9950X. One index is given out and released:
 ## Proof
 
 The rows with an N take over the tests with this name of
-[slot retirement](slot-retirement.md#8-acceptance-tests), for the pool.
+[slot retirement](slot-retirement.md#7-acceptance-tests), for the pool.
 
 | #   | Shows  | Given, when, then                                                                                                                                                                     | How                                               |
 | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -283,14 +283,12 @@ The rows with an N take over the tests with this name of
 | P8  | S10    | Given an index in its last generation, when it is released, then it is never given out again, and no generation begins anew (N06)                                                     | Unit test, with a friend that sets the generation |
 | P9  | S11    | Given a pool with indices that wait, when it ends, then nothing of it is used later                                                                                                   | Unit test, with the address sanitizer             |
 | P10 | All    | Given 3,000 frames with random calls, then after each one the pool has the same live, free and waiting indices as a simple model with sets                                            | Unit test, 16 seeds                               |
-| P11 | Owners | Given materials, meshes and textures that come, go and fail, then the tests that they have today pass (N12)                                                                           | Unit tests, as they are                           |
+| P11 | Owners | Given materials, meshes and textures that come, go and fail, then the tests that they have today pass                                                                                 | Unit tests, as they are                           |
 | P12 | Limits | Given 30,000 indices, then with a span each takes less than 5 ns, and one by one less than 40 ns                                                                                      | `Oxygen.Nexus.IndexPool.Benchmarks`               |
 
 ## Impact
 
 - `FrameDrivenIndexReuse` and `FrameDrivenSlotReuse` are gone, with their tests.
-  [Slot retirement](slot-retirement.md#4-frame-driven-adapter) keeps how they
-  worked.
 - `DeferredReclaimer` stays as it is. Graphics uses its prepared actions too.
 - `TimelineGatedSlotReuse` and `DomainIndexMapper` are not touched. Only their
   tests use them.

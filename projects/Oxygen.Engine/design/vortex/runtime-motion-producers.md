@@ -17,7 +17,7 @@ reach full UE5.7-grade opaque velocity parity for:
   material contract
 
 This is not a stage-module LLD. It is a cross-cutting runtime support contract
-that sits beside `scene-preparation.md` and `base-pass.md`.
+that sits beside [InitViews](init-views.md) and the [base pass](base-pass.md).
 
 This document covers renderer-consumable motion production only. It does not
 redefine simulation ownership.

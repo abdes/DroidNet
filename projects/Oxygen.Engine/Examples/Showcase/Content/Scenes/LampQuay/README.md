@@ -5,7 +5,7 @@ lamps cast shadows on still crates, and one crate circles each lamp.
 
 It is there to watch and to measure the shadow maps of lamps: in every frame,
 something moves in the range of each lamp, so all 144 maps have to be kept up to
-date, with six sides each.
+date, on each side that something touches.
 
 ## Regenerate
 

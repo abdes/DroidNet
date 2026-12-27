@@ -14,11 +14,11 @@
 This is a part of [the GPU scene](README.md). It reads the records in
 [`LightRows`](README.md#lightrows), and the list of those that are active.
 
-[D7](../../vortex/lighting-decisions.md#d7--how-lights-are-found) decided that
-each pixel finds its lights in clusters. This document says how. The GPU sorts
-the lights into cells in two steps, where it needed 18 before. Then one compute
-pass reads each opaque pixel once, and adds all lights of its cell. No light has
-a volume, and the CPU gives no command for a light.
+[D7](../lighting-decisions.md#d7--how-lights-are-found) decided that each pixel
+finds its lights in clusters. This document says how. The GPU sorts the lights
+into cells in two steps, where it needed 18 before. Then one compute pass reads
+each opaque pixel once, and adds all lights of its cell. No light has a volume,
+and the CPU gives no command for a light.
 
 For brevity, **light** means a local light in this document: a point light or a
 spot light. A **directional light** is called by its full name.
@@ -36,22 +36,21 @@ added to the picture three times.
 
 In scope: sorting lights into cells, and direct light on opaque surfaces. Not in
 scope: what one light does to one surface. The
-[model](../../vortex/physically-based-rendering.md) stays, and so does the
-filter of shadows, which [VX-PERF-01](../../../ROADMAP.md#vx-perf-01) makes
-faster.
+[model](../physically-based-rendering.md) stays, and so does the filter of
+shadows, which [VX-PERF-01](../../../ROADMAP.md#vx-perf-01) makes faster.
 
 ## What happens
 
-| #     | Situation                                                       | What the player sees                                                                                                                     |
-| ----- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| LC-S1 | A view with 1,000 lights, a few at each spot                    | The same picture as before, in less time                                                                                                 |
-| LC-S2 | 256 lights shine on the same wall                               | All of them count. With volumes, 3% of their light was lost in rounding                                                                  |
-| LC-S3 | Lights with shadows, among them some with contact shadows       | The same shadows as before                                                                                                               |
-| LC-S4 | No light at all, or none that reaches into the view             | The sun and the sky only. Nothing is spent on lights                                                                                     |
-| LC-S5 | A light behind the camera, or the camera inside its range       | It lights what it reaches. It is no special case                                                                                         |
-| LC-S6 | Glass in front of a lit wall                                    | Both are lit by the same lights, with the same numbers                                                                                   |
-| LC-S7 | More entries than the memory for lists holds, as in a new scene | The right picture, more slowly for a few frames: cells without room use the list of all lights. The memory grows from what was needed    |
-| LC-S8 | Bounds that are no numbers, or a record of commands that fails  | The view is not drawn, and says why, [as today](../../vortex/lighting-service.md#4-capacity-failure-and-recovery). No light goes missing |
+| #     | Situation                                                       | What the player sees                                                                                                                  |
+| ----- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| LC-S1 | A view with 1,000 lights, a few at each spot                    | The same picture as before, in less time                                                                                              |
+| LC-S2 | 256 lights shine on the same wall                               | All of them count. With volumes, 3% of their light was lost in rounding                                                               |
+| LC-S3 | Lights with shadows, among them some with contact shadows       | The same shadows as before                                                                                                            |
+| LC-S4 | No light at all, or none that reaches into the view             | The sun and the sky only. Nothing is spent on lights                                                                                  |
+| LC-S5 | A light behind the camera, or the camera inside its range       | It lights what it reaches. It is no special case                                                                                      |
+| LC-S6 | Glass in front of a lit wall                                    | Both are lit by the same lights, with the same numbers                                                                                |
+| LC-S7 | More entries than the memory for lists holds, as in a new scene | The right picture, more slowly for a few frames: cells without room use the list of all lights. The memory grows from what was needed |
+| LC-S8 | Bounds that are no numbers, or a record of commands that fails  | The view is not drawn, and [says why](../lighting-service.md#4-capacity-failure-and-recovery). No light goes missing                  |
 
 ## Before
 
@@ -149,8 +148,8 @@ steps 1 and 5 again to write. No light is left out, and with fewer lights this
 costs nothing.
 
 **Memory.** The counter also says how much would have been needed. The CPU reads
-it some frames later and lets the buffer grow, as today. Until then, blocks
-without room use the list of all.
+it some frames later and lets the buffer grow. Until then, blocks without room
+use the list of all.
 
 ### Lighting the surfaces
 
@@ -163,7 +162,7 @@ pixel:
 
 1. Read the depth. Where nothing was drawn, it is done.
 2. Read the surface once, and prepare what is the same for all lights.
-3. Add the directional lights, in a loop, as today.
+3. Add the directional lights, in a loop.
 4. Look up the cell, and add its lights, in a loop. For each light, the cheapest
    test comes first:
 
@@ -189,8 +188,8 @@ once with the sum, and not for each light.
 
 **Shadows of each kind** go through `ComputeLocalShadowVisibility`, which looks
 at the kind of the map of this light.
-[Virtual shadow maps](../virtual-shadow-maps/README.md) become one more kind
-there. They need no mask for each light.
+[Virtual shadow maps](../../proposals/virtual-shadow-maps/README.md) become one
+more kind there. They need no mask for each light.
 
 **Materials with their own math**, as cloth, are a question of step 2 and of the
 last row of step 4. The surface knows its kind, and
@@ -219,7 +218,7 @@ sequenceDiagram
 1. The service sends the records. The CPU gives the same two dispatches for
    1,001 lights as for 1.
 2. The blocks around the light find it, and their cells get one entry more.
-3. The shadow service draws its map, as today.
+3. The shadow service draws its map.
 4. The pixels of these cells have one round more in their loop. No other pixel
    notices.
 
@@ -314,7 +313,7 @@ counted in:
 | #      | Shows       | Given, when, then                                                                                                                                                                                           | How                                           |
 | ------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | LC-P1  | LC-S1, LC1  | Given lights at random and any view, also orthographic, with an offset, and with a last row of half a cell, then each cell has the lights that a test of each pair on the CPU finds, in order and each once | GPU test, 16 seeds                            |
-| LC-P2  | LC-S2, LC2  | Given 256 lights on one wall, then the picture is the sum of 256 pictures with one light each, in 32 bits, within the [limits of the model](../../vortex/lighting-service.md#what-must-be-proven)           | GPU test                                      |
+| LC-P2  | LC-S2, LC2  | Given 256 lights on one wall, then the picture is the sum of 256 pictures with one light each, in 32 bits, within the [limits of the model](../lighting-service.md#what-must-be-proven)                     | GPU test                                      |
 | LC-P3  | LC-S3       | Given the reference scenes of shadows and contact shadows, then the pictures are those of before                                                                                                            | GPU test, reference images                    |
 | LC-P4  | LC-S4       | Given no light, then neither dispatch for the cells is recorded, and directional lights are there                                                                                                           | Unit test, by counting                        |
 | LC-P5  | LC-S5       | Given cameras inside the range of some lights and lights behind the camera, then the cells have the right lights                                                                                            | GPU test, with LC-P1                          |
@@ -339,14 +338,13 @@ counted in:
 - **The times that the GPU reports** have one entry for this pass. The parts for
   point, spot and directional lights go, since they are in one shader. The view
   modes switch off one or the other, to compare.
-- **Designs to correct with it:**
-  [deferred lighting](../../vortex/deferred-lighting.md), which describes the
-  volumes, a constant buffer for each draw and a draw for the sky that the code
-  no longer has, the
-  [lighting service](../../vortex/lighting-service.md#4-capacity-failure-and-recovery),
+- **Designs to correct with it:** [deferred lighting](../deferred-lighting.md),
+  which describes the volumes, a constant buffer for each draw and a draw for
+  the sky that the code no longer has, the
+  [lighting service](../lighting-service.md#4-capacity-failure-and-recovery),
   which describes counting and adding up, and
-  [the records of lights](../../vortex/lighting-gpu-abi.md), which has the
-  constants of a draw.
+  [the records of lights](../lighting-gpu-abi.md), which has the constants of a
+  draw.
 
 ## Reference
 

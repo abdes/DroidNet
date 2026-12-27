@@ -35,6 +35,7 @@ replaced is in [`replaced/`](replaced). Decided and not built:
 - [Diagnostics](diagnostics-service.md)
 - [Editor rendering extension](editor-rendering.md)
 - [Exposure model and integration](exposure.md)
+- [GPU scene](gpu-scene/README.md)
 - [GPU work summary](gpu-work-summary.md)
 - [Hierarchical depth](hzb.md)
 - [Indirect lighting](indirect-lighting-service.md)
@@ -56,7 +57,7 @@ replaced is in [`replaced/`](replaced). Decided and not built:
 - [Renderer upload](upload.md)
 - [Requirements](requirements.md)
 - [Runtime motion producers](runtime-motion-producers.md)
-- [Scene preparation](scene-preparation.md)
+
 - [Scene renderer](scene-renderer-shell.md)
 - [Scene textures and resource lifetime](scene-textures.md)
 - [Shader contracts](shader-contracts.md)

@@ -182,9 +182,9 @@ No new scene texture is allocated in M05C.
 
 ## 6. Mesh Processing
 
-[`ViewDraws`](../proposals/gpu-scene/README.md#viewdraws) sorts the transparent
-draws of each view, at the LODs that it shows, from far to near. The pass draws
-them as they come.
+[`ViewDraws`](gpu-scene/README.md#viewdraws) sorts the transparent draws of each
+view, at the LODs that it shows, from far to near. The pass draws them as they
+come.
 
 Sorting policy:
 

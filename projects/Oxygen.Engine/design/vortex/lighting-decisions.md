@@ -15,7 +15,7 @@ qualification endpoint is not a hard scene-count limit.
 Requested shadow resolution follows the explicitly selected quality profile. The
 conventional local profile uses projected-size buckets, hysteresis and fading
 under the authored/tier ceiling, as specified in
-[the local-shadow design](shadow-local-lights.md#conventional-local-quality-and-allocation).
+[the local-shadow design](shadow-local-lights.md#resolution-and-strength).
 Resolution cannot be reduced to recover from an allocation failure. Fixed
 per-kind product count profiles were not selected. Backend
 representation/resource limits still apply and must be published, checked and
@@ -228,13 +228,14 @@ its question is another one:
 | Which local lights reach this pixel or fog cell?   | Clusters: 64 × 64 pixels, 64 slices in depth    | One structure for opaque and transparent surfaces, fog and probes. It needs no depth buffer, so it is ready before anything is drawn |
 | Which directional lights reach it?                 | None. All of them do                            | There are one or two                                                                                                                 |
 | Which local fog volumes does the view ray cross?   | Tiles on the screen, without depth              | The ray goes through all of them, near and far, so depth would separate nothing                                                      |
-| Which shadow maps does an object that moved touch? | A grid over the ground of the world, on the CPU | It has nothing to do with a view. The [GPU scene](../proposals/gpu-scene/README.md#what-shadows-do-with-it) has it                   |
+| Which shadow maps does an object that moved touch? | A grid over the ground of the world, on the CPU | It has nothing to do with a view. The [GPU scene](gpu-scene/README.md#what-shadows-do-with-it) has it                                |
 
-**What the code has today.** There is one algorithm, under two names: the _grid_
-is what builds the _clusters_. `SpatialLightGrid` fills them, and transparent
-surfaces read them. No second one is left from earlier trials. Opaque surfaces
-do not read them: they draw a volume for each light, so each covered pixel reads
-the G-buffer again for each light, and the result is blended.
+**What the code has.** There is one algorithm, under two names: the _grid_ is
+what builds the _clusters_. `SpatialLightGrid` fills them, and opaque and
+transparent surfaces [read them](gpu-scene/lighting-from-clusters.md). No second
+one is left from earlier trials. Before, opaque surfaces drew a volume for each
+light, so each covered pixel read the G-buffer again for each light, and the
+result was blended.
 
 **What was measured** on the reference RTX 3080, the same picture both ways,
 mean frame time, from the
@@ -265,4 +266,4 @@ fill the clusters, each cell is tested against each light, twice: 134 million
 tests for 4,096 lights in 1920 × 1080. The filter belongs to
 [VX-PERF-01](../../ROADMAP.md#vx-perf-01). How the clusters are filled for much
 less, and how one pass lights all opaque surfaces from them, is in
-[Lighting from clusters](../proposals/gpu-scene/lighting-from-clusters.md).
+[Lighting from clusters](gpu-scene/lighting-from-clusters.md).

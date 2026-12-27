@@ -137,22 +137,12 @@ is manual.
    optimized clear, per-slice DSV, SRV, PSO identity, explicit clear and test
    expectations together. Keep scene/custom stencil and VSM ownership untouched.
    No new user toggle, compatibility renderer or compensating stencil/mask pass.
-2. **Local reuse — complete, between frames and between views.** The same light
-   may be rendered once for views with identical shadow content. Match
-   light/source identity and mutation generation,
-   transforms/projection/near-far/source extent, requested
-   resolution/format/bias, complete caster eligibility and geometry/material
-   generations, and coverage. Share only if equality is established;
-   view-specific prepared-scene content is not automatically equivalent. Derive
-   compatibility from existing versioned scene/light products rather than
-   rescanning all geometry for every view pair. Keep per-view bindings, CSMs and
-   contact depth separate. Reuse unchanged local depths across frames with
-   complete light-space coverage. Re-evaluate current caster membership,
-   including objects entering the light volume. Publish reusable contents only
-   after successful submission and retain the producing queue/fence dependency
-   for consumers. Invalidate for light, caster, material, projection or
-   resolution changes, including geometry-content revisions with stable
-   descriptors.
+2. **Local reuse — complete, between frames and between views.**
+   [Sharing](conventional-shadow-sharing.md#62-when-two-views-share-a-map) says
+   when two views read the same map, and the
+   [shadow maps of lights](gpu-scene/shadow-maps.md#which-sides-are-outdated)
+   which sides are drawn again. Bindings, cascades and contact depth stay apart
+   for each view.
 3. **Bounded reuse and growth within the existing allocator — complete.** Use
    the indexed ABI's resolution buckets so one high-quality light does not
    enlarge unrelated maps. Reuse unchanged compatible backing, grow only
@@ -160,6 +150,9 @@ is manual.
    retired/cached storage only after its final GPU/external consumer. Bound
    retained spare capacity under the same budget, without repeated shrink/grow
    churn. Do not duplicate every map merely because several frame slots exist.
+   The one second map that a light can have is its
+   [still map](gpu-scene/shadow-maps.md#when-a-light-has-two-maps), which is let
+   go when memory gets short.
 
 The audit baseline held one surface per kind and selected the family-wide
 maximum local resolution. The conventional repair now owns per-view directional

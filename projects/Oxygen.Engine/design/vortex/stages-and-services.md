@@ -49,7 +49,7 @@ All per-subsystem and per-stage designs live in dedicated LLD documents. See
 
 | Topic                                        | LLD                                                                                    |
 | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| ScenePrep refactor and publication contract  | [`scene-preparation.md`](scene-preparation.md)                                         |
+| What is kept of a scene on the GPU           | [`gpu-scene/`](gpu-scene/README.md)                                                    |
 | SceneTextures four-part contract             | [`scene-textures.md`](scene-textures.md)                                               |
 | SceneRenderBuilder + SceneRenderer shell     | [`scene-renderer-shell.md`](scene-renderer-shell.md)                                   |
 | Depth prepass (stage 3)                      | [`depth-prepass.md`](depth-prepass.md)                                                 |
@@ -210,9 +210,9 @@ to SceneColor.
 See [`base-pass.md`](base-pass.md) for the MRT write contract, material shader
 interface, and velocity completion sub-pass.
 
-See [`deferred-lighting.md`](deferred-lighting.md) for the directional
-fullscreen plus bounded-volume local-light deferred-light contract, and the
-shader contracts that support it.
+See [`deferred-lighting.md`](deferred-lighting.md) for the contract of the one
+pass that lights opaque surfaces from clusters, and the shader contracts that
+support it.
 
 ## 8. Renderer Core Substrate Baseline
 
@@ -314,20 +314,7 @@ registration table.
 
 ## 12. Design Decisions and Rationale
 
-### 12.1 Fullscreen Deferred Lighting (Phase 1)
-
-Decision: use directional fullscreen deferred lighting plus one-pass
-bounded-volume local-light deferred lighting for the initial phase.
-
-Rationale:
-
-- simplest correct approach
-- well-understood GPU behavior
-- tiled/clustered deferred adds complexity without changing the architectural
-  shape
-- optimization can be introduced later without changing subsystem contracts
-
-### 12.2 SceneTextures as Concrete Class (Not Interface)
+### 12.1 SceneTextures as Concrete Class (Not Interface)
 
 Decision: `SceneTextures` is a concrete class owned by the scene renderer, not
 an abstract interface.
@@ -338,7 +325,7 @@ Rationale:
 - the texture set is defined by the frame structure, not by subsystem choice
 - abstracting it adds indirection without enabling meaningful polymorphism
 
-### 12.3 Subsystem Services as Concrete Classes
+### 12.2 Subsystem Services as Concrete Classes
 
 Decision: each subsystem service is a concrete class, not an abstract interface.
 
@@ -353,19 +340,6 @@ Exception: if a future subsystem has a genuine need for backend polymorphism
 (e.g., conventional shadows vs VSM), the polymorphism lives inside the service
 as an internal strategy, not at the service-to-renderer boundary.
 
-### 12.4 No Global Clustered Deferred
-
-Decision: clustered deferred shading is not part of the phase-1 desktop lighting
-plan.
-
-Rationale:
-
-- UE5 deprecated its clustered deferred path
-  (`ClusteredDeferredShadingPass.cpp:37`)
-- directional fullscreen plus bounded-volume local-light deferred lighting is
-  the standard Phase 3/4 approach
-- clustered forward data remains available for forward consumers
-
 ## 13. Design Closure
 
 The Vortex design is shaped around:
@@ -374,9 +348,8 @@ The Vortex design is shaped around:
 - `SceneTextures` as the canonical texture product owned by the scene renderer
 - subsystem services with concrete classes and domain-specific execution methods
 - GBuffer base pass with MRT output as the canonical opaque material contract
-- directional fullscreen plus bounded-volume local-light deferred lighting as
-  the initial approach
-- shared forward light data inside LightingService for translucency consumers
+- deferred lighting in one pass, from the clusters of the view
+- the same rows and clusters of lights for opaque and translucent surfaces
 - Renderer Core substrate (facades, composition, publication, upload) retained
   with bounded Vortex adaptation
 - shader modules organized by subsystem, mirroring UE5 ownership boundaries

@@ -2,52 +2,53 @@
 
 - **Purpose:** How a change in the scene reaches the GPU, and why nothing else
   has to.
-- **Status:** Accepted. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) says
-  what is built.
+- **Status:** Built. The [plan](../../../plan/VX-SCENE-01-gpu-scene.md) has the
+  proof.
 - **Reviewed:** Not yet
 
-[Why](#why) · [What happens](#what-happens) · [Today](#today) ·
+[Why](#why) · [What happens](#what-happens) · [Before](#before) ·
 [The idea](#the-idea) · [Terms](#terms) · [Design](#design) ·
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
 [Impact](#impact) · [Reference](#reference)
 
 To draw a scene, the renderer turns its shapes into draws and its lights into
-records, and sends them to the GPU. Today it does this for all of them in each
-frame, and most of it again for each view. From now on, they belong to the
-scene: they are made once, stay on the GPU, and all views share them. When
-something changes, only this is made again, and only this is sent. What belongs
-to a view is what depends on its camera: which LOD it shows of each shape, and
-the order of what is transparent.
+records, and sends them to the GPU. Before, it did this for all of them in each
+frame, and most of it again for each view. Now they belong to the scene: they
+are made once, stay on the GPU, and all views share them. When something
+changes, only this is made again, and only this is sent. What belongs to a view
+is what depends on its camera: which LOD it shows of each shape, and the order
+of what is transparent.
 
 ## Why
 
 A harbour has 25,000 things. Of these, 4,000 are shapes that can be seen, as
 quays, crates and cranes, and 1,000 are point and spot lights. The player lifts
-one crate with a light on it. This is what the frame costs:
+one crate with a light on it. This is what the frame cost, and what it costs
+now:
 
-|                          | Today, the first view | Today, each further view | With this design, all views |
-| ------------------------ | --------------------- | ------------------------ | --------------------------- |
-| Shapes taken apart       | 4,000                 | 4,000                    | 1                           |
-| Draws made and sorted    | 4,000                 | 4,000                    | 0                           |
-| Lights turned to records | 1,000, twice          | 1,000                    | 1                           |
-| Sent to the GPU          | 2.3 MB                | at least 2.2 MB          | about 17 KB                 |
+|                          | Before, the first view | Before, each further view | Now, all views |
+| ------------------------ | ---------------------- | ------------------------- | -------------- |
+| Shapes taken apart       | 4,000                  | 4,000                     | 1              |
+| Draws made and sorted    | 4,000                  | 4,000                     | 0              |
+| Lights turned to records | 1,000, twice           | 1,000                     | 1              |
+| Sent to the GPU          | 2.3 MB                 | at least 2.2 MB           | about 17 KB    |
 
-It is the same when nothing moves at all. With one view, it takes more than 7 of
-the 11 ms that the CPU needs for the frame. The GPU pays too: what is sent lies
-in system memory, and the GPU fetches it from there, for each vertex that it
-draws and for each pixel that a light reaches.
+It was the same when nothing moved at all. With one view, it took more than 7 of
+the 11 ms that the CPU needed for the frame. The GPU paid too: what was sent lay
+in system memory, and the GPU fetched it from there, for each vertex that it
+drew and for each pixel that a light reached.
 
 This design is about all that the GPU has to know to draw a scene, on its way
-from the scene to the shaders. A part of it is done right already, and stays as
-it is:
+from the scene to the shaders. A part of it was done right already, and has
+stayed as it was:
 
 | What                                         | Why it is right                                                                                       |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| When meshes, materials and textures are sent | Once, and again only when they change ([upload](../../vortex/upload.md))                              |
+| When meshes, materials and textures are sent | Once, and again only when they change ([upload](../upload.md))                                        |
 | Cameras and the constants of a pass          | They change in almost each frame, and are so small that to compare them costs as much as to send them |
 | Directional lights                           | There are one or two, and what is sent for them changes with the sky                                  |
 
-What is not right are shapes and lights. They are managed anew in each frame,
+What was not right were shapes and lights. They were managed anew in each frame,
 between the CPU and the GPU. **This is what the design solves.** Light here
 means what Vortex calls a local light: a point light or a spot light.
 
@@ -57,26 +58,26 @@ what one light does to one surface.
 
 ## What happens
 
-| #   | Situation                                                                                                            | What happens                                                                                                                                                                                                                                                                    |
-| --- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1  | Nothing changes. The camera stands still or moves                                                                    | Only an order that depends on the camera is sent, when it moves. When a view is to show a LOD that no view showed before, its mesh and its draws are sent, once                                                                                                                 |
-| S2  | A crane turns, with a crate on its hook and a light on the crate                                                     | The places of these three are computed and sent. The picture has them in the same frame, with the light                                                                                                                                                                         |
-| S3  | The crane stops                                                                                                      | In the next frame it no longer has a motion in the picture. Nothing of it stays blurred                                                                                                                                                                                         |
-| S4  | A script paints a crate, hides it, or changes who casts shadows                                                      | The rows of its draws are written again, in this frame. When it is hidden, its draws are taken out, and nothing is written about them. The others are not touched                                                                                                               |
-| S5  | A script makes a light brighter, or gives it another colour                                                          | Its record is made again and sent, in this frame. The other 999 are not touched                                                                                                                                                                                                 |
-| S6  | A light is switched off, or its crate is hidden                                                                      | It adds nothing to the picture from this frame on, and is not looked at any more. Its record stays, for when it comes back                                                                                                                                                      |
-| S7  | A crate or a light is made and another destroyed, in the same frame                                                  | The new one is in the picture and the old one is not, also when one takes over the memory of the other                                                                                                                                                                          |
-| S8  | A mesh is still on its way to the GPU                                                                                | The shape is not drawn. When the mesh has arrived, the shape is there in the next frame. When a view changes to a LOD whose mesh is on its way, it shows the old one until then                                                                                                 |
-| S9  | An asset is loaded again, or thrown out of the cache, or a texture arrives                                           | What depends on it is made again: draws, or only shadows. The others are not touched                                                                                                                                                                                            |
-| S10 | Two views look at the harbour, one from near, the other from far                                                     | They share all rows of shapes, draws and lights. Each has its own LODs, orders, light grid, and its own resolution of shadows                                                                                                                                                   |
-| S11 | A light with a shadow stands in a corner where nothing moves                                                         | Its shadow map is not questioned, and all views that want the same resolution use the same one. A crate that comes into its range, or leaves it, makes the map be drawn again                                                                                                   |
-| S12 | Another scene becomes active, or a preview draws one of its own                                                      | All that it has is new once. The harbour stays on the GPU, and costs nothing when it comes back                                                                                                                                                                                 |
-| S13 | A scene ends                                                                                                         | What the renderer had of it goes at the start of the next frame, and its memory when the GPU has finished with it                                                                                                                                                               |
-| S14 | Everything moves at once                                                                                             | All places are computed and sent, as today. No draw is made or sorted                                                                                                                                                                                                           |
-| S15 | A light gets to a place that nobody can compute with, because it hangs far away on something that is far away itself | All views of the scene that use lighting are refused with the name of the light, as today, until somebody corrects it. A value of the light itself that cannot be used, such as an endless range, is [refused by the scene](../../runtime/scene-changes.md#what-happens) before |
-| S16 | Something changes in a way that nobody thought of                                                                    | The picture is wrong until it changes again. [The proof](#proof) hunts for this with random changes                                                                                                                                                                             |
+| #   | Situation                                                                                                            | What happens                                                                                                                                                                                                                                                          |
+| --- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Nothing changes. The camera stands still or moves                                                                    | Only an order that depends on the camera is sent, when it moves. When a view is to show a LOD that no view showed before, its mesh and its draws are sent, once                                                                                                       |
+| S2  | A crane turns, with a crate on its hook and a light on the crate                                                     | The places of these three are computed and sent. The picture has them in the same frame, with the light                                                                                                                                                               |
+| S3  | The crane stops                                                                                                      | In the next frame it no longer has a motion in the picture. Nothing of it stays blurred                                                                                                                                                                               |
+| S4  | A script paints a crate, hides it, or changes who casts shadows                                                      | The rows of its draws are written again, in this frame. When it is hidden, its draws are taken out, and nothing is written about them. The others are not touched                                                                                                     |
+| S5  | A script makes a light brighter, or gives it another colour                                                          | Its record is made again and sent, in this frame. The other 999 are not touched                                                                                                                                                                                       |
+| S6  | A light is switched off, or its crate is hidden                                                                      | It adds nothing to the picture from this frame on, and is not looked at any more. Its record stays, for when it comes back                                                                                                                                            |
+| S7  | A crate or a light is made and another destroyed, in the same frame                                                  | The new one is in the picture and the old one is not, also when one takes over the memory of the other                                                                                                                                                                |
+| S8  | A mesh is still on its way to the GPU                                                                                | The shape is not drawn. When the mesh has arrived, the shape is there in the next frame. When a view changes to a LOD whose mesh is on its way, it shows the old one until then                                                                                       |
+| S9  | An asset is loaded again, or thrown out of the cache, or a texture arrives                                           | What depends on it is made again: draws, or only shadows. The others are not touched                                                                                                                                                                                  |
+| S10 | Two views look at the harbour, one from near, the other from far                                                     | They share all rows of shapes, draws and lights. Each has its own LODs, orders, light grid, and its own resolution of shadows                                                                                                                                         |
+| S11 | A light with a shadow stands in a corner where nothing moves                                                         | Its shadow map is not questioned, and all views that want the same resolution use the same one. A crate that comes into its range, or leaves it, makes the map be drawn again                                                                                         |
+| S12 | Another scene becomes active, or a preview draws one of its own                                                      | All that it has is new once. The harbour stays on the GPU, and costs nothing when it comes back                                                                                                                                                                       |
+| S13 | A scene ends                                                                                                         | What the renderer had of it goes at the start of the next frame, and its memory when the GPU has finished with it                                                                                                                                                     |
+| S14 | Everything moves at once                                                                                             | All places are computed and sent. No draw is made or sorted                                                                                                                                                                                                           |
+| S15 | A light gets to a place that nobody can compute with, because it hangs far away on something that is far away itself | All views of the scene that use lighting are refused with the name of the light, until somebody corrects it. A value of the light itself that cannot be used, such as an endless range, is [refused by the scene](../../runtime/scene-changes.md#what-happens) before |
+| S16 | Something changes in a way that nobody thought of                                                                    | The picture is wrong until it changes again. [The proof](#proof) hunts for this with random changes                                                                                                                                                                   |
 
-## Today
+## Before
 
 ### Three questions, and who answers them
 
@@ -84,11 +85,11 @@ Data that lives here and on the GPU raises three questions. They look alike,
 because each compares what somebody remembers with what is now, but they are
 different:
 
-| Question                                                        | What is compared             | Who answers it today                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Question                                                        | What is compared             | Who answers it                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Who?** Does this place still belong to the thing that I know? | Generation                   | Nexus: [IndexReuse](../../../src/Oxygen/Nexus/IndexReuse.h), for any kind of index and not only for descriptors. Textures, meshes, materials, shadow maps, and the rows of shapes, draws and lights use it                                                                                                                                                                                                                    |
 | **What?** Is the content still what I saw?                      | Revision                     | For shapes and lights, [the scene](../../runtime/scene-changes.md#update) counts, and each kind of revision has a type. In the renderer, there is no common answer. Each owner has a counter of its own. Those of textures, materials and meshes have a type each, as [MeshRevision](../../../src/Oxygen/Vortex/Types/MeshRevision.h). The others are plain `uint64_t`, so the compiler lets anybody compare one with another |
-| **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../../vortex/upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                                                            |
+| **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                                                                      |
 
 For data that stays on the GPU and changes a little in each frame,
 [RowWritePass](../../../src/Oxygen/Vortex/Passes/RowWritePass.h) has three
@@ -125,8 +126,8 @@ rows came to stay on the GPU.
 | Send which shadow belongs to which light                                                       | Each view | 17 KB, and 448 bytes for each shadow of a point light | `ShadowReferenceBuilder`, which has only directional lights now                                                                                                                      |
 | For each light with a shadow, look at all casters, to see whether its shadow map is still good | Each view | grows with lights times casters                       | `LocalShadowRequest`, which is gone                                                                                                                                                  |
 
-All of it is done in each frame. Most of what is done for each view has nothing
-of the view in it. With two views of one scene:
+All of it was done in each frame. Most of what was done for each view had
+nothing of the view in it. With two views of one scene:
 
 ```mermaid
 flowchart TB
@@ -153,22 +154,22 @@ flowchart TB
   frame: their place in a list that was made anew. So whoever wants to know
   something about one of them from the last frame, or from another view, must
   search for it with a hash.
-- All of it is sent through the
+- All of it was sent through the
   [TransientStructuredBuffer](../../../src/Oxygen/Vortex/Upload/TransientStructuredBuffer.h),
   which is made for data that is new in each frame. Its own description names
   the price: the GPU reads it slowly.
 
 ### The problem
 
-**The same fact is worked out in many places.** That the crate stands still, and
-which draws it has, is found out by the preparation of each view. The shadows
-find it out once more, when they make a hash of each caster. Occlusion does it
+**The same fact was worked out in many places.** That the crate stood still, and
+which draws it had, was found out by the preparation of each view. The shadows
+found it out once more, when they made a hash of each caster. Occlusion did it
 again, to find the crate of the last frame, and each pass, to put it in order.
-For lights, the lighting service and its deferred pass each make a record of
-their own. None of them can use what another one found, because each result
-belongs to one view and one frame.
+For lights, the lighting service and its deferred pass each made a record of
+their own. None of them could use what another one found, because each result
+belonged to one view and one frame.
 
-So the question for the design is how to work out each fact once, in one place,
+So the question for the design was how to work out each fact once, in one place,
 so that everybody else only reads it.
 
 ## The idea
@@ -218,8 +219,8 @@ Nobody searches, and nothing is sent twice.
 - **Draw**: one part of a mesh, drawn with one material. A shape has some for
   each of its LODs.
 - **Index**: where the row of a shape, a draw or a light is in its table. It is
-  what a shader gets. Each of the three has a type of its own, which is new:
-  `ShapeIndex`, `DrawIndex` and `LocalLightIndex`.
+  what a shader gets. Each of the three has a type of its own: `ShapeIndex`,
+  `DrawIndex` and `LocalLightIndex`.
 - **Row**: all that is known about one shape, one draw or one light, at an index
   that it keeps while it lives.
 - **The CPU part** of a row: the little of it that somebody reads on the CPU, at
@@ -520,7 +521,7 @@ flowchart LR
 - **Shaders** find the rows and the list of active lights through the
   `LightingFrameBindings` of the view.
 - **`FrameLightSelection`** keeps only the directional lights, which have no
-  rows and are sent in each frame, as today.
+  rows and are sent in each frame.
 
 ### How lights are made
 
@@ -746,8 +747,7 @@ in a bin or a list, which a draw leaves when it goes. The GPU never gets a
 generation. What it keeps itself at an index, as what was hidden from a view, is
 only a guess, and it has to give the right picture when the guess is about
 another thing. For what is hidden, the second of the
-[two tests](../../vortex/occlusion.md#44-phase-2) sees to that in the same
-frame.
+[two tests](../occlusion.md#44-phase-2) sees to that in the same frame.
 
 This is the life of an index, the same as that of a descriptor:
 
@@ -785,8 +785,8 @@ already are. These mistakes do not compile:
 
 The [order of a frame](../../engine/frame.md) stays as it is. The scene is
 updated once, after everything that may change it. The renderer then prepares
-all views, and only then draws one after the other, as today. So every draw that
-a view needs is there before the first one is drawn:
+all views, and only then draws one after the other. So every draw that a view
+needs is there before the first one is drawn:
 
 ```mermaid
 flowchart TB
@@ -922,8 +922,8 @@ one for each kind of row of each scene that was drawn. It goes with its scene
 - Whoever remembers something about an index for longer remembers the generation
   too. When it is another one, the memory is of another thing, and does not
   count. Only a guess needs none.
-- A generation is only worth its place when somebody asks for it. These do, and
-  search by node today:
+- A generation is only worth its place when somebody asks for it. This one does,
+  and searched by node before:
 
   | Index of | Remembered from frame to frame      |
   | -------- | ----------------------------------- |
@@ -945,7 +945,7 @@ which is for data that is new in each frame.
 the queue reads the array as it is now, and what was recorded before reads it as
 it was. When nothing changed, nothing is sent. When it cannot be written or
 cannot grow, it stays as it was, and no view of the scene is drawn this time, as
-today when the preparation of a scene fails. The next time
+when the preparation of a scene fails. The next time
 [tries again](handling-changes.md#when-it-fails). So no pass ever reads a row
 that did not arrive.
 
@@ -1323,8 +1323,8 @@ itself:
    mesh is only different when the material has holes, is seen from both sides,
    or the shape is its mirror image. These are 8.
 2. **To draw what is near first**, so that the GPU can skip pixels that lie
-   behind it. The depth pass and the pass for contact shadows are sorted this
-   way today.
+   behind it. The depth pass and the pass for contact shadows were sorted this
+   way before.
 3. **To mix transparent surfaces right**, from far to near. Only this is needed
    for a correct picture, and [`ViewDraws`](#viewdraws) does it.
 
@@ -1344,10 +1344,10 @@ XT, for the two passes together:
   runs, and 12.9 ms with 8. Most of it is the CPU, which sets a pipeline and
   gives a command for each run, in each pass.
 - **Near first gives next to nothing**, because the GPU has already left out
-  what is [hidden](../../vortex/occlusion.md). Only the walls with holes gain
-  from it, since nothing is hidden behind them: 0.21 of 7.8 ms on the GPU. The
-  sort takes 0.13 ms more on the CPU there, for each view and in each frame, and
-  this grows with the scene.
+  what is [hidden](../occlusion.md). Only the walls with holes gain from it,
+  since nothing is hidden behind them: 0.21 of 7.8 ms on the GPU. The sort takes
+  0.13 ms more on the CPU there, for each view and in each frame, and this grows
+  with the scene.
 - **By pipeline and then by distance** takes the same time on the CPU, and gains
   only 0.08 ms in the walls with holes.
 
@@ -1385,16 +1385,17 @@ Each bin is a `PersistentStructuredBuffer` on the GPU, and `RowWritePass` writes
 the entries that changed.
 
 **How a pass draws.** All views and all passes read the same bins. For each bin
-that has draws, the [compaction](../../vortex/occlusion.md) goes over it, keeps
-what the culling shader left for this view and pass, and writes the commands.
-Then the CPU sets the pipeline of the bin and gives one command. So a pass has
-at most 8 of each, however many draws there are.
+that has draws, the [compaction](../occlusion.md) goes over it, keeps what the
+culling shader left for this view and pass, and writes the commands. Then the
+CPU sets the pipeline of the bin and gives one command. So a pass has at most 8
+of each, however many draws there are.
 
 - **Bins without holes are drawn first**, and those with holes after them. The
   shader of a hole then runs for fewer pixels, and this order costs nothing.
 - **What is a state of the command list belongs to the key.** When
-  [virtual shadow maps](../virtual-shadow-maps/README.md) mark in the depth pass
-  what receives shadows, this is one bit more for each draw, and 16 bins.
+  [virtual shadow maps](../../proposals/virtual-shadow-maps/README.md) mark in
+  the depth pass what receives shadows, this is one bit more for each draw, and
+  16 bins.
 - **Within a bin, the order says nothing.** When a draw is taken out, the last
   one takes its slot. Where two surfaces lie exactly in each other, another one
   can be in front from then on.
@@ -1412,11 +1413,11 @@ of active lights has the indices of these. When a light has values that cannot
 be used, the service says which one and why, in each frame until the light is
 corrected (S15).
 
-- **One record.** The [record of today](../../vortex/lighting-gpu-abi.md) stays
-  as it is, but the index in it is that of its row. There is no second one for
-  the deferred pass. It reads the
-  [clusters](../../vortex/lighting-decisions.md#d7--how-lights-are-found), as
-  all who shade, and draws no volume for a light.
+- **One record.** The [record](../lighting-gpu-abi.md) is that of before, but
+  the index in it is that of its row. There is no second one for the deferred
+  pass. It reads the
+  [clusters](../lighting-decisions.md#d7--how-lights-are-found), as all who
+  shade, and draws no volume for a light.
 - **The list of active lights**, `ActiveLights`, is of the scene. On the GPU,
   each view goes over it to make its grid. On the CPU, only `ShadowService` goes
   over it. It changes when a light comes, goes, or is switched. A light that is
@@ -1443,14 +1444,14 @@ When the order is still right, nothing is.
 A list has no count of vertices: the GPU takes it from the row.
 
 Nothing here looks at what is in sight. The GPU
-[does that for each draw](../../vortex/occlusion.md), for cameras and for
-lights. So whatever casts a shadow is always there for the lights, also when the
-camera does not see it.
+[does that for each draw](../occlusion.md), for cameras and for lights. So
+whatever casts a shadow is always there for the lights, also when the camera
+does not see it.
 
 For lights, no such list of indices is sent for a view. From the list of the
-scene, the GPU sorts them into the [grid](../../vortex/lighting-service.md) of
-the view, as today, and leaves out those that do not reach into its picture. All
-passes that shade read this grid, so no light needs a command of its own.
+scene, the GPU sorts them into the [grid](../lighting-service.md) of the view,
+and leaves out those that do not reach into its picture. All passes that shade
+read this grid, so no light needs a command of its own.
 
 ### What shadows do with it
 
@@ -1467,10 +1468,10 @@ flowchart LR
 
 The shadow map of a light has nothing of a camera in it. It is of the scene, and
 all views that ask for the same one share it, as
-[today](../../vortex/conventional-shadow-sharing.md). Two things of a view
-decide which one it asks for: the resolution that it wants, which depends on how
-large the range of the light is in its picture, and at which LOD it shows the
-shapes that cast into it.
+[today](../conventional-shadow-sharing.md). Two things of a view decide which
+one it asks for: the resolution that it wants, which depends on how large the
+range of the light is in its picture, and at which LOD it shows the shapes that
+cast into it.
 
 A shadow map is good until
 
@@ -1587,7 +1588,7 @@ array for spot lights and one for point lights. All three are
 nothing of the others is sent.
 
 Shadow maps of directional lights are of the view, since they follow its camera.
-They are drawn in each frame, as today.
+They are drawn in each frame.
 
 ### What later ways of drawing find here
 
@@ -1605,16 +1606,16 @@ flowchart LR
 
 For this, the design keeps these rules:
 
-| Rule                                                                                                                                            | What it allows later                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| An index says which draw or light it is, and nothing about order or neighbours. Equal draws can have any indices                                | 100 crates are drawn at once through a list of their indices. No row has to move to be beside another                   |
-| All that can differ between two equal draws is in their rows, and is found at their own index, also in the pixel shader                         | In one command, each crate keeps its own place, motion, shadows and selection                                           |
-| Shaders get the index of what they draw from one function. Now it is the start of the command, as today. No shader looks at the start by itself | With many instances, this function reads the index from the list. The shaders stay as they are                          |
-| Hidden or not is decided and remembered for each draw, never for a group                                                                        | One crate of 100 can be hidden. The GPU writes the indices of the others, and how many they are                         |
-| The row of a draw says which part of which mesh it is                                                                                           | The GPU can count the equal draws of a bin and put their indices beside each other, without an order that the CPU keeps |
-| What a command needs is in the row: the part of the mesh and its count of vertices                                                              | The GPU can make commands without the CPU                                                                               |
-| No row and no other part relies on the order of a list. Only transparent draws need theirs                                                      | The GPU can put equal draws beside each other, within a bin                                                             |
-| The row of a draw says at which index its place is. Now this is the index of its shape, but no shader relies on that                            | A shape can have many places, as a wood with 1,000 equal trees                                                          |
+| Rule                                                                                                                                  | What it allows later                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| An index says which draw or light it is, and nothing about order or neighbours. Equal draws can have any indices                      | 100 crates are drawn at once through a list of their indices. No row has to move to be beside another                   |
+| All that can differ between two equal draws is in their rows, and is found at their own index, also in the pixel shader               | In one command, each crate keeps its own place, motion, shadows and selection                                           |
+| Shaders get the index of what they draw from one function. Now it is the start of the command. No shader looks at the start by itself | With many instances, this function reads the index from the list. The shaders stay as they are                          |
+| Hidden or not is decided and remembered for each draw, never for a group                                                              | One crate of 100 can be hidden. The GPU writes the indices of the others, and how many they are                         |
+| The row of a draw says which part of which mesh it is                                                                                 | The GPU can count the equal draws of a bin and put their indices beside each other, without an order that the CPU keeps |
+| What a command needs is in the row: the part of the mesh and its count of vertices                                                    | The GPU can make commands without the CPU                                                                               |
+| No row and no other part relies on the order of a list. Only transparent draws need theirs                                            | The GPU can put equal draws beside each other, within a bin                                                             |
+| The row of a draw says at which index its place is. Now this is the index of its shape, but no shader relies on that                  | A shape can have many places, as a wood with 1,000 equal trees                                                          |
 
 The same holds for lights. All that is known about one is found at its index,
 and the active ones are in a list on the GPU.
@@ -1663,53 +1664,53 @@ sequenceDiagram
 ```
 
 If the upload fails, the crate is not drawn. `GeometryResidency` reports it, and
-sends the mesh again in the next frame, as today.
+sends the mesh again in the next frame.
 
 ## Decisions
 
-| #   | Decision                                                                                                                                                   | Why                                                                                                                                                                                                                                              | Rejected                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| D1  | One design from the scene to the GPU                                                                                                                       | It is the same knowledge all the way: which row changed. Shadows, occlusion, lighting and the upload each find it out again today                                                                                                                | Only to prepare faster and send as before. The CPU would gain most of it, but the GPU would still read slowly, and the searches would stay                                                                                                                                                                                                                                                                                                       |
-| D2  | Shapes, draws and lights keep their index, the same for all views                                                                                          | Everything about them is then found without a search, on both sides, and nothing about them is sent for a view                                                                                                                                   | Indices in the order of a list, as today. Each view and each frame has other ones, so nothing can stay on the GPU, and all that reaches over two frames needs a map                                                                                                                                                                                                                                                                              |
-| D3  | The renderer compares revisions, and nobody notifies it                                                                                                    | It takes 0.02 ms for 4,000 shapes. One rule covers a new scene, a new thing, a change and an end, also when the renderer did not look for a while                                                                                                | Events of the scene, as physics and scripts get them. A listener hears only what happens after it registered, and hears what was done, and not what follows from it for the nodes below                                                                                                                                                                                                                                                          |
-| D4  | Two revisions for a shape, and one for a light                                                                                                             | A shape moves all the time and is seldom painted, and to make draws is far more work than a new place. The record of a light is one small computation, whatever changed                                                                          | One for both. When everything moves, all draws would be made again. Or two for lights: nobody would do anything else with the second one                                                                                                                                                                                                                                                                                                         |
-| D5  | All changed rows of one kind go in one batch, and a shader writes them to their places. The rows are only on the GPU                                       | The number of commands does not depend on how many rows changed, only these rows are sent, and the CPU keeps no copy. [Handling changes](handling-changes.md#decisions) has the reasons, HC2 and HC3                                             | Blocks of 16 KB with changed and unchanged rows. It needs a copy of all rows on the CPU, and sends 16 KB for one row. Each row with a copy command of its own, as materials do it: good for a few, bad for many. For 4,000 places, one copy of all took half as long as 100 copies of one row each. Or always all, when one changed: it is right for 4,000 rows, and wastes 6 MB for each kind of row with 100,000                               |
-| D6  | The CPU does not test which draws are in sight                                                                                                             | The GPU does it anyway, and no pass reads the result of the CPU. Without it, the list of a view stays the same while the camera moves                                                                                                            | To keep the test, as the design of occlusion and the roadmap ask. It makes lists shorter, but a new one in each frame                                                                                                                                                                                                                                                                                                                            |
-| D7  | The rows belong to the renderer, and not to the scene                                                                                                      | The scene stays free of the renderer, which only reads it                                                                                                                                                                                        | A component for the renderer in each node                                                                                                                                                                                                                                                                                                                                                                                                        |
-| D8  | Lights stay with lighting, and shapes with InitViews                                                                                                       | Each concern has its owner in Vortex. They share the way of a row, and nothing about its content                                                                                                                                                 | One class for all rows. It would know shapes, lights, LODs and photometry, and everybody would depend on it                                                                                                                                                                                                                                                                                                                                      |
-| D9  | Lights that are off keep their row, and active ones are in a list                                                                                          | A light that blinks keeps its index, and costs one row and one entry in a list. The grid looks only at active lights, however many holes the rows have                                                                                           | To keep the rows without holes, by moving the last one. Its index would change, and with it all that refers to it. Or that the grid looks at each row and skips those that are off: it does this for each cell of the grid                                                                                                                                                                                                                       |
-| D10 | A light has one record, and no volume                                                                                                                      | All who shade find it in the clusters. A second record says nothing new, and has to be made, sent and kept in step                                                                                                                               | A volume for each light, as today: the G-buffer is read again for each light, and the CPU gives a command for each. It took 9.56 ms for 4,096 lights, and clusters 6.96 ms                                                                                                                                                                                                                                                                       |
-| D11 | Directional lights are sent in each frame, as today                                                                                                        | There are one or two, and the sky changes what they give                                                                                                                                                                                         | Rows for them too                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| D12 | One draw for many equal shapes is not part of this, and [nothing here stands in its way](#what-later-ways-of-drawing-find-here)                            | It is about how to draw, and not about what the GPU knows. It can come later without a change of the rows                                                                                                                                        | To do it now: two subjects in one change. Or to leave it out silently: today shaders take the index of a draw from the command itself, each for itself, and an instance can differ only in its place                                                                                                                                                                                                                                             |
-| D13 | Nexus answers who, and gets an [index pool](../../../src/Oxygen/Nexus/Docs/index-pool.md) for it. Upload answers when, and is changed where it falls short | The questions are the same as for textures and materials. With the pool, Nexus is fast enough for thousands of rows in a frame, and materials, meshes and textures get simpler too                                                               | Nexus as it is: 150 ns and two blocks of memory for each index. Or a part of the renderer that works around this: it would keep free indices, as three others do today. Or a buffer and a generation of its own for the rows: a second place for the same faults                                                                                                                                                                                 |
-| D14 | One class holds all data that stays, `PersistentStructuredBuffer`. It gives out no indices, and does not know what changed                                 | Nexus gives out the indices, and the revisions say what changed. So nobody needs marks                                                                                                                                                           | A buffer that gives out indices itself, as `AtlasBuffer` did: there were two lists of free ones, and each user kept its marks by hand                                                                                                                                                                                                                                                                                                            |
-| D15 | Each kind of index and each revision has a type                                                                                                            | Draws, lights, shapes and materials are all counted from zero, so a mistaken index finds a wrong row and no error                                                                                                                                | Plain integers, as the revisions today. Short to write, and only a test or a wrong picture finds a mistake                                                                                                                                                                                                                                                                                                                                       |
-| D16 | Rows are data, and each kind has one writer                                                                                                                | All who draw find the same data in one place, without copies, and a wrong row has one place that can have made it wrong. What is decided stays visible as a stage with one job, which can be tested alone                                        | Classes that hold rows and also decide what is in them. The stages disappear in them. The lists of a view would also choose its LODs, which the draws need first, so data would go back and forth between the two. Or that each stage may write any row: nobody is responsible for one                                                                                                                                                           |
-| D17 | Draws are made, and meshes sent, only for LODs that are chosen for a view                                                                                  | The GPU gets what is needed for the picture, and nothing else. A wood that is always far away never sends its fine trees                                                                                                                         | Rows for all LODs from the start. A view could change its LOD without anything being made, but the meshes of all LODs would be sent, seen or not                                                                                                                                                                                                                                                                                                 |
-| D18 | One residency for each of textures, materials and meshes, in Renderer Core. It follows its own uploads                                                     | A thing then has one index, one copy on the GPU and one end, whoever uses it. What a finished or failed upload means is different for each of the three, and known only there                                                                    | A binder and an uploader for each: to send, to replace and to evict a thing changes the state of both at once, so they would share it. One uploader for all: it would have to ask each owner what to do, to save about 20 lines. Or one object for each service that needs textures, as today: each has its own copy and its own limit                                                                                                           |
-| D19 | The renderer looks whether a scene is still there, and is not told when it ends                                                                            | It is one look for each scene in a frame. The scene does not know the renderer, and nobody who ends a scene can forget to say so                                                                                                                 | That the scene tells it, or whoever ends it: each host and each preview would have to. Or that the renderer keeps the scene alive: then a scene that nobody needs stays                                                                                                                                                                                                                                                                          |
-| D20 | A hidden shape and a hidden light keep their rows. The draws of the shape are taken out of the bins, and the light out of the list of active ones          | To hide and to show costs a few entries, and the index stays. Games do it all the time                                                                                                                                                           | To release the rows, as if the thing were gone: each time it is shown, its draws are made again under other indices, and a view no longer knows whether they were hidden                                                                                                                                                                                                                                                                         |
-| D21 | Opaque draws are in 8 bins, by pipeline, and are not sorted. Bins with holes come last                                                                     | The pipeline is the only thing that costs when it changes between two draws: [measured](#drawbins), a frame with 1,199 runs takes 20.3 ms, and with 8 it takes 12.9 ms. To put one in or take one out takes 2 ns, whatever the size of the scene | From near to far, as today: it breaks up the runs, and what it saves is already left out as hidden. By pipeline and then by distance: it gains 0.08 ms where all has holes, and costs more than that on the CPU, for each view. One order by look, made again when a draw comes or goes: 0.3 ms for 12,000 draws and 13 ms for 300,000. Or bins by mesh and material: thousands of them, for a state that does not exist with bindless resources |
-| D22 | The CPU chooses the LOD of each shape for each view, in each frame, in one loop over plain arrays                                                          | 100,000 shapes take 0.2 ms. The residency of meshes and the shadows need the answer on the CPU, in the same frame                                                                                                                                | The GPU, in the culling shader, as [others do](https://github.com/zeux/niagara/blob/master/src/shaders/drawcull.comp.glsl). It would cost the CPU nothing, but the CPU would learn which meshes are needed some frames later. Or to look only at shapes with several LODs, or only when something moved: a list and a condition more to keep right, to save microseconds                                                                         |
-| D23 | A grid over the ground finds the lights that a changed shape touches                                                                                       | It grows with what moved, and not with lights times shapes                                                                                                                                                                                       | Each pair: enough for 100 lights, and 2 ms for 4,000. A tree over the lights: better for very uneven ranges, but it has to be kept in balance, and a scene has few very large lights                                                                                                                                                                                                                                                             |
-| D24 | A part of a shape keeps its index while it is there, also with another look                                                                                | One row is written in place, and the draw stays in its bin. It is a quarter faster than a new index, and sends less                                                                                                                              | New rows for each new look. Everything that remembers the draw would forget it, for nothing                                                                                                                                                                                                                                                                                                                                                      |
-| D25 | A mesh and a material leave the GPU when the asset loader no longer has them and nobody holds them                                                         | Either alone is wrong. A thing that is held is still drawn, and one that the loader has is likely asked for again. What a script has made is never in the loader, and stayed on the GPU forever                                                  | To follow the loader alone, as before. To follow the holders alone: a scene that is left and entered again would be sent again each time                                                                                                                                                                                                                                                                                                         |
-| D26 | Two materials share a row when all their values and textures are exactly equal, and it stays until the last of their assets is gone                        | Models bring many copies of the same material, and equal rows let draws go together. Compared exactly, nobody ever sees the color of another material                                                                                            | To compare rounded values, as before: nearly equal materials got the look of the first one. One row for each asset: simpler, but it takes away what lets draws go together                                                                                                                                                                                                                                                                       |
-| D27 | Meshes are sent in pieces, up to 128 MB in a frame, and have no limit of their own                                                                         | The limit of 10 million vertices had no reason. With pieces, the memory for sending stays the same, and no single frame gets all the work                                                                                                        | Only to take the limits away: upload memory has three parts, so a mesh of 1 GB would need 3 GB of it                                                                                                                                                                                                                                                                                                                                             |
-| D28 | A mesh that cannot be drawn is checked once, reported once, and counts as failed until it is replaced                                                      | The game goes on without it, and the log names it. A debug build shows the same as the game                                                                                                                                                      | To stop a debug build, as before: one bad mesh ended the work on the whole scene. To check it in each frame: the same error, 60 times a second                                                                                                                                                                                                                                                                                                   |
+| #   | Decision                                                                                                                                                   | Why                                                                                                                                                                                                                                              | Rejected                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | One design from the scene to the GPU                                                                                                                       | It is the same knowledge all the way: which row changed. Shadows, occlusion, lighting and the upload each found it out again before                                                                                                              | Only to prepare faster and send as before. The CPU would gain most of it, but the GPU would still read slowly, and the searches would stay                                                                                                                                                                                                                                                                                                        |
+| D2  | Shapes, draws and lights keep their index, the same for all views                                                                                          | Everything about them is then found without a search, on both sides, and nothing about them is sent for a view                                                                                                                                   | Indices in the order of a list, as before. Each view and each frame has other ones, so nothing can stay on the GPU, and all that reaches over two frames needs a map                                                                                                                                                                                                                                                                              |
+| D3  | The renderer compares revisions, and nobody notifies it                                                                                                    | It takes 0.02 ms for 4,000 shapes. One rule covers a new scene, a new thing, a change and an end, also when the renderer did not look for a while                                                                                                | Events of the scene, as physics and scripts get them. A listener hears only what happens after it registered, and hears what was done, and not what follows from it for the nodes below                                                                                                                                                                                                                                                           |
+| D4  | Two revisions for a shape, and one for a light                                                                                                             | A shape moves all the time and is seldom painted, and to make draws is far more work than a new place. The record of a light is one small computation, whatever changed                                                                          | One for both. When everything moves, all draws would be made again. Or two for lights: nobody would do anything else with the second one                                                                                                                                                                                                                                                                                                          |
+| D5  | All changed rows of one kind go in one batch, and a shader writes them to their places. The rows are only on the GPU                                       | The number of commands does not depend on how many rows changed, only these rows are sent, and the CPU keeps no copy. [Handling changes](handling-changes.md#decisions) has the reasons, HC2 and HC3                                             | Blocks of 16 KB with changed and unchanged rows. It needs a copy of all rows on the CPU, and sends 16 KB for one row. Each row with a copy command of its own, as materials do it: good for a few, bad for many. For 4,000 places, one copy of all took half as long as 100 copies of one row each. Or always all, when one changed: it is right for 4,000 rows, and wastes 6 MB for each kind of row with 100,000                                |
+| D6  | The CPU does not test which draws are in sight                                                                                                             | The GPU does it anyway, and no pass reads the result of the CPU. Without it, the list of a view stays the same while the camera moves                                                                                                            | To keep the test, as the design of occlusion and the roadmap ask. It makes lists shorter, but a new one in each frame                                                                                                                                                                                                                                                                                                                             |
+| D7  | The rows belong to the renderer, and not to the scene                                                                                                      | The scene stays free of the renderer, which only reads it                                                                                                                                                                                        | A component for the renderer in each node                                                                                                                                                                                                                                                                                                                                                                                                         |
+| D8  | Lights stay with lighting, and shapes with InitViews                                                                                                       | Each concern has its owner in Vortex. They share the way of a row, and nothing about its content                                                                                                                                                 | One class for all rows. It would know shapes, lights, LODs and photometry, and everybody would depend on it                                                                                                                                                                                                                                                                                                                                       |
+| D9  | Lights that are off keep their row, and active ones are in a list                                                                                          | A light that blinks keeps its index, and costs one row and one entry in a list. The grid looks only at active lights, however many holes the rows have                                                                                           | To keep the rows without holes, by moving the last one. Its index would change, and with it all that refers to it. Or that the grid looks at each row and skips those that are off: it does this for each cell of the grid                                                                                                                                                                                                                        |
+| D10 | A light has one record, and no volume                                                                                                                      | All who shade find it in the clusters. A second record says nothing new, and has to be made, sent and kept in step                                                                                                                               | A volume for each light, as before: the G-buffer is read again for each light, and the CPU gives a command for each. It took 9.56 ms for 4,096 lights, and clusters 6.96 ms                                                                                                                                                                                                                                                                       |
+| D11 | Directional lights are sent in each frame                                                                                                                  | There are one or two, and the sky changes what they give                                                                                                                                                                                         | Rows for them too                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| D12 | One draw for many equal shapes is not part of this, and [nothing here stands in its way](#what-later-ways-of-drawing-find-here)                            | It is about how to draw, and not about what the GPU knows. It can come later without a change of the rows                                                                                                                                        | To do it now: two subjects in one change. Or to leave it out silently: before, shaders took the index of a draw from the command itself, each for itself, and an instance can differ only in its place                                                                                                                                                                                                                                            |
+| D13 | Nexus answers who, and gets an [index pool](../../../src/Oxygen/Nexus/Docs/index-pool.md) for it. Upload answers when, and is changed where it falls short | The questions are the same as for textures and materials. With the pool, Nexus is fast enough for thousands of rows in a frame, and materials, meshes and textures get simpler too                                                               | Nexus as it is: 150 ns and two blocks of memory for each index. Or a part of the renderer that works around this: it would keep free indices, as three others do today. Or a buffer and a generation of its own for the rows: a second place for the same faults                                                                                                                                                                                  |
+| D14 | One class holds all data that stays, `PersistentStructuredBuffer`. It gives out no indices, and does not know what changed                                 | Nexus gives out the indices, and the revisions say what changed. So nobody needs marks                                                                                                                                                           | A buffer that gives out indices itself, as `AtlasBuffer` did: there were two lists of free ones, and each user kept its marks by hand                                                                                                                                                                                                                                                                                                             |
+| D15 | Each kind of index and each revision has a type                                                                                                            | Draws, lights, shapes and materials are all counted from zero, so a mistaken index finds a wrong row and no error                                                                                                                                | Plain integers, as the revisions before. Short to write, and only a test or a wrong picture finds a mistake                                                                                                                                                                                                                                                                                                                                       |
+| D16 | Rows are data, and each kind has one writer                                                                                                                | All who draw find the same data in one place, without copies, and a wrong row has one place that can have made it wrong. What is decided stays visible as a stage with one job, which can be tested alone                                        | Classes that hold rows and also decide what is in them. The stages disappear in them. The lists of a view would also choose its LODs, which the draws need first, so data would go back and forth between the two. Or that each stage may write any row: nobody is responsible for one                                                                                                                                                            |
+| D17 | Draws are made, and meshes sent, only for LODs that are chosen for a view                                                                                  | The GPU gets what is needed for the picture, and nothing else. A wood that is always far away never sends its fine trees                                                                                                                         | Rows for all LODs from the start. A view could change its LOD without anything being made, but the meshes of all LODs would be sent, seen or not                                                                                                                                                                                                                                                                                                  |
+| D18 | One residency for each of textures, materials and meshes, in Renderer Core. It follows its own uploads                                                     | A thing then has one index, one copy on the GPU and one end, whoever uses it. What a finished or failed upload means is different for each of the three, and known only there                                                                    | A binder and an uploader for each: to send, to replace and to evict a thing changes the state of both at once, so they would share it. One uploader for all: it would have to ask each owner what to do, to save about 20 lines. Or one object for each service that needs textures, as today: each has its own copy and its own limit                                                                                                            |
+| D19 | The renderer looks whether a scene is still there, and is not told when it ends                                                                            | It is one look for each scene in a frame. The scene does not know the renderer, and nobody who ends a scene can forget to say so                                                                                                                 | That the scene tells it, or whoever ends it: each host and each preview would have to. Or that the renderer keeps the scene alive: then a scene that nobody needs stays                                                                                                                                                                                                                                                                           |
+| D20 | A hidden shape and a hidden light keep their rows. The draws of the shape are taken out of the bins, and the light out of the list of active ones          | To hide and to show costs a few entries, and the index stays. Games do it all the time                                                                                                                                                           | To release the rows, as if the thing were gone: each time it is shown, its draws are made again under other indices, and a view no longer knows whether they were hidden                                                                                                                                                                                                                                                                          |
+| D21 | Opaque draws are in 8 bins, by pipeline, and are not sorted. Bins with holes come last                                                                     | The pipeline is the only thing that costs when it changes between two draws: [measured](#drawbins), a frame with 1,199 runs takes 20.3 ms, and with 8 it takes 12.9 ms. To put one in or take one out takes 2 ns, whatever the size of the scene | From near to far, as before: it breaks up the runs, and what it saves is already left out as hidden. By pipeline and then by distance: it gains 0.08 ms where all has holes, and costs more than that on the CPU, for each view. One order by look, made again when a draw comes or goes: 0.3 ms for 12,000 draws and 13 ms for 300,000. Or bins by mesh and material: thousands of them, for a state that does not exist with bindless resources |
+| D22 | The CPU chooses the LOD of each shape for each view, in each frame, in one loop over plain arrays                                                          | 100,000 shapes take 0.2 ms. The residency of meshes and the shadows need the answer on the CPU, in the same frame                                                                                                                                | The GPU, in the culling shader, as [others do](https://github.com/zeux/niagara/blob/master/src/shaders/drawcull.comp.glsl). It would cost the CPU nothing, but the CPU would learn which meshes are needed some frames later. Or to look only at shapes with several LODs, or only when something moved: a list and a condition more to keep right, to save microseconds                                                                          |
+| D23 | A grid over the ground finds the lights that a changed shape touches                                                                                       | It grows with what moved, and not with lights times shapes                                                                                                                                                                                       | Each pair: enough for 100 lights, and 2 ms for 4,000. A tree over the lights: better for very uneven ranges, but it has to be kept in balance, and a scene has few very large lights                                                                                                                                                                                                                                                              |
+| D24 | A part of a shape keeps its index while it is there, also with another look                                                                                | One row is written in place, and the draw stays in its bin. It is a quarter faster than a new index, and sends less                                                                                                                              | New rows for each new look. Everything that remembers the draw would forget it, for nothing                                                                                                                                                                                                                                                                                                                                                       |
+| D25 | A mesh and a material leave the GPU when the asset loader no longer has them and nobody holds them                                                         | Either alone is wrong. A thing that is held is still drawn, and one that the loader has is likely asked for again. What a script has made is never in the loader, and stayed on the GPU forever                                                  | To follow the loader alone, as before. To follow the holders alone: a scene that is left and entered again would be sent again each time                                                                                                                                                                                                                                                                                                          |
+| D26 | Two materials share a row when all their values and textures are exactly equal, and it stays until the last of their assets is gone                        | Models bring many copies of the same material, and equal rows let draws go together. Compared exactly, nobody ever sees the color of another material                                                                                            | To compare rounded values, as before: nearly equal materials got the look of the first one. One row for each asset: simpler, but it takes away what lets draws go together                                                                                                                                                                                                                                                                        |
+| D27 | Meshes are sent in pieces, up to 128 MB in a frame, and have no limit of their own                                                                         | The limit of 10 million vertices had no reason. With pieces, the memory for sending stays the same, and no single frame gets all the work                                                                                                        | Only to take the limits away: upload memory has three parts, so a mesh of 1 GB would need 3 GB of it                                                                                                                                                                                                                                                                                                                                              |
+| D28 | A mesh that cannot be drawn is checked once, reported once, and counts as failed until it is replaced                                                      | The game goes on without it, and the log names it. A debug build shows the same as the game                                                                                                                                                      | To stop a debug build, as before: one bad mesh ended the work on the whole scene. To check it in each frame: the same error, 60 times a second                                                                                                                                                                                                                                                                                                    |
 
 **D2 changes two accepted rules for lights.**
 
 First, the design of the
-[lighting service](../../vortex/lighting-service.md#22-frame-selection-and-identity)
-says that indices on the GPU address a copy of the lights that is made for one
-frame, and shared by its views, but never the lights of the scene themselves.
-The rule is about time: it protects a frame that is still drawn from a change
-that comes after it. The order of the queue now gives the same protection, as it
-does for materials.
+[lighting service](../lighting-service.md#22-frame-selection-and-identity) says
+that indices on the GPU address a copy of the lights that is made for one frame,
+and shared by its views, but never the lights of the scene themselves. The rule
+is about time: it protects a frame that is still drawn from a change that comes
+after it. The order of the queue now gives the same protection, as it does for
+materials.
 
 Second, CR-D4 of
-[camera-relative rendering](../camera-relative-rendering/README.md#2-decisions)
+[camera-relative rendering](../../proposals/camera-relative-rendering/README.md#2-decisions)
 has the CPU move each light to where it is seen from the camera, for each view.
 Then each step of a camera would send all lights again, for each view, and
 nothing of them could stay. So lights go to the other side of that rule, where
@@ -1721,10 +1722,13 @@ ensure, that a place is exact near the camera, stays.
 ## Limits
 
 Times are of the machine of the maintainer, for 4,000 shapes and 1,000 lights.
-"Then" is, for the CPU, a prototype of the loops with three draws for each
-shape. It does less than the engine will.
+"Prototype" is, for the CPU, a program with only the loops, with three draws for
+each shape. It did less than the engine does. What the engine takes is in the
+[benchmark results](../../../src/Oxygen/Vortex/Benchmarks/results.md#the-harbour-in-the-player):
+0.03 ms with lights and shadows when nothing moves, and 0.8 to 1 ms when
+everything does.
 
-| What                                           | Today       | Then                                                               |
+| What                                           | Before      | Prototype                                                          |
 | ---------------------------------------------- | ----------- | ------------------------------------------------------------------ |
 | CPU, shapes, first view, nothing changes       | 7 ms        | 0.1 ms                                                             |
 | CPU, shapes, each further view                 | 6.4 ms      | 0.1 ms                                                             |
@@ -1742,13 +1746,16 @@ shape. It does less than the engine will.
   one run, and the GPU was faster in each turn. The shapes were cubes: there,
   the gain grows with the vertices that are drawn.
 - **The target** is less than 1 ms on the CPU for the first view, where more
-  than 7 ms are spent today, and less than half of that for each further one.
+  than 7 ms were spent before, and less than half of that for each further one.
+  It is met.
 - **The stages of scene preparation** were not in the prototype. They still go
   over all shapes, once for the scene and once for each view, to compare
   revisions and to choose LODs. When nothing changed, these two loops take 1.2
   and 8 µs for 4,000 shapes, in a program with only them.
-- **Each further view** was not measured. Its times of today follow from the
-  work that the code does again for it.
+- **Each further view** was not measured. Its times of before follow from the
+  work that the code did again for it. Now,
+  [scene preparation](../../../src/Oxygen/Vortex/Benchmarks/results.md#scene-preparation)
+  takes 9 µs for it when nothing changes.
 - **The rows do not make the lighting pass itself much faster.** They save 0.7
   of about 10 ms for 1,000 lights, because the GPU reads the records from its
   own memory. [Lighting from clusters](lighting-from-clusters.md#limits) says
@@ -1768,7 +1775,7 @@ shape. It does less than the engine will.
   tested against it. The answer is for all views. Before, each light with a
   shadow looked at all 4,000 shapes in each frame, for each view.
 - **Lights**: how a pixel finds the lights that reach it is decided in
-  [D7 of the lighting decisions](../../vortex/lighting-decisions.md#d7--how-lights-are-found).
+  [D7 of the lighting decisions](../lighting-decisions.md#d7--how-lights-are-found).
 - **Memory** on the GPU: 300 bytes for a shape with one draw, about 90 for each
   further draw, and 80 for a light. Together 1.3 MB for this scene when each
   shape has one draw, and 2 MB when it has three. Views share it.
@@ -1790,7 +1797,7 @@ shape. It does less than the engine will.
 | P11 | S15         | Given a light that hangs on a node, when both are so far away that its place is no number any more, then all views of the scene that use lighting are refused and name it, a view without lighting is drawn, and all are drawn again after the correction                                                                              | Unit test                                      |
 | P12 | S16         | Given a scene, when thousands of random edits are made to its shapes and lights, then after each frame all lists, the rows that they lead to, and the shadows to draw are the same as if the renderer began anew                                                                                                                       | Unit test, 16 seeds                            |
 | P13 | D5          | Given rows at random indices, when a batch of them is written, then what the GPU reads is these rows, and the others as before, also when the array grows and when an earlier frame is still drawn                                                                                                                                     | GPU test                                       |
-| P14 | D2, D10     | Given the reference scenes of lighting and shadows, when they are drawn with rows, then the pictures are those of today                                                                                                                                                                                                                | GPU test, reference images                     |
+| P14 | D2, D10     | Given the reference scenes of lighting and shadows, when they are drawn with rows, then the pictures are those of before                                                                                                                                                                                                               | GPU test, reference images                     |
 | P15 | Limits      | Given the harbour in the player, when nothing or everything moves, then the target is met                                                                                                                                                                                                                                              | Player with the profiler                       |
 | P16 | S2          | Given a shape, when its place turns it into its mirror image and back, then its draws have the right pipeline each time                                                                                                                                                                                                                | Unit test                                      |
 | P17 | D12, D21    | Given a scene, when its rows get their indices in a random order, then each view draws the same things. Given thousands of draws that are put in, taken out, hidden and mirrored at random, then each is in the bin of its pipeline exactly once, no bin has a gap, and the GPU has the same bins                                      | Unit test, 16 seeds, and GPU test for the last |
@@ -1812,11 +1819,10 @@ material.
 ## Impact
 
 - **Scene preparation** keeps its pipeline, its phases and its stages. What each
-  of them does from now on is [above](#scene-preparation). `ScenePrepState`,
-  which held data, helpers and caches of all phases, is gone. The data that goes
-  from phase to phase takes its place, and `PreparedShapes`, once for each
-  scene, in place of what it caches of each node. `ViewSceneState` has become
-  `ShownLods`.
+  of them does now is [above](#scene-preparation). `ScenePrepState`, which held
+  data, helpers and caches of all phases, is gone. The data that goes from phase
+  to phase takes its place, and `PreparedShapes`, once for each scene, in place
+  of what it caches of each node. `ViewSceneState` has become `ShownLods`.
 - **`TextureBinder`, `MaterialBinder` and `GeometryUploader`** have become
   `TextureResidency`, `MaterialResidency` and `GeometryResidency`, one of each,
   in Renderer Core, with their data [apart](#textures-materials-and-meshes).
@@ -1858,23 +1864,20 @@ material.
 - **The list of users in
   [Nexus](../../../src/Oxygen/Nexus/Docs/bindless-slot-reuse.md):** the rows of
   draws and lights come, with the index pool that those of shapes have.
-- **Designs to correct with it:**
-  [the architecture](../../vortex/architecture.md),
-  [post-processing](../../vortex/post-process-service.md),
-  [scene preparation](../../vortex/scene-preparation.md),
-  [InitViews](../../vortex/init-views.md), [upload](../../vortex/upload.md),
-  [the records of lights](../../vortex/lighting-gpu-abi.md),
-  [sharing of shadows](../../vortex/conventional-shadow-sharing.md), and three
-  where an accepted rule changes: the
-  [lighting service](../../vortex/lighting-service.md#22-frame-selection-and-identity)
-  with D2, [occlusion](../../vortex/occlusion.md) with D6 and D21, and the
-  [depth prepass](../../vortex/depth-prepass.md) with D21, which asks for the
-  nearest first and tests it.
+- **Designs that changed with it:** [the architecture](../architecture.md),
+  [post-processing](../post-process-service.md), [InitViews](../init-views.md),
+  [upload](../upload.md), [the records of lights](../lighting-gpu-abi.md),
+  [sharing of shadows](../conventional-shadow-sharing.md), and three where an
+  accepted rule changes: the
+  [lighting service](../lighting-service.md#22-frame-selection-and-identity)
+  with D2, [occlusion](../occlusion.md) with D6 and D21, and the
+  [depth prepass](../depth-prepass.md) with D21, which asked for the nearest
+  first and tested it.
 - **Proposals:**
-  [camera-relative rendering](../camera-relative-rendering/README.md) counts on
-  one GPU scene that all views share. This is it. Its rule CR-D4 changes for
-  lights, as said [above](#decisions), and it no longer has to convert the
-  matrix of a light's volume, which goes.
+  [camera-relative rendering](../../proposals/camera-relative-rendering/README.md)
+  counts on one GPU scene that all views share. This is it. Its rule CR-D4 has
+  changed for lights, as said [above](#decisions), and it no longer has to
+  convert the matrix of a light's volume, which is gone.
 
 ## Reference
 

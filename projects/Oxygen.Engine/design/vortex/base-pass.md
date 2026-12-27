@@ -33,8 +33,7 @@ work.
 - [architecture.md §6.2](architecture.md) — runtime stage table
 - [architecture.md §6.3.1](architecture.md) — deferred-core invariants
 - [architecture.md §7.3.3](architecture.md) — setup milestones
-- [scene-preparation.md](scene-preparation.md) — prepared-scene publication
-  contract
+- [init-views.md](init-views.md) — what stage 2 publishes
 - UE5 reference: `RenderBasePass`, `BasePassVertexShader.usf`,
   `BasePassPixelShader.usf`
 
@@ -93,7 +92,7 @@ src/Oxygen/Vortex/
 
 | State                                                   | Owner                                                                                                                                              | Why                                                                                                                                      |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| previous rigid transform                                | the `ShapeRow` of the shape, on the GPU                                                                                                            | [written with the place](../proposals/gpu-scene/handling-changes.md#the-last-place), once for all views                                  |
+| previous rigid transform                                | the `ShapeRow` of the shape, on the GPU                                                                                                            | [written with the place](gpu-scene/handling-changes.md#the-last-place), once for all views                                               |
 | previous deformation history                            | renderer-owned deformation-history cache using instance identity for current producer state and LOD-aware render identity for publications/history | authoritative previous skinned/morph/WPO-capable deformation state with explicit invalidation, LOD-aware publication, and stale trimming |
 | previous view / projection / stable projection / jitter | `Renderer` per published runtime view identity                                                                                                     | same lifetime as published runtime views                                                                                                 |
 | current/previous transforms and normal matrices         | `ShapeRows` of the scene, in `InitViewsModule`                                                                                                     | stays on the GPU; only rows that changed are written                                                                                     |
@@ -195,7 +194,8 @@ Required publication families:
   matrices
 - current deformation data
 - previous deformation data
-- draw-metadata / partitions
+- the rows of the draws, their bins by pipeline, and the LOD of each shape that
+  the view shows
 - per-draw velocity eligibility metadata
 
 Illustrative shape:
@@ -331,10 +331,9 @@ Stage-9 internal order:
 ### 5.1 What Is Drawn
 
 The opaque runs of `PreparedSceneFrame`: the
-[bins](../proposals/gpu-scene/README.md#drawbins) of the scene, one for each
-pipeline, those without holes first. Materials, meshes and LODs play no part in
-their order, since shaders find them by index and they are no state of the
-command list.
+[bins](gpu-scene/README.md#drawbins) of the scene, one for each pipeline, those
+without holes first. Materials, meshes and LODs play no part in their order,
+since shaders find them by index and they are no state of the command list.
 
 ### 5.2 Stage Execution Flow
 
