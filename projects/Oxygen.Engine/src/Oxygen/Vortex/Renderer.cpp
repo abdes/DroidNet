@@ -15,8 +15,9 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <shared_mutex>
-#include <sstream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -307,6 +308,20 @@ namespace {
       return glm::uvec2 { texture_desc.width, texture_desc.height };
     }
     return std::nullopt;
+  }
+
+  //! Whether one of the layers hides all that was in an image of this size.
+  auto IsCovered(const glm::uvec2& extent,
+    const std::span<const Renderer::RuntimeCompositionLayer> layers) -> bool
+  {
+    return std::ranges::any_of(
+      layers, [&](const Renderer::RuntimeCompositionLayer& layer) -> bool {
+        const auto& place = layer.viewport;
+        return layer.intent_view_id != kInvalidViewId && layer.opacity >= 1.0F
+          && place.top_left_x <= 0.0F && place.top_left_y <= 0.0F
+          && place.top_left_x + place.width >= static_cast<float>(extent.x)
+          && place.top_left_y + place.height >= static_cast<float>(extent.y);
+      });
   }
 
   auto IsSameRect(const ViewPort& a, const ViewPort& b) -> bool
@@ -674,7 +689,7 @@ namespace {
 
         edges.at(producer_index).push_back(consumer_index);
         ++indegree.at(consumer_index);
-        LOG_F(INFO,
+        LOG_F(2,
           "Vortex.AuxView.Dependency frame={} aux_id={} producer_view={} "
           "consumer_view={} kind={} valid=true",
           frame_sequence.get(), input.id.get(), producer.view_id.get(),
@@ -704,19 +719,15 @@ namespace {
 
     auto ordered_entries = std::vector<RenderContext::ViewExecutionEntry> {};
     ordered_entries.reserve(entries.size());
-    auto order_stream = std::ostringstream {};
-    auto first = true;
     for (const auto index : ordered_indices) {
-      if (!first) {
-        order_stream << ",";
-      }
-      first = false;
-      order_stream << entries.at(index).view_id.get();
       ordered_entries.push_back(std::move(entries.at(index)));
     }
     entries = std::move(ordered_entries);
-    LOG_F(INFO, "Vortex.AuxView.Order frame={} view_ids={}",
-      frame_sequence.get(), order_stream.str());
+    LOG_F(2, "Vortex.AuxView.Order frame={} view_ids={}", frame_sequence.get(),
+      fmt::join(entries | std::views::transform([](const auto& entry) -> auto {
+        return entry.view_id.get();
+      }),
+        ","));
   }
 
 } // namespace
@@ -3188,7 +3199,23 @@ auto Renderer::RegisterRuntimeComposition(const RuntimeCompositionInput& input)
 
   auto submission = CompositionSubmission {};
   submission.composite_target = input.composite_target;
-  submission.tasks.reserve(input.layers.size() + input.texture_layers.size());
+  submission.tasks.reserve(
+    input.layers.size() + input.texture_layers.size() + 1U);
+
+  // What no layer covers would show an older frame.
+  const auto extent = ResolveFramebufferExtent(*input.composite_target);
+  if (extent.has_value() && !IsCovered(*extent, input.layers)) {
+    submission.tasks.push_back(CompositingTask::MakeFill(
+      ViewPort {
+        .top_left_x = 0.0F,
+        .top_left_y = 0.0F,
+        .width = static_cast<float>(extent->x),
+        .height = static_cast<float>(extent->y),
+        .min_depth = 0.0F,
+        .max_depth = 1.0F,
+      },
+      graphics::Color { 0.0F, 0.0F, 0.0F, 1.0F }, "Composite Clear"));
+  }
 
   for (const auto& layer : input.layers) {
     if (layer.intent_view_id == kInvalidViewId || layer.opacity <= 0.0F) {
@@ -3231,24 +3258,8 @@ auto Renderer::RegisterRuntimeComposition(const RuntimeCompositionInput& input)
   }
 
   if (submission.tasks.empty()) {
-    // Nothing to show (no scene yet, or a session ended): clear the target so
-    // the surface layers (UI) still draw and the window keeps presenting.
-    const auto extent = ResolveFramebufferExtent(*input.composite_target);
-    if (!extent.has_value()) {
-      return;
-    }
-    submission.tasks.push_back(CompositingTask::MakeFill(
-      ViewPort {
-        .top_left_x = 0.0F,
-        .top_left_y = 0.0F,
-        .width = static_cast<float>(extent->x),
-        .height = static_cast<float>(extent->y),
-        .min_depth = 0.0F,
-        .max_depth = 1.0F,
-      },
-      graphics::Color { 0.0F, 0.0F, 0.0F, 1.0F }, "Composite Clear"));
+    return;
   }
-
   RegisterComposition(std::move(submission), input.target_surface);
 }
 

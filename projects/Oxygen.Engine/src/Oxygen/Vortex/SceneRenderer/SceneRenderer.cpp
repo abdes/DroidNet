@@ -1766,7 +1766,7 @@ void SceneRenderer::RenderViewFamily(RenderContext& ctx)
         recorder.RequireResourceStateFinal(
           *target, graphics::ResourceStates::kRenderTarget);
         recorder.FlushBarriers();
-        LOG_F(INFO,
+        LOG_F(2,
           "Vortex.AuxView.Consume frame={} aux_id={} producer_view={} "
           "consumer_view={} texture='{}' target='{}'",
           ctx.frame_sequence.get(), input.input.id.get(),
@@ -1818,7 +1818,7 @@ void SceneRenderer::RenderViewFamily(RenderContext& ctx)
           AuxiliaryProduct {
             .texture = texture,
           });
-        LOG_F(INFO,
+        LOG_F(2,
           "Vortex.AuxView.Extract frame={} aux_id={} producer_view={} "
           "texture='{}' debug_name='{}'",
           ctx.frame_sequence.get(), output.id.get(), entry.view_id.get(),

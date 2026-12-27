@@ -585,6 +585,7 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
   EXPECT_TRUE(frame_context_->IsSurfacePresentable(0));
 }
 
+//! The layer is smaller than the window. Around it would be an older frame.
 NOLINT_TEST_F(RendererCompositionQueueTest,
   RegisterRuntimeCompositionBlendsTextureLayerToPresentationTarget)
 {
@@ -645,7 +646,8 @@ NOLINT_TEST_F(RendererCompositionQueueTest,
   });
 
   EXPECT_TRUE(graphics_->texture_copy_log_.copies.empty());
-  EXPECT_EQ(graphics_->draw_log_.draws.size(), 1U);
+  EXPECT_EQ(graphics_->draw_log_.draws.size(), 2U)
+    << "the clear of what the layer leaves free, and the layer";
   EXPECT_TRUE(frame_context_->IsSurfacePresentable(0));
 }
 

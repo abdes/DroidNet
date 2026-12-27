@@ -708,6 +708,8 @@ public:
   OXGN_VRTX_API auto PruneStalePublishedRuntimeViews(
     engine::FrameContext& frame_context) -> std::vector<ViewId>;
   OXGN_VRTX_API auto UnregisterViewRenderGraph(ViewId view_id) -> void;
+  //! Puts the layers onto the target, in their order. What none of them covers
+  //! is black.
   OXGN_VRTX_API auto RegisterRuntimeComposition(
     const RuntimeCompositionInput& input) -> void;
   OXGN_VRTX_API auto RegisterComposition(CompositionSubmission submission,
