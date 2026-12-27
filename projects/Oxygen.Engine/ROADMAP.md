@@ -16,7 +16,7 @@ A project is named by its [code](#codes).
 [🏭 Content pipeline](#-content-pipeline) ·
 [🔬 Reviews of the pipeline](#-reviews-of-the-pipeline) ·
 [📦 Content loader](#-content-loader) · [🌳 Scene](#-scene) ·
-[🔁 Runtime](#-runtime) · [📜 Scripting](#-scripting)
+[🎳 Physics](#-physics) · [🔁 Runtime](#-runtime) · [📜 Scripting](#-scripting)
 
 ### 🌀 Vortex
 
@@ -137,6 +137,16 @@ The scene while it runs: nodes, transforms, components and their life.
 Smaller work, in its issue: the SDK installs headers that are internal to the
 scene ([#103]).
 
+### 🎳 Physics
+
+Bodies, joints, vehicles and soft bodies, and how a scene describes them.
+
+| Milestone |     | State | What it brings                                                                | Where to read about it |
+| --------- | --- | ----- | ----------------------------------------------------------------------------- | ---------------------- |
+| [PH-01] ¹ | ⬜  | Next  | A cooked scene has its physics in every program that plays it, the player too | [In full][PH-01]       |
+
+1. It comes after [SR-02], and before [VX-VIS-01] and [SN-01].
+
 ### 🔁 Runtime
 
 The loop that runs a game, its host and its player, and how an installed engine
@@ -155,6 +165,9 @@ Lua scripts: their API, their life and their errors.
 | Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it |
 | --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | [SR-01]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
+| [SR-02] ¹ | ⬜  | Next             | No script and no script file can end the game or the engine: five crashes are gone                                                                                                                                                                                | [In full][SR-02]       |
+
+1. It comes first. [PH-01] follows, and then [VX-VIS-01].
 
 Smaller work, in its issue: the clang-tidy findings of the test that reloads
 scripts ([#43]).
@@ -177,7 +190,7 @@ same in the whole repository.
 | [CP](#-content-pipeline)                  | Content pipeline | From a source file to cooked content: importing, cooking, formats, paks and their tools |
 | [CL](#-content-loader)                    | Content loader   | From cooked content to memory: mounts, loading, dependencies, residency                 |
 | [SN](#-scene)                             | Scene            | Nodes, transforms and components while a game runs                                      |
-| [PH](#open-items-of-physics)              | Physics          | Bodies, joints, vehicles and soft bodies, and how a scene describes them                |
+| [PH](#-physics)                           | Physics          | Bodies, joints, vehicles and soft bodies, and how a scene describes them                |
 | [AN](#open-items-of-animation)            | Animation        | Skeletons, clips and deformation                                                        |
 | [IN](#open-items-of-input)                | Input            | Keys, mouse and devices, and the actions made of them                                   |
 | [SR](#-scripting)                         | Scripting        | Lua scripts: their API, their life and their errors                                     |
@@ -393,50 +406,47 @@ most.
 
 Physics while it runs, and how a scene describes it.
 
-| Item                                           |     | Kind              | What it is                                                         |
-| ---------------------------------------------- | --- | ----------------- | ------------------------------------------------------------------ |
-| [#158]                                         | 🐞  | Bug               | Inserting a node moves physics to the wrong one                    |
-| [#159]                                         | 🐞  | Bug               | Physics cooks that the game refuses                                |
-| [#160]                                         | 🐞  | Bug               | The mass of a body is ignored                                      |
-| [#162]                                         | 🐞  | Bug               | Some body and group settings do nothing                            |
-| [#163]                                         | 🐞  | Bug               | A failure leaves half of the physics                               |
-| [#165]                                         | 🐞  | Bug               | An instanced scene has no physics                                  |
-| [#166]                                         | 🐞  | Bug               | Too many contacts stop the game                                    |
-| [#168]                                         | 🐞  | Bug               | A deleted body does not wake its neighbours                        |
-| [#169]                                         | 🐞  | Bug               | A ray reports the wrong surface direction                          |
-| [#170]                                         | 🐞  | Bug               | Contacts and queries do not name characters                        |
-| [#171]                                         | 🐞  | Bug               | Unread contact events pile up                                      |
-| [#172]                                         | 🐞  | Bug               | One contact is reported many times                                 |
-| [#173]                                         | 🐞  | Bug               | Two bodies on one node                                             |
-| [#174]                                         | 🐞  | Bug               | Wrong place below some parents                                     |
-| [#175]                                         | 🐞  | Bug               | Soft bodies alone in a scene stand still                           |
-| [#176]                                         | 🐞  | Bug               | Tethers are never created                                          |
-| [#177]                                         | 🐞  | Bug               | A world boundary is a solid box                                    |
-| [#185]                                         | 🐞  | Bug               | A scripted body starts at the origin                               |
-| [A scene's physics is loaded by the demo code] | 🐞  | Fault             | It creates the bodies, joints and vehicles                         |
-| [No test loads a scene and checks its physics] | 🔍  | Unproven          | Only files and lights are checked                                  |
-| [Two fields of a soft body do nothing]         | 🐞  | Fault             | Colliding with itself, and scale                                   |
-| [Half of a physics material is ignored]        | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.           |
-| [Zones]                                        | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                                |
-| [#179]                                         | 🧩  | Partly&nbsp;built | Smooth motion between two steps                                    |
-| [#180]                                         | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                                 |
-| [#181]                                         | 🧩  | Partly&nbsp;built | Bodies follow their parent node                                    |
-| [#182]                                         | 🧩  | Partly&nbsp;built | Every listener hears of a contact                                  |
-| [#183]                                         | 🧩  | Partly&nbsp;built | How hard two objects hit                                           |
-| [#184]                                         | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                              |
-| [VX-MOTION-02]                                 | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                              |
-| [#139]                                         | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole           |
-| [#137]                                         | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch                      |
-| [#136]                                         | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten           |
-| [#258]                                         | 🐞  | Bug               | Removing a joint whose body is gone crashes                        |
-| [#259]                                         | 🐞  | Bug               | A hull with damaged data crashes                                   |
-| [#267]                                         | 🐞  | Bug               | A shape made by a script loses its settings when it is used        |
-| [#268]                                         | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                |
-| [#269]                                         | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make |
-| [#132]                                         | 🧩  | Partly&nbsp;built | Joints that break. The cook refuses them                           |
-| [#134]                                         | 🧩  | Partly&nbsp;built | Joints that start with a motor. The cook refuses them              |
-| [#135]                                         | 🧩  | Partly&nbsp;built | Whether joined bodies collide. The cook refuses it                 |
-| [#133]                                         | 💤  | Put&nbsp;off      | PhysX as a second backend                                          |
+| Item                                    |     | Kind              | What it is                                                         |
+| --------------------------------------- | --- | ----------------- | ------------------------------------------------------------------ |
+| [#158]                                  | 🐞  | Bug               | Inserting a node moves physics to the wrong one                    |
+| [#159]                                  | 🐞  | Bug               | Physics cooks that the game refuses                                |
+| [#160]                                  | 🐞  | Bug               | The mass of a body is ignored                                      |
+| [#162]                                  | 🐞  | Bug               | Some body and group settings do nothing                            |
+| [#165]                                  | 🐞  | Bug               | An instanced scene has no physics                                  |
+| [#166]                                  | 🐞  | Bug               | Too many contacts stop the game                                    |
+| [#168]                                  | 🐞  | Bug               | A deleted body does not wake its neighbours                        |
+| [#169]                                  | 🐞  | Bug               | A ray reports the wrong surface direction                          |
+| [#170]                                  | 🐞  | Bug               | Contacts and queries do not name characters                        |
+| [#171]                                  | 🐞  | Bug               | Unread contact events pile up                                      |
+| [#172]                                  | 🐞  | Bug               | One contact is reported many times                                 |
+| [#173]                                  | 🐞  | Bug               | Two bodies on one node                                             |
+| [#174]                                  | 🐞  | Bug               | Wrong place below some parents                                     |
+| [#175]                                  | 🐞  | Bug               | Soft bodies alone in a scene stand still                           |
+| [#176]                                  | 🐞  | Bug               | Tethers are never created                                          |
+| [#177]                                  | 🐞  | Bug               | A world boundary is a solid box                                    |
+| [#185]                                  | 🐞  | Bug               | A scripted body starts at the origin                               |
+| [Two fields of a soft body do nothing]  | 🐞  | Fault             | Colliding with itself, and scale                                   |
+| [Half of a physics material is ignored] | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.           |
+| [Zones]                                 | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                                |
+| [#179]                                  | 🧩  | Partly&nbsp;built | Smooth motion between two steps                                    |
+| [#180]                                  | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                                 |
+| [#181]                                  | 🧩  | Partly&nbsp;built | Bodies follow their parent node                                    |
+| [#182]                                  | 🧩  | Partly&nbsp;built | Every listener hears of a contact                                  |
+| [#183]                                  | 🧩  | Partly&nbsp;built | How hard two objects hit                                           |
+| [#184]                                  | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                              |
+| [VX-MOTION-02]                          | 💤  | Put&nbsp;off      | Soft-body deformation, already [#138]                              |
+| [#139]                                  | 💤  | Put&nbsp;off      | Tie a soft body to a rigid one, such as a flag to a pole           |
+| [#137]                                  | 💤  | Put&nbsp;off      | Skinned soft bodies, and how far they stretch                      |
+| [#136]                                  | 🐞  | Fault             | What is authored for a vehicle is dropped or overwritten           |
+| [#258]                                  | 🐞  | Bug               | Removing a joint whose body is gone crashes                        |
+| [#259]                                  | 🐞  | Bug               | A hull with damaged data crashes                                   |
+| [#267]                                  | 🐞  | Bug               | A shape made by a script loses its settings when it is used        |
+| [#268]                                  | 🐞  | Bug               | Scripts get numbers of bodies where they need nodes                |
+| [#269]                                  | 🐞  | Bug               | Scripts are offered soft bodies and vehicles that they cannot make |
+| [#132]                                  | 🧩  | Partly&nbsp;built | Joints that break. The cook refuses them                           |
+| [#134]                                  | 🧩  | Partly&nbsp;built | Joints that start with a motor. The cook refuses them              |
+| [#135]                                  | 🧩  | Partly&nbsp;built | Whether joined bodies collide. The cook refuses it                 |
+| [#133]                                  | 💤  | Put&nbsp;off      | PhysX as a second backend                                          |
 
 ### Open items of scripting
 
@@ -450,16 +460,11 @@ Lua scripts: their API, their life and their errors.
 | [#240] | 🐞  | Bug  | A script that a script adds to a node never runs                                  |
 | [#241] | 🐞  | Bug  | A script cannot load a second file                                                |
 | [#242] | 🐞  | Bug  | The bytecode of every script is hashed several times in each frame                |
-| [#243] | 🐞  | Bug  | Deleting a folder while scripts are watched can end the engine                    |
 | [#244] | 🐞  | Bug  | A script file that is created is noticed at its second save                       |
 | [#245] | 🐞  | Bug  | Errors of running scripts never show the line                                     |
 | [#246] | 🐞  | Bug  | Diagnostics name the same script in two ways                                      |
 | [#247] | 🐞  | Bug  | Two script messages name things of one tool                                       |
 | [#248] | 🐞  | Bug  | The type definitions allow `min` and `max` for vectors, and the cook refuses them |
-| [#254] | 🐞  | Bug  | Reading the world position of a node written in the same frame ends the game      |
-| [#255] | 🐞  | Bug  | Removing a node that has children ends the game                                   |
-| [#256] | 🐞  | Bug  | A query whose place is gone searches the whole scene, or ends the game            |
-| [#257] | 🐞  | Bug  | A push that is not a finite number crashes physics                                |
 | [#260] | 🐞  | Bug  | An environment that a script keeps after its scene is freed memory                |
 | [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
 | [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
@@ -509,6 +514,53 @@ comment stands at each such place, and it goes away when the item is delivered.
 The links that are not named "Design" show the code or the document an item
 starts from.
 
+### SR-02
+
+**A script cannot end the game.** Five faults do so today. A script that is
+wrong must get an error, and the game goes on:
+
+| Issue  | What ends the game or the engine                                      |
+| ------ | --------------------------------------------------------------------- |
+| [#254] | Reading the world position of a node that was moved in the same frame |
+| [#255] | Removing a node that has children                                     |
+| [#256] | A query whose place is gone. It can also search the whole scene       |
+| [#257] | A push that is not a finite number                                    |
+| [#243] | Deleting a folder while scripts are watched                           |
+
+It is done when each issue has what its "Done when" asks for.
+
+Belongs to: Scripting, with parts in the scene and in physics
+
+### PH-01
+
+**A scene has its physics in every program that plays it.** Today
+`Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints,
+vehicles and characters of a cooked scene. `Oxygen.Player` does not even have
+the physics module, so its crates hang in the air. What it brings:
+
+- The physics module starts the physics of a scene, as its design says. If one
+  part fails, nothing stays ([#163]).
+- The examples only hand the scene over, and their copy of this code is gone.
+- The player does the same ([L-D6](design/runtime/player.md#decisions)), and
+  plays the scene `PhysicsDomains` of the Showcase.
+
+Its tests go from a scene file to the simulation. There are none today:
+
+- a body on a child node starts at the right place in the world;
+- control of a vehicle moves its chassis, and control written during gameplay
+  acts in the next fixed step;
+- a vehicle is found from its chassis node;
+- a soft body in the file creates a valid soft body;
+- the documents, the schema and the fields read at run time agree.
+
+Not included: authoring physics in the editor, which comes after V0.1, and the
+physics of a scene that is placed in another one ([#165]).
+
+Belongs to: Physics ·
+[Design](design/physics/scene-and-simulation.md#beginning-and-end) ·
+[Physics scene](design/physics/physics-scene.md). The original plan is in Git:
+`git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
+
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
@@ -523,7 +575,8 @@ shapes and 1,000 lights now takes 0.03 ms on the CPU when nothing moves, and 1
 ms when everything does. All tests of the engine passed. The [plan][VX-SCENE-01]
 has all slices, with their order and state.
 
-VX-PERF-01, [VX-VIEW-03], [VX-MATERIAL-01] and [VX-LIGHT-01] can start now.
+VX-PERF-01 and [VX-VIEW-03] no longer wait for it. [VX-MATERIAL-01] and
+[VX-LIGHT-01] do not either, but still need the formats of [CP-01].
 
 Belongs to: Vortex · [Design](design/vortex/gpu-scene/README.md) ·
 [Index pool](src/Oxygen/Nexus/Docs/index-pool.md) ·
@@ -978,15 +1031,6 @@ lifetime.
 
 Belongs to: Scene
 
-### A scene's physics is loaded by the demo code
-
-`Examples/DemoShell/Services/SceneLoaderService.cpp` creates the bodies, joints
-and vehicles of a cooked scene. The physics module was meant to own it, so every
-host other than the demos would have to do it again. The
-[design](design/physics/scene-and-simulation.md#beginning-and-end) says what the
-module still lacks. The original text is in Git:
-`git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
-
 ### Zones
 
 A zone notices who enters it and lets them pass. The support for it is
@@ -1038,19 +1082,6 @@ Three steps, in this order:
    The worst: when a budget is set, the GPU memory of an object that the cache
    refused is never released.
 3. Rewrite [the document][residency] completely, as a true design document.
-
-### No test loads a scene and checks its physics
-
-The tests of `SceneLoaderService` check files and lights, not bodies. The
-physics plan asked for tests, from a scene file to the simulation, of these
-cases:
-
-- a body on a child node starts at the right place in the world;
-- control of a vehicle moves its chassis, and control written during gameplay
-  acts in the next fixed step;
-- a vehicle is found from its chassis node;
-- a soft body in the file creates a valid soft body;
-- the documents, the schema and the fields read at run time agree.
 
 ### Half of a physics material is ignored
 
@@ -1469,13 +1500,9 @@ original text is in Git:
 [VX-MOTION-01]: #vx-motion-01
 [VX-MOTION-02]: #vx-motion-02
 [EV01-NODE-ACTIVATION]: #ev01-node-activation
-[A scene's physics is loaded by the demo code]:
-  #a-scenes-physics-is-loaded-by-the-demo-code
 [Test coverage]: #asset-loader-test-coverage
 [Zones]: #zones
 [Eviction and residency]: #eviction-and-residency
-[No test loads a scene and checks its physics]:
-  #no-test-loads-a-scene-and-checks-its-physics
 [Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored
 [Two fields of a soft body do nothing]: #two-fields-of-a-soft-body-do-nothing
 [What input cannot do yet]: #what-input-cannot-do-yet
@@ -1512,6 +1539,8 @@ original text is in Git:
 [RT-04]: #rt-04
 [RT-05]: #rt-05
 [RT-06]: #rt-06
+[PH-01]: #ph-01
+[SR-02]: #sr-02
 [SR-01]: https://github.com/abdes/DroidNet/issues/102
 [VX-VIS-01]: plan/VX-VIS-01-visibility.md
 [#18]: https://github.com/abdes/DroidNet/issues/18

@@ -2,7 +2,7 @@
 
 - **Purpose:** How the player runs one cooked scene as a game would, lets it be
   stopped and played again, and tells others how it goes.
-- **Status:** Built.
+- **Status:** Partly built. Physics is missing: [PH-01](../../ROADMAP.md#ph-01).
 - **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -28,20 +28,20 @@ mistake, it is gone before one can read why.
 
 ## What happens
 
-| #   | Situation                                               | What happens                                                                           |
-| --- | ------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| L1  | The player starts with a launch file                    | A window opens, says "Loading", and then shows the scene                               |
-| L2  | The launch file is wrong                                | No window. The program ends and names the file, the value and the rule                 |
-| L3  | The content is missing, damaged or too old              | The window says what is wrong, and stays. "Play" tries again                           |
-| L4  | The scene does not exist, or cannot be built            | The same                                                                               |
-| L5  | Something small is missing, such as the starting camera | It is played. The [issues](scene-instantiation.md) are in the answer and in the events |
-| L6  | Somebody clicks "stop"                                  | The harbour disappears, the window says "Stopped"                                      |
-| L7  | The content is cooked again, then "play"                | The new content is shown                                                               |
-| L8  | "Stop" comes while the scene is still loading           | The loading is called off. "Play" is told that the session ended                       |
-| L9  | "Play" comes while a game runs                          | It is refused, with the reason                                                         |
-| L10 | A script switches to another camera                     | The view follows, as a cut                                                             |
-| L11 | A script has a mistake                                  | The rest goes on. The mistake is an event, with file and line                          |
-| L12 | A script or a person ends the program                   | It ends, with the exit code 0                                                          |
+| #   | Situation                                                      | What happens                                                                           |
+| --- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| L1  | The player starts with a launch file                           | A window opens, says "Loading", and then shows the scene                               |
+| L2  | The launch file is wrong                                       | No window. The program ends and names the file, the value and the rule                 |
+| L3  | The content is missing, damaged or too old                     | The window says what is wrong, and stays. "Play" tries again                           |
+| L4  | The scene does not exist, or it or its physics cannot be built | The same                                                                               |
+| L5  | Something small is missing, such as the starting camera        | It is played. The [issues](scene-instantiation.md) are in the answer and in the events |
+| L6  | Somebody clicks "stop"                                         | The harbour disappears, the window says "Stopped"                                      |
+| L7  | The content is cooked again, then "play"                       | The new content is shown                                                               |
+| L8  | "Stop" comes while the scene is still loading                  | The loading is called off. "Play" is told that the session ended                       |
+| L9  | "Play" comes while a game runs                                 | It is refused, with the reason                                                         |
+| L10 | A script switches to another camera                            | The view follows, as a cut                                                             |
+| L11 | A script has a mistake                                         | The rest goes on. The mistake is an event, with file and line                          |
+| L12 | A script or a person ends the program                          | It ends, with the exit code 0                                                          |
 
 ## The idea
 
@@ -105,7 +105,9 @@ a launcher. The player gives it to itself when it starts. Then:
 3. The content is mounted: all of it, or nothing. What was mounted before is
    replaced, so nothing old can be seen (L7).
 4. The scene is loaded and [built](scene-instantiation.md), behind the
-   [stage](host.md#the-stage). The window says "Loading".
+   [stage](host.md#the-stage), and its
+   [physics is started](../physics/scene-and-simulation.md#beginning-and-end).
+   The window says "Loading".
 5. It is shown at the start of a frame.
 6. "Play" gets its answer, with the name of the camera.
 
@@ -187,21 +189,22 @@ plays again, and the harbour is there.
 
 ## Decisions
 
-| #    | Decision                                       | Why                                                                            | Rejected                                                                                                                    |
-| ---- | ---------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| L-D1 | The player stays when a game ends or fails     | A person can read why. The next "play" saves the start of a program            | A new player for each "play". This is how it was. Each time, a new window came up                                           |
-| L-D2 | "Play" always mounts again                     | What was cooked is what is seen                                                | Only when something has changed, if the launcher says so. When it is wrong, one looks at old content and does not know it   |
-| L-D3 | Nothing is saved                               | The same file shows the same harbour, on every computer                        | Keep the settings of the last time. "It works for me" would have one more reason                                            |
-| L-D4 | It shows the camera of the scene, and no other | It is there to show what a player will see                                     | A free camera, to look around. This is what tools have                                                                      |
-| L-D5 | Light and exposure cannot be changed           | They come from the scene alone                                                 | Panels for them. What was set there would be missing in the game                                                            |
-| L-D6 | No physics                                     | Whoever makes scenes cannot author physics yet, so there is nothing to try out | Load it anyway. Nobody could say if what they see is right                                                                  |
-| L-D7 | Loading is called off when the session ends    | A task that is called off can do no harm later                                 | Let it finish, and compare numbers to find out that it is too late. Each step would have to ask                             |
-| L-D8 | The start is a "play" too                      | One way to load a scene, and one set of failures                               | Mount and load once at the start, in its own way. It was like this, and missing content ended the program at the start only |
+| #    | Decision                                       | Why                                                                                                                           | Rejected                                                                                                                    |
+| ---- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| L-D1 | The player stays when a game ends or fails     | A person can read why. The next "play" saves the start of a program                                                           | A new player for each "play". This is how it was. Each time, a new window came up                                           |
+| L-D2 | "Play" always mounts again                     | What was cooked is what is seen                                                                                               | Only when something has changed, if the launcher says so. When it is wrong, one looks at old content and does not know it   |
+| L-D3 | Nothing is saved                               | The same file shows the same harbour, on every computer                                                                       | Keep the settings of the last time. "It works for me" would have one more reason                                            |
+| L-D4 | It shows the camera of the scene, and no other | It is there to show what a player will see                                                                                    | A free camera, to look around. This is what tools have                                                                      |
+| L-D5 | Light and exposure cannot be changed           | They come from the scene alone                                                                                                | Panels for them. What was set there would be missing in the game                                                            |
+| L-D6 | It plays the physics of a scene                | It plays a scene as a game would. The physics module starts it, so the player only hands it over, as every other program does | No physics, because the editor cannot author it. But cooked scenes have it, and without it crates hang in the air           |
+| L-D7 | Loading is called off when the session ends    | A task that is called off can do no harm later                                                                                | Let it finish, and compare numbers to find out that it is too late. Each step would have to ask                             |
+| L-D8 | The start is a "play" too                      | One way to load a scene, and one set of failures                                                                              | Mount and load once at the start, in its own way. It was like this, and missing content ended the program at the start only |
 
 ## Limits
 
 - **One scene at a time.** A script cannot go on to the next level.
-- **No physics** (L-D6). Crates hang in the air, and nothing collides.
+- **Physics is not built yet** (L-D6). Crates hang in the air, and nothing
+  collides. [PH-01](../../ROADMAP.md#ph-01) brings it.
 - **It is made for trying out, and is not yet what a studio would ship.** For
   this there is still missing: the choice of a display, what happens when the
   graphics card is lost during a game, reports of crashes, exit codes that tell

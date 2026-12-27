@@ -8,10 +8,12 @@
   complete. The branch of the rest is not decided yet.
 - **Reviewed:** Not yet
 
+[SR-02](../ROADMAP.md#sr-02) and [PH-01](../ROADMAP.md#ph-01) come before it.
+
 At the end, a light that is shown gives light even when its parent is hidden,
 and a view can be told not to draw some nodes. Today the first is in the code,
-tested for directional lights only. Hiding an object in the editor's viewport
-saves the choice and draws the object all the same.
+and one of its tests is missing. Hiding an object in the editor's viewport saves
+the choice and draws the object all the same.
 
 ## Not included
 
@@ -35,12 +37,14 @@ slicing is final.
 
 ## S1: light by resolved visibility
 
-`DirectionalLightResolver` and `SceneRenderer::BuildFrameLightSelection` walk
-the scene with `VisibleFilter`, which skips a hidden node and still visits its
-children, so each light counts by its own resolved visibility. One test shows
-it, `DirectionalLightResolverTest.LocallyShownChildSurvivesHiddenParent`. A
-light that inherits is tested in `EnvironmentLightingService_test.cpp`,
-directional too. What is left is the tests for point and spot lights.
+Each light counts by the resolved visibility of its own node: directional lights
+in `DirectionalLightResolver`, point and spot lights in
+`Lighting/Internal/LightStages.cpp`.
+
+| Case                                    | Directional                                                          | Point and spot                                                                        |
+| --------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Set to Shown under a hidden parent      | `DirectionalLightResolverTest.LocallyShownChildSurvivesHiddenParent` | **No test**                                                                           |
+| Inherits, and the parent becomes hidden | `EnvironmentLightingService_test.cpp`                                | `SceneLocalLightsTest.LightThatIsHiddenWithItsParentLeavesTheList`, for a point light |
 
 **Done when:**
 
@@ -54,8 +58,14 @@ directional too. What is left is the tests for point and spot lights.
 - The view gets a set of hidden root nodes with a revision, through its
   `SceneView`. Before you add it, read `Vortex/Upload` and `Nexus`: one of them
   may already publish versioned data.
-- `InitViewsModule::PrepareView` leaves out these nodes and everything below
-  them. They give the view no geometry, no depth and no cast shadow.
+- The view leaves out these nodes and everything below them. They give the view
+  no geometry, no depth and no cast shadow.
+- **Design this first.** All views now read the same draws and can share the
+  shadow maps of local lights
+  ([the GPU scene](../design/vortex/gpu-scene/README.md)). So leaving out a node
+  when a view is prepared is no longer enough: the culling shader has to leave
+  out its draws for this view, and a view that hides a caster cannot share a map
+  with one that shows it.
 - It affects the views it is given to and no others. It has nothing to do with
   the lock or with the visibility of the node in the game.
 

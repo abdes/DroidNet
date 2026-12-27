@@ -2,7 +2,8 @@
 
 - **Purpose:** Deliver
   [portable references](../../Oxygen.Engine/design/content/portable-references/README.md).
-- **Status:** Active on `feature/81-source-mounts`. S17 is next.
+- **Status:** Active. S17 is next. What is done is in `master`. The branch of
+  the rest is not decided yet.
 - **Reviewed:** Not yet
 
 What is left is S17, S19, S20b and S21, all in the editor, the examples and the
@@ -123,8 +124,8 @@ decisions are in before S14.
 
 The remaining slices run in this order: S17, S19, S20, S21. S20 has two parts:
 S20a, everything but the studio tests, is done. S20b, the studio tests and the
-full run of the lanes, needs the studio example of S19. The branch merges to
-`master` when that full run still holds after S21, and #81 closes with it.
+full run of the lanes, needs the studio example of S19. #81 closes when that
+full run still holds after S21.
 
 S6a to S6e finish the engine side of S6 and of the
 [Serio](../../Oxygen.Engine/src/Oxygen/Serio/README.md) and
