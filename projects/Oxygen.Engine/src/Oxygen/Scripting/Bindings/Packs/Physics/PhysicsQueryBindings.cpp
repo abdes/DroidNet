@@ -119,14 +119,7 @@ namespace {
       const auto desc_index = lua_absindex(state, arg_index);
       luaL_checktype(state, desc_index, LUA_TTABLE);
 
-      lua_getfield(state, desc_index, "origin");
-      if (lua_isnil(state, -1) == 0) {
-        if (!TryCheckVec3(state, -1, desc.origin)) {
-          lua_pop(state, 1);
-          luaL_error(state, "raycast origin must be a vector");
-        }
-      }
-      lua_pop(state, 1);
+      desc.origin = CheckVec3Field(state, desc_index, "origin", desc.origin);
 
       desc.direction = ParseDirectionField(state, desc_index);
 
@@ -175,14 +168,7 @@ namespace {
       }
       lua_pop(state, 1);
 
-      lua_getfield(state, desc_index, "origin");
-      if (lua_isnil(state, -1) == 0) {
-        if (!TryCheckVec3(state, -1, desc.origin)) {
-          lua_pop(state, 1);
-          luaL_error(state, "sweep origin must be a vector");
-        }
-      }
-      lua_pop(state, 1);
+      desc.origin = CheckVec3Field(state, desc_index, "origin", desc.origin);
 
       desc.direction = ParseDirectionField(state, desc_index);
 
@@ -231,14 +217,7 @@ namespace {
       }
       lua_pop(state, 1);
 
-      lua_getfield(state, desc_index, "center");
-      if (lua_isnil(state, -1) == 0) {
-        if (!TryCheckVec3(state, -1, desc.center)) {
-          lua_pop(state, 1);
-          luaL_error(state, "overlap center must be a vector");
-        }
-      }
-      lua_pop(state, 1);
+      desc.center = CheckVec3Field(state, desc_index, "center", desc.center);
 
       desc.collision_mask
         = ParseCollisionMaskField(state, desc_index, "collision_mask");

@@ -8,7 +8,7 @@
   complete. The branch of the rest is not decided yet.
 - **Reviewed:** Not yet
 
-[SR-02](../ROADMAP.md#sr-02) and [PH-01](../ROADMAP.md#ph-01) come before it.
+[PH-01](../ROADMAP.md#ph-01) comes before it.
 
 At the end, a light that is shown gives light even when its parent is hidden,
 and a view can be told not to draw some nodes. Today the first is in the code,

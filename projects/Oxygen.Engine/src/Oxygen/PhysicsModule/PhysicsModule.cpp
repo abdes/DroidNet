@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -49,6 +48,7 @@
 #include <Oxygen/Physics/System/IVehicleApi.h>
 #include <Oxygen/Physics/System/IWorldApi.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
+#include <Oxygen/PhysicsModule/Internal/NodePlace.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -56,86 +56,6 @@
 
 namespace oxygen::physics {
 namespace {
-
-  struct Trs final {
-    Vec3 position { 0.0F, 0.0F, 0.0F };
-    Quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
-    Vec3 scale { 1.0F, 1.0F, 1.0F };
-  };
-
-  auto InverseScaleSafe(const Vec3& scale) -> Vec3
-  {
-    constexpr float kScaleEpsilon = 1.0e-6F;
-    auto inv = Vec3 { 1.0F, 1.0F, 1.0F };
-    inv.x = std::abs(scale.x) > kScaleEpsilon ? 1.0F / scale.x : 1.0F;
-    inv.y = std::abs(scale.y) > kScaleEpsilon ? 1.0F / scale.y : 1.0F;
-    inv.z = std::abs(scale.z) > kScaleEpsilon ? 1.0F / scale.z : 1.0F;
-    return inv;
-  }
-
-  auto ComposeTrs(const Trs& parent, const Trs& local) -> Trs
-  {
-    return Trs {
-      .position
-      = parent.position + parent.rotation * (local.position * parent.scale),
-      .rotation = glm::normalize(parent.rotation * local.rotation),
-      .scale = parent.scale * local.scale,
-    };
-  }
-
-  auto BuildWorldTrsFromLocalChain(scene::SceneNode node) -> std::optional<Trs>
-  {
-    std::vector<scene::SceneNode> ancestry {};
-    auto current = std::optional<scene::SceneNode> { node };
-    while (current.has_value() && current->IsValid()) {
-      ancestry.push_back(*current);
-      current = current->GetParent();
-    }
-
-    Trs world {};
-    for (auto it = ancestry.rbegin(); it != ancestry.rend(); ++it) {
-      const auto local_position
-        = it->GetTransform().GetLocalPosition().value_or(Vec3 { 0.0F });
-      const auto local_rotation
-        = it->GetTransform().GetLocalRotation().value_or(
-          Quat { 1.0F, 0.0F, 0.0F, 0.0F });
-      const auto local_scale
-        = it->GetTransform().GetLocalScale().value_or(Vec3 { 1.0F });
-      world = ComposeTrs(world,
-        Trs {
-          .position = local_position,
-          .rotation = local_rotation,
-          .scale = local_scale,
-        });
-    }
-    return world;
-  }
-
-  auto ToLocalPose(scene::SceneNode& node, const Vec3& world_position,
-    const Quat& world_rotation) -> std::pair<Vec3, Quat>
-  {
-    auto local_position = world_position;
-    auto local_rotation = world_rotation;
-
-    const auto parent = node.GetParent();
-    if (!parent.has_value() || !parent->IsValid()) {
-      return { local_position, local_rotation };
-    }
-
-    const auto parent_world = BuildWorldTrsFromLocalChain(*parent);
-    if (!parent_world.has_value()) {
-      return { local_position, local_rotation };
-    }
-
-    const auto inverse_parent_rotation = glm::inverse(parent_world->rotation);
-    const auto inverse_parent_scale = InverseScaleSafe(parent_world->scale);
-    const auto relative_position = world_position - parent_world->position;
-
-    local_position
-      = inverse_parent_rotation * (relative_position * inverse_parent_scale);
-    local_rotation = glm::normalize(inverse_parent_rotation * world_rotation);
-    return { local_position, local_rotation };
-  }
 
   auto FixedDeltaSeconds(observer_ptr<engine::FrameContext> context) -> float
   {
@@ -523,7 +443,7 @@ auto PhysicsModule::ApplyWorldPoseToNode(const scene::NodeHandle& node_handle,
   }
 
   const auto [local_position, local_rotation]
-    = ToLocalPose(*node, world_position, world_rotation);
+    = internal::ToLocalPose(*node, world_position, world_rotation);
   const auto pos_ok = node->GetTransform().SetLocalPosition(local_position);
   const auto rot_ok = node->GetTransform().SetLocalRotation(local_rotation);
   return pos_ok && rot_ok;
@@ -660,15 +580,10 @@ auto PhysicsModule::ResolveKinematicTarget(scene::Scene& scene,
   // The world transforms are those of the last update, and the node may have
   // been written since. The local transforms are always up to date, which is
   // also what the pull of dynamic bodies works with.
-  const auto world_trs = BuildWorldTrsFromLocalChain(*node);
-  DCHECK_F(world_trs.has_value(),
-    "PhysicsModule kinematic push expects a resolvable local transform "
-    "chain for a live observed scene node.");
+  const auto place = internal::ComputeWorldPlace(*node);
   auto target = KinematicTarget { .body_id = binding->body_id };
-  if (world_trs.has_value()) {
-    target.position = world_trs->position;
-    target.rotation = world_trs->rotation;
-  }
+  target.position = place.position;
+  target.rotation = place.rotation;
   return target;
 }
 
@@ -796,22 +711,29 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     expected_character_transform_updates_.clear();
     co_return;
   }
+  PullRigidBodies(*scene);
+  PullSoftBodies(*scene);
+  DrainPhysicsEvents();
+  expected_character_transform_updates_.clear();
+
+  co_return;
+}
+
+auto PhysicsModule::PullRigidBodies(scene::Scene& scene) -> void
+{
   if (body_to_binding_.empty()) {
-    DrainPhysicsEvents();
-    expected_character_transform_updates_.clear();
-    co_return;
+    return;
   }
 
   auto& world_api = physics_system_->Worlds();
+  // A character has a body too, which is always awake.
   std::vector<system::ActiveBodyTransform> active_transforms(
-    body_to_binding_.size());
+    body_to_binding_.size() + character_to_binding_.size());
 
   const auto result
     = world_api.GetActiveBodyTransforms(world_id_, active_transforms);
   if (!result.has_value()) {
-    DrainPhysicsEvents();
-    expected_character_transform_updates_.clear();
-    co_return;
+    return;
   }
 
   const auto count = std::min(result.value(), active_transforms.size());
@@ -831,7 +753,7 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       continue;
     }
 
-    auto node = scene->GetNode(*node_handle);
+    auto node = scene.GetNode(*node_handle);
     if (!node.has_value() || !node->IsValid()) {
       diagnostics_.scene_pull_skipped_missing_node += 1;
       continue;
@@ -841,7 +763,7 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     }
 
     const auto [local_position, local_rotation]
-      = ToLocalPose(*node, transform.position, transform.rotation);
+      = internal::ToLocalPose(*node, transform.position, transform.rotation);
     const auto pos_ok = node->GetTransform().SetLocalPosition(local_position);
     const auto rot_ok = node->GetTransform().SetLocalRotation(local_rotation);
     if (!(pos_ok && rot_ok)) {
@@ -850,7 +772,10 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     }
     diagnostics_.scene_pull_success += 1;
   }
+}
 
+auto PhysicsModule::PullSoftBodies(scene::Scene& scene) -> void
+{
   const auto is_unknown_aggregate = [](const PhysicsError error) -> bool {
     return error == PhysicsError::kInvalidArgument;
   };
@@ -875,16 +800,15 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       continue;
     }
 
-    auto node = scene->GetNode(binding->node_handle);
+    auto node = scene.GetNode(binding->node_handle);
     if (!node.has_value() || !node->IsValid()) {
       diagnostics_.scene_pull_skipped_missing_node += 1;
       continue;
     }
 
-    const auto world_rotation
-      = node->GetTransform().GetWorldRotation().value_or(
-        Quat { 1.0F, 0.0F, 0.0F, 0.0F });
-    const auto [local_position, local_rotation] = ToLocalPose(
+    // It gives no rotation, so the node keeps the one that it has now.
+    const auto world_rotation = internal::ComputeWorldPlace(*node).rotation;
+    const auto [local_position, local_rotation] = internal::ToLocalPose(
       *node, soft_state_result.value().center_of_mass, world_rotation);
     const auto pos_ok = node->GetTransform().SetLocalPosition(local_position);
     const auto rot_ok = node->GetTransform().SetLocalRotation(local_rotation);
@@ -925,11 +849,6 @@ auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       }
     }
   }
-
-  DrainPhysicsEvents();
-  expected_character_transform_updates_.clear();
-
-  co_return;
 }
 
 auto PhysicsModule::IsWriteToCharacter(

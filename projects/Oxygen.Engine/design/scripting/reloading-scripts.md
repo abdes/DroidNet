@@ -157,9 +157,6 @@ The code departs from this design in these places:
 - **A file that is created is not noticed (S7).** The crane starts only when the
   file is saved a second time
   ([#244](https://github.com/abdes/DroidNet/issues/244)).
-- **A folder that goes while the watcher looks ends the game (S9).** This can
-  happen when another version is checked out
-  ([#243](https://github.com/abdes/DroidNet/issues/243)).
 - **Scripts that a script has put on a node are mixed up.** If the file of one
   is saved, all of them get its code
   ([more about them](script-instances.md#what-is-not-so-yet))

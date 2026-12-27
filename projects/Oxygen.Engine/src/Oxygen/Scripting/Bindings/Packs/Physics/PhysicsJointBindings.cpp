@@ -19,7 +19,6 @@
 #include <Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h>
 #include <Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingsCommon.h>
 #include <Oxygen/Scripting/Bindings/Packs/Physics/PhysicsJointBindings.h>
-#include <Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeBindings.h>
 
 namespace oxygen::scripting::bindings {
 
@@ -137,21 +136,10 @@ namespace {
       luaL_error(state, "joint.body_b_id must differ from joint.body_a_id");
     }
 
-    lua_getfield(state, desc_index, "anchor_a");
-    if (lua_isnil(state, -1) == 0) {
-      if (!TryCheckVec3(state, -1, desc.anchor_a)) {
-        luaL_error(state, "joint.anchor_a must be a vec3");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "anchor_b");
-    if (lua_isnil(state, -1) == 0) {
-      if (!TryCheckVec3(state, -1, desc.anchor_b)) {
-        luaL_error(state, "joint.anchor_b must be a vec3");
-      }
-    }
-    lua_pop(state, 1);
+    desc.anchor_a
+      = CheckVec3Field(state, desc_index, "anchor_a", desc.anchor_a);
+    desc.anchor_b
+      = CheckVec3Field(state, desc_index, "anchor_b", desc.anchor_b);
 
     lua_getfield(state, desc_index, "collide_connected");
     if (lua_isnil(state, -1) == 0) {

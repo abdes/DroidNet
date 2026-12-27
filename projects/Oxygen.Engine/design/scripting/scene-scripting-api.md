@@ -345,17 +345,6 @@ crane waits for the next ship.
 
 The code departs from this design in these places:
 
-- **Reading a place in the world can end the game** (O4). It does when the node
-  itself was made, moved or turned since the last update, and in the first frame
-  of a scene for every node. `look_at` reads it too. For all other nodes, the
-  answer is that of the last update, as it should be
-  ([#254](https://github.com/abdes/DroidNet/issues/254)).
-- **Removing a node with children ends the game** (O8)
-  ([#255](https://github.com/abdes/DroidNet/issues/255)).
-- **A place that is gone is left out of the query** (O3). A query that is given
-  a ship that has left, or `nil`, searches the whole scene. If the ship leaves
-  after it was given, the next question ends the game
-  ([#256](https://github.com/abdes/DroidNet/issues/256)).
 - **A text is taken for any material.** `renderable_set_material_override` with
   the reference of an asset, or with any word, answers `true`, and the surface
   gets a white material that was made for this word

@@ -14,6 +14,7 @@
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Query/Raycast.h>
+#include <Oxygen/PhysicsModule/Internal/NodePlace.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -30,19 +31,16 @@ namespace internal {
 
 namespace {
 
-  auto SeedCharacterDescFromNodeWorldPose(scene::SceneNode& node,
-    const character::CharacterDesc& input_desc) -> character::CharacterDesc
+  //! The character starts where its node is, also when that was written in this
+  //! frame.
+  auto StartAtNode(const scene::SceneNode& node,
+    const character::CharacterDesc& desc) -> character::CharacterDesc
   {
-    auto seeded_desc = input_desc;
-    if (const auto world_position = node.GetTransform().GetWorldPosition();
-      world_position.has_value()) {
-      seeded_desc.initial_position = *world_position;
-    }
-    if (const auto world_rotation = node.GetTransform().GetWorldRotation();
-      world_rotation.has_value()) {
-      seeded_desc.initial_rotation = *world_rotation;
-    }
-    return seeded_desc;
+    const auto place = internal::ComputeWorldPlace(node);
+    auto placed = desc;
+    placed.initial_position = place.position;
+    placed.initial_rotation = place.rotation;
+    return placed;
   }
 
 } // namespace
@@ -180,8 +178,8 @@ auto ScenePhysics::AttachCharacterDetailed(
     return Err(PhysicsError::kNotInitialized);
   }
 
-  const auto seeded_desc = SeedCharacterDescFromNodeWorldPose(node, desc);
-  const auto result = character_api.CreateCharacter(world_id, seeded_desc);
+  const auto result
+    = character_api.CreateCharacter(world_id, StartAtNode(node, desc));
   if (!result.has_value()) {
     return Err(result.error());
   }

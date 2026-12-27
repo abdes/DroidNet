@@ -63,6 +63,8 @@ set(
   "AsyncEngine.cpp"
   "ModuleManager.cpp"
   "Scripting/ScriptCompilationService.cpp"
+  "Scripting/ScriptFileChanges.cpp"
+  "Scripting/ScriptFileChanges.h"
   "Scripting/ScriptHotReloadService.cpp"
   "TimeManager.cpp"
 )

@@ -40,6 +40,12 @@ m_gtest_program(EngineModule SOURCES "EngineModule_test.cpp")
 m_gtest_program(FrameContext SOURCES "FrameContext_test.cpp")
 m_gtest_program(TimeManager SOURCES "TimeManager_test.cpp")
 m_gtest_program(ScriptingLruEviction SOURCES "Scripting_LruEviction_test.cpp")
+m_gtest_program(ScriptFileChanges SOURCES "ScriptFileChanges_test.cpp")
+target_link_libraries(
+  Oxygen.Engine.ScriptFileChanges.Tests
+  PRIVATE
+    oxygen::testing
+)
 m_gtest_program(
   ScriptingContracts
   SOURCES

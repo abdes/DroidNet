@@ -39,6 +39,7 @@
 #include <Oxygen/Physics/Jolt/JoltJoints.h>
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
 #include <Oxygen/Physics/PhysicsError.h>
+#include <Oxygen/Physics/SimulationRange.h>
 
 namespace {
 
@@ -117,9 +118,8 @@ auto RestoreTwoBodyConstraintSettings(std::span<const uint8_t> blob)
     return nullptr;
   }
 
-  const std::string serialized(
-    reinterpret_cast<const char*>(blob.data()), blob.size());
-  std::istringstream stream(serialized, std::ios::in | std::ios::binary);
+  const auto serialized = std::string(blob.begin(), blob.end());
+  std::istringstream stream(serialized, std::ios::binary);
   JPH::StreamInWrapper wrapped(stream);
   auto restored = JPH::ConstraintSettings::sRestoreFromBinaryState(wrapped);
   if (wrapped.IsFailed() || !restored.IsValid()) {
@@ -145,6 +145,10 @@ oxygen::physics::jolt::JoltJoints::JoltJoints(JoltWorld& world)
 auto oxygen::physics::jolt::JoltJoints::CreateJoint(const WorldId world_id,
   const joint::JointDesc& desc) -> PhysicsResult<JointId>
 {
+  if (!IsInSimulationRange(desc.anchor_a)
+    || !IsInSimulationRange(desc.anchor_b)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);

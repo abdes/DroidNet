@@ -354,6 +354,10 @@ private:
   auto DestroyAggregateByDomain(AggregateId aggregate_id,
     aggregate::AggregateAuthority authority) -> PhysicsResult<void>;
   auto DestroyAllTrackedAggregates() -> void;
+  //! Puts the nodes of the rigid bodies that are awake where these are.
+  auto PullRigidBodies(scene::Scene& scene) -> void;
+  //! Puts the node of each soft body at the centre of its mass.
+  auto PullSoftBodies(scene::Scene& scene) -> void;
   auto DrainPhysicsEvents() -> void;
 
   engine::ModulePriority priority_;

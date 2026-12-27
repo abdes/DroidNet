@@ -551,7 +551,7 @@ auto RenderableComponent::UpdateDependencies(
 {
   const auto& transform = static_cast<const TransformComponent&>(
     get_component(TransformComponent::ClassTypeId()));
-  if (!transform.IsDirty()) {
+  if (transform.HasWorldTransform()) {
     OnWorldTransformUpdated(transform.GetWorldMatrix());
   }
 }

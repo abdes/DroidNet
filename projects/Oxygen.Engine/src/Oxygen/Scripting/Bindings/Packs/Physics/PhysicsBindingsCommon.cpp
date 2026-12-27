@@ -16,6 +16,8 @@
 #include <variant>
 #include <vector>
 
+#include <fmt/format.h>
+#include <glm/ext/quaternion_geometric.hpp>
 #include <lua.h>
 #include <lualib.h>
 
@@ -25,6 +27,7 @@
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/SimulationRange.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 #include <Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h>
@@ -36,26 +39,44 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
-  auto CheckFinite(lua_State* state, const float value, const char* field_name)
-    -> float
+  //! Ends the call with an error that begins with the name of the function.
+  [[noreturn]] auto RaiseMistake(
+    lua_State* state, const char* name, const char* expected) -> void
   {
-    if (!std::isfinite(value)) {
-      luaL_error(state, "physics descriptor field '%s' must be finite",
-        field_name == nullptr ? "<unknown>" : field_name);
-    }
+    auto called = lua_Debug {};
+    const auto has_name
+      = lua_getinfo(state, 0, "n", &called) != 0 && called.name != nullptr;
+    luaL_error(state, "%s: '%s' must be %s", has_name ? called.name : "physics",
+      name, expected);
+  }
+
+  [[noreturn]] auto RaiseOutOfRange(
+    lua_State* state, const char* name, const NumberRange range) -> void
+  {
+    const auto expected = fmt::format(
+      "finite, and from {:g} to {:g}", range.least, range.largest);
+    RaiseMistake(state, name, expected.c_str());
+  }
+
+  auto IsIn(const NumberRange range, const float value) -> bool
+  {
+    return value >= range.least && value <= range.largest;
+  }
+
+  //! A vector that the table at `table_index` has to have.
+  auto CheckVec3Of(lua_State* state, const int table_index, const char* field)
+    -> Vec3
+  {
+    lua_getfield(state, table_index, field);
+    const auto value = CheckVec3(state, -1, field);
+    lua_pop(state, 1);
     return value;
   }
 
-  auto ReadOptionalFloatField(lua_State* state, const int table_index,
-    const char* field_name, const float default_value) -> float
-  {
-    lua_getfield(state, table_index, field_name);
-    const auto value = lua_isnil(state, -1) == 0
-      ? static_cast<float>(luaL_checknumber(state, -1))
-      : default_value;
-    lua_pop(state, 1);
-    return CheckFinite(state, value, field_name);
-  }
+  constexpr auto kSizes = NumberRange {
+    .least = 0.0F,
+    .largest = physics::kLargestShapeReach,
+  };
 
   auto ParseWorldBoundaryMode(lua_State* state, const int table_index)
     -> physics::WorldBoundaryMode
@@ -555,27 +576,12 @@ namespace {
       },
       shape);
 
-    lua_getfield(state, abs_index, "local_position");
-    if (lua_isnil(state, -1) == 0
-      && !TryCheckVec3(state, -1, child.local_position)) {
-      luaL_error(state, "shape.children local_position must be a vector");
-    }
-    lua_pop(state, 1);
-    lua_getfield(state, abs_index, "local_rotation");
-    if (lua_isnil(state, -1) == 0) {
-      const auto q = TryCheckQuat(state, -1);
-      if (q == nullptr) {
-        luaL_error(state, "shape.children local_rotation must be a quaternion");
-      }
-      child.local_rotation = Quat { q->w, q->x, q->y, q->z };
-    }
-    lua_pop(state, 1);
-    lua_getfield(state, abs_index, "local_scale");
-    if (lua_isnil(state, -1) == 0
-      && !TryCheckVec3(state, -1, child.local_scale)) {
-      luaL_error(state, "shape.children local_scale must be a vector");
-    }
-    lua_pop(state, 1);
+    child.local_position = CheckVec3Field(
+      state, abs_index, "local_position", child.local_position);
+    child.local_rotation
+      = CheckRotationField(state, abs_index, "local_rotation");
+    child.local_scale
+      = CheckVec3Field(state, abs_index, "local_scale", child.local_scale);
     return child;
   }
 
@@ -906,6 +912,72 @@ auto IsEventDrainAllowed(lua_State* state) -> bool
   return GetActiveEventPhase(state) == "scene_mutation";
 }
 
+auto CheckNumberField(lua_State* state, const int table_index,
+  const char* field, const float fallback, const NumberRange range) -> float
+{
+  lua_getfield(state, table_index, field);
+  auto value = fallback;
+  if (lua_isnil(state, -1) == 0) {
+    if (lua_isnumber(state, -1) == 0) {
+      RaiseMistake(state, field, "a number");
+    }
+    value = static_cast<float>(lua_tonumber(state, -1));
+    if (!IsIn(range, value)) {
+      RaiseOutOfRange(state, field, range);
+    }
+  }
+  lua_pop(state, 1);
+  return value;
+}
+
+auto CheckVec3(lua_State* state, const int index, const char* name,
+  const NumberRange range) -> Vec3
+{
+  auto value = Vec3 {};
+  if (!TryCheckVec3(state, index, value)) {
+    RaiseMistake(state, name, "a vector");
+  }
+  if (!IsIn(range, value.x) || !IsIn(range, value.y) || !IsIn(range, value.z)) {
+    RaiseOutOfRange(state, name, range);
+  }
+  return value;
+}
+
+auto CheckVec3Field(lua_State* state, const int table_index, const char* field,
+  const Vec3& fallback, const NumberRange range) -> Vec3
+{
+  lua_getfield(state, table_index, field);
+  const auto value
+    = lua_isnil(state, -1) == 0 ? CheckVec3(state, -1, field, range) : fallback;
+  lua_pop(state, 1);
+  return value;
+}
+
+auto CheckRotation(lua_State* state, const int index, const char* name) -> Quat
+{
+  const auto quat = TryCheckQuat(state, index);
+  if (quat == nullptr) {
+    RaiseMistake(state, name, "a quaternion");
+  }
+  const auto value = Quat { quat->w, quat->x, quat->y, quat->z };
+  const auto length = glm::length(value);
+  if (!std::isnormal(length)) {
+    RaiseMistake(state, name, "finite, and not zero");
+  }
+  return value;
+}
+
+auto CheckRotationField(
+  lua_State* state, const int table_index, const char* field) -> Quat
+{
+  lua_getfield(state, table_index, field);
+  const auto value = lua_isnil(state, -1) == 0
+    ? CheckRotation(state, -1, field)
+    : Quat { 1.0F, 0.0F, 0.0F, 0.0F };
+  lua_pop(state, 1);
+  return value;
+}
+
 auto ParseCollisionShape(lua_State* state, const int table_index)
   -> physics::CollisionShape
 {
@@ -920,36 +992,21 @@ auto ParseCollisionShape(lua_State* state, const int table_index)
 
   if (shape_type_view == "sphere") {
     const auto radius
-      = ReadOptionalFloatField(state, abs_index, "radius", 0.5F);
+      = CheckNumberField(state, abs_index, "radius", 0.5F, kSizes);
     return physics::SphereShape { .radius = radius };
   }
   if (shape_type_view == "box") {
-    lua_getfield(state, abs_index, "extents");
-    Vec3 extents { 0.5F, 0.5F, 0.5F };
-    if (lua_isnil(state, -1) == 0) {
-      if (!TryCheckVec3(state, -1, extents)) {
-        lua_pop(state, 1);
-        luaL_error(state, "shape.extents must be a vector");
-      }
-      lua_pop(state, 1);
-    } else {
-      lua_pop(state, 1);
-      lua_getfield(state, abs_index, "half_extents");
-      if (lua_isnil(state, -1) == 0) {
-        if (!TryCheckVec3(state, -1, extents)) {
-          lua_pop(state, 1);
-          luaL_error(state, "shape.half_extents must be a vector");
-        }
-      }
-      lua_pop(state, 1);
-    }
+    const auto half_extents = CheckVec3Field(
+      state, abs_index, "half_extents", physics::BoxShape {}.extents, kSizes);
+    const auto extents
+      = CheckVec3Field(state, abs_index, "extents", half_extents, kSizes);
     return physics::BoxShape { .extents = extents };
   }
   if (shape_type_view == "capsule") {
     const auto radius
-      = ReadOptionalFloatField(state, abs_index, "radius", 0.5F);
+      = CheckNumberField(state, abs_index, "radius", 0.5F, kSizes);
     const auto half_height
-      = ReadOptionalFloatField(state, abs_index, "half_height", 1.0F);
+      = CheckNumberField(state, abs_index, "half_height", 1.0F, kSizes);
     return physics::CapsuleShape {
       .radius = radius,
       .half_height = half_height,
@@ -957,9 +1014,9 @@ auto ParseCollisionShape(lua_State* state, const int table_index)
   }
   if (shape_type_view == "cylinder") {
     const auto radius
-      = ReadOptionalFloatField(state, abs_index, "radius", 0.5F);
+      = CheckNumberField(state, abs_index, "radius", 0.5F, kSizes);
     const auto half_height
-      = ReadOptionalFloatField(state, abs_index, "half_height", 1.0F);
+      = CheckNumberField(state, abs_index, "half_height", 1.0F, kSizes);
     return physics::CylinderShape {
       .radius = radius,
       .half_height = half_height,
@@ -967,9 +1024,9 @@ auto ParseCollisionShape(lua_State* state, const int table_index)
   }
   if (shape_type_view == "cone") {
     const auto radius
-      = ReadOptionalFloatField(state, abs_index, "radius", 0.5F);
+      = CheckNumberField(state, abs_index, "radius", 0.5F, kSizes);
     const auto half_height
-      = ReadOptionalFloatField(state, abs_index, "half_height", 1.0F);
+      = CheckNumberField(state, abs_index, "half_height", 1.0F, kSizes);
     return physics::ConeShape {
       .radius = radius,
       .half_height = half_height,
@@ -994,39 +1051,17 @@ auto ParseCollisionShape(lua_State* state, const int table_index)
     };
   }
   if (shape_type_view == "plane") {
-    lua_getfield(state, abs_index, "normal");
-    auto normal = Vec3 { 0.0F, 0.0F, 1.0F };
-    if (lua_isnil(state, -1) == 0) {
-      if (!TryCheckVec3(state, -1, normal)) {
-        lua_pop(state, 1);
-        luaL_error(state, "shape.normal must be a vector");
-      }
-    }
-    lua_pop(state, 1);
-    const auto distance
-      = ReadOptionalFloatField(state, abs_index, "distance", 0.0F);
+    const auto normal = CheckVec3Field(
+      state, abs_index, "normal", physics::PlaneShape {}.normal);
+    const auto distance = CheckNumberField(state, abs_index, "distance", 0.0F);
     return physics::PlaneShape {
       .normal = normal,
       .distance = distance,
     };
   }
   if (shape_type_view == "world_boundary") {
-    lua_getfield(state, abs_index, "limits_min");
-    Vec3 limits_min {};
-    if (!TryCheckVec3(state, -1, limits_min)) {
-      lua_pop(state, 1);
-      luaL_error(state, "shape.limits_min must be a vector");
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, abs_index, "limits_max");
-    Vec3 limits_max {};
-    if (!TryCheckVec3(state, -1, limits_max)) {
-      lua_pop(state, 1);
-      luaL_error(state, "shape.limits_max must be a vector");
-    }
-    lua_pop(state, 1);
-
+    const auto limits_min = CheckVec3Of(state, abs_index, "limits_min");
+    const auto limits_max = CheckVec3Of(state, abs_index, "limits_max");
     return physics::WorldBoundaryShape {
       .mode = ParseWorldBoundaryMode(state, abs_index),
       .limits_min = limits_min,

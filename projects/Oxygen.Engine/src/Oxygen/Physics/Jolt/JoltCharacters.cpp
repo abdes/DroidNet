@@ -39,6 +39,7 @@
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Shape/PlacedShape.h>
+#include <Oxygen/Physics/SimulationRange.h>
 
 namespace {
 
@@ -182,7 +183,7 @@ auto oxygen::physics::jolt::JoltCharacters::CreateCharacter(
   if (physics_system == nullptr || body_interface == nullptr) {
     return Err(PhysicsError::kWorldNotFound);
   }
-  if (!IsFiniteTranslation(desc.initial_position)
+  if (!IsInSimulationRange(desc.initial_position)
     || !IsValidRotation(desc.initial_rotation) || !AreSettingsValid(desc)) {
     return Err(PhysicsError::kInvalidArgument);
   }
@@ -277,8 +278,9 @@ auto oxygen::physics::jolt::JoltCharacters::MoveCharacter(
   const character::CharacterMoveInput& input, const float delta_time)
   -> PhysicsResult<character::CharacterMoveResult>
 {
-  const auto has_valid_time = std::isfinite(delta_time) && delta_time > 0.0F;
-  if (!has_valid_time || !IsFiniteTranslation(input.desired_velocity)) {
+  const auto has_valid_time
+    = IsInSimulationRange(delta_time) && delta_time > 0.0F;
+  if (!has_valid_time || !IsInSimulationRange(input.desired_velocity)) {
     return Err(PhysicsError::kInvalidArgument);
   }
   auto* world = world_.get();

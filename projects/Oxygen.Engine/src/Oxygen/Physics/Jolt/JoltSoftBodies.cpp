@@ -40,6 +40,7 @@
 #include <Oxygen/Physics/Jolt/JoltSoftBodies.h>
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
 #include <Oxygen/Physics/PhysicsError.h>
+#include <Oxygen/Physics/SimulationRange.h>
 #include <Oxygen/Physics/SoftBody/SoftBodyDesc.h>
 
 namespace {
@@ -96,9 +97,8 @@ auto RestoreSharedSettingsFromBlob(const std::span<const uint8_t> blob)
     return nullptr;
   }
 
-  const std::string serialized(
-    reinterpret_cast<const char*>(blob.data()), blob.size());
-  std::istringstream stream(serialized, std::ios::in | std::ios::binary);
+  const auto serialized = std::string(blob.begin(), blob.end());
+  std::istringstream stream(serialized, std::ios::binary);
   JPH::StreamInWrapper wrapped(stream);
 
   auto shared_settings = JPH::Ref<JPH::SoftBodySharedSettings> {
@@ -224,15 +224,16 @@ auto RecomputeDerivedConstraintState(JPH::SoftBodySharedSettings& settings,
     const auto& p0 = settings.mVertices[face.mVertex[0]].mPosition;
     const auto& p1 = settings.mVertices[face.mVertex[1]].mPosition;
     const auto& p2 = settings.mVertices[face.mVertex[2]].mPosition;
-    signed_six_volume += static_cast<double>(p0.x)
-        * (static_cast<double>(p1.y) * static_cast<double>(p2.z)
-          - static_cast<double>(p1.z) * static_cast<double>(p2.y))
-      + static_cast<double>(p0.y)
-        * (static_cast<double>(p1.z) * static_cast<double>(p2.x)
-          - static_cast<double>(p1.x) * static_cast<double>(p2.z))
-      + static_cast<double>(p0.z)
-        * (static_cast<double>(p1.x) * static_cast<double>(p2.y)
-          - static_cast<double>(p1.y) * static_cast<double>(p2.x));
+    signed_six_volume
+      += (static_cast<double>(p0.x)
+           * ((static_cast<double>(p1.y) * static_cast<double>(p2.z))
+             - (static_cast<double>(p1.z) * static_cast<double>(p2.y))))
+      + (static_cast<double>(p0.y)
+        * ((static_cast<double>(p1.z) * static_cast<double>(p2.x))
+          - (static_cast<double>(p1.x) * static_cast<double>(p2.z))))
+      + (static_cast<double>(p0.z)
+        * ((static_cast<double>(p1.x) * static_cast<double>(p2.y))
+          - (static_cast<double>(p1.y) * static_cast<double>(p2.x))));
   }
   return signed_six_volume / 6.0;
 }
@@ -287,11 +288,7 @@ auto PrepareSharedSettingsForRuntime(JPH::SoftBodySharedSettings& settings,
   }
 
   settings.Optimize();
-  if (!ValidateSharedSettings(settings, error_reason)) {
-    return false;
-  }
-
-  return true;
+  return ValidateSharedSettings(settings, error_reason);
 }
 
 [[nodiscard]] auto HasVolumeConstraints(
@@ -408,7 +405,7 @@ auto oxygen::physics::jolt::JoltSoftBodies::CreateSoftBody(
     || !std::isfinite(desc.gravity_factor)) {
     return Err(PhysicsError::kInvalidArgument);
   }
-  if (!IsFiniteTranslation(desc.initial_position)
+  if (!IsInSimulationRange(desc.initial_position)
     || !IsValidRotation(desc.initial_rotation)) {
     return Err(PhysicsError::kInvalidArgument);
   }
@@ -627,8 +624,7 @@ auto oxygen::physics::jolt::JoltSoftBodies::SetMaterialParams(
   const auto current_params = it->second.material_params;
   if (NeedsTopologyRebuild(current_params, params)) {
     const auto first_queued_rebuild_for_body
-      = pending_material_rebuilds_.find(soft_body_id)
-      == pending_material_rebuilds_.end();
+      = !pending_material_rebuilds_.contains(soft_body_id);
     pending_material_rebuilds_.insert_or_assign(soft_body_id, params);
     if (first_queued_rebuild_for_body) {
       NoteStructuralChange(world_id);
@@ -958,7 +954,7 @@ auto oxygen::physics::jolt::JoltSoftBodies::FlushPendingMaterialRebuilds(
         continue;
       }
       if (state_it->second.world_id == world_id) {
-        pending_for_world.push_back(*it);
+        pending_for_world.emplace_back(*it);
       }
       ++it;
     }

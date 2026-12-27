@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <functional>
 #include <optional>
 
 #include <Oxygen/Core/Constants.h>
@@ -14,6 +15,23 @@
 
 using oxygen::scene::SceneNode;
 using oxygen::scene::detail::TransformComponent;
+
+namespace {
+
+//! What `get` gives for a place in the world, when there is one.
+template <typename Value, typename Getter>
+auto ReadWorld(
+  const std::optional<std::reference_wrapper<const TransformComponent>>&
+    transform,
+  const Getter get) -> std::optional<Value>
+{
+  if (!transform || !transform->get().HasWorldTransform()) {
+    return std::nullopt;
+  }
+  return std::invoke(get, transform->get());
+}
+
+} // namespace
 
 // =============================================================================
 // SceneNode::Transform Implementations
@@ -149,50 +167,46 @@ auto SceneNode::Transform::Scale(const Vec3& scale_factor) noexcept -> bool
 }
 
 /*!
- Returns the cached world-space transformation matrix without forcing
- computation. The matrix is computed lazily during scene update passes and
- cached until marked dirty.
-
- @return Optional world transformation matrix, or std::nullopt if the node is no
- longer valid.
+ @return The world matrix that the last update of the scene has found. Nothing
+ when no update has seen the node yet, or when it is gone.
 */
 auto SceneNode::Transform::GetWorldMatrix() const noexcept
   -> std::optional<Mat4>
 {
-  return owner_->Read<TransformComponent>().transform(
-    [](const auto& place) -> Mat4 { return place.get().GetWorldMatrix(); });
+  return ReadWorld<Mat4>(
+    owner_->Read<TransformComponent>(), &TransformComponent::GetWorldMatrix);
 }
 
 /*!
- @return Optional world-space position vector, or std::nullopt if the node is no
- longer valid.
+ @return The position in the world that the last update of the scene has found.
+ Nothing when no update has seen the node yet, or when it is gone.
 */
 auto SceneNode::Transform::GetWorldPosition() const noexcept
   -> std::optional<Vec3>
 {
-  return owner_->Read<TransformComponent>().transform(
-    [](const auto& place) -> Vec3 { return place.get().GetWorldPosition(); });
+  return ReadWorld<Vec3>(
+    owner_->Read<TransformComponent>(), &TransformComponent::GetWorldPosition);
 }
 
 /*!
- @return Optional world-space rotation quaternion, or std::nullopt if the node
- is no longer valid.
+ @return The rotation in the world that the last update of the scene has found.
+ Nothing when no update has seen the node yet, or when it is gone.
 */
 auto SceneNode::Transform::GetWorldRotation() const noexcept
   -> std::optional<Quat>
 {
-  return owner_->Read<TransformComponent>().transform(
-    [](const auto& place) -> Quat { return place.get().GetWorldRotation(); });
+  return ReadWorld<Quat>(
+    owner_->Read<TransformComponent>(), &TransformComponent::GetWorldRotation);
 }
 
 /*!
- @return Optional world-space scale vector, or std::nullopt if the node is no
- longer valid.
+ @return The scale in the world that the last update of the scene has found.
+ Nothing when no update has seen the node yet, or when it is gone.
 */
 auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
 {
-  return owner_->Read<TransformComponent>().transform(
-    [](const auto& place) -> Vec3 { return place.get().GetWorldScale(); });
+  return ReadWorld<Vec3>(
+    owner_->Read<TransformComponent>(), &TransformComponent::GetWorldScale);
 }
 
 /*!
@@ -204,14 +218,12 @@ auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
  @param target_position World-space position to look at.
  @param up_direction World-space up direction (default:
  ::oxygen::space::move::Up).
- @return True if the operation succeeded, false if the node is no longer valid.
- @note This computes rotation based on current cached world position. For
- accurate results, ensure scene transforms are up to date.
+ @return False when the node is gone, or when it has no place in the world yet.
+ @note It looks from the place of the last update.
 */
 auto SceneNode::Transform::LookAt(
   const Vec3& target_position, const Vec3& up_direction) noexcept -> bool
 {
-  // Get current world position from cached data
   const auto world_pos = GetWorldPosition();
   if (!world_pos) {
     return false;

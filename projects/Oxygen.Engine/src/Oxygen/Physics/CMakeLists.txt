@@ -104,6 +104,7 @@ set(
   "Shape.h"
   "Shape/PlacedShape.h"
   "Shape/ShapeDesc.h"
+  "SimulationRange.h"
   "SoftBody/SoftBodyDesc.h"
   "Vehicle/VehicleDesc.h"
   "Query/Overlap.h"

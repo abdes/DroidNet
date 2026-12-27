@@ -268,17 +268,9 @@ with a sentence that names `on_scene_mutation` (A3).
 
 The code departs from this design in these places:
 
-- **A script can end the game.** Some calls run into a check of the engine that
-  stops the program: reading the
-  [place in the world](scene-scripting-api.md#where-a-node-is) of a node that
-  was itself written since the last update, removing a node that has children,
-  counting with a query whose start is gone, and some calls of
-  [physics](physics-scripting-api.md)
-  ([#254](https://github.com/abdes/DroidNet/issues/254),
-  [#255](https://github.com/abdes/DroidNet/issues/255),
-  [#256](https://github.com/abdes/DroidNet/issues/256),
-  [#257](https://github.com/abdes/DroidNet/issues/257),
-  [#258](https://github.com/abdes/DroidNet/issues/258),
+- **A script can end the game.** Some calls of
+  [physics](physics-scripting-api.md), and what is kept of a scene that is over,
+  can still crash ([#258](https://github.com/abdes/DroidNet/issues/258),
   [#259](https://github.com/abdes/DroidNet/issues/259),
   [#260](https://github.com/abdes/DroidNet/issues/260)).
 - **What is kept of a scene that is over is not harmless.** The environment and

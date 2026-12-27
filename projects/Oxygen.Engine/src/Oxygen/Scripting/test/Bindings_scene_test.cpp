@@ -1302,4 +1302,129 @@ end
   EXPECT_EQ(active->GetName(), "Second");
 }
 
+//! Runs `on_scene_mutation` of a script in a scene, once in a frame.
+class SceneScriptTest : public SceneBindingsTest {
+protected:
+  auto Load(const std::string& source) -> void
+  {
+    ASSERT_TRUE(AttachModule(module_));
+    context_.SetScene(observer_ptr { scene_.get() });
+    const auto result = module_.ExecuteScript(ScriptExecutionRequest {
+      .source_text = ScriptSourceText { source },
+      .chunk_name = ScriptChunkName { "scene_script" },
+    });
+    ASSERT_TRUE(result.ok) << result.message;
+  }
+
+  //! One frame: the script, and then the update of the scene.
+  auto RunFrame() -> void
+  {
+    ++frame_;
+    context_.SetFrameSequenceNumber(
+      frame::SequenceNumber { frame_ }, Tag::Get());
+    RunSceneMutationPhase(module_, observer_ptr { &context_ });
+    for (const auto& error : context_.GetErrors()) {
+      ADD_FAILURE() << error.message;
+    }
+    scene_->Update();
+  }
+
+  [[nodiscard]] auto Scene() -> scene::Scene& { return *scene_; }
+
+private:
+  ScriptingModule module_ { MakeModule() };
+  std::shared_ptr<scene::Scene> scene_
+    = std::make_shared<scene::Scene>("harbour");
+  engine::FrameContext context_;
+  std::uint64_t frame_ { 0U };
+};
+
+NOLINT_TEST_F(SceneScriptTest, WorldPlaceIsThatOfTheLastUpdate)
+{
+  Load(R"lua(
+local frame = 0
+local crate
+function on_scene_mutation()
+  frame = frame + 1
+  if frame == 1 then
+    crate = oxygen.scene.create_node("Crate", nil)
+    assert(crate:set_local_position(vector.create(1, 0, 0)))
+    assert(crate.world_position == nil, "made in this frame")
+    assert(crate.world_rotation == nil and crate.world_scale == nil)
+    assert(not crate:look_at(vector.create(0, 5, 0)))
+  else
+    assert(crate:set_local_position(vector.create(7, 0, 0)))
+    assert(crate.world_position == vector.create(1, 0, 0), "moved in this frame")
+    assert(crate.world_rotation ~= nil and crate.world_scale ~= nil)
+    assert(crate:look_at(vector.create(0, 5, 0)))
+  end
+end
+)lua");
+  RunFrame();
+  RunFrame();
+}
+
+NOLINT_TEST_F(SceneScriptTest, NewParentKeepsThePlaceOfThisFrame)
+{
+  Load(R"lua(
+function on_scene_mutation()
+  local scene = oxygen.scene
+  local ship = scene.create_node("Ship", nil)
+  local crate = scene.create_node("Crate", nil)
+  assert(ship:set_local_position(vector.create(10, 0, 0)))
+  assert(crate:set_local_position(vector.create(12, 0, 0)))
+  assert(scene.reparent(crate, ship, true))
+  assert(crate.local_position == vector.create(2, 0, 0))
+end
+)lua");
+  RunFrame();
+}
+
+NOLINT_TEST_F(SceneScriptTest, NodeWithChildrenIsNotRemovedAlone)
+{
+  Load(R"lua(
+function on_scene_mutation()
+  local scene = oxygen.scene
+  local ship = scene.create_node("Ship", nil)
+  local crate = scene.create_node("Crate", ship)
+  assert(ship:destroy() == false)
+  assert(scene.destroy_node(ship) == false)
+  assert(ship:is_alive() and crate:is_alive())
+  assert(crate:destroy() == true)
+  assert(ship:destroy() == true)
+end
+)lua");
+  RunFrame();
+}
+
+NOLINT_TEST_F(SceneScriptTest, QueryFindsNothingBelowAPlaceThatIsGone)
+{
+  Load(R"lua(
+function on_scene_mutation()
+  local scene = oxygen.scene
+  local quay = scene.create_node("Quay", nil)
+  local ship = scene.create_node("Ship", nil)
+  scene.create_node("Crate", quay)
+  scene.create_node("Crate", ship)
+  scene.create_node("Crate", ship)
+
+  local on_ship = scene.query("**/Crate"):scope(ship)
+  local on_both = scene.query("**/Crate"):scope_many({ quay, ship })
+  assert(on_ship:count() == 2 and on_both:count() == 3)
+
+  assert(scene.destroy_hierarchy(ship))
+  assert(on_ship:count() == 0, "gone after it was given")
+  assert(on_ship:first() == nil and not on_ship:any() and #on_ship:all() == 0)
+  assert(on_both:count() == 1, "the quay is still there")
+
+  assert(scene.query("**/Crate"):scope(ship):count() == 0, "gone before")
+  assert(scene.query("**/Crate"):scope(nil):count() == 0)
+  assert(scene.query("**/Crate"):scope_many({}):count() == 0)
+  assert(on_ship:clear_scope():count() == 1, "the whole scene again")
+  assert(scene.query("**/Crate"):count() == 1)
+end
+)lua");
+  RunFrame();
+}
+
 } // namespace oxygen::scripting::test

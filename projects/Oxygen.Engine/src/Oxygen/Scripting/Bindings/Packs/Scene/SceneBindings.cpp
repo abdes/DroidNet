@@ -81,23 +81,6 @@ namespace {
     return true;
   }
 
-  auto IsNodeInActiveScene(const scene::SceneNode& node,
-    const observer_ptr<scene::Scene> scene_ref) -> bool
-  {
-    if ((scene_ref == nullptr) || !node.IsValid()) {
-      return false;
-    }
-    const auto handle = node.GetHandle();
-    if (handle.GetSceneId() != scene_ref->GetId()) {
-      return false;
-    }
-    const auto node_opt = scene_ref->GetNode(handle);
-    if (!node_opt.has_value()) {
-      return false;
-    }
-    return node_opt->IsAlive();
-  }
-
   auto LuaSceneCreateNode(lua_State* state) -> int
   {
     if (RejectMutationOutsideScenePhase(state, "create_node")) {
@@ -181,7 +164,7 @@ namespace {
       "geom_ptr={}",
       node_name, static_cast<unsigned>(handle.GetSceneId()),
       static_cast<unsigned>(handle.Index()), geometry_ptr);
-    const bool destroyed = scene_ref->DestroyNode(*node);
+    const bool destroyed = DestroyNodeAlone(*scene_ref, *node);
     DLOG_F(3,
       "scene.destroy_node result: name='{}' scene_id={} node_index={} ok={}",
       node_name, static_cast<unsigned>(handle.GetSceneId()),

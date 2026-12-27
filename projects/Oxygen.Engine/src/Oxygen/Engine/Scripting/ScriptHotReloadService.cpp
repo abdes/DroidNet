@@ -7,15 +7,15 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
-#include <ranges>
-#include <string>
 #include <system_error>
-#include <unordered_map>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Engine/AsyncEngine.h>
+#include <Oxygen/Engine/Scripting/ScriptFileChanges.h>
 #include <Oxygen/Engine/Scripting/ScriptHotReloadService.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
@@ -77,33 +77,21 @@ auto ScriptHotReloadService::WatchLoop() -> co::Co<>
     co_return;
   }
 
-  auto is_script = [](const std::filesystem::path& path) -> bool {
-    const auto ext = path.extension();
-    return ext == ".luau" || ext == ".lua";
-  };
-
-  std::unordered_map<std::string, std::filesystem::file_time_type>
-    last_write_times;
-
-  // Initial scan of all mount folders
-  for (const auto& [name, root] : mounts) {
-    if (!std::filesystem::exists(root)) {
+  auto folders = std::vector<std::filesystem::path> {};
+  for (const auto& [name, folder] : mounts) {
+    auto error = std::error_code {};
+    if (!std::filesystem::exists(folder, error)) {
       LOG_F(INFO, "source mount '{}' folder does not exist, not watched: {}",
-        name, root.generic_string());
+        name, folder.generic_string());
       continue;
     }
     LOG_F(
-      INFO, "starting watch on mount '{}': {}", name, root.generic_string());
-
-    for (const auto& entry :
-      std::filesystem::recursive_directory_iterator(root)) {
-      if (entry.is_regular_file() && is_script(entry.path())) {
-        std::error_code ec;
-        last_write_times[entry.path().generic_string()]
-          = entry.last_write_time(ec);
-      }
-    }
+      INFO, "starting watch on mount '{}': {}", name, folder.generic_string());
+    folders.push_back(folder);
   }
+
+  auto changes = ScriptFileChanges { std::move(folders) };
+  std::ignore = changes.Look();
 
   while (true) {
     co_await engine_->GetPlatform().Async().SleepFor(
@@ -113,38 +101,17 @@ auto ScriptHotReloadService::WatchLoop() -> co::Co<>
       continue;
     }
 
-    for (const auto& root : mounts | std::views::values) {
-      if (!std::filesystem::exists(root)) {
-        continue;
-      }
+    const auto changed = changes.Look();
+    if (changed.empty() || !on_reload_) {
+      continue;
+    }
 
-      for (const auto& entry :
-        std::filesystem::recursive_directory_iterator(root)) {
-        if (!entry.is_regular_file() || !is_script(entry.path())) {
-          continue;
-        }
-
-        std::error_code ec;
-        const auto current_time = entry.last_write_time(ec);
-        if (ec) {
-          continue;
-        }
-
-        const auto path_str = entry.path().generic_string();
-        const auto it = last_write_times.find(path_str);
-        if (it == last_write_times.end()) {
-          last_write_times[path_str] = current_time;
-        } else if (it->second != current_time) {
-          last_write_times[path_str] = current_time;
-          LOG_F(INFO, "detected change in {}", path_str);
-          if (on_reload_) {
-            // Debounce: wait a bit to ensure file is fully written/flushed
-            co_await engine_->GetPlatform().Async().SleepFor(
-              std::chrono::milliseconds(100)); // NOLINT
-            on_reload_(entry.path());
-          }
-        }
-      }
+    // Whoever saves them may not be done yet.
+    constexpr auto kUntilWritten = std::chrono::milliseconds { 100 };
+    co_await engine_->GetPlatform().Async().SleepFor(kUntilWritten);
+    for (const auto& path : changed) {
+      LOG_F(INFO, "detected change in {}", path.generic_string());
+      on_reload_(path);
     }
   }
 }

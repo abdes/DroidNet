@@ -4,13 +4,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <cmath>
+#include <limits>
 #include <vector>
+
+#include <glm/ext/quaternion_geometric.hpp>
 
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Shape.h>
 #include <Oxygen/Physics/Shape/ShapeDesc.h>
+#include <Oxygen/Physics/SimulationRange.h>
 #include <Oxygen/Physics/System/IWorldApi.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
 #include <Oxygen/Physics/test/Jolt/Jolt_test_fixture.h>
@@ -290,6 +296,84 @@ NOLINT_TEST_F(JoltBodyDomainTest, TeleportWakesWhatLayOnTheBody)
       .TeleportBody(
         world_id, kInvalidBodyId, kElsewhere, Quat { 1.0F, 0.0F, 0.0F, 0.0F })
       .has_value());
+  EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
+}
+
+//! What the simulation cannot compute with is refused, and the body goes on as
+//! if nobody had asked. The largest numbers that it takes do no harm.
+NOLINT_TEST_F(JoltBodyDomainTest, NumbersThatMakeNoSenseAreRefused)
+{
+  RequireBackend();
+
+  constexpr auto kStep = 1.0F / 60.0F;
+  constexpr auto kNaN = std::numeric_limits<float>::quiet_NaN();
+  constexpr auto kInfinity = std::numeric_limits<float>::infinity();
+  auto& worlds = System().Worlds();
+  auto& bodies = System().Bodies();
+  const auto world_result = worlds.CreateWorld(world::WorldDesc {});
+  ASSERT_TRUE(world_result.has_value());
+  const auto world_id = world_result.value();
+
+  const auto is_refused = [&](const auto& change) -> bool {
+    auto desc = body::BodyDesc { .type = body::BodyType::kDynamic };
+    change(desc);
+    const auto result = bodies.CreateBody(world_id, desc);
+    return result.has_error()
+      && result.error() == PhysicsError::kInvalidArgument;
+  };
+  EXPECT_TRUE(is_refused([](auto& desc) -> void { desc.mass_kg = -5.0F; }));
+  EXPECT_TRUE(is_refused([&](auto& desc) -> void { desc.mass_kg = kNaN; }));
+  EXPECT_TRUE(is_refused([](auto& desc) -> void { desc.friction = -1.0F; }));
+  EXPECT_TRUE(
+    is_refused([&](auto& desc) -> void { desc.gravity_factor = kInfinity; }));
+  EXPECT_TRUE(is_refused([&](auto& desc) -> void {
+    desc.shape = BoxShape { .extents = { 1.0F, kNaN, 1.0F } };
+  }));
+  EXPECT_TRUE(is_refused([&](auto& desc) -> void {
+    desc.shape = SphereShape { .radius = kInfinity };
+  }));
+  EXPECT_TRUE(is_refused([](auto& desc) -> void {
+    desc.shape = BoxShape { .extents = { 1.0F, 1.0e30F, 1.0F } };
+  }));
+  EXPECT_TRUE(is_refused(
+    [](auto& desc) -> void { desc.shape_local_scale = Vec3 { 1.0e30F }; }));
+
+  // Small, so that a push has a large effect.
+  const auto body_result = bodies.CreateBody(world_id,
+    body::BodyDesc {
+      .type = body::BodyType::kDynamic,
+      .shape = SphereShape { .radius = 0.001F },
+    });
+  ASSERT_TRUE(body_result.has_value());
+  const auto body_id = body_result.value();
+  const auto is_somewhere = [&]() -> bool {
+    const auto position = bodies.GetBodyPosition(world_id, body_id);
+    const auto rotation = bodies.GetBodyRotation(world_id, body_id);
+    return position.has_value() && IsInSimulationRange(position.value())
+      && rotation.has_value() && std::isfinite(glm::length(rotation.value()));
+  };
+
+  const auto push = [&](const Vec3& value) -> int {
+    return static_cast<int>(
+             bodies.SetLinearVelocity(world_id, body_id, value).has_value())
+      + static_cast<int>(
+        bodies.SetAngularVelocity(world_id, body_id, value).has_value())
+      + static_cast<int>(bodies.AddForce(world_id, body_id, value).has_value())
+      + static_cast<int>(
+        bodies.AddImpulse(world_id, body_id, value).has_value())
+      + static_cast<int>(
+        bodies.AddTorque(world_id, body_id, value).has_value());
+  };
+  for (const auto value : { kNaN, kInfinity, 1.0e38F }) {
+    EXPECT_EQ(push({ 0.0F, value, 0.0F }), 0) << value;
+    ASSERT_TRUE(worlds.Step(world_id, kStep, 1, kStep).has_value());
+    EXPECT_TRUE(is_somewhere()) << value;
+  }
+  EXPECT_EQ(push(Vec3 { kLargestAxisValue }), 5);
+  for (auto i = 0; i < 3; ++i) {
+    ASSERT_TRUE(worlds.Step(world_id, kStep, 1, kStep).has_value());
+    EXPECT_TRUE(is_somewhere());
+  }
   EXPECT_TRUE(worlds.DestroyWorld(world_id).has_value());
 }
 

@@ -181,39 +181,18 @@ auto TransformComponent::GetLocalMatrix() const -> Mat4
 }
 
 /*!
- Returns the world-space transformation matrix, computing it lazily if dirty.
- For root objects, this equals the local matrix. For child objects, this
- represents the concatenation of all parent transformations with the local
- matrix.
+ The scene computes the places of all nodes together, parents first, once in a
+ frame. This is what the last time has given, also when the node was written
+ since: then all places that are read in a frame are of one moment.
 
  @return Const reference to the 4x4 world transformation matrix.
- @note Matrix is computed lazily and cached until marked dirty.
- */
+ @note Aborts when no update has seen the component, see HasWorldTransform().
+*/
 auto TransformComponent::GetWorldMatrix() const -> const Mat4&
 {
-  // IMPORTANT: This method does NOT compute the world matrix itself. The
-  // world matrix MUST be computed externally by the scene management system
-  // through proper hierarchy traversal calling UpdateWorldTransform().
-  //
-  // Why this design?
-  // 1. Correct hierarchical transforms require parent-to-child traversal
-  // 2. Computing world = local here would be WRONG for child objects
-  // 3. A TransformComponent cannot know its position in the scene hierarchy
-  // 4. Only the SceneManager/SceneGraph has the full hierarchy context
-  //
-  // Proper usage:
-  // - SceneManager traverses the hierarchy (parent-first, depth-first)
-  // - For each node, calls UpdateWorldTransform(parent_world_matrix)
-  // - This method then returns the correctly computed cached result
-
-  // Requires UpdateWorldTransform() to have been called, and the transform
-  // component is not dirty (these two conditions are linked).
-  CHECK_F(!is_dirty_,
-    "expecting transforms to be up-to-date for node `{}`. "
-    "UpdateWorldTransform() has never been called! This TransformComponent "
-    "must be registered with the scene hierarchy and "
-    "UpdateWorldTransform() "
-    "must be called by the SceneManager before accessing world space data.",
+  CHECK_F(has_world_transform_,
+    "no place in the world for node `{}`: UpdateWorldTransform() has never "
+    "been called",
     meta_data_ ? meta_data_->GetName() : "unknown");
 
   return world_matrix_;
@@ -256,6 +235,7 @@ auto TransformComponent::TakeWorldMatrix(const Mat4& world_matrix) -> bool
     = std::bit_cast<Bits>(world_matrix) != std::bit_cast<Bits>(world_matrix_);
   world_matrix_ = world_matrix;
   is_dirty_ = false;
+  has_world_transform_ = true;
   return is_different;
 }
 

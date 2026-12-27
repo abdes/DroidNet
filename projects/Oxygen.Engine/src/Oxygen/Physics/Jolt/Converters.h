@@ -39,6 +39,7 @@
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/SimulationRange.h>
 
 namespace oxygen::physics::jolt {
 
@@ -184,12 +185,6 @@ inline auto IsNearlyEqual(const float lhs, const float rhs) noexcept -> bool
   return std::abs(lhs - rhs) <= 1e-5F;
 }
 
-inline auto IsFiniteTranslation(const Vec3& value) noexcept -> bool
-{
-  return std::isfinite(value.x) && std::isfinite(value.y)
-    && std::isfinite(value.z);
-}
-
 inline auto IsFiniteRotation(const Quat& value) noexcept -> bool
 {
   return std::isfinite(value.w) && std::isfinite(value.x)
@@ -249,7 +244,7 @@ inline auto IsUniformScale(const Vec3& value) noexcept -> bool
   return transforms::IsUniformScale(value);
 }
 
-inline auto IsFinitePositiveScale(const Vec3& value) noexcept -> bool
+inline auto IsFinitePositive(const Vec3& value) noexcept -> bool
 {
   return std::isfinite(value.x) && std::isfinite(value.y)
     && std::isfinite(value.z) && value.x > 0.0F && value.y > 0.0F
@@ -286,6 +281,14 @@ inline auto IgnoresScale(const ShapeVariant& shape) noexcept -> bool
   return HoldsAnyOf<PlaneShape, WorldBoundaryShape>(shape);
 }
 
+//! Whether all of `shape` is near enough for the simulation to compute with.
+inline auto HasUsableReach(const JPH::Shape& shape) -> bool
+{
+  const auto bounds = shape.GetLocalBounds();
+  return bounds.mMin.ReduceMin() >= -kLargestShapeReach
+    && bounds.mMax.ReduceMax() <= kLargestShapeReach;
+}
+
 //! Places `base_shape`, built from `source_shape`, at its local transform.
 template <typename ShapeVariant>
 inline auto ApplyShapeLocalTransform(const ShapeVariant& source_shape,
@@ -293,14 +296,14 @@ inline auto ApplyShapeLocalTransform(const ShapeVariant& source_shape,
   const Quat& local_rotation, const Vec3& local_scale)
   -> PhysicsResult<JPH::RefConst<JPH::Shape>>
 {
-  if (!IsFiniteTranslation(local_position)
+  if (!IsInSimulationRange(local_position)
     || !IsValidRotation(local_rotation)) {
     return Err(PhysicsError::kInvalidArgument);
   }
   const auto normalized_local_rotation = NormalizeRotation(local_rotation);
 
   if (!IgnoresScale(source_shape)) {
-    if (!IsFinitePositiveScale(local_scale)) {
+    if (!IsFinitePositive(local_scale)) {
       return Err(PhysicsError::kInvalidArgument);
     }
     if (!IsUniformScale(local_scale) && !AllowsNonUniformScale(source_shape)) {
@@ -324,6 +327,9 @@ inline auto ApplyShapeLocalTransform(const ShapeVariant& source_shape,
       base_shape.GetPtr()) };
   }
 
+  if (!HasUsableReach(*base_shape)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   return Ok(std::move(base_shape));
 }
 
@@ -362,14 +368,13 @@ struct ShapeBuilder final {
     -> PhysicsResult<JPH::RefConst<JPH::Shape>>
   {
     if constexpr (std::is_same_v<T, SphereShape>) {
-      if (value.radius <= 0.0F) {
+      if (!std::isfinite(value.radius) || value.radius <= 0.0F) {
         return Err(PhysicsError::kInvalidArgument);
       }
       return Ok(
         JPH::RefConst<JPH::Shape> { new JPH::SphereShape(value.radius) });
     } else if constexpr (std::is_same_v<T, BoxShape>) {
-      if (value.extents.x <= 0.0F || value.extents.y <= 0.0F
-        || value.extents.z <= 0.0F) {
+      if (!IsFinitePositive(value.extents)) {
         return Err(PhysicsError::kInvalidArgument);
       }
       // Jolt's convex radius must fit inside the box.
@@ -410,7 +415,9 @@ struct ShapeBuilder final {
       }));
     } else if constexpr (std::is_same_v<T, PlaneShape>) {
       const auto normal_len2 = glm::dot(value.normal, value.normal);
-      if (!(normal_len2 > 0.0F)) {
+      const auto has_direction
+        = std::isfinite(normal_len2) && normal_len2 > 0.0F;
+      if (!has_direction || !IsInSimulationRange(value.distance)) {
         return Err(PhysicsError::kInvalidArgument);
       }
       const auto normal = glm::normalize(value.normal);

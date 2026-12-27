@@ -135,7 +135,15 @@ public:
 
   //=== World Transform Access ===------------------------------------------//
 
-  //! Gets the cached world transformation matrix.
+  //! Whether an update of the scene has seen it. Before that, it has no place
+  //! in the world.
+  [[nodiscard]] auto HasWorldTransform() const noexcept -> bool
+  {
+    return has_world_transform_;
+  }
+
+  //! Gets the world transformation matrix of the last update. What was written
+  //! since is not in it.
   OXGN_SCN_NDAPI auto GetWorldMatrix() const -> const Mat4&;
 
   //! Updates world transform from parent's world matrix (used by scene
@@ -223,6 +231,8 @@ private:
 
   //! Dirty flag indicating world matrix cache needs re-computation.
   bool is_dirty_ = true;
+
+  bool has_world_transform_ = false;
 };
 
 OXYGEN_DIAGNOSTIC_POP

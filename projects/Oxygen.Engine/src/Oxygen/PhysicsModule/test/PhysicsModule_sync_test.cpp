@@ -1731,6 +1731,74 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   EXPECT_FALSE(event.node_b.has_value());
 }
 
+//! The bodies of characters are among those that are awake, and are no nodes of
+//! rigid bodies.
+NOLINT_TEST_F(PhysicsModuleSyncTest, CharactersDoNotCrowdOutBodies)
+{
+  auto sailor = scene_->CreateNode("sailor");
+  auto crate = scene_->CreateNode("crate");
+  const auto body = AttachBody(crate, body::BodyType::kDynamic);
+  ASSERT_HAS_VALUE(body);
+  ASSERT_HAS_VALUE(
+    ScenePhysics::AttachCharacter(observer_ptr<PhysicsModule> { module_.get() },
+      sailor, character::CharacterDesc {}));
+
+  constexpr auto kBodyOfSailor = BodyId { 1000U };
+  constexpr auto kPlace = Vec3 { 0.0F, 0.0F, 3.0F };
+  FakeState().active_transforms = {
+    { .body_id = kBodyOfSailor },
+    { .body_id = *body, .position = kPlace },
+  };
+  RunSceneMutation();
+  EXPECT_EQ(crate.GetTransform().GetLocalPosition(), kPlace);
+}
+
+//! The scene has not computed the places of these nodes yet.
+NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterStartsWhereItsNodeWasPutNow)
+{
+  auto ship = scene_->CreateNode("ship");
+  RunFrameStart();
+  scene_->Update();
+  ASSERT_TRUE(ship.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F }));
+  auto sailor = scene_->CreateChildNode(ship, "sailor");
+  ASSERT_HAS_VALUE(sailor);
+  ASSERT_TRUE(sailor->GetTransform().SetLocalPosition({ 0.0F, 2.0F, 0.0F }));
+
+  const auto attached = ScenePhysics::AttachCharacter(
+    observer_ptr<PhysicsModule> { module_.get() }, *sailor,
+    character::CharacterDesc {});
+  ASSERT_HAS_VALUE(attached);
+  EXPECT_EQ(
+    FakeState().characters.at(*attached).position, Vec3(10.0F, 2.0F, 0.0F));
+}
+
+//! Also in a scene without any rigid body.
+NOLINT_TEST_F(PhysicsModuleSyncTest, SoftBodyKeepsTheTurnOfThisFrame)
+{
+  auto sail = scene_->CreateNode("sail");
+  RunFrameStart();
+  scene_->Update();
+  constexpr auto kSettings = std::array<uint8_t, 1U> { 0x1U };
+  const auto soft_body
+    = module_->SoftBodies().CreateSoftBody(module_->GetWorldId(),
+      softbody::SoftBodyDesc {
+        .cluster_count = 4U,
+        .settings_blob = kSettings,
+      });
+  ASSERT_HAS_VALUE(soft_body);
+  module_->RegisterNodeAggregateMapping(sail.GetHandle(), soft_body.value(),
+    aggregate::AggregateAuthority::kSimulation);
+  FakeState().soft_bodies.at(soft_body.value()).state.center_of_mass
+    = Vec3 { 0.0F, 0.0F, 3.0F };
+
+  constexpr auto kTurned = Quat { 0.0F, 0.0F, 0.0F, 1.0F };
+  ASSERT_TRUE(sail.GetTransform().SetLocalRotation(kTurned));
+  RunSceneMutation();
+
+  EXPECT_EQ(sail.GetTransform().GetLocalPosition(), Vec3(0.0F, 0.0F, 3.0F));
+  EXPECT_EQ(sail.GetTransform().GetLocalRotation(), kTurned);
+}
+
 #ifndef NDEBUG
 NOLINT_TEST_F(PhysicsModuleSyncTest, OnFrameStartWrongPhase_Death)
 {

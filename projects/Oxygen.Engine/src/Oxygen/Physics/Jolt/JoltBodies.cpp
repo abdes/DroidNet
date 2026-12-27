@@ -42,6 +42,33 @@
 #include <Oxygen/Physics/Jolt/JoltShapes.h>
 #include <Oxygen/Physics/Jolt/JoltWorld.h>
 #include <Oxygen/Physics/PhysicsError.h>
+#include <Oxygen/Physics/SimulationRange.h>
+
+namespace {
+
+auto AreSettingsValid(const oxygen::physics::body::BodyDesc& desc) -> bool
+{
+  const auto is_positive_or_zero = [](const float value) -> bool {
+    return oxygen::physics::IsInSimulationRange(value) && value >= 0.0F;
+  };
+  const auto has_valid_mass = is_positive_or_zero(desc.mass_kg);
+  const auto has_valid_damping = is_positive_or_zero(desc.linear_damping)
+    && is_positive_or_zero(desc.angular_damping);
+  const auto has_valid_surface = is_positive_or_zero(desc.friction)
+    && is_positive_or_zero(desc.restitution);
+  return has_valid_mass && has_valid_damping && has_valid_surface
+    && oxygen::physics::IsInSimulationRange(desc.gravity_factor);
+}
+
+//! Whether a body can be put there.
+auto IsValidPose(const oxygen::Vec3& position, const oxygen::Quat& rotation)
+  -> bool
+{
+  return oxygen::physics::IsInSimulationRange(position)
+    && oxygen::physics::jolt::IsValidRotation(rotation);
+}
+
+} // namespace
 
 oxygen::physics::jolt::JoltBodies::JoltBodies(
   JoltWorld& world, JoltShapes& shapes)
@@ -65,10 +92,9 @@ auto oxygen::physics::jolt::JoltBodies::CreateBody(
   if (desc.type == body::BodyType::kDynamic && MustBeStatic(desc.shape)) {
     return Err(PhysicsError::kInvalidArgument);
   }
-  if (!IsFiniteTranslation(desc.initial_position)
-    || !IsFiniteTranslation(desc.shape_local_position)
-    || !IsValidRotation(desc.initial_rotation)
-    || !IsValidRotation(desc.shape_local_rotation)) {
+  if (!IsValidPose(desc.initial_position, desc.initial_rotation)
+    || !IsValidPose(desc.shape_local_position, desc.shape_local_rotation)
+    || !AreSettingsValid(desc)) {
     return Err(PhysicsError::kInvalidArgument);
   }
   const auto normalized_initial_rotation
@@ -292,6 +318,9 @@ auto oxygen::physics::jolt::JoltBodies::GetBodyRotation(
 auto oxygen::physics::jolt::JoltBodies::SetBodyPosition(const WorldId world_id,
   const BodyId body_id, const Vec3& position) -> PhysicsResult<void>
 {
+  if (!IsInSimulationRange(position)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -313,6 +342,9 @@ auto oxygen::physics::jolt::JoltBodies::SetBodyPosition(const WorldId world_id,
 auto oxygen::physics::jolt::JoltBodies::SetBodyRotation(const WorldId world_id,
   const BodyId body_id, const Quat& rotation) -> PhysicsResult<void>
 {
+  if (!IsValidRotation(rotation)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -335,6 +367,9 @@ auto oxygen::physics::jolt::JoltBodies::SetBodyPose(const WorldId world_id,
   const BodyId body_id, const Vec3& position, const Quat& rotation)
   -> PhysicsResult<void>
 {
+  if (!IsValidPose(position, rotation)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -358,6 +393,9 @@ auto oxygen::physics::jolt::JoltBodies::TeleportBody(const WorldId world_id,
   const BodyId body_id, const Vec3& position, const Quat& rotation)
   -> PhysicsResult<void>
 {
+  if (!IsValidPose(position, rotation)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -463,6 +501,9 @@ auto oxygen::physics::jolt::JoltBodies::SetLinearVelocity(
   const WorldId world_id, const BodyId body_id, const Vec3& velocity)
   -> PhysicsResult<void>
 {
+  if (!IsInSimulationRange(velocity)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -486,6 +527,9 @@ auto oxygen::physics::jolt::JoltBodies::SetAngularVelocity(
   const WorldId world_id, const BodyId body_id, const Vec3& velocity)
   -> PhysicsResult<void>
 {
+  if (!IsInSimulationRange(velocity)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -508,6 +552,9 @@ auto oxygen::physics::jolt::JoltBodies::SetAngularVelocity(
 auto oxygen::physics::jolt::JoltBodies::AddForce(const WorldId world_id,
   const BodyId body_id, const Vec3& force) -> PhysicsResult<void>
 {
+  if (!IsInSimulationRange(force)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -530,6 +577,9 @@ auto oxygen::physics::jolt::JoltBodies::AddForce(const WorldId world_id,
 auto oxygen::physics::jolt::JoltBodies::AddImpulse(const WorldId world_id,
   const BodyId body_id, const Vec3& impulse) -> PhysicsResult<void>
 {
+  if (!IsInSimulationRange(impulse)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -552,6 +602,9 @@ auto oxygen::physics::jolt::JoltBodies::AddImpulse(const WorldId world_id,
 auto oxygen::physics::jolt::JoltBodies::AddTorque(const WorldId world_id,
   const BodyId body_id, const Vec3& torque) -> PhysicsResult<void>
 {
+  if (!IsInSimulationRange(torque)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);
@@ -575,6 +628,9 @@ auto oxygen::physics::jolt::JoltBodies::MoveKinematic(const WorldId world_id,
   const BodyId body_id, const Vec3& target_position,
   const Quat& target_rotation, const float delta_time) -> PhysicsResult<void>
 {
+  if (!IsValidPose(target_position, target_rotation)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   if (delta_time <= 0.0F) {
     return Err(PhysicsError::kInvalidArgument);
   }
@@ -637,6 +693,9 @@ auto oxygen::physics::jolt::JoltBodies::MoveKinematicBatch(
       != JPH::EMotionType::Kinematic) {
       return Err(PhysicsError::kInvalidArgument);
     }
+    if (!IsValidPose(target_positions[i], target_rotations[i])) {
+      return Err(PhysicsError::kInvalidArgument);
+    }
 
     body_interface->MoveKinematic(jolt_body_id,
       ToJoltRVec3(target_positions[i]), ToJoltQuat(target_rotations[i]),
@@ -650,6 +709,9 @@ auto oxygen::physics::jolt::JoltBodies::AddBodyShape(const WorldId world_id,
   const BodyId body_id, const ShapeId shape_id, const Vec3& local_position,
   const Quat& local_rotation) -> PhysicsResult<ShapeInstanceId>
 {
+  if (!IsValidPose(local_position, local_rotation)) {
+    return Err(PhysicsError::kInvalidArgument);
+  }
   auto* world = world_.get();
   if (world == nullptr) {
     return Err(PhysicsError::kNotInitialized);

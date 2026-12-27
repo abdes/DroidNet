@@ -36,15 +36,6 @@ namespace {
     scene::SceneNode node;
   };
 
-  auto IsNodeInActiveScene(const scene::SceneNode& node,
-    const observer_ptr<scene::Scene> scene_ref) -> bool
-  {
-    if ((scene_ref == nullptr) || !node.IsValid()) {
-      return false;
-    }
-    return node.GetHandle().GetSceneId() == scene_ref->GetId();
-  }
-
   auto IsMutationAllowedPhase(lua_State* state) -> bool
   {
     const auto phase = GetActiveEventPhase(state);
@@ -334,7 +325,7 @@ namespace {
       lua_pushboolean(state, 0);
       return 1;
     }
-    lua_pushboolean(state, scene_ref->DestroyNode(*node) ? 1 : 0);
+    lua_pushboolean(state, DestroyNodeAlone(*scene_ref, *node) ? 1 : 0);
     return 1;
   }
 
@@ -968,6 +959,24 @@ auto GetScene(lua_State* state) -> observer_ptr<scene::Scene>
     return nullptr;
   }
   return context->GetScene();
+}
+
+auto IsNodeInActiveScene(
+  const scene::SceneNode& node, const observer_ptr<scene::Scene> scene) -> bool
+{
+  return scene != nullptr && scene->Contains(node);
+}
+
+auto DestroyNodeAlone(scene::Scene& scene, scene::SceneNode& node) -> bool
+{
+  if (node.HasChildren()) {
+    LOG_F(WARNING,
+      "node '{}' has children and stays: use destroy_hierarchy to remove it "
+      "with all below",
+      node.GetName());
+    return false;
+  }
+  return scene.DestroyNode(node);
 }
 
 auto TryCheckVec3(lua_State* state, const int index, Vec3& out) -> bool

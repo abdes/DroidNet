@@ -363,10 +363,7 @@ push, or a body beside it is teleported or deleted (S11). _Not built_
 below it was deleted. The stack hangs in the air until something touches it.
 
 A soft body is asked for its place in every frame. Its node is put at the centre
-of its mass and keeps its rotation. _Not built_
-([#175](https://github.com/abdes/DroidNet/issues/175)): this
-[does not happen](../../src/Oxygen/PhysicsModule/PhysicsModule.cpp) in a scene
-without any rigid body.
+of its mass and keeps its rotation.
 
 ### Beginning and end
 

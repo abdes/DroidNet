@@ -10,9 +10,11 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/Shape.h>
+#include <Oxygen/Physics/SimulationRange.h>
 
 struct lua_State;
 
@@ -149,6 +151,33 @@ auto IsAttachAllowed(lua_State* state) -> bool;
 auto IsCommandAllowed(lua_State* state) -> bool;
 auto IsAggregateMutationAllowed(lua_State* state) -> bool;
 auto IsEventDrainAllowed(lua_State* state) -> bool;
+
+//! The numbers that a setting may have.
+struct NumberRange final {
+  float least { -physics::kLargestAxisValue };
+  float largest { physics::kLargestAxisValue };
+};
+
+inline constexpr auto kPositiveOrZero = NumberRange { .least = 0.0F };
+
+// These read what a script gives. A value of the wrong kind, one that is not
+// finite and one out of its range end the call with an error, which names the
+// function that the script has called.
+
+//! A number in the table at `table_index`, or `fallback` when it has none.
+auto CheckNumberField(lua_State* state, int table_index, const char* field,
+  float fallback, NumberRange range = {}) -> float;
+//! A vector in the table at `table_index`, or `fallback` when it has none.
+auto CheckVec3Field(lua_State* state, int table_index, const char* field,
+  const Vec3& fallback, NumberRange range = {}) -> Vec3;
+//! A rotation in the table at `table_index`, or none when it has none.
+auto CheckRotationField(lua_State* state, int table_index, const char* field)
+  -> Quat;
+//! The vector at `index`, which the script knows as `name`.
+auto CheckVec3(lua_State* state, int index, const char* name,
+  NumberRange range = {}) -> Vec3;
+//! The rotation at `index`, which the script knows as `name`.
+auto CheckRotation(lua_State* state, int index, const char* name) -> Quat;
 
 OXGN_SCRP_API auto ParseCollisionShape(lua_State* state, int table_index)
   -> physics::CollisionShape;

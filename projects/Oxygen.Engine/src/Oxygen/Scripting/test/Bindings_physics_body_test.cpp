@@ -89,7 +89,6 @@ protected:
     context_.SetScene(observer_ptr<scene::Scene> { scene_.get() });
   }
 
-protected:
   std::shared_ptr<scene::Scene> scene_;
   engine::FrameContext context_;
   oxygen::physics::test::detail::FakePhysicsSystem* fake_system_ { nullptr };
@@ -238,6 +237,68 @@ end
     const auto errors = context_.GetErrors();
     FAIL() << (errors.empty() ? std::string("unknown scripting error")
                               : errors.front().message);
+  }
+}
+
+//! A number that makes no sense is an error that names the function, and
+//! nothing has changed.
+NOLINT_TEST_F(PhysicsBodyBindingsTest, NumbersThatMakeNoSenseAreErrors)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  SetupTestContext();
+
+  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+local crate
+function on_scene_mutation()
+  crate = oxygen.scene.create_node("Crate", nil)
+end
+
+local function refuses(name, call, ...)
+  local ok, message = pcall(call, ...)
+  assert(not ok, name .. " accepts it")
+  assert(string.find(message, name, 1, true), message)
+end
+
+function on_gameplay()
+  local nan, inf = 0 / 0, 1 / 0
+  local body = oxygen.physics.body
+  local bad = { vector.create(nan, 0, 0), vector.create(0, inf, 0),
+    vector.create(0, 0, 1e38) }
+
+  for _, settings in ipairs({
+    { mass_kg = -5 }, { mass_kg = nan }, { linear_damping = -1 },
+    { gravity_factor = inf },
+    { shape = { type = "sphere", radius = nan } },
+    { shape = { type = "capsule", half_height = -1 } },
+    { shape = { type = "box", extents = bad[1] } },
+    { shape = { type = "box", half_extents = vector.create(1, -1, 1) } },
+    { shape = { type = "plane", normal = bad[2] } },
+  }) do
+    refuses("attach", body.attach, crate, settings)
+  end
+  assert(body.get(crate) == nil)
+
+  local handle = body.attach(crate, { body_type = "dynamic", mass_kg = 5 })
+  assert(handle ~= nil)
+  for _, value in ipairs(bad) do
+    for _, name in ipairs({ "set_linear_velocity", "set_angular_velocity",
+      "add_force", "add_impulse", "add_torque" }) do
+      refuses(name, handle[name], handle, value)
+    end
+  end
+  assert(handle:get_linear_velocity() == vector.create(0, 0, 0))
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "physics_body_numbers" },
+  });
+  ASSERT_TRUE(hook_result.ok) << hook_result.message;
+
+  RunSceneMutationPhase(module, *physics_module_, observer_ptr { &context_ });
+  RunGameplayPhase(module, *physics_module_, observer_ptr { &context_ });
+  for (const auto& error : context_.GetErrors()) {
+    ADD_FAILURE() << error.message;
   }
 }
 

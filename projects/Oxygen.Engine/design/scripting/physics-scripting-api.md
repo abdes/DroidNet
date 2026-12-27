@@ -282,15 +282,10 @@ corrected.
 
 The code departs from this design in these places:
 
-- **A script can end the game.** A push or a speed that is not finite is
-  accepted, and the next step crashes (P8). So does a box whose size is not a
-  number. A very large force does the same. Removing a joint after one of its
-  bodies is gone crashes (P7), and so does a hull whose data is not what the
-  cook has made ([#257](https://github.com/abdes/DroidNet/issues/257),
-  [#258](https://github.com/abdes/DroidNet/issues/258),
+- **A script can end the game.** Removing a joint after one of its bodies is
+  gone crashes (P7), and so does a hull whose data is not what the cook has made
+  ([#258](https://github.com/abdes/DroidNet/issues/258),
   [#259](https://github.com/abdes/DroidNet/issues/259)).
-- **A mass of minus five is accepted**, and the body falls like any other
-  ([#257](https://github.com/abdes/DroidNet/issues/257)).
 - **`shape_id` takes only the form.** Its place, its scale and that it only
   notices are lost without a word. `add_shape` does not help: it uses the place
   that it is given ([#267](https://github.com/abdes/DroidNet/issues/267)).
@@ -327,12 +322,6 @@ The code departs from this design in these places:
   instead ([#180](https://github.com/abdes/DroidNet/issues/180)).
 - **A wrong phase is an answer, and not an error.**
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
-- **A character on a node that was made or moved in this frame ends the game**,
-  because its [place in the world](scene-scripting-api.md#what-is-not-so-yet) is
-  read ([#254](https://github.com/abdes/DroidNet/issues/254)).
-- **Turning the node of a soft body ends the game**, for the same reason: the
-  physics module reads its place in the world before the scene has computed it
-  ([#254](https://github.com/abdes/DroidNet/issues/254)).
 - **A body starts at the origin of the world** (P2)
   ([#185](https://github.com/abdes/DroidNet/issues/185)), a second body is
   accepted ([#173](https://github.com/abdes/DroidNet/issues/173)), and there is
@@ -347,18 +336,23 @@ The code departs from this design in these places:
 
 ## Decisions
 
-| #   | Decision                                           | Why                                                                                                                    | Rejected                                                                                             |
-| --- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| D1  | A script speaks of nodes                           | It knows them, and they say what the thing is                                                                          | Identifiers of bodies. They are what the first version gave, and the crane could not call the guard  |
-| D2  | All orders are allowed in scene mutation too       | Physics takes them right before the next step, which comes after both                                                  | Only in gameplay, as it was. The script would have to keep an order for the next frame, with no gain |
-| D3  | Pushes and questions are allowed in the fixed step | Scripts have their turn before physics, so nothing is being computed, and a steady force is the same at any frame rate | Refuse them, as it was. A steady force would depend on the number of pictures a second               |
-| D4  | Handles have a kind                                | A joint cannot be given where a body belongs                                                                           | Plain numbers. They are mixed up, and the mistake is seen as an odd movement                         |
-| D5  | Looking at the parents is asked for by name        | A guess would steer the vehicle of somebody else                                                                       | `get` that climbs up when it finds nothing                                                           |
-| D6  | Vehicles and soft bodies come from cooked content  | They need data that is prepared                                                                                        | Bytes of the physics engine in a script. They are different for each engine and each version of it   |
-| D7  | The settings of the world are not for scripts      | Gravity and steps are the same for all, and belong to the scene                                                        | Let each script change them                                                                          |
+| #   | Decision                                                 | Why                                                                                                                    | Rejected                                                                                                                                      |
+| --- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | A script speaks of nodes                                 | It knows them, and they say what the thing is                                                                          | Identifiers of bodies. They are what the first version gave, and the crane could not call the guard                                           |
+| D2  | All orders are allowed in scene mutation too             | Physics takes them right before the next step, which comes after both                                                  | Only in gameplay, as it was. The script would have to keep an order for the next frame, with no gain                                          |
+| D3  | Pushes and questions are allowed in the fixed step       | Scripts have their turn before physics, so nothing is being computed, and a steady force is the same at any frame rate | Refuse them, as it was. A steady force would depend on the number of pictures a second                                                        |
+| D4  | Handles have a kind                                      | A joint cannot be given where a body belongs                                                                           | Plain numbers. They are mixed up, and the mistake is seen as an odd movement                                                                  |
+| D5  | Looking at the parents is asked for by name              | A guess would steer the vehicle of somebody else                                                                       | `get` that climbs up when it finds nothing                                                                                                    |
+| D6  | Vehicles and soft bodies come from cooked content        | They need data that is prepared                                                                                        | Bytes of the physics engine in a script. They are different for each engine and each version of it                                            |
+| D7  | The settings of the world are not for scripts            | Gravity and steps are the same for all, and belong to the scene                                                        | Let each script change them                                                                                                                   |
+| D8  | There is a largest number for a push, a speed and a size | The simulation squares them, also after dividing by a small mass, and then they are no numbers any more                | To take every finite number: a push of 1e38 crashes the next step. Or to cut off what is too large: the script would not learn of its mistake |
 
 ## Limits
 
+- **The largest push and speed** is 1e9 along each axis, in its unit: thirty
+  times the thrust of the largest rockets. No part of a shape is further than
+  1,000 km from the middle of its body. More is an error, like a number that is
+  not finite (P8). A mass, a damping and a friction are not negative.
 - **An order needs a step.** At 144 pictures a second, most frames have none, so
   several orders can come together. Pushes add up, and of two speeds the last
   one counts.

@@ -145,7 +145,7 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 | --------- | --- | ----- | ----------------------------------------------------------------------------- | ---------------------- |
 | [PH-01] ¹ | ⬜  | Next  | A cooked scene has its physics in every program that plays it, the player too | [In full][PH-01]       |
 
-1. It comes after [SR-02], and before [VX-VIS-01] and [SN-01].
+1. It comes first. [VX-VIS-01] follows, and it has to be done before [SN-01].
 
 ### 🔁 Runtime
 
@@ -165,9 +165,7 @@ Lua scripts: their API, their life and their errors.
 | Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it |
 | --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | [SR-01]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
-| [SR-02] ¹ | ⬜  | Next             | No script and no script file can end the game or the engine: five crashes are gone                                                                                                                                                                                | [In full][SR-02]       |
-
-1. It comes first. [PH-01] follows, and then [VX-VIS-01].
+| [SR-02]   | ✅  | Done             | No script and no script file can end the game or the engine: five crashes are gone                                                                                                                                                                                | [In full][SR-02]       |
 
 Smaller work, in its issue: the clang-tidy findings of the test that reloads
 scripts ([#43]).
@@ -421,7 +419,6 @@ Physics while it runs, and how a scene describes it.
 | [#172]                                  | 🐞  | Bug               | One contact is reported many times                                 |
 | [#173]                                  | 🐞  | Bug               | Two bodies on one node                                             |
 | [#174]                                  | 🐞  | Bug               | Wrong place below some parents                                     |
-| [#175]                                  | 🐞  | Bug               | Soft bodies alone in a scene stand still                           |
 | [#176]                                  | 🐞  | Bug               | Tethers are never created                                          |
 | [#177]                                  | 🐞  | Bug               | A world boundary is a solid box                                    |
 | [#185]                                  | 🐞  | Bug               | A scripted body starts at the origin                               |
@@ -516,10 +513,10 @@ starts from.
 
 ### SR-02
 
-**A script cannot end the game.** Five faults do so today. A script that is
-wrong must get an error, and the game goes on:
+**A script cannot end the game.** Five faults did so. Now a script that is wrong
+gets an error or an answer, and the game goes on:
 
-| Issue  | What ends the game or the engine                                      |
+| Issue  | What ended the game or the engine                                     |
 | ------ | --------------------------------------------------------------------- |
 | [#254] | Reading the world position of a node that was moved in the same frame |
 | [#255] | Removing a node that has children                                     |
@@ -527,7 +524,8 @@ wrong must get an error, and the game goes on:
 | [#257] | A push that is not a finite number                                    |
 | [#243] | Deleting a folder while scripts are watched                           |
 
-It is done when each issue has what its "Done when" asks for.
+Each issue has its test. Three more crashes are still open: [#258], [#259] and
+[#260].
 
 Belongs to: Scripting, with parts in the scene and in physics
 
@@ -1591,7 +1589,6 @@ original text is in Git:
 [#172]: https://github.com/abdes/DroidNet/issues/172
 [#173]: https://github.com/abdes/DroidNet/issues/173
 [#174]: https://github.com/abdes/DroidNet/issues/174
-[#175]: https://github.com/abdes/DroidNet/issues/175
 [#176]: https://github.com/abdes/DroidNet/issues/176
 [#177]: https://github.com/abdes/DroidNet/issues/177
 [#179]: https://github.com/abdes/DroidNet/issues/179

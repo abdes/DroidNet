@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -139,59 +138,18 @@ namespace {
     }
     lua_pop(state, 1);
 
-    lua_getfield(state, desc_index, "mass_kg");
-    if (lua_isnil(state, -1) == 0) {
-      desc.mass_kg = static_cast<float>(luaL_checknumber(state, -1));
-      if (!std::isfinite(desc.mass_kg)) {
-        luaL_error(state, "mass_kg must be finite");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "linear_damping");
-    if (lua_isnil(state, -1) == 0) {
-      desc.linear_damping = static_cast<float>(luaL_checknumber(state, -1));
-      if (!std::isfinite(desc.linear_damping)) {
-        luaL_error(state, "linear_damping must be finite");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "angular_damping");
-    if (lua_isnil(state, -1) == 0) {
-      desc.angular_damping = static_cast<float>(luaL_checknumber(state, -1));
-      if (!std::isfinite(desc.angular_damping)) {
-        luaL_error(state, "angular_damping must be finite");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "gravity_factor");
-    if (lua_isnil(state, -1) == 0) {
-      desc.gravity_factor = static_cast<float>(luaL_checknumber(state, -1));
-      if (!std::isfinite(desc.gravity_factor)) {
-        luaL_error(state, "gravity_factor must be finite");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "friction");
-    if (lua_isnil(state, -1) == 0) {
-      desc.friction = static_cast<float>(luaL_checknumber(state, -1));
-      if (!std::isfinite(desc.friction)) {
-        luaL_error(state, "friction must be finite");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "restitution");
-    if (lua_isnil(state, -1) == 0) {
-      desc.restitution = static_cast<float>(luaL_checknumber(state, -1));
-      if (!std::isfinite(desc.restitution)) {
-        luaL_error(state, "restitution must be finite");
-      }
-    }
-    lua_pop(state, 1);
+    desc.mass_kg = CheckNumberField(
+      state, desc_index, "mass_kg", desc.mass_kg, kPositiveOrZero);
+    desc.linear_damping = CheckNumberField(state, desc_index, "linear_damping",
+      desc.linear_damping, kPositiveOrZero);
+    desc.angular_damping = CheckNumberField(state, desc_index,
+      "angular_damping", desc.angular_damping, kPositiveOrZero);
+    desc.gravity_factor = CheckNumberField(
+      state, desc_index, "gravity_factor", desc.gravity_factor);
+    desc.friction = CheckNumberField(
+      state, desc_index, "friction", desc.friction, kPositiveOrZero);
+    desc.restitution = CheckNumberField(
+      state, desc_index, "restitution", desc.restitution, kPositiveOrZero);
 
     lua_getfield(state, desc_index, "collision_layer");
     if (lua_isnil(state, -1) == 0) {
@@ -466,11 +424,7 @@ namespace {
     if (RejectStaticMutation(state, "set_linear_velocity", handle)) {
       return 1;
     }
-    Vec3 velocity {};
-    if (!TryCheckVec3(state, 2, velocity)) {
-      luaL_error(
-        state, "physics.body_handle.set_linear_velocity expects vec3 velocity");
-    }
+    const auto velocity = CheckVec3(state, 2, "velocity");
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
@@ -494,11 +448,7 @@ namespace {
     if (RejectStaticMutation(state, "set_angular_velocity", handle)) {
       return 1;
     }
-    Vec3 velocity {};
-    if (!TryCheckVec3(state, 2, velocity)) {
-      luaL_error(state,
-        "physics.body_handle.set_angular_velocity expects vec3 velocity");
-    }
+    const auto velocity = CheckVec3(state, 2, "velocity");
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
@@ -522,10 +472,7 @@ namespace {
     if (RejectStaticMutation(state, "add_force", handle)) {
       return 1;
     }
-    Vec3 force {};
-    if (!TryCheckVec3(state, 2, force)) {
-      luaL_error(state, "physics.body_handle.add_force expects vec3 force");
-    }
+    const auto force = CheckVec3(state, 2, "force");
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
@@ -549,10 +496,7 @@ namespace {
     if (RejectStaticMutation(state, "add_impulse", handle)) {
       return 1;
     }
-    Vec3 impulse {};
-    if (!TryCheckVec3(state, 2, impulse)) {
-      luaL_error(state, "physics.body_handle.add_impulse expects vec3 impulse");
-    }
+    const auto impulse = CheckVec3(state, 2, "impulse");
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
@@ -576,10 +520,7 @@ namespace {
     if (RejectStaticMutation(state, "add_torque", handle)) {
       return 1;
     }
-    Vec3 torque {};
-    if (!TryCheckVec3(state, 2, torque)) {
-      luaL_error(state, "physics.body_handle.add_torque expects vec3 torque");
-    }
+    const auto torque = CheckVec3(state, 2, "torque");
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushboolean(state, 0);
@@ -609,18 +550,10 @@ namespace {
     Vec3 local_position { 0.0F, 0.0F, 0.0F };
     Quat local_rotation { 1.0F, 0.0F, 0.0F, 0.0F };
     if (lua_isnoneornil(state, 3) == 0) {
-      if (!TryCheckVec3(state, 3, local_position)) {
-        luaL_error(
-          state, "physics.body_handle.add_shape local_position must be vec3");
-      }
+      local_position = CheckVec3(state, 3, "local_position");
     }
     if (lua_isnoneornil(state, 4) == 0) {
-      const auto q = TryCheckQuat(state, 4);
-      if (q == nullptr) {
-        luaL_error(
-          state, "physics.body_handle.add_shape local_rotation must be quat");
-      }
-      local_rotation = Quat { q->w, q->x, q->y, q->z };
+      local_rotation = CheckRotation(state, 4, "local_rotation");
     }
 
     const auto physics_module = GetPhysicsModule(state);

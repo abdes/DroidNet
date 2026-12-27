@@ -55,6 +55,8 @@ set(
 
 set(
   OXYGEN_PHYSICS_MODULE_PRIVATE_SOURCES
+  "Internal/NodePlace.cpp"
+  "Internal/NodePlace.h"
   "PhysicsModule.cpp"
   "ScenePhysics.cpp"
 )

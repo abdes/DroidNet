@@ -517,7 +517,7 @@ public:
  // Scene-aware operations
  transform.LookAt({ 0, 0, 0 }); // Point toward origin
 
- // Safe access to world transforms (computed lazily during scene updates)
+ // The place in the world, as the last update of the scene has found it
  if (auto worldPos = transform.GetWorldPosition()) {
    // Use world position...
  }
@@ -594,7 +594,10 @@ public:
   //! Applies a scaling factor to the current scale.
   OXGN_SCN_API auto Scale(const Vec3& scale_factor) noexcept -> bool;
 
-  //=== World Transform Access (Respects Caching) ===-------------------------//
+  //=== World Transform Access ===-------------------------------------------//
+
+  // All of them give the place of the last update of the scene, and nothing for
+  // a node that no update has seen yet.
 
   //! Gets the world transformation matrix.
   OXGN_SCN_NDAPI auto GetWorldMatrix() const noexcept -> std::optional<Mat4>;

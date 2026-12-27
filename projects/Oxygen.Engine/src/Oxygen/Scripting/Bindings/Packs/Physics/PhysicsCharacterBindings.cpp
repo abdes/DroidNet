@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cmath>
 #include <cstdint>
 
 #include <lua.h>
@@ -15,6 +14,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Physics/Character/CharacterController.h>
 #include <Oxygen/Physics/Handles.h>
+#include <Oxygen/Physics/SimulationRange.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
@@ -57,56 +57,25 @@ namespace {
     }
     lua_pop(state, 1);
 
-    lua_getfield(state, desc_index, "mass_kg");
-    if (lua_isnil(state, -1) == 0) {
-      desc.mass_kg = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "max_slope_angle");
-    if (lua_isnil(state, -1) == 0) {
-      desc.max_slope_angle_radians
-        = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "step_height");
-    if (lua_isnil(state, -1) == 0) {
-      desc.step_height = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "step_down_distance");
-    if (lua_isnil(state, -1) == 0) {
-      desc.step_down_distance = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "max_strength");
-    if (lua_isnil(state, -1) == 0) {
-      desc.max_strength = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "character_padding");
-    if (lua_isnil(state, -1) == 0) {
-      desc.character_padding = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "penetration_recovery_speed");
-    if (lua_isnil(state, -1) == 0) {
-      desc.penetration_recovery_speed
-        = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "predictive_contact_distance");
-    if (lua_isnil(state, -1) == 0) {
-      desc.predictive_contact_distance
-        = static_cast<float>(luaL_checknumber(state, -1));
-    }
-    lua_pop(state, 1);
+    desc.mass_kg = CheckNumberField(
+      state, desc_index, "mass_kg", desc.mass_kg, kPositiveOrZero);
+    desc.max_slope_angle_radians = CheckNumberField(state, desc_index,
+      "max_slope_angle", desc.max_slope_angle_radians,
+      NumberRange { .least = 0.0F, .largest = oxygen::math::HalfPi });
+    desc.step_height = CheckNumberField(
+      state, desc_index, "step_height", desc.step_height, kPositiveOrZero);
+    desc.step_down_distance = CheckNumberField(state, desc_index,
+      "step_down_distance", desc.step_down_distance, kPositiveOrZero);
+    desc.max_strength = CheckNumberField(
+      state, desc_index, "max_strength", desc.max_strength, kPositiveOrZero);
+    desc.character_padding = CheckNumberField(state, desc_index,
+      "character_padding", desc.character_padding, kPositiveOrZero);
+    desc.penetration_recovery_speed = CheckNumberField(state, desc_index,
+      "penetration_recovery_speed", desc.penetration_recovery_speed,
+      NumberRange { .least = 0.0F, .largest = 1.0F });
+    desc.predictive_contact_distance
+      = CheckNumberField(state, desc_index, "predictive_contact_distance",
+        desc.predictive_contact_distance, kPositiveOrZero);
 
     lua_getfield(state, desc_index, "collision_layer");
     if (lua_isnil(state, -1) == 0) {
@@ -131,17 +100,6 @@ namespace {
       };
     }
     lua_pop(state, 1);
-
-    if (!std::isfinite(desc.mass_kg)
-      || !std::isfinite(desc.max_slope_angle_radians)
-      || !std::isfinite(desc.step_height)
-      || !std::isfinite(desc.step_down_distance)
-      || !std::isfinite(desc.max_strength)
-      || !std::isfinite(desc.character_padding)
-      || !std::isfinite(desc.penetration_recovery_speed)
-      || !std::isfinite(desc.predictive_contact_distance)) {
-      luaL_error(state, "character descriptor numeric fields must be finite");
-    }
 
     return desc;
   }
@@ -258,10 +216,7 @@ namespace {
     }
 
     const auto& handle = CheckCharacterHandle(state, 1);
-    Vec3 velocity {};
-    if (!TryCheckVec3(state, 2, velocity)) {
-      luaL_error(state, "character:move expects velocity vector");
-    }
+    const auto velocity = CheckVec3(state, 2, "velocity");
 
     // Signature: handle:move(velocity, jump_pressed?, dt)
     // jump_pressed is optional; detect by checking if arg 3 is boolean.
@@ -277,7 +232,7 @@ namespace {
     }
 
     const auto dt = static_cast<float>(luaL_checknumber(state, dt_arg_index));
-    if (!std::isfinite(dt) || dt <= 0.0F) {
+    if (!physics::IsInSimulationRange(dt) || dt <= 0.0F) {
       luaL_error(state, "character:move dt must be a positive finite number");
     }
 

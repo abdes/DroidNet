@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <vector>
 
@@ -306,6 +307,41 @@ NOLINT_TEST_F(SceneNodeTransformTest, EachChangeOfThePlaceIsNoted)
   }
   EXPECT_TRUE(scene_->UnregisterObserver(
     oxygen::observer_ptr<oxygen::scene::ISceneObserver> { &observer }));
+}
+
+//! All places in the world are those of the last update, also that of a node
+//! which was written since.
+NOLINT_TEST_F(SceneNodeTransformTest, WorldPlaceIsThatOfTheLastUpdate)
+{
+  auto node = scene_->CreateNode("Crate");
+  auto transform = node.GetTransform();
+  ASSERT_TRUE(transform.SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
+  EXPECT_EQ(transform.GetWorldMatrix(), std::nullopt);
+  EXPECT_EQ(transform.GetWorldPosition(), std::nullopt);
+  EXPECT_EQ(transform.GetWorldRotation(), std::nullopt);
+  EXPECT_EQ(transform.GetWorldScale(), std::nullopt);
+
+  scene_->Update();
+  ASSERT_TRUE(transform.SetLocalPosition({ 5.0F, 0.0F, 0.0F }));
+  EXPECT_EQ(transform.GetWorldPosition(), ::oxygen::Vec3(1.0F, 0.0F, 0.0F));
+
+  scene_->Update();
+  EXPECT_EQ(transform.GetWorldPosition(), ::oxygen::Vec3(5.0F, 0.0F, 0.0F));
+}
+
+NOLINT_TEST_F(SceneNodeTransformTest, LookAtNeedsAPlaceInTheWorld)
+{
+  auto node = scene_->CreateNode("Crane");
+  auto transform = node.GetTransform();
+  EXPECT_FALSE(transform.LookAt({ 0.0F, -10.0F, 0.0F }));
+
+  scene_->Update();
+  ASSERT_TRUE(transform.SetLocalPosition({ 0.0F, -20.0F, 0.0F }));
+  EXPECT_TRUE(transform.LookAt({ 0.0F, -10.0F, 0.0F }));
+  const auto rotation = transform.GetLocalRotation();
+  ASSERT_HAS_VALUE(rotation);
+  EXPECT_NEAR((*rotation * ::oxygen::space::move::Forward).y, -1.0F, 1.0e-5F)
+    << "seen from where it was in the last update";
 }
 
 } // namespace

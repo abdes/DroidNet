@@ -44,31 +44,12 @@ namespace {
       desc.geometry = ParseCollisionShape(state, desc_index);
     }
 
-    lua_getfield(state, desc_index, "local_position");
-    if (lua_isnil(state, -1) == 0) {
-      if (!TryCheckVec3(state, -1, desc.local_position)) {
-        luaL_error(state, "local_position must be a vector");
-      }
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "local_rotation");
-    if (lua_isnil(state, -1) == 0) {
-      const auto q = TryCheckQuat(state, -1);
-      if (q == nullptr) {
-        luaL_error(state, "local_rotation must be a quaternion");
-      }
-      desc.local_rotation = Quat { q->w, q->x, q->y, q->z };
-    }
-    lua_pop(state, 1);
-
-    lua_getfield(state, desc_index, "local_scale");
-    if (lua_isnil(state, -1) == 0) {
-      if (!TryCheckVec3(state, -1, desc.local_scale)) {
-        luaL_error(state, "local_scale must be a vector");
-      }
-    }
-    lua_pop(state, 1);
+    desc.local_position = CheckVec3Field(
+      state, desc_index, "local_position", desc.local_position);
+    desc.local_rotation
+      = CheckRotationField(state, desc_index, "local_rotation");
+    desc.local_scale
+      = CheckVec3Field(state, desc_index, "local_scale", desc.local_scale);
 
     lua_getfield(state, desc_index, "is_sensor");
     if (lua_isnil(state, -1) == 0) {
