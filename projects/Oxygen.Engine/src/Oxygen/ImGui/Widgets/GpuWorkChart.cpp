@@ -230,8 +230,8 @@ namespace {
       points.push_back(
         ImVec2 { origin.x + (step * static_cast<float>(index)), y_of(ms) });
     }
-    draw->AddPolyline(points.data(), static_cast<int>(points.size()),
-      kSparklineColor, ImDrawFlags_None, 1.5F);
+    draw->AddPolyline(
+      points.data(), static_cast<int>(points.size()), kSparklineColor, 1.5F);
     draw->AddCircleFilled(points.back(), 2.5F, kSparklineColor);
     ImGui::Dummy(ImVec2 { width, kSparklineHeight });
   }

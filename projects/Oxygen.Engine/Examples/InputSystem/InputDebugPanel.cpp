@@ -62,7 +62,7 @@ auto DrawKeycap(ImDrawList* draw_list, const ImVec2 position,
   const ImVec2 max(position.x + size.x, position.y + size.y);
   draw_list->AddRectFilled(position, max, kKeycapColors.background, rounding);
   draw_list->AddRect(
-    position, max, kKeycapColors.border, rounding, 0, 1.5F * scale);
+    position, max, kKeycapColors.border, rounding, 1.5F * scale);
   const ImVec2 text_position(position.x + ((size.x - text_size.x) * 0.5F),
     position.y + ((size.y - text_size.y) * 0.5F));
   draw_list->AddText(text_position, kKeycapColors.text,

@@ -469,47 +469,46 @@ class OxygenConan(ConanFile):
         return interpreter.as_posix(), lockfile.as_posix()
 
     def requirements(self):
-        self.requires("fmt/12.1.0", transitive_headers=True)
+        self.requires("fmt/12.2.1", transitive_headers=True)
         if self._full_engine or "OxCo" in self._modules:
-            self.requires("asio/1.38.2", transitive_headers=True)
+            self.requires("asio/1.40.0", transitive_headers=True)
             # asio's file IO on Linux (ASIO_HAS_IO_URING, set by OxCo).
             if self.settings.os == "Linux":
                 self.requires(
                     "liburing/2.15", transitive_headers=True, transitive_libs=True
                 )
         if self._full_engine or "Clap" in self._modules:
-            self.requires("magic_enum/0.9.7", transitive_headers=True)
+            self.requires("magic_enum/0.9.8", transitive_headers=True)
         if not self._full_engine:
             if "Core" in self._modules:
-                self.requires("glm/1.0.1", transitive_headers=True)
-                self.requires("xxhash/0.8.3")
+                self.requires("glm/1.0.3", transitive_headers=True)
+                self.requires("xxhash/0.8.4")
             if "Console" in self._modules:
-                self.requires("nlohmann_json/3.11.3", transitive_headers=True)
+                self.requires("nlohmann_json/3.12.0", transitive_headers=True)
             # Reusable builds provide Platform's input vocabulary only
             # (oxygen::platform-input); the SDL backend is full-engine only.
 
         self._test_deps = set()
         if self.options.tests:
-            self.test_requires("gtest/master")
+            self.test_requires("gtest/1.18.0")
             self._test_deps.add("gtest")
         if self.options.benchmarks and (
             self._full_engine or {"OxCo", "Composition"}.intersection(self._modules)
         ):
-            self.test_requires("benchmark/1.9.4")
+            self.test_requires("benchmark/1.10.0")
             self._test_deps.add("benchmark")
         if not self._full_engine:
             return
 
         # ShaderBake links the host API; shader probes execute a build-machine tool.
-        self.requires("dxc/1.9.2607")
-        self.requires("sdl/3.2.28", transitive_headers=True, transitive_libs=True)
-        self.requires("imgui/1.92.5", transitive_headers=True, transitive_libs=True)
-        self.requires("glm/1.0.1", transitive_headers=True)
-        self.requires("nlohmann_json/3.11.3", transitive_headers=True)
-        self.requires("json-schema-validator/2.4.0")
-        self.requires("tinyexr/1.0.12")
-        self.requires("pdcurses/3.9")
-        self.requires("ftxui/6.1.9")
+        self.requires("dxc/1.10.2611")
+        self.requires("sdl/3.4.22", transitive_headers=True, transitive_libs=True)
+        self.requires("imgui/1.93.1", transitive_headers=True, transitive_libs=True)
+        self.requires("glm/1.0.3", transitive_headers=True)
+        self.requires("nlohmann_json/3.12.0", transitive_headers=True)
+        self.requires("json-schema-validator/2.4.1")
+        self.requires("tinyexr/1.0.13")
+        self.requires("ftxui/7.0.3")
         self.requires("libspng/0.7.4")
         # The Cooker's mesh library: welding, vertex order, simplification and
         # glTF EXT_meshopt_compression decoding.
@@ -517,20 +516,20 @@ class OxygenConan(ConanFile):
         # The Cooker's WebP and KTX2 (Basis Universal) texture decoders.
         self.requires("libwebp/1.6.0")
         self.requires("ktx/4.4.2")
-        self.requires("luau/0.739", transitive_headers=True, transitive_libs=True)
+        self.requires("luau/0.751", transitive_headers=True, transitive_libs=True)
         self.requires(
-            "joltphysics/5.5.0", transitive_headers=True, transitive_libs=True
+            "joltphysics/5.7.0", transitive_headers=True, transitive_libs=True
         )
-        self.requires("xxhash/0.8.3")
+        self.requires("xxhash/0.8.4")
         # Content checks NFC in its virtual path rules; utf8proc 2.9.0 is
         # Unicode 15.1, the version the rules pin.
         self.requires("utf8proc/2.9.0")
         if self.options.with_tracy:
-            self.requires("tracy/0.13.1")
+            self.requires("tracy/0.15.1")
 
     def build_requirements(self):
         if self._full_engine:
-            self.tool_requires("dxc/1.9.2607")
+            self.tool_requires("dxc/1.10.2611")
 
     def config_options(self):
         if self.settings.os == "Windows":
@@ -554,7 +553,6 @@ class OxygenConan(ConanFile):
             # must fail during graph construction rather than silently diverge.
             self.options["tinyexr"].with_thread = True
             self.options["tinyexr"].with_openmp = not self._with_asan
-            self.options["pdcurses"].enable_widec = True
             # The ktx tools pin fmt 11; the Cooker needs only the library.
             self.options["ktx"].tools = False
             if self.options.with_tracy:

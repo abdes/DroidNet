@@ -115,7 +115,7 @@ auto MakeControllerSettings(const character::CharacterDesc& desc,
 }
 
 //! Whether `contact` holds the character back. Zones only notice it.
-auto IsStoppedBy(const JPH::CharacterVirtual::Contact& contact) -> bool
+auto IsStoppedBy(const JPH::CharacterContact& contact) -> bool
 {
   return contact.mHadCollision && !contact.mWasDiscarded && !contact.mIsSensorB;
 }

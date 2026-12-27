@@ -18,7 +18,7 @@ namespace oxygen::scripting {
 
 namespace {
   constexpr uint64_t kLuauCompilerFingerprint = 0x6C7561755F7631ULL;
-  constexpr uint64_t kLuauVmBytecodeVersion = 1ULL;
+  constexpr uint64_t kLuauVmBytecodeVersion = 14ULL;
   constexpr uint64_t kUnknownCompilerFingerprint = 0x756E6B6E6F776E31ULL;
   constexpr uint64_t kUnknownVmBytecodeVersion = 0ULL;
 #ifdef _WIN64

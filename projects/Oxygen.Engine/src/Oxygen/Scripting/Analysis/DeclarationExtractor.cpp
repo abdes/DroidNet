@@ -211,11 +211,6 @@ namespace {
       literal.number = value->value;
       return Found(std::move(literal));
     }
-    if (const auto* const value = expr.as<Luau::AstExprConstantInteger>()) {
-      auto literal = MakeLiteral(Literal::Kind::kNumber);
-      literal.number = static_cast<double>(value->value);
-      return Found(std::move(literal));
-    }
     if (const auto* const value = expr.as<Luau::AstExprConstantString>()) {
       auto literal = MakeLiteral(Literal::Kind::kString);
       literal.text = std::string(AsStringView(value->value));

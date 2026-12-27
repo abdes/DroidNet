@@ -24,8 +24,8 @@ OXDAT_ASSET_VERSION(kInputMappingContextAssetVersion, kInputMappingContext,
 OXDAT_ASSET_VERSION(
   kPhysicsMaterialAssetVersion, kPhysicsMaterial, physics_material, 3)
 OXDAT_ASSET_VERSION(
-  kCollisionShapeAssetVersion, kCollisionShape, collision_shape, 3)
-OXDAT_ASSET_VERSION(kPhysicsSceneAssetVersion, kPhysicsScene, physics_scene, 5)
+  kCollisionShapeAssetVersion, kCollisionShape, collision_shape, 4)
+OXDAT_ASSET_VERSION(kPhysicsSceneAssetVersion, kPhysicsScene, physics_scene, 6)
 OXDAT_FORMAT_VERSION(kBrowseIndexVersion, browse_index, uint32_t, 2)
 OXDAT_FORMAT_VERSION(kExposureExtensionVersion, exposure_extension, uint32_t, 2)
 

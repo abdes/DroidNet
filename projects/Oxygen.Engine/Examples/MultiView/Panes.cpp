@@ -81,7 +81,7 @@ auto DrawFrame(const ViewPort& view, const std::string_view title) -> void
   auto& list = *ImGui::GetBackgroundDrawList();
   list.AddRectFilled({ left, top }, { right, view.top_left_y }, kColor);
   list.AddRect({ left, top }, { right, view.top_left_y + view.height }, kColor,
-    0.0F, 0, kThickness);
+    0.0F, kThickness);
   list.AddText({ left + kIndent,
                  top + ((kTitleHeight - ImGui::GetTextLineHeight()) * 0.5F) },
     IM_COL32(255, 255, 255, 255), title.data(), title.data() + title.size());

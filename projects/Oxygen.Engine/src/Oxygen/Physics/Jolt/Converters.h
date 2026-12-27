@@ -50,7 +50,7 @@ namespace oxygen::physics::jolt {
 // `Data/PakFormatVersions.inc`, so that old content is refused and cooked
 // again. Then change the numbers here.
 static_assert(
-  JPH_VERSION_MAJOR == 5 && JPH_VERSION_MINOR == 5 && JPH_VERSION_PATCH == 0,
+  JPH_VERSION_MAJOR == 5 && JPH_VERSION_MINOR == 7 && JPH_VERSION_PATCH == 0,
   "Jolt has another version than the one that cooked content is made with");
 
 inline auto ToJoltBodyId(const BodyId body_id) -> JPH::BodyID

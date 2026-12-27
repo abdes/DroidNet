@@ -174,23 +174,31 @@ template <typename F> void random_access_loop(F&& func)
 // Helper for value checking
 inline void check_local_a(const LocalComponentA& a, int i)
 {
-  if (a.value != i)
-    benchmark::DoNotOptimize(a.value);
+  if (a.value != i) {
+    auto value = a.value;
+    benchmark::DoNotOptimize(value);
+  }
 }
 inline void check_local_b(const LocalComponentB& b, int i)
 {
-  if (b.x != i * 0.5)
-    benchmark::DoNotOptimize(b.x);
+  if (b.x != i * 0.5) {
+    auto x = b.x;
+    benchmark::DoNotOptimize(x);
+  }
 }
 inline void check_pooled_a(const PooledComponentA& a, int i)
 {
-  if (a.value != i + 100)
-    benchmark::DoNotOptimize(a.value);
+  if (a.value != i + 100) {
+    auto value = a.value;
+    benchmark::DoNotOptimize(value);
+  }
 }
 inline void check_pooled_b(const PooledComponentB& b, int i)
 {
-  if (b.x != i * 2.0)
-    benchmark::DoNotOptimize(b.x);
+  if (b.x != i * 2.0) {
+    auto x = b.x;
+    benchmark::DoNotOptimize(x);
+  }
 }
 
 // --- Benchmarks --- //
@@ -421,16 +429,20 @@ BENCHMARK_F(CompositionBenchmark, PoolDirectIteration)(benchmark::State& state)
     // Iterate over all pooled components of type A
     size_t idxA = 0;
     poolA.ForEach(scope, [&](const PooledComponentA& a) -> void {
-      benchmark::DoNotOptimize(a.value);
-      benchmark::DoNotOptimize(a.name);
+      auto value = a.value;
+      const auto* name = a.name.data();
+      benchmark::DoNotOptimize(value);
+      benchmark::DoNotOptimize(name);
       if (a.value != static_cast<int>(idxA) + 100)
         benchmark::DoNotOptimize(false);
       ++idxA;
     });
     size_t idxB = 0;
     poolB.ForEach(scope, [&](const PooledComponentB& b) -> void {
-      benchmark::DoNotOptimize(b.x);
-      benchmark::DoNotOptimize(b.desc);
+      auto x = b.x;
+      const auto* desc = b.desc.data();
+      benchmark::DoNotOptimize(x);
+      benchmark::DoNotOptimize(desc);
       if (b.x != idxB * 2.0)
         benchmark::DoNotOptimize(false);
       ++idxB;
@@ -485,16 +497,20 @@ BENCHMARK_F(CompositionBenchmark, FragmentedPoolDirectIteration)(
   for (auto _ : state) {
     size_t idxA = 0;
     poolA.ForEach(scope, [&](const PooledComponentA& a) -> void {
-      benchmark::DoNotOptimize(a.value);
-      benchmark::DoNotOptimize(a.name);
+      auto value = a.value;
+      const auto* name = a.name.data();
+      benchmark::DoNotOptimize(value);
+      benchmark::DoNotOptimize(name);
       if (a.value != static_cast<int>(idxA) + 100)
         benchmark::DoNotOptimize(false);
       ++idxA;
     });
     size_t idxB = 0;
     poolB.ForEach(scope, [&](const PooledComponentB& b) -> void {
-      benchmark::DoNotOptimize(b.x);
-      benchmark::DoNotOptimize(b.desc);
+      auto x = b.x;
+      const auto* desc = b.desc.data();
+      benchmark::DoNotOptimize(x);
+      benchmark::DoNotOptimize(desc);
       if (b.x != idxB * 2.0)
         benchmark::DoNotOptimize(false);
       ++idxB;
@@ -525,7 +541,8 @@ static void EventIsMadeCopiedReadAndDestroyed(benchmark::State& state)
     const Event event;
     const Event first(event);
     const Event second(event);
-    benchmark::DoNotOptimize(second.GetComponent<EventPart<3>>().value);
+    auto value = second.GetComponent<EventPart<3>>().value;
+    benchmark::DoNotOptimize(value);
   }
   state.counters["bytes_of_thing"] = sizeof(Event);
 }

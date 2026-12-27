@@ -243,21 +243,23 @@ NOLINT_TEST_F(JoltCharacterMovementTest, IsHeldDownWhereTheGroundGoesDown)
   desc.step_down_distance = 0.0F;
   const auto falling = AddCharacter(desc);
 
-  const auto moves_in_the_air = [&](const CharacterId character) -> int {
+  const auto moves_off_the_ground = [&](const CharacterId character) -> int {
     std::ignore = Walk(character, { .speed = 0.0F, .moves = 10 });
-    auto in_the_air = 0;
+    auto off_the_ground = 0;
     for (auto i = 0; i < 2 * kSecond; ++i) {
-      in_the_air += Walk(character, { .speed = kWalkSpeed, .moves = 1 })
-                      .state.is_grounded
+      off_the_ground += Walk(character, { .speed = kWalkSpeed, .moves = 1 })
+                          .state.is_grounded
         ? 0
         : 1;
     }
-    return in_the_air;
+    return off_the_ground;
   };
 
-  // On the edge itself, its round foot touches ground that is too steep.
-  EXPECT_LE(moves_in_the_air(held), 1);
-  EXPECT_GT(moves_in_the_air(falling), 1);
+  // The edge is too steep for its round foot during the last 9 cm, with slopes
+  // of 45 degrees and the gap it keeps. That is less than three moves.
+  constexpr auto kMovesOnTheEdge = 3;
+  EXPECT_LE(moves_off_the_ground(held), kMovesOnTheEdge);
+  EXPECT_GT(moves_off_the_ground(falling), kMovesOnTheEdge);
 }
 
 NOLINT_TEST_F(JoltCharacterMovementTest, AJumpLeavesTheGround)
