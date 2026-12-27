@@ -53,6 +53,13 @@ auto RendererTagFactory::Get() noexcept -> RendererTag
 }
 } // namespace oxygen::vortex::internal
 
+namespace oxygen::vortex::upload::internal {
+auto UploaderTagFactory::Get() noexcept -> UploaderTag
+{
+  return UploaderTag {};
+}
+} // namespace oxygen::vortex::upload::internal
+
 namespace oxygen::vortex::sceneprep::testing {
 namespace {
 

@@ -1655,16 +1655,16 @@ infrastructure that Vortex must preserve intact:
    adapters that support it.
 9. Every mesh draw, direct or indirect, carries the index of its `DrawRow` in
    `StartInstanceLocation`: `Draw(count, 1, 0, draw_index)`, or the
-   `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. Shadows still
-   carry an index into the `DrawMetadata` of the view. The vertex shaders of a
-   view get the index from `ResolveDrawIndex`, the only place that knows how a
-   command says it, and forward it to the pixel shader as a `nointerpolation`
-   `DRAW_INDEX` attribute. Indirect draws and dispatches use plain `DRAW` and
-   `DISPATCH` command signatures that never change root arguments, so one
-   signature per kind serves every pipeline. A signature that sets a root
-   constant also hangs the driver of the Radeon RX 9070 XT. Root constants carry
-   pass data only. The contract is restated in
-   `Vortex/Contracts/Draw/DrawHelpers.hlsli`.
+   `StartInstanceLocation` of a `D3D12_DRAW_ARGUMENTS` record. A draw for one
+   side of the shadow map of a lamp carries the index of a pair instead, which
+   has the draw and the side. Vertex shaders get the index from
+   `ResolveDrawIndex`, the only place that knows how a command says it, and
+   forward it to the pixel shader as a `nointerpolation` `DRAW_INDEX` attribute.
+   Indirect draws and dispatches use plain `DRAW` and `DISPATCH` command
+   signatures that never change root arguments, so one signature per kind serves
+   every pipeline. A signature that sets a root constant also hangs the driver
+   of the Radeon RX 9070 XT. Root constants carry pass data only. The contract
+   is restated in `Vortex/Shared/MeshVertex.hlsli`.
 
 ### 10.4 Layered Shader Model
 

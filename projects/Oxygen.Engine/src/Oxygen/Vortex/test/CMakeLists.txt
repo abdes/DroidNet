@@ -159,7 +159,6 @@ m_gtest_program(
   OcclusionModule
   SOURCES
     "Fakes/Graphics.h"
-    "Occlusion/HistorySlotAllocator_test.cpp"
     "OcclusionModule_test.cpp"
 )
 
@@ -418,12 +417,7 @@ m_gtest_program(
     "Resources/MaterialResidency_values_test.cpp"
 )
 
-m_gtest_program(
-  DrawMetadataEmitter
-  SOURCES
-    "Fakes/Graphics.h"
-    "Resources/DrawMetadataEmitter_test.cpp"
-)
+m_gtest_program(DrawPasses SOURCES "Resources/DrawPasses_test.cpp")
 
 m_gtest_program(
   GeometryResidency
@@ -440,17 +434,6 @@ target_link_libraries(
   Oxygen.Vortex.GeometryResidency.Tests
   PRIVATE
     oxygen::serio::testing
-)
-
-m_gtest_program(
-  MeshResolver
-  SOURCES
-    "Fakes/Graphics.h"
-    "Fakes/StagingProvider.h"
-    "Fixtures/GeometryResidencyTest.cpp"
-    "Fixtures/GeometryResidencyTest.h"
-    "ScenePrep/MeshResolver_test.cpp"
-    "ScenePrep/ScenePrepHelpers.h"
 )
 
 m_gtest_program(
@@ -473,17 +456,10 @@ m_gtest_program(
     "Fakes/Graphics.h"
     "Fakes/StagingProvider.h"
     "ScenePrep/ScenePrepHelpers.h"
-    "Fixtures/ScenePrepTestFixture.h"
-    "ScenePrep/CollectionConfig_test.cpp"
     "ScenePrep/DrawBins_test.cpp"
-    "ScenePrep/EmitPerVisibleSubmesh_test.cpp"
     "ScenePrep/PreparedScene_test.cpp"
-    "ScenePrep/RenderItemProto_test.cpp"
-    "ScenePrep/ScenePrepPipeline_collection_test.cpp"
     "ScenePrep/ShapeRows_test.cpp"
     "ScenePrep/ShownLods_test.cpp"
-    "ScenePrep/SubMeshVisibilityFilter_test.cpp"
-    "ScenePrep/VisibleShapeFilter_test.cpp"
 )
 
 # Production exposure compute against controlled RGBA32 inputs on native D3D12.

@@ -105,24 +105,11 @@ namespace {
       buffer, graphics::ResourceStates::kCommon, true);
   }
 
-  //! How many draws are tested.
-  auto TestedDrawCount(const DrawCullInputs& inputs) -> std::uint32_t
-  {
-    const auto& frame = *inputs.prepared_frame;
-    return inputs.draws == DrawCullSet::kRuns
-      ? DrawCountOf(frame.draw_runs)
-      : static_cast<std::uint32_t>(frame.GetDrawMetadata().size());
-  }
-
   //! Whether the GPU has what a cull reads of the draws.
-  auto AreDrawsPublished(const DrawCullInputs& inputs) -> bool
+  auto AreDrawsPublished(const PreparedSceneFrame& frame) -> bool
   {
-    const auto& frame = *inputs.prepared_frame;
-    return inputs.draws == DrawCullSet::kRuns
-      ? frame.bindless_draw_rows_slot.IsValid()
-        && frame.bindless_shown_lods_slot.IsValid()
-      : frame.bindless_draw_metadata_slot.IsValid()
-        && frame.bindless_draw_cull_records_slot.IsValid();
+    return frame.bindless_draw_rows_slot.IsValid()
+      && frame.bindless_shown_lods_slot.IsValid();
   }
 
   auto MakePassConstants(const DrawCullInputs& inputs,
@@ -133,7 +120,6 @@ namespace {
     auto flags = std::uint32_t { 0U };
     flags |= inputs.occlusion_enabled ? kOcclusionEnabledFlag : 0U;
     flags |= inputs.history.valid ? kHistoryValidFlag : 0U;
-    const auto culls_runs = inputs.draws == DrawCullSet::kRuns;
     return OcclusionCullPassConstants {
       .view_projection = inputs.view_projection,
       .viewport
@@ -144,11 +130,8 @@ namespace {
         static_cast<float>(inputs.scissors.right),
         static_cast<float>(inputs.scissors.bottom) },
       .depth_linearize = inputs.depth.linearize,
-      .draw_metadata_srv = frame.bindless_draw_metadata_slot,
-      .cull_records_srv = frame.bindless_draw_cull_records_slot,
       .shape_rows_srv = frame.bindless_shape_rows_slot,
       .visibility_uav = visibility_uav,
-      .history_slots_srv = inputs.history.slots_srv,
       .history_uav = inputs.history.history_uav,
       .stats_uav = inputs.history.stats_uav,
       .draw_count = draw_count,
@@ -158,9 +141,9 @@ namespace {
       .cascade_records_srv = inputs.cascade_records_srv,
       .cascade_index = inputs.cascade_index,
       .receiver_mask_srv = inputs.receiver_mask_srv,
-      .draw_rows_srv
-      = culls_runs ? frame.bindless_draw_rows_slot : kInvalidShaderVisibleIndex,
+      .draw_rows_srv = frame.bindless_draw_rows_slot,
       .shown_lods_srv = frame.bindless_shown_lods_slot,
+      .needed_passes = inputs.needed_passes,
     };
   }
 
@@ -197,10 +180,14 @@ struct DrawCullPass::Impl {
   {
   }
 
+  struct Uploads {
+    upload::TransientStructuredBuffer pass_constants;
+    upload::TransientStructuredBuffer runs;
+  };
+
   observer_ptr<Renderer> renderer;
   std::string debug_name;
-  std::optional<upload::TransientStructuredBuffer> pass_constants;
-  std::optional<upload::TransientStructuredBuffer> runs;
+  std::optional<Uploads> uploads;
   //! One pipeline per `Kernel`.
   std::array<std::optional<graphics::ComputePipelineDesc>, kKernelCount>
     pipelines;
@@ -248,10 +235,10 @@ struct DrawCullPass::Impl {
     return found == used.end() ? nullptr : found->get();
   }
 
-  auto EnsureUploads() -> void
+  auto EnsureUploads() -> Uploads&
   {
-    if (pass_constants.has_value()) {
-      return;
+    if (uploads.has_value()) {
+      return *uploads;
     }
     const auto gfx = renderer->GetGraphics();
     const auto make
@@ -261,9 +248,11 @@ struct DrawCullPass::Impl {
         stride, observer_ptr { &renderer->GetInlineTransfersCoordinator() },
         debug_name + suffix };
     };
-    pass_constants.emplace(
-      make(sizeof(OcclusionCullPassConstants), ".PassConstants"));
-    runs.emplace(make(sizeof(ListedRun), ".Runs"));
+    return uploads.emplace(Uploads {
+      .pass_constants
+      = make(sizeof(OcclusionCullPassConstants), ".PassConstants"),
+      .runs = make(sizeof(ListedRun), ".Runs"),
+    });
   }
 
   //! Publishes one phase's constants, and the runs that they name; nothing when
@@ -271,19 +260,16 @@ struct DrawCullPass::Impl {
   auto PublishConstants(const DrawCullInputs& inputs,
     OcclusionCullPassConstants constants) -> std::optional<ShaderVisibleIndex>
   {
-    EnsureUploads();
-    pass_constants->OnFrameStart(inputs.frame_sequence, inputs.frame_slot);
-    runs->OnFrameStart(inputs.frame_sequence, inputs.frame_slot);
-    if (inputs.draws == DrawCullSet::kRuns) {
-      const auto& draw_runs = inputs.prepared_frame->draw_runs;
-      constants.runs_srv = PublishRuns(*runs, draw_runs);
-      constants.run_count = static_cast<std::uint32_t>(draw_runs.size());
-      if (!constants.runs_srv.IsValid()) {
-        LOG_F(ERROR, "{}: failed to publish the runs", debug_name);
-        return std::nullopt;
-      }
+    auto& [pass_constants, runs] = EnsureUploads();
+    pass_constants.OnFrameStart(inputs.frame_sequence, inputs.frame_slot);
+    runs.OnFrameStart(inputs.frame_sequence, inputs.frame_slot);
+    constants.runs_srv = PublishRuns(runs, inputs.runs);
+    constants.run_count = static_cast<std::uint32_t>(inputs.runs.size());
+    if (!constants.runs_srv.IsValid()) {
+      LOG_F(ERROR, "{}: failed to publish the runs", debug_name);
+      return std::nullopt;
     }
-    const auto allocation = pass_constants->Allocate(1U);
+    const auto allocation = pass_constants.Allocate(1U);
     if (!allocation.has_value() || !allocation->TryWriteObject(constants)) {
       LOG_F(ERROR, "{}: failed to publish the pass constants", debug_name);
       return std::nullopt;
@@ -346,8 +332,8 @@ auto DrawCullPass::RunPhase1(graphics::CommandRecorder& recorder,
     || inputs.frame_slot == frame::kInvalidSlot) {
     return {};
   }
-  const auto draw_count = TestedDrawCount(inputs);
-  if (draw_count == 0U || !AreDrawsPublished(inputs)) {
+  const auto draw_count = DrawCountOf(inputs.runs);
+  if (draw_count == 0U || !AreDrawsPublished(*inputs.prepared_frame)) {
     return {};
   }
 
@@ -356,10 +342,7 @@ auto DrawCullPass::RunPhase1(graphics::CommandRecorder& recorder,
     return {};
   }
   auto& visibility = impl_->AcquireVisibilityBuffer(inputs.frame_sequence);
-  const auto index_count = inputs.draws == DrawCullSet::kRuns
-    ? inputs.prepared_frame->draw_row_count
-    : draw_count;
-  if (!visibility.Ensure(gfx, index_count)) {
+  if (!visibility.Ensure(gfx, inputs.prepared_frame->draw_row_count)) {
     return {};
   }
   const auto constants = impl_->PublishConstants(

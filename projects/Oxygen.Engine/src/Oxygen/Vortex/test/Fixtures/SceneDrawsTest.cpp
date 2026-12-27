@@ -9,11 +9,14 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -31,27 +34,29 @@
 #include <Oxygen/Data/ShaderReference.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
+#include <Oxygen/Scene/Detail/RenderableComponent.h>
+#include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Passes/Generated.RowWriteContracts.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
-#include <Oxygen/Vortex/Resources/DrawMetadataEmitter.h>
+#include <Oxygen/Vortex/Resources/DrawPasses.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
-#include <Oxygen/Vortex/ScenePrep/CollectionConfig.h>
+#include <Oxygen/Vortex/Resources/ResidentMeshes.h>
 #include <Oxygen/Vortex/ScenePrep/DrawBins.h>
-#include <Oxygen/Vortex/ScenePrep/FinalizationConfig.h>
+#include <Oxygen/Vortex/ScenePrep/GeometryRef.h>
+#include <Oxygen/Vortex/ScenePrep/MaterialRef.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
-#include <Oxygen/Vortex/Types/DrawMetadata.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Upload/InlineTransfersCoordinator.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fakes/StagingProvider.h>
 #include <Oxygen/Vortex/test/Fixtures/GeometryResidencyTest.h>
@@ -130,37 +135,19 @@ auto SceneDrawsTest::SetUp() -> void
   GeometryResidencyTest::SetUp();
   const auto gfx = observer_ptr<Graphics> { &Gfx() };
   row_write_pass_ = std::make_unique<RowWritePass>(gfx, Staging(), nullptr);
-  inline_transfers_ = std::make_unique<upload::InlineTransfersCoordinator>(gfx);
   materials_ = std::make_unique<resources::MaterialResidency>(gfx,
     observer_ptr { row_write_pass_.get() }, observer_ptr { &textures_ },
     observer_ptr { &Loader() });
   scene_ = std::make_shared<scene::Scene>("Harbour");
   prepared_ = std::make_unique<sceneprep::PreparedScene>(gfx, scene_);
-
-  const auto geometry = observer_ptr { &Residency() };
-  const auto materials = observer_ptr { materials_.get() };
-  today_ = std::make_unique<sceneprep::ScenePrepState>(geometry, materials,
-    std::make_unique<resources::DrawMetadataEmitter>(gfx,
-      observer_ptr<upload::StagingProvider> { &Staging() }, geometry, materials,
-      observer_ptr { inline_transfers_.get() }));
-  today_->SetPreparedScene(
-    observer_ptr<const sceneprep::PreparedScene> { prepared_.get() });
-  auto collection = sceneprep::CreateBasicCollectionConfig();
-  auto finalization = sceneprep::CreateStandardFinalizationConfig();
-  pipeline_
-    = std::make_unique<sceneprep::ScenePrepPipelineImpl<decltype(collection),
-      decltype(finalization)>>(collection, finalization);
   StartFrame();
 }
 
 auto SceneDrawsTest::TearDown() -> void
 {
-  pipeline_.reset();
-  today_.reset();
   prepared_.reset();
   scene_.reset();
   materials_.reset();
-  inline_transfers_.reset();
   row_write_pass_.reset();
   GeometryResidencyTest::TearDown();
 }
@@ -239,10 +226,8 @@ auto SceneDrawsTest::StartFrame() -> void
   const auto sequence = frame::SequenceNumber { frame_ };
   const auto slot = frame::Slot { frame_ % kSlotCount };
   Staging().NotifyFrameStart(tag, sequence, slot);
-  inline_transfers_->OnFrameStart(tag, slot);
   materials_->OnFrameStart(tag, slot);
   prepared_->OnFrameStart(slot);
-  today_->GetDrawMetadataEmitter()->OnFrameStart(tag, sequence, slot);
 }
 
 auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
@@ -250,23 +235,18 @@ auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
   const auto sequence = frame::SequenceNumber { frame_ };
   scene_->Update();
   prepared_->Prepare(sequence);
-  pipeline_->BeginFrameCollection(*scene_, sequence, *today_);
-  auto of_today = std::vector<std::multiset<DrawValues>> {};
   for (const auto& pane : panes) {
     drawn_views_.insert(pane.view);
-    const auto resolved = MakeView(pane.camera, pane.direction);
     auto& view = prepared_->StartView(pane.view, true);
     view.lods.Choose(prepared_->GetLodInputs(), { .position = pane.camera });
-    pipeline_->PrepareView(
-      *scene_, resolved, sequence, *today_, observer_ptr { &view.lods });
-    prepared_->PrepareDraws(view, sceneprep::ViewDepth { resolved },
+    prepared_->PrepareDraws(view,
+      sceneprep::ViewDepth { MakeView(pane.camera, pane.direction) },
       {
         .meshes = observer_ptr { &Residency() },
         .materials = observer_ptr { materials_.get() },
       });
-    pipeline_->FinalizeView(*today_);
-    of_today.push_back(DrawsOfToday());
   }
+  Residency().EnsureFrameResources();
 
   written_rows_ = 0U;
   Gfx().command_lists_.clear();
@@ -281,8 +261,10 @@ auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
   WriteRows(before);
 
   CheckLists();
-  for (auto i = std::size_t { 0U }; i < panes.size(); ++i) {
-    EXPECT_EQ(DrawsOfView(panes.at(i)), of_today.at(i)) << "in view " << i;
+  for (const auto& pane : panes) {
+    SCOPED_TRACE(pane.view.get());
+    EXPECT_EQ(DrawsOfView(pane), DrawsOfScene(pane));
+    CheckCasters(pane);
   }
   return true;
 }
@@ -431,33 +413,114 @@ auto SceneDrawsTest::CheckLists() -> void
   }
 }
 
-auto SceneDrawsTest::DrawsOfToday() const -> std::multiset<DrawValues>
+auto SceneDrawsTest::DrawsOfScene(const Pane& pane) -> std::multiset<DrawValues>
 {
-  const auto& emitter = *today_->GetDrawMetadataEmitter();
-  const auto bytes = emitter.GetDrawMetadataBytes();
-  auto records = std::vector<DrawMetadata>(bytes.size() / sizeof(DrawMetadata));
-  if (!records.empty()) {
-    std::memcpy(records.data(), bytes.data(), bytes.size());
-  }
+  using scene::detail::RenderableComponent;
+  using scene::detail::TransformComponent;
+  using enum scene::SceneNodeFlags;
+
+  const auto& lods = prepared_->View(pane.view).lods;
   auto values = std::multiset<DrawValues> {};
-  for (auto i = std::size_t { 0U }; i < records.size(); ++i) {
-    auto record = records.at(i);
-    const auto& box = emitter.GetDrawCullRecords()[i];
-    EXPECT_EQ(record.instance_count, 1U) << "no two parts are equal here";
-    // Whether the camera sees it is now for the GPU to find out.
-    EXPECT_TRUE(record.flags.IsSet(PassMaskBit::kMainViewVisible));
-    record.flags.Unset(PassMaskBit::kMainViewVisible);
-    constexpr auto kSeen
-      = static_cast<std::uint32_t>(DrawPrimitiveFlagBits::kMainViewVisible);
-    record.primitive_flags &= ~kSeen;
-    values.insert({ record.vertex_buffer_index.get(),
-      record.index_buffer_index.get(), record.first_index, record.base_vertex,
-      record.is_indexed, record.index_count, record.vertex_count,
-      record.material_handle, record.shape_index.get(), record.flags.get(),
-      record.primitive_flags, box.box_center.x, box.box_center.y,
-      box.box_center.z, box.box_extent.x, box.box_extent.y, box.box_extent.z });
-  }
+  scene_->ForEachNodeWith<RenderableComponent>(
+    [&](const scene::NodeHandle& handle, const scene::SceneNodeImpl& node,
+      const RenderableComponent& look) -> void {
+      const auto& flags = node.GetFlags();
+      if (!flags.GetEffectiveValue(kVisible)) {
+        return;
+      }
+      const auto shape = prepared_->FindShape(handle);
+      const auto lod = lods.At(shape);
+      const auto& mesh = look.GetGeometry()->MeshAt(lod);
+      const auto geometry = sceneprep::GeometryRef {
+        .asset_key = look.GetGeometry()->GetAssetKey(),
+        .lod_index = lod,
+        .mesh = mesh,
+      };
+      if (!Residency().IsReady(geometry)) {
+        return;
+      }
+      const auto resident
+        = Residency().Meshes().Find(Residency().GetOrAllocate(geometry));
+      const auto& world
+        = node.GetComponent<TransformComponent>().GetWorldMatrix();
+      for (auto i = 0U; i < mesh->SubMeshes().size(); ++i) {
+        const auto part = data::SubmeshIndex { i };
+        if (!look.IsSubmeshVisible(lod, part)) {
+          continue;
+        }
+        const auto material = look.ResolveSubmeshMaterial(lod, part);
+        const auto row = materials_->GetOrAllocate(sceneprep::MaterialRef {
+          .source_asset_key = material->GetAssetKey(),
+          .resolved_asset_key = material->GetAssetKey(),
+          .resolved_asset = material,
+        });
+        const auto traits = resources::DrawTraits {
+          .casts_shadows = flags.GetEffectiveValue(kCastsShadows)
+            && look.SubmeshCastsShadows(lod, part),
+          .receives_shadows = flags.GetEffectiveValue(kReceivesShadows),
+          .mirrored = glm::determinant(glm::mat3 { world }) < 0.0F,
+          .is_static = flags.GetEffectiveValue(kStatic),
+        };
+        for (const auto& view : mesh->SubMeshes()[i].MeshViews()) {
+          const auto box = resources::FindBox(view);
+          if (!box) {
+            ADD_FAILURE() << "each part has a box here";
+            return;
+          }
+          values.insert({
+            resident->vertices.get(),
+            resident->indices.get(),
+            view.FirstIndex(),
+            static_cast<std::int32_t>(view.FirstVertex()),
+            1U,
+            static_cast<std::uint32_t>(view.IndexBuffer().Count()),
+            0U,
+            row.get(),
+            shape.get(),
+            resources::PassesOf(material.get(), traits).get(),
+            resources::PrimitiveFlagsOf(traits),
+            box->center.x,
+            box->center.y,
+            box->center.z,
+            box->extent.x,
+            box->extent.y,
+            box->extent.z,
+          });
+        }
+      }
+    });
   return values;
+}
+
+auto SceneDrawsTest::CheckCasters(const Pane& pane) -> void
+{
+  using Part = std::tuple<std::uint32_t, data::LodIndex, data::SubmeshIndex,
+    data::MeshViewIndex, float, float, float, float>;
+  const auto& view = prepared_->View(pane.view);
+  const auto& rows = prepared_->Draws().Rows();
+  auto expected = std::multiset<Part> {};
+  for (auto i = 0U; i < static_cast<unsigned>(sceneprep::DrawBin::kTransparent);
+    ++i) {
+    for (const auto draw :
+      prepared_->Draws().Bins().Draws(static_cast<sceneprep::DrawBin>(i))) {
+      const auto& [part, passes, _] = rows.At(draw);
+      if (passes.IsSet(PassMaskBit::kShadowCaster)
+        && view.lods.At(part.shape) == part.lod) {
+        const auto& shape = prepared_->Shapes().At(part.shape);
+        const auto& sphere = shape.sphere;
+        expected.insert({ shape.node.Index(), part.lod, part.submesh, part.view,
+          sphere.x, sphere.y, sphere.z, sphere.w });
+      }
+    }
+  }
+  auto casters = std::multiset<Part> {};
+  const auto kept = prepared_->ShadowCastersOf(pane.view);
+  for (const auto& [record, sphere] : *kept) {
+    casters.insert({ record.node.Index(), record.lod, record.submesh,
+      record.mesh_view, sphere.x, sphere.y, sphere.z, sphere.w });
+    EXPECT_GT(sphere.w, 0.0F);
+  }
+  EXPECT_EQ(casters, expected);
 }
 
 auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>

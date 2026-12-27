@@ -31,6 +31,7 @@
 #include <Oxygen/Vortex/ScenePrep/ShownLodsOnGpu.h>
 #include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -44,6 +45,13 @@ class Scene;
 
 namespace oxygen::vortex::sceneprep {
 
+//! What a view draws that casts a shadow, and what it was found from.
+struct ViewShadowCasters {
+  std::shared_ptr<const std::vector<ShadowCaster>> all;
+  DrawsRevision draws;
+  std::vector<std::uint8_t> lods;
+};
+
 //! What one view keeps of a scene from frame to frame.
 struct SceneView {
   explicit SceneView(const observer_ptr<Graphics> gfx)
@@ -55,6 +63,7 @@ struct SceneView {
   ShownLods lods;
   ShownLodsOnGpu lods_on_gpu;
   ViewDraws draws;
+  ViewShadowCasters shadow_casters;
 };
 
 //! All that is kept of one scene from frame to frame, for all of its views.
@@ -142,6 +151,15 @@ public:
   //! The draws that a view shows of a node. None when it is hidden.
   OXGN_VRTX_NDAPI auto DrawsOf(const SceneView& view,
     const scene::NodeHandle& node) const -> std::vector<DrawIndex>;
+
+  //! What a view draws that casts a shadow, after `SendChanges`.
+  /*!
+   \return The same list as the last time, as long as nothing in it is
+   different. Then it is not made again.
+   \pre The view was started.
+  */
+  OXGN_VRTX_NDAPI auto ShadowCastersOf(ViewId view)
+    -> std::shared_ptr<const std::vector<ShadowCaster>>;
 
   //! What the views choose their LODs from.
   [[nodiscard]] auto GetLodInputs() const noexcept -> const LodInputs&

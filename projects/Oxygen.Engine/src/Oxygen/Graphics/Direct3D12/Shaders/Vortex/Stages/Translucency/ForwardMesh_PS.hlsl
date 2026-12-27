@@ -9,7 +9,7 @@
 
 #include "Vortex/Services/Environment/AerialPerspective.hlsli"
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Environment/EnvironmentHelpers.hlsli"
 #include "Vortex/Services/IndirectLighting/IblEvaluation.hlsli"
 #include "Vortex/Contracts/Lighting/LightingHelpers.hlsli"
@@ -29,7 +29,7 @@
 #include "Vortex/Services/Lighting/ForwardDirectLighting.hlsli"
 
 // Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli); they read only the pass constants
+// Vortex/Shared/MeshVertex.hlsli); they read only the pass constants
 // root constant.
 cbuffer RootConstants : register(b2, space0)
 {

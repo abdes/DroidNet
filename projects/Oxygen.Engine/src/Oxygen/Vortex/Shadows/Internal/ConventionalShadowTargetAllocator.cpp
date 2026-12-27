@@ -41,7 +41,7 @@
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex::shadows::internal {
 

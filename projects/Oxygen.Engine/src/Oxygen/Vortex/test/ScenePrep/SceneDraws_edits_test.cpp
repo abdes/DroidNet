@@ -138,7 +138,7 @@ namespace {
     std::vector<scene::SceneNode> crates_;
   };
 
-  NOLINT_TEST_P(SceneDrawsEditsTest, DrawsAreThoseOfToday)
+  NOLINT_TEST_P(SceneDrawsEditsTest, DrawsAreThoseThatTheSceneHasNow)
   {
     constexpr auto kFrames = 80U;
     constexpr auto kMostEdits = 6U;

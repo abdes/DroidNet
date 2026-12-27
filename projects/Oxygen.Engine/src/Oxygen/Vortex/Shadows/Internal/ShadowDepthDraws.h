@@ -7,13 +7,12 @@
 #pragma once
 
 #include <cstdint>
-#include <vector>
 
 #include <Oxygen/Graphics/Common/PipelineState.h>
 #include <Oxygen/Graphics/Common/Texture.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
-#include <Oxygen/Vortex/Types/DrawRun.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 
 namespace oxygen::vortex::shadows::internal {
 
@@ -28,8 +27,8 @@ enum class ShadowDepthSource : std::uint8_t {
   const vortex::internal::MeshRasterState& raster_state,
   ShadowDepthSource source) -> graphics::GraphicsPipelineDesc;
 
-//! Every draw of the scene that casts shadows, in draw order.
-[[nodiscard]] auto CollectShadowCasters(
-  const PreparedSceneFrame& prepared_scene) -> std::vector<DrawWithState>;
+//! The draws of the scene that cast shadows, at the LODs that the view shows.
+[[nodiscard]] auto CasterDraws(const PreparedSceneFrame& scene)
+  -> occlusion::internal::IndirectDrawSource;
 
 } // namespace oxygen::vortex::shadows::internal

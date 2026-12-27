@@ -6,8 +6,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/Frame.h>
@@ -19,6 +21,7 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowContentLease.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
@@ -135,10 +138,9 @@ private:
 
   struct PreparedCasters {
     frame::SequenceNumber last_seen { 0 };
-    std::uint64_t revision { 0 };
+    //! From which the dependencies were made.
+    std::shared_ptr<const std::vector<ShadowCaster>> casters;
     std::vector<ShadowCasterDependency> dependencies;
-    std::uint32_t draw_count { 0 };
-    bool available { false };
   };
   std::vector<PreparedViewShadowInput> family_views_;
   shadows::internal::ShadowCasterDependencies caster_records_;

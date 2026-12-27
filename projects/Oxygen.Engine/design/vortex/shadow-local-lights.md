@@ -51,24 +51,23 @@ pending until successful submission; retain the producer queue/fence dependency
 for every consumer. Failed/discarded recordings never establish reusable
 contents. A camera move alone does not invalidate a complete light-space local
 map. Light, projection, resolution, geometry bindings/transforms and
-depth-affecting material changes invalidate affected maps. Build per-source
-dependencies before instancing; hash only a caster's own transform, geometry
-identity/content revision and raster state, plus its alpha-test material and
-base-color texture revision when masked. Re-select these dependencies from all
-current shadow casters against each light volume. Unrelated transforms and
-texture uploads must not invalidate that light. `GeometryResidency` gives a mesh
-another revision when it has arrived, also when it takes the place of another
-one under the same handle. The revision is published with complete resident
-bindings and copied into each unbatched caster source. Revision zero means
-continuity is unknown and prevents reuse for lights influenced by that caster.
-This also invalidates a retained map after the light returns to camera coverage
-following an unseen geometry update. The conventional depth shader currently
-consumes undeformed geometry; adding deformation to that shader must extend
-these dependencies with its per-caster inputs. Directional cascades remain
-view-dependent. Implementation and focused tests are complete. The user visually
-approved the conventional-shadow changes and quality policy on 2026-09-24.
-Remove the 4/8 cutoffs and float-encoded layers. Allocation pressure is explicit
-failure/recovery, never automatic unshadowing or a resolution reduction.
+depth-affecting material changes invalidate affected maps. Each caster has a
+record of what decides about its shadow, and its hash: the revisions of its
+place and of its mesh, its LOD, part and raster state, and the revision of its
+material when it has holes. Re-select these dependencies from all current shadow
+casters against each light volume. Unrelated transforms and texture uploads must
+not invalidate that light. `GeometryResidency` gives a mesh another revision
+when it has arrived, also when it takes the place of another one under the same
+handle. A caster whose mesh is not there is not drawn, so there is always a
+revision. This also invalidates a retained map after the light returns to camera
+coverage following an unseen geometry update. The conventional depth shader
+currently consumes undeformed geometry; adding deformation to that shader must
+extend these dependencies with its per-caster inputs. Directional cascades
+remain view-dependent. Implementation and focused tests are complete. The user
+visually approved the conventional-shadow changes and quality policy on
+2026-09-24. Remove the 4/8 cutoffs and float-encoded layers. Allocation pressure
+is explicit failure/recovery, never automatic unshadowing or a resolution
+reduction.
 
 ### Which maps are drawn
 

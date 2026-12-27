@@ -106,12 +106,36 @@ NOLINT_TEST_F(LightingGpuAbiTest, NativeShadowAllocationRequirements)
       std::uint32_t expected_layers;
     };
     constexpr auto requests = std::array {
-      Request { "directional", Kind::kDirectional, 1024U, 2U, 2U },
-      Request { "low_point", Kind::kPoint, 512U, 2U, 60U },
-      Request { "medium_point", Kind::kPoint, 1024U, 2U, 12U },
-      Request { "appended_point", Kind::kPoint, 1024U, 1U, 12U },
-      Request { "low_spot", Kind::kSpot, 512U, 2U, 64U },
-      Request { "medium_spot", Kind::kSpot, 1024U, 1U, 16U },
+      Request { .name = "directional",
+        .kind = Kind::kDirectional,
+        .resolution = 1024U,
+        .requested_count = 2U,
+        .expected_layers = 2U },
+      Request { .name = "low_point",
+        .kind = Kind::kPoint,
+        .resolution = 512U,
+        .requested_count = 2U,
+        .expected_layers = 60U },
+      Request { .name = "medium_point",
+        .kind = Kind::kPoint,
+        .resolution = 1024U,
+        .requested_count = 2U,
+        .expected_layers = 12U },
+      Request { .name = "appended_point",
+        .kind = Kind::kPoint,
+        .resolution = 1024U,
+        .requested_count = 1U,
+        .expected_layers = 12U },
+      Request { .name = "low_spot",
+        .kind = Kind::kSpot,
+        .resolution = 512U,
+        .requested_count = 2U,
+        .expected_layers = 64U },
+      Request { .name = "medium_spot",
+        .kind = Kind::kSpot,
+        .resolution = 1024U,
+        .requested_count = 1U,
+        .expected_layers = 16U },
     };
     auto total_native_bytes = std::uint64_t { 0U };
     auto surfaces = std::vector<std::shared_ptr<graphics::Texture>> {};
@@ -136,7 +160,8 @@ NOLINT_TEST_F(LightingGpuAbiTest, NativeShadowAllocationRequirements)
             .flags = kLocalLightFlagCastsShadows,
           };
           shadows::internal::PrepareLocalShadowRequest(input, light,
-            LightSelectionIndex { i }, request.resolution, 1.0F,
+            LightSelectionIndex { i },
+            { .resolution = request.resolution, .strength = 1.0F },
             local_requests.emplace_back());
         }
       }

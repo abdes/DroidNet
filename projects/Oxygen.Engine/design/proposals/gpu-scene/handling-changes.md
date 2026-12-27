@@ -249,10 +249,10 @@ This is what a run of it does:
 
 **Who runs it, and when:**
 
-| Who                                        | For                         | When                                                             |
-| ------------------------------------------ | --------------------------- | ---------------------------------------------------------------- |
-| `RowUploadFinalizer`, in `InitViewsModule` | Shapes, draws and materials | Once, when all views are prepared, and before the first is drawn |
-| The lighting service                       | Lights                      | Once, before it makes the light grid                             |
+| Who                                                             | For                         | When                                                             |
+| --------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
+| `PreparedScene::SendChanges`, and `MaterialResidency` before it | Shapes, draws and materials | Once, when all views are prepared, and before the first is drawn |
+| The lighting service                                            | Lights                      | Once, before it makes the light grid                             |
 
 When several views made draws, there is a batch from each of them. All are in
 the same command list.
@@ -338,7 +338,7 @@ sequenceDiagram
   participant S as Scene
   participant T as TransformResolveStage
   participant V as Runs for the views
-  participant F as RowUploadFinalizer
+  participant F as PreparedScene
   participant G as RowWritePass
   Note over S: the crate gets<br/>place revision 812
   S->>T: 812, made from 640
@@ -368,7 +368,7 @@ A new crate comes, and upload memory has run out:
 ```mermaid
 sequenceDiagram
   participant P as PreparedShapes
-  participant F as RowUploadFinalizer
+  participant F as PreparedScene
   participant G as RowWritePass
   Note over P: shape 9 has row 9,<br/>made from 813
   F->>G: batches
@@ -433,10 +433,8 @@ HC2 and HC3 are behind D5 and D14 of [the GPU scene](README.md#decisions).
 
 - **New:** `RowWritePass`, with its two kernels beside the other shaders of
   Renderer Core.
-- **`RowUploadFinalizer`** hands batches to this pass, and no longer blocks to
-  `UploadCoordinator`. It also has the materials sent. Until S11,
-  [InitViewsModule](../../../src/Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.cpp)
-  does it.
+- **`PreparedScene::SendChanges`** hands batches to this pass, and no longer
+  blocks to `UploadCoordinator`. The materials are sent before it.
 - **Batches** are written with
   [TransientStructuredBuffer](../../../src/Oxygen/Vortex/Upload/TransientStructuredBuffer.h),
   as it is.

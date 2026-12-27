@@ -13,7 +13,7 @@
 // - rebuild top HZB mips globally from the page-top mip
 
 #include "Vortex/Services/Shadows/Vsm/VsmPhysicalPageMeta.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 
 #define BX_VERTEX_TYPE uint4

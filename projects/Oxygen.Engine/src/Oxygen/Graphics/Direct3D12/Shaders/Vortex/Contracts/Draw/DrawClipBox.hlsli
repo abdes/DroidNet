@@ -7,31 +7,12 @@
 #ifndef OXYGEN_VORTEX_CONTRACTS_DRAW_DRAWCLIPBOX_HLSLI
 #define OXYGEN_VORTEX_CONTRACTS_DRAW_DRAWCLIPBOX_HLSLI
 
-#include "Core/Bindless/Generated.BindlessAbi.hlsl"
-#include "Vortex/Contracts/Draw/DrawCullRecord.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
-
 // The box of a draw in clip space: its middle, and half of each of its sides.
 struct ClipBox
 {
     float4 center;
     float4 axes[3];
 };
-
-// The draw's world matrix; identity for world-space boxes.
-static float4x4 LoadDrawCullWorld(uint draw_metadata_srv, uint shape_rows_srv,
-    DrawCullRecord record, uint draw_index)
-{
-    if ((record.flags & DRAW_CULL_WORLD_SPACE_BOX) != 0u
-        || shape_rows_srv == K_INVALID_BINDLESS_INDEX) {
-        return float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    }
-    StructuredBuffer<DrawMetadata> metadata
-        = ResourceDescriptorHeap[draw_metadata_srv];
-    StructuredBuffer<ShapeRow> shapes = ResourceDescriptorHeap[shape_rows_srv];
-    return shapes[metadata[draw_index].shape_index].world;
-}
 
 // `extent` is half of the size of the box.
 static ClipBox ProjectDrawBox(float4x4 view_projection, float4x4 world,

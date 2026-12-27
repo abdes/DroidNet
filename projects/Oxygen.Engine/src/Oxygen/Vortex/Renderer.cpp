@@ -1669,8 +1669,6 @@ namespace {
     -> DrawFrameBindings
   {
     return DrawFrameBindings {
-      .draw_metadata_slot
-      = BindlessDrawMetadataSlot { prepared_frame.bindless_draw_metadata_slot },
       .shape_rows_slot
       = BindlessShapeRowsSlot { prepared_frame.bindless_shape_rows_slot },
       .material_shading_constants_slot = BindlessMaterialShadingConstantsSlot {
@@ -1680,8 +1678,6 @@ namespace {
       = BindlessProceduralGridMaterialConstantsSlot {
           prepared_frame.bindless_procedural_grid_material_slot,
         },
-      .instance_data_slot
-      = BindlessInstanceDataSlot { prepared_frame.bindless_instance_data_slot },
       .current_material_wpo_slot = BindlessMaterialWpoPublicationsSlot {
         prepared_frame.bindless_current_material_wpo_slot,
       },
@@ -1695,12 +1691,6 @@ namespace {
       .previous_motion_vector_status_slot
       = BindlessMotionVectorStatusPublicationsSlot {
         prepared_frame.bindless_previous_motion_vector_status_slot,
-      },
-      .velocity_draw_metadata_slot = BindlessVelocityDrawMetadataSlot {
-        prepared_frame.bindless_velocity_draw_metadata_slot,
-      },
-      .cull_records_slot = BindlessDrawCullRecordsSlot {
-        prepared_frame.bindless_draw_cull_records_slot,
       },
       .draw_rows_slot
       = BindlessDrawRowsSlot { prepared_frame.bindless_draw_rows_slot },
@@ -4372,7 +4362,7 @@ auto Renderer::SinglePassHarnessFacade::SetResolvedView(ResolvedViewInput view)
 auto Renderer::SinglePassHarnessFacade::SetPreparedFrame(
   PreparedFrameInput frame) -> SinglePassHarnessFacade&
 {
-  prepared_frame_.emplace(frame);
+  prepared_frame_.emplace(std::move(frame));
   return *this;
 }
 
@@ -4450,7 +4440,7 @@ auto Renderer::RenderGraphHarnessFacade::SetResolvedView(ResolvedViewInput view)
 auto Renderer::RenderGraphHarnessFacade::SetPreparedFrame(
   PreparedFrameInput frame) -> RenderGraphHarnessFacade&
 {
-  prepared_frame_.emplace(frame);
+  prepared_frame_.emplace(std::move(frame));
   return *this;
 }
 

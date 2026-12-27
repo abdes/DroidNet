@@ -16,7 +16,8 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Core/Types/ViewPort.h>
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Data/GeometryIndices.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Vortex/Types/ViewPick.h>
 #include <Oxygen/Vortex/api_export.h>
 
@@ -59,6 +60,14 @@ public:
   //! Completes every request whose readback has landed.
   OXGN_VRTX_API auto Poll() -> void;
 
+  //! The part of a node that a draw draws.
+  struct DrawSource {
+    scene::NodeHandle node;
+    data::LodIndex lod_index;
+    data::SubmeshIndex submesh_index;
+    data::MeshViewIndex mesh_view_index;
+  };
+
   //! Pick texels, row by row (draw index plus one, raw depth bits), resolved
   //! into the hits of a result. Exposed for focused tests.
   struct PickImage {
@@ -75,14 +84,14 @@ public:
     bool reverse_z { true };
   };
   [[nodiscard]] OXGN_VRTX_API static auto ResolveHits(const PickImage& image,
-    std::span<const PreparedSceneFrame::DrawSource> sources,
-    const PickGeometry& geometry) -> ViewPickResult;
+    std::span<const DrawSource> sources, const PickGeometry& geometry)
+    -> ViewPickResult;
 
 private:
   struct PendingPick {
     std::shared_ptr<ViewPickRequest> request;
     std::shared_ptr<graphics::GpuTextureReadback> readback;
-    std::vector<PreparedSceneFrame::DrawSource> sources;
+    std::vector<DrawSource> sources;
     PickGeometry geometry {};
   };
 

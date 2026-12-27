@@ -12,7 +12,7 @@
 // each page before composing static depth back into the lighting-visible
 // dynamic page.
 
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 #include "Vortex/Services/Shadows/Vsm/VsmPhysicalPageMeta.hlsli"
 

@@ -335,14 +335,11 @@ auto TranslucencyModule::Execute(RenderContext& ctx,
   }
   // The list keeps the translucent draws in the frustum that the occlusion
   // test found visible, in back-to-front order.
-  const auto draw_list
-    = list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-      {
-        .runs = frame.transparent_runs,
-        .draw_rows = frame.bindless_draw_rows_slot,
-      },
-      ctx.current_view.draw_visibility,
-      DrawVisibilityPredicate { DrawVisibilityBit::kVisible });
+  const auto draw_list = list_builder_->Build(recorder, ctx.frame_sequence,
+    ctx.frame_slot,
+    occlusion::internal::IndirectDrawSource::Of(frame, frame.transparent_runs),
+    ctx.current_view.draw_visibility,
+    DrawVisibilityPredicate { DrawVisibilityBit::kVisible });
   recorder.FlushBarriers();
   recorder.BindFrameBuffer(*framebuffer_);
   SetViewportAndScissor(recorder, ctx, scene_textures);

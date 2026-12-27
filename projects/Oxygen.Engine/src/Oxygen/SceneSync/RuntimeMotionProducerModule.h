@@ -9,7 +9,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <shared_mutex>
 #include <string_view>
 #include <unordered_map>
@@ -57,27 +56,6 @@ struct MaterialMotionCapabilityFlags {
   bool has_pixel_animation { false };
 };
 
-struct PublishedSkinnedPoseState {
-  scene::NodeHandle node_handle;
-  data::AssetKey geometry_asset_key;
-  data::AssetKey skeleton_asset_key;
-  std::uint64_t contract_hash { 0U };
-  // TODO(vortex/skinned-morph): replace this placeholder-only bridge field
-  // with real frozen joint-palette publication once skeleton/animation runtime
-  // ownership exists in the engine.
-  bool has_runtime_pose { false };
-};
-
-struct PublishedMorphDeformationState {
-  scene::NodeHandle node_handle;
-  data::AssetKey geometry_asset_key;
-  std::uint64_t contract_hash { 0U };
-  // TODO(vortex/skinned-morph): replace this placeholder-only bridge field
-  // with real frozen morph/deformation publication once the engine exposes an
-  // authoritative morph runtime.
-  bool has_runtime_deformation { false };
-};
-
 struct PublishedRuntimeMaterialMotionState {
   RuntimeMaterialMotionKey key {};
   data::AssetKey resolved_material_asset_key;
@@ -100,26 +78,11 @@ struct RuntimeMaterialMotionInputState {
   std::array<float, 4U> motion_vector_parameter_block0 {};
 };
 
+//! The motions of materials in one scene, as they are for one frame.
 struct PublishedRuntimeMotionSnapshot {
   frame::SequenceNumber frame_sequence { 0U };
-  std::vector<PublishedSkinnedPoseState> skinned_pose_states;
-  std::vector<PublishedMorphDeformationState> morph_deformation_states;
+  //! Only of the parts that were given one.
   std::vector<PublishedRuntimeMaterialMotionState> material_motion_states;
-  std::unordered_map<RuntimeMaterialMotionKey, std::size_t,
-    RuntimeMaterialMotionKeyHash>
-    material_motion_index;
-
-  [[nodiscard]] auto FindMaterialMotionState(
-    const RuntimeMaterialMotionKey& key) const noexcept
-    -> observer_ptr<const PublishedRuntimeMaterialMotionState>
-  {
-    const auto it = material_motion_index.find(key);
-    if (it == material_motion_index.end()
-      || it->second >= material_motion_states.size()) {
-      return nullptr;
-    }
-    return observer_ptr { &material_motion_states[it->second] };
-  }
 };
 
 class RuntimeMotionProducerModule final : public engine::EngineModule {
@@ -169,10 +132,6 @@ public:
     -> void;
 
 private:
-  [[nodiscard]] auto FindMaterialMotionInput(
-    observer_ptr<const scene::Scene> scene,
-    const RuntimeMaterialMotionKey& key) const
-    -> std::optional<RuntimeMaterialMotionInputState>;
   auto PublishSnapshotForScene(
     const scene::Scene& scene, frame::SequenceNumber frame_sequence) -> void;
 

@@ -10,7 +10,7 @@
 
 #include "Vortex/Materials/MaterialTemplateAdapter.hlsli"
 
-#include "Vortex/Shared/MeshVertex.hlsli"
+#include "Vortex/Shared/MeshVertexView.hlsli"
 
 // Mesh shaders read only the pass constants of the root constants.
 cbuffer RootConstants : register(b2, space0)
@@ -49,7 +49,7 @@ BasePassGBufferVSOutput BasePassGBufferVS(
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
 
     MeshVertex mesh;
-    if (!TryLoadMeshVertex(draw_bindings, draw_index, vertex_id, mesh)) {
+    if (!TryLoadMeshVertexOfView(draw_bindings, draw_index, vertex_id, mesh)) {
         return output;
     }
     const Vertex vertex = mesh.vertex;

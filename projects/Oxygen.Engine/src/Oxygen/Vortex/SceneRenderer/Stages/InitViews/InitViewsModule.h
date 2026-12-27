@@ -6,11 +6,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <vector>
-
-#include <glm/vec4.hpp>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -18,29 +17,20 @@
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Vortex/RenderContext.h>
 #include <Oxygen/Vortex/Resources/ResidencyStats.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
+#include <Oxygen/Vortex/ScenePrep/SceneDraws.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
 
 struct MaterialMotion;
-struct RenderContext;
 class Renderer;
 class RowWritePass;
 class SceneTextures;
 class PostProcessService;
-
-namespace sceneprep {
-  class ScenePrepPipeline;
-} // namespace sceneprep
-
-namespace resources {
-  class TextureResidency;
-} // namespace resources
 
 namespace upload {
   class TransientStructuredBuffer;
@@ -50,15 +40,6 @@ class InitViewsModule {
 public:
   struct PreparedSceneViewStorage {
     bool published { false };
-    std::vector<sceneprep::RenderItemData> render_items;
-    std::vector<DrawMetadata> draw_metadata;
-    std::vector<PreparedSceneFrame::PartitionRange> partitions;
-    std::vector<glm::vec4> draw_bounding_spheres;
-    std::vector<PreparedSceneFrame::DrawSource> draw_sources;
-    std::vector<DrawCullRecord> draw_cull_records;
-    std::vector<ShadowCasterSource> shadow_caster_sources;
-    std::vector<MaterialShadingConstants> shadow_materials;
-    std::vector<std::uint64_t> shadow_texture_revisions;
     std::vector<DrawRun> draw_runs;
     std::vector<DrawWithState> motion_vector_draws;
     PreparedSceneFrame prepared_frame {};
@@ -95,6 +76,9 @@ private:
   //! new. Null when there is nothing to draw it with.
   auto KeepScene(const RenderContext& ctx)
     -> observer_ptr<sceneprep::PreparedScene>;
+  //! Chooses what a view shows of the scene, and makes what is missing of it.
+  auto PrepareView(sceneprep::PreparedScene& scene,
+    const RenderContext::ViewExecutionEntry& entry) -> void;
   //! Sends the materials, places and draws that changed, once all views are
   //! prepared, and tells the views where they are.
   /*!
@@ -103,14 +87,14 @@ private:
   */
   auto UploadRows(sceneprep::PreparedScene& scene) -> void;
   //! Gives each view the draws of the scene, as the GPU has them now.
-  auto PublishDraws(const sceneprep::PreparedScene& scene) -> void;
+  auto PublishDraws(sceneprep::PreparedScene& scene) -> void;
   auto PublishMotion(const MaterialMotion& motion,
     const sceneprep::PreparedScene& prepared) -> void;
 
   std::uint64_t next_preparation_revision_ { 1 };
   Renderer& renderer_;
   observer_ptr<PostProcessService> post_process_;
-  observer_ptr<resources::TextureResidency> textures_;
+  sceneprep::DrawContent content_;
   std::unique_ptr<upload::TransientStructuredBuffer>
     current_material_wpo_buffer_;
   std::unique_ptr<upload::TransientStructuredBuffer>
@@ -125,8 +109,6 @@ private:
   std::unordered_map<scene::Scene::LifetimeId,
     std::unique_ptr<sceneprep::PreparedScene>>
     prepared_scenes_;
-  std::unique_ptr<sceneprep::ScenePrepPipeline> scene_prep_;
-  sceneprep::ScenePrepState scene_prep_state_;
   std::unordered_map<ViewId, PreparedSceneViewStorage> prepared_views_;
 };
 

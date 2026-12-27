@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -23,6 +24,7 @@
 #include <Oxygen/Vortex/ScenePrep/SceneStages.h>
 #include <Oxygen/Vortex/ScenePrep/ViewDraws.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -175,6 +177,22 @@ auto PreparedScene::DrawsOf(const SceneView& view,
   return shape != kInvalidShapeIndex
     ? draws_.DrawsOf(shape, view.lods.At(shape))
     : std::vector<DrawIndex> {};
+}
+
+auto PreparedScene::ShadowCastersOf(const ViewId view)
+  -> std::shared_ptr<const std::vector<ShadowCaster>>
+{
+  auto& shown = views_.at(view);
+  auto& casters = shown.shadow_casters;
+  const auto lods = shown.lods.All();
+  if (casters.draws != draws_.Revision()
+    || !std::ranges::equal(casters.lods, lods)) {
+    casters.all = std::make_shared<const std::vector<ShadowCaster>>(
+      draws_.ShadowCasters(shown.lods, rows_, shapes_));
+    casters.draws = draws_.Revision();
+    casters.lods.assign_range(lods);
+  }
+  return casters.all;
 }
 
 auto PreparedScene::GetStats() const -> resources::ResidencyStats

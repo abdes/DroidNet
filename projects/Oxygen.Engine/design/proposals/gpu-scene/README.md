@@ -91,10 +91,11 @@ different:
 | **When?** May the GPU read the new data, and may the old go?    | Fence, or order of the queue | [Upload](../../vortex/upload.md#ordering-and-versioning). Meshes and textures are published when their ticket is complete. Materials are written over in place, and the order of the queue protects earlier frames                                                                                                                                                                                                            |
 
 For data that stays on the GPU and changes a little in each frame,
-[RowWritePass](../../../src/Oxygen/Vortex/Passes/RowWritePass.h) has two users,
-the [materials](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp) and
-the [places of shapes](../../../src/Oxygen/Vortex/ScenePrep/PreparedScene.h).
-Draws and lights do not use it yet.
+[RowWritePass](../../../src/Oxygen/Vortex/Passes/RowWritePass.h) has three
+users: the
+[materials](../../../src/Oxygen/Vortex/Resources/MaterialResidency.cpp) and the
+[shapes and draws](../../../src/Oxygen/Vortex/ScenePrep/PreparedScene.h). Lights
+do not use it yet.
 
 What else is there: the scene
 [updates only what changed](../../runtime/scene-graph.md), and
@@ -102,19 +103,19 @@ What else is there: the scene
 
 ### Where the chain breaks
 
-For draws and local lights, the scene knows what changed, and the renderer does
-not ask it. So everything after it starts from nothing too. It asks only for the
-places of shapes.
+For local lights, the scene knows what changed, and the renderer does not ask
+it. So everything after it starts from nothing too. It was so for shapes as
+well, until their places and draws came to stay on the GPU.
 
-**Shapes**, for 4,000 of them:
+**Shapes**, for 4,000 of them, as it was then:
 
-| Work                                            | Done for  | Time   | Where                                                                                                                                                      |
-| ----------------------------------------------- | --------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Go over the shapes, take what no view changes   | The scene | 0.6 ms | [ScenePrepPipeline.cpp](../../../src/Oxygen/Vortex/ScenePrep/ScenePrepPipeline.cpp)                                                                        |
-| Take shapes apart, make draws, sort, copy, send | Each view | 5.2 ms | [Extractors.h](../../../src/Oxygen/Vortex/ScenePrep/Extractors.h), [DrawMetadataEmitter.cpp](../../../src/Oxygen/Vortex/Resources/DrawMetadataEmitter.cpp) |
-| Give each caster of a shadow a hash             | Each view | 0.6 ms | [ShadowCasterDependencies.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp)                                                   |
-| Find what was hidden in the last frame          | Each view | 0.4 ms | [HistorySlotAllocator.cpp](../../../src/Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/HistorySlotAllocator.cpp)                                    |
-| Put draws in order for each pass                | Each view | 0.2 ms | `DepthPrepassMeshProcessor`, `BasePassMeshProcessor`                                                                                                       |
+| Work                                            | Done for  | Time   | Where                                                                                                    |
+| ----------------------------------------------- | --------- | ------ | -------------------------------------------------------------------------------------------------------- |
+| Go over the shapes, take what no view changes   | The scene | 0.6 ms | `ScenePrepPipeline`, which is gone                                                                       |
+| Take shapes apart, make draws, sort, copy, send | Each view | 5.2 ms | `DrawMetadataEmitter`, which is gone                                                                     |
+| Give each caster of a shadow a hash             | Each view | 0.6 ms | [ShadowCasterDependencies.cpp](../../../src/Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.cpp) |
+| Find what was hidden in the last frame          | Each view | 0.4 ms | `HistorySlotAllocator`, which is gone                                                                    |
+| Put draws in order for each pass                | Each view | 0.2 ms | `DepthPrepassMeshProcessor` and `BasePassMeshProcessor`, which are gone                                  |
 
 **Lights**, for 1,000 of them:
 
@@ -252,9 +253,6 @@ Nobody searches, and nothing is sent twice.
 - **Resident**: on the GPU, and ready to be read there. **Residency** is all
   that makes a texture, a material or a mesh resident and keeps it so: to know
   it, to give out its handle, to load or send it, and to evict it.
-- **Emitter**: makes the records of draws. It neither sorts nor sends them.
-- **Finalizer**: a stage of the last phase of scene preparation, which makes the
-  result ready for those who draw: it emits, sorts or uploads.
 - **Handle**: what somebody keeps who has to remember a row: the index of the
   row with its generation, so that it can be told later whether the row still
   stands for the same thing. It is a `VersionedIndex` of
@@ -330,7 +328,7 @@ flowchart TB
     last_prepared[("PreparedShapes<br/>of the last run")]
     last_changed[("ChangedRows<br/>of the last frame")]
   end
-  subgraph once["Once for the scene: BeginFrameCollection"]
+  subgraph once["Once for the scene: Prepare"]
     filter["Extraction-<br/>PreFilter"]
     transform["Transform-<br/>ResolveStage"]
   end
@@ -341,25 +339,19 @@ flowchart TB
     last_lods[("ShownLods<br/>of the last run")]
     materials[("ResidentMaterials<br/>of Renderer Core")]
   end
-  subgraph prepare["For each view: PrepareView"]
+  subgraph prepare["For each view: MakeMissing"]
     mesh["MeshResolver"]
     visible["SubMesh-<br/>VisibilityFilter"]
     emit["EmitPer-<br/>VisibleSubmesh"]
   end
-  subgraph in_draws["Goes in for the draws"]
-    shaperows[("ShapeRows")]
-    items[("RenderItemData<br/>of draws to make")]
-  end
-  subgraph finish_emit["For each view: FinalizeView, emit"]
-    make["DrawMetadata-<br/>EmitFinalizer"]
-  end
   subgraph in_lists["Goes in for the lists"]
     drawrows[("DrawRows")]
+    shaperows[("ShapeRows")]
     last_viewdraws[("ViewDraws<br/>of the last run")]
     lods[("ShownLods")]
   end
-  subgraph finish_sort["For each view: FinalizeView, sort"]
-    sort["DrawMetadataSort-<br/>AndPartitionFinalizer"]
+  subgraph finish_sort["For each view: Sort"]
+    sort["ViewDraws::Sort"]
   end
   subgraph final["Comes out"]
     next_prepared[("PreparedShapes<br/>for the next run")]
@@ -386,14 +378,12 @@ flowchart TB
   visible --> emit
   materials --> emit
   emit -- "asks" --> material_residency
-  emit --> items
-  items --> make
-  shaperows --> make
-  make --> drawrows
-  make --> next_prepared
+  emit --> drawrows
+  emit --> next_prepared
   transform --> changed
-  make --> bins
+  emit --> bins
   drawrows --> sort
+  shaperows --> sort
   camera --> sort
   last_viewdraws --> sort
   sort --> viewdraws
@@ -402,20 +392,17 @@ flowchart TB
 ```
 
 - **`PreparedShapes`** is what scene preparation knows of each shape: which rows
-  it has, and from what they were made. It is read when a shape enters a run.
-  What the stages need of it then travels with the shape, in its
-  `RenderItemProto`, so none of them reads it for itself. The run for a view
-  gets it as the run before has left it, be it for the scene or for another
-  view.
+  it has, and from what they were made. The run for a view gets it as the run
+  before has left it, be it for the scene or for another view.
 - **It is written as soon as a row is made**, so the run for the next view finds
   it. When the rows could not be written to the GPU, they
   [count as made from nothing](handling-changes.md#when-it-fails), and the next
   run makes them again. A draw that cannot be made at all, because its mesh is
   not there, is not recorded, and is tried again too.
-- **`RenderItemData`** has only what has to be made, changed or released, for
-  the stage that makes draws.
-- **`FinalizeView` is two steps**, with `DrawRows` between them: the draws are
-  made first, and the order of the transparent ones follows from them.
+- **A shape passes the stages of a view** only when the LOD that the view shows
+  has no draws yet, and all its draws are made together.
+- **The sort comes after the draws are made**, since the order of the
+  transparent ones follows from them.
 - **The arrows with "asks"** are the only place where a stage gets an answer
   from outside. When a mesh or a material is not there, the stage asks for it,
   and has its handle at once. A material can be used in the same frame. A mesh
@@ -514,7 +501,7 @@ flowchart LR
     viewdraws[("ShownLods, ViewDraws<br/>of each view")]
     bins[("DrawBins")]
 
-    rows["RowUploadFinalizer"]
+    rows["PreparedScene::<br/>SendChanges"]
   end
   subgraph lighting["LightingService"]
     lightrows[("LightRows")]
@@ -564,11 +551,11 @@ What holds for all of them:
   | Data                        | Its writer                                                       |
   | --------------------------- | ---------------------------------------------------------------- |
   | `ShapeRows`, of the scene   | `TransformResolveStage`                                          |
-  | `DrawRows`, of the scene    | `DrawMetadataEmitter`                                            |
-  | `ViewDraws`, of a view      | `DrawMetadataSortAndPartitionFinalizer`                          |
+  | `DrawRows`, of the scene    | `EmitPerVisibleSubmesh`                                          |
+  | `ViewDraws`, of a view      | `ViewDraws::Sort`                                                |
   | `LightRows`, of the scene   | `LightingService`                                                |
   | `ChangedRows`, of the scene | `TransformResolveStage` for shapes, `LightingService` for lights |
-  | `DrawBins`, of the scene    | `DrawMetadataEmitter`                                            |
+  | `DrawBins`, of the scene    | `EmitPerVisibleSubmesh`                                          |
   | `LodInputs`, of the scene   | `UpdateLodInputs`, after `TransformResolveStage`                 |
   | `ShownLods`, of a view      | `MeshResolver`                                                   |
 
@@ -897,11 +884,11 @@ to be marked.
 [`RowWritePass`](handling-changes.md#rowwritepass) writes it, with one batch for
 each kind of data:
 
-| What                                                              | Asked for by         |
-| ----------------------------------------------------------------- | -------------------- |
-| Rows of shapes, draws and materials, the bins, the lists of views | `RowUploadFinalizer` |
-| Rows of lights, the list of active ones                           | `LightingService`    |
-| The shadow references of a view                                   | `ShadowService`      |
+| What                                                              | Asked for by                 |
+| ----------------------------------------------------------------- | ---------------------------- |
+| Rows of shapes, draws and materials, the bins, the lists of views | `PreparedScene::SendChanges` |
+| Rows of lights, the list of active ones                           | `LightingService`            |
+| The shadow references of a view                                   | `ShadowService`              |
 
 Places with their last places and normals, the records of draws, and lights each
 have one such array. So has each bin of draws. So have the lists, and so have
@@ -996,9 +983,9 @@ called:
   and a shape uses its geometry as long as it has it. A residency only hears of
   it.
 - **Rows and lists** need no ticket, since they go through the graphics queue.
-  They are written together after the last view, by `RowUploadFinalizer`, which
-  also looks at the result. If this fails, the scene is not drawn this time, and
-  the next run makes them again.
+  They are written together after the last view, by
+  `PreparedScene::SendChanges`, which also looks at the result. If this fails,
+  the scene is not drawn this time, and the next run makes them again.
 
 - **What they have can be asked**: how many are ready, on their way or failed,
   the memory that they take, and how many came, went and were sent since the
@@ -1061,22 +1048,20 @@ and then goes itself. After each run, the records are brought up to date with
 the rows that are there now. So what was made for one view is not made again for
 the next view, and what could not be made is tried again.
 
-| Stage                                   | Its job                                                                                          | Today                                                                                                                                 | From now on                                                                                                                 |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ExtractionPreFilter`                   | Compares the revisions of the shapes, and passes on only those of which something has to be made | Once for the scene, for the places. `VisibleShapeFilter` passes on all that can be seen, for the draws of the views                   | Once for the scene                                                                                                          |
-| `TransformResolveStage`                 | Resolves the place of a shape                                                                    | As from now on                                                                                                                        | Once for the scene. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                 |
-| `MeshResolver`                          | Chooses the LOD that a view shows                                                                | For each view. `ShownLods` chooses for all shapes in one loop before it, and it takes the LOD of one shape after the other from there | For each view, [all shapes in one loop](#choosing-the-lods). Passes on those whose LOD has no draws yet                     |
-| `SubMeshVisibilityFilter`               | Takes the parts that are not hidden                                                              | For each view, and tests them against its camera                                                                                      | For each view, without the test against the camera, which the GPU does                                                      |
-| `EmitPerVisibleSubmesh`                 | Makes an item of each part, with its material                                                    | For each view, for all                                                                                                                | For each view. Compares each part with the record of the shape, and passes on only what has to be made, changed or released |
-| `DrawMetadataEmitFinalizer`             | Has `DrawMetadataEmitter` make the records of draws                                              | For each view, all of them                                                                                                            | Those that are missing or changed. Writes `DrawRows`, and puts them into their bins                                         |
-| `DrawMetadataSortAndPartitionFinalizer` | Puts the draws of a view in order for its passes                                                 | For each view, with the records                                                                                                       | For each view, only what depends on its camera. Writes `ViewDraws`                                                          |
-| `GeometryUploadFinalizer`               | Has `GeometryResidency` send the meshes                                                          | For each view, those that are new                                                                                                     | Once, after the last view                                                                                                   |
-| `RowUploadFinalizer`                    | Writes places, draws, materials and lists to the GPU                                             | Places and materials as from now on, by `InitViewsModule::UploadRows`. Draws for each view, all, by `DrawMetadataUploadFinalizer`     | Once, after the last view: the changed rows with `RowWritePass`, and the entries of lists that changed                      |
+| Stage                                     | Its job                                                                                                                                                          | How often                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `ExtractionPreFilter`                     | Compares the revisions of the shapes, and passes on only those of which something has to be made                                                                 | Once for the scene                                     |
+| `TransformResolveStage`                   | Resolves the place of a shape. Makes the changed rows of `ShapeRows`, also of shapes that have stopped                                                           | Once for the scene                                     |
+| `ShownLods::Choose`                       | Chooses the LODs that a view shows, for [all shapes in one loop](#choosing-the-lods)                                                                             | For each view                                          |
+| `MeshResolver`                            | Finds the mesh of a LOD that was chosen and has no draws yet. When it is not there, it asks for it and for its materials, and the view goes on with the last LOD | For each view, only for shapes whose draws are missing |
+| `SubMeshVisibilityFilter`                 | Takes the parts that are not hidden. Whether the camera sees them is for the GPU to find out                                                                     | For these shapes                                       |
+| `EmitPerVisibleSubmesh`                   | Asks for the material of a part, writes its rows, and puts them into their bins. A part that has rows keeps them                                                 | For these shapes                                       |
+| `ViewDraws::Sort`                         | Puts the transparent draws of a view in order                                                                                                                    | For each view                                          |
+| `GeometryResidency::EnsureFrameResources` | Sends the meshes that somebody asked for                                                                                                                         | Once, after the last view                              |
+| `PreparedScene::SendChanges`              | Writes the changed rows of places and draws, and the entries of lists that changed, to the GPU with `RowWritePass`                                               | Once, after the last view                              |
 
 - Each stage gets only the data that it needs, only to read, and can write only
   what comes out of it. The [diagram](#each-fact-in-one-place) shows which.
-- **`DrawMetadataEmitter`** only makes the records of draws. It neither sorts
-  nor sends them.
 - **A mesh, a material or a texture** is asked for by a stage, which gets its
   handle. How they come to the GPU is told
   [above](#textures-materials-and-meshes).
@@ -1186,7 +1171,7 @@ chosen for a view has no rows, and its mesh is not sent. The draws of a LOD stay
 until the shape changes its look or is gone, so a view that goes back and forth
 makes nothing again.
 
-| `DrawMetadataEmitter` finds                              | It writes                                                                                                                                                                                        |
+| `SceneDraws` finds                                       | It writes                                                                                                                                                                                        |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A LOD that is shown and has no draws                     | New rows                                                                                                                                                                                         |
 | The shape became its own mirror image, or stops being it | The rows of its draws, which go to another bin: they need another pipeline. Any other new place of the shape writes nothing here                                                                 |
@@ -1332,8 +1317,8 @@ corrected (S15).
 ### ViewDraws
 
 What only a view can say of the draws: the order of those that depend on its
-camera. `DrawMetadataSortAndPartitionFinalizer` writes it, for each view its
-own, and changes no row. So views do not disturb each other.
+camera. `ViewDraws::Sort` writes it, for each view its own, and changes no row.
+So views do not disturb each other.
 
 Transparent draws are sorted from far to near, since each is mixed with what is
 behind it, and any other order gives another picture. How far something is
@@ -1341,9 +1326,7 @@ counts along the direction in which the view looks. The new order is compared
 with that of the last frame, and only what follows the first difference is sent.
 When the order is still right, nothing is.
 
-Today a list also carries a count of vertices and of instances for each draw,
-and is sent for each pass in each frame. The GPU takes the count of vertices
-from the row.
+A list has no count of vertices: the GPU takes it from the row.
 
 Nothing here looks at what is in sight. The GPU
 [does that for each draw](../../vortex/occlusion.md), for cameras and for
@@ -1486,7 +1469,7 @@ S8. The mesh of a crate is on its way when the crate is made:
 sequenceDiagram
   participant G as GeometryResidency
   participant M as MeshResolver
-  participant E as DrawMetadataEmitter
+  participant E as EmitPerVisibleSubmesh
   participant D as DrawRows
   M->>G: mesh of the LOD?
   G-->>M: not there yet
@@ -1650,8 +1633,8 @@ material.
 
 - **Scene preparation** keeps its pipeline, its phases and its stages. What each
   of them does from now on is [above](#scene-preparation). `ScenePrepState`,
-  which holds data, helpers and caches of all phases today, goes. The data that
-  goes from phase to phase takes its place, and `PreparedShapes`, once for each
+  which held data, helpers and caches of all phases, is gone. The data that goes
+  from phase to phase takes its place, and `PreparedShapes`, once for each
   scene, in place of what it caches of each node. `ViewSceneState` has become
   `ShownLods`.
 - **`TextureBinder`, `MaterialBinder` and `GeometryUploader`** have become
@@ -1659,45 +1642,43 @@ material.
   in Renderer Core, with their data [apart](#textures-materials-and-meshes).
   `PostProcessService` and `EnvironmentLightingService` have lost the
   `TextureBinder` that each had for itself.
-- **`DrawMetadataEmitter`** keeps the making of records, and writes them to
-  `DrawRows`. Sorting goes to `DrawMetadataSortAndPartitionFinalizer`, and
-  sending to `RowUploadFinalizer`.
+- **`DrawMetadataEmitter`** is gone. `SceneDraws` makes the rows, `ViewDraws`
+  sorts, and `PreparedScene` sends.
 - **`TransformUploader` and `RigidTransformHistoryCache`** are gone.
   `TransformResolveStage` makes the rows of `ShapeRows`, which have the last
   place too.
-- **Gone from Vortex at the end:** `HistorySlotAllocator` and
-  `ShadowCasterDependencies`. Their tests become those of what takes their
-  place. Until then, each caster of a shadow has a copy of its matrix for the
-  second one.
+- **`HistorySlotAllocator`** is gone. A draw keeps its index, for shadows too.
+- **`ShadowCasterDependencies`** goes at the end. Its tests become those of what
+  takes its place. Until then, each caster of a shadow has a record with the
+  revisions of its place, its mesh and its holes.
 - **The lists of draws for the GPU** lose their counts of vertices and
   instances. All six shaders that draw meshes take their index from
   `ResolveDrawIndex`.
-- **`DepthPrepassMeshProcessor` and `BasePassMeshProcessor`** no longer copy and
-  sort the draws. Their passes, and the one for contact shadows, read the bins.
-- **Merging of equal parts goes.** Today, parts of one node with the same mesh
-  and material become one draw with several instances. They are at the same
-  place, so it draws the same triangles more than once. Each part gets its row,
-  as any other.
+- **`DepthPrepassMeshProcessor` and `BasePassMeshProcessor`** are gone. Their
+  passes, and those for shadows, read the bins.
+- **Merging of equal parts is gone.** Parts of one node with the same mesh and
+  material became one draw with several instances. They were at the same place,
+  so it drew the same triangles more than once. Each part has its row, as any
+  other.
 - **Revisions of textures, meshes and materials** have a type each, and one
   counter for all of a kind. So two meshes never have the same revision.
 - **`TransformHandle`** is gone, since a shape has the handle of its row, and so
   is each copy of its generation. A draw has the `ShapeIndex`.
 - **`PreparedSceneFrame`** gives a pass the rows and the list of the view,
   instead of copies. The index of a draw becomes that of its row, for passes and
-  shaders. `render_items` goes. Two passes look into it with the wrong index
-  today, and get the material and the LOD of another draw.
+  shaders. `render_items` is gone. Two passes looked into it with the wrong
+  index, and got the material and the LOD of another draw.
 - **`FrameLightSelection`** keeps the directional lights. The others come from
   `LightRows`, for the grid, the deferred pass, translucent surfaces and
   shadows. `selection_index` in the records and shaders becomes the index of the
   row.
 - **Motion of materials**: five arrays with an entry for each draw, 0.7 MB in
   each frame, are empty when nothing uses such a material. They get entries only
-  for draws that do.
+  for draws that do. `RuntimeMotionProducerModule` publishes only these parts,
+  and does not go over the scene for them.
 - **The list of users in
-  [Nexus](../../../src/Oxygen/Nexus/Docs/bindless-slot-reuse.md):**
-  `DrawMetadataEmitter`, which uses no strategy, no longer gives out indices.
-  The rows of draws and lights come, with the index pool that those of shapes
-  have.
+  [Nexus](../../../src/Oxygen/Nexus/Docs/bindless-slot-reuse.md):** the rows of
+  draws and lights come, with the index pool that those of shapes have.
 - **Designs to correct with it:**
   [the architecture](../../vortex/architecture.md),
   [post-processing](../../vortex/post-process-service.md),
@@ -1710,8 +1691,6 @@ material.
   with D2, [occlusion](../../vortex/occlusion.md) with D6 and D21, and the
   [depth prepass](../../vortex/depth-prepass.md) with D21, which asks for the
   nearest first and tests it.
-- **Roadmap:** it does what [VX-VIEW-01](../../../ROADMAP.md#vx-view-01) asks
-  for.
 - **Proposals:**
   [camera-relative rendering](../camera-relative-rendering/README.md) counts on
   one GPU scene that all views share. This is it. Its rule CR-D4 changes for

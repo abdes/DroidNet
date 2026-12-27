@@ -262,10 +262,9 @@ void DepthPrepassModule::DrawList(const RenderContext& ctx,
 {
   const auto draw_list = has_current_view_payload_
     ? list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-        {
-          .runs = ctx.current_view.prepared_frame->opaque_runs,
-          .draw_rows = ctx.current_view.prepared_frame->bindless_draw_rows_slot,
-        },
+        occlusion::internal::IndirectDrawSource::Of(
+          *ctx.current_view.prepared_frame,
+          ctx.current_view.prepared_frame->opaque_runs),
         ctx.current_view.draw_visibility, predicate)
     : occlusion::internal::IndirectDrawList {};
 

@@ -932,13 +932,11 @@ Stage 23 (Cleanup)
 
 ### Receiver data in the existing GBuffer
 
-`DrawMetadata::primitive_flags` carries `kDisableShadowReception` per draw.
-Instancing groups include primitive flags, so shared geometry/materials cannot
-merge receivers with different shadow eligibility. Forward shading reads this
-state with the material draw data; deferred shading reads it from GBufferNormal
-A (1 receives, 0 bypasses). Only direct map/contact visibility is bypassed;
-direct BRDF response, AO, indirect lighting and caster participation are
-unchanged.
+`DrawRow::primitive_flags` carries `kDisableShadowReception` per draw. Forward
+shading reads this state with the material draw data; deferred shading reads it
+from GBufferNormal A (1 receives, 0 bypasses). Only direct map/contact
+visibility is bypassed; direct BRDF response, AO, indirect lighting and caster
+participation are unchanged.
 
 GBufferNormal RG retains the 10-bit octahedral shading normal. Its previously
 unused B lane and GBufferCustomData A store the geometric normal's octahedral

@@ -38,6 +38,7 @@
 #include <Oxygen/Vortex/Internal/StructuredGpuBuffer.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Renderer.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/Shadows/Passes/Generated.ShadowPassContracts.h>
 #include <Oxygen/Vortex/Shadows/Passes/ShadowReceiverFitPass.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
@@ -287,8 +288,9 @@ auto ShadowReceiverFitPass::Record(graphics::CommandRecorder& recorder,
       kDebugName, view_id.get());
     return std::nullopt;
   }
-  const auto draw_count
-    = static_cast<std::uint32_t>(prepared_frame.GetDrawMetadata().size());
+  // They are all in the one list of the view, from its start.
+  const auto transparent = prepared_frame.transparent_runs;
+  const auto transparent_count = occlusion::internal::DrawCountOf(transparent);
   const auto record = ShadowReceiverFitInputs {
     .inverse_view_projection = receivers.inverse_view_projection,
     .view_matrix = receivers.view_matrix,
@@ -299,10 +301,11 @@ auto ShadowReceiverFitPass::Record(graphics::CommandRecorder& recorder,
     .cascade_count = cascade_count,
     .bounds_uav = view.bounds.GetUav(),
     .mask_uav = view.mask.GetUav(),
-    .draw_cull_records_srv = prepared_frame.bindless_draw_cull_records_slot,
-    .draw_metadata_srv = prepared_frame.bindless_draw_metadata_slot,
+    .transparent_draws_srv = transparent.empty() ? kInvalidShaderVisibleIndex
+                                                 : transparent.front().list,
+    .draw_rows_srv = prepared_frame.bindless_draw_rows_slot,
     .shape_rows_srv = prepared_frame.bindless_shape_rows_slot,
-    .draw_count = draw_count,
+    .transparent_draw_count = transparent_count,
     .near_plane = receivers.near_plane,
   };
   const auto inputs = uploads.inputs.Allocate(1U);
@@ -356,7 +359,7 @@ auto ShadowReceiverFitPass::Record(graphics::CommandRecorder& recorder,
     static_cast<std::uint32_t>(receivers.viewport.z), kScreenGroupSize);
   const auto screen_y = GroupCount(
     static_cast<std::uint32_t>(receivers.viewport.w), kScreenGroupSize);
-  const auto draw_groups = GroupCount(draw_count, kLinearGroupSize);
+  const auto draw_groups = GroupCount(transparent_count, kLinearGroupSize);
 
   dispatch(Kernel::kClear, GroupCount(cascade_count, kLinearGroupSize), 1U);
   dispatch(Kernel::kMaskClear,

@@ -5,45 +5,38 @@
 //===----------------------------------------------------------------------===//
 #include <algorithm>
 #include <array>
-#include <cstdint>
 #include <vector>
 
-#include <Oxygen/Data/PakFormat_render.h>
+#include <Oxygen/Data/GeometryIndices.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowCasterDependencies.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
-#include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
+#include <Oxygen/Vortex/Types/MaterialRevision.h>
+#include <Oxygen/Vortex/Types/MeshRevision.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex::shadows::internal {
 namespace {
 
   struct CanonicalShadowRequestTest : ::testing::Test {
     ShadowCasterDependencies pool;
-    std::array<ShadowCasterSource, 1> sources {};
-    std::array<MaterialShadingConstants, 1> materials {};
-    std::array<uint64_t, 1> revisions { 1 };
-    PreparedSceneFrame scene;
+    std::array<ShadowCaster, 1> casters {};
     std::vector<ShadowCasterDependency> dependencies;
     FrameLocalLightSelection light;
     auto SetUp() -> void override
     {
-      sources[0].node = scene::NodeHandle { 2, 1 };
-      sources[0].bounds = glm::vec4(0, 0, -2, 0.5F);
-      sources[0].geometry_content_revision = 1;
-      sources[0].draw.vertex_count = 3;
-      scene.shadow_caster_sources = sources;
-      scene.shadow_materials = materials;
-      scene.shadow_texture_revisions = revisions;
+      casters[0].record.node = scene::NodeHandle { 2, 1 };
+      casters[0].sphere = glm::vec4(0, 0, -2, 0.5F);
       light.source_node = scene::NodeHandle { 3, 1 };
       light.range = 10;
       light.direction = glm::vec3(0, 0, -1);
       light.flags = kLocalLightFlagCastsShadows;
-      pool.Build(scene, dependencies);
+      pool.Build(casters, dependencies);
     }
     auto Request() -> LocalShadowRequest
     {
@@ -53,8 +46,8 @@ namespace {
         .shadow_caster_dependencies = dependencies,
         .shadow_dependencies_available = true,
       };
-      PrepareLocalShadowRequest(
-        view, light, LightSelectionIndex { 0 }, 512, 1, request);
+      PrepareLocalShadowRequest(view, light, LightSelectionIndex { 0 },
+        { .resolution = 512U, .strength = 1.0F }, request);
       return request;
     }
   };
@@ -62,9 +55,9 @@ namespace {
     ForcedHashCollisionStillRequiresExactCasterEquality)
   {
     auto first = ShadowCasterRecord {};
-    first.geometry_revision = 1;
+    first.mesh_revision = MeshRevision { 1U };
     auto second = first;
-    second.geometry_revision = 2;
+    second.mesh_revision = MeshRevision { 2U };
     const auto a = pool.Intern(first, 123);
     const auto b = pool.Intern(second, 123);
     EXPECT_NE(a, b);
@@ -75,26 +68,12 @@ namespace {
     CanonicalShadowRequestTest, RebuildingSnapshotReusesUnchangedRecords)
   {
     const auto original = dependencies[0].record;
-    pool.Build(scene, dependencies);
+    pool.Build(casters, dependencies);
     EXPECT_EQ(dependencies[0].record, original);
-    sources[0].world[3].x = 2;
-    pool.Build(scene, dependencies);
+    casters[0].record.place = scene::PlaceRevision { 2U };
+    pool.Build(casters, dependencies);
     EXPECT_NE(dependencies[0].record, original);
     EXPECT_NE(*dependencies[0].record, *original);
-  }
-  NOLINT_TEST_F(
-    CanonicalShadowRequestTest, UnknownSampledTextureContinuityDisablesReuse)
-  {
-    sources[0].draw.flags.Set(PassMaskBit::kMasked);
-    materials[0].base_color_texture_index = ShaderVisibleIndex { 5 };
-    revisions[0] = 0;
-    pool.Build(scene, dependencies);
-    EXPECT_FALSE(dependencies[0].reusable);
-    EXPECT_FALSE(Request().content.reusable);
-    materials[0].flags = data::pak::render::kMaterialFlag_NoTextureSampling;
-    pool.Build(scene, dependencies);
-    EXPECT_TRUE(dependencies[0].reusable);
-    EXPECT_TRUE(Request().content.reusable);
   }
   NOLINT_TEST_F(
     CanonicalShadowRequestTest, RelevantCasterSetIsIndependentOfSelectionOrder)
@@ -116,11 +95,11 @@ namespace {
   NOLINT_TEST_F(
     CanonicalShadowRequestTest, MembershipIncludesNewAndUnknownBoundCasters)
   {
-    dependencies[0].bounds = glm::vec4(100, 0, 0, 1);
+    dependencies[0].sphere = glm::vec4(100, 0, 0, 1);
     EXPECT_TRUE(Request().content.casters.empty());
-    dependencies[0].bounds = glm::vec4(0, 0, -2, 1);
+    dependencies[0].sphere = glm::vec4(0, 0, -2, 1);
     EXPECT_EQ(Request().content.casters.size(), 1U);
-    dependencies[0].bounds = glm::vec4(0); // unknown: conservatively keep
+    dependencies[0].sphere = glm::vec4(0); // unknown: conservatively keep
     EXPECT_EQ(Request().content.casters.size(), 1U);
   }
   NOLINT_TEST_F(
@@ -144,16 +123,20 @@ namespace {
     CanonicalShadowRequestTest, GeometryLodAndRasterChangesInvalidateContent)
   {
     const auto original = Request();
-    sources[0].lod_index = oxygen::data::LodIndex { 1U };
-    pool.Build(scene, dependencies);
+    casters[0].record.lod = oxygen::data::LodIndex { 1U };
+    pool.Build(casters, dependencies);
     EXPECT_NE(original.content, Request().content);
-    sources[0].lod_index = oxygen::data::LodIndex {};
-    sources[0].draw.flags.Set(PassMaskBit::kDoubleSided);
-    pool.Build(scene, dependencies);
+    casters[0].record.lod = {};
+    casters[0].record.state = PassMask { PassMaskBit::kDoubleSided };
+    pool.Build(casters, dependencies);
     EXPECT_NE(original.content, Request().content);
-    sources[0].draw.flags = {};
-    sources[0].geometry_content_revision = 2;
-    pool.Build(scene, dependencies);
+    casters[0].record.state = {};
+    casters[0].record.mesh_revision = MeshRevision { 2U };
+    pool.Build(casters, dependencies);
+    EXPECT_NE(original.content, Request().content);
+    casters[0].record.mesh_revision = {};
+    casters[0].record.material_revision = MaterialRevision { 2U };
+    pool.Build(casters, dependencies);
     EXPECT_NE(original.content, Request().content);
   }
 } // namespace

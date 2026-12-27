@@ -84,15 +84,6 @@ struct ShadowSideLight
     uint _pad1;
 };
 
-// A draw that casts shadows.
-struct ShadowSideCaster
-{
-    uint draw_index;
-    uint vertex_count;
-    uint instance_count;
-    uint _pad0;
-};
-
 // A draw and a side on which it can be seen.
 struct ShadowSidePair
 {
@@ -103,8 +94,10 @@ struct ShadowSidePair
 // Casters of one pipeline, against lamps whose maps are in one texture.
 struct ShadowSideBatch
 {
-    uint first_caster;
-    uint caster_count;
+    // The DrawIndex entries of the casters. Some of them cast no shadow, or are not at the LOD that is shown.
+    uint list_srv;
+    uint first_in_list;
+    uint draw_count;
     uint first_light;
     // Of the pairs and of the commands. There is room for all that can be.
     uint first_pair;
@@ -112,15 +105,23 @@ struct ShadowSideBatch
     uint count_index;
     uint _pad0;
     uint _pad1;
-    uint _pad2;
 };
+
+// A ShadowSideBatch whose bindless slots are all invalid.
+static ShadowSideBatch MakeInvalidShadowSideBatch()
+{
+    ShadowSideBatch value = (ShadowSideBatch)0;
+    value.list_srv = K_INVALID_BINDLESS_INDEX;
+    return value;
+}
 
 // Inputs of the job that draws all sides of the maps of lamps.
 struct ShadowSidesPassConstants
 {
     // The view's published DrawFrameBindings, as the camera passes see it.
     uint draw_frame_slot;
-    uint casters_srv;
+    // The LOD of each caster, one byte each: that which the view shows.
+    uint shown_lods_srv;
     uint lights_srv;
     uint sides_srv;
     uint batches_srv;
@@ -138,7 +139,7 @@ static ShadowSidesPassConstants MakeInvalidShadowSidesPassConstants()
 {
     ShadowSidesPassConstants value = (ShadowSidesPassConstants)0;
     value.draw_frame_slot = K_INVALID_BINDLESS_INDEX;
-    value.casters_srv = K_INVALID_BINDLESS_INDEX;
+    value.shown_lods_srv = K_INVALID_BINDLESS_INDEX;
     value.lights_srv = K_INVALID_BINDLESS_INDEX;
     value.sides_srv = K_INVALID_BINDLESS_INDEX;
     value.batches_srv = K_INVALID_BINDLESS_INDEX;
@@ -209,10 +210,11 @@ struct ShadowReceiverFitInputs
     uint cascade_count;
     uint bounds_uav;
     uint mask_uav;
-    uint draw_cull_records_srv;
-    uint draw_metadata_srv;
+    // The DrawIndex of each transparent draw of the view.
+    uint transparent_draws_srv;
+    uint draw_rows_srv;
     uint shape_rows_srv;
-    uint draw_count;
+    uint transparent_draw_count;
     // The camera near plane: nearer receivers belong to the first cascade.
     float near_plane;
     uint _pad0;
@@ -227,8 +229,8 @@ static ShadowReceiverFitInputs MakeInvalidShadowReceiverFitInputs()
     value.loose_cascade_records_srv = K_INVALID_BINDLESS_INDEX;
     value.bounds_uav = K_INVALID_BINDLESS_INDEX;
     value.mask_uav = K_INVALID_BINDLESS_INDEX;
-    value.draw_cull_records_srv = K_INVALID_BINDLESS_INDEX;
-    value.draw_metadata_srv = K_INVALID_BINDLESS_INDEX;
+    value.transparent_draws_srv = K_INVALID_BINDLESS_INDEX;
+    value.draw_rows_srv = K_INVALID_BINDLESS_INDEX;
     value.shape_rows_srv = K_INVALID_BINDLESS_INDEX;
     return value;
 }

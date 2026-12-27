@@ -20,6 +20,7 @@
 #include <Oxygen/Nexus/RetirementState.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
+#include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::graphics {
 class CommandRecorder;

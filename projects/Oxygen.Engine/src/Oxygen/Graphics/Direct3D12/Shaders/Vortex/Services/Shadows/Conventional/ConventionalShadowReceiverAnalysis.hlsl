@@ -107,7 +107,7 @@ void VortexShadowReceiverDepthCS(uint3 dispatch_id : SV_DispatchThreadID)
     }
 }
 
-// One thread per draw; only translucent draws are receivers here.
+// One thread for each translucent draw of the view.
 [shader("compute")]
 [numthreads(SHADOW_RECEIVER_LINEAR_GROUP_SIZE, 1, 1)]
 void VortexShadowReceiverTranslucentCS(uint3 dispatch_id : SV_DispatchThreadID)

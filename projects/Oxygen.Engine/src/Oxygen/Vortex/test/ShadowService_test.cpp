@@ -15,6 +15,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -31,6 +32,7 @@
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/TextureType.h>
 #include <Oxygen/Core/Types/ViewHelpers.h>
+#include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Graphics/Common/CommandRecording.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/Queues.h>
@@ -40,12 +42,13 @@
 #include <Oxygen/Graphics/Common/Types/ResourceStates.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
-#include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
+#include <Oxygen/Vortex/ScenePrep/DrawBins.h>
 #include <Oxygen/Vortex/Shadows/Internal/CascadeShadowSetup.h>
 #include <Oxygen/Vortex/Shadows/Internal/ConventionalShadowTargetAllocator.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
@@ -64,12 +67,14 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowReceiverView.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowUseError.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
-#include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
+#include <Oxygen/Vortex/Types/MaterialRevision.h>
+#include <Oxygen/Vortex/Types/MeshRevision.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/test/Fakes/Graphics.h>
 #include <Oxygen/Vortex/test/Fixtures/MeshRasterStateTest.h>
 
@@ -79,6 +84,7 @@ using oxygen::Graphics;
 using oxygen::kInvalidShaderVisibleIndex;
 using oxygen::RendererConfig;
 using oxygen::vortex::CubeLocalShadowRecord;
+using oxygen::vortex::DrawRun;
 using oxygen::vortex::FrameDirectionalCsmSplitMode;
 using oxygen::vortex::FrameDirectionalLightSelection;
 using oxygen::vortex::FrameLightSelection;
@@ -93,11 +99,15 @@ using oxygen::vortex::kShadowProjectionLocalProjected2D;
 using oxygen::vortex::LightingPreparationError;
 using oxygen::vortex::LightSelectionIndex;
 using oxygen::vortex::LocalLightKind;
+using oxygen::vortex::MaterialRevision;
+using oxygen::vortex::MeshRevision;
+using oxygen::vortex::PassMask;
 using oxygen::vortex::ProjectedLocalShadowRecord;
 using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
 using oxygen::vortex::ShadowArrayLayer;
 using oxygen::vortex::ShadowCascadeBinding;
+using oxygen::vortex::ShadowCaster;
 using oxygen::vortex::ShadowFrameBindings;
 using oxygen::vortex::ShadowFrameData;
 using oxygen::vortex::ShadowRecordIndex;
@@ -106,6 +116,7 @@ using oxygen::vortex::shadows::internal::CascadeShadowSetup;
 using oxygen::vortex::shadows::internal::ConventionalShadowTargetAllocator;
 using oxygen::vortex::shadows::internal::PointShadowSetup;
 using oxygen::vortex::shadows::internal::SpotShadowSetup;
+using oxygen::vortex::testing::CasterFrame;
 using oxygen::vortex::testing::FakeGraphics;
 
 auto DestroyRenderer(Renderer* renderer) -> void
@@ -130,6 +141,47 @@ auto MakeRenderer(const std::shared_ptr<FakeGraphics>& graphics)
       std::weak_ptr<Graphics>(graphics), std::move(config), kCapabilities),
     DestroyRenderer,
   };
+}
+
+auto MakeRun(const std::uint32_t count, const PassMask state = {}) -> DrawRun
+{
+  return {
+    .list = oxygen::ShaderVisibleIndex { 1U },
+    .count = count,
+    .state = state,
+  };
+}
+
+//! As the bins of a scene with all pipelines give them.
+auto MakeRunOfEachPipeline(const std::uint32_t draws_of_each)
+  -> std::vector<DrawRun>
+{
+  using oxygen::vortex::sceneprep::DrawBin;
+  auto runs = std::vector<DrawRun> {};
+  for (auto i = 0U; i < static_cast<unsigned>(DrawBin::kTransparent); ++i) {
+    runs.push_back(MakeRun(draws_of_each,
+      oxygen::vortex::sceneprep::StateOf(static_cast<DrawBin>(i))));
+  }
+  return runs;
+}
+
+//! Whether each of the runs is drawn with one command, and those with holes
+//! after the others.
+auto ExpectEachPipelineOnceAndHolesLast(
+  const FakeGraphics& graphics, const std::span<const DrawRun> runs) -> void
+{
+  const auto& draws = graphics.indirect_log_.draws;
+  ASSERT_EQ(draws.size(), runs.size());
+  EXPECT_EQ(graphics.graphics_pipeline_log_.binds.size(), runs.size());
+  auto has_holes = std::vector<bool> {};
+  for (const auto& draw : draws) {
+    EXPECT_EQ(draw.execution_desc.command_count.get(), runs.front().count);
+    has_holes.push_back(
+      std::string_view { draw.pipeline_name }.contains("Masked"));
+  }
+  EXPECT_EQ(std::ranges::count(has_holes, true),
+    static_cast<std::ptrdiff_t>(runs.size() / 2U));
+  EXPECT_TRUE(std::ranges::is_sorted(has_holes));
 }
 
 auto MakePerspectiveResolvedView(const float near_plane = 0.1F)
@@ -498,8 +550,8 @@ protected:
       .composition_view = {},
     };
     LocalShadowRequest request;
-    PrepareLocalShadowRequest(
-      input, light, LightSelectionIndex { 0 }, resolution, 1, request);
+    PrepareLocalShadowRequest(input, light, LightSelectionIndex { 0 },
+      { .resolution = resolution, .strength = 1.0F }, request);
     auto acquired = allocator.AcquireLocalMap(view, request);
     if (!acquired.reused) {
       auto recording = graphics_->AcquireCommandRecorder(
@@ -749,20 +801,13 @@ NOLINT_TEST_F(ShadowServiceBehaviorTest,
          oxygen::vortex::PassMaskBit::kOpaque,
          oxygen::vortex::PassMaskBit::kMasked,
        }) {
-    auto metadata = oxygen::vortex::testing::MakeRasterStateDraws(kind);
-    for (auto& draw : metadata) {
-      draw.flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-    }
-    auto frame = oxygen::vortex::PreparedSceneFrame {};
-    frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
+    const auto casters
+      = CasterFrame { oxygen::vortex::testing::MakeRasterStateRuns(kind) };
     auto input = oxygen::vortex::PreparedViewShadowInput {};
     input.view_id = oxygen::ViewId {
       1U,
     };
-    input.prepared_scene
-      = oxygen::observer_ptr<const oxygen::vortex::PreparedSceneFrame> {
-          &frame,
-        };
+    input.prepared_scene = oxygen::observer_ptr { &casters.Get() };
     input.draw_frame_slot = oxygen::ShaderVisibleIndex { 41U };
     graphics_->draw_log_.draws.clear();
     graphics_->indirect_log_.draws.clear();
@@ -778,6 +823,62 @@ NOLINT_TEST_F(ShadowServiceBehaviorTest,
       oxygen::vortex::testing::ExpectRasterStateIndirectDraws(
         indirect.subspan(slice * per_slice, per_slice), "Vortex.ShadowDepth.");
     }
+  }
+}
+
+//! However many casters a scene has, the CPU gives a command for each pipeline.
+NOLINT_TEST_F(
+  ShadowServiceBehaviorTest, EachShadowPassDrawsEachPipelineOnceAndHolesLast)
+{
+  using oxygen::vortex::shadows::ShadowDepthPass;
+  constexpr auto kDrawsOfEach = 100U;
+  const auto casters = CasterFrame { MakeRunOfEachPipeline(kDrawsOfEach) };
+  const auto runs = casters.Get().opaque_runs;
+  ASSERT_EQ(runs.size(), 8U);
+  const auto resolved_view = MakePerspectiveResolvedView();
+  auto input = oxygen::vortex::PreparedViewShadowInput {};
+  input.view_id = oxygen::ViewId { 1U };
+  input.prepared_scene = oxygen::observer_ptr { &casters.Get() };
+  input.resolved_view = oxygen::observer_ptr { &resolved_view };
+  input.draw_frame_slot = oxygen::ShaderVisibleIndex { 41U };
+  const auto forget = [&] -> void {
+    graphics_->indirect_log_.draws.clear();
+    graphics_->graphics_pipeline_log_.binds.clear();
+  };
+
+  {
+    SCOPED_TRACE("cascade");
+    auto pass = ShadowDepthPass(*renderer_);
+    pass.OnFrameStart(
+      oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+    const auto texture = graphics_->CreateTexture({
+      .width = 64U,
+      .height = 64U,
+      .format = oxygen::Format::kDepth32,
+      .debug_name = "EachPipelineOnce.ShadowDepth",
+      .is_shader_resource = true,
+      .is_render_target = true,
+      .is_typeless = true,
+    });
+    graphics_->GetResourceRegistry().Register(texture);
+    const auto slices = std::array {
+      ShadowDepthPass::DepthSlice { .target_slice = 0U, .light_source = {} },
+    };
+    forget();
+    EXPECT_NE(
+      pass.RecordSlices(input, texture, slices).submitted_draw_count, 0U);
+    ExpectEachPipelineOnceAndHolesLast(*graphics_, runs);
+  }
+  {
+    SCOPED_TRACE("contact shadows");
+    auto pass
+      = oxygen::vortex::shadows::ContactShadowCasterDepthPass(*renderer_);
+    pass.OnFrameStart(
+      oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
+    auto bindings = ShadowFrameBindings {};
+    forget();
+    EXPECT_NE(pass.Record(input, bindings), nullptr);
+    ExpectEachPipelineOnceAndHolesLast(*graphics_, runs);
   }
 }
 
@@ -815,16 +916,12 @@ NOLINT_TEST_F(
   texture_desc.is_typeless = true;
   const auto texture = graphics_->CreateTexture(texture_desc);
   graphics_->GetResourceRegistry().Register(texture);
-  auto metadata = oxygen::vortex::testing::MakeRasterStateDraws(
-    oxygen::vortex::PassMaskBit::kMasked);
-  for (auto& draw : metadata) {
-    draw.flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  }
-  auto frame = oxygen::vortex::PreparedSceneFrame {};
-  frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
+  const auto casters
+    = CasterFrame { oxygen::vortex::testing::MakeRasterStateRuns(
+      oxygen::vortex::PassMaskBit::kMasked) };
   auto input = oxygen::vortex::PreparedViewShadowInput {};
   input.view_id = oxygen::ViewId { 1U };
-  input.prepared_scene = oxygen::observer_ptr { &frame };
+  input.prepared_scene = oxygen::observer_ptr { &casters.Get() };
   input.draw_frame_slot = oxygen::ShaderVisibleIndex { 41U };
   const auto slices = std::array {
     ShadowDepthPass::DepthSlice { .target_slice = 0U, .light_source = {} },
@@ -912,16 +1009,12 @@ NOLINT_TEST_F(ShadowServiceBehaviorTest, ShadowDepthNeedsTheViewDrawPublication)
   texture_desc.is_typeless = true;
   const auto texture = graphics_->CreateTexture(texture_desc);
   graphics_->GetResourceRegistry().Register(texture);
-  auto metadata = oxygen::vortex::testing::MakeRasterStateDraws(
-    oxygen::vortex::PassMaskBit::kOpaque);
-  for (auto& draw : metadata) {
-    draw.flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  }
-  auto frame = oxygen::vortex::PreparedSceneFrame {};
-  frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
+  const auto casters
+    = CasterFrame { oxygen::vortex::testing::MakeRasterStateRuns(
+      oxygen::vortex::PassMaskBit::kOpaque) };
   auto input = oxygen::vortex::PreparedViewShadowInput {};
   input.view_id = oxygen::ViewId { 1U };
-  input.prepared_scene = oxygen::observer_ptr { &frame };
+  input.prepared_scene = oxygen::observer_ptr { &casters.Get() };
   const auto slices = std::array {
     ShadowDepthPass::DepthSlice { .target_slice = 0U, .light_source = {} },
   };
@@ -942,16 +1035,12 @@ NOLINT_TEST_F(
   pass.OnFrameStart(
     oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
   auto resolved_view = MakePerspectiveResolvedView();
-  auto metadata = oxygen::vortex::testing::MakeRasterStateDraws(
-    oxygen::vortex::PassMaskBit::kMasked);
-  for (auto& draw : metadata) {
-    draw.flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  }
-  auto frame = oxygen::vortex::PreparedSceneFrame {};
-  frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
+  const auto casters
+    = CasterFrame { oxygen::vortex::testing::MakeRasterStateRuns(
+      oxygen::vortex::PassMaskBit::kMasked) };
   auto input = oxygen::vortex::PreparedViewShadowInput {};
   input.view_id = oxygen::ViewId { 7U };
-  input.prepared_scene = oxygen::observer_ptr { &frame };
+  input.prepared_scene = oxygen::observer_ptr { &casters.Get() };
   input.resolved_view = oxygen::observer_ptr { &resolved_view };
   input.draw_frame_slot = oxygen::ShaderVisibleIndex { 41U };
   auto bindings = ShadowFrameBindings {};
@@ -974,13 +1063,12 @@ NOLINT_TEST_F(
   pass.OnFrameStart(
     oxygen::frame::SequenceNumber { 1U }, oxygen::frame::Slot { 0U });
   auto resolved_view = MakePerspectiveResolvedView();
-  const auto metadata = oxygen::vortex::testing::MakeRasterStateDraws(
-    oxygen::vortex::PassMaskBit::kOpaque);
-  auto frame = oxygen::vortex::PreparedSceneFrame {};
-  frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
+  const auto casters
+    = CasterFrame { oxygen::vortex::testing::MakeRasterStateRuns(
+      oxygen::vortex::PassMaskBit::kOpaque) };
   auto input = oxygen::vortex::PreparedViewShadowInput {};
   input.view_id = oxygen::ViewId { 7U };
-  input.prepared_scene = oxygen::observer_ptr { &frame };
+  input.prepared_scene = oxygen::observer_ptr { &casters.Get() };
   input.resolved_view = oxygen::observer_ptr { &resolved_view };
   auto bindings = ShadowFrameBindings {};
 
@@ -1415,36 +1503,23 @@ NOLINT_TEST_F(
   selection.local_lights.back().source_node
     = oxygen::scene::NodeHandle { 4U, 1U };
   selection.local_lights.back().position.x = 5.0F;
-  auto metadata = std::array<oxygen::vortex::DrawMetadata, 1> {};
-  metadata.at(0).flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  metadata.at(0).flags.Set(oxygen::vortex::PassMaskBit::kMasked);
-  metadata.at(0).vertex_count = 3U;
-  auto bounds = std::array { glm::vec4 { -4.0F, 0.0F, -20.0F, 0.25F } };
-  auto items = std::array<oxygen::vortex::sceneprep::RenderItemData, 1> {};
-  items.at(0).node_handle = oxygen::scene::NodeHandle { 7U, 1U };
-  auto frame = oxygen::vortex::PreparedSceneFrame {};
-  frame.draw_metadata_bytes = std::as_bytes(std::span(metadata));
-  frame.draw_bounding_spheres = bounds;
-  frame.render_items = items;
-  auto sources = std::array {
-    oxygen::vortex::ShadowCasterSource {
-      .draw = metadata.at(0),
-      .bounds = bounds.at(0),
-      .node = items.at(0).node_handle,
-      .geometry_asset_key = {},
-      .lod_index = {},
-      .geometry_content_revision = 1U,
-      .world
-      = glm::translate(glm::mat4 { 1.0F }, glm::vec3 { -4.0F, 0.0F, -20.0F }),
+  auto casters = std::vector {
+    ShadowCaster {
+      .record = {
+        .node = oxygen::scene::NodeHandle { 7U, 1U },
+        .state = { oxygen::vortex::PassMaskBit::kMasked },
+      },
+      .sphere = { -4.0F, 0.0F, -20.0F, 0.25F },
     },
   };
-  frame.shadow_caster_sources = sources;
-  auto materials = std::array<oxygen::vortex::MaterialShadingConstants, 2> {};
-  auto texture_revisions = std::array<std::uint64_t, 2> {};
-  materials.at(0).base_color_texture_index = oxygen::ShaderVisibleIndex { 5U };
-  texture_revisions.at(0) = 1U; // This fixture samples a known masked texture.
-  frame.shadow_materials = materials;
-  frame.shadow_texture_revisions = texture_revisions;
+  auto& caster = casters.at(0).record;
+  const auto move_to = [&](const float z) -> void {
+    casters.at(0).sphere.z = z;
+    caster.place = oxygen::scene::PlaceRevision { caster.place.get() + 1U };
+  };
+  const auto runs = std::array { MakeRun(1U, caster.state) };
+  auto frame = oxygen::vortex::PreparedSceneFrame {};
+  frame.opaque_runs = runs;
   const auto inputs = std::array {
     oxygen::vortex::PreparedViewShadowInput {
       .view_id = oxygen::ViewId { 24U },
@@ -1460,6 +1535,8 @@ NOLINT_TEST_F(
     graphics_->GetCommandQueue(oxygen::graphics::QueueRole::kGraphics).get());
   queue->SetAutoComplete(false);
   const auto render = [&](const std::uint32_t number) -> void {
+    frame.shadow_casters
+      = std::make_shared<const std::vector<ShadowCaster>>(casters);
     service.OnFrameStart(oxygen::frame::SequenceNumber { number },
       oxygen::frame::Slot { number % 3U });
     service.RenderShadowDepths({
@@ -1491,18 +1568,17 @@ NOLINT_TEST_F(
   EXPECT_EQ(queue->InspectSubmissionCounters().dependency_waits, 0U);
   EXPECT_TRUE(queue->submitted_actions
       .empty()); // no shadow self-waits or reserved signals
-  sources.at(0).bounds.z = bounds.at(0).z = sources.at(0).world[3].z = -2.0F;
+  move_to(-2.0F);
   render(3U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   EXPECT_GT(service.GetLastRenderState().submitted_draw_count, 0U);
-  // Unrelated materials/textures and source ordering must not invalidate
-  // either map, including maps sharing one surface.
-  materials.at(1).alpha_cutoff = 0.8F;
-  texture_revisions.at(1) = 1U;
+  // The order of the lamps must not invalidate either map, including maps
+  // sharing one surface.
   std::swap(selection.local_lights.at(0), selection.local_lights.at(1));
   render(4U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
-  texture_revisions.at(0) = 2U;
+  // Its holes get another texture.
+  caster.material_revision = MaterialRevision { 2U };
   graphics_->SetFailSubmission(true);
   render(5U);
   EXPECT_EQ(service.InspectShadowData(inputs.at(0).view_id), nullptr);
@@ -1510,7 +1586,7 @@ NOLINT_TEST_F(
   render(6U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   EXPECT_NE(service.InspectShadowData(inputs.at(0).view_id), nullptr);
-  sources.at(0).bounds.z = bounds.at(0).z = sources.at(0).world[3].z = -20.0F;
+  move_to(-20.0F);
   render(7U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   render(8U);
@@ -1530,7 +1606,7 @@ NOLINT_TEST_F(
   render(12U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
   // Both maps leave camera coverage while caster content is replaced in place.
-  sources.at(0).bounds.z = bounds.at(0).z = sources.at(0).world[3].z = -2.0F;
+  move_to(-2.0F);
   render(13U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   render(14U);
@@ -1545,28 +1621,23 @@ NOLINT_TEST_F(
   view = oxygen::ResolvedView(away_params);
   render(15U);
   EXPECT_TRUE(service.InspectPointShadowSurfaces(inputs.at(0).view_id).empty());
-  ++sources.at(0).geometry_content_revision;
+  caster.mesh_revision = MeshRevision { 2U };
   render(16U);
   view = MakePerspectiveResolvedView();
   render(17U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
   render(18U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
-  sources.at(0).geometry_content_revision = 0U;
-  render(19U);
-  EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
-  render(20U);
-  EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
-  sources.at(0).geometry_content_revision = 2U;
+  caster.mesh_revision = MeshRevision { 3U };
   frame.preparation_revision = 1U;
   selection.selection_epoch = 1U;
-  render(21U);
+  render(19U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
-  render(21U);
+  render(19U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 0U);
-  sources.at(0).world[3].x -= 0.01F;
+  move_to(-2.01F);
   ++frame.preparation_revision; // Same frame, rebuilt offscreen snapshot.
-  render(21U);
+  render(19U);
   EXPECT_EQ(service.GetLastRenderState().rendered_point_shadow_count, 1U);
 }
 
@@ -1812,25 +1883,12 @@ NOLINT_TEST_F(ShadowServiceBehaviorTest,
     },
   };
   selection.local_lights.at(1).direction = { 0.0F, 0.0F, -1.0F };
-  auto metadata = std::array<oxygen::vortex::DrawMetadata, 1> {};
-  metadata.at(0).flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  metadata.at(0).vertex_count = 3U;
-  auto bounds = std::array { glm::vec4 { 0.0F, 0.0F, -1.0F, 0.1F } };
-  auto sources = std::array {
-    oxygen::vortex::ShadowCasterSource {
-      .draw = metadata.at(0),
-      .bounds = bounds.at(0),
-      .node = {},
-      .geometry_asset_key = {},
-      .lod_index = {},
-      .geometry_content_revision = 1U,
-      .world
-      = glm::translate(glm::mat4 { 1.0F }, glm::vec3 { 0.0F, 0.0F, -1.0F }),
-    },
-  };
-  scene.draw_metadata_bytes = std::as_bytes(std::span(metadata));
-  scene.draw_bounding_spheres = bounds;
-  scene.shadow_caster_sources = sources;
+  const auto runs = std::array { MakeRun(1U) };
+  scene.opaque_runs = runs;
+  scene.shadow_casters
+    = std::make_shared<const std::vector<ShadowCaster>>(std::vector {
+      ShadowCaster { .sphere = { 0.0F, 0.0F, -1.0F, 0.1F } },
+    });
   const auto views = std::array {
     oxygen::vortex::PreparedViewShadowInput {
       .view_id = oxygen::ViewId { 93U },
@@ -1940,19 +1998,22 @@ protected:
       },
     };
     for (size_t i = 0; i < scenes.size(); ++i) {
-      sources.at(i).node = oxygen::scene::NodeHandle { 7, 1 };
-      sources.at(i).geometry_content_revision = 1;
-      sources.at(i).bounds = glm::vec4(0, 0, -1, 0.1F);
+      casters.at(i) = {
+        .record = { .node = oxygen::scene::NodeHandle { 7, 1 } },
+        .sphere = glm::vec4(0, 0, -1, 0.1F),
+      };
       scenes.at(i).preparation_revision = i + 1;
-      scenes.at(i).shadow_caster_sources = { &sources.at(i), 1 };
+      scenes.at(i).opaque_runs = one_run;
       inputs.at(i) = {
         .view_id = oxygen::ViewId { static_cast<uint32_t>(101 + i) },
         .shadow_caster_dependencies = {},
         .prepared_scene = oxygen::observer_ptr { &scenes.at(i) },
         .resolved_view = oxygen::observer_ptr { &view },
+        .draw_frame_slot = oxygen::ShaderVisibleIndex { 41U },
         .composition_view = {},
       };
     }
+    PublishCasters();
     service = std::make_unique<ShadowService>(*renderer_);
   }
   void Render(uint64_t number,
@@ -2014,15 +2075,25 @@ protected:
           }))
       : 0U;
   }
+  void PublishCasters()
+  {
+    for (size_t i = 0; i < scenes.size(); ++i) {
+      scenes.at(i).shadow_casters
+        = std::make_shared<const std::vector<ShadowCaster>>(1U, casters.at(i));
+    }
+  }
   void MutateCasters()
   {
     for (size_t i = 0; i < scenes.size(); ++i) {
-      ++sources.at(i).geometry_content_revision;
+      auto& revision = casters.at(i).record.mesh_revision;
+      revision = oxygen::vortex::MeshRevision { revision.get() + 1U };
       scenes.at(i).preparation_revision += 2;
     }
+    PublishCasters();
   }
   oxygen::ResolvedView view = MakePerspectiveResolvedView();
-  std::array<oxygen::vortex::ShadowCasterSource, 2> sources;
+  std::array<DrawRun, 1> one_run { MakeRun(1U) };
+  std::array<ShadowCaster, 2> casters;
   std::array<oxygen::vortex::PreparedSceneFrame, 2> scenes;
   std::array<oxygen::vortex::PreparedViewShadowInput, 2> inputs;
   FrameLightSelection selection;
@@ -2123,12 +2194,14 @@ NOLINT_TEST_F(ShadowSharingTest, ExpiredFrameReadSetRejectsNewAttachment)
 }
 NOLINT_TEST_F(ShadowSharingTest, DifferentLodsRemainSeparateWhileEqualLodsShare)
 {
-  sources.at(1).lod_index = oxygen::data::LodIndex { 1U };
+  casters.at(1).record.lod = oxygen::data::LodIndex { 1U };
+  PublishCasters();
   Render(1);
   EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 2U);
   EXPECT_TRUE(Record(0).surface_srv != Record(1).surface_srv
     || Record(0).first_array_layer != Record(1).first_array_layer);
-  sources.at(1).lod_index = oxygen::data::LodIndex {};
+  casters.at(1).record.lod = oxygen::data::LodIndex {};
+  PublishCasters();
   scenes.at(1).preparation_revision += 2;
   Render(2);
   EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 0U);
@@ -2146,15 +2219,12 @@ NOLINT_TEST_F(
   EXPECT_NE(service->InspectShadowData(inputs.at(1).view_id), nullptr);
   EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 1U);
 }
-//! The commands of the CPU depend on the textures, not on the lamps.
+//! The commands of the CPU depend on the textures and the pipelines, not on the
+//! lamps or the casters.
 NOLINT_TEST_F(ShadowSharingTest, ManyLampsAreDrawnWithTheCommandsOfFew)
 {
-  auto metadata = std::array<oxygen::vortex::DrawMetadata, 1> {};
-  metadata.front().flags.Set(oxygen::vortex::PassMaskBit::kShadowCaster);
-  metadata.front().vertex_count = 3U;
-  scenes.front().draw_metadata_bytes = std::as_bytes(std::span { metadata });
-  scenes.front().draw_bounding_spheres = { &sources.front().bounds, 1 };
-  inputs.front().draw_frame_slot = oxygen::ShaderVisibleIndex { 41U };
+  const auto runs = MakeRunOfEachPipeline(100U);
+  scenes.front().opaque_runs = runs;
   const auto one_view = std::span { inputs }.first(1);
   // The fake graphics creates fake queues.
   auto* queue = static_cast<oxygen::vortex::testing::FakeCommandQueue*>(
@@ -2178,7 +2248,8 @@ NOLINT_TEST_F(ShadowSharingTest, ManyLampsAreDrawnWithTheCommandsOfFew)
       EXPECT_EQ(
         service->GetLastRenderState().rendered_point_shadow_count, lamps);
       EXPECT_EQ(queue->submitted_batches, submissions + 1U);
-      EXPECT_EQ(graphics_->indirect_log_.draws.size(), surfaces.size());
+      EXPECT_EQ(
+        graphics_->indirect_log_.draws.size(), surfaces.size() * runs.size());
       EXPECT_EQ(find_surfaces(), surfaces);
     }
   }
@@ -2336,17 +2407,6 @@ NOLINT_TEST_F(ShadowSharingTest,
     oxygen::vortex::kShadowCoverageNoInfluence);
   EXPECT_EQ(b.local_shadow_references.at(0).coverage_state,
     oxygen::vortex::kShadowCoverageNoInfluence);
-}
-NOLINT_TEST_F(
-  ShadowSharingTest, UnknownCasterContinuityRemainsIndependentAndRedraws)
-{
-  sources.at(1).geometry_content_revision = 0;
-  Render(1);
-  EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 2U);
-  EXPECT_TRUE(Record(0).surface_srv != Record(1).surface_srv
-    || Record(0).first_array_layer != Record(1).first_array_layer);
-  Render(2);
-  EXPECT_EQ(service->GetLastRenderState().rendered_point_shadow_count, 1U);
 }
 
 NOLINT_TEST_F(

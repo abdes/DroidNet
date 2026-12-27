@@ -12,7 +12,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <tuple>
 #include <vector>
 
 #include <glm/ext/vector_float3.hpp>
@@ -43,6 +42,7 @@
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/ListedRuns.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
 #include <Oxygen/Vortex/Shadows/Internal/SharedShadowMap.h>
@@ -66,8 +66,8 @@ namespace {
 
   constexpr auto kRootConstants
     = static_cast<std::uint32_t>(bindless_d3d12::RootParam::kRootConstants);
-  //! Threads of a group of `ShadowSidesFindCS`, one for each caster.
-  constexpr auto kCastersPerGroup = 64U;
+  //! Threads of a group of `ShadowSidesFindCS`, one for each draw.
+  constexpr auto kDrawsPerGroup = 64U;
   //! Threads of a group of `ShadowSidesResetCS`, one for each batch.
   constexpr auto kCountsPerGroup = 64U;
 
@@ -76,13 +76,6 @@ namespace {
   {
     return (count / size) + (count % size != 0U ? 1U : 0U);
   }
-
-  //! Consecutive casters that share one pipeline.
-  struct CasterBin {
-    MeshRasterState raster_state;
-    std::uint32_t first { 0U };
-    std::uint32_t count { 0U };
-  };
 
   //! One dispatch and one indirect draw.
   struct Batch {
@@ -103,7 +96,6 @@ namespace {
   struct Job {
     std::vector<ShadowSide> sides;
     std::vector<ShadowSideLight> lights;
-    std::vector<ShadowSideCaster> casters;
     std::vector<ShadowSideBatch> gpu_batches;
     std::vector<Batch> batches; //!< As many as `gpu_batches`.
     std::vector<Round> rounds;
@@ -138,58 +130,24 @@ namespace {
     }
   }
 
-  //! Puts casters with the same pipeline together.
-  auto BinCasters(const PreparedSceneFrame& scene, Job& job)
-    -> std::vector<CasterBin>
-  {
-    auto candidates = internal::CollectShadowCasters(scene);
-    std::ranges::stable_sort(
-      candidates, {}, [](const DrawWithState& caster) -> auto {
-        const auto state = RasterStateOf(caster.state);
-        return std::tuple { state.alpha_test, state.double_sided,
-          state.reverse_winding };
-      });
-    const auto draws = scene.GetDrawMetadata();
-    auto bins = std::vector<CasterBin> {};
-    job.casters.reserve(candidates.size());
-    for (const auto& caster : candidates) {
-      const auto raster_state = RasterStateOf(caster.state);
-      if (bins.empty() || bins.back().raster_state != raster_state) {
-        bins.push_back({
-          .raster_state = raster_state,
-          .first = static_cast<std::uint32_t>(job.casters.size()),
-        });
-      }
-      ++bins.back().count;
-      const auto& draw = draws[caster.draw_index];
-      job.casters.push_back({
-        .draw_index = caster.draw_index,
-        .vertex_count
-        = draw.is_indexed != 0U ? draw.index_count : draw.vertex_count,
-        .instance_count = (std::max)(draw.instance_count, 1U),
-      });
-    }
-    return bins;
-  }
-
   //! Cuts the work into rounds that have room for all pairs that can be.
   /*!
-   A light can give at most one pair for each caster and side, so nothing is
+   A light can give at most one pair for each draw and side, so nothing is
    ever left out. A light that alone needs more than `round_pairs` has a round
    for itself, and the buffer is as large as that round needs.
   */
   auto PlanRounds(const std::span<const std::shared_ptr<ShadowMapVersion>> maps,
-    const std::span<const CasterBin> bins, const std::uint32_t round_pairs,
+    const std::span<const DrawRun> runs, const std::uint32_t round_pairs,
     Job& job) -> void
   {
-    const auto caster_count = static_cast<std::uint32_t>(job.casters.size());
+    const auto draw_count = occlusion::internal::DrawCountOf(runs);
     auto used = 0U; // pairs of this round
     auto left = 0U;
     auto first = std::size_t { 0U };
     while (first < maps.size()) {
       const auto& backing = maps[first]->slot->backing;
       const auto side_count = SideCount(*maps[first]);
-      const auto light_room = side_count * caster_count;
+      const auto light_room = side_count * draw_count;
       if (light_room > left) {
         job.rounds.push_back({
           .first_batch = static_cast<std::uint32_t>(job.batches.size()),
@@ -204,18 +162,19 @@ namespace {
         && maps[first + light_count]->slot->backing == backing) {
         ++light_count;
       }
-      for (const auto& bin : bins) {
-        const auto room = light_count * side_count * bin.count;
+      for (const auto& run : runs) {
+        const auto room = light_count * side_count * run.count;
         job.gpu_batches.push_back({
-          .first_caster = bin.first,
-          .caster_count = bin.count,
+          .list_srv = run.list,
+          .first_in_list = run.first,
+          .draw_count = run.count,
           .first_light = static_cast<std::uint32_t>(first),
           .first_pair = used,
           .count_index = static_cast<std::uint32_t>(job.batches.size()),
         });
         job.batches.push_back({
           .backing = observer_ptr<const SharedShadowBacking> { backing.get() },
-          .raster_state = bin.raster_state,
+          .raster_state = RasterStateOf(run.state),
           .light_count = light_count,
           .room = room,
         });
@@ -260,7 +219,6 @@ struct ShadowSidesPass::Impl {
     , round_pairs(pairs_per_round)
     , sides(MakeUpload(sizeof(ShadowSide), "ShadowSides.Sides"))
     , lights(MakeUpload(sizeof(ShadowSideLight), "ShadowSides.Lights"))
-    , casters(MakeUpload(sizeof(ShadowSideCaster), "ShadowSides.Casters"))
     , batches(MakeUpload(sizeof(ShadowSideBatch), "ShadowSides.Batches"))
     , constants(
         MakeUpload(sizeof(ShadowSidesPassConstants), "ShadowSides.Constants"))
@@ -276,7 +234,6 @@ struct ShadowSidesPass::Impl {
   std::uint32_t round_pairs;
   upload::TransientStructuredBuffer sides;
   upload::TransientStructuredBuffer lights;
-  upload::TransientStructuredBuffer casters;
   upload::TransientStructuredBuffer batches;
   upload::TransientStructuredBuffer constants;
   //! Used again in each round, and by each job.
@@ -307,7 +264,7 @@ struct ShadowSidesPass::Impl {
 
   //! Makes room for the pairs and sends the job; the index of its constants,
   //! invalid on failure.
-  auto Publish(const Job& job, const ShaderVisibleIndex draw_frame_slot)
+  auto Publish(const Job& job, const PreparedViewShadowInput& view)
     -> ShaderVisibleIndex
   {
     const auto gfx = renderer.GetGraphics();
@@ -318,8 +275,8 @@ struct ShadowSidesPass::Impl {
       return kInvalidShaderVisibleIndex;
     }
     const auto inputs = ShadowSidesPassConstants {
-      .draw_frame_slot = draw_frame_slot,
-      .casters_srv = Upload(casters, job.casters),
+      .draw_frame_slot = view.draw_frame_slot,
+      .shown_lods_srv = view.prepared_scene->bindless_shown_lods_slot,
       .lights_srv = Upload(lights, job.lights),
       .sides_srv = Upload(sides, job.sides),
       .batches_srv = Upload(batches, job.gpu_batches),
@@ -331,7 +288,6 @@ struct ShadowSidesPass::Impl {
     };
     const auto uploaded = std::ranges::all_of(
       std::array {
-        inputs.casters_srv,
         inputs.lights_srv,
         inputs.sides_srv,
         inputs.batches_srv,
@@ -376,7 +332,7 @@ struct ShadowSidesPass::Impl {
       const auto index = round.first_batch + i;
       recorder.SetComputeRoot32BitConstant(kRootConstants, index, 0U);
       recorder.Dispatch(
-        GroupsFor(job.gpu_batches.at(index).caster_count, kCastersPerGroup),
+        GroupsFor(job.gpu_batches.at(index).draw_count, kDrawsPerGroup),
         job.batches.at(index).light_count, 1U);
     }
     recorder.RequireResourceState(
@@ -481,7 +437,6 @@ auto ShadowSidesPass::OnFrameStart(
   for (auto* buffer : {
          &impl_->sides,
          &impl_->lights,
-         &impl_->casters,
          &impl_->batches,
          &impl_->constants,
        }) {
@@ -510,19 +465,18 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
     AddMap(*map, job);
   }
   auto constants_srv = kInvalidShaderVisibleIndex;
-  if (view.prepared_scene != nullptr) {
-    const auto bins = BinCasters(*view.prepared_scene, job);
-    if (!bins.empty()) {
-      PlanRounds(ordered, bins, impl_->round_pairs, job);
-    }
-  }
-  if (!job.casters.empty()) {
+  const auto caster_count = view.prepared_scene != nullptr
+    ? view.prepared_scene->ShadowCasterCount()
+    : 0U;
+  if (caster_count != 0U) {
+    PlanRounds(
+      ordered, view.prepared_scene->opaque_runs, impl_->round_pairs, job);
     if (!view.draw_frame_slot.IsValid()) {
       LOG_F(ERROR, "Shadow maps: view {} has casters but no published draws",
         view.view_id.get());
       return std::nullopt;
     }
-    constants_srv = impl_->Publish(job, view.draw_frame_slot);
+    constants_srv = impl_->Publish(job, view);
     if (!constants_srv.IsValid()) {
       LOG_F(ERROR, "Shadow maps: no memory for {} pairs of {} maps",
         job.pair_room, maps.size());
@@ -561,7 +515,7 @@ auto ShadowSidesPass::Record(const PreparedViewShadowInput& view,
   }
   return Result {
     .side_count = static_cast<std::uint32_t>(job.sides.size()),
-    .caster_count = static_cast<std::uint32_t>(job.casters.size()),
+    .caster_count = caster_count,
     .round_count = static_cast<std::uint32_t>(job.rounds.size()),
   };
 }

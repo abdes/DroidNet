@@ -63,9 +63,9 @@ exports. See the [shared rules](README.md#shared-rules).
 Virtual instances publish through `PreparedSceneFrame` like classic draws: a new
 immutable span of per-instance records (transform and previous-transform
 handles, material and submesh bindings, manifest identity, sidedness and
-revision) with its own bindless slot beside the existing draw metadata and cull
-records. ScenePrep emits them from a virtual representation reference instead of
-a per-LOD `GeometryRef`.
+revision) with its own bindless slot beside the existing rows of draws.
+ScenePrep emits them from a virtual representation reference instead of a
+per-LOD `GeometryRef`.
 
 The initial backend is hardware rasterization with GPU-generated indirect draw
 batches and vertex pulling. CPU submission scales with compatible pipeline and
@@ -123,16 +123,16 @@ did not.
 
 The existing local-map reuse decision is CPU-side and precedes GPU selection.
 `PrepareLocalShadowRequest` already filters each caster dependency's bounds
-against the light range, and the spot frustum for non-cube lights, before it
-clears the request's reusable flag; the target allocator then takes the
-non-cached path. Virtual casters use this unchanged:
+against the light range, and the spot frustum for non-cube lights. A request
+that is not reusable takes the non-cached path of the target allocator. Virtual
+casters use this:
 
 - Publish a conservative `ShadowCasterDependency` for every admitted virtual
   caster that can contribute to each prepared shadow view, including off-camera
-  instances, with `reusable = false` and no classic record. The dependency owner
-  is extended; no classic buffer-address `ShadowCasterRecord` is fabricated.
-  Conservative world bounds are used, and invalid or unavailable bounds never
-  justify omitting a contributor.
+  instances, that makes the request not reusable and has no classic record. The
+  dependency owner is extended; no classic buffer-address `ShadowCasterRecord`
+  is fabricated. Conservative world bounds are used, and invalid or unavailable
+  bounds never justify omitting a contributor.
 - Only products a virtual caster intersects bypass cache lookup and insertion
   and refresh fully. Classic-only and disjoint lights keep reuse. For point
   lights the acquisition unit is the whole cube, so all six faces refresh;

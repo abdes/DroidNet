@@ -38,7 +38,6 @@
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 #include <Oxygen/Vortex/SceneRenderer/SceneTextures.h>
-#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/HistorySlotAllocator.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionConfig.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/OcclusionModule.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
@@ -61,9 +60,6 @@ using oxygen::vortex::Renderer;
 using oxygen::vortex::RendererCapabilityFamily;
 using oxygen::vortex::SceneTextures;
 using oxygen::vortex::SceneTexturesConfig;
-using oxygen::vortex::occlusion::internal::HistorySlotAllocator;
-using oxygen::vortex::occlusion::internal::kFreshHistorySlotBit;
-using oxygen::vortex::occlusion::internal::kNoHistorySlot;
 using oxygen::vortex::testing::FakeGraphics;
 
 using oxygen::graphics::GpuBufferReadback;
@@ -448,7 +444,7 @@ NOLINT_TEST(OcclusionModuleTest, CountersReachTheirViewFramesLater)
   (void)driver.Render(preview);
   ASSERT_EQ(driver.readbacks.buffer_readbacks.size(), 2U);
   driver.readbacks.buffer_readbacks.front()->Complete(
-    { 3U, 3U, 0U, 3U, 3U, 0U, 0U, 0U });
+    { 3U, 3U, 0U, 3U, 0U, 0U, 0U });
   EXPECT_FALSE(driver.module.GetStats(pane).has_value());
 
   (void)driver.Render(pane);
@@ -465,17 +461,6 @@ NOLINT_TEST(OcclusionModuleTest, CountersReachTheirViewFramesLater)
 
   driver.module.RemoveViewState(pane);
   EXPECT_FALSE(driver.module.GetStats(pane).has_value());
-}
-
-//! The slot word marks fresh slots and keeps "no slot" distinct.
-NOLINT_TEST(OcclusionModuleTest, SlotWordsEncodeFreshSlots)
-{
-  using Assignment = HistorySlotAllocator::Assignment;
-  EXPECT_EQ((Assignment { .slot = 5U, .fresh = false }).ToSlotWord(), 5U);
-  EXPECT_EQ((Assignment { .slot = 5U, .fresh = true }).ToSlotWord(),
-    5U | kFreshHistorySlotBit);
-  EXPECT_EQ((Assignment { .slot = kNoHistorySlot, .fresh = true }).ToSlotWord(),
-    kNoHistorySlot);
 }
 
 } // namespace

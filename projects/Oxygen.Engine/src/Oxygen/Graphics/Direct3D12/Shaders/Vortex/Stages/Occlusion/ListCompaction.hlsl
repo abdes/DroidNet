@@ -7,7 +7,8 @@
 // Order-preserving stream compaction of indirect draws.
 //
 // The draws come in runs that share one pipeline each. Three dispatches keep
-// those whose visibility bits match the predicate, in their order:
+// those whose visibility bits match the predicate, in their order. When nothing
+// was culled, they keep all that culling would not leave out in any case:
 //
 // 1. Scan: one group of 256 draws scans its keep flags and writes each draw's
 //    group-local exclusive prefix and the group total.
@@ -68,7 +69,9 @@ bool KeepsDraw(ListCompactionPassConstants c, uint draw_index)
 {
     if (c.predicate_mask == 0u)
     {
-        return true;
+        DrawRow draw;
+        return TryLoadDrawRow(c.draw_rows_srv, draw_index, draw)
+            && IsWanted(draw, c.shown_lods_srv, c.needed_passes);
     }
     StructuredBuffer<uint> visibility = ResourceDescriptorHeap[c.visibility_srv];
     return (visibility[draw_index] & c.predicate_mask) != 0u;
@@ -141,18 +144,10 @@ uint GlobalExclusivePrefix(
 // which draw it is.
 uint4 MakeCommand(ListCompactionPassConstants c, uint draw_index)
 {
-    if (c.draw_rows_srv != K_INVALID_BINDLESS_INDEX)
-    {
-        DrawRow draw;
-        TryLoadDrawRow(c.draw_rows_srv, draw_index, draw);
-        return uint4(draw.is_indexed != 0u ? draw.index_count : draw.vertex_count,
-            1u, 0u, draw_index);
-    }
-    StructuredBuffer<DrawMetadata> metadata
-        = ResourceDescriptorHeap[c.draw_metadata_srv];
-    const DrawMetadata draw = metadata[draw_index];
+    DrawRow draw;
+    TryLoadDrawRow(c.draw_rows_srv, draw_index, draw);
     return uint4(draw.is_indexed != 0u ? draw.index_count : draw.vertex_count,
-        max(draw.instance_count, 1u), 0u, draw_index);
+        1u, 0u, draw_index);
 }
 
 [shader("compute")]

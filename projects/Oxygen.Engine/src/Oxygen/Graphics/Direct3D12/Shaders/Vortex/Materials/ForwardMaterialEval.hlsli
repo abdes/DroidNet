@@ -8,7 +8,7 @@
 #define OXYGEN_PASSES_FORWARD_FORWARDMATERIALEVAL_HLSLI
 
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 #include "Vortex/Services/Diagnostics/GpuDebugView.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"

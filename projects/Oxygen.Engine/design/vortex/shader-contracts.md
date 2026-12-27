@@ -357,12 +357,10 @@ scene-texture slot.
 Opaque velocity parity requires explicit current/previous publication slots.
 `DrawFrameBindings` is a generated contract
 ([§4.10](#410-generated-shared-contracts)) routing the rows of the scene's draws
-and what moves their vertices, and for shadows a view's draw metadata (materials
-domain), current and previous worlds, normal matrices, material shading and
-procedural-grid constants (materials domain), instance data, current and
-previous material world-position offsets and motion-vector status, velocity draw
-metadata, and the per-draw cull records (materials domain). Its C++ fields use
-the strong slot types of `Types/BindlessSlots.h`.
+and shapes, what moves their vertices, material shading and procedural-grid
+constants (materials domain), and current and previous material world-position
+offsets and motion-vector status. Its C++ fields use the strong slot types of
+`Types/BindlessSlots.h`.
 
 Contract rules:
 
@@ -439,10 +437,11 @@ slot and every value their shaders read.
 **Shader helpers.** Helpers under `Contracts/` and `Shared/` take records or
 slots as arguments. `Contracts/View/ViewConstants.hlsli` is the bound-view
 header: the only declaration of b1. Helpers that read the bound view include it
-and are camera-only: `DrawHelpers.hlsli`, `MaskedAlphaTestView.hlsli`,
-`FrameExposureHelpers.hlsli`, `EnvironmentHelpers.hlsli`,
-`EnvironmentViewHelpers.hlsli` and `LightingHelpers.hlsli`, among others. Their
-pure counterparts take the slot or record instead: `LoadDrawFrameBindings`,
+and are camera-only: `DrawHelpers.hlsli`, `MeshVertexView.hlsli`,
+`MaskedAlphaTestView.hlsli`, `FrameExposureHelpers.hlsli`,
+`EnvironmentHelpers.hlsli`, `EnvironmentViewHelpers.hlsli` and
+`LightingHelpers.hlsli`, among others. Their pure counterparts take the slot or
+record instead: `LoadDrawFrameBindings`, `MeshVertex.hlsli`,
 `MaskedAlphaTest.hlsli`, `TryLoadFrameExposureData`,
 `SkyDiffuseIrradiance.hlsli`, `LightRecords.hlsli`, and
 `ComputeMeshClipPosition`, which takes the view and projection matrices.
@@ -457,6 +456,10 @@ camera and non-camera entries, such as the sky-view LUT with its capture entry,
 wraps the camera entry and its bound-view includes in
 `#ifdef OXYGEN_CAMERA_VIEW_ENTRY`.
 
+**Mesh vertices.** All these passes find the vertex and the place of its shape
+with `TryLoadMeshVertex` of `Shared/MeshVertex.hlsli`, from the index of the
+draw.
+
 **Mesh position.** Depth prepass, base pass, velocity, shadow and contact-shadow
 passes position meshes through `Contracts/Draw/MeshPosition.hlsli`:
 `ResolveDrawWorldOffset` reads the draw's material world-position offset from
@@ -466,8 +469,8 @@ the same geometry. Non-camera passes carry the view's `draw_frame_slot` in their
 inputs record, never copies of its slots.
 
 **Material once.** A pixel shader loads its draw's material once
-(`TryLoadDrawMaterialFromSlots`) and passes it to the alpha test, surface
-evaluation (`EvaluateMaterialSurfaceForMaterial`) and output packing.
+(`TryLoadDrawMaterial`) and passes it to the alpha test, surface evaluation
+(`EvaluateMaterialSurfaceForMaterial`) and output packing.
 
 **Fail loudly.** A missing required slot is a CPU-side rejection with a logged
 reason, decided before recording. Shaders treat `K_INVALID_BINDLESS_INDEX` and
@@ -485,9 +488,7 @@ the diagnostics buffer.
   rejections log once per frame per buffer. A camera pass checks
   `HasViewConstants` before recording and binds b1 unconditionally.
 - **Shaders.** Required loads are `Try*` functions that return `false` with
-  zeroed outputs: `TryLoadMeshVertex`, `BX_LoadDrawMetadata`,
-  `BX_TryLoadMatrix`, `BX_TryResolveTransformIndex`,
-  `BX_TryLoadInstanceWorldMatrix`, `TrySampleSceneDepth`,
+  zeroed outputs: `TryLoadMeshVertex`, `TrySampleSceneDepth`,
   `TryLoadFrameExposure`, `TryLoadViewHistoryFrameBindings`,
   `TryLoadEnvironmentViewData`. On failure a vertex shader returns its zeroed
   output, so the draw rasterizes nothing; a pixel shader discards; a compute
@@ -495,9 +496,9 @@ the diagnostics buffer.
   bound-view getters that cannot fail (for example `GetPreExposure`) read zeroed
   data when the record is missing, which renders black rather than plausible.
 
-**Domains.** Slot checks use the domain the contract declares: draw metadata and
-materials are in the materials domain, so a global-SRV check is wrong for them.
-Typed accessors per contract perform the check.
+**Domains.** Slot checks use the domain the contract declares: materials are in
+the materials domain, so a global-SRV check is wrong for them. Typed accessors
+per contract perform the check.
 
 **Layouts.** Shared C++/HLSL structs, their offset assertions and sampler slots
 are generated ([§4.10](#410-generated-shared-contracts)); hand-written mirrors
@@ -507,7 +508,7 @@ and literal byte offsets are not allowed.
 
 `src/Oxygen/Vortex/Meta/ShaderContracts.yaml` is the single source of every
 struct that crosses the CPU/GPU boundary: the view constants and routing
-records, view history, draw records and cull records, scene textures, exposure
+records, view history, the rows of shapes and draws, scene textures, exposure
 state and status, the shadow records, and the pass constants of the shadow,
 contact-shadow, occlusion, HZB, atmosphere and fog passes. BindlessCodeGen
 (`python -m bindless_codegen.contracts`) turns each schema file into a

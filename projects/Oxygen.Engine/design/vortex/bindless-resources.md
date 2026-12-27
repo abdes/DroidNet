@@ -301,7 +301,7 @@ If no, and the descriptor is just an explicit rendering primitive, use
 ### Typical bindless cases
 
 - texture atlas / texture binder outputs in the textures domain
-- material and draw metadata buffers in the materials domain
+- material buffers in the materials domain
 - global structured buffers published for frame-wide shader access
 - semantic texture SRVs that shaders validate through generated global-domain
   helpers

@@ -163,8 +163,12 @@ namespace {
         }
         auto request = map::LocalShadowRequest {};
         map::PrepareLocalShadowRequest(input, light,
-          LightSelectionIndex { index }, used.Texture()->GetDescriptor().width,
-          1.0F, request);
+          LightSelectionIndex { index },
+          {
+            .resolution = used.Texture()->GetDescriptor().width,
+            .strength = 1.0F,
+          },
+          request);
         request.content.reusable = false;
         auto acquired = allocator.AcquireLocalMap(input.view_id, request);
         acquired.Commit();

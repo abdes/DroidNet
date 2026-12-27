@@ -256,7 +256,6 @@ link named "Design" leads to it.
 | Item                                          |     | Kind              | What it is                                                    |
 | --------------------------------------------- | --- | ----------------- | ------------------------------------------------------------- |
 | [VX-OVERLAY-01]                               | 🧩  | Partly&nbsp;built | World-space editor overlays                                   |
-| [VX-VIEW-01]                                  | 💤  | Put&nbsp;off      | Per-view preparation cost                                     |
 | [VX-VIEW-02]                                  | 💤  | Put&nbsp;off      | Advanced view execution                                       |
 | [VX-RECORD-01]                                | 💤  | Put&nbsp;off      | Multi-threaded command recording                              |
 | [VX-OFFSCREEN-01]                             | 🔍  | Unproven          | Headless lifecycle                                            |
@@ -509,18 +508,16 @@ starts from.
 ### VX-SCENE-01
 
 **The GPU scene.** Shapes, draws and lights stay on the GPU, all views share
-them, and only what changed is written. The first ten of its fourteen slices are
-done: the index pool of Nexus, lighting from clusters, the shadow maps of lamps
-in one job, one owner for all textures, materials and meshes, the pass that
-writes only the rows that changed, the places of shapes, the choice of their
-LODs, draws that are made once for all views, and the passes of a view, which
-draw from them. Shadows and lights follow. The [plan][VX-SCENE-01] has all
-slices, with their order and state.
+them, and only what changed is written. The first eleven of its fourteen slices
+are done: the index pool of Nexus, lighting from clusters, the shadow maps of
+lamps in one job, one owner for all textures, materials and meshes, the pass
+that writes only the rows that changed, the places of shapes, the choice of
+their LODs, draws that are made once for all views, and the passes of a view and
+its shadows, which draw from them. Lights follow. The [plan][VX-SCENE-01] has
+all slices, with their order and state.
 
 VX-PERF-01 can start at any time after them, and [VX-VIEW-03], [VX-MATERIAL-01]
 and [VX-LIGHT-01] after this milestone: they change the same shaders and rows.
-
-It does what [VX-VIEW-01](#vx-view-01) asks for.
 
 Belongs to: Vortex · [Design](design/proposals/gpu-scene/README.md) ·
 [Index pool](src/Oxygen/Nexus/Docs/index-pool.md) ·
@@ -559,7 +556,7 @@ Belongs to: Vortex · [Results so far](src/Oxygen/Vortex/Benchmarks/results.md) 
 extending the mesh extractor to non-mesh items.
 
 Belongs to: Scene preparation ·
-[Prefilter](src/Oxygen/Vortex/ScenePrep/Extractors.h)
+[Prefilter](src/Oxygen/Vortex/ScenePrep/SceneStages.cpp)
 
 ### VX-MATERIAL-03
 
@@ -676,8 +673,7 @@ opacity/transmission model; routing it through ordinary opaque depth would give
 incorrect shadows. This does not defer rendering blended surfaces or their
 receiver effect.
 
-Source owners:
-[DrawMetadataEmitter.cpp](src/Oxygen/Vortex/Resources/DrawMetadataEmitter.cpp),
+Source owners: [DrawPasses.cpp](src/Oxygen/Vortex/Resources/DrawPasses.cpp),
 [ShadowDepthPass.cpp](src/Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.cpp),
 [DirectionalShadowDepth.hlsl](src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Services/Shadows/DirectionalShadowDepth.hlsl).
 
@@ -688,13 +684,13 @@ Belongs to: Materials + Shadows
 ### EV01-SHADOW-HIDDEN
 
 **Authored Shadows Only / Hidden Shadow mode.** V0.1 authored Hidden suppresses
-geometry and its casting. Internal shadow-only routing already exists for
-off-camera visible casters; editor-only Hide removes geometry and its casting
-from editing views only. Neither is an authored hidden-shadow mode.
+geometry and its casting. Visible casters that no camera sees do cast shadows;
+editor-only Hide removes geometry and its casting from editing views only.
+Neither is an authored hidden-shadow mode.
 
 Source owners: [node flags](src/Oxygen/Scene/Types/Flags.h),
 [RenderableComponent.h](src/Oxygen/Scene/Detail/RenderableComponent.h),
-[visibility and shadow extraction](src/Oxygen/Vortex/ScenePrep/Extractors.h).
+[what is prepared to be drawn](src/Oxygen/Vortex/ScenePrep/SceneStages.cpp).
 
 Next step: Define an authored mode for hidden geometry that still casts shadows.
 
@@ -1025,15 +1021,6 @@ the reserved MSAA composition contract for the depth-aware and foreground lanes.
 Belongs to: Composition / editor primitives ·
 [Overlay intent](src/Oxygen/Vortex/CompositionView.h) ·
 [Design](design/vortex/multi-view-composition.md#12-overlay-architecture)
-
-### VX-VIEW-01
-
-**Per-view preparation cost.** Profile finalized-buffer copies; evaluate
-view-owned snapshots or frame-arena slices while preserving queued-reader
-lifetimes. Measure CPU cost and retained memory.
-
-Belongs to: InitViews / scene preparation ·
-[Snapshot copies](src/Oxygen/Vortex/SceneRenderer/Stages/InitViews/InitViewsModule.cpp)
 
 ### VX-VIEW-02
 
@@ -1392,7 +1379,6 @@ original text is in Git:
 [What input cannot do yet]: #what-input-cannot-do-yet
 [Input documents and code disagree]: #input-documents-and-code-disagree
 [VX-OVERLAY-01]: #vx-overlay-01
-[VX-VIEW-01]: #vx-view-01
 [VX-VIEW-02]: #vx-view-02
 [VX-RECORD-01]: #vx-record-01
 [VX-OFFSCREEN-01]: #vx-offscreen-01

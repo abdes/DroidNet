@@ -29,12 +29,9 @@
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepPipeline.h>
-#include <Oxygen/Vortex/ScenePrep/ScenePrepState.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
-#include <Oxygen/Vortex/Upload/InlineTransfersCoordinator.h>
 #include <Oxygen/Vortex/test/Fakes/TextureResidency.h>
 #include <Oxygen/Vortex/test/Fixtures/GeometryResidencyTest.h>
 
@@ -42,8 +39,9 @@ namespace oxygen::vortex::testing {
 
 //! A harbour with crates, that some views look at.
 /*!
- Each frame also makes the draws in the way of today, from the same scene and
- the same LODs, and looks whether both ways have the same ones.
+ After each frame that is drawn, it looks whether each view has the draws and
+ the casters of shadows that the scene has now, found without anything that was
+ kept from the frames before.
 */
 class SceneDrawsTest : public GeometryResidencyTest {
 protected:
@@ -118,6 +116,10 @@ protected:
     return *prepared_;
   }
   [[nodiscard]] auto Scene() const -> scene::Scene& { return *scene_; }
+  [[nodiscard]] auto Materials() const -> const resources::MaterialResidency&
+  {
+    return *materials_;
+  }
   [[nodiscard]] auto Textures() -> FakeTextureResidency& { return textures_; }
 
 private:
@@ -131,18 +133,18 @@ private:
   auto WriteRows(const std::vector<ShaderVisibleIndex>& before) -> void;
   [[nodiscard]] auto ListOnGpu(const sceneprep::DrawListBuffer& list,
     std::size_t count) const -> std::vector<DrawIndex>;
-  [[nodiscard]] auto DrawsOfToday() const -> std::multiset<DrawValues>;
+  //! Those that the scene has now, at the LODs that the view shows.
+  [[nodiscard]] auto DrawsOfScene(const Pane& pane)
+    -> std::multiset<DrawValues>;
+  auto CheckCasters(const Pane& pane) -> void;
   [[nodiscard]] auto DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>;
   auto CheckLists() -> void;
 
   FakeTextureResidency textures_;
   std::unique_ptr<RowWritePass> row_write_pass_;
-  std::unique_ptr<upload::InlineTransfersCoordinator> inline_transfers_;
   std::unique_ptr<resources::MaterialResidency> materials_;
   std::shared_ptr<scene::Scene> scene_;
   std::unique_ptr<sceneprep::PreparedScene> prepared_;
-  std::unique_ptr<sceneprep::ScenePrepState> today_;
-  std::unique_ptr<sceneprep::ScenePrepPipeline> pipeline_;
   GpuBuffers gpu_;
   std::set<ViewId> drawn_views_;
   std::uint32_t written_rows_ { 0U };

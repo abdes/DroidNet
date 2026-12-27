@@ -16,11 +16,10 @@ directional light (§6.4). The maps of point and spot lights
 [do without it](shadow-local-lights.md#which-maps-are-drawn). Every pass draws
 its visibility through GPU-compacted `ExecuteIndirect` lists (§5).
 
-The draws of a camera view are those of
+The draws are those of
 [the GPU scene](../proposals/gpu-scene/README.md#drawbins): rows that all views
-share, in one bin for each pipeline. **Shadow views still cull the draw metadata
-of the view**, in the order that the CPU gives it for each view and frame. What
-is only for them is marked so below.
+share, in one bin for each pipeline. Cameras and shadows read the same ones, and
+each leaves out what does not count for it.
 
 Correctness never depends on history:
 
@@ -91,7 +90,7 @@ with the corrections in §4.5.
 | Same-frame predication of base-pass draws    | Culls the base pass only; the prepass and shadows still draw everything. The graphics layer has no predication API.                                                                                                             |
 | Phase 1 against reprojected previous HZB     | Reprojection leaves holes and needs a depth-reprojection pass. It only saves overdraw during fast camera motion. Two phases test against real current depth instead.                                                            |
 | Atomic-append compaction                     | Nondeterministic order: equal-depth surfaces flicker. Loses the back-to-front order of translucent draws.                                                                                                                       |
-| Per-instance culling inside batches          | Batches never span scene nodes (`DrawMetadataEmitter` batching key includes the node), so their bounds are tight. `SV_InstanceID` ignores `StartInstanceLocation`.                                                              |
+| Per-instance culling inside batches          | There are no batches: each draw has a row and a box of its own.                                                                                                                                                                 |
 | Compute triangle culling                     | Fixed-function rasterization already discards back-facing and zero-area triangles. Compute culling pays off only for very high triangle counts with expensive vertex work; cluster cone culling (§10.1) covers the useful part. |
 
 ## 2. Data Model
@@ -103,7 +102,7 @@ Geometry cooking splits large submeshes into spatially coherent mesh views and
 stores each view's local bounds. A large mesh is therefore culled in parts
 without a second culling level.
 
-**A camera view** reads the box of a draw from its `DrawRow`: the bounds of its
+A culling view reads the box of a draw from its `DrawRow`: the bounds of its
 mesh view relative to the shape. The cull kernel transforms the 8 corners by the
 world matrix of the `ShapeRow` that the row names. The result is an oriented
 box, up to √3 tighter per axis than a world AABB of a rotated mesh, at the same
@@ -115,65 +114,37 @@ cost.
   gone cost nothing, though they still have rows.
 - **LODs.** The bins have every LOD that some view has shown. The kernel first
   reads which LOD this view shows of the shape, one byte in a buffer of the
-  view, and leaves out all others before it moves the box.
+  view, and leaves out all others before it moves the box. The shadows for a
+  view have its LODs.
+- **Passes.** A shadow only needs draws that cast one. The kernel gets the
+  passes that it needs, and leaves out draws whose row has none of them.
 - **Deformed meshes.** Skinned and morphed draws use their bind-pose bounds.
   Their bounds under animation are a deformation-runtime concern
   ([VX-MOTION-01](../../ROADMAP.md#vx-motion-01)).
 - **Bad bounds.** A draw without usable bounds is marked in its row and is never
   culled.
 
-The CPU tests nothing for a camera view: which draws are in sight changes with
-each step of the camera, and the lists of the scene would have to change with
-it.
-
-**For shadows**, `DrawMetadataEmitter` uploads one `DrawCullRecord` per draw, in
-draw-metadata order:
-
-```cpp
-struct DrawCullRecord {        // 32 bytes, std430-compatible
-  glm::vec3 box_center;        // local space, or world (kWorldSpaceBox)
-  std::uint32_t _pad0;
-  glm::vec3 box_extent;        // half size, >= 0
-  std::uint32_t flags;         // DrawCullFlags
-};
-```
-
-An instanced batch stores the world AABB union of its instances and sets
-`kWorldSpaceBox`. The record is published through `DrawFrameBindings`
-(`cull_records_slot`).
+The CPU tests nothing: which draws are in sight changes with each step of the
+camera, and the lists of the scene would have to change with it.
 
 ### 2.2 Visibility History
 
 History is advisory: it decides which phase draws a draw, never whether it is
 drawn.
 
-**A camera view** keeps it at the draw index, which a draw has as long as it is
-there. When a draw goes and another gets its index, what the history says is of
-the first one. That is only a wrong guess: phase 2 tests every draw, so the new
-one is drawn in the same frame when it is visible. Each LOD has draws of its
-own, so after a LOD switch the history is that of the last time this LOD was
-shown.
+It is kept at the draw index, which a draw has as long as it is there. When a
+draw goes and another gets its index, what the history says is of the first one.
+That is only a wrong guess: phase 2 tests every draw, so the new one is drawn in
+the same frame when it is visible. Each LOD has draws of its own, so after a LOD
+switch the history is that of the last time this LOD was shown.
 
-**For shadows**, draw indices change every frame, because they follow the order
-of the draw metadata. `HistorySlotAllocator` gives each draw a slot by its scene
-node, `data::LodIndex`, `data::SubmeshIndex` and `data::MeshViewIndex`:
-
-1. A draw seen last frame keeps its slot.
-2. A new one gets a fresh slot. Its history reads as not visible.
-3. The slots of draws that are absent this frame are freed.
-4. Draws with the same identity get no slot, and are tested in phase 2 every
-   frame.
-
-The shadow view uploads one slot word per draw: the slot, with bit 31 set when
-the slot is fresh, or `0xFFFFFFFF` without a slot.
-
-The GPU history buffer is one `uint` per slot: 1 if the draw was visible after
-the last phase 2. Growth copies the existing slots, so history survives.
+The GPU history buffer has one `uint` for each draw: 1 if it was visible after
+the last phase 2. Growth copies what is there, so history survives.
 
 ### 2.3 Per-Frame Visibility State
 
 Each culling view owns a per-frame `uint` at each draw index, written by the
-cull kernels. It is zero for a draw at another LOD:
+cull kernels. It is zero for a draw that does not count for the view:
 
 | Bit            | Meaning                                                   |
 | -------------- | --------------------------------------------------------- |
@@ -219,13 +190,17 @@ A list is made of runs of draws and a visibility predicate:
 - Translucent draws are sorted back to front by the CPU for each view, and cut
   wherever the next one needs another pipeline. So their order holds across
   runs.
-- Shadows cut their casters the same way, in the order of the draw metadata.
+- Shadows take the bins too. What casts no shadow is culled.
 - A pass that writes a per-draw stencil value (the depth prepass's
   shadow-receiver bit,
   [virtual-shadow-maps.md §1.2.1](../proposals/virtual-shadow-maps/README.md#121-receiver-demand-contract))
   adds that value to the key of a bin and sets the stencil reference per run.
 - The CPU uploads only the table of runs: where each has its draws, and how
   many. The indices of the draws stay on the GPU.
+
+When a view could not be culled, for example when there is no memory for its
+visibility, a list still leaves out the draws at other LODs and those without a
+needed pass. Otherwise a shape would be drawn at several LODs at once.
 
 The GPU keeps the draws that satisfy the list's predicate, in their order. It
 takes the vertex count of each from its row, and writes the commands and one
@@ -362,7 +337,7 @@ produce bit-identical positions for the same draw, so `DepthPrepass.hlsl` and
 | Depth prepass phase 1 / phase 2   | `kPhase1Drawn` / `kPhase2Drawn`            | Runs without holes, then those with holes.                              |
 | Base pass (all modes)             | `kPhase1Drawn \| kPhase2Drawn`             | Deferred, forward, radiance replay and wireframe all draw the same set. |
 | Base pass velocity auxiliary pass | final set and the draw's velocity-aux flag | Subset of the base pass set.                                            |
-| Contact-shadow caster depth       | in the frustum                             | The casters of the draw metadata.                                       |
+| Contact-shadow caster depth       | in the frustum, and casts a shadow         | Runs without holes, then those with holes.                              |
 | Translucency                      | `kVisible`                                 | Phase 2's test against phase 1 depth; keeps back-to-front order.        |
 | Picking                           | `kInFrustum`                               | Has a depth buffer of its own.                                          |
 | Shadow depth phase 1 / phase 2    | caster and the shadow view's phase bit     | Shadow-view culling only (§6.4).                                        |
@@ -401,7 +376,6 @@ settings.
 | Occlusion disabled            | Frustum-only phase 1; no phase 2.     |
 | History reset (§4.2)          | All in-frustum draws in phase 1.      |
 | Occlusion pyramid unavailable | Phase 2 treats every draw as visible. |
-| Shadow draw without a slot    | Tested in phase 2 every frame.        |
 | No usable bounds              | Always visible.                       |
 | Near-plane-crossing box       | Visible (§4.5).                       |
 
@@ -413,7 +387,7 @@ Everything in §2-§4 is per culling view. Camera views are keyed by `ViewId`,
 shadow views by their shadow-view identity (§6.4). Each culling view has its
 own:
 
-- history, and for a shadow view its slots
+- history
 - visibility state
 - lists and pyramids
 
@@ -439,8 +413,9 @@ Differences from the camera view:
   slice, the light, and the generation of the map allocation. It is not reset
   when the light's projection moves: cascades follow the camera every frame, and
   a stale history only moves work between phases.
-- **Draws.** All shadow casters of the draw metadata are tested; the GPU frustum
-  and coverage test of phase 1 removes those outside the light view.
+- **Draws.** All shadow casters of the scene are tested, at the LODs that the
+  camera view shows; the GPU frustum and coverage test of phase 1 removes those
+  outside the light view.
 - **Receiver mask.** A directional cascade fitted to the camera's receivers
   ([shadow service §5.4](shadow-service.md#54-receiver-analysis-and-receiver-mask-caster-culling))
   reads its matrix from the GPU cascade record, and phase 1 also removes casters
@@ -462,8 +437,7 @@ Differences from the camera view:
 The cull and list kernels accumulate per-culling-view counters in a GPU stats
 buffer:
 
-- draws at the LODs that the view shows, in frustum, coverage-culled, and with a
-  history
+- draws at the LODs that the view shows, in frustum, and coverage-culled
 - phase 1 drawn, phase 2 drawn, and occluded
 - translucent culled
 
@@ -484,18 +458,11 @@ Pass markers, inside `Vortex.Stage3.DepthPrepass`:
 ## 8. Validation Gates
 
 1. CPU tests:
-   - `HistorySlotAllocator` keeps slots for persistent keys and frees absent
-     ones.
-   - Fresh slots read as not visible.
-   - LOD changes produce new keys.
-   - Duplicate keys get no slot.
-   - Growth preserves history.
-2. CPU tests:
-   - each pass sets each pipeline once at most, gives one command for it, and
-     draws those with holes last
-   - cull records carry mesh-view local bounds; instanced batches carry world
-     AABBs
-3. GPU tests, one test process at a time:
+   - each pass, for a view and for a shadow, sets each pipeline once at most,
+     gives one command for it, and draws those with holes last
+   - a part has the box of its mesh view, or none that can be used
+   - the shadow casters of a view are those that it shows
+2. GPU tests, one test process at a time:
    - a hidden box without visible history is culled in the frame it is tested;
      one drawn last frame is drawn in phase 1 once more and culled the next
      frame
@@ -508,21 +475,23 @@ Pass markers, inside `Vortex.Stage3.DepthPrepass`:
    - masked occluders with holes do not cull through the holes
    - a LOD switch and a camera cut never drop a visible draw
    - a visible draw that gets the index of a hidden one is drawn in that frame
-4. GPU tests:
+3. GPU tests:
    - prepass, base pass and velocity lists contain exactly the final set
+   - a list without a visibility has only the LODs that the view shows, and for
+     a shadow only what casts one
    - two runs of the same input produce identical lists
    - translucent lists keep back-to-front order
-5. GPU tests, shadow views:
+4. GPU tests, shadow views:
    - camera occlusion never removes a caster
    - a caster hidden from the light behind another caster is culled, and the
      shadow map is texel-identical to occlusion disabled
-6. GPU test: a large chunked mesh partly behind an occluder draws only its
+5. GPU test: a large chunked mesh partly behind an occluder draws only its
    unoccluded mesh views.
-7. Multi-view test: two views with different occluders keep independent
+6. Multi-view test: two views with different occluders keep independent
    visibility.
-8. The shaders are in the Direct3D12 shader catalog and pass ShaderBake. The
+7. The shaders are in the Direct3D12 shader catalog and pass ShaderBake. The
    D3D12 debug layer reports nothing for the occlusion path.
-9. A capture of a controlled scene shows fewer base-pass and shadow draws with
+8. A capture of a controlled scene shows fewer base-pass and shadow draws with
    occlusion enabled, and an image identical to occlusion disabled.
 
 ## 9. Superseded Design

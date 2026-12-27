@@ -13,8 +13,10 @@
 
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowQuality.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/Generated.ShadowContracts.h>
+#include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex::shadows::internal {
 inline constexpr float kLocalShadowSlopeDepthBiasScale = 3.0F;
@@ -61,6 +63,6 @@ struct LocalShadowRequest {
 };
 OXGN_VRTX_API auto PrepareLocalShadowRequest(
   const PreparedViewShadowInput& view, const FrameLocalLightSelection& light,
-  LightSelectionIndex selection, std::uint32_t resolution, float strength,
+  LightSelectionIndex selection, LocalShadowQuality quality,
   LocalShadowRequest& request) -> void;
 } // namespace oxygen::vortex::shadows::internal

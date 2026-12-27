@@ -103,6 +103,83 @@ namespace {
     EXPECT_EQ(Residency().GetStats().added, 2U);
   }
 
+  //! The camera flies away. The crate is in the picture all the time.
+  NOLINT_TEST_F(SceneDrawsTest, LastLodIsShownUntilTheNextOneIsThere)
+  {
+    const auto crate
+      = AddCrate(MakeGeometry("crate", { MakeMaterial("wood") }, 2U), kHere);
+    const auto near = Pane { .view = kPane };
+    const auto far = Pane { .view = kPane, .camera = { 500.0F, 0.0F, 0.0F } };
+    const auto shown = [&] -> LodIndex {
+      return Prepared().View(kPane).lods.At(ShapeOf(crate));
+    };
+    DrawUntilReady({ near });
+    EXPECT_EQ(shown(), LodIndex { 0U });
+
+    ASSERT_TRUE(DrawNextFrame({ far }));
+    EXPECT_EQ(shown(), LodIndex { 0U });
+    EXPECT_EQ(Residency().GetStats().added, 2U) << "it is asked for";
+    ASSERT_TRUE(DrawNextFrame({ far }));
+    EXPECT_EQ(shown(), LodIndex { 1U });
+
+    ASSERT_TRUE(DrawNextFrame({ near }));
+    EXPECT_EQ(shown(), LodIndex { 0U });
+    EXPECT_EQ(Residency().GetStats().added, 2U);
+  }
+
+  //! So that its textures load while the mesh is on its way.
+  NOLINT_TEST_F(SceneDrawsTest, MaterialsAreAskedForTogetherWithTheMesh)
+  {
+    const auto crate = AddCrate(
+      MakeGeometry("crate", { MakeMaterial("wood"), MakeMaterial("iron") }),
+      kHere);
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_THAT(DrawsOf(crate), SizeIs(0U));
+    EXPECT_EQ(Materials().GetStats().added, 2U);
+  }
+
+  //! Two windows look at a crate that casts a shadow with only one of its
+  //! parts.
+  NOLINT_TEST_F(SceneDrawsTest, CastersAreThoseThatTheViewShows)
+  {
+    const auto geometry = MakeGeometry("window",
+      {
+        MakeMaterial("wood"),
+        MakeMaterial("iron"),
+        MakeMaterial("glass", MaterialDomain::kAlphaBlended),
+      },
+      2U);
+    auto crate = AddCrate(geometry, kHere);
+    ASSERT_TRUE(crate.GetRenderable().SetCastsShadowsOverride(
+      SurfaceOf(geometry, 1U), false));
+    DrawUntilReady({
+      { .view = kPane },
+      { .view = kOtherPane, .camera = { 500.0F, 0.0F, 0.0F } },
+    });
+    const auto casters = [&](const ViewId view) -> auto {
+      return *Prepared().ShadowCastersOf(view);
+    };
+    ASSERT_THAT(casters(kPane), SizeIs(1U));
+    ASSERT_THAT(casters(kOtherPane), SizeIs(1U));
+    const auto before = casters(kPane).front().record;
+    EXPECT_EQ(before.node, crate.GetHandle());
+    EXPECT_EQ(before.lod, LodIndex { 0U });
+    EXPECT_EQ(casters(kOtherPane).front().record.lod, LodIndex { 1U });
+
+    const auto list = Prepared().ShadowCastersOf(kPane);
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_EQ(Prepared().ShadowCastersOf(kPane), list) << "nothing changed";
+
+    // Its shadow is another one when it moves, and gone when it is hidden.
+    crate.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F });
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_NE(casters(kPane).front().record, before);
+    ASSERT_TRUE(
+      crate.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_THAT(casters(kPane), IsEmpty());
+  }
+
   NOLINT_TEST_F(SceneDrawsTest, HiddenShapeLeavesItsBinsAndKeepsItsRows)
   {
     auto crate = AddCrate(

@@ -215,19 +215,18 @@ struct PreparedSceneFrame {
 
 ### 3.2 Draw-Binding Inputs
 
-`DrawFrameBindings` has one slot for the rows of the shapes, and explicit
-current/previous slots for the rest.
+`DrawFrameBindings` has one slot for the rows of the shapes, one for those of
+the draws, and explicit current/previous slots for the rest.
 
 Illustrative shape:
 
 ```cpp
 struct DrawFrameBindings {
-  uint draw_metadata_slot;
+  uint draw_rows_slot;
   uint shape_rows_slot;
   uint current_deformation_slot;
   uint previous_deformation_slot;
   uint material_shading_constants_slot;
-  uint instance_data_slot;
 };
 ```
 

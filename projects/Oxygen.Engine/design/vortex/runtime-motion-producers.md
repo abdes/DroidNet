@@ -133,7 +133,10 @@ class RuntimeMotionProducerModule final : public engine::EngineModule {
 };
 ```
 
-`PublishedRuntimeMotionSnapshot` is immutable during `kRender`.
+`PublishedRuntimeMotionSnapshot` is immutable during `kRender`. It has only the
+parts of shapes that somebody gave a motion with `UpsertMaterialMotionInput`, so
+a scene where no material moves anything costs nothing. A part that is not there
+any more is left out.
 
 ## 3. What Exists Today
 

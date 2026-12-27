@@ -121,21 +121,16 @@ Light Cast Shadows. Authored Hidden excludes casting; visible off-screen casters
 may remain. Blended casters and authored hidden-shadow/shadows-only modes are
 outside V0.1. Existing opaque/masked material/raster behavior remains canonical.
 
-Carry resolved Receive Shadows per instance through GPU draw data and the
+Carry resolved Receive Shadows per draw through GPU draw data and the
 GBuffer/forward surface contract. Deferred receivers read that GPU bit; forward
-receivers use the corresponding instance value. Off bypasses conventional and
-contact direct-shadow attenuation only, retaining direct illumination, AO, IBL
-and casting. Do not turn the material Unlit or mutate a shared material.
-Instanced merging must preserve differing receiver values, using per-instance
-data or correct partitioning rather than applying one instance's value to the
-group.
-
-Targets: `Vortex/Shadows/ShadowService`, `Passes/CascadeShadowPass`,
+receivers use the value of their draw. Off bypasses conventional and contact
+direct-shadow attenuation only, retaining direct illumination, AO, IBL and
+casting. Do not turn the material Unlit or mutate a shared material. Targets:
+`Vortex/Shadows/ShadowService`, `Passes/CascadeShadowPass`,
 `Internal/CascadeShadowSetup`, `ConventionalShadowTargetAllocator`,
-`ShadowCasterCulling`, `Generated.ShadowContracts.h`; ScenePrep
-`RenderItemData`, `Extractors.h`, `Resources/DrawMetadataEmitter`; HLSL
-GBufferMaterialOutput, BasePassGBuffer, directional/local direct-light and
-shadow receiver helpers.
+`ShadowCasterCulling`, `Generated.ShadowContracts.h`; ScenePrep `SceneDraws`,
+`Resources/DrawPasses`; HLSL GBufferMaterialOutput, BasePassGBuffer,
+directional/local direct-light and shadow receiver helpers.
 
 ## 5. ContactShadowCasterDepth and contact attenuation
 
@@ -187,9 +182,8 @@ scene for everyone. An earlier version of this design kept the shadows of a
 hidden object. That was rejected: an object the author hides must stop shading
 what remains.
 
-The set is applied while the scene is prepared, in
-`ScenePrepPipeline::PrepareView`, so nothing later in the frame has to know
-about it.
+The set is applied while the view is prepared, with the LODs that it shows, so
+nothing later in the frame has to know about it.
 
 ## 7. Basic camera projection and aspects
 

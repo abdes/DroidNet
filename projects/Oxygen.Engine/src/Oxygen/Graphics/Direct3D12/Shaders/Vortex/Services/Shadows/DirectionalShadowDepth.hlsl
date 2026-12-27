@@ -9,19 +9,14 @@
 // no camera view: every input comes from the pass constants.
 
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
-#include "Vortex/Contracts/Draw/ShapeRows.hlsli"
-#include "Vortex/Contracts/Draw/Vertex.hlsli"
+#include "Vortex/Shared/MeshVertex.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowContracts.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowPassContracts.hlsli"
 
-#define BX_VERTEX_TYPE Vertex
-#include "Core/Bindless/BindlessHelpers.hlsl"
-
 // Mesh shaders take their draw index from SV_StartInstanceLocation (see
-// Vortex/Contracts/Draw/DrawHelpers.hlsli), or from the pair that it names;
+// Vortex/Shared/MeshVertex.hlsli), or from the pair that it names;
 // they read only the pass constants root constant.
 cbuffer RootConstants : register(b2, space0)
 {
@@ -70,8 +65,8 @@ static inline bool TryLoadDrawFrameSlot(out uint draw_frame_slot)
     return loaded && draw_frame_slot != K_INVALID_BINDLESS_INDEX;
 }
 
-static inline bool TryLoadShadowTarget(
-    uint start_instance, out ShadowTarget target)
+// `index` is that of the pair with SHADOW_SIDES, and else that of the draw.
+static inline bool TryLoadShadowTarget(uint index, out ShadowTarget target)
 {
     target = (ShadowTarget)0;
 #if defined(SHADOW_SIDES)
@@ -81,7 +76,7 @@ static inline bool TryLoadShadowTarget(
     }
     StructuredBuffer<ShadowSidePair> pairs
         = ResourceDescriptorHeap[constants.pairs_srv];
-    const ShadowSidePair pair = pairs[start_instance];
+    const ShadowSidePair pair = pairs[index];
     StructuredBuffer<ShadowSide> sides
         = ResourceDescriptorHeap[constants.sides_srv];
     const ShadowSide side = sides[pair.side];
@@ -108,7 +103,7 @@ static inline bool TryLoadShadowTarget(
     }
     target.shadow_bias_parameters = constants.shadow_bias_parameters;
     target.light_direction_to_source = constants.light_direction_to_source;
-    target.draw_index = start_instance;
+    target.draw_index = index;
 #endif
     return true;
 }
@@ -124,7 +119,8 @@ ShadowDepthVSOutput VortexShadowDepthVS(uint vertex_id : SV_VertexID,
     uint draw_frame_slot;
     ShadowTarget target;
     if (!TryLoadDrawFrameSlot(draw_frame_slot)
-        || !TryLoadShadowTarget(start_instance, target)) {
+        || !TryLoadShadowTarget(
+            ResolveDrawIndex(start_instance, instance_id), target)) {
         return output;
     }
     const uint draw_index = target.draw_index;
@@ -135,25 +131,15 @@ ShadowDepthVSOutput VortexShadowDepthVS(uint vertex_id : SV_VertexID,
     const DrawFrameBindings draw_bindings
         = LoadDrawFrameBindings(draw_frame_slot);
 
-    DrawMetadata metadata;
-    if (!BX_LoadDrawMetadata(
-            draw_bindings.draw_metadata_slot, draw_index, metadata)) {
+    MeshVertex mesh;
+    if (!TryLoadMeshVertex(draw_bindings, draw_index, vertex_id, mesh)) {
         return output;
     }
-
-    const uint actual_vertex_index =
-        BX_ResolveVertexIndex(metadata, vertex_id);
-    const Vertex vertex =
-        BX_LoadVertex(metadata.vertex_buffer_index, actual_vertex_index);
+    const Vertex vertex = mesh.vertex;
+    const ShapeRow shape = mesh.shape;
     output.uv = float4(vertex.texcoord, vertex.texcoord1);
-
-    ShapeRow shape;
-    if (!TryLoadInstanceShape(draw_bindings, metadata, instance_id, shape)) {
-        return output;
-    }
     const float4 world_position = ComputeMeshWorldPosition(shape.world,
-        vertex.position, ResolveDrawWorldOffset(draw_bindings,
-            draw_bindings.velocity_draw_metadata_slot, draw_index));
+        vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index));
     output.position = mul(target.light_view_projection, world_position);
 #if !defined(CUBE_SHADOW)
     float slope_bias = 0.0f;
@@ -209,9 +195,8 @@ void VortexShadowDepthMaskedPS(ShadowDepthVSOutput input
     }
     const DrawFrameBindings draw_bindings
         = LoadDrawFrameBindings(draw_frame_slot);
-    ApplyMaskedAlphaClip(EvaluateMaskedAlphaTestFromSlots(input.uv,
-        draw_bindings.draw_metadata_slot,
-        draw_bindings.material_shading_constants_slot, input.draw_index));
+    ApplyMaskedAlphaClip(EvaluateMaskedAlphaTestForDraw(
+        input.uv, draw_bindings, input.draw_index));
 #endif
 #if !defined(CUBE_SHADOW)
     out_depth = saturate(input.biased_depth);

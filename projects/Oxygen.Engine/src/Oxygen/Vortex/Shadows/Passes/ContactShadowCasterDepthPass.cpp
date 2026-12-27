@@ -191,24 +191,20 @@ auto ContactShadowCasterDepthPass::Record(const PreparedViewShadowInput& input,
     }
     const auto clipped = vortex::internal::ResolveClampedViewportState(
       viewport, view.Scissor(), desc.width, desc.height);
+    const auto casters = internal::CasterDraws(*input.prepared_scene);
     const auto visibility = draw_cull_->RunPhase1(*recorder,
       occlusion::internal::DrawCullInputs {
         .frame_sequence = sequence_,
         .frame_slot = slot_,
         .prepared_frame = input.prepared_scene,
-        .draws = occlusion::internal::DrawCullSet::kDrawMetadata,
+        .runs = casters.runs,
+        .needed_passes = casters.needed_passes,
         .view_projection = view.ProjectionMatrix() * view.ViewMatrix(),
         .viewport = clipped.viewport,
         .scissors = clipped.scissors,
       });
-    const auto runs = list_builder_->Upload(
-      sequence_, slot_, internal::CollectShadowCasters(*input.prepared_scene));
     const auto draw_list = list_builder_->Build(*recorder, sequence_, slot_,
-      {
-        .runs = runs,
-        .draw_metadata = input.prepared_scene->bindless_draw_metadata_slot,
-      },
-      visibility, DrawVisibilityPredicate::Drawn());
+      casters, visibility, DrawVisibilityPredicate::Drawn());
     recorder->RequireResourceState(
       *texture, graphics::ResourceStates::kDepthWrite);
     recorder->FlushBarriers();

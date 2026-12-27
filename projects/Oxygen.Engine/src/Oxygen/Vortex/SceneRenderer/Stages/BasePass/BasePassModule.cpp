@@ -970,10 +970,8 @@ auto BasePassModule::BuildDrawList(RenderContext& ctx,
   -> occlusion::internal::IndirectDrawList
 {
   return list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-    {
-      .runs = runs,
-      .draw_rows = ctx.current_view.prepared_frame->bindless_draw_rows_slot,
-    },
+    occlusion::internal::IndirectDrawSource::Of(
+      *ctx.current_view.prepared_frame, runs),
     ctx.current_view.draw_visibility, DrawVisibilityPredicate::Drawn());
 }
 

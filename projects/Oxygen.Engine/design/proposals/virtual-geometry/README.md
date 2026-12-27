@@ -234,7 +234,7 @@ handle frameworks.
 | Async loading           | Content request lifetimes and OxCo; Cooker import jobs and JSON-schema validation. No second I/O worker, decoder registry or cancellation protocol.                            |
 | Upload and feedback     | `UploadCoordinator`, `TransientStructuredBuffer`, `GpuFeedbackPool`/`GpuFeedbackReservation`.                                                                                  |
 | Native GPU execution    | Managed registrations, `RecordingUseBatch`, `CompletionReceipt`, `AllocationBudget`, `CommandRecorder`, profiling.                                                             |
-| Culling and draw lists  | The occlusion module's `DrawCullRecord`, visibility history, `IndirectListBuilder` and two-phase structure.                                                                    |
+| Culling and draw lists  | The boxes in `DrawRow`, the occlusion module's visibility history, `IndirectListBuilder` and two-phase structure.                                                              |
 
 Reuse must keep semantics. `StaticVector` range construction can truncate, so
 validate external counts first. Base `ResourceHandle` has a 12-bit generation;

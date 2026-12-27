@@ -421,7 +421,6 @@ namespace {
       + " draws=" + std::to_string(counters.draw_count)
       + " in_frustum=" + std::to_string(counters.in_frustum_count)
       + " coverage_culled=" + std::to_string(counters.coverage_culled_count)
-      + " history_slots=" + std::to_string(counters.history_slot_count)
       + " phase1=" + std::to_string(counters.phase1_drawn_count)
       + " phase2=" + std::to_string(counters.phase2_drawn_count) + " occluded="
       + std::to_string(counters.occluded_count) + " translucent_culled="

@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cstdint>
-#include <ranges>
 #include <span>
 #include <vector>
 
@@ -17,8 +15,8 @@
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/IndirectListBuilder.h>
 #include <Oxygen/Vortex/Shadows/Internal/ShadowDepthDraws.h>
-#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace oxygen::vortex::shadows::internal {
@@ -72,21 +70,11 @@ auto MakeShadowDepthPipeline(const graphics::TextureDesc& surface,
     .Build();
 }
 
-auto CollectShadowCasters(const PreparedSceneFrame& prepared_scene)
-  -> std::vector<DrawWithState>
+auto CasterDraws(const PreparedSceneFrame& scene)
+  -> occlusion::internal::IndirectDrawSource
 {
-  const auto metadata = prepared_scene.GetDrawMetadata();
-  auto candidates = std::vector<DrawWithState> {};
-  candidates.reserve(metadata.size());
-  for (const auto& [index, draw] : std::views::enumerate(metadata)) {
-    if (draw.flags.IsSet(PassMaskBit::kShadowCaster)) {
-      candidates.push_back({
-        .draw_index = static_cast<std::uint32_t>(index),
-        .state = PipelineStateOf(draw.flags),
-      });
-    }
-  }
-  return candidates;
+  return occlusion::internal::IndirectDrawSource::Of(
+    scene, scene.opaque_runs, { PassMaskBit::kShadowCaster });
 }
 
 } // namespace oxygen::vortex::shadows::internal

@@ -8,21 +8,13 @@
 
 #include <cstdint>
 
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
-
 namespace oxygen::vortex {
 
+//! What shaders need to know of a draw besides its passes.
 enum class DrawPrimitiveFlagBits : uint32_t {
   kNone = 0U,
   kStaticShadowCaster = 1U << 0U,
-  kMainViewVisible = 1U << 1U,
   kDisableShadowReception = 1U << 2U,
 };
-
-[[nodiscard]] constexpr auto HasAnyDrawPrimitiveFlag(
-  const uint32_t flags, const DrawPrimitiveFlagBits bits) noexcept -> bool
-{
-  return (flags & static_cast<uint32_t>(bits)) != 0U;
-}
 
 } // namespace oxygen::vortex

@@ -12,7 +12,7 @@
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
 #include "Vortex/Contracts/Definitions/MaterialFlags.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 
 struct MaskedAlphaTestResult {
@@ -95,19 +95,14 @@ static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestForMaterial(
   return result;
 }
 
-// For shadows, that draw entries of the draw metadata.
-static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestFromSlots(
-  float4 uvs, uint draw_metadata_slot, uint material_shading_constants_slot,
-  uint draw_index)
+static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestForDraw(
+  float4 uvs, DrawFrameBindings bindings, uint draw_index)
 {
-  DrawMetadata draw;
-  MaterialShadingConstants material;
-  if (!TryLoadDrawMetadata(draw_metadata_slot, draw_index, draw)
-    || !TryLoadMaterial(
-      material_shading_constants_slot, draw.material_handle, material)) {
+  DrawMaterial material;
+  if (!TryLoadDrawMaterial(bindings, draw_index, material)) {
     return (MaskedAlphaTestResult)0;
   }
-  return EvaluateMaskedAlphaTestForMaterial(uvs, material);
+  return EvaluateMaskedAlphaTestForMaterial(uvs, material.constants);
 }
 
 // Masked pixels without material data are discarded, never kept unclipped.

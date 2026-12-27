@@ -6,10 +6,14 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
-#include <Oxygen/Vortex/PreparedSceneFrame.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex::shadows::internal {
@@ -17,10 +21,10 @@ namespace oxygen::vortex::shadows::internal {
 //! Interns by exact equality after hash lookup; weak entries never own casters.
 class ShadowCasterDependencies final {
 public:
-  OXGN_VRTX_API auto Build(const PreparedSceneFrame& scene,
+  OXGN_VRTX_API auto Build(std::span<const ShadowCaster> casters,
     std::vector<ShadowCasterDependency>& output) -> void;
-  OXGN_VRTX_API auto Intern(ShadowCasterRecord record, std::uint64_t hash)
-    -> std::shared_ptr<const ShadowCasterRecord>;
+  OXGN_VRTX_API auto Intern(const ShadowCasterRecord& record,
+    std::uint64_t hash) -> std::shared_ptr<const ShadowCasterRecord>;
   OXGN_VRTX_API auto Prune() -> void;
   [[nodiscard]] OXGN_VRTX_API auto LiveRecordCount() const -> std::size_t;
 

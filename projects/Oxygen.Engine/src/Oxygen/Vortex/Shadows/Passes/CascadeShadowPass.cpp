@@ -36,7 +36,7 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingIndices.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex::shadows {
 
@@ -163,8 +163,8 @@ auto CascadeShadowPass::RefineWaitingMaps(
     }
     refinement_sides_left_ -= sides;
     const auto& light = lights[waiting.selection.get()];
-    internal::PrepareLocalShadowRequest(*view, light, waiting.selection,
-      waiting.quality.resolution, waiting.quality.strength, request);
+    internal::PrepareLocalShadowRequest(
+      *view, light, waiting.selection, waiting.quality, request);
     quality_history_.at(view->view_id).lights.at(light.source_node)
       = { .resolution = waiting.quality.resolution };
     std::erase_if(prepared->waiting, [&](const auto& other) -> bool {
@@ -239,8 +239,8 @@ auto CascadeShadowPass::PrepareLocalRequests(
           ? internal::LocalShadowDepthContract::kCubeRasterReversedV1
           : internal::LocalShadowDepthContract::kProjectedLinearReversedV1;
       } else {
-        internal::PrepareLocalShadowRequest(view, light, light_index,
-          quality.resolution, quality.strength, request);
+        internal::PrepareLocalShadowRequest(
+          view, light, light_index, quality, request);
         // The map that the view reads now is right, only finer or coarser than
         // it should be. A lower limit counts at once, and a map that another
         // view already has costs nothing.
@@ -249,7 +249,8 @@ auto CascadeShadowPass::PrepareLocalRequests(
           && previous.resolution <= ceiling;
         if (can_wait && !allocator_->FindLocalMap(request.content)) {
           internal::PrepareLocalShadowRequest(view, light, light_index,
-            previous.resolution, quality.strength, request);
+            { .resolution = previous.resolution, .strength = quality.strength },
+            request);
           if (allocator_->FindLocalMap(request.content)) {
             const auto since
               = previous.waiting_since.value_or(current_sequence_);
@@ -265,8 +266,8 @@ auto CascadeShadowPass::PrepareLocalRequests(
               .since = since,
             });
           } else {
-            internal::PrepareLocalShadowRequest(view, light, light_index,
-              quality.resolution, quality.strength, request);
+            internal::PrepareLocalShadowRequest(
+              view, light, light_index, quality, request);
           }
         }
       }

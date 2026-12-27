@@ -297,14 +297,9 @@ indices back to the lost device.
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GeometryResidency`, `MaterialResidency` | They use the [index pool](index-pool.md)                                                                                                                                         |
 | `ConventionalShadowTargetAllocator`      | Use the core retirement ticket for shared physical slots; stable pool state owns slot metadata/free indices                                                                      |
-| `ShapeRows`                              | It uses the [index pool](index-pool.md), one for each scene that is drawn                                                                                                        |
-| `DrawMetadataEmitter`                    | Use its existing dense counter directly; it does not consume the generated handle generation; remove its unused reuse strategy                                                   |
+| `ShapeRows`, `DrawRows`                  | It uses the [index pool](index-pool.md), one for each scene that is drawn                                                                                                        |
 | `TextureResidency`                       | It uses the [index pool](index-pool.md) for its entries, and releases them for use at once; keep a texture while somebody holds it; give each texture version its own descriptor |
 | `TimelineGatedSlotReuse`                 | Keep its existing API and scheduling; do not route managed shadow use through it                                                                                                 |
-
-Update the two dense publishers' statistics to describe emitted records and
-stamps. Do not retain synthetic Nexus allocation/release telemetry for
-operations that no longer use reusable slots.
 
 ## 7. Telemetry
 

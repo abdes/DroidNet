@@ -857,7 +857,6 @@ namespace {
           }
           auto lit = 0.0F;
           for (const bool casts : { false, true, false }) {
-            expected_draws = casts ? 2U : 1U;
             blocker_flags.SetLocalValue(
               scene::SceneNodeFlags::kCastsShadows, casts);
             ASSERT_NO_FATAL_FAILURE(RenderSurface(forward, 0.0F, 3U));

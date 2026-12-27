@@ -6,13 +6,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 
 #include <glm/gtc/matrix_access.hpp>
 
 #include <Oxygen/Base/Hash.h>
 #include <Oxygen/Core/Types/Frustum.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowProjection.h>
+#include <Oxygen/Vortex/Shadows/Internal/LocalShadowQuality.h>
 #include <Oxygen/Vortex/Shadows/Internal/LocalShadowRequest.h>
 #include <Oxygen/Vortex/Shadows/Internal/PointShadowSetup.h>
 #include <Oxygen/Vortex/Shadows/Internal/SpotShadowSetup.h>
@@ -43,10 +43,10 @@ auto LocalShadowContentKey::operator==(const LocalShadowContentKey& other) const
 }
 auto PrepareLocalShadowRequest(const PreparedViewShadowInput& view,
   const FrameLocalLightSelection& light, LightSelectionIndex selection,
-  std::uint32_t resolution, float strength, LocalShadowRequest& request) -> void
+  const LocalShadowQuality quality, LocalShadowRequest& request) -> void
 {
   request.selection = selection;
-  request.strength = strength;
+  request.strength = quality.strength;
   auto& key = request.content;
   key.casters.clear();
   key.matrices.fill(glm::mat4 { 0 });
@@ -54,17 +54,19 @@ auto PrepareLocalShadowRequest(const PreparedViewShadowInput& view,
   key.contract = LocalShadowDepthContract::kProjectedLinearReversedV1;
   key.scene_generation = view.scene_generation;
   key.light = light.source_node;
-  key.resolution = resolution;
+  key.resolution = quality.resolution;
   key.position_and_inverse_range
     = glm::vec4(light.position, 1.0F / light.range);
   const auto cube = UsesCubeLocalShadow(light);
   if (cube) {
-    auto record = PointShadowSetup::PreparePointProjection(light, resolution);
+    auto record
+      = PointShadowSetup::PreparePointProjection(light, quality.resolution);
     key.contract = LocalShadowDepthContract::kCubeRasterReversedV1;
     key.matrices = record.face_light_view_projection;
     request.projection = record;
   } else {
-    auto record = SpotShadowSetup::PrepareSpotProjection(light, resolution);
+    auto record
+      = SpotShadowSetup::PrepareSpotProjection(light, quality.resolution);
     key.matrices[0] = record.light_view_projection;
     key.bias = glm::vec4(record.depth_bias,
       record.depth_bias * kLocalShadowSlopeDepthBiasScale, 1.0F, 0.0F);
@@ -74,15 +76,15 @@ auto PrepareLocalShadowRequest(const PreparedViewShadowInput& view,
   }
   key.reusable = view.shadow_dependencies_available
     && view.scene_generation != 0 && light.source_node.IsValid()
-    && resolution != 0 && std::isfinite(light.range) && light.range > 0;
+    && quality.resolution != 0 && std::isfinite(light.range) && light.range > 0;
   const auto frustum = Frustum::FromViewProj(key.matrices[0], true);
   auto& hashes = request.caster_hash_scratch;
   hashes.clear();
   for (const auto& caster : view.shadow_caster_dependencies) {
-    const auto bounds = caster.bounds;
+    const auto bounds = caster.sphere;
     if (std::isfinite(bounds.x) && std::isfinite(bounds.y)
       && std::isfinite(bounds.z) && std::isfinite(bounds.w) && bounds.w > 0) {
-      const auto radius = bounds.w * 1.01F + 1.0e-4F;
+      const auto radius = (bounds.w * 1.01F) + 1.0e-4F;
       const auto delta = glm::vec3(bounds) - light.position;
       const auto extent = radius + light.range;
       if (glm::dot(delta, delta) > extent * extent
@@ -90,12 +92,7 @@ auto PrepareLocalShadowRequest(const PreparedViewShadowInput& view,
         continue;
       }
     }
-    if (!caster.reusable || !caster.record) {
-      key.reusable = false;
-    }
-    if (caster.record) {
-      key.casters.push_back(caster.record);
-    }
+    key.casters.push_back(caster.record);
     hashes.push_back(caster.fingerprint);
   }
   std::ranges::sort(

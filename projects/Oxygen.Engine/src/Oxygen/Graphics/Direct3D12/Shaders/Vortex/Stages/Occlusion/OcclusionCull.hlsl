@@ -4,12 +4,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-// Two-phase culling of one view: one thread per draw writes the draw's
-// visibility bits.
+// Two-phase culling of one view, of a camera or of a shadow: one thread per draw
+// writes the draw's visibility bits.
 //
-// The draws of a camera view come from the runs of its scene, which have all
-// LODs that some view has shown. Those at another LOD than this view shows are
-// left out first. Shadows still cull all entries of the draw metadata.
+// The draws come from the runs of the scene. Those that do not count for this
+// view are left out first: at another LOD than it shows, or for a shadow those
+// that cast none.
 //
 // Phase 1 tests the frustum and pixel-center coverage of every draw. A draw
 // in the frustum is drawn in phase 1 when it was visible last frame, after a
@@ -21,8 +21,7 @@
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
 #include "Vortex/Contracts/Draw/DrawClipBox.hlsli"
-#include "Vortex/Contracts/Draw/DrawCullRecord.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/DrawVisibility.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowContracts.hlsli"
 #include "Vortex/Contracts/Shadows/ShadowReceiverFit.hlsli"
@@ -50,21 +49,15 @@ static const uint OCCLUSION_CULL_OCCLUSION_ENABLED = 1u << 0u;
 static const uint OCCLUSION_CULL_HISTORY_VALID = 1u << 1u;
 static const uint OCCLUSION_CULL_PYRAMID_VALID = 1u << 2u;
 
-// Mirror the slot words of oxygen::vortex::occlusion::internal::
-// HistorySlotAllocator.
-static const uint OCCLUSION_CULL_NO_HISTORY_SLOT = 0xFFFFFFFFu;
-static const uint OCCLUSION_CULL_FRESH_HISTORY_SLOT = 1u << 31u;
-
 // Mirrors oxygen::vortex::OcclusionCounters, one uint per counter.
 static const uint OCCLUSION_STAT_DRAWS = 0u;
 static const uint OCCLUSION_STAT_IN_FRUSTUM = 1u;
 static const uint OCCLUSION_STAT_COVERAGE_CULLED = 2u;
-static const uint OCCLUSION_STAT_HISTORY_SLOTS = 3u;
-static const uint OCCLUSION_STAT_PHASE1_DRAWN = 4u;
-static const uint OCCLUSION_STAT_PHASE2_DRAWN = 5u;
-static const uint OCCLUSION_STAT_OCCLUDED = 6u;
-static const uint OCCLUSION_STAT_TRANSLUCENT_CULLED = 7u;
-static const uint OCCLUSION_STAT_COUNT = 8u;
+static const uint OCCLUSION_STAT_PHASE1_DRAWN = 3u;
+static const uint OCCLUSION_STAT_PHASE2_DRAWN = 4u;
+static const uint OCCLUSION_STAT_OCCLUDED = 5u;
+static const uint OCCLUSION_STAT_TRANSLUCENT_CULLED = 6u;
+static const uint OCCLUSION_STAT_COUNT = 7u;
 
 OcclusionCullPassConstants LoadPassConstants()
 {
@@ -79,76 +72,28 @@ OcclusionCullPassConstants LoadPassConstants()
     return c;
 }
 
-// What culling needs to know of a draw.
 struct CullDraw
 {
     uint draw_index;
-    bool shown; // Whether the view shows its LOD.
-    uint shape_index;
-    float3 box_center; // Relative to the shape.
-    float3 box_extent;
-    bool box_in_world; // Its box is not relative to the shape.
-    bool always_visible;
-    bool transparent;
+    bool wanted; // Whether it counts for this view.
+    DrawRow row;
 };
-
-uint LoadShownLod(uint shown_lods_srv, uint shape_index)
-{
-    StructuredBuffer<uint> lods = ResourceDescriptorHeap[shown_lods_srv];
-    return (lods[shape_index / 4u] >> ((shape_index % 4u) * 8u)) & 0xFFu;
-}
-
-CullDraw LoadListedDraw(OcclusionCullPassConstants c, uint position)
-{
-    CullDraw draw = (CullDraw)0;
-    draw.draw_index
-        = FindListedDraw(c.runs_srv, c.run_count, position).draw_index;
-    StructuredBuffer<DrawRow> rows = ResourceDescriptorHeap[c.draw_rows_srv];
-    const DrawRow row = rows[draw.draw_index];
-    draw.shown = LoadShownLod(c.shown_lods_srv, row.shape_index) == row.lod;
-    draw.shape_index = row.shape_index;
-    draw.box_center = row.box_center;
-    draw.box_extent = row.box_extent;
-    draw.always_visible = row.always_visible != 0u;
-    draw.transparent = (row.passes & PASS_MASK_TRANSPARENT) != 0u;
-    return draw;
-}
-
-CullDraw LoadShadowDraw(OcclusionCullPassConstants c, uint draw_index)
-{
-    StructuredBuffer<DrawMetadata> metadata
-        = ResourceDescriptorHeap[c.draw_metadata_srv];
-    StructuredBuffer<DrawCullRecord> records
-        = ResourceDescriptorHeap[c.cull_records_srv];
-    const DrawCullRecord record = records[draw_index];
-    CullDraw draw = (CullDraw)0;
-    draw.draw_index = draw_index;
-    draw.shown = true;
-    draw.shape_index = metadata[draw_index].shape_index;
-    draw.box_center = record.box_center;
-    draw.box_extent = record.box_extent;
-    draw.box_in_world = (record.flags & DRAW_CULL_WORLD_SPACE_BOX) != 0u;
-    draw.always_visible = (record.flags & DRAW_CULL_ALWAYS_VISIBLE) != 0u;
-    draw.transparent = (record.flags & DRAW_CULL_TRANSPARENT) != 0u;
-    return draw;
-}
 
 CullDraw LoadCullDraw(OcclusionCullPassConstants c, uint position)
 {
-    if (c.draw_rows_srv != K_INVALID_BINDLESS_INDEX) {
-        return LoadListedDraw(c, position);
-    }
-    return LoadShadowDraw(c, position);
+    CullDraw draw;
+    draw.draw_index
+        = FindListedDraw(c.runs_srv, c.run_count, position).draw_index;
+    StructuredBuffer<DrawRow> rows = ResourceDescriptorHeap[c.draw_rows_srv];
+    draw.row = rows[draw.draw_index];
+    draw.wanted = IsWanted(draw.row, c.shown_lods_srv, c.needed_passes);
+    return draw;
 }
 
 float4x4 DrawWorld(OcclusionCullPassConstants c, CullDraw draw)
 {
-    if (draw.box_in_world || c.shape_rows_srv == K_INVALID_BINDLESS_INDEX) {
-        return float4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
-            0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    }
     StructuredBuffer<ShapeRow> shapes = ResourceDescriptorHeap[c.shape_rows_srv];
-    return shapes[draw.shape_index].world;
+    return shapes[draw.row.shape_index].world;
 }
 
 // Draws the box of a draw in the frustum as GPU debug lines: green when
@@ -157,17 +102,17 @@ void EmitDrawBounds(OcclusionCullPassConstants c, CullDraw draw, bool phase1)
 {
     const GpuDebugBindings debug = LoadGpuDebugBindings(c.debug_bindings_srv);
     const float4x4 world = DrawWorld(c, draw);
-    AddGpuDebugBox(debug, mul(world, float4(draw.box_center, 1.0f)).xyz,
-        mul(world, float4(draw.box_extent.x, 0.0f, 0.0f, 0.0f)).xyz,
-        mul(world, float4(0.0f, draw.box_extent.y, 0.0f, 0.0f)).xyz,
-        mul(world, float4(0.0f, 0.0f, draw.box_extent.z, 0.0f)).xyz,
+    AddGpuDebugBox(debug, mul(world, float4(draw.row.box_center, 1.0f)).xyz,
+        mul(world, float4(draw.row.box_extent.x, 0.0f, 0.0f, 0.0f)).xyz,
+        mul(world, float4(0.0f, draw.row.box_extent.y, 0.0f, 0.0f)).xyz,
+        mul(world, float4(0.0f, 0.0f, draw.row.box_extent.z, 0.0f)).xyz,
         phase1 ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 1.0f, 0.0f));
 }
 
 ClipBox MakeClipBox(OcclusionCullPassConstants c, CullDraw draw)
 {
     return ProjectDrawBox(c.view_projection, DrawWorld(c, draw),
-        draw.box_center, draw.box_extent);
+        draw.row.box_center, draw.row.box_extent);
 }
 
 // The box's projection: its pixel rect and nearest device depth, or a box
@@ -320,23 +265,6 @@ void CountStat(OcclusionCullPassConstants c, uint stat, bool counted)
     }
 }
 
-// A draw of a scene keeps its index, so it is its slot too. When another draw
-// gets the index, what the slot says is only a wrong guess for phase 1, and
-// phase 2 corrects it. The entries of the draw metadata have slots of their own.
-uint LoadHistorySlot(OcclusionCullPassConstants c, uint draw_index)
-{
-    if (c.history_uav == K_INVALID_BINDLESS_INDEX)
-    {
-        return OCCLUSION_CULL_NO_HISTORY_SLOT;
-    }
-    if (c.history_slots_srv == K_INVALID_BINDLESS_INDEX)
-    {
-        return draw_index;
-    }
-    StructuredBuffer<uint> slots = ResourceDescriptorHeap[c.history_slots_srv];
-    return slots[draw_index];
-}
-
 [shader("compute")]
 [numthreads(OCCLUSION_STAT_COUNT, 1, 1)]
 void VortexOcclusionStatsClearCS(uint3 dispatch_id : SV_DispatchThreadID)
@@ -355,7 +283,7 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
     if (dispatch_id.x < c.draw_count)
     {
         draw = LoadCullDraw(c, dispatch_id.x);
-        if (!draw.shown)
+        if (!draw.wanted)
         {
             RWStructuredBuffer<uint> visibility
                 = ResourceDescriptorHeap[c.visibility_uav];
@@ -363,15 +291,14 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
         }
     }
     const uint draw_index = draw.draw_index;
-    const bool active = draw.shown;
+    const bool active = draw.wanted;
 
     bool in_planes = false;
     bool in_frustum = false;
-    bool has_slot = false;
     bool phase1 = false;
     if (active)
     {
-        if (draw.always_visible)
+        if (draw.row.always_visible != 0u)
         {
             in_planes = true;
             in_frustum = true;
@@ -396,15 +323,14 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
 
         const bool occlusion = (c.flags & OCCLUSION_CULL_OCCLUSION_ENABLED) != 0u;
         const bool history_valid = (c.flags & OCCLUSION_CULL_HISTORY_VALID) != 0u;
-        const uint slot = LoadHistorySlot(c, draw_index);
-        has_slot = slot != OCCLUSION_CULL_NO_HISTORY_SLOT;
+        // When another draw got this index, it is only a wrong guess, and
+        // phase 2 corrects it.
         bool previous = false;
-        if (history_valid && has_slot
-            && (slot & OCCLUSION_CULL_FRESH_HISTORY_SLOT) == 0u)
+        if (history_valid)
         {
             RWStructuredBuffer<uint> history
                 = ResourceDescriptorHeap[c.history_uav];
-            previous = history[slot] != 0u;
+            previous = history[draw_index] != 0u;
         }
         phase1 = in_frustum && (previous || !history_valid || !occlusion);
 
@@ -426,7 +352,6 @@ void VortexOcclusionPhase1CS(uint3 dispatch_id : SV_DispatchThreadID)
     CountStat(c, OCCLUSION_STAT_DRAWS, active);
     CountStat(c, OCCLUSION_STAT_IN_FRUSTUM, in_frustum);
     CountStat(c, OCCLUSION_STAT_COVERAGE_CULLED, in_planes && !in_frustum);
-    CountStat(c, OCCLUSION_STAT_HISTORY_SLOTS, has_slot);
     CountStat(c, OCCLUSION_STAT_PHASE1_DRAWN, phase1);
 }
 
@@ -441,7 +366,7 @@ void VortexOcclusionPhase2CS(uint3 dispatch_id : SV_DispatchThreadID)
         draw = LoadCullDraw(c, dispatch_id.x);
     }
     const uint draw_index = draw.draw_index;
-    const bool active = draw.shown;
+    const bool active = draw.wanted;
 
     bool phase2 = false;
     bool occluded = false;
@@ -454,7 +379,7 @@ void VortexOcclusionPhase2CS(uint3 dispatch_id : SV_DispatchThreadID)
         const bool in_frustum = (bits & DRAW_VISIBILITY_IN_FRUSTUM) != 0u;
 
         bool visible = in_frustum;
-        if (in_frustum && !draw.always_visible
+        if (in_frustum && draw.row.always_visible == 0u
             && (c.flags & OCCLUSION_CULL_PYRAMID_VALID) != 0u)
         {
             const ScreenBox screen = ProjectBox(c, MakeClipBox(c, draw));
@@ -463,18 +388,17 @@ void VortexOcclusionPhase2CS(uint3 dispatch_id : SV_DispatchThreadID)
 
         phase2 = visible && (bits & DRAW_VISIBILITY_PHASE1_DRAWN) == 0u;
         occluded = in_frustum && !visible;
-        translucent_culled = occluded && draw.transparent;
+        translucent_culled = occluded
+            && (draw.row.passes & PASS_MASK_TRANSPARENT) != 0u;
         bits |= phase2 ? DRAW_VISIBILITY_PHASE2_DRAWN : 0u;
         bits |= visible ? DRAW_VISIBILITY_VISIBLE : 0u;
         visibility[draw_index] = bits;
 
-        const uint slot = LoadHistorySlot(c, draw_index);
-        if (slot != OCCLUSION_CULL_NO_HISTORY_SLOT)
+        if (c.history_uav != K_INVALID_BINDLESS_INDEX)
         {
             RWStructuredBuffer<uint> history
                 = ResourceDescriptorHeap[c.history_uav];
-            history[slot & ~OCCLUSION_CULL_FRESH_HISTORY_SLOT]
-                = visible ? 1u : 0u;
+            history[draw_index] = visible ? 1u : 0u;
         }
     }
 

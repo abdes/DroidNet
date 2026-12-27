@@ -18,8 +18,10 @@
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/Internal/MeshRasterState.h>
+#include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::graphics {
@@ -35,12 +37,29 @@ namespace oxygen::vortex::occlusion::internal {
 
 //! The draws that a list may have.
 struct IndirectDrawSource {
+  //! Those that `frame` has in `runs`, at the LODs that its view shows.
+  /*!
+   \param needed_passes Draws with none of them are left out. Empty leaves out
+   none.
+  */
+  [[nodiscard]] static auto Of(const PreparedSceneFrame& frame,
+    const std::span<const DrawRun> runs, const PassMask needed_passes = {})
+    -> IndirectDrawSource
+  {
+    return {
+      .runs = runs,
+      .draw_rows = frame.bindless_draw_rows_slot,
+      .shown_lods = frame.bindless_shown_lods_slot,
+      .needed_passes = needed_passes,
+    };
+  }
+
   //! In the order in which they are drawn. None is empty.
   std::span<const DrawRun> runs;
-  //! The `DrawRow` of each draw, which says how many vertices it has.
   ShaderVisibleIndex draw_rows { kInvalidShaderVisibleIndex };
-  //! In place of `draw_rows` for shadows, which draw entries of the metadata.
-  ShaderVisibleIndex draw_metadata { kInvalidShaderVisibleIndex };
+  //! The LOD that is shown of each shape. When it is invalid, all count.
+  ShaderVisibleIndex shown_lods { kInvalidShaderVisibleIndex };
+  PassMask needed_passes;
 };
 
 //! The commands of one run.
@@ -111,8 +130,8 @@ public:
   //! Records the compaction of the draws; an empty list when it cannot.
   /*!
    Must be recorded outside a render pass: it binds compute pipelines. A draw is
-   kept when the predicate keeps its visibility bits; without valid `visibility`
-   every draw is kept, at each of its LODs.
+   kept when the predicate keeps its visibility bits. Without valid `visibility`
+   nothing was culled, and all draws that `draws` describes are kept.
   */
   OXGN_VRTX_API auto Build(graphics::CommandRecorder& recorder,
     frame::SequenceNumber frame_sequence, frame::Slot frame_slot,

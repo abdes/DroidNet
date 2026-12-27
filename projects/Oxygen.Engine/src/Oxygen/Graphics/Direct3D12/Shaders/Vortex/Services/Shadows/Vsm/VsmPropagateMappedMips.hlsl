@@ -11,7 +11,7 @@
 // that as VSM_PAGE_FLAG_MAPPED_DESCENDANT.
 
 #include "Vortex/Contracts/View/ViewConstants.hlsli"
-#include "Vortex/Contracts/Draw/DrawMetadata.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 #include "Vortex/Services/Shadows/Vsm/VsmPageFlags.hlsli"
 #include "Vortex/Services/Shadows/Vsm/VsmPageHierarchyDispatch.hlsli"

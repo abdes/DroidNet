@@ -252,8 +252,8 @@ so they add to `t` unchanged. Depth prepass, base pass, forward, velocity,
 shadow and contact-shadow caster passes call it for current and previous
 positions; it replaces the hand-written previous-position and shadow/forward
 clip transforms in today's shaders. `ComputeMeshClipPosition` takes translated
-matrices. The generic loader `BX_TryLoadInstanceWorldMatrix`
-(`Core/Bindless/BindlessHelpers.hlsl`) returns `WorldTransform`.
+matrices. `TryLoadMeshVertex` (`Shared/MeshVertex.hlsli`) returns
+`WorldTransform`.
 
 ### 5.2 ViewConstants
 

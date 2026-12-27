@@ -31,7 +31,6 @@ struct PreparedViewShadowInput {
   std::uint64_t scene_generation { 0U };
   std::span<const ShadowCasterDependency> shadow_caster_dependencies;
   bool shadow_dependencies_available { false };
-  std::uint32_t shadow_caster_draw_count { 0U };
   observer_ptr<const LightingFrameBindings> lighting_bindings { nullptr };
   observer_ptr<const PreparedSceneFrame> prepared_scene;
   observer_ptr<const ResolvedView> resolved_view;

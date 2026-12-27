@@ -477,8 +477,8 @@ no b1, one inputs record per cascade or face.
 The record carries the light view-projection (read from the GPU cascade buffer
 when receiver analysis fits the cascade, §5.4), UE-style CSM constant/slope
 depth-bias terms derived from `sampling_metadata1.z`, the light direction and
-the view's `draw_frame_slot`. Shaders resolve draw metadata, worlds, instance
-data and materials from that draw-frame record through pure helpers, and compute
+the view's `draw_frame_slot`. Shaders resolve the rows of draws and shapes and
+the materials from that draw-frame record through pure helpers, and compute
 world position through the shared mesh-position helper, so material
 world-position offset moves shadows with the geometry. The masked pixel shader
 alpha-tests with the same material it would read in the camera view.

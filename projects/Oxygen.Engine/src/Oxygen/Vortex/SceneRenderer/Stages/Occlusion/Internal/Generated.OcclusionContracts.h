@@ -18,6 +18,7 @@
 #include <glm/vec4.hpp>
 
 #include <Oxygen/Core/Bindless/Types.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace oxygen::vortex::occlusion::internal {
 
@@ -35,11 +36,10 @@ struct alignas(16) OcclusionCullPassConstants {
   glm::vec4 depth_linearize { 0.0F };
   //! The pyramid's source rect: origin x, origin y, width, height.
   glm::uvec4 pyramid_source { 0U };
-  ShaderVisibleIndex draw_metadata_srv { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex cull_records_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex shape_rows_srv { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex visibility_uav { kInvalidShaderVisibleIndex };
-  ShaderVisibleIndex history_slots_srv { kInvalidShaderVisibleIndex };
+  //! One uint at the index of each draw: whether it was visible in the last
+  //! frame.
   ShaderVisibleIndex history_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex stats_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex pyramid_srv { kInvalidShaderVisibleIndex };
@@ -55,15 +55,18 @@ struct alignas(16) OcclusionCullPassConstants {
   //! The cascade's receiver mask: casters whose shadow lands on no receiver are
   //! outside the frustum.
   ShaderVisibleIndex receiver_mask_srv { kInvalidShaderVisibleIndex };
-  //! The DrawRow of each draw. Invalid for shadows, which cull the draw
-  //! metadata.
   ShaderVisibleIndex draw_rows_srv { kInvalidShaderVisibleIndex };
   //! The ListedRun entries that have the draws to cull.
   ShaderVisibleIndex runs_srv { kInvalidShaderVisibleIndex };
   std::uint32_t run_count { 0U };
-  //! The LOD that the view shows of each shape, one byte each.
+  //! The LOD that the view shows of each shape, one byte each. Draws at other
+  //! LODs are left out.
   ShaderVisibleIndex shown_lods_srv { kInvalidShaderVisibleIndex };
+  //! Draws with none of these passes are left out. 0 leaves out none.
+  PassMask needed_passes {};
   std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<OcclusionCullPassConstants>);
@@ -75,27 +78,27 @@ static_assert(offsetof(OcclusionCullPassConstants, viewport) == 64U);
 static_assert(offsetof(OcclusionCullPassConstants, clip_rect) == 80U);
 static_assert(offsetof(OcclusionCullPassConstants, depth_linearize) == 96U);
 static_assert(offsetof(OcclusionCullPassConstants, pyramid_source) == 112U);
-static_assert(offsetof(OcclusionCullPassConstants, draw_metadata_srv) == 128U);
-static_assert(offsetof(OcclusionCullPassConstants, cull_records_srv) == 132U);
-static_assert(offsetof(OcclusionCullPassConstants, shape_rows_srv) == 136U);
-static_assert(offsetof(OcclusionCullPassConstants, visibility_uav) == 140U);
-static_assert(offsetof(OcclusionCullPassConstants, history_slots_srv) == 144U);
-static_assert(offsetof(OcclusionCullPassConstants, history_uav) == 148U);
-static_assert(offsetof(OcclusionCullPassConstants, stats_uav) == 152U);
-static_assert(offsetof(OcclusionCullPassConstants, pyramid_srv) == 156U);
-static_assert(offsetof(OcclusionCullPassConstants, draw_count) == 160U);
-static_assert(offsetof(OcclusionCullPassConstants, flags) == 164U);
-static_assert(offsetof(OcclusionCullPassConstants, depth_bias) == 168U);
-static_assert(offsetof(OcclusionCullPassConstants, debug_bindings_srv) == 172U);
+static_assert(offsetof(OcclusionCullPassConstants, shape_rows_srv) == 128U);
+static_assert(offsetof(OcclusionCullPassConstants, visibility_uav) == 132U);
+static_assert(offsetof(OcclusionCullPassConstants, history_uav) == 136U);
+static_assert(offsetof(OcclusionCullPassConstants, stats_uav) == 140U);
+static_assert(offsetof(OcclusionCullPassConstants, pyramid_srv) == 144U);
+static_assert(offsetof(OcclusionCullPassConstants, draw_count) == 148U);
+static_assert(offsetof(OcclusionCullPassConstants, flags) == 152U);
+static_assert(offsetof(OcclusionCullPassConstants, depth_bias) == 156U);
+static_assert(offsetof(OcclusionCullPassConstants, debug_bindings_srv) == 160U);
 static_assert(
-  offsetof(OcclusionCullPassConstants, cascade_records_srv) == 176U);
-static_assert(offsetof(OcclusionCullPassConstants, cascade_index) == 180U);
-static_assert(offsetof(OcclusionCullPassConstants, receiver_mask_srv) == 184U);
-static_assert(offsetof(OcclusionCullPassConstants, draw_rows_srv) == 188U);
-static_assert(offsetof(OcclusionCullPassConstants, runs_srv) == 192U);
-static_assert(offsetof(OcclusionCullPassConstants, run_count) == 196U);
-static_assert(offsetof(OcclusionCullPassConstants, shown_lods_srv) == 200U);
-static_assert(offsetof(OcclusionCullPassConstants, _pad0) == 204U);
+  offsetof(OcclusionCullPassConstants, cascade_records_srv) == 164U);
+static_assert(offsetof(OcclusionCullPassConstants, cascade_index) == 168U);
+static_assert(offsetof(OcclusionCullPassConstants, receiver_mask_srv) == 172U);
+static_assert(offsetof(OcclusionCullPassConstants, draw_rows_srv) == 176U);
+static_assert(offsetof(OcclusionCullPassConstants, runs_srv) == 180U);
+static_assert(offsetof(OcclusionCullPassConstants, run_count) == 184U);
+static_assert(offsetof(OcclusionCullPassConstants, shown_lods_srv) == 188U);
+static_assert(offsetof(OcclusionCullPassConstants, needed_passes) == 192U);
+static_assert(offsetof(OcclusionCullPassConstants, _pad0) == 196U);
+static_assert(offsetof(OcclusionCullPassConstants, _pad1) == 200U);
+static_assert(offsetof(OcclusionCullPassConstants, _pad2) == 204U);
 
 //! Draws that need the same pipeline, one after the other in a list of
 //! DrawIndex.
@@ -122,8 +125,11 @@ struct ListCompactionPassConstants {
   std::uint32_t run_count { 0U };
   //! The DrawRow of each draw, for its count of vertices.
   ShaderVisibleIndex draw_rows_srv { kInvalidShaderVisibleIndex };
-  //! Shadows have this in place of the rows.
-  ShaderVisibleIndex draw_metadata_srv { kInvalidShaderVisibleIndex };
+  //! As in OcclusionCullPassConstants. Only read without a visibility, which
+  //! has left out the same draws.
+  ShaderVisibleIndex shown_lods_srv { kInvalidShaderVisibleIndex };
+  //! Draws with none of these passes are left out. 0 leaves out none.
+  PassMask needed_passes {};
   ShaderVisibleIndex visibility_srv { kInvalidShaderVisibleIndex };
   std::uint32_t predicate_mask { 0U };
   std::uint32_t draw_count { 0U };
@@ -132,23 +138,30 @@ struct ListCompactionPassConstants {
   ShaderVisibleIndex arguments_uav { kInvalidShaderVisibleIndex };
   ShaderVisibleIndex counts_uav { kInvalidShaderVisibleIndex };
   std::uint32_t group_prefix_base { 0U };
+  std::uint32_t _pad0 { 0U };
+  std::uint32_t _pad1 { 0U };
+  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<ListCompactionPassConstants>);
 static_assert(std::is_trivially_copyable_v<ListCompactionPassConstants>);
-static_assert(sizeof(ListCompactionPassConstants) == 48U);
+static_assert(sizeof(ListCompactionPassConstants) == 64U);
 static_assert(offsetof(ListCompactionPassConstants, runs_srv) == 0U);
 static_assert(offsetof(ListCompactionPassConstants, run_count) == 4U);
 static_assert(offsetof(ListCompactionPassConstants, draw_rows_srv) == 8U);
-static_assert(offsetof(ListCompactionPassConstants, draw_metadata_srv) == 12U);
-static_assert(offsetof(ListCompactionPassConstants, visibility_srv) == 16U);
-static_assert(offsetof(ListCompactionPassConstants, predicate_mask) == 20U);
-static_assert(offsetof(ListCompactionPassConstants, draw_count) == 24U);
-static_assert(offsetof(ListCompactionPassConstants, group_count) == 28U);
-static_assert(offsetof(ListCompactionPassConstants, scan_uav) == 32U);
-static_assert(offsetof(ListCompactionPassConstants, arguments_uav) == 36U);
-static_assert(offsetof(ListCompactionPassConstants, counts_uav) == 40U);
-static_assert(offsetof(ListCompactionPassConstants, group_prefix_base) == 44U);
+static_assert(offsetof(ListCompactionPassConstants, shown_lods_srv) == 12U);
+static_assert(offsetof(ListCompactionPassConstants, needed_passes) == 16U);
+static_assert(offsetof(ListCompactionPassConstants, visibility_srv) == 20U);
+static_assert(offsetof(ListCompactionPassConstants, predicate_mask) == 24U);
+static_assert(offsetof(ListCompactionPassConstants, draw_count) == 28U);
+static_assert(offsetof(ListCompactionPassConstants, group_count) == 32U);
+static_assert(offsetof(ListCompactionPassConstants, scan_uav) == 36U);
+static_assert(offsetof(ListCompactionPassConstants, arguments_uav) == 40U);
+static_assert(offsetof(ListCompactionPassConstants, counts_uav) == 44U);
+static_assert(offsetof(ListCompactionPassConstants, group_prefix_base) == 48U);
+static_assert(offsetof(ListCompactionPassConstants, _pad0) == 52U);
+static_assert(offsetof(ListCompactionPassConstants, _pad1) == 56U);
+static_assert(offsetof(ListCompactionPassConstants, _pad2) == 60U);
 
 //! Inputs of one screen HZB pyramid build.
 struct alignas(16) HzbBuildPassConstants {

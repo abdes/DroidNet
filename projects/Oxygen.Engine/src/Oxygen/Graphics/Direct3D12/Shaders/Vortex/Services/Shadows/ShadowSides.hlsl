@@ -9,8 +9,10 @@
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
 #include "Vortex/Contracts/Draw/DrawClipBox.hlsli"
+#include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/DrawFrameBindings.hlsli"
 #include "Vortex/Contracts/Shadows/Generated.ShadowPassContracts.hlsli"
+#include "Vortex/Stages/Occlusion/ListedRuns.hlsli"
 
 cbuffer RootConstants : register(b2, space0)
 {
@@ -18,7 +20,7 @@ cbuffer RootConstants : register(b2, space0)
     uint g_PassConstantsIndex;
 }
 
-static const uint CASTERS_PER_GROUP = 64u;
+static const uint DRAWS_PER_GROUP = 64u;
 
 // Sets the counts of all batches of the job to zero.
 [shader("compute")]
@@ -35,21 +37,21 @@ void ShadowSidesResetCS(uint3 dispatch_id : SV_DispatchThreadID)
 }
 
 // True when the lamp reaches the sphere around the box of the caster.
-static bool Reaches(float4 reach, float4x4 world, DrawCullRecord record)
+static bool Reaches(float4 reach, float4x4 world, DrawRow caster)
 {
-    const float3 middle = mul(world, float4(record.box_center, 1.0f)).xyz;
+    const float3 middle = mul(world, float4(caster.box_center, 1.0f)).xyz;
     const float radius
-        = length(mul(world, float4(record.box_extent.x, 0.0f, 0.0f, 0.0f)).xyz)
-        + length(mul(world, float4(0.0f, record.box_extent.y, 0.0f, 0.0f)).xyz)
-        + length(mul(world, float4(0.0f, 0.0f, record.box_extent.z, 0.0f)).xyz);
+        = length(mul(world, float4(caster.box_extent.x, 0.0f, 0.0f, 0.0f)).xyz)
+        + length(mul(world, float4(0.0f, caster.box_extent.y, 0.0f, 0.0f)).xyz)
+        + length(mul(world, float4(0.0f, 0.0f, caster.box_extent.z, 0.0f)).xyz);
     const float3 apart = middle - reach.xyz;
     const float sum = radius + reach.w;
     return dot(apart, apart) <= sum * sum;
 }
 
-// One group takes one lamp and 64 casters.
+// One group takes one lamp and 64 draws.
 [shader("compute")]
-[numthreads(CASTERS_PER_GROUP, 1, 1)]
+[numthreads(DRAWS_PER_GROUP, 1, 1)]
 void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
 {
     ShadowSidesPassConstants pass;
@@ -59,29 +61,26 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
     StructuredBuffer<ShadowSideBatch> batches
         = ResourceDescriptorHeap[pass.batches_srv];
     const ShadowSideBatch batch = batches[g_BatchIndex];
-    if (dispatch_id.x >= batch.caster_count) {
+    if (dispatch_id.x >= batch.draw_count) {
         return;
     }
-    StructuredBuffer<ShadowSideCaster> casters
-        = ResourceDescriptorHeap[pass.casters_srv];
+    const DrawFrameBindings draws = LoadDrawFrameBindings(pass.draw_frame_slot);
+    StructuredBuffer<uint> list = ResourceDescriptorHeap[batch.list_srv];
+    const uint draw_index = list[batch.first_in_list + dispatch_id.x];
+    DrawRow caster;
+    ShapeRow shape;
+    if (!TryLoadDrawRow(draws.draw_rows_slot, draw_index, caster)
+        || !IsWanted(caster, pass.shown_lods_srv, PASS_MASK_SHADOW_CASTER)
+        || !TryLoadShapeRow(draws.shape_rows_slot, caster.shape_index, shape)) {
+        return;
+    }
     StructuredBuffer<ShadowSideLight> lights
         = ResourceDescriptorHeap[pass.lights_srv];
-    const ShadowSideCaster caster = casters[batch.first_caster + dispatch_id.x];
     const ShadowSideLight light = lights[batch.first_light + dispatch_id.y];
 
-    const DrawFrameBindings draws = LoadDrawFrameBindings(pass.draw_frame_slot);
-    // Without its record, a caster has no box to test, and is on all sides.
-    DrawCullRecord record = (DrawCullRecord)0;
-    bool on_all_sides = true;
-    if (draws.cull_records_slot != K_INVALID_BINDLESS_INDEX) {
-        StructuredBuffer<DrawCullRecord> records
-            = ResourceDescriptorHeap[draws.cull_records_slot];
-        record = records[caster.draw_index];
-        on_all_sides = (record.flags & DRAW_CULL_ALWAYS_VISIBLE) != 0u;
-    }
-    const float4x4 world = LoadDrawCullWorld(draws.draw_metadata_slot,
-        draws.shape_rows_slot, record, caster.draw_index);
-    if (!on_all_sides && !Reaches(light.reach, world, record)) {
+    // Without a usable box there is nothing to test.
+    const bool on_all_sides = caster.always_visible != 0u;
+    if (!on_all_sides && !Reaches(light.reach, shape.world, caster)) {
         return;
     }
 
@@ -95,20 +94,21 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         const uint side = light.first_side + i;
         if (!on_all_sides
             && IsOutsideClipVolume(
-                ProjectDrawBox(sides[side].light_view_projection, world,
-                    record.box_center, record.box_extent))) {
+                ProjectDrawBox(sides[side].light_view_projection, shape.world,
+                    caster.box_center, caster.box_extent))) {
             continue;
         }
         uint found = 0u;
         InterlockedAdd(counts[batch.count_index], 1u, found);
         ShadowSidePair pair;
-        pair.draw_index = caster.draw_index;
+        pair.draw_index = draw_index;
         pair.side = side;
         const uint at = batch.first_pair + found;
         pairs[at] = pair;
         // Vertices, instances, first vertex, first instance. The vertex shader
         // finds its pair by the first instance.
-        commands[at]
-            = uint4(caster.vertex_count, caster.instance_count, 0u, at);
+        commands[at] = uint4(caster.is_indexed != 0u ? caster.index_count
+                                                     : caster.vertex_count,
+            1u, 0u, at);
     }
 }

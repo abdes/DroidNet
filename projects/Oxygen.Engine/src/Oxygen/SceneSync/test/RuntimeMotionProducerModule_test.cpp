@@ -141,94 +141,93 @@ NOLINT_TEST(RuntimeMotionProducerModuleTest, UsesReservedPriorityAndPhases)
   EXPECT_NE(phases & MakePhaseMask(core::PhaseId::kPublishViews), 0U);
 }
 
-NOLINT_TEST(RuntimeMotionProducerModuleTest,
-  PublishViewsFreezesMaterialMotionStateForRenderableScene)
+NOLINT_TEST(
+  RuntimeMotionProducerModuleTest, OnlyPartsThatWereGivenAMotionArePublished)
 {
-  auto scene = std::make_shared<scene::Scene>("RuntimeMotionScene");
-  auto material = MakeSolidColorMaterial("material_a", 0.2F);
-  auto geometry = BuildSingleSubmeshGeometry("cube_a", material);
-  ASSERT_NE(geometry, nullptr);
-
-  auto node = scene->CreateNode("Renderable");
-  node.GetRenderable().SetGeometry(std::move(geometry));
+  auto scene = std::make_shared<scene::Scene>("Harbour");
+  const auto observed = observer_ptr<const scene::Scene> { scene.get() };
+  const auto material = MakeSolidColorMaterial("flag", 0.2F);
+  const auto geometry = BuildSingleSubmeshGeometry("flag", material);
+  auto still = scene->CreateNode("Still");
+  still.GetRenderable().SetGeometry(geometry);
+  auto waving = scene->CreateNode("Waving");
+  waving.GetRenderable().SetGeometry(geometry);
   scene->Update();
+  auto frame = engine::FrameContext {};
+  frame.SetScene(observer_ptr { scene.get() });
+  auto module = RuntimeMotionProducerModule {};
 
-  engine::FrameContext frame {};
-  frame.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RuntimeMotionProducerModule module {};
   PublishSnapshot(module, frame, frame::SequenceNumber { 7U });
+  ASSERT_NE(module.GetPublishedSnapshot(observed), nullptr);
+  EXPECT_EQ(module.GetPublishedSnapshot(observed)->frame_sequence,
+    frame::SequenceNumber { 7U });
+  EXPECT_TRUE(
+    module.GetPublishedSnapshot(observed)->material_motion_states.empty());
 
-  const auto snapshot
-    = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
-  ASSERT_NE(snapshot, nullptr);
-  EXPECT_EQ(snapshot->frame_sequence, frame::SequenceNumber { 7U });
-  EXPECT_TRUE(snapshot->morph_deformation_states.empty());
-  ASSERT_EQ(snapshot->material_motion_states.size(), 1U);
+  const auto part = RuntimeMaterialMotionKey {
+    .node_handle = waving.GetHandle(),
+    .geometry_asset_key = geometry->GetAssetKey(),
+    .lod_index = {},
+    .submesh_index = {},
+  };
+  module.UpsertMaterialMotionInput(
+    observed, { .key = part, .has_runtime_wpo_input = true });
+  PublishSnapshot(module, frame, frame::SequenceNumber { 8U });
+  const auto& states
+    = module.GetPublishedSnapshot(observed)->material_motion_states;
+  ASSERT_EQ(states.size(), 1U);
+  EXPECT_EQ(states.front().key, part);
+  EXPECT_EQ(
+    states.front().resolved_material_asset_key, material->GetAssetKey());
 
-  const auto& state = snapshot->material_motion_states.front();
-  EXPECT_EQ(state.key.node_handle, node.GetHandle());
-  EXPECT_EQ(state.key.lod_index, oxygen::data::LodIndex {});
-  EXPECT_EQ(state.key.submesh_index, oxygen::data::SubmeshIndex {});
-  EXPECT_EQ(state.resolved_material_asset_key, material->GetAssetKey());
-  EXPECT_FALSE(state.has_runtime_wpo_input);
-  EXPECT_FALSE(state.has_runtime_motion_vector_input);
-  EXPECT_FALSE(state.capabilities.uses_world_position_offset);
-  EXPECT_FALSE(state.capabilities.uses_motion_vector_world_offset);
-  EXPECT_FALSE(state.capabilities.uses_temporal_responsiveness);
-  EXPECT_FALSE(state.capabilities.has_pixel_animation);
-  EXPECT_EQ(state.wpo_parameter_block0,
-    (std::array<float, 4U> { 0.0F, 0.0F, 0.0F, 0.0F }));
-  EXPECT_EQ(state.motion_vector_parameter_block0,
-    (std::array<float, 4U> { 0.0F, 0.0F, 0.0F, 0.0F }));
-  EXPECT_NE(state.contract_hash, 0U);
-
-  const auto found = snapshot->FindMaterialMotionState(state.key);
-  ASSERT_NE(found, nullptr);
-  EXPECT_EQ(found->contract_hash, state.contract_hash);
+  // The part goes, and nobody has taken its motion back.
+  waving.GetRenderable().Detach();
+  scene->Update();
+  PublishSnapshot(module, frame, frame::SequenceNumber { 9U });
+  EXPECT_TRUE(
+    module.GetPublishedSnapshot(observed)->material_motion_states.empty());
 }
 
-NOLINT_TEST(RuntimeMotionProducerModuleTest,
-  MaterialMotionKeyStaysStableAcrossMaterialOverrideChanges)
+//! Another material is another motion, so its history starts anew.
+NOLINT_TEST(
+  RuntimeMotionProducerModuleTest, PaintedPartKeepsItsKeyAndGetsAnotherContract)
 {
-  auto scene = std::make_shared<scene::Scene>("RuntimeMotionOverrideScene");
-  auto initial_material = MakeSolidColorMaterial("material_initial", 0.15F);
-  auto override_material = MakeSolidColorMaterial("material_override", 0.85F);
-  auto geometry = BuildSingleSubmeshGeometry("cube_override", initial_material);
-  ASSERT_NE(geometry, nullptr);
-
-  auto node = scene->CreateNode("RenderableOverride");
-  node.GetRenderable().SetGeometry(geometry);
+  auto scene = std::make_shared<scene::Scene>("Harbour");
+  const auto observed = observer_ptr<const scene::Scene> { scene.get() };
+  const auto paint = MakeSolidColorMaterial("paint", 0.85F);
+  const auto geometry = BuildSingleSubmeshGeometry(
+    "flag", MakeSolidColorMaterial("cloth", 0.15F));
+  auto flag = scene->CreateNode("Flag");
+  flag.GetRenderable().SetGeometry(geometry);
   scene->Update();
-
-  engine::FrameContext frame {};
-  frame.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RuntimeMotionProducerModule module {};
-  PublishSnapshot(module, frame, frame::SequenceNumber { 9U });
-  const auto before
-    = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
-  ASSERT_NE(before, nullptr);
-  ASSERT_EQ(before->material_motion_states.size(), 1U);
-  const auto before_key = before->material_motion_states.front().key;
-  const auto before_hash = before->material_motion_states.front().contract_hash;
+  auto frame = engine::FrameContext {};
+  frame.SetScene(observer_ptr { scene.get() });
+  auto module = RuntimeMotionProducerModule {};
+  const auto part = RuntimeMaterialMotionKey {
+    .node_handle = flag.GetHandle(),
+    .geometry_asset_key = geometry->GetAssetKey(),
+    .lod_index = {},
+    .submesh_index = {},
+  };
+  module.UpsertMaterialMotionInput(
+    observed, { .key = part, .has_runtime_wpo_input = true });
+  const auto publish = [&](const std::uint64_t number) -> auto {
+    PublishSnapshot(module, frame, frame::SequenceNumber { number });
+    return module.GetPublishedSnapshot(observed)
+      ->material_motion_states.front();
+  };
+  const auto before = publish(1U);
+  EXPECT_NE(before.contract_hash, 0U);
 
   ASSERT_FALSE(geometry->Surfaces().surfaces.empty());
-  ASSERT_TRUE(node.GetRenderable().SetMaterialOverride(
-    geometry->Surfaces().surfaces.front().surface_id, override_material));
+  ASSERT_TRUE(flag.GetRenderable().SetMaterialOverride(
+    geometry->Surfaces().surfaces.front().surface_id, paint));
   scene->Update();
 
-  PublishSnapshot(module, frame, frame::SequenceNumber { 10U });
-  const auto after
-    = module.GetPublishedSnapshot(observer_ptr<scene::Scene> { scene.get() });
-  ASSERT_NE(after, nullptr);
-  ASSERT_EQ(after->material_motion_states.size(), 1U);
-
-  const auto& state = after->material_motion_states.front();
-  EXPECT_EQ(state.key, before_key);
-  EXPECT_EQ(
-    state.resolved_material_asset_key, override_material->GetAssetKey());
-  EXPECT_NE(state.contract_hash, before_hash);
+  const auto after = publish(2U);
+  EXPECT_EQ(after.key, part);
+  EXPECT_EQ(after.resolved_material_asset_key, paint->GetAssetKey());
+  EXPECT_NE(after.contract_hash, before.contract_hash);
 }
 
 NOLINT_TEST(RuntimeMotionProducerModuleTest,

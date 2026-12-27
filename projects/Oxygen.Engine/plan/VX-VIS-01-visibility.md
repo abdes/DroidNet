@@ -51,11 +51,11 @@ directional too. What is left is the tests for point and spot lights.
 
 ## S2: hidden nodes of a view
 
-- The view gets a set of hidden root nodes with a revision, through
-  `ScenePrepContext`. Before you add it, read `Vortex/Upload` and `Nexus`: one
-  of them may already publish versioned data.
-- `ScenePrepPipeline::PrepareView` skips these nodes and everything below them.
-  They give the view no geometry, no depth and no cast shadow.
+- The view gets a set of hidden root nodes with a revision, through its
+  `SceneView`. Before you add it, read `Vortex/Upload` and `Nexus`: one of them
+  may already publish versioned data.
+- `InitViewsModule::PrepareView` leaves out these nodes and everything below
+  them. They give the view no geometry, no depth and no cast shadow.
 - It affects the views it is given to and no others. It has nothing to do with
   the lock or with the visibility of the node in the game.
 

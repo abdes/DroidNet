@@ -70,8 +70,8 @@ This module must preserve the following invariants from
   the selected current view
 - downstream stages consume the published prepared-scene payload for the current
   view selected in `RenderContext`
-- the desktop runtime path goes once over the shapes of a scene per frame, then
-  only per-view refinement over cached candidates
+- the desktop runtime path goes at most once over the shapes of a scene per
+  frame, then makes for each view only what depends on its camera
 
 ## 2. Interface Contracts
 
@@ -115,11 +115,8 @@ class InitViewsModule {
  private:
   Renderer& renderer_;
 
-  // Persistent ScenePrep substrate owned for the lifetime of the stage.
-  std::unique_ptr<sceneprep::ScenePrepPipeline> scene_prep_;
-  sceneprep::ScenePrepState scene_prep_state_;
-
-  // What is kept of each scene from frame to frame, as the rows of its shapes.
+  // What is kept of each scene from frame to frame: rows, bins, and what each
+  // view shows.
   std::unordered_map<scene::Scene::LifetimeId,
     std::unique_ptr<sceneprep::PreparedScene>> prepared_scenes_;
 
@@ -133,14 +130,12 @@ class InitViewsModule {
 
 ### 2.3 Ownership and Lifetime
 
-| Owner                                                                                                   | Owned By                       | Lifetime                                                               |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
-| `InitViewsModule`                                                                                       | `SceneRenderer` (unique_ptr)   | Same as SceneRenderer                                                  |
-| `ScenePrepPipeline`                                                                                     | `InitViewsModule` (unique_ptr) | Same as InitViewsModule                                                |
-| `ScenePrepState`                                                                                        | `InitViewsModule`              | Persistent across frames                                               |
-| `PreparedScene`: the rows of the shapes and draws of a scene, their bins, and `LodInputs`               | `InitViewsModule`              | From the first frame in which the scene is drawn, until the scene ends |
-| per-view prepared-scene storage                                                                         | `InitViewsModule`              | Reused across frames, isolated per view                                |
-| `SceneView`: the LOD that a view shows of each shape of a scene, and the order of its transparent draws | `PreparedScene`                | Per `ViewId`, until `RemoveViewState` or until the scene ends          |
+| Owner                                                                                                   | Owned By                     | Lifetime                                                               |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------- |
+| `InitViewsModule`                                                                                       | `SceneRenderer` (unique_ptr) | Same as SceneRenderer                                                  |
+| `PreparedScene`: the rows of the shapes and draws of a scene, their bins, and `LodInputs`               | `InitViewsModule`            | From the first frame in which the scene is drawn, until the scene ends |
+| per-view prepared-scene storage                                                                         | `InitViewsModule`            | Reused across frames, isolated per view                                |
+| `SceneView`: the LOD that a view shows of each shape of a scene, and the order of its transparent draws | `PreparedScene`              | Per `ViewId`, until `RemoveViewState` or until the scene ends          |
 
 ## 3. Data Flow and Dependencies
 
@@ -149,7 +144,7 @@ class InitViewsModule {
 | Source        | Data                         | Access Pattern                                               |
 | ------------- | ---------------------------- | ------------------------------------------------------------ |
 | Renderer Core | `RenderContext::frame_views` | Per-frame view set materialized from published runtime views |
-| Renderer Core | `RenderContext::scene`       | Active scene for one frame-shared pass over its shapes       |
+| Renderer Core | `RenderContext::scene`       | Active scene, whose revisions say what changed               |
 | SceneTextures | Resolution, format config    | Via SceneTexturesConfig                                      |
 
 ### 3.2 Outputs
@@ -162,10 +157,9 @@ class InitViewsModule {
 
 The places of shapes are of the scene, and all of its views read the same rows.
 So are the [draws](../proposals/gpu-scene/README.md#drawrows), which are made
-when a view first shows them. No pass reads those yet: they still read the
-records that are made for each view. `PreparedScene` finds which of them changed
-before the first view is prepared. They are sent once, with the materials, when
-the last view is prepared and none is drawn.
+when a view first shows them. `PreparedScene` finds which of them changed before
+the first view is prepared. They are sent once, with the materials, when the
+last view is prepared and none is drawn.
 [Handling changes](../proposals/gpu-scene/handling-changes.md) has how. When it
 cannot be done, no view of the scene is drawn this time.
 
@@ -179,18 +173,15 @@ SceneRenderer::OnRender(ctx)
   │     ├─ PreparedScene::Prepare(frame_id)
   │     │     └─ which shapes are new, different, gone or have stopped
   │     │
-  │     ├─ ScenePrepPipeline::BeginFrameCollection(scene, frame_id, persistent_state)
-  │     │     └─ one pass over the shapes of the scene
-  │     │
   │     ├─ for each published view:
-  │     │     ├─ ScenePrepPipeline::PrepareView(scene, view, frame_id, persistent_state)
-  │     │     ├─ per-view frustum / LOD refinement over cached candidates only
-  │     │     ├─ PreparedScene::PrepareDraws(view): the draws that are missing
-  │     │     ├─ ScenePrepPipeline::FinalizeView(persistent_state)
-  │     │     └─ Publish PreparedSceneFrame for the view
+  │     │     ├─ ShownLods::Choose: its LODs
+  │     │     └─ PreparedScene::PrepareDraws(view): the draws that are missing,
+  │     │           and the order of the transparent ones
   │     │
-  │     ├─ UploadRows(): the materials, places and draws that changed, for all
-  │     │     views
+  │     ├─ UploadRows(): the meshes, materials, places and draws that changed,
+  │     │     for all views
+  │     │
+  │     ├─ PublishDraws(): the PreparedSceneFrame of each view
   │     │
   │     └─ Publish optional per-view auxiliary motion / velocity products
   │
@@ -202,27 +193,22 @@ SceneRenderer::OnRender(ctx)
 
 ### 4.1 GPU Resources
 
-InitViewsModule owns no render or compute passes in Phase 3. Visibility is
-computed on the CPU via frustum culling, but stage-2 finalization may
-materialize view-local structured-buffer payloads (for example draw metadata and
-related prepared-scene arrays) through Renderer-Core-owned upload helpers.
+InitViewsModule owns no render or compute passes. What a view sees is found on
+the GPU, by the [occlusion stage](occlusion.md). The rows and lists of a scene
+stay on the GPU, and stage 2 has what changed written there through the
+`RowWritePass` of Renderer Core.
 
 ### 4.2 CPU Allocations
 
-| Resource                                | Lifetime           | Strategy                                                                    |
-| --------------------------------------- | ------------------ | --------------------------------------------------------------------------- |
-| per-view prepared-scene backing storage | Per view per frame | Reuse capacity across frames, isolate storage per view                      |
-| `ScenePrepState`                        | Persistent         | Owned by `InitViewsModule`, reset once per frame and once per view by phase |
-
-### 4.3 Future GPU Resources (Phase 5+)
-
-When GPU-driven culling is added (OcclusionModule), InitViewsModule will produce
-indirect-draw argument buffers on the GPU. The CPU visibility path remains as
-fallback.
+| Resource                                | Lifetime              | Strategy                                               |
+| --------------------------------------- | --------------------- | ------------------------------------------------------ |
+| per-view prepared-scene backing storage | Per view per frame    | Reuse capacity across frames, isolate storage per view |
+| `PreparedScene`                         | While the scene lives | Keeps the CPU side of its rows and bins                |
 
 ## 5. Shader Contracts
 
-None — InitViewsModule performs no GPU work in Phase 3.
+The rows and slots that it publishes are
+[generated contracts](shader-contracts.md#410-generated-shared-contracts).
 
 ## 6. Stage Integration
 
@@ -250,72 +236,47 @@ absent, stage 2 stays null and no prepared-scene payloads are published.
 
 The authoritative ScenePrep runtime contract lives in
 [scene-preparation.md](scene-preparation.md). `InitViewsModule` must use the
-phase-explicit flow defined there; it must not use a stack-local per-view
-`ScenePrepState` or a "first view resets everything" pattern.
+phase-explicit flow defined there; no view may start the preparation of the
+scene again.
 
-### 7.2 ScenePrepPipeline Usage Pattern
+### 7.2 Sequence
 
-```cpp
-void InitViewsModule::Execute(RenderContext& ctx,
-                               SceneTextures& scene_textures) {
-  auto& state = scene_prep_state_;
-  const auto* scene = ctx.GetScene().get();
-  const auto frame_id = ctx.frame_sequence;
-
-  CHECK_NOTNULL_F(scene, "InitViewsModule requires an active scene");
-
-  // Exactly one pass over the shapes of the scene in this frame, including
-  // frame-global motion-history / transform-resolution work.
-  scene_prep_->BeginFrameCollection(*scene, frame_id, state);
-
-  for (const auto& view_entry : ctx.frame_views) {
-    if (!view_entry.is_scene_view || view_entry.resolved_view == nullptr) {
-      continue;
-    }
-    auto& storage = AcquirePreparedSceneViewStorage(view_entry.view_id);
-
-    scene_prep_->PrepareView(*scene, *view_entry.resolved_view, frame_id, state);
-    scene_prep_->FinalizeView(state);
-    PublishPreparedSceneFrame(state, storage.render_items, storage.prepared_frame);
-  }
-}
-```
+The
+[authoritative sequence](scene-preparation.md#41-authoritative-runtime-sequence)
+is `PreparedScene::Prepare` once, `PrepareView` for each view, then one upload
+and one publication.
 
 ### 7.3 Traversal Model and Per-View Refinement
 
-Phase 3 implements CPU view refinement with this required cost model:
+The required cost model:
 
-1. go once over the shapes of the scene to build frame-shared candidate caches
-2. in the frame-shared phase, resolve current/previous transform and deformation
-   publication handles once per node
-3. for each published view, iterate cached candidates only
-4. perform per-view frustum culling, LOD selection, and dynamic classification
-   during that cached-candidate scan
-5. finalize one published `PreparedSceneFrame` for the view
+1. ask the scene for its revisions, and go over its shapes only when one of them
+   is new
+2. resolve current/previous places and deformation publications once for the
+   scene
+3. for each published view, choose the LODs of all shapes in one loop over plain
+   arrays, and make only the draws that are missing
+4. leave to the GPU what is in the frustum and what is hidden
+5. publish one `PreparedSceneFrame` for the view
 6. never re-traverse the scene graph in stage 3, stage 9, or later stages
-
-GPU-driven culling (compute shader, HZB feedback) is deferred to Phase 5
-(OcclusionModule integration).
 
 ## 8. Published Prepared-Scene Contract
 
-The stage-2 canonical published product is `PreparedSceneFrame`, not a raw
-`ScenePrepState` and not a second competing scene-prep payload.
-`InitViewsModule` publishes by retaining per-view backing storage and exposing
-view-keyed payloads through `GetPreparedSceneFrame(...)`; `SceneRenderer` then
-binds the selected payload into `RenderContext.current_view.prepared_frame`
-before stage-3 and later per-view dispatch.
+The stage-2 canonical published product is `PreparedSceneFrame`, and there is no
+second competing scene-prep payload. `InitViewsModule` publishes by retaining
+per-view backing storage and exposing view-keyed payloads through
+`GetPreparedSceneFrame(...)`; `SceneRenderer` then binds the selected payload
+into `RenderContext.current_view.prepared_frame` before stage-3 and later
+per-view dispatch.
 
-If `InitViewsModule` keeps any lightweight "visible primitive" helper for local
-CPU hot paths, it is an internal helper only and must be keyed to indices in the
-current view's `PreparedSceneFrame` or to explicit motion-history publications.
-It must not reconstruct previous-frame identity from traversal order.
+Previous-frame identity is that of the row of a shape or a draw. It must not be
+reconstructed from traversal order.
 
 ## 9. Testability Approach
 
-1. **Unit test:** Construct `InitViewsModule` with a mock scene containing known
-   geometry. Verify one frame-shared collection pass and correct per-view
-   refinement for a given camera.
+1. **Unit test:** Prepare a scene with known geometry for given cameras. Verify
+   that each view shows the right LODs and draws, and that nothing is made or
+   sent again when nothing changed.
 2. **Integration test:** Run full InitViews → DepthPrepass → BasePass pipeline.
    Verify that GBuffer contains data only for geometry present in the published
    prepared-scene payload consumed by downstream per-view stages.
@@ -325,6 +286,5 @@ It must not reconstruct previous-frame identity from traversal order.
 
 ## 10. Closure
 
-Any future GPU-driven culling or compact helper-list optimization must preserve
-the traversal budget and publication model defined in
-[scene-preparation.md](scene-preparation.md).
+Any further work on culling or on lists must preserve the traversal budget and
+publication model defined in [scene-preparation.md](scene-preparation.md).

@@ -7,20 +7,14 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <span>
-
-#include <glm/vec4.hpp>
+#include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Bindless/Types.h>
-#include <Oxygen/Data/GeometryIndices.h>
-#include <Oxygen/Vortex/ScenePrep/RenderItemData.h>
-#include <Oxygen/Vortex/Types/DrawCullRecord.h>
-#include <Oxygen/Vortex/Types/DrawMetadata.h>
 #include <Oxygen/Vortex/Types/DrawRun.h>
-#include <Oxygen/Vortex/Types/MaterialShadingConstants.h>
-#include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 
 namespace oxygen::vortex {
 
@@ -34,12 +28,8 @@ namespace sceneprep {
 //! What one view draws in one frame.
 /*!
  It points to data that the renderer keeps until the end of the frame. The
- passes of the view draw the runs. Their draws are rows of the scene, which are
- the same for all views.
-
- Shadows still draw entries of `draw_metadata_bytes`, whose index is another one
- for each view and in each frame. All that has the order of the draw metadata is
- only for them.
+ passes of the view and of its shadows draw the runs. Their draws are rows of
+ the scene, which are the same for all views.
 */
 struct PreparedSceneFrame {
   //! CPU preparation identity; changes even for a same-frame snapshot rebuild.
@@ -64,44 +54,10 @@ struct PreparedSceneFrame {
   //! Opaque draws whose motion differs from the one of their vertices, by
   //! pipeline.
   std::span<const DrawWithState> motion_vector_draws;
+  //! The opaque draws that cast shadows, at the LODs that the view shows. It is
+  //! another list whenever one of them is different. Null when none is known.
+  std::shared_ptr<const std::vector<ShadowCaster>> shadow_casters;
 
-  // Spans over finalized arrays (empty initially until finalization wired)
-  // Non-owning view of draw metadata bytes. These spans point into renderer
-  // owned backing storage (per-view) which ensures stability for the lifetime
-  // of the prepared frame.
-  std::span<const std::byte> draw_metadata_bytes; // temporary generic span
-
-  // Partition map (Task 11 scaffolding): pass mask -> contiguous draw range.
-  struct PartitionRange {
-    PassMask pass_mask; // bitfield identifying pass categories
-    uint32_t begin = 0; // inclusive begin draw index
-    uint32_t end = 0; // exclusive end draw index
-  };
-  std::span<const PartitionRange> partitions; // published ranges (may be empty)
-  std::span<const glm::vec4>
-    draw_bounding_spheres; // one per draw metadata record
-  std::span<const sceneprep::RenderItemData>
-    render_items; // per-view collected items captured at scene-prep finalize
-
-  //! The scene node and geometry slot that produced a draw. Instanced draws
-  //! batch only one node's instances, so every draw has exactly one source.
-  //! A draw's identity across frames: node, LOD, submesh and mesh view.
-  struct DrawSource {
-    scene::NodeHandle node;
-    data::LodIndex lod_index;
-    data::SubmeshIndex submesh_index;
-    data::MeshViewIndex mesh_view_index;
-  };
-  //! One per draw metadata record, in draw order.
-  std::span<const DrawSource> draw_sources;
-  //! One per draw metadata record, in draw order.
-  std::span<const DrawCullRecord> draw_cull_records;
-  std::span<const ShadowCasterSource> shadow_caster_sources;
-  std::span<const MaterialShadingConstants> shadow_materials;
-  std::span<const std::uint64_t> shadow_texture_revisions;
-
-  // Bindless SRV indices captured at ScenePrep finalization time
-  // These must be captured immediately after Finalize to ensure consistency
   //! The `ShapeRow` of each shape of the scene, the same ones for all views.
   oxygen::ShaderVisibleIndex bindless_shape_rows_slot {
     oxygen::kInvalidShaderVisibleIndex
@@ -125,18 +81,6 @@ struct PreparedSceneFrame {
   oxygen::ShaderVisibleIndex bindless_procedural_grid_material_slot {
     oxygen::kInvalidShaderVisibleIndex
   };
-  oxygen::ShaderVisibleIndex bindless_draw_metadata_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
-  oxygen::ShaderVisibleIndex bindless_draw_cull_records_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
-  oxygen::ShaderVisibleIndex bindless_draw_bounds_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
-  oxygen::ShaderVisibleIndex bindless_instance_data_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
   oxygen::ShaderVisibleIndex bindless_current_material_wpo_slot {
     oxygen::kInvalidShaderVisibleIndex
   };
@@ -147,9 +91,6 @@ struct PreparedSceneFrame {
     oxygen::kInvalidShaderVisibleIndex
   };
   oxygen::ShaderVisibleIndex bindless_previous_motion_vector_status_slot {
-    oxygen::kInvalidShaderVisibleIndex
-  };
-  oxygen::ShaderVisibleIndex bindless_velocity_draw_metadata_slot {
     oxygen::kInvalidShaderVisibleIndex
   };
 
@@ -165,18 +106,11 @@ struct PreparedSceneFrame {
     return true;
   }
 
-  [[nodiscard]] auto GetDrawMetadata() const noexcept
-    -> std::span<const DrawMetadata>
+  [[nodiscard]] auto ShadowCasterCount() const -> std::uint32_t
   {
-    if (draw_metadata_bytes.empty()) {
-      return {};
-    }
-
-    const auto count = draw_metadata_bytes.size() / sizeof(DrawMetadata);
-    const auto* metadata
-      // NOLINTNEXTLINE(*-reinterpret-cast)
-      = reinterpret_cast<const DrawMetadata*>(draw_metadata_bytes.data());
-    return { metadata, count };
+    return shadow_casters != nullptr
+      ? static_cast<std::uint32_t>(shadow_casters->size())
+      : 0U;
   }
 };
 

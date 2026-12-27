@@ -11,7 +11,7 @@
 #include <Oxygen/Data/MaterialDomain.h>
 #include <Oxygen/Data/PakFormat_render.h>
 #include <Oxygen/Vortex/Resources/DrawPasses.h>
-#include <Oxygen/Vortex/Types/DrawMetadata.h>
+#include <Oxygen/Vortex/Types/DrawFlags.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 
 namespace {

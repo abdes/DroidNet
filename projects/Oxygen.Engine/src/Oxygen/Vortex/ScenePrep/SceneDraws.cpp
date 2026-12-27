@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <utility>
 #include <vector>
@@ -41,8 +42,10 @@
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/ScenePrep/ShownLods.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -76,6 +79,23 @@ namespace {
     });
   }
 
+  //! The parts of a mesh that are not hidden.
+  auto SubMeshVisibilityFilter(const RenderableComponent& look,
+    const data::LodIndex lod, const data::Mesh& mesh)
+    -> std::vector<data::SubmeshIndex>
+  {
+    const auto count = static_cast<std::uint32_t>(mesh.SubMeshes().size());
+    return std::views::iota(0U, count)
+      | std::views::transform(
+        [](const std::uint32_t index) -> data::SubmeshIndex {
+          return data::SubmeshIndex { index };
+        })
+      | std::views::filter([&](const data::SubmeshIndex submesh) -> bool {
+          return look.IsSubmeshVisible(lod, submesh);
+        })
+      | std::ranges::to<std::vector>();
+  }
+
 } // namespace
 
 struct SceneDraws::MakeInput {
@@ -105,6 +125,9 @@ auto SceneDraws::OnFrameStart(const frame::Slot slot) -> void
 auto SceneDraws::Update(
   const OutdatedShapes& outdated, const PreparedShapes& prepared) -> void
 {
+  if (!outdated.gone.empty() || !outdated.different.empty()) {
+    Renew();
+  }
   for (const auto& gone : outdated.gone) {
     const auto index = std::size_t { gone.row.index.get() };
     for (const auto& made : shapes_.at(index).lods) {
@@ -145,9 +168,15 @@ auto SceneDraws::Update(
   }
 }
 
+auto SceneDraws::Renew() -> void
+{
+  revision_ = DrawsRevision { revision_.get() + 1U };
+}
+
 auto SceneDraws::Forget(const ShapeIndex shape, const data::LodIndex lod)
   -> void
 {
+  Renew();
   made_lods_.at(shape.get())
     &= static_cast<std::uint8_t>(~std::uint32_t { LodBit(lod) });
   outdated_.push_back(shape);
@@ -189,6 +218,7 @@ auto SceneDraws::FindOutdated(const ShapeRows& shapes,
       }
     }
     if (has_other_holes) {
+      Renew();
       changed.push_back(
         { .index = index, .sphere_before = shapes.At(index).sphere });
     }
@@ -198,56 +228,96 @@ auto SceneDraws::FindOutdated(const ShapeRows& shapes,
 }
 
 auto SceneDraws::MakeMissing(const scene::Scene& scene, const ShapeRows& shapes,
-  const ShownLods& lods, const DrawContent& content,
-  ChangedRows<ShapeIndex>& changed) -> void
+  ShownLods& lods, const DrawContent& content, ChangedRows<ShapeIndex>& changed)
+  -> void
 {
   FindOutdated(shapes, content, changed);
   for (auto i = std::size_t { 0U }; i < made_lods_.size(); ++i) {
     const auto index = ShapeIndex { static_cast<std::uint32_t>(i) };
-    const auto lod = lods.At(index);
-    if (HasDraws(index, lod)) {
+    if (HasDraws(index, lods.At(index))) {
       continue;
     }
-    const auto node = scene.TryGetNodeImpl(shapes.At(index).node);
-    if (node == nullptr || !node->HasComponent<RenderableComponent>()) {
-      // It went after the update of the scene. The next one tells of it.
+    const auto input = MeshResolver(index, scene, shapes, lods, content);
+    if (!input) {
       continue;
     }
-    const auto& look = node->GetComponent<RenderableComponent>();
-    const auto& geometry = look.GetGeometry();
-    if (geometry == nullptr || lod.get() >= geometry->LodCount()) {
-      // The same, for its geometry.
-      continue;
-    }
-    const auto& mesh = geometry->MeshAt(lod);
-    const auto handle = content.meshes->GetOrAllocate(GeometryRef {
-      .asset_key = geometry->GetAssetKey(),
-      .lod_index = lod,
-      .mesh = mesh,
-    });
-    const auto resident = content.meshes->Meshes().Find(handle);
-    if (resident == nullptr
-      || resident->state != resources::ResidentMesh::State::kReady) {
-      continue;
-    }
-    Make({
-      .shape = index,
-      .lod = lod,
-      .node = node,
-      .look = observer_ptr { &look },
-      .mesh = observer_ptr<const data::Mesh> { mesh.get() },
-      .resident = resident,
-      .handle = handle,
-      .materials = content.materials,
-    });
+    Make(*input);
     changed.push_back(
       { .index = index, .sphere_before = shapes.At(index).sphere });
   }
 }
 
-//! A part that had a draw at this LOD keeps its row.
+/*!
+ When the mesh of the LOD that was chosen is not on the GPU yet, it is asked
+ for together with its materials, and the view goes on with the last one, as
+ long as it has something to show with it.
+
+ \return None when there is no draw to make: the draws are there, or no mesh is.
+*/
+auto SceneDraws::MeshResolver(const ShapeIndex shape, const scene::Scene& scene,
+  const ShapeRows& shapes, ShownLods& lods, const DrawContent& content) const
+  -> std::optional<MakeInput>
+{
+  const auto node = scene.TryGetNodeImpl(shapes.At(shape).node);
+  if (node == nullptr || !node->HasComponent<RenderableComponent>()) {
+    // It went after the update of the scene. The next one tells of it.
+    return std::nullopt;
+  }
+  const auto& look = node->GetComponent<RenderableComponent>();
+  const auto& geometry = look.GetGeometry();
+  const auto chosen = lods.At(shape);
+  if (geometry == nullptr || chosen.get() >= geometry->LodCount()) {
+    // The same, for its geometry.
+    return std::nullopt;
+  }
+
+  const auto mesh_at = [&](const data::LodIndex lod) -> GeometryRef {
+    return {
+      .asset_key = geometry->GetAssetKey(),
+      .lod_index = lod,
+      .mesh = geometry->MeshAt(lod),
+    };
+  };
+  auto shown = chosen;
+  auto handle = content.meshes->GetOrAllocate(mesh_at(chosen));
+  if (!content.meshes->IsReady(mesh_at(chosen))) {
+    if (handle.IsValid()) {
+      // Its textures load at the same time as the mesh, not after it.
+      for (const auto submesh :
+        SubMeshVisibilityFilter(look, chosen, *geometry->MeshAt(chosen))) {
+        AskForMaterial(
+          *content.materials, look.ResolveSubmeshMaterial(chosen, submesh));
+      }
+    }
+    shown = lods.LastAt(shape);
+    if (shown == chosen || shown.get() >= geometry->LodCount()) {
+      return std::nullopt;
+    }
+    if (HasDraws(shape, shown)) {
+      lods.KeepLast(shape);
+      return std::nullopt;
+    }
+    if (!content.meshes->IsReady(mesh_at(shown))) {
+      return std::nullopt;
+    }
+    lods.KeepLast(shape);
+    handle = content.meshes->GetOrAllocate(mesh_at(shown));
+  }
+  return MakeInput {
+    .shape = shape,
+    .lod = shown,
+    .node = node,
+    .look = observer_ptr { &look },
+    .mesh = observer_ptr<const data::Mesh> { geometry->MeshAt(shown).get() },
+    .resident = content.meshes->Meshes().Find(handle),
+    .handle = handle,
+    .materials = content.materials,
+  };
+}
+
 auto SceneDraws::Make(const MakeInput& input) -> void
 {
+  Renew();
   auto& shape = shapes_.at(input.shape.get());
   auto made = std::ranges::find(shape.lods, input.lod, &MadeLod::lod);
   if (made == shape.lods.end()) {
@@ -257,13 +327,9 @@ auto SceneDraws::Make(const MakeInput& input) -> void
   made->mesh = input.handle;
   made->mesh_revision = input.resident->revision;
   auto last = std::exchange(made->draws, {});
-  const auto submesh_count
-    = static_cast<std::uint32_t>(input.mesh->SubMeshes().size());
-  for (auto i = 0U; i < submesh_count; ++i) {
-    const auto submesh = data::SubmeshIndex { i };
-    if (input.look->IsSubmeshVisible(input.lod, submesh)) {
-      MakePart(input, submesh, last, *made);
-    }
+  for (const auto submesh :
+    SubMeshVisibilityFilter(*input.look, input.lod, *input.mesh)) {
+    EmitPerVisibleSubmesh(input, submesh, last, *made);
   }
   for (const auto& gone : last) {
     bins_.Remove(gone.row.index);
@@ -272,7 +338,7 @@ auto SceneDraws::Make(const MakeInput& input) -> void
   made_lods_.at(input.shape.get()) |= LodBit(input.lod);
 }
 
-auto SceneDraws::MakePart(const MakeInput& input,
+auto SceneDraws::EmitPerVisibleSubmesh(const MakeInput& input,
   const data::SubmeshIndex submesh, std::vector<MadeDraw>& last, MadeLod& made)
   -> void
 {
@@ -391,6 +457,53 @@ auto SceneDraws::DrawsOf(const ShapeIndex shape, const data::LodIndex lod) const
     | std::views::transform(
       [](const MadeDraw& draw) -> DrawIndex { return draw.row.index; })
     | std::ranges::to<std::vector>();
+}
+
+auto SceneDraws::ShadowCasters(const ShownLods& lods, const ShapeRows& shapes,
+  const PreparedShapes& prepared) const -> std::vector<ShadowCaster>
+{
+  auto casters = std::vector<ShadowCaster> {};
+  casters.reserve(rows_.RowCount());
+  for (auto i = std::size_t { 0U }; i < shapes_.size(); ++i) {
+    if (!shapes_.at(i).shown) {
+      continue;
+    }
+    const auto index = ShapeIndex { static_cast<std::uint32_t>(i) };
+    const auto& made_lods = shapes_.at(i).lods;
+    const auto made
+      = std::ranges::find(made_lods, lods.At(index), &MadeLod::lod);
+    if (made == made_lods.end()) {
+      continue; // Its mesh is on its way.
+    }
+    const auto& shape = shapes.At(index);
+    const auto* const known = prepared.Find(shape.node);
+    CHECK_F(known != nullptr, "a shape that is drawn has no row");
+    const auto place = known->place;
+    CHECK_F(place.has_value(), "a shape that is drawn has no place");
+    for (const auto& draw : made->draws) {
+      const auto& row = rows_.At(draw.row.index);
+      if (!row.passes.IsSet(PassMaskBit::kShadowCaster)) {
+        continue;
+      }
+      const auto has_holes = row.passes.IsSet(PassMaskBit::kMasked);
+      casters.push_back({
+        .record = {
+          .node = shape.node,
+          .place = *place,
+          .lod = made->lod,
+          .submesh = row.part.submesh,
+          .mesh_view = row.part.view,
+          .mesh = made->mesh,
+          .mesh_revision = made->mesh_revision,
+          .state = PipelineStateOf(row.passes),
+          .material = has_holes ? draw.material : MaterialHandle {},
+          .material_revision = draw.holes,
+        },
+        .sphere = shape.sphere,
+      });
+    }
+  }
+  return casters;
 }
 
 auto SceneDraws::AddBatches(

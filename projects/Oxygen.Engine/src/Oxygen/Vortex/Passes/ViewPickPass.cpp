@@ -131,10 +131,10 @@ namespace {
   //! What each draw draws, at its index. When the picture is there, another
   //! draw can have the index.
   auto SourcesOf(const sceneprep::PreparedScene& scene)
-    -> std::vector<PreparedSceneFrame::DrawSource>
+    -> std::vector<ViewPickPass::DrawSource>
   {
     const auto& rows = scene.Draws().Rows();
-    auto sources = std::vector<PreparedSceneFrame::DrawSource>(rows.RowCount());
+    auto sources = std::vector<ViewPickPass::DrawSource>(rows.RowCount());
     for (auto i = 0U; i < sources.size(); ++i) {
       const auto& part = rows.At(DrawIndex { i }).part;
       if (part.shape != kInvalidShapeIndex) {
@@ -212,7 +212,7 @@ auto ViewPickPass::Record(RenderContext& ctx,
   const auto* prepared_frame = ctx.current_view.prepared_frame.get();
   const auto has_scene
     = prepared_frame != nullptr && prepared_frame->scene != nullptr;
-  auto sources = std::vector<PreparedSceneFrame::DrawSource> {};
+  auto sources = std::vector<ViewPickPass::DrawSource> {};
   {
     graphics::GpuEventScope pass_scope(recorder, gpu_work::kViewPickLabel,
       profiling::ProfileGranularity::kTelemetry,
@@ -220,10 +220,8 @@ auto ViewPickPass::Record(RenderContext& ctx,
     // All in the frustum, since the pass has a depth test of its own.
     const auto draw_list = has_scene
       ? list_builder_->Build(recorder, ctx.frame_sequence, ctx.frame_slot,
-          {
-            .runs = prepared_frame->draw_runs,
-            .draw_rows = prepared_frame->bindless_draw_rows_slot,
-          },
+          occlusion::internal::IndirectDrawSource::Of(
+            *prepared_frame, prepared_frame->draw_runs),
           ctx.current_view.draw_visibility,
           DrawVisibilityPredicate { DrawVisibilityBit::kInFrustum })
       : occlusion::internal::IndirectDrawList {};
@@ -335,7 +333,7 @@ auto ViewPickPass::Poll() -> void
 }
 
 auto ViewPickPass::ResolveHits(const PickImage& image,
-  const std::span<const PreparedSceneFrame::DrawSource> sources,
+  const std::span<const ViewPickPass::DrawSource> sources,
   const PickGeometry& geometry) -> ViewPickResult
 {
   struct NodeHit {

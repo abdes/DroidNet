@@ -63,7 +63,6 @@
 #include <Oxygen/Vortex/Shadows/Passes/ShadowDepthPass.h>
 #include <Oxygen/Vortex/Shadows/Types/FrameShadowInputs.h>
 #include <Oxygen/Vortex/Shadows/Types/ShadowFrameData.h>
-#include <Oxygen/Vortex/Types/DrawRun.h>
 
 namespace oxygen::vortex::shadows {
 
@@ -126,29 +125,21 @@ struct ShadowDepthPass::Culling {
     : cull(renderer, "Vortex.Stage8.ShadowDepths.Occlusion")
     , lists(renderer, "Vortex.Stage8.ShadowDepths.Lists")
     , pyramids(renderer, "Vortex.Stage8.ShadowDepths.Pyramid")
-    , slot_words(observer_ptr { renderer.GetGraphics().get() },
-        renderer.GetLightingStagingProvider(),
-        static_cast<std::uint32_t>(sizeof(std::uint32_t)),
-        observer_ptr { &renderer.GetInlineTransfersCoordinator() },
-        "Vortex.Stage8.ShadowDepths.HistorySlots")
   {
   }
 
   occlusion::internal::DrawCullPass cull;
   occlusion::internal::IndirectListBuilder lists;
   HzbPyramidBuilder pyramids;
-  upload::TransientStructuredBuffer slot_words;
   std::unordered_map<Key, HistoryEntry, KeyHash> histories;
   std::map<std::pair<std::uint32_t, std::uint32_t>,
     std::unique_ptr<HzbPyramidTexture>>
     pyramid_textures;
   frame::SequenceNumber sequence { 0U };
 
-  auto OnFrameStart(const frame::SequenceNumber frame_sequence,
-    const frame::Slot frame_slot) -> void
+  auto OnFrameStart(const frame::SequenceNumber frame_sequence) -> void
   {
     sequence = frame_sequence;
-    slot_words.OnFrameStart(frame_sequence, frame_slot);
     std::erase_if(histories, [&](const auto& entry) -> bool {
       return entry.second.last_used.get() + kHistoryLifetime
         < frame_sequence.get();
@@ -285,7 +276,7 @@ auto ShadowDepthPass::OnFrameStart(
   current_slot_ = slot;
   last_render_state_ = {};
   pass_constants_buffer_.OnFrameStart(sequence, slot);
-  culling_->OnFrameStart(sequence, slot);
+  culling_->OnFrameStart(sequence);
   std::erase_if(surface_views_,
     [](const auto& item) -> auto { return item.second->surface.expired(); });
 }
@@ -344,12 +335,11 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
     views->surface = shadow_surface;
   }
 
-  const auto candidates = view_input.prepared_scene != nullptr
-    ? internal::CollectShadowCasters(*view_input.prepared_scene)
-    : std::vector<DrawWithState> {};
-  last_render_state_.shadow_caster_draw_count
-    = static_cast<std::uint32_t>(candidates.size());
-  const auto has_draws = !candidates.empty();
+  const auto caster_count = view_input.prepared_scene != nullptr
+    ? view_input.prepared_scene->ShadowCasterCount()
+    : 0U;
+  last_render_state_.shadow_caster_draw_count = caster_count;
+  const auto has_draws = caster_count != 0U;
 
   auto pass_constants_srvs = std::vector<ShaderVisibleIndex>(
     depth_slices.size(), kInvalidShaderVisibleIndex);
@@ -359,13 +349,7 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
       view_input.view_id.get());
     return last_render_state_;
   }
-  auto runs = std::vector<DrawRun> {};
   if (has_draws) {
-    runs = culling_->lists.Upload(
-      current_sequence_, current_slot_, std::span(candidates));
-    if (runs.empty()) {
-      return last_render_state_;
-    }
     for (const auto& [slice_index, slice] :
       std::views::enumerate(depth_slices)) {
       auto& srv = pass_constants_srvs.at(static_cast<std::size_t>(slice_index));
@@ -427,10 +411,8 @@ auto ShadowDepthPass::RecordSlices(const PreparedViewShadowInput& view_input,
       recorder->ClearDepthStencilView(
         *shadow_surface, dsv, graphics::ClearFlags::kDepth, 0.0F, 0U);
       if (has_draws) {
-        last_render_state_.submitted_draw_count
-          += static_cast<std::uint32_t>(candidates.size());
-        RecordSliceDraws(
-          *recorder, view_input, slice, target, std::span(runs), occlusion);
+        last_render_state_.submitted_draw_count += caster_count;
+        RecordSliceDraws(*recorder, view_input, slice, target, occlusion);
       }
       ++last_render_state_.rendered_cascade_count;
     }
@@ -466,10 +448,10 @@ auto ShadowDepthPass::PublishPassConstants(
 
 auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
   const PreparedViewShadowInput& view_input, const DepthSlice& slice,
-  const SliceTarget& target, const std::span<const DrawRun> runs,
-  const bool occlusion) -> void
+  const SliceTarget& target, const bool occlusion) -> void
 {
   const auto& prepared_scene = *view_input.prepared_scene;
+  const auto casters = internal::CasterDraws(prepared_scene);
   const auto& surface = *target.surface;
   const auto& desc = surface.GetDescriptor();
   const auto viewport = ViewPort {
@@ -491,7 +473,8 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
     .frame_sequence = current_sequence_,
     .frame_slot = current_slot_,
     .prepared_frame = view_input.prepared_scene,
-    .draws = occlusion::internal::DrawCullSet::kDrawMetadata,
+    .runs = casters.runs,
+    .needed_passes = casters.needed_passes,
     .view_projection = slice.light_view_projection,
     .depth = occlusion::internal::DrawCullDepth::ForProjection(
       slice.light_view_projection),
@@ -505,10 +488,8 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
   };
   auto* history = occlusion ? &culling_->History(surface, slice) : nullptr;
   if (history != nullptr) {
-    const auto binding = history->Prepare(recorder, renderer_.GetGraphics(),
-      culling_->slot_words, prepared_scene.draw_sources,
-      static_cast<std::uint32_t>(prepared_scene.GetDrawMetadata().size()),
-      false);
+    const auto binding = history->Prepare(
+      recorder, renderer_.GetGraphics(), prepared_scene.draw_row_count, false);
     if (binding.has_value()) {
       inputs.history = *binding;
     } else {
@@ -519,13 +500,8 @@ auto ShadowDepthPass::RecordSliceDraws(graphics::CommandRecorder& recorder,
 
   const auto draw = [&](const DrawVisibilityProducts& visibility,
                       const DrawVisibilityBit phase) -> void {
-    const auto list
-      = culling_->lists.Build(recorder, current_sequence_, current_slot_,
-        {
-          .runs = runs,
-          .draw_metadata = prepared_scene.bindless_draw_metadata_slot,
-        },
-        visibility, DrawVisibilityPredicate { phase });
+    const auto list = culling_->lists.Build(recorder, current_sequence_,
+      current_slot_, casters, visibility, DrawVisibilityPredicate { phase });
     recorder.RequireResourceState(
       surface, graphics::ResourceStates::kDepthWrite);
     recorder.FlushBarriers();

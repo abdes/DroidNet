@@ -905,3 +905,24 @@ complexity or reduced quality. The authoring workload passes its existing IBL
 gates: update GPU union **p95 0.459 / p99 0.770 ms**, 1,800 same-frame
 publications, source age zero, two unchanged product slots and stable product
 allocation bytes. M01 completes its 12,000-frame measurement window.
+
+## Scene preparation
+
+What the CPU needs for the shapes of a scene in one frame. Each shape has three
+draws, and all of them cast shadows. The GPU is a fake, so the time of a driver
+is not in it. `Oxygen.Vortex.ScenePrep.Benchmarks` ran each case five times. The
+mean of the still cases varied by less than 2%, and that of the moving ones by
+less than 4%. The rest of the machine used less than 5% of the processor.
+
+| Case                                                  |    Time |
+| ----------------------------------------------------- | ------: |
+| 4,000 shapes, nothing changes, one view               |  8.8 µs |
+| 4,000 shapes, nothing changes, two views              | 17.5 µs |
+| 100,000 shapes, nothing changes, one view             |  240 µs |
+| 4,000 shapes, all of them move, one view              |  616 µs |
+| The same, to find which shadow maps are outdated then |  519 µs |
+| 4,000 shapes, only the choice of their LODs           |  6.2 µs |
+| 100,000 shapes, only the choice of their LODs         |  173 µs |
+
+Finding the outdated maps is in no other row. It is only needed in a frame in
+which a caster changed. The update of the scene itself is not measured here.

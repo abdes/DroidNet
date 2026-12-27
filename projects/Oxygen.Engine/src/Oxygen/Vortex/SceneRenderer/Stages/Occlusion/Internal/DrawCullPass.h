@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include <glm/mat4x4.hpp>
@@ -22,6 +23,8 @@
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Internal/Generated.OcclusionContracts.h>
 #include <Oxygen/Vortex/SceneRenderer/Stages/Occlusion/Types/DrawVisibility.h>
+#include <Oxygen/Vortex/Types/DrawRun.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::graphics {
@@ -52,19 +55,10 @@ struct DrawCullDepth {
     -> DrawCullDepth;
 };
 
-//! Which draws of a prepared scene a cull tests.
-enum class DrawCullSet : std::uint8_t {
-  kRuns, //!< Those of the runs, at the LODs that the view shows.
-  kDrawMetadata, //!< All entries of the draw metadata: what shadows draw.
-};
-
 //! A culling view's visibility history and counters, owned by the caller.
 struct DrawCullHistory {
-  //! For `kDrawMetadata`, one slot word per draw, from
-  //! `HistorySlotAllocator::Assignment`. For `kRuns`, the slot of a draw is its
-  //! index.
-  ShaderVisibleIndex slots_srv { kInvalidShaderVisibleIndex };
-  //! One `uint` per slot: 1 when the draw was visible after the last phase 2.
+  //! One `uint` at the index of each draw: 1 when it was visible after the last
+  //! phase 2.
   observer_ptr<const graphics::Buffer> history;
   ShaderVisibleIndex history_uav { kInvalidShaderVisibleIndex };
   //! False after a history reset: phase 1 then draws every draw in the
@@ -80,7 +74,10 @@ struct DrawCullInputs {
   frame::SequenceNumber frame_sequence { 0U };
   frame::Slot frame_slot { frame::kInvalidSlot };
   observer_ptr<const PreparedSceneFrame> prepared_frame;
-  DrawCullSet draws { DrawCullSet::kRuns };
+  //! The draws to test. Those at another LOD than the view shows are left out.
+  std::span<const DrawRun> runs;
+  //! Draws with none of these passes are left out too. Empty leaves out none.
+  PassMask needed_passes;
   //! The matrix the rasterizer uses, jitter included. Occlusion requires
   //! reversed-Z.
   glm::mat4 view_projection { 1.0F };

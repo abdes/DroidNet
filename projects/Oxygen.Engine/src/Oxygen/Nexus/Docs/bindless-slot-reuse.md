@@ -484,10 +484,8 @@ Thread-safety:
 
 Renderer adoption snapshot (current):
 
-- `GeometryResidency`, `MaterialResidency` and the rows of the shapes of each
-  scene: they use the [index pool](index-pool.md) for their handles.
-- `DrawMetadataEmitter`: no strategy. Its entries are rewritten densely for each
-  view, and none is released.
+- `GeometryResidency`, `MaterialResidency` and the rows of the shapes and draws
+  of each scene: they use the [index pool](index-pool.md) for their handles.
 - `TextureResidency`: `IndexReuse` core for CPU-only entry identities. Each
   texture version gets its own descriptor, retired with its texture through
   Graphics retirement; not a slot-reuse strategy owner.

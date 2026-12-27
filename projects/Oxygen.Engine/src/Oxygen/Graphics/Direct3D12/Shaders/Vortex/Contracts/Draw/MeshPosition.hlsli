@@ -19,13 +19,12 @@
 // depth.
 
 // The draw's current material world-position offset; zero when the draw
-// publishes none. `motion_slot` is the slot of `draw_bindings` that goes with
-// the draw index.
-float3 ResolveDrawWorldOffset(
-    DrawFrameBindings draw_bindings, uint motion_slot, uint draw_index)
+// publishes none.
+float3 ResolveDrawWorldOffset(DrawFrameBindings draw_bindings, uint draw_index)
 {
     VelocityDrawMetadata velocity_metadata = MakeInvalidVelocityDrawMetadata();
-    LoadVelocityDrawMetadata(motion_slot, draw_index, velocity_metadata);
+    LoadVelocityDrawMetadata(
+        draw_bindings.draw_motion_slot, draw_index, velocity_metadata);
     return ResolveCurrentMaterialWpoOffset(draw_bindings, velocity_metadata);
 }
 

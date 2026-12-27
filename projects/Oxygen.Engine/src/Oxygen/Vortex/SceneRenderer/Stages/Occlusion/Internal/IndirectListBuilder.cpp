@@ -321,7 +321,8 @@ auto IndirectListBuilder::Build(graphics::CommandRecorder& recorder,
   const auto keeps_all = predicate.KeepsAll() || !visibility.IsValid();
   auto constants = ListCompactionPassConstants {
     .draw_rows_srv = draws.draw_rows,
-    .draw_metadata_srv = draws.draw_metadata,
+    .shown_lods_srv = draws.shown_lods,
+    .needed_passes = draws.needed_passes,
     .visibility_srv = keeps_all ? kInvalidShaderVisibleIndex : visibility.srv,
     .predicate_mask = keeps_all ? 0U : predicate.Mask(),
     .draw_count = draw_count,

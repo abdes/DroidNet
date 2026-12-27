@@ -50,6 +50,10 @@ namespace {
     && !node.IsTransformDirty();
   }
 
+  // TODO(post-v0.1, EV01-SHADOW-HIDDEN): Add an authored hidden-shadow mode. A
+  // hidden node casts no shadow; one that no camera sees does, and that is not
+  // an authored mode. Scope:
+  // ROADMAP.md#ev01-shadow-hidden
   auto IsShown(const OutdatedShape& outdated) -> bool
   {
     return outdated.node->GetFlags().GetEffectiveValue(

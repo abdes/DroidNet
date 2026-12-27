@@ -14,20 +14,15 @@
 // Bindless draw-system routing record of one view.
 struct DrawFrameBindings
 {
-    uint draw_metadata_slot;
     // One ShapeRow for each shape of the scene.
     uint shape_rows_slot;
     uint material_shading_constants_slot;
     uint procedural_grid_material_constants_slot;
-    uint instance_data_slot;
     uint current_material_wpo_slot;
     uint previous_material_wpo_slot;
     uint current_motion_vector_status_slot;
     uint previous_motion_vector_status_slot;
-    uint velocity_draw_metadata_slot;
-    // One DrawCullRecord per draw, in draw-metadata order.
-    uint cull_records_slot;
-    // One DrawRow for each draw of the scene. The passes of a view draw from them, and shadows still from the draw metadata.
+    // One DrawRow for each draw of the scene. Views and shadows draw from them.
     uint draw_rows_slot;
     // What moves the vertices of each draw of draw_rows_slot. Invalid when no material of the scene does.
     uint draw_motion_slot;
@@ -40,17 +35,13 @@ struct DrawFrameBindings
 static DrawFrameBindings MakeInvalidDrawFrameBindings()
 {
     DrawFrameBindings value = (DrawFrameBindings)0;
-    value.draw_metadata_slot = K_INVALID_BINDLESS_INDEX;
     value.shape_rows_slot = K_INVALID_BINDLESS_INDEX;
     value.material_shading_constants_slot = K_INVALID_BINDLESS_INDEX;
     value.procedural_grid_material_constants_slot = K_INVALID_BINDLESS_INDEX;
-    value.instance_data_slot = K_INVALID_BINDLESS_INDEX;
     value.current_material_wpo_slot = K_INVALID_BINDLESS_INDEX;
     value.previous_material_wpo_slot = K_INVALID_BINDLESS_INDEX;
     value.current_motion_vector_status_slot = K_INVALID_BINDLESS_INDEX;
     value.previous_motion_vector_status_slot = K_INVALID_BINDLESS_INDEX;
-    value.velocity_draw_metadata_slot = K_INVALID_BINDLESS_INDEX;
-    value.cull_records_slot = K_INVALID_BINDLESS_INDEX;
     value.draw_rows_slot = K_INVALID_BINDLESS_INDEX;
     value.draw_motion_slot = K_INVALID_BINDLESS_INDEX;
     return value;
@@ -89,74 +80,6 @@ static bool TryLoadShapeRow(uint slot, uint index, out ShapeRow value)
         return false;
     }
     StructuredBuffer<ShapeRow> buffer = ResourceDescriptorHeap[slot];
-    uint count;
-    uint stride;
-    buffer.GetDimensions(count, stride);
-    if (index >= count) {
-        return false;
-    }
-    value = buffer[index];
-    return true;
-}
-
-// Per-draw metadata: geometry buffers, draw configuration and the
-// shape, instance and material indirections of one draw.
-// Populated on the CPU; shaders read it through
-// DrawFrameBindings::draw_metadata_slot. 64 bytes, so a 16-byte aligned
-// staging offset is always a multiple of the stride.
-struct DrawMetadata
-{
-    // Vertex buffer of the mesh.
-    uint vertex_buffer_index;
-    // Index buffer of the mesh.
-    uint index_buffer_index;
-    // Start index within the mesh index buffer.
-    uint first_index;
-    // Base vertex offset (can be negative).
-    int base_vertex;
-    // 0 = non-indexed, 1 = indexed.
-    uint is_indexed;
-    // Number of instances (at least 1).
-    uint instance_count;
-    // Number of indices of an indexed draw.
-    uint index_count;
-    // Number of vertices of a non-indexed draw.
-    uint vertex_count;
-    // Stable MaterialRegistry handle (0 sentinel).
-    uint material_handle;
-    // The ShapeRow of its shape.
-    uint shape_index;
-    // Bindless index of the instance metadata buffer.
-    uint instance_metadata_buffer_index;
-    // Offset into the instance metadata buffer.
-    uint instance_metadata_offset;
-    // Pass mask.
-    uint flags;
-    uint _pad0;
-    // Stable submesh id within the geometry asset.
-    uint submesh_index;
-    // DrawPrimitiveFlagBits.
-    uint primitive_flags;
-};
-
-// A DrawMetadata whose bindless slots are all invalid.
-static DrawMetadata MakeInvalidDrawMetadata()
-{
-    DrawMetadata value = (DrawMetadata)0;
-    value.vertex_buffer_index = K_INVALID_BINDLESS_INDEX;
-    value.index_buffer_index = K_INVALID_BINDLESS_INDEX;
-    return value;
-}
-
-// Loads element `index` of `slot`; false, with `value` invalid, when `slot` is
-// outside the materials domain or `index` is out of range.
-static bool TryLoadDrawMetadata(uint slot, uint index, out DrawMetadata value)
-{
-    value = MakeInvalidDrawMetadata();
-    if (!BX_IN_MATERIALS(slot)) {
-        return false;
-    }
-    StructuredBuffer<DrawMetadata> buffer = ResourceDescriptorHeap[slot];
     uint count;
     uint stride;
     buffer.GetDimensions(count, stride);
@@ -221,40 +144,6 @@ static bool TryLoadDrawRow(uint slot, uint index, out DrawRow value)
         return false;
     }
     StructuredBuffer<DrawRow> buffer = ResourceDescriptorHeap[slot];
-    uint count;
-    uint stride;
-    buffer.GetDimensions(count, stride);
-    if (index >= count) {
-        return false;
-    }
-    value = buffer[index];
-    return true;
-}
-
-// Per-draw culling record, one per draw in draw-metadata order. A
-// single draw stores its mesh view's local box; the cull kernels
-// transform it by the draw's world matrix into an oriented box. An
-// instanced batch stores the world AABB union of its instances and
-// sets kWorldSpaceBox. History slots are per culling view, so they live
-// in each view's own slot buffer.
-struct DrawCullRecord
-{
-    float3 box_center;
-    uint _pad0;
-    float3 box_extent;
-    // DrawCullFlagBits.
-    uint flags;
-};
-
-// Loads element `index` of `slot`; false, with `value` invalid, when `slot` is
-// outside the materials domain or `index` is out of range.
-static bool TryLoadDrawCullRecord(uint slot, uint index, out DrawCullRecord value)
-{
-    value = (DrawCullRecord)0;
-    if (!BX_IN_MATERIALS(slot)) {
-        return false;
-    }
-    StructuredBuffer<DrawCullRecord> buffer = ResourceDescriptorHeap[slot];
     uint count;
     uint stride;
     buffer.GetDimensions(count, stride);

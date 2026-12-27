@@ -17,7 +17,7 @@
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
 #include "Vortex/Contracts/Draw/MeshPosition.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
-#include "Vortex/Shared/MeshVertex.hlsli"
+#include "Vortex/Shared/MeshVertexView.hlsli"
 #include "Vortex/Stages/Translucency/ForwardPbr.hlsli"
 
 // Mesh shaders read only the pass constants of the root constants.
@@ -49,14 +49,13 @@ VSOutput VS(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID,
     // A draw whose rows cannot be loaded produces no primitives (every vertex
     // collapses to one point).
     MeshVertex mesh;
-    if (!TryLoadMeshVertex(draw_bindings, draw_index, vertexID, mesh)) {
+    if (!TryLoadMeshVertexOfView(draw_bindings, draw_index, vertexID, mesh)) {
         return output;
     }
     const Vertex vertex = mesh.vertex;
     const ShapeRow shape = mesh.shape;
     const float4 world_pos = ComputeMeshWorldPosition(shape.world,
-        vertex.position, ResolveDrawWorldOffset(
-            draw_bindings, draw_bindings.draw_motion_slot, draw_index));
+        vertex.position, ResolveDrawWorldOffset(draw_bindings, draw_index));
     const float3x3 normal_mat = (float3x3)shape.normals;
     const float3x3 world_3x3 = (float3x3)shape.world;
     float3 n_ws = SafeNormalize(mul(normal_mat, vertex.normal));

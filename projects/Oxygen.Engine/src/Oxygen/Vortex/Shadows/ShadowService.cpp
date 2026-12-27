@@ -47,8 +47,7 @@
 #include <Oxygen/Vortex/Shadows/Types/ShadowSharingDiagnostics.h>
 #include <Oxygen/Vortex/Types/FrameLightSelection.h>
 #include <Oxygen/Vortex/Types/LightingFrameBindings.h>
-#include <Oxygen/Vortex/Types/PassMask.h>
-#include <Oxygen/Vortex/Types/ShadowCasterSource.h>
+#include <Oxygen/Vortex/Types/ShadowCaster.h>
 #include <Oxygen/Vortex/Upload/TransientStructuredBuffer.h>
 
 namespace oxygen::vortex {
@@ -238,23 +237,16 @@ auto ShadowService::PrepareLocalRequests(const FrameShadowInputs& inputs)
       if (view_input.prepared_scene != nullptr) {
         const auto& scene = *view_input.prepared_scene;
         auto& prepared = prepared_casters_[view_input.view_id];
-        if (prepared.last_seen != current_sequence_
-          || scene.preparation_revision == 0
-          || prepared.revision != scene.preparation_revision) {
-          caster_records_.Build(scene, prepared.dependencies);
-          prepared.draw_count = 0;
-          for (const auto& draw : scene.GetDrawMetadata()) {
-            prepared.draw_count
-              += draw.flags.IsSet(PassMaskBit::kShadowCaster) ? 1U : 0U;
-          }
-          prepared.available
-            = prepared.draw_count == 0U || !scene.shadow_caster_sources.empty();
-          prepared.revision = scene.preparation_revision;
+        if (prepared.casters != scene.shadow_casters) {
+          caster_records_.Build(scene.shadow_casters != nullptr
+              ? std::span { *scene.shadow_casters }
+              : std::span<const ShadowCaster> {},
+            prepared.dependencies);
+          prepared.casters = scene.shadow_casters;
         }
         prepared.last_seen = current_sequence_;
         view_input.shadow_caster_dependencies = prepared.dependencies;
-        view_input.shadow_caster_draw_count = prepared.draw_count;
-        view_input.shadow_dependencies_available = prepared.available;
+        view_input.shadow_dependencies_available = true;
       }
       cascade_shadow_pass_->PrepareLocalRequests(
         { &view_input, 1 }, inputs.frame_light_set);

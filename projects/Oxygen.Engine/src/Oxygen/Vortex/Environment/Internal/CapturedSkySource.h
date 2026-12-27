@@ -6,7 +6,9 @@
 
 #pragma once
 
+#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Vortex/Environment/Internal/IblGpuProcessor.h>
+#include <Oxygen/Vortex/api_export.h>
 
 namespace oxygen::vortex {
 class Renderer;
@@ -23,8 +25,9 @@ namespace environment::internal {
   public:
     OXGN_VRTX_API explicit CapturedSkySource(Renderer& renderer);
     OXGN_VRTX_API ~CapturedSkySource();
-    CapturedSkySource(const CapturedSkySource&) = delete;
-    auto operator=(const CapturedSkySource&) -> CapturedSkySource& = delete;
+
+    OXYGEN_MAKE_NON_COPYABLE(CapturedSkySource)
+    OXYGEN_MAKE_NON_MOVABLE(CapturedSkySource)
 
     [[nodiscard]] OXGN_VRTX_API auto Process(RenderContext& ctx,
       const StableAtmosphereState& state, const GpuFogParams& fog,

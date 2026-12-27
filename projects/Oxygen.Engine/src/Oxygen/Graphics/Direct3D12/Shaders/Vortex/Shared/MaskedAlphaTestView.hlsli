@@ -8,8 +8,8 @@
 #define OXYGEN_D3D12_SHADERS_RENDERER_MASKEDALPHATESTVIEW_HLSLI
 
 // Camera-view masked alpha test: resolves the draw's material through the bound
-// view. Non-camera passes use EvaluateMaskedAlphaTestFromSlots with their own
-// inputs record.
+// view. Other passes use EvaluateMaskedAlphaTestForDraw with the bindings that
+// their inputs name.
 
 #include "Vortex/Contracts/Draw/DrawHelpers.hlsli"
 #include "Vortex/Shared/MaskedAlphaTest.hlsli"
@@ -17,12 +17,8 @@
 static inline MaskedAlphaTestResult EvaluateMaskedAlphaTest(
   float4 uvs, uint draw_index)
 {
-  DrawMaterial material;
-  if (!TryLoadDrawMaterial(
-        LoadResolvedDrawFrameBindings(), draw_index, material)) {
-    return (MaskedAlphaTestResult)0;
-  }
-  return EvaluateMaskedAlphaTestForMaterial(uvs, material.constants);
+  return EvaluateMaskedAlphaTestForDraw(
+    uvs, LoadResolvedDrawFrameBindings(), draw_index);
 }
 
 #endif // OXYGEN_D3D12_SHADERS_RENDERER_MASKEDALPHATESTVIEW_HLSLI
