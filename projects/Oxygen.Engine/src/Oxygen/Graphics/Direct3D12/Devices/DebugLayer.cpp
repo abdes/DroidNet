@@ -679,6 +679,10 @@ void DebugLayer::ConfigureDeviceInfoQueue(dx::IDevice* device) noexcept
           D3D12_MESSAGE_CALLBACK_FLAG_NONE, nullptr, &cookie))) {
       LOG_F(WARNING, "Failed to route D3D12 debug-layer messages to the log");
     }
+  } else {
+    LOG_F(WARNING,
+      "This version of Windows cannot route D3D12 debug-layer messages to the "
+      "log; only a debugger shows them");
   }
 
   if (::IsDebuggerPresent() == 0) {
