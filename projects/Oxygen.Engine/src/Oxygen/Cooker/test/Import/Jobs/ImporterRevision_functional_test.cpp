@@ -67,77 +67,79 @@ namespace {
    When an importer's digest no longer matches, what it cooks changed: bump its
    revision in `PakFormatVersions.inc`, so that content an earlier revision
    cooked is cooked again, and record the new digest here with that revision.
+   When the version of a cooked format went up, old content is cooked again
+   anyway: then only the digest changes.
   */
   constexpr auto kGolden = std::to_array<GoldenOutput>({
     {
       .importer = Importer::kGltf,
       .scenario = "",
-      .revision = 18,
+      .revision = 19,
       .digest
-      = "d8659a2855f9fcbd66a29776c4950f0b6070b4a06c89be1d9ed53ce53fd42eed",
+      = "3f289f2da1a09eedc632d98123485df76b7ac9ca3498a0f3b925a9fdbdacba7a",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "textured",
-      .revision = 18,
+      .revision = 19,
       .digest
-      = "0ce290af34028795c2ddaf4b349fe75158db586e8103725feb418138ecdc0893",
+      = "e42851321a44fae0f0ab2d979f4e28bb02191128fc24024922b3cdb017c3a332",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "lights",
-      .revision = 18,
+      .revision = 19,
       .digest
       = "7cff02e78035d2f8744b263dc6433c38c2c6fb80ae5908ee80eaca3c3602d277",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "remap",
-      .revision = 18,
+      .revision = 19,
       .digest
-      = "c349260223166825f8bd6cca65ffd17a7a80c88b5c7f24baa939cd53f2ba0026",
+      = "3351e6b6fc22335633d9676b0ebaffe625797b8c758b976a14439e20dca7178a",
     },
     {
       .importer = Importer::kGltf,
       .scenario = "tuned",
-      .revision = 18,
+      .revision = 19,
       .digest
-      = "55e528bc4666d55938e36ca02b9fe3555a0415f44f957a346e61b8f2b3570bae",
+      = "307935dc1c38dd5a49f3b21f0ac457ea3ac7978b94f9dc07ad54b6554a489fbb",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "",
-      .revision = 19,
+      .revision = 20,
       .digest
-      = "450a2089ac35b2bca7100de6055dbc7bd45fc90781e70ec74ec46547feb9e52b",
+      = "62d440d5e0b1d8b4a05267af0a4be84c471ceae00f2c1ecc14bbe5c00b0bcabd",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "textured",
-      .revision = 19,
+      .revision = 20,
       .digest
-      = "bb763427510ad6d4a991402e4f547ec491afbbd414cf34a5b2bf6512bc03c12c",
+      = "6d420524cc581ee6e5194970e498c1176f37c68f02a847f63e0d6e48ddabe9ea",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "skinned",
-      .revision = 19,
+      .revision = 20,
       .digest
       = "9b1081413fab6dc6ab334649bb6f58edfc5dff7014a075d4f53b1504c96602fc",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "lights",
-      .revision = 19,
+      .revision = 20,
       .digest
       = "1196f90371b38d9e4fc4906015791f1e79b3713f3c7cad675f759ec1a15a9268",
     },
     {
       .importer = Importer::kFbx,
       .scenario = "tuned",
-      .revision = 19,
+      .revision = 20,
       .digest
-      = "b67754a00ca98989999a11d78c5772cdbe973c9822b2a81fe335771dde7ed160",
+      = "9b2d9fa1f1db46999a365be7385d0e253202c9ff11f1557a3ff350f8d70f3ae6",
     },
     {
       .importer = Importer::kTexture,
@@ -167,7 +169,7 @@ namespace {
       .importer = Importer::kCollisionShapeDescriptor,
       .revision = 3,
       .digest
-      = "5efa1eb33601399ca411779671cc276839f0a5b1e1d169097cf626b933756b4b",
+      = "d3b59f82e0b13f250e6391658af3e03c0dfed8f64f091c95520a2912439c6e77",
     },
     {
       .importer = Importer::kGeometryDescriptor,
@@ -197,7 +199,7 @@ namespace {
       .importer = Importer::kPhysicsSidecar,
       .revision = 7,
       .digest
-      = "08754b658d9401d17c2b0976e267aaff6511339594a9e79ccf7966e023b4c0a7",
+      = "8f6dc28fbf608bc328cd2de46a20f9a2f1628c2d34e9bf0ef69c3690fafcc38f",
     },
     {
       .importer = Importer::kInput,
