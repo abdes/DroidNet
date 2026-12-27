@@ -1,10 +1,12 @@
+#requires -Version 7.0
+
 # Downloads the RenderDoc in-application API header and installs it into the
 # Oxygen source tree.
 #
 # -- Usage --
-# `powershell -ExecutionPolicy Bypass -File GetRenderDoc.ps1`
-# `powershell -ExecutionPolicy Bypass -File GetRenderDoc.ps1 -Tag v1.47`
-# `powershell -ExecutionPolicy Bypass -File GetRenderDoc.ps1 -Latest`
+# `pwsh -ExecutionPolicy Bypass -File GetRenderDoc.ps1`
+# `pwsh -ExecutionPolicy Bypass -File GetRenderDoc.ps1 -Tag v1.47`
+# `pwsh -ExecutionPolicy Bypass -File GetRenderDoc.ps1 -Latest`
 
 param(
   [Parameter(Position = 0)]

@@ -1,3 +1,5 @@
+#requires -Version 7.0
+
 # Downloads and installs the latest known Nsight Aftermath SDK package into a
 # package layout used by CMake.
 #
@@ -8,7 +10,7 @@
 # -- Usage --
 # `GetAftermath.bat PathToFolder [SdkRoot] [DownloadUrl]`
 # or
-# `powershell -ExecutionPolicy Bypass -File GetAftermath.ps1 PathToFolder [SdkRoot] [DownloadUrl]`
+# `pwsh -ExecutionPolicy Bypass -File GetAftermath.ps1 PathToFolder [SdkRoot] [DownloadUrl]`
 #
 # Where:
 #  - PathToFolder: destination folder for copied package files.

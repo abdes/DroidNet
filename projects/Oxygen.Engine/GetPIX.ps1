@@ -1,3 +1,5 @@
+#requires -Version 7.0
+
 # Provisions PIX dependencies for this repo.
 #
 # Responsibilities:
