@@ -14,6 +14,7 @@
 #include <string_view>
 #include <system_error>
 
+#include <Oxygen/Base/StringUtils.h>
 #include <Oxygen/Clap/CommandLineContext.h>
 #include <Oxygen/Cooker/Import/AsyncImportService.h>
 #include <Oxygen/Cooker/Import/ImportConcurrency.h>
@@ -30,16 +31,6 @@ namespace {
   using oxygen::clap::CommandLineContext;
   using oxygen::content::import::ImportConcurrency;
   using oxygen::content::import::ImportPipelineConcurrency;
-
-  auto Trim(std::string_view value) -> std::string_view
-  {
-    auto start = value.find_first_not_of(" \t\r\n");
-    if (start == std::string_view::npos) {
-      return {};
-    }
-    auto end = value.find_last_not_of(" \t\r\n");
-    return value.substr(start, end - start + 1U);
-  }
 
   auto ParseUnsigned(std::string_view value, uint32_t& out) -> bool
   {
@@ -82,14 +73,14 @@ namespace {
     -> std::expected<ImportConcurrency, std::error_code>
   {
     ImportConcurrency result {};
-    auto remaining = Trim(spec);
+    auto remaining = string_utils::Trim(spec);
     if (remaining.empty()) {
       return result;
     }
 
     while (!remaining.empty()) {
       const auto comma = remaining.find(',');
-      auto token = Trim(remaining.substr(0, comma));
+      auto token = string_utils::Trim(remaining.substr(0, comma));
       if (!token.empty()) {
         const auto colon = token.find(':');
         if (colon == std::string_view::npos || colon == 0U) {
@@ -105,14 +96,15 @@ namespace {
             std::make_error_code(std::errc::invalid_argument));
         }
 
-        auto spec_value = Trim(token.substr(colon + 1U));
+        auto spec_value = string_utils::Trim(token.substr(colon + 1U));
         if (spec_value.empty()) {
           return std::unexpected(
             std::make_error_code(std::errc::invalid_argument));
         }
 
         const auto slash = spec_value.find('/');
-        const auto workers_view = Trim(spec_value.substr(0, slash));
+        const auto workers_view
+          = string_utils::Trim(spec_value.substr(0, slash));
         uint32_t workers = 0U;
         if (!ParseUnsigned(workers_view, workers)) {
           return std::unexpected(
@@ -121,7 +113,8 @@ namespace {
         pipeline->workers = workers;
 
         if (slash != std::string_view::npos) {
-          auto capacity_view = Trim(spec_value.substr(slash + 1U));
+          auto capacity_view
+            = string_utils::Trim(spec_value.substr(slash + 1U));
           if (capacity_view.empty()) {
             return std::unexpected(
               std::make_error_code(std::errc::invalid_argument));

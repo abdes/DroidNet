@@ -30,6 +30,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/StringUtils.h>
 #include <Oxygen/Base/Uuid.h>
 #include <Oxygen/Content/VirtualPath.h>
 #include <Oxygen/Cooker/Import/BufferContainerImportRequestBuilder.h>
@@ -518,25 +519,6 @@ namespace {
       manifest_dir, job.physics_sidecar.cooked_context_roots);
   }
 
-  auto TrimInPlace(std::string& value) -> void
-  {
-    const auto is_ws = [](const unsigned char ch) -> bool {
-      return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
-    };
-    const auto first = std::ranges::find_if(value, [&](const char ch) -> bool {
-      return !is_ws(static_cast<unsigned char>(ch));
-    });
-    if (first == value.end()) {
-      value.clear();
-      return;
-    }
-    const auto last = std::ranges::find_if(
-      std::views::reverse(value), [&](const char ch) -> bool {
-        return !is_ws(static_cast<unsigned char>(ch));
-      });
-    value = std::string(first, last.base());
-  }
-
   //! Reads `name` of `obj` into `target` when `obj` has it; the schema has
   //! checked its type and range.
   template <typename T>
@@ -568,7 +550,7 @@ namespace {
   {
     auto valid = true;
     ReadValue(job, "id", manifest_job.id);
-    TrimInPlace(manifest_job.id);
+    manifest_job.id = string_utils::Trim(manifest_job.id);
     if (require_job_id && manifest_job.id.empty()) {
       findings.Error(manifest_codes::kInputJobIdMissing,
         "input job.id must not be empty", (job_ptr / "id").to_string());
@@ -579,7 +561,7 @@ namespace {
     for (std::size_t index = 0; index < manifest_job.depends_on.size();
       ++index) {
       auto& dependency = manifest_job.depends_on.at(index);
-      TrimInPlace(dependency);
+      dependency = string_utils::Trim(dependency);
       if (dependency.empty()) {
         findings.Error(manifest_codes::kDependencyEmpty,
           "depends_on entry must not be empty",
