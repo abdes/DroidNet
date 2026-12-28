@@ -41,7 +41,7 @@ constexpr auto kUnversioned = std::array<std::string_view, 17> {
   "oxygen.name.schema.json",
   "oxygen.physics-material-descriptor.schema.json",
   "oxygen.physics-sidecar.schema.json",
-  "oxygen.player-events.schema.json",
+  "oxygen.player-protocol.schema.json",
   "oxygen.reference.schema.json",
   "oxygen.scripting-sidecar.schema.json",
   "oxygen.texture-descriptor.schema.json",

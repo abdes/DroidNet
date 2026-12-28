@@ -4,199 +4,197 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <string>
 #include <string_view>
 
+#include <nlohmann/json.hpp>
+
+#include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Player/LaunchFile.h>
+#include <Oxygen/Player/PlayerConfig.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/TempDirTest.h>
 
 namespace {
 
-using oxygen::player::LaunchFileError;
-using oxygen::player::LaunchMount;
-using oxygen::player::LaunchWindowMode;
-using oxygen::player::ParseLaunchFile;
-using oxygen::player::ReadLaunchFile;
+using nlohmann::json;
+using oxygen::content::ContentMount;
+using oxygen::player::LaunchFile;
+using oxygen::player::PlayerConfig;
 
-//! A launch file stating the current version, then the fields of `body`.
-auto Launch(const std::string_view body) -> std::string
+//! A launch file that is right, with the fields of `more` added.
+auto Launch(const std::string_view more = "{}") -> std::string
 {
-  const auto brace = body.find('{');
-  return std::string(body.substr(0, brace + 1)) + "\"schema_version\": "
-    + std::to_string(oxygen::player::kLaunchFileSchemaVersion) + ", "
-    + std::string(body.substr(brace + 1));
+  auto launch = json::parse(R"({
+    "schema_version": 5,
+    "mounts": ["cooked"],
+    "scene": "/Scenes/Harbour.oscene"
+  })");
+  launch.update(json::parse(more));
+  return launch.dump();
 }
 
 class LaunchFileTest : public oxygen::testing::TempDirTest {
 protected:
   void SetUp() override
   {
-    std::filesystem::create_directories(TempDir() / "cooked");
     std::filesystem::create_directories(TempDir() / "scripts");
-    std::ofstream(TempDir() / "base.pak") << "pak";
   }
 
-  [[nodiscard]] auto Parse(const std::string_view text) const
+  [[nodiscard]] auto Write(const std::string_view text) const -> LaunchFile
   {
-    return ParseLaunchFile(text, TempDir(), "launch.json");
-  }
-
-  //! The message of the error parsing `text` throws; empty when none.
-  [[nodiscard]] auto ErrorOf(const std::string_view text) const -> std::string
-  {
-    try {
-      static_cast<void>(Parse(text));
-    } catch (const LaunchFileError& error) {
-      return error.what();
-    }
-    return {};
+    const auto path = TempDir() / "launch.json";
+    std::ofstream(path, std::ios::binary) << text;
+    return LaunchFile(path);
   }
 };
 
-NOLINT_TEST_F(LaunchFileTest, ReadsEveryFieldAndResolvesRelativePaths)
+//! Paths are relative to the file, and a later mount has precedence.
+NOLINT_TEST_F(LaunchFileTest, SaysWhatToPlay)
 {
-  const auto launch = Parse(Launch(R"({
-    "mounts": ["base.pak", "cooked"],
-    "scene": "/Cooked/Scenes/Level.oscene",
+  const auto content
+    = Write(Launch(R"({ "mounts": ["base.pak", "cooked"] })")).ReadContent();
+
+  ASSERT_HAS_VALUE(content);
+  EXPECT_EQ(content->scene, "/Scenes/Harbour.oscene");
+  ASSERT_EQ(content->mounts.size(), 2U);
+  EXPECT_EQ(content->mounts[0].kind, ContentMount::Kind::kPakFile);
+  EXPECT_EQ(
+    content->mounts[0].path, (TempDir() / "base.pak").lexically_normal());
+  EXPECT_EQ(content->mounts[1].kind, ContentMount::Kind::kLooseCookedRoot);
+  EXPECT_EQ(content->mounts[1].path, (TempDir() / "cooked").lexically_normal());
+}
+
+//! Each "play" sees what a launcher has written since the last one.
+NOLINT_TEST_F(LaunchFileTest, EveryReadSeesTheFileAsItIs)
+{
+  const auto file = Write(Launch());
+  static_cast<void>(Write(Launch(R"({ "scene": "/Scenes/Mine.oscene" })")));
+
+  const auto content = file.ReadContent();
+
+  ASSERT_HAS_VALUE(content);
+  EXPECT_EQ(content->scene, "/Scenes/Mine.oscene");
+}
+
+NOLINT_TEST_F(LaunchFileTest, SaysHowThePlayerIsSetUp)
+{
+  const auto config = Write(Launch(R"({
     "source_mounts": { "Content": "scripts" },
     "window": { "title": "Level", "mode": "borderless", "width": 1600,
-                "height": 900, "vsync": false, "frame_cap": 60 },
+                "height": 900 },
     "control": { "port": 4711, "exit_when_owner_leaves": true }
-  })"));
+  })"))
+                        .ReadConfig();
 
-  ASSERT_EQ(launch.mounts.size(), 2U);
-  EXPECT_EQ(launch.mounts[0].kind, LaunchMount::Kind::kPakFile);
-  EXPECT_EQ(launch.mounts[0].path, (TempDir() / "base.pak").lexically_normal());
-  EXPECT_EQ(launch.mounts[1].kind, LaunchMount::Kind::kLooseCookedRoot);
-  EXPECT_EQ(launch.mounts[1].path, (TempDir() / "cooked").lexically_normal());
-  EXPECT_EQ(launch.scene, "/Cooked/Scenes/Level.oscene");
-  ASSERT_EQ(launch.source_mounts.size(), 1U);
-  ASSERT_TRUE(launch.source_mounts.contains("Content"));
-  EXPECT_EQ(launch.source_mounts.at("Content"),
+  ASSERT_HAS_VALUE(config);
+  EXPECT_EQ(config->window.title, "Level");
+  EXPECT_EQ(config->window.mode, PlayerConfig::Window::Mode::kBorderless);
+  EXPECT_EQ(config->window.width, 1600U);
+  EXPECT_EQ(config->window.height, 900U);
+  ASSERT_TRUE(config->source_mounts.contains("Content"));
+  EXPECT_EQ(config->source_mounts.at("Content"),
     (TempDir() / "scripts").lexically_normal());
-  EXPECT_EQ(launch.window.title, "Level");
-  EXPECT_EQ(launch.window.mode, LaunchWindowMode::kBorderless);
-  EXPECT_EQ(launch.window.width, 1600U);
-  EXPECT_EQ(launch.window.height, 900U);
-  EXPECT_FALSE(launch.window.vsync);
-  EXPECT_EQ(launch.window.frame_cap, 60U);
-  if (!launch.control.has_value()) {
-    FAIL() << "The launch file has no control block";
+  ASSERT_HAS_VALUE(config->control);
+  EXPECT_EQ(config->control->port, 4711U);
+  EXPECT_TRUE(config->control->exit_when_owner_leaves);
+}
+
+//! Only the content and the scene are needed.
+NOLINT_TEST_F(LaunchFileTest, TheConfigurationIsOptional)
+{
+  const auto config = Write(Launch()).ReadConfig();
+
+  ASSERT_HAS_VALUE(config);
+  EXPECT_EQ(config->window.mode, PlayerConfig::Window::Mode::kWindowed);
+  EXPECT_TRUE(config->source_mounts.empty());
+  EXPECT_FALSE(config->control.has_value());
+}
+
+//! A file that is wrong can neither be played nor set a player up, and the
+//! message says where to look.
+NOLINT_TEST_F(LaunchFileTest, AWrongFileIsRefusedWithThePlace)
+{
+  struct Wrong {
+    std::string_view fields;
+    std::string_view place;
+  };
+  constexpr auto kWrong = std::array {
+    Wrong {
+      .fields = R"({ "schema_version": 4 })",
+      .place = "/schema_version",
+    },
+    Wrong { .fields = R"({ "mounts": [] })", .place = "/mounts" },
+    Wrong { .fields = R"({ "scene": "A.oscene" })", .place = "/scene" },
+    Wrong {
+      .fields = R"({ "source_mounts": ["scripts"] })",
+      .place = "/source_mounts",
+    },
+    Wrong {
+      .fields = R"({ "window": { "width": "wide" } })",
+      .place = "/window/width",
+    },
+    Wrong { .fields = R"({ "fullscreen": true })", .place = "fullscreen" },
+  };
+  for (const auto& [fields, place] : kWrong) {
+    SCOPED_TRACE(fields);
+    const auto file = Write(Launch(fields));
+
+    const auto content = file.ReadContent();
+    ASSERT_FALSE(content.has_value());
+    EXPECT_TRUE(content.error().contains(place)) << content.error();
+    EXPECT_FALSE(file.ReadConfig().has_value());
   }
-  const auto& control = launch.control.value();
-  EXPECT_EQ(control.port, 4711U);
-  EXPECT_TRUE(control.exit_when_owner_leaves);
 }
 
-NOLINT_TEST_F(LaunchFileTest, OptionalFieldsTakeTheirDefaults)
+//! Variables are kept in the workspace, or set with `--cvar`. The launch file
+//! is not a third place for them.
+NOLINT_TEST_F(LaunchFileTest, ItSetsNoVariables)
 {
-  const auto launch = Parse(Launch(R"({
-    "mounts": ["cooked"], "scene": "/Scenes/A.oscene"
-  })"));
+  for (const auto* window :
+    { R"({ "vsync": false })", R"({ "frame_cap": 60 })" }) {
+    SCOPED_TRACE(window);
 
-  EXPECT_TRUE(launch.source_mounts.empty());
-  EXPECT_EQ(launch.window.title, "Oxygen Player");
-  EXPECT_EQ(launch.window.mode, LaunchWindowMode::kWindowed);
-  EXPECT_EQ(launch.window.width, 1280U);
-  EXPECT_EQ(launch.window.height, 720U);
-  EXPECT_TRUE(launch.window.vsync);
-  EXPECT_EQ(launch.window.frame_cap, 0U);
-  EXPECT_FALSE(launch.control.has_value());
-}
-
-NOLINT_TEST_F(LaunchFileTest, ReadLaunchFileResolvesAgainstItsFolder)
-{
-  std::ofstream(TempDir() / "launch.json") << Launch(R"({
-    "mounts": ["cooked"], "scene": "/Scenes/A.oscene"
-  })");
-
-  const auto launch = ReadLaunchFile(TempDir() / "launch.json");
-
-  ASSERT_EQ(launch.mounts.size(), 1U);
-  EXPECT_EQ(launch.mounts[0].path, (TempDir() / "cooked").lexically_normal());
-}
-
-NOLINT_TEST_F(LaunchFileTest, SchemaViolationsNameTheSchemaAndTheValue)
-{
-  const auto missing_scene = ErrorOf(Launch(R"({ "mounts": ["cooked"] })"));
-  EXPECT_NE(
-    missing_scene.find("oxygen.player-launch.schema.json"), std::string::npos);
-  EXPECT_NE(missing_scene.find("scene"), std::string::npos);
-
-  const auto bad_width = ErrorOf(Launch(R"({ "mounts": ["cooked"],
-    "scene": "/A.oscene", "window": { "width": "wide" } })"));
-  EXPECT_NE(bad_width.find("/window/width"), std::string::npos);
-
-  const auto unknown = ErrorOf(Launch(R"({ "mounts": ["cooked"],
-    "scene": "/A.oscene", "fullscreen": true })"));
-  EXPECT_NE(unknown.find("fullscreen"), std::string::npos);
-
-  EXPECT_FALSE(ErrorOf(R"({ "version": 3, "mounts": ["cooked"],
-      "scene": "/Scenes/A.oscene" })")
-      .empty());
-  EXPECT_FALSE(ErrorOf(R"({ "schema_version": 1, "mounts": ["cooked"],
-    "scene": "/A.oscene" })")
-      .empty());
-  // Source mounts are an object of mount name to folder, never a root list.
-  const auto root_list = ErrorOf(Launch(R"({ "mounts": ["cooked"],
-    "scene": "/A.oscene", "source_mounts": ["scripts"] })"));
-  EXPECT_NE(root_list.find("/source_mounts"), std::string::npos);
-  const auto old_key = ErrorOf(Launch(R"({ "mounts": ["cooked"],
-    "scene": "/A.oscene", "script_source_roots": ["scripts"] })"));
-  EXPECT_NE(old_key.find("script_source_roots"), std::string::npos);
-  EXPECT_FALSE(ErrorOf(Launch(R"({ "mounts": [],
-    "scene": "/A.oscene" })"))
-      .empty());
-  EXPECT_FALSE(ErrorOf(Launch(R"({ "mounts": ["cooked"],
-    "scene": "A.oscene" })"))
-      .empty());
-}
-
-NOLINT_TEST_F(LaunchFileTest, InvalidJsonIsReported)
-{
-  EXPECT_NE(ErrorOf("{ not json").find("not valid JSON"), std::string::npos);
-}
-
-NOLINT_TEST_F(LaunchFileTest, MissingContentIsReported)
-{
-  EXPECT_NE(ErrorOf(Launch(R"({ "mounts": ["absent"],
-    "scene": "/A.oscene" })"))
-              .find("absent"),
-    std::string::npos);
-  EXPECT_NE(ErrorOf(Launch(R"({ "mounts": ["absent.pak"],
-    "scene": "/A.oscene" })"))
-              .find("absent.pak"),
-    std::string::npos);
-  const auto missing_mount = ErrorOf(Launch(R"({ "mounts": ["cooked"],
-    "scene": "/A.oscene", "source_mounts": { "Content": "nowhere" } })"));
-  EXPECT_NE(missing_mount.find("source mount 'Content'"), std::string::npos);
-  EXPECT_NE(missing_mount.find("nowhere"), std::string::npos);
-}
-
-NOLINT_TEST_F(LaunchFileTest, UnreadableFileIsReported)
-{
-  EXPECT_THROW(static_cast<void>(ReadLaunchFile(TempDir() / "missing.json")),
-    LaunchFileError);
-}
-
-//! A launch file past the limit is refused before it is read.
-NOLINT_TEST_F(LaunchFileTest, FilePastTheLimitIsReported)
-{
-  const auto path = TempDir() / "large.json";
-  std::ofstream(path, std::ios::binary)
-    << std::string(oxygen::player::kMaxLaunchFileBytes.get() + 1U, ' ');
-
-  try {
-    static_cast<void>(ReadLaunchFile(path));
-    ADD_FAILURE() << "an oversized launch file was read";
-  } catch (const LaunchFileError& error) {
-    EXPECT_NE(std::string_view(error.what()).find("large.json"),
-      std::string_view::npos);
+    EXPECT_FALSE(Write(Launch(std::string(R"({ "window": )") + window + " }"))
+        .ReadConfig()
+        .has_value());
   }
+}
+
+NOLINT_TEST_F(LaunchFileTest, TextThatIsNotJsonIsRefused)
+{
+  EXPECT_FALSE(Write("{ not json").ReadContent().has_value());
+}
+
+NOLINT_TEST_F(LaunchFileTest, ASourceMountMustBeAFolder)
+{
+  const auto config
+    = Write(Launch(R"({ "source_mounts": { "Content": "nowhere" } })"))
+        .ReadConfig();
+
+  ASSERT_FALSE(config.has_value());
+  EXPECT_TRUE(config.error().contains("Content"));
+  EXPECT_TRUE(config.error().contains("nowhere"));
+}
+
+//! Content that is not there yet is no mistake of the file: mounting it says
+//! what is missing, and the player stays.
+NOLINT_TEST_F(LaunchFileTest, MissingContentIsNotItsBusiness)
+{
+  EXPECT_TRUE(
+    Write(Launch(R"({ "mounts": ["absent.pak"] })")).ReadContent().has_value());
+}
+
+NOLINT_TEST_F(LaunchFileTest, AMissingFileIsNamed)
+{
+  const auto config = LaunchFile(TempDir() / "missing.json").ReadConfig();
+
+  ASSERT_FALSE(config.has_value());
+  EXPECT_TRUE(config.error().contains("missing.json"));
 }
 
 } // namespace

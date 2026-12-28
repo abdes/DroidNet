@@ -7,33 +7,21 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <memory>
-#include <optional>
-#include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Commands/Command.h>
+#include <Oxygen/Base/Result.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Player/IPlayerListener.h>
 #include <Oxygen/Player/LaunchFile.h>
-#include <Oxygen/Player/PlayerProtocol.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Diagnostics/DiagnosticsService.h>
-
-namespace oxygen::scene {
-class Scene;
-} // namespace oxygen::scene
-
-namespace oxygen::control {
-class EventLog;
-} // namespace oxygen::control
 
 namespace oxygen::physics {
 class PhysicsModule;
@@ -41,41 +29,37 @@ class PhysicsModule;
 
 namespace oxygen::player {
 
-struct SessionLoad;
-struct PlayOutcome;
+class PlaySession;
 
-//! Runs the launch file's scene as play sessions.
+//! The player, as the engine sees it: a game module.
 /*!
- Begins a session at once. A session mounts the launch mounts in order, loads
- the scene by virtual path and instantiates it with scripts and starting input
- contexts, in one task that the module cancels when the session ends. At the
- next frame start, the physics module starts the physics of the finished scene,
- which is then staged and published. The one main view renders through the
- scene's active camera every frame, so a script that moves or switches the
- camera moves the view.
+ It plays the content of its launch file, one session at a time. The first
+ session begins when the module is attached.
 
- Without a scene (stopped, loading, failed) the window shows why. Play
- (`ngin.session.begin`, from the toolbar, the console or a remote client)
- reads the launch file again and remounts the cooked roots and pak files it
- names, so content a launcher published since is seen, and replies with the
- load outcome. Lifecycle, script diagnostic and GPU work events go
- to the host's event log.
+ The window shows the scene through its active camera, in each frame anew, or
+ says why there is nothing to see. The listener is told the same.
 */
 class PlayerModule final : public host::HostModule {
   OXYGEN_TYPED(PlayerModule)
 
 public:
-  //! `host` must outlive the module. `launch` was read from `launch_path`,
-  //! which every Play reads again. `startup_cvars` names the console
-  //! variables the command line set; unknown names are reported once every
-  //! module is attached.
-  PlayerModule(const host::HostContext& host, PlayerLaunch launch,
-    std::filesystem::path launch_path,
-    std::vector<std::string> startup_cvars = {});
+  //! `host` must outlive the module.
+  PlayerModule(const host::HostContext& host, LaunchFile launch_file,
+    std::string window_title, std::shared_ptr<IPlayerListener> listener);
   ~PlayerModule() override;
 
   OXYGEN_MAKE_NON_COPYABLE(PlayerModule)
   OXYGEN_MAKE_NON_MOVABLE(PlayerModule)
+
+  //! Reads the launch file again, and plays its content in a new session.
+  /*!
+   @param scene The virtual path of the scene to play; that of the launch file
+   when it is empty.
+   @return The session, which begins with the next frame, or why there is none:
+   another one has not ended, or the launch file is wrong.
+  */
+  [[nodiscard]] auto Play(const std::string& scene = {})
+    -> Result<std::shared_ptr<PlaySession>, std::string>;
 
   [[nodiscard]] auto GetName() const noexcept -> std::string_view override
   {
@@ -121,70 +105,47 @@ protected:
 private:
   //! Before the renderer, after input and scripting.
   static constexpr std::uint32_t kPriority = 500U;
+  static constexpr vortex::CompositionView::ViewStateHandle kMainViewState {
+    1U,
+  };
 
-  auto HandlePlay(const std::optional<std::string>& scene)
-    -> commands::CommandResult;
-  //! Replies to every Play waiting for the session's load outcome.
-  auto ResolvePlay(const commands::CommandResult& result) -> void;
-  auto Publish(LifecycleState state, std::string_view message = {},
-    std::span<const instantiation::SceneInstantiationIssue> issues = {},
-    std::string_view code = {}) -> void;
-  auto UpdateGpuWorkLease() -> void;
-  //! Asks the engine for a session on `next_scene_`.
-  auto RequestSession() -> void;
-  //! Replies to a Play whose session was stopped before it began.
-  auto FinishWithdrawnSession() -> void;
-  auto FinishLoad() -> void;
-  //! Starts the physics of a loaded scene. When it fails, so has the load.
-  auto StartPhysics(SessionLoad& load) const -> void;
-  auto ReportPauseChanges() -> void;
-  auto LogSessionLeftovers() const -> void;
-  auto ReportUnknownStartupCVars() -> void;
+  //! Ends a session that the engine will not begin: it was stopped before, or
+  //! a module has refused it.
+  auto EndWithdrawnSession() -> void;
+  //! Shows the scene of a session once it plays, or ends the session when it
+  //! has failed.
+  auto UpdateSession() -> void;
+  //! Takes the scene of a session that has ended off the stage.
+  auto ClearStage() -> void;
+  auto ReportPause() -> void;
   auto ReportGpuWork() -> void;
-  //! Publishes `stats` while a client subscribes to it.
-  auto ReportStats(const engine::FrameContext& context) -> void;
-  auto NotifyMainViewDiscontinuity(vortex::ViewDiscontinuity reason) -> void;
-  auto DrawStatus() -> void;
+  auto NotifyDiscontinuity(vortex::ViewDiscontinuity reason) -> void;
+  //! What the window says while there is no picture; empty when there is one.
+  [[nodiscard]] auto Status() const -> std::string;
 
-  PlayerLaunch launch_;
-  std::filesystem::path launch_path_;
-  observer_ptr<control::EventLog> events_;
-  //! Plays waiting for the load outcome; shared so a waiting command never
-  //! touches the module.
-  std::vector<std::shared_ptr<PlayOutcome>> play_waiters_;
-  std::vector<std::string> startup_cvars_;
+  LaunchFile launch_file_;
+  std::string window_title_;
+  //! Shared with the scripts that are still being compiled.
+  std::shared_ptr<IPlayerListener> listener_;
+
+  //! The last session, also after its end. Null before the first one. Shared
+  //! with whoever waits for its outcome.
+  std::shared_ptr<PlaySession> session_;
+  //! What is wrong with the launch file; empty when the last "play" could read
+  //! it.
+  std::string launch_problem_;
 
   ViewId main_view_id_ { kInvalidViewId };
-  vortex::CompositionView::ViewStateHandle main_view_state_ {
-    vortex::CompositionView::kInvalidViewStateHandle
-  };
   scene::SceneNode last_camera_;
 
-  //! The scene the next session plays.
-  std::string next_scene_;
-  //! The scene of the running session.
-  std::string session_scene_;
-  std::shared_ptr<SessionLoad> load_;
-  //! A session was requested and has not begun.
-  bool session_requested_ { false };
-  //! The scene of the session, once instantiated.
-  std::shared_ptr<scene::Scene> scene_;
-  bool with_height_fog_ { false };
-  bool with_local_fog_ { false };
-  bool clear_stage_ { false };
-  //! The session ends because its scene failed; keep the failure shown.
-  bool session_failed_ { false };
-  bool was_paused_ { false };
-
-  //! Shown in the window while there is no scene.
-  std::string status_;
-
+  observer_ptr<physics::PhysicsModule> physics_;
+  observer_ptr<scripting::ScriptingModule> scripting_;
   scripting::ScriptDiagnosticHandlerId diagnostic_handler_ {};
-  observer_ptr<scripting::ScriptingModule> scripting_ { nullptr };
-  observer_ptr<physics::PhysicsModule> physics_ { nullptr };
+
+  bool reported_pause_ { false };
+  //! Makes the renderer measure, while the listener wants it.
   vortex::GpuTimelineLease gpu_work_lease_;
-  std::uint64_t gpu_work_revision_ { 0U };
-  std::optional<std::uint32_t> reported_fps_;
+  std::uint64_t reported_gpu_work_ { 0U };
 };
 
 } // namespace oxygen::player

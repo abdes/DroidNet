@@ -2,8 +2,7 @@
 
 - **Purpose:** The one folder on the disk in which a running game keeps its logs
   and settings, and a person keeps what they need to look into it.
-- **Status:** Partly built. The player does not keep its settings yet, and its
-  launch file still sets variables.
+- **Status:** Built.
 - **Reviewed:** 2026-12-28
 
 [Why](#why) · [What happens](#what-happens) · [Before](#before) ·

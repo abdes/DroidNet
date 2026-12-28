@@ -6,34 +6,100 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <string_view>
+#include <system_error>
 #include <utility>
+#include <vector>
 
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <nlohmann/json-schema.hpp>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <Oxygen/Base/Result.h>
+#include <Oxygen/Content/ContentMounts.h>
+#include <Oxygen/Player/GameContent.h>
+#include <Oxygen/Player/Internal/LaunchFile_schema.h>
 #include <Oxygen/Player/LaunchFile.h>
-#include <Oxygen/Player/SchemaCheck.h>
+#include <Oxygen/Player/PlayerConfig.h>
 #include <Oxygen/Serio/AtomicFile.h>
 #include <Oxygen/Serio/ByteBuffer.h>
+#include <Oxygen/Serio/Types.h>
 
 namespace oxygen::player {
 
 namespace {
 
+  using content::ContentMount;
   using nlohmann::json;
 
-  auto Resolve(const std::filesystem::path& base_dir, const std::string& text)
+  constexpr serio::ByteCount kMaxLaunchFileBytes {
+    std::uint64_t { 1024 } * 1024,
+  };
+
+  //! Collects each violation as `<json pointer>: <message>`.
+  class Violations final : public nlohmann::json_schema::error_handler {
+  public:
+    auto error(const json::json_pointer& place, const json& value,
+      const std::string& message) -> void override
+    {
+      list_.push_back(fmt::format("{}: {}{}",
+        place.empty() ? "<root>" : place.to_string(), message,
+        value.is_primitive() ? fmt::format(" (value {})", value.dump())
+                             : std::string {}));
+    }
+
+    [[nodiscard]] auto List() const noexcept -> const std::vector<std::string>&
+    {
+      return list_;
+    }
+
+  private:
+    std::vector<std::string> list_;
+  };
+
+  auto CheckSchema(const json& document) -> std::vector<std::string>
+  {
+    static const auto validator = [] -> nlohmann::json_schema::json_validator {
+      auto result = nlohmann::json_schema::json_validator {};
+      result.set_root_schema(json::parse(kPlayerLaunchSchema));
+      return result;
+    }();
+    auto violations = Violations {};
+    static_cast<void>(validator.validate(document, violations));
+    return violations.List();
+  }
+
+  //! The content of the file, once it matches the schema.
+  auto ReadDocument(const std::filesystem::path& path)
+    -> Result<json, std::string>
+  {
+    const auto bytes = serio::ReadPublishedFile(path, kMaxLaunchFileBytes);
+    if (!bytes) {
+      return Err(fmt::format("cannot read launch file '{}': {}", path.string(),
+        bytes.error().message()));
+    }
+    const auto text = bytes->Unsigned();
+    auto document = json::parse(text.begin(), text.end(), nullptr, false);
+    if (document.is_discarded()) {
+      return Err(
+        fmt::format("{}: the launch file is not valid JSON", path.string()));
+    }
+    if (const auto errors = CheckSchema(document); !errors.empty()) {
+      return Err(fmt::format("{}: the launch file does not match "
+                             "oxygen.player-launch.schema.json:\n  {}",
+        path.string(), fmt::join(errors, "\n  ")));
+    }
+    return Ok(std::move(document));
+  }
+
+  auto Resolve(const std::filesystem::path& folder, const std::string& text)
     -> std::filesystem::path
   {
-    const auto path = std::filesystem::path(text);
-    return (path.is_absolute() ? path : base_dir / path).lexically_normal();
+    return (folder / text).lexically_normal();
   }
 
   auto IsPakFile(const std::filesystem::path& path) -> bool
@@ -46,109 +112,88 @@ namespace {
     return extension == ".pak";
   }
 
-  auto ReadMounts(const json& document, const std::filesystem::path& base_dir,
-    const std::string_view source_name, PlayerLaunch& launch) -> void
+  auto ToMount(std::filesystem::path path) -> ContentMount
   {
-    for (const auto& entry : document.at("mounts")) {
-      auto mount = LaunchMount {
-        .kind = LaunchMount::Kind::kLooseCookedRoot,
-        .path = Resolve(base_dir, entry.get<std::string>()),
-      };
-      if (IsPakFile(mount.path)) {
-        mount.kind = LaunchMount::Kind::kPakFile;
-        if (!std::filesystem::is_regular_file(mount.path)) {
-          throw LaunchFileError(fmt::format("{}: PAK file '{}' does not exist",
-            source_name, mount.path.string()));
-        }
-      } else if (!std::filesystem::is_directory(mount.path)) {
-        throw LaunchFileError(
-          fmt::format("{}: loose cooked root '{}' is not a folder", source_name,
-            mount.path.string()));
-      }
-      launch.mounts.push_back(std::move(mount));
-    }
+    const auto kind = IsPakFile(path) ? ContentMount::Kind::kPakFile
+                                      : ContentMount::Kind::kLooseCookedRoot;
+    return { .kind = kind, .path = std::move(path) };
   }
 
-  auto ReadWindow(const json& window, LaunchWindow& out) -> void
+  auto ToWindow(const json& window) -> PlayerConfig::Window
   {
-    if (const auto it = window.find("title"); it != window.end()) {
-      out.title = it->get<std::string>();
-    }
-    if (const auto it = window.find("mode"); it != window.end()) {
-      out.mode = it->get<std::string>() == "borderless"
-        ? LaunchWindowMode::kBorderless
-        : LaunchWindowMode::kWindowed;
-    }
-    if (const auto it = window.find("width"); it != window.end()) {
-      out.width = it->get<std::uint32_t>();
-    }
-    if (const auto it = window.find("height"); it != window.end()) {
-      out.height = it->get<std::uint32_t>();
-    }
-    if (const auto it = window.find("vsync"); it != window.end()) {
-      out.vsync = it->get<bool>();
-    }
-    if (const auto it = window.find("frame_cap"); it != window.end()) {
-      out.frame_cap = it->get<std::uint32_t>();
-    }
+    const auto defaults = PlayerConfig::Window {};
+    return {
+      .title = window.value("title", defaults.title),
+      .mode = window.value("mode", std::string {}) == "borderless"
+        ? PlayerConfig::Window::Mode::kBorderless
+        : PlayerConfig::Window::Mode::kWindowed,
+      .width = window.value("width", defaults.width),
+      .height = window.value("height", defaults.height),
+    };
+  }
+
+  auto ToControl(const json& control) -> PlayerConfig::Control
+  {
+    const auto defaults = PlayerConfig::Control {};
+    return {
+      .port = control.value("port", defaults.port),
+      .exit_when_owner_leaves = control.value(
+        "exit_when_owner_leaves", defaults.exit_when_owner_leaves),
+    };
   }
 
 } // namespace
 
-auto ParseLaunchFile(const std::string_view text,
-  const std::filesystem::path& base_dir, const std::string_view source_name)
-  -> PlayerLaunch
+LaunchFile::LaunchFile(const std::filesystem::path& path)
+  : path_(std::filesystem::absolute(path))
 {
-  auto document = json::parse(text, nullptr, false);
-  if (document.is_discarded()) {
-    throw LaunchFileError(
-      fmt::format("{}: the launch file is not valid JSON", source_name));
-  }
-  if (const auto errors = LaunchSchema().Validate(document); !errors.empty()) {
-    throw LaunchFileError(fmt::format("{}: the launch file does not match "
-                                      "oxygen.player-launch.schema.json:\n  {}",
-      source_name, fmt::join(errors, "\n  ")));
-  }
-
-  auto launch = PlayerLaunch {};
-  ReadMounts(document, base_dir, source_name, launch);
-  launch.scene = document.at("scene").get<std::string>();
-  if (const auto it = document.find("source_mounts"); it != document.end()) {
-    for (const auto& [name, entry] : it->items()) {
-      auto folder = Resolve(base_dir, entry.get<std::string>());
-      if (!std::filesystem::is_directory(folder)) {
-        throw LaunchFileError(
-          fmt::format("{}: source mount '{}' folder '{}' is not a folder",
-            source_name, name, folder.string()));
-      }
-      launch.source_mounts.emplace(name, std::move(folder));
-    }
-  }
-  if (const auto it = document.find("window"); it != document.end()) {
-    ReadWindow(*it, launch.window);
-  }
-  if (const auto it = document.find("control"); it != document.end()) {
-    launch.control = LaunchControl {
-      .port = it->value("port", std::uint16_t { 0U }),
-      .exit_when_owner_leaves = it->value("exit_when_owner_leaves", false),
-    };
-  }
-  return launch;
 }
 
-auto ReadLaunchFile(const std::filesystem::path& path) -> PlayerLaunch
+auto LaunchFile::ReadConfig() const -> Result<PlayerConfig, std::string>
 {
-  const auto bytes = serio::ReadPublishedFile(path, kMaxLaunchFileBytes);
-  if (!bytes) {
-    throw LaunchFileError(fmt::format("cannot read launch file '{}': {}",
-      path.string(), bytes.error().message()));
+  const auto document = ReadDocument(path_);
+  if (!document) {
+    return Err(document.error());
   }
-  const auto chars = bytes->Bytes();
-  auto text = std::string(chars.size(), '\0');
-  std::ranges::transform(chars, text.begin(),
-    [](const std::byte byte) -> char { return static_cast<char>(byte); });
-  const auto absolute = std::filesystem::absolute(path);
-  return ParseLaunchFile(text, absolute.parent_path(), path.string());
+
+  auto config = PlayerConfig {};
+  if (const auto it = document->find("window"); it != document->end()) {
+    config.window = ToWindow(*it);
+  }
+  if (const auto it = document->find("control"); it != document->end()) {
+    config.control = ToControl(*it);
+  }
+  if (const auto it = document->find("source_mounts"); it != document->end()) {
+    for (const auto& [name, entry] : it->items()) {
+      auto folder = Resolve(path_.parent_path(), entry.get<std::string>());
+      auto error = std::error_code {};
+      if (!std::filesystem::is_directory(folder, error)) {
+        return Err(
+          fmt::format("{}: source mount '{}' folder '{}' is not a folder",
+            path_.string(), name, folder.string()));
+      }
+      config.source_mounts.emplace(name, std::move(folder));
+    }
+  }
+  return Ok(std::move(config));
+}
+
+auto LaunchFile::ReadContent() const -> Result<GameContent, std::string>
+{
+  const auto document = ReadDocument(path_);
+  if (!document) {
+    return Err(document.error());
+  }
+
+  auto game = GameContent {
+    .mounts = {},
+    .scene = document->at("scene").get<std::string>(),
+  };
+  for (const auto& entry : document->at("mounts")) {
+    game.mounts.push_back(
+      ToMount(Resolve(path_.parent_path(), entry.get<std::string>())));
+  }
+  return Ok(std::move(game));
 }
 
 } // namespace oxygen::player

@@ -8,7 +8,7 @@
   "required": ["schema_version", "mounts", "scene"],
   "properties": {
     "schema_version": {
-      "const": 4
+      "const": 5
     },
     "mounts": {
       "description": "Cooked content, highest precedence last: a file ending in .pak is a PAK file, anything else a loose cooked root.",
@@ -54,15 +54,6 @@
           "type": "integer",
           "minimum": 64,
           "maximum": 16384
-        },
-        "vsync": {
-          "type": "boolean"
-        },
-        "frame_cap": {
-          "description": "Frame rate limit in frames per second; 0 is off.",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 240
         }
       }
     },

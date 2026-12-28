@@ -6,7 +6,6 @@
 
 #include <Windows.h> // IWYU pragma: keep
 
-#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -17,12 +16,12 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <libloaderapi.h>
 #include <minwindef.h>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Clap/Cli.h>
 #include <Oxygen/Clap/Command.h>
 #include <Oxygen/Clap/Fluent/CommandBuilder.h>
@@ -30,6 +29,7 @@
 #include <Oxygen/Clap/Fluent/OptionValueBuilder.h>
 #include <Oxygen/Clap/Option.h>
 #include <Oxygen/Config/EngineConfig.h>
+#include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/Control/ControlServer.h>
@@ -41,7 +41,9 @@
 #include <Oxygen/Host/RuntimeCli.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Player/LaunchFile.h>
+#include <Oxygen/Player/PlayerConfig.h>
 #include <Oxygen/Player/PlayerModule.h>
+#include <Oxygen/Player/Protocol/EventPublisher.h>
 #include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -52,6 +54,8 @@ namespace player = oxygen::player;
 namespace vortex = oxygen::vortex;
 
 using oxygen::AsyncEngine;
+using oxygen::observer_ptr;
+using oxygen::PathFinder;
 using oxygen::PathFinderConfig;
 using oxygen::RendererConfig;
 using oxygen::RendererImplementation;
@@ -64,28 +68,9 @@ using oxygen::graphics::QueueRole;
 
 namespace {
 
-//! Engine settings the command line adds to the launch file.
-struct EngineCli {
-  //! `NAME=VALUE` console variable assignments, applied at startup.
-  std::vector<std::string> cvars;
-  bool verify_hashes { false };
-};
-
-auto MakeEngineOptions(EngineCli& engine) -> std::shared_ptr<Options>
+auto MakeEngineOptions(bool& verify_hashes) -> std::shared_ptr<Options>
 {
   auto options = std::make_shared<Options>("Engine options");
-  options->Add(Option::WithKey("cvar")
-      .About("Set a console variable at startup, e.g. "
-             "--cvar vtx.occlusion.enable=true; repeatable")
-      .Short("c")
-      .Long("cvar")
-      .WithValue<std::string>()
-      .UserFriendlyName("name=value")
-      .Repeatable()
-      .CallOnEachValue([&engine](const std::string& assignment) -> void {
-        engine.cvars.push_back(assignment);
-      })
-      .Build());
   options->Add(Option::WithKey("verify-hashes")
       .About("Verify cooked content hashes when mounting")
       .Long("verify-hashes")
@@ -93,44 +78,10 @@ auto MakeEngineOptions(EngineCli& engine) -> std::shared_ptr<Options>
       .DefaultValue(false)
       .ImplicitValue(true)
       .UserFriendlyName("enabled")
-      .StoreTo(&engine.verify_hashes)
+      .StoreTo(&verify_hashes)
       .Build());
   return options;
 }
-
-//! Adds the `--cvar` assignments to the startup plan.
-/*!
- \throws host::RuntimeCliError for an assignment without `=` or a name.
-*/
-auto ApplyEngineCli(const EngineCli& engine, host::HostConfig& config) -> void
-{
-  config.engine.asset_loader.verify_content_hashes = engine.verify_hashes;
-  for (const auto& assignment : engine.cvars) {
-    const auto separator = assignment.find('=');
-    if (separator == std::string::npos || separator == 0U) {
-      throw host::RuntimeCliError(
-        "--cvar expects name=value, got '" + assignment + "'");
-    }
-    config.startup_cvars.Set(assignment.substr(0U, separator),
-      std::string_view(assignment).substr(separator + 1U));
-  }
-}
-
-auto CVarNames(const EngineCli& engine) -> std::vector<std::string>
-{
-  auto names = std::vector<std::string> {};
-  for (const auto& assignment : engine.cvars) {
-    names.push_back(assignment.substr(0U, assignment.find('=')));
-  }
-  return names;
-}
-
-//! Where the engine finds its shaders and keeps its script bytecode cache.
-struct PlayerPaths {
-  std::filesystem::path root;
-  std::filesystem::path shader_library;
-  std::filesystem::path engine_content_pak;
-};
 
 auto ExecutablePath() -> std::filesystem::path
 {
@@ -149,86 +100,76 @@ auto ExecutablePath() -> std::filesystem::path
   }
 }
 
-//! An installed SDK has `bin/Oxygen.Player.exe` and the shader library and
-//! engine content pak under `share/oxygen`; a build tree uses the engine source
-//! root.
-auto ResolvePlayerPaths() -> PlayerPaths
+//! Where the files of the engine are. An installed SDK has them in
+//! `share/oxygen`, beside the `bin` of the player. In a build tree they are
+//! below the sources of the engine.
+auto EnginePaths() -> PathFinderConfig::Builder
 {
-  const auto install_root = ExecutablePath().parent_path().parent_path();
-  const auto installed_shaders
-    = install_root / "share/oxygen/shaders/shaders.bin";
-  if (std::filesystem::is_regular_file(installed_shaders)) {
-    return {
-      .root = install_root,
-      .shader_library = installed_shaders,
-      .engine_content_pak = install_root / "share/oxygen/engine.pak",
-    };
+  auto sdk_root = ExecutablePath().parent_path().parent_path();
+  constexpr auto kSdkShaders
+    = std::string_view { "share/oxygen/shaders/shaders.bin" };
+  if (std::filesystem::is_regular_file(sdk_root / kSdkShaders)) {
+    return PathFinderConfig::Create()
+      .WithEngineRoot(std::move(sdk_root))
+      .WithShaderLibraryPath(kSdkShaders)
+      .WithEngineContentPakPath("share/oxygen/engine.pak");
   }
-  const auto source_root
-    = std::filesystem::path(std::source_location::current().file_name())
-        .parent_path()
-        .parent_path()
-        .parent_path()
-        .parent_path();
-  return {
-    .root = source_root,
-    .shader_library
-    = PathFinderConfig::DefaultShaderLibraryPathForCurrentBuild(),
-    .engine_content_pak
-    = PathFinderConfig::DefaultEngineContentPakPathForCurrentBuild(),
-  };
+  return PathFinderConfig::Create().WithEngineRoot(
+    std::filesystem::path(std::source_location::current().file_name())
+      .parent_path() // Player
+      .parent_path() // Oxygen
+      .parent_path() // src
+      .parent_path());
 }
 
-auto MakeHostConfig(const player::PlayerLaunch& launch,
-  const oxygen::clap::CommandLineContext& context,
-  host::RuntimeCliState runtime, const EngineCli& engine) -> host::HostConfig
+auto MakePathFinder(const player::PlayerConfig& player_config,
+  const host::RuntimeCliState& runtime) -> PathFinder
 {
-  // Options passed on the command line override the launch file.
-  const auto fps_passed = host::WasPassed(context, "fps");
-  const auto vsync_passed = host::WasPassed(context, "vsync");
-  if (!vsync_passed) {
-    runtime.vsync = launch.window.vsync;
-  }
-  if (!fps_passed) {
-    runtime.target_fps = launch.window.frame_cap;
-  }
+  return host::MakePathFinder(runtime,
+    EnginePaths()
+      .WithSourceMounts(player_config.source_mounts)
+      .WithWorkspace(PathFinderConfig::DefaultWorkspace("player"))
+      .Build());
+}
 
-  const auto paths = ResolvePlayerPaths();
+//! The window of the launch file. The command line wins over it, and a
+//! full-screen window that is given no size keeps the mode of its display.
+auto ApplyWindow(const player::PlayerConfig::Window& window,
+  const bool is_fullscreen_given, host::RuntimeCliState& runtime,
+  host::HostConfig& config) -> void
+{
+  if (!is_fullscreen_given) {
+    runtime.fullscreen
+      = window.mode == player::PlayerConfig::Window::Mode::kBorderless;
+  }
+  if (!runtime.fullscreen) {
+    config.window.resolution
+      = { .width = window.width, .height = window.height };
+  }
+}
+
+auto MakeHostConfig(const player::PlayerConfig& player_config,
+  const bool verify_hashes) -> host::HostConfig
+{
   auto config = host::HostConfig {};
   config.engine.renderer.implementation = RendererImplementation::kVortex;
   config.engine.application = { .name = "Oxygen Player", .version = 1U };
   config.engine.enable_asset_loader = true;
-  // The launch file is the whole input: nothing persists between launches.
-  config.engine.load_console_state = false;
-  config.engine.save_console_state = false;
-  config.engine.scripting.enable_hot_reload = !launch.source_mounts.empty();
-  config.engine.path_finder_config
-    = PathFinderConfig::Create()
-        .WithWorkspaceRoot(paths.root)
-        .WithShaderLibraryPath(paths.shader_library)
-        .WithEngineContentPakPath(paths.engine_content_pak)
-        .WithSourceMounts(launch.source_mounts)
-        .Build();
-  // `--control` overrides the launch file's port.
-  if (launch.control.has_value()) {
+  config.engine.asset_loader.verify_content_hashes = verify_hashes;
+  config.engine.scripting.enable_hot_reload
+    = !player_config.source_mounts.empty();
+  if (player_config.control) {
     config.control = oxygen::control::ControlServerConfig {
-      .port = launch.control->port,
+      .port = player_config.control->port,
       .application = config.engine.application.name,
-      .exit_when_owner_leaves = launch.control->exit_when_owner_leaves,
+      .exit_when_owner_leaves = player_config.control->exit_when_owner_leaves,
     };
   }
-  host::ApplyRuntimeCli(context, runtime, config);
-  config.startup_cvars.Set(
-    "ngin.target_fps", static_cast<std::int64_t>(runtime.target_fps));
-  config.startup_cvars.Set("gfx.vsync", runtime.vsync);
-  // Explicit assignments come last, so they win.
-  ApplyEngineCli(engine, config);
   return config;
 }
 
 auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
-  player::PlayerLaunch launch, std::filesystem::path launch_path,
-  std::vector<std::string> cvar_names) -> void
+  player::LaunchFile launch_file, std::string window_title) -> void
 {
   host::RegisterRequiredModule(engine,
     std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
@@ -240,8 +181,10 @@ auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
     std::make_unique<oxygen::physics::PhysicsModule>(
       oxygen::engine::kPhysicsModulePriority));
   host::RegisterRequiredModule(engine,
-    std::make_unique<player::PlayerModule>(context, std::move(launch),
-      std::move(launch_path), std::move(cvar_names)));
+    std::make_unique<player::PlayerModule>(context, std::move(launch_file),
+      std::move(window_title),
+      std::make_shared<player::EventPublisher>(
+        observer_ptr { context.events.get() })));
 
   constexpr auto kCapabilities
     = vortex::RendererCapabilityFamily::kScenePreparation
@@ -261,22 +204,22 @@ auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
       context.gfx_weak, renderer_config, kCapabilities));
 }
 
-auto Run(const oxygen::clap::CommandLineContext& context,
-  const host::RuntimeCliState& runtime, const EngineCli& engine_cli,
-  const std::string& launch_path) -> int
+auto Run(host::RuntimeCliState& runtime, const bool is_fullscreen_given,
+  const bool verify_hashes, const player::LaunchFile& launch_file) -> int
 {
-  auto launch = player::ReadLaunchFile(launch_path);
-  if (!runtime.resolution.empty()) {
-    // The command line's window size overrides the launch file's.
-    const auto size = host::ParseWindowResolution(runtime.resolution);
-    launch.window.width = size.width;
-    launch.window.height = size.height;
+  const auto player_config = launch_file.ReadConfig();
+  if (!player_config) {
+    LOG_F(ERROR, "{}", player_config.error());
+    return EXIT_FAILURE;
   }
-  auto config = MakeHostConfig(launch, context, runtime, engine_cli);
-  return host::RunHost(std::move(config),
-    [&](AsyncEngine& engine, host::HostContext& host_context) -> void {
-      RegisterModules(engine, host_context, std::move(launch),
-        std::filesystem::absolute(launch_path), CVarNames(engine_cli));
+  const auto path_finder = MakePathFinder(*player_config, runtime);
+  auto config = MakeHostConfig(*player_config, verify_hashes);
+  ApplyWindow(player_config->window, is_fullscreen_given, runtime, config);
+  host::ApplyRuntimeCli(runtime, path_finder, config);
+  return host::RunHost(path_finder, std::move(config),
+    [&](AsyncEngine& engine, host::HostContext& context) -> void {
+      RegisterModules(
+        engine, context, launch_file, player_config->window.title);
     });
 }
 
@@ -285,7 +228,7 @@ auto Run(const oxygen::clap::CommandLineContext& context,
 extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
   auto runtime = host::RuntimeCliState {};
-  auto engine = EngineCli {};
+  auto verify_hashes = false;
   auto launch_path = std::string {};
   auto exit_code = EXIT_FAILURE;
   try {
@@ -311,23 +254,22 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
               .vsync = true,
               .resolution = true,
             }))
-          .WithOptions(MakeEngineOptions(engine))
+          .WithOptions(MakeEngineOptions(verify_hashes))
           .WithOptions(host::MakeGraphicsToolingOptions(runtime))
           .WithOptions(host::MakeGraphicsAdapterOptions(runtime))
           .WithOptions(host::MakeCaptureOptions(runtime))
           .WithOptions(host::MakeAdvancedCaptureOptions(runtime), true);
-    const auto cli = host::BuildCli(
-      "Oxygen.Player", "Plays one cooked Oxygen scene", default_command);
+    const auto cli = host::BuildCli("Oxygen.Player",
+      "Plays the game content of a launch file", default_command);
     const auto context = cli->Parse(args);
     if (host::HandleMetaCommand(context, default_command)) {
       exit_code = EXIT_SUCCESS;
     } else if (launch_path.empty()) {
       LOG_F(ERROR, "CLI error: --launch <file> is required");
     } else {
-      exit_code = Run(context, runtime, engine, launch_path);
+      exit_code = Run(runtime, host::WasPassed(context, "fullscreen"),
+        verify_hashes, player::LaunchFile(launch_path));
     }
-  } catch (const player::LaunchFileError& e) {
-    LOG_F(ERROR, "{}", e.what());
   } catch (const host::RuntimeCliError& e) {
     LOG_F(ERROR, "CLI error: {}", e.what());
   } catch (const CmdLineArgumentsError& e) {

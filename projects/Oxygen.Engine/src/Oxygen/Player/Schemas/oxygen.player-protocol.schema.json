@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "oxygen.player-events.schema.json",
-  "title": "Oxygen player event",
-  "description": "One event Oxygen.Player publishes to the control server's event log: its topic and data. The envelope (seq, frame) and the log and command topics belong to the control server.",
+  "$id": "oxygen.player-protocol.schema.json",
+  "title": "Oxygen player protocol",
+  "description": "What Oxygen.Player adds to the remote control of an engine, whatever carries it. The document is one event: its topic and data. The answer to `ngin.session.begin` is the definition `outcome`.",
   "type": "object",
   "required": ["topic", "data"],
   "properties": {
@@ -25,49 +25,14 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["state"],
-            "properties": {
-              "state": {
-                "description": "stopping means the engine is shutting down.",
-                "enum": [
-                  "session_started",
-                  "scene_loaded",
-                  "scene_failed",
-                  "paused",
-                  "resumed",
-                  "session_ended",
-                  "stopping"
-                ]
+            "oneOf": [
+              {
+                "$ref": "#/definitions/outcome"
               },
-              "scene": {
-                "description": "The session's scene virtual path.",
-                "type": "string"
-              },
-              "message": {
-                "description": "Why the scene failed.",
-                "type": "string"
-              },
-              "code": {
-                "description": "The code of a refused scene, such as player.model_scene, or of launch content that could not be mounted: player.launch.dependency_missing, content_missing, content_refused, source_key_conflict, content_unreadable or mount_failed.",
-                "type": "string"
-              },
-              "refusal": {
-                "$ref": "#/definitions/refusal"
-              },
-              "issues": {
-                "description": "Records of the scene that could not be applied.",
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/issue"
-                }
-              },
-              "camera": {
-                "description": "The camera a loaded scene is viewed through.",
-                "type": "string"
+              {
+                "$ref": "#/definitions/lifecycle"
               }
-            }
+            ]
           }
         }
       }
@@ -132,6 +97,106 @@
     }
   ],
   "definitions": {
+    "lifecycle": {
+      "description": "How the player and its sessions go. stopping means that the program ends, and is about no session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "enum": [
+            "session_started",
+            "paused",
+            "resumed",
+            "session_ended",
+            "stopping"
+          ]
+        },
+        "scene": {
+          "description": "Virtual path of the scene that the session plays.",
+          "type": "string"
+        }
+      }
+    },
+    "outcome": {
+      "description": "What has become of a session: its scene plays, or has failed.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/scene_loaded"
+        },
+        {
+          "$ref": "#/definitions/scene_failed"
+        }
+      ]
+    },
+    "scene_loaded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "scene", "camera"],
+      "properties": {
+        "state": {
+          "const": "scene_loaded"
+        },
+        "scene": {
+          "description": "Virtual path of the scene that the session plays.",
+          "type": "string"
+        },
+        "camera": {
+          "description": "The camera a loaded scene is viewed through.",
+          "type": "string"
+        },
+        "issues": {
+          "description": "Records of the scene that could not be applied.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/issue"
+          }
+        }
+      }
+    },
+    "scene_failed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "scene", "message"],
+      "properties": {
+        "state": {
+          "const": "scene_failed"
+        },
+        "scene": {
+          "description": "Virtual path of the scene that the session plays.",
+          "type": "string"
+        },
+        "message": {
+          "description": "Why the scene failed, for a person.",
+          "type": "string"
+        },
+        "code": {
+          "$ref": "#/definitions/failure_code"
+        },
+        "refusal": {
+          "$ref": "#/definitions/refusal"
+        },
+        "issues": {
+          "description": "Records of the scene that could not be applied.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/issue"
+          }
+        }
+      }
+    },
+    "failure_code": {
+      "description": "Why the scene failed, when there is something to do about it: a model was played on its own, or the content of the launch file was refused.",
+      "enum": [
+        "player.model_scene",
+        "player.launch.content_missing",
+        "player.launch.content_refused",
+        "player.launch.content_unreadable",
+        "player.launch.dependency_missing",
+        "player.launch.source_key_conflict",
+        "player.launch.mount_failed"
+      ]
+    },
     "refusal": {
       "description": "The launch mount that was refused: with player.launch.dependency_missing, the pak and each requirement the layers below it do not meet; with player.launch.source_key_conflict, the source and the mounted one that already has its SourceKey.",
       "type": "object",

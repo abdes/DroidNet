@@ -13,20 +13,23 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json-schema.hpp>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 
 #include <Oxygen/Content/DependencyRequirementError.h>
 #include <Oxygen/Content/SourceKeyConflictError.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/CookedFormatError.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/SourceKey.h>
 #include <Oxygen/Data/StableId.h>
-#include <Oxygen/Player/PlayerProtocol.h>
-#include <Oxygen/Player/SchemaCheck.h>
+#include <Oxygen/Player/Protocol/PlayerProtocol.h>
+#include <Oxygen/Player/SceneFailure.h>
+#include <Oxygen/Player/test/PlayerProtocol_schema.h>
 #include <Oxygen/SceneInstantiation/SceneInstantiation.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Testing/GTest.h>
@@ -36,55 +39,104 @@ namespace {
 
 using nlohmann::json;
 using oxygen::player::DiagnosticData;
-using oxygen::player::EventSchema;
 using oxygen::player::GpuWorkData;
 using oxygen::player::kStatsTopic;
 using oxygen::player::LifecycleData;
 using oxygen::player::LifecycleState;
+using oxygen::player::MountFailure;
+using oxygen::player::SceneFailedData;
+using oxygen::player::SceneFailure;
+using oxygen::player::SceneLoadedData;
 using oxygen::player::StatsData;
 
-//! Checks event data is valid for its topic against the player's event
-//! schema, and returns it.
-auto CheckEvent(const std::string& topic, const json& data) -> json
+//! Expects `data` to be what the schema says about `topic`, and returns it.
+auto CheckEvent(const std::string_view topic, json data) -> json
 {
+  auto validator = nlohmann::json_schema::json_validator {};
+  validator.set_root_schema(
+    json::parse(oxygen::player::testing::kPlayerProtocolSchema));
   const auto event = json { { "topic", topic }, { "data", data } };
-  const auto errors = EventSchema().Validate(event);
-  EXPECT_TRUE(errors.empty()) << event.dump() << "\n"
-                              << (errors.empty() ? "" : errors.front());
+  try {
+    static_cast<void>(validator.validate(event));
+  } catch (const std::exception& violation) {
+    ADD_FAILURE() << event.dump() << "\n" << violation.what();
+  }
   return data;
 }
 
-NOLINT_TEST(PlayerProtocolTest, LifecycleEventsMatchTheSchema)
+auto Outcome(const SceneFailure& failure) -> json
+{
+  return CheckEvent("lifecycle", SceneFailedData("/Scenes/A.oscene", failure));
+}
+
+NOLINT_TEST(PlayerProtocolTest, ASessionStartsPausesAndEnds)
+{
+  const auto states = std::vector<std::pair<LifecycleState, std::string_view>> {
+    { LifecycleState::kSessionStarted, "session_started" },
+    { LifecycleState::kPaused, "paused" },
+    { LifecycleState::kResumed, "resumed" },
+    { LifecycleState::kSessionEnded, "session_ended" },
+  };
+  for (const auto& [state, name] : states) {
+    const auto event
+      = CheckEvent("lifecycle", LifecycleData(state, "/Scenes/A.oscene"));
+
+    EXPECT_EQ(event["state"].get<std::string>(), name);
+    EXPECT_EQ(event["scene"], "/Scenes/A.oscene");
+  }
+}
+
+//! The end of the program is about no session.
+NOLINT_TEST(PlayerProtocolTest, TheEndOfTheProgramNamesNoScene)
+{
+  const auto event
+    = CheckEvent("lifecycle", LifecycleData(LifecycleState::kStopping));
+
+  EXPECT_EQ(event["state"], "stopping");
+  EXPECT_FALSE(event.contains("scene"));
+}
+
+NOLINT_TEST(PlayerProtocolTest, ASceneThatPlaysNamesItsCamera)
+{
+  const auto event
+    = CheckEvent("lifecycle", SceneLoadedData("/Scenes/A.oscene", "Quay", {}));
+
+  EXPECT_EQ(event["state"], "scene_loaded");
+  EXPECT_EQ(event["scene"], "/Scenes/A.oscene");
+  EXPECT_EQ(event["camera"], "Quay");
+  EXPECT_FALSE(event.contains("issues"));
+}
+
+//! An issue says where in the scene it is, when it is about a node.
+NOLINT_TEST(PlayerProtocolTest, IssuesAreListedWithTheirPlace)
 {
   namespace issue_codes = oxygen::instantiation::issue_codes;
+  const auto scene
+    = oxygen::data::AssetKey::FromVirtualPath("/Scenes/A.oscene");
   const auto bulb = oxygen::data::NodeId::FromStableIdentity("/test/Bulb");
-  const auto started = CheckEvent("lifecycle",
-    LifecycleData(LifecycleState::kSessionStarted, "/Scenes/A.oscene"));
-  EXPECT_EQ(started["state"], "session_started");
-  EXPECT_EQ(started["scene"], "/Scenes/A.oscene");
-  EXPECT_FALSE(started.contains("issues"));
-
   const auto issues
     = std::vector<oxygen::instantiation::SceneInstantiationIssue> {
         {
           .code = std::string(issue_codes::kChangeUnresolved),
-          .scene = oxygen::data::AssetKey::FromVirtualPath("/Scenes/A.oscene"),
+          .scene = scene,
           .node_index = 3U,
           .node_path = { bulb },
           .message = "unresolved change",
         },
         {
           .code = std::string(issue_codes::kStartingCameraMissing),
-          .scene = oxygen::data::AssetKey::FromVirtualPath("/Scenes/A.oscene"),
+          .scene = scene,
           .node_index = std::nullopt,
           .node_path = {},
           .message = "no starting camera",
         },
       };
-  const auto failed = CheckEvent("lifecycle",
-    LifecycleData(LifecycleState::kSceneFailed, "/Scenes/A.oscene",
-      "the scene has no camera", issues));
-  EXPECT_EQ(failed["message"], "the scene has no camera");
+
+  const auto played = CheckEvent(
+    "lifecycle", SceneLoadedData("/Scenes/A.oscene", "Quay", issues));
+  const auto failed = Outcome({ .message = "no camera", .issues = issues });
+
+  EXPECT_EQ(played["issues"], failed["issues"]);
   ASSERT_EQ(failed["issues"].size(), 2U);
   EXPECT_EQ(failed["issues"][0]["code"].get<std::string>(),
     issue_codes::kChangeUnresolved);
@@ -92,36 +144,26 @@ NOLINT_TEST(PlayerProtocolTest, LifecycleEventsMatchTheSchema)
   EXPECT_EQ(failed["issues"][0]["node_path"][0], oxygen::data::to_string(bulb));
   EXPECT_FALSE(failed["issues"][1].contains("node_index"));
   EXPECT_FALSE(failed["issues"][1].contains("node_path"));
-
-  // A model scene is refused with its code.
-  const auto refused = CheckEvent("lifecycle",
-    LifecycleData(LifecycleState::kSceneFailed, "/Scenes/Model.oscene",
-      "the scene is a model", {}, oxygen::player::kModelSceneCode));
-  EXPECT_EQ(
-    refused["code"].get<std::string>(), oxygen::player::kModelSceneCode);
-
-  for (const auto state : {
-         LifecycleState::kSceneLoaded,
-         LifecycleState::kPaused,
-         LifecycleState::kResumed,
-         LifecycleState::kSessionEnded,
-         LifecycleState::kStopping,
-       }) {
-    static_cast<void>(CheckEvent("lifecycle", LifecycleData(state)));
-  }
 }
 
-//! The `scene_failed` event of a launch mount refused with `error`.
-auto MountFailedEvent(const std::exception_ptr& error) -> json
+NOLINT_TEST(PlayerProtocolTest, AFailureSaysWhyInWords)
 {
-  auto data = LifecycleData(LifecycleState::kSceneFailed, "/Scenes/A.oscene",
-    "the cooked content could not be mounted", {},
-    oxygen::player::MountFailureCode(error));
-  if (auto refusal = oxygen::player::MountRefusalData(error);
-    !refusal.is_null()) {
-    data["refusal"] = std::move(refusal);
-  }
-  return CheckEvent("lifecycle", data);
+  const auto event = Outcome({ .message = "there is no such scene" });
+
+  EXPECT_EQ(event["state"], "scene_failed");
+  EXPECT_EQ(event["message"], "there is no such scene");
+  EXPECT_FALSE(event.contains("code"));
+  EXPECT_FALSE(event.contains("refusal"));
+}
+
+NOLINT_TEST(PlayerProtocolTest, AModelIsRefusedWithACode)
+{
+  const auto event = Outcome({
+    .reason = SceneFailure::Reason::kModelScene,
+    .message = "the scene is a model",
+  });
+
+  EXPECT_EQ(event["code"], "player.model_scene");
 }
 
 //! A pak whose requirements fail names each one in the refusal.
@@ -154,10 +196,9 @@ NOLINT_TEST(PlayerProtocolTest, UnmetRequirementsAreListedInTheRefusal)
         },
       }));
 
-  const auto event = MountFailedEvent(error);
+  const auto event = Outcome(MountFailure(error));
 
-  EXPECT_EQ(
-    event["code"].get<std::string>(), oxygen::player::kDependencyMissingCode);
+  EXPECT_EQ(event["code"], "player.launch.dependency_missing");
   EXPECT_EQ(event["refusal"]["source"], "Content.pak");
   const auto& requirements = event["refusal"]["requirements"];
   ASSERT_EQ(requirements.size(), 2U);
@@ -178,10 +219,9 @@ NOLINT_TEST(PlayerProtocolTest, SourceKeyConflictNamesBothSources)
     = std::make_exception_ptr(oxygen::content::SourceKeyConflictError(
       oxygen::data::SourceKey {}, "B.pak", "A.pak"));
 
-  const auto event = MountFailedEvent(error);
+  const auto event = Outcome(MountFailure(error));
 
-  EXPECT_EQ(
-    event["code"].get<std::string>(), oxygen::player::kSourceKeyConflictCode);
+  EXPECT_EQ(event["code"], "player.launch.source_key_conflict");
   EXPECT_EQ(event["refusal"]["source"], "B.pak");
   EXPECT_EQ(event["refusal"]["existing_source"], "A.pak");
 }
@@ -196,29 +236,51 @@ NOLINT_TEST(PlayerProtocolTest, EveryMountFailureHasACode)
         {
           std::make_exception_ptr(
             CookedFormatError(CookedDefect::kAbsent, "gone")),
-          oxygen::player::kContentMissingCode,
+          "player.launch.content_missing",
         },
         {
           std::make_exception_ptr(
             CookedFormatError(CookedDefect::kDigestMismatch, "corrupt")),
-          oxygen::player::kContentRefusedCode,
+          "player.launch.content_refused",
         },
         {
           std::make_exception_ptr(std::system_error(
             std::make_error_code(std::errc::permission_denied), "denied")),
-          oxygen::player::kContentUnreadableCode,
+          "player.launch.content_unreadable",
         },
         {
           std::make_exception_ptr(std::runtime_error("other")),
-          oxygen::player::kMountFailedCode,
+          "player.launch.mount_failed",
         },
       };
 
   for (const auto& [error, code] : cases) {
-    const auto event = MountFailedEvent(error);
+    const auto event = Outcome(MountFailure(error));
     EXPECT_EQ(event["code"].get<std::string>(), code);
     EXPECT_FALSE(event.contains("refusal"));
   }
+}
+
+//! A program that only knows the answer to "play" can check it, also when the
+//! scene has failed. The message is not in it: the error has it.
+NOLINT_TEST(PlayerProtocolTest, TheSchemaOfTheAnswerToPlayStandsAlone)
+{
+  auto validator = nlohmann::json_schema::json_validator {};
+  validator.set_root_schema(oxygen::player::PlayAnswerSchema());
+  const auto conflict = MountFailure(
+    std::make_exception_ptr(oxygen::content::SourceKeyConflictError(
+      oxygen::data::SourceKey {}, "B.pak", "A.pak")));
+  auto failed = SceneFailedData("/Scenes/A.oscene", conflict);
+
+  NOLINT_EXPECT_THROW(
+    static_cast<void>(validator.validate(failed)), std::exception);
+  failed.erase("message");
+  NOLINT_EXPECT_NO_THROW(static_cast<void>(validator.validate(failed)));
+  NOLINT_EXPECT_NO_THROW(static_cast<void>(
+    validator.validate(SceneLoadedData("/Scenes/A.oscene", "Quay", {}))));
+  NOLINT_EXPECT_THROW(static_cast<void>(validator.validate(
+                        LifecycleData(LifecycleState::kStopping))),
+    std::exception);
 }
 
 NOLINT_TEST(PlayerProtocolTest, DiagnosticEventsCarryTheDiagnosticJson)
@@ -242,7 +304,7 @@ NOLINT_TEST(PlayerProtocolTest, DiagnosticEventsCarryTheDiagnosticJson)
 
 NOLINT_TEST(PlayerProtocolTest, StatsEventsCarryWholeFramesPerSecond)
 {
-  const auto out = CheckEvent(std::string(kStatsTopic), StatsData(60U));
+  const auto out = CheckEvent(kStatsTopic, StatsData(60U));
 
   EXPECT_EQ(out["fps"], 60);
 }
@@ -253,7 +315,7 @@ NOLINT_TEST(PlayerProtocolTest, GpuWorkEventsMirrorTheSummary)
   auto summary = oxygen::vortex::GpuWorkSummary {};
   summary.revision = 7U;
   summary.window_ms = 500.0F;
-  summary.valid_frames = 30U;
+  summary.valid_frames = oxygen::frame::Count { 30U };
   summary.frame_gpu = { .avg_ms = 6.0F, .max_ms = 8.0F };
   summary.views.push_back({
     .view_id = 2U,

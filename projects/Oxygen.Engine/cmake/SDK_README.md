@@ -6,11 +6,11 @@ checkout is needed to consume it.
 
 ## Run the showcase
 
-From this directory, run `RenderScene.cmd`. It locates the bundled executable and
-content without changing PATH. See [RenderScene](share/oxygen/RenderScene/README.md)
-for scene selection, the [examples project](share/oxygen/Showcase/README.md) for
-the supplied samples, and RenderScene's `Tools` for cooking, packing and playing
-them.
+From this directory, run `RenderScene.cmd`. It locates the bundled executable
+and content without changing PATH. See
+[RenderScene](share/oxygen/RenderScene/README.md) for scene selection, the
+[examples project](share/oxygen/Showcase/README.md) for the supplied samples,
+and RenderScene's `Tools` for cooking, packing and playing them.
 
 ## Build your application
 
@@ -50,8 +50,8 @@ are available as `OXYGEN_SDK_ROOT`, `OXYGEN_RUNTIME_DIR`, and `OXYGEN_DATA_DIR`.
 ## Contract schemas
 
 The content tools are driven through their command lines and JSON files. A tool
-writes these reports, and a consumer validates them against the schema here. Each
-schema states the version it describes.
+writes these reports, and a consumer validates them against the schema here.
+Each schema states the version it describes.
 
 | Report                           | Written by                                |
 | -------------------------------- | ----------------------------------------- |
@@ -65,7 +65,7 @@ schema states the version it describes.
 | `oxygen.cooked-geometries`       | Inspector `geometries`                    |
 | `oxygen.cooked-scripts`          | Inspector `scripts`                       |
 | `oxygen.asset-key-map`           | Inspector `asset-keys`                    |
-| `oxygen.player-events`           | The player's event stream                 |
+| `oxygen.player-protocol`         | What the player tells its launcher        |
 | `oxygen.script-diagnostic`       | Script diagnostics in the player's events |
 
 The other schemas describe what you author: the import manifest, mounts, source

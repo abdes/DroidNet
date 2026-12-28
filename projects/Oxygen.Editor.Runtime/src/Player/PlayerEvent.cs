@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace Oxygen.Editor.Runtime.Player;
 
 /// <summary>
-/// One event the player published to a topic the client subscribed to, as <c>oxygen.player-events.schema.json</c>
+/// One event the player published to a topic the client subscribed to, as <c>oxygen.player-protocol.schema.json</c>
 /// and the control server's README define it.
 /// </summary>
 /// <param name="Sequence">The event's number, increasing by one per event across all topics.</param>

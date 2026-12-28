@@ -11,7 +11,7 @@
 asap_module_declare(
   MODULE_NAME "Oxygen.Player"
   DESCRIPTION
-    "Runs one cooked scene with scripting and input and reports to its launcher"
+    "Plays game content in play sessions, and can be controlled remotely"
 )
 asap_push_module("${META_MODULE_NAME}")
 
@@ -32,14 +32,23 @@ include(JsonSchemaHelpers)
 add_library(
   oxygen-player-core
   STATIC
+  "GameContent.h"
+  "IPlayerListener.h"
   "LaunchFile.cpp"
   "LaunchFile.h"
+  "PlaySession.cpp"
+  "PlaySession.h"
+  "PlayerConfig.h"
   "PlayerModule.cpp"
   "PlayerModule.h"
-  "PlayerProtocol.cpp"
-  "PlayerProtocol.h"
-  "SchemaCheck.cpp"
-  "SchemaCheck.h"
+  "Protocol/EventPublisher.cpp"
+  "Protocol/EventPublisher.h"
+  "Protocol/PlayCommand.cpp"
+  "Protocol/PlayCommand.h"
+  "Protocol/PlayerProtocol.cpp"
+  "Protocol/PlayerProtocol.h"
+  "SceneFailure.cpp"
+  "SceneFailure.h"
 )
 set_target_properties(
   oxygen-player-core
@@ -71,15 +80,24 @@ target_link_libraries(
 oxygen_embed_json_schemas(
   TARGET oxygen-player-core
   OUTPUT_HEADER
-    "${CMAKE_BINARY_DIR}/generated/Oxygen/Player/Internal/PlayerSchemas.h"
+    "${CMAKE_BINARY_DIR}/generated/Oxygen/Player/Internal/LaunchFile_schema.h"
   NAMESPACE "oxygen::player"
   INCLUDE_BASE_DIR "${CMAKE_BINARY_DIR}/generated"
   CHUNK_SIZE 8192
   SCHEMAS
     kPlayerLaunchSchema
     "${CMAKE_CURRENT_SOURCE_DIR}/Schemas/oxygen.player-launch.schema.json"
-    kPlayerEventsSchema
-    "${CMAKE_CURRENT_SOURCE_DIR}/Schemas/oxygen.player-events.schema.json"
+)
+oxygen_embed_json_schemas(
+  TARGET oxygen-player-core
+  OUTPUT_HEADER
+    "${CMAKE_BINARY_DIR}/generated/Oxygen/Player/Internal/PlayerProtocol_schema.h"
+  NAMESPACE "oxygen::player"
+  INCLUDE_BASE_DIR "${CMAKE_BINARY_DIR}/generated"
+  CHUNK_SIZE 8192
+  SCHEMAS
+    kPlayerProtocolSchema
+    "${CMAKE_CURRENT_SOURCE_DIR}/Schemas/oxygen.player-protocol.schema.json"
 )
 
 # The executable. The scene observer sync module and the Direct3D12 backend are
@@ -140,7 +158,7 @@ if(${META_PROJECT_ID}_INSTALL)
   install(
     FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/Schemas/oxygen.player-launch.schema.json"
-      "${CMAKE_CURRENT_SOURCE_DIR}/Schemas/oxygen.player-events.schema.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/Schemas/oxygen.player-protocol.schema.json"
     DESTINATION "${OXYGEN_INSTALL_SCHEMAS}"
     COMPONENT ${META_PROJECT_NAME}_data
   )
