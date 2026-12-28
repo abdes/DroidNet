@@ -3,7 +3,7 @@
 - **Purpose:** What is drawn over the picture of a running program, for those
   who want to look inside it.
 - **Status:** Built.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-28
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -161,8 +161,9 @@ UI sees each key first. If it needs it, because a text field is active or a menu
 is open, the game does not get it. The keys that open the console and the
 palette work always.
 
-A [program that plays](host.md#keys-and-mouse-for-a-program) does not type. Its
-keys go to the game directly.
+The keys that a [program](host.md#keys-and-mouse-for-a-program) presses with
+`input.key` are keys like any other, so the same holds for them. Only
+`input.event` goes past the UI, straight to the game.
 
 ### Drawing it
 
@@ -237,4 +238,5 @@ with the names that exist. The picture stays as it is.
 | F1                  | Hides and shows the strip and the overlays                                          |
 | Alt+4, Alt+3, Alt+2 | Lit, unlit, wireframe                                                               |
 | `` ` ``             | Opens the console. Closes it when its line is empty, and otherwise goes to the line |
+| Escape              | Closes the console, when it is the active window                                    |
 | Ctrl+Shift+P        | The palette                                                                         |

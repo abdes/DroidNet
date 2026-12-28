@@ -24,10 +24,15 @@ namespace oxygen::imgui::consoleui {
 namespace {
 
   constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_NoCollapse;
+  // The flags of ImGui are signed.
+  // NOLINTBEGIN(bugprone-signed-bitwise)
   constexpr ImGuiInputTextFlags kInputFlags
     = ImGuiInputTextFlags_EnterReturnsTrue
     | ImGuiInputTextFlags_CallbackCompletion
     | ImGuiInputTextFlags_CallbackHistory;
+  constexpr ImGuiFocusedFlags kInConsoleFlags
+    = ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy;
+  // NOLINTEND(bugprone-signed-bitwise)
   constexpr float kPanelDefaultWidth = 900.0F;
   constexpr float kPanelDefaultHeight = 420.0F;
   constexpr float kInputWidth = -1.0F;
@@ -146,7 +151,8 @@ auto ConsolePanel::Draw(oxygen::console::Console& console,
   }
   state.SetProcessedExecutionRecordCount(execution_records.size());
 
-  if (ImGui::BeginChild("ConsoleLog", ImVec2(0.0F, -kLogHeightReserve), true)) {
+  if (ImGui::BeginChild("ConsoleLog", ImVec2(0.0F, -kLogHeightReserve),
+        ImGuiChildFlags_Borders)) {
     for (const auto& entry : state.LogEntries()) {
       if (!state.IsSeverityEnabled(entry.severity)) {
         continue;
@@ -222,6 +228,12 @@ auto ConsolePanel::Draw(oxygen::console::Console& console,
   const auto input_line = std::string(input_buffer.data());
   if (ImGui::IsItemActivated()) {
     state.ResetHistoryNavigation();
+  }
+  const auto is_in_console = ImGui::IsWindowFocused(kInConsoleFlags);
+  if (is_in_console && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    run("ui.console close", commands::CommandSource::kKey);
+    ImGui::End();
+    return;
   }
   if (ImGui::IsItemFocused() && input_line.empty()
     && ImGui::IsKeyPressed(ImGuiKey_GraveAccent, false)) {
