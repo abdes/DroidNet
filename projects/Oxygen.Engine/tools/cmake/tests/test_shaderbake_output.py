@@ -43,7 +43,7 @@ class ShaderBakeOutputTests(CommandTestCase):
     def setUp(self) -> None:
         super().setUp()
         # Mirror the repository layout: ShaderBake tracks every include
-        # relative to the workspace, so the include root must live inside it.
+        # relative to the engine root, so the include root must live inside it.
         self.include_root = self.root / "src/Oxygen"
         shutil.copytree(
             ENGINE / "src/Oxygen",
@@ -62,7 +62,7 @@ class ShaderBakeOutputTests(CommandTestCase):
             [
                 EXECUTABLE,
                 "update",
-                "--workspace-root",
+                "--engine-root",
                 self.root,
                 "--shader-root",
                 self.shaders,
@@ -151,7 +151,7 @@ class ShaderBakeOutputTests(CommandTestCase):
             [
                 EXECUTABLE,
                 "update",
-                "--workspace-root",
+                "--engine-root",
                 self.root,
                 "--build-root",
                 self.root / "cache",

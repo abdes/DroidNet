@@ -40,9 +40,9 @@ protected:
 NOLINT_TEST_F(
   ShaderBakeDependenciesTest, ResolveTrackedIncludeUsesOrderedSearchRoots)
 {
-  const auto workspace_root = TempDir() / "workspace";
-  const auto first_root = workspace_root / "includes-first";
-  const auto second_root = workspace_root / "includes-second";
+  const auto engine_root = TempDir() / "engine";
+  const auto first_root = engine_root / "includes-first";
+  const auto second_root = engine_root / "includes-second";
   const auto candidate_rel = std::filesystem::path("Vortex/Shared/Math.hlsli");
   const auto first_file = first_root / candidate_rel;
   const auto second_file = second_root / candidate_rel;
@@ -50,7 +50,7 @@ NOLINT_TEST_F(
   WriteTextFile(second_file, "second");
 
   const auto resolved = ResolveTrackedInclude(L"Vortex/Shared/Math.hlsli",
-    workspace_root, std::array { first_root, second_root });
+    engine_root, std::array { first_root, second_root });
 
   ASSERT_TRUE(resolved.has_value());
   EXPECT_EQ(resolved->absolute_path, first_file.lexically_normal());
@@ -59,14 +59,14 @@ NOLINT_TEST_F(
 }
 
 NOLINT_TEST_F(ShaderBakeDependenciesTest,
-  ComputeFileFingerprintCanonicalizesWorkspaceRelativePath)
+  ComputeFileFingerprintCanonicalizesEngineRelativePath)
 {
-  const auto workspace_root = TempDir() / "workspace";
-  const auto file_path = workspace_root / "src" / "Shaders" / "Vortex"
-    / "Shared" / "Lighting.hlsli";
+  const auto engine_root = TempDir() / "engine";
+  const auto file_path
+    = engine_root / "src" / "Shaders" / "Vortex" / "Shared" / "Lighting.hlsli";
   WriteTextFile(file_path, "float4 main() : SV_Target { return 1; }\n");
 
-  const auto fingerprint = ComputeFileFingerprint(file_path, workspace_root);
+  const auto fingerprint = ComputeFileFingerprint(file_path, engine_root);
 
   EXPECT_EQ(fingerprint.path, "src/Shaders/Vortex/Shared/Lighting.hlsli");
   EXPECT_EQ(fingerprint.size_bytes, std::filesystem::file_size(file_path));
@@ -105,11 +105,11 @@ NOLINT_TEST(
 
 NOLINT_TEST_F(ShaderBakeDependenciesTest, ResolveTrackedIncludeFailsWhenMissing)
 {
-  const auto workspace_root = TempDir() / "workspace";
-  std::filesystem::create_directories(workspace_root / "includes");
+  const auto engine_root = TempDir() / "engine";
+  std::filesystem::create_directories(engine_root / "includes");
 
   const auto resolved = ResolveTrackedInclude(L"Missing/Nope.hlsli",
-    workspace_root, std::array { workspace_root / "includes" });
+    engine_root, std::array { engine_root / "includes" });
 
   EXPECT_FALSE(resolved.has_value());
 }

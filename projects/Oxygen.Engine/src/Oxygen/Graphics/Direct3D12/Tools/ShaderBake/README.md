@@ -18,7 +18,7 @@ For a given invocation, `ShaderBake` owns two output classes:
 
 - Final runtime artifact: `shaders.bin` at the explicit `--out` path.
 - Intermediary build state under `--build-root`:
-  - `state/build-state-v1.json`
+  - `state/build-state-v2.json`
   - `state/manifest-v1.json`
   - `modules/<xx>/<yy>/<request-key>.oxsm`
   - `logs/<request-key>.log` for failed requests
@@ -105,7 +105,7 @@ toolchain. `--json` prints them as one object.
 
 `update`, `rebuild`, and `bake` accept:
 
-- `--workspace-root <path>`: required repository/workspace root.
+- `--engine-root <path>`: required folder of the engine.
 - `--build-root <path>`: required ShaderBake intermediary root.
 - `--out <path>`: required final OXSL archive path.
 - `--shader-root <path>`: optional shader source root. Default:
@@ -130,7 +130,7 @@ toolchain. `--json` prints them as one object.
 
 Path rules:
 
-- Relative paths are resolved against `--workspace-root`.
+- Relative paths are resolved against `--engine-root`.
 - `--build-root` owns all ShaderBake intermediary state.
 - `--out` can be inside or outside the build tree.
 
@@ -171,9 +171,9 @@ Incremental update:
 
 ```powershell
 Oxygen.Graphics.Direct3D12.ShaderBake.exe update `
-  --workspace-root <repo-root> `
+  --engine-root <engine-root> `
   --build-root <build-dir>\shaderbake\Debug `
-  --out <repo-root>\bin\Oxygen\Debug\dev\shaders.bin `
+  --out <engine-root>\bin\Oxygen\Debug\dev\shaders.bin `
   --config debug
 ```
 
@@ -181,9 +181,9 @@ Clean rebuild:
 
 ```powershell
 Oxygen.Graphics.Direct3D12.ShaderBake.exe rebuild `
-  --workspace-root <repo-root> `
+  --engine-root <engine-root> `
   --build-root <build-dir>\shaderbake\Release `
-  --out <repo-root>\bin\Oxygen\Release\production\shaders.bin `
+  --out <engine-root>\bin\Oxygen\Release\production\shaders.bin `
   --config release
 ```
 
@@ -191,9 +191,9 @@ Optimized shaders with debug info, for a GPU crash in a Release run:
 
 ```powershell
 Oxygen.Graphics.Direct3D12.ShaderBake.exe update `
-  --workspace-root <repo-root> `
+  --engine-root <engine-root> `
   --build-root <build-dir>\shaderbake\Release `
-  --out <repo-root>\bin\Oxygen\Release\production\shaders.bin `
+  --out <engine-root>\bin\Oxygen\Release\production\shaders.bin `
   --config release --debug-info embedded
 ```
 
@@ -205,7 +205,7 @@ Inspect a baked archive:
 
 ```powershell
 Oxygen.Graphics.Direct3D12.ShaderBake.exe inspect `
-  --file <repo-root>\bin\Oxygen\Debug\dev\shaders.bin `
+  --file <engine-root>\bin\Oxygen\Debug\dev\shaders.bin `
   --header true `
   --modules true
 ```
@@ -214,7 +214,7 @@ Clear intermediates without touching the final archive:
 
 ```powershell
 Oxygen.Graphics.Direct3D12.ShaderBake.exe clean-cache `
-  --workspace-root <repo-root> `
+  --engine-root <engine-root> `
   --build-root <build-dir>\shaderbake\Debug
 ```
 
@@ -224,7 +224,7 @@ The engine's shader build integrates `ShaderBake` from
 `src/Oxygen/Graphics/Direct3D12/Shaders/CMakeLists.txt` and currently invokes:
 
 ```text
-ShaderBake update --workspace-root <repo-root> --build-root <build-dir>/shaderbake/<configuration> --out <repo-root>/bin/Oxygen/<build-config>/<mode>/shaders.bin --config <debug|release> [--debug-info <kind>]
+ShaderBake update --engine-root <engine-root> --build-root <build-dir>/shaderbake/<configuration> --out <engine-root>/bin/Oxygen/<build-config>/<mode>/shaders.bin --config <debug|release> [--debug-info <kind>]
 ```
 
 `--config` is `debug` for Debug and ASan builds and `release` otherwise.

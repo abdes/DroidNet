@@ -23,7 +23,7 @@ enum class ShaderBakeCommand : uint8_t {
 struct BakeArgs {
   ShaderBakeCommand command { ShaderBakeCommand::kUpdate };
   ShaderCompileProfile profile {};
-  std::filesystem::path workspace_root;
+  std::filesystem::path engine_root;
   std::filesystem::path build_root;
   std::filesystem::path out_file;
   std::filesystem::path shader_source_root;

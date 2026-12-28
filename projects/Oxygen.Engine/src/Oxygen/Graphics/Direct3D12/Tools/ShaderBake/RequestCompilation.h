@@ -19,7 +19,7 @@
 namespace oxygen::graphics::d3d12::tools::shader_bake {
 
 struct RequestCompilerConfig {
-  std::filesystem::path workspace_root;
+  std::filesystem::path engine_root;
   std::filesystem::path shader_source_root;
   ShaderCompileProfile profile {};
   uint64_t toolchain_hash { 0 };

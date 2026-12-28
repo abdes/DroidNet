@@ -63,9 +63,9 @@ class ShaderBakeDirtyAnalysisTest : public oxygen::testing::TempDirTest {
 protected:
   void SetUp() override
   {
-    workspace_root_ = TempDir() / "workspace";
-    shader_root_ = workspace_root_ / "src" / "Oxygen" / "Graphics"
-      / "Direct3D12" / "Shaders";
+    engine_root_ = TempDir() / "engine";
+    shader_root_
+      = engine_root_ / "src" / "Oxygen" / "Graphics" / "Direct3D12" / "Shaders";
     build_root_ = TempDir() / "build";
     out_file_ = TempDir() / "bin" / "shaders.bin";
 
@@ -109,13 +109,12 @@ protected:
     const std::array include_dirs { shader_root_ };
     const auto source_file = shader_root_ / request.request.source_path;
     const auto primary_hash
-      = ComputeFileFingerprint(source_file, workspace_root_).content_hash;
+      = ComputeFileFingerprint(source_file, engine_root_).content_hash;
 
     std::vector<DependencyFingerprint> dependencies;
     dependencies.reserve(dependency_paths.size());
     for (const auto& dependency : dependency_paths) {
-      dependencies.push_back(
-        ComputeFileFingerprint(dependency, workspace_root_));
+      dependencies.push_back(ComputeFileFingerprint(dependency, engine_root_));
     }
 
     return ModuleArtifact {
@@ -137,7 +136,7 @@ protected:
   {
     WriteManifestFile(layout_.manifest_file, BuildManifestSnapshot(requests));
     WriteBuildStateFile(layout_.build_state_file,
-      BuildBuildStateSnapshot(workspace_root_, layout_, artifacts));
+      BuildBuildStateSnapshot(engine_root_, layout_, artifacts));
   }
 
   auto WriteExpectedPdb(const ExpandedShaderRequest& request) -> void
@@ -158,7 +157,7 @@ protected:
       != request.dirty_reasons.end();
   }
 
-  std::filesystem::path workspace_root_;
+  std::filesystem::path engine_root_;
   std::filesystem::path shader_root_;
   std::filesystem::path build_root_;
   std::filesystem::path out_file_;
@@ -190,7 +189,7 @@ NOLINT_TEST_F(ShaderBakeDirtyAnalysisTest, ReusesCleanArtifactWhenInputsMatch)
   WriteExpectedPdb(request);
   WriteTextFile(out_file_, "existing");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { request }, include_dirs, profile_);
 
   ASSERT_EQ(analysis.requests.size(), 1U);
@@ -223,7 +222,7 @@ NOLINT_TEST_F(
   WriteTextFile(
     dependency_file, "float3 EvaluateLighting() { return float3(2, 2, 2); }\n");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { request }, include_dirs, profile_);
 
   EXPECT_TRUE(HasReason(analysis, DirtyReason::kDependencyChanged));
@@ -242,11 +241,11 @@ NOLINT_TEST_F(
   WriteModuleArtifactFile(
     GetModuleArtifactPath(layout_, request.request_key), artifact);
   WriteBuildStateFile(layout_.build_state_file,
-    BuildBuildStateSnapshot(workspace_root_, layout_, std::array { artifact }));
+    BuildBuildStateSnapshot(engine_root_, layout_, std::array { artifact }));
   WriteManifestFile(layout_.manifest_file, ManifestSnapshot {});
   WriteTextFile(out_file_, "existing");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { request }, include_dirs, profile_);
 
   EXPECT_TRUE(HasReason(analysis, DirtyReason::kNewManifestMembership));
@@ -279,12 +278,12 @@ NOLINT_TEST_F(
 
   const std::array all_artifacts { current_artifact, stale_artifact };
   WriteBuildStateFile(layout_.build_state_file,
-    BuildBuildStateSnapshot(workspace_root_, layout_, all_artifacts));
+    BuildBuildStateSnapshot(engine_root_, layout_, all_artifacts));
   WriteManifestFile(layout_.manifest_file,
     BuildManifestSnapshot(std::array { current_request }));
   WriteTextFile(out_file_, "existing");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { current_request }, include_dirs, profile_);
 
   ASSERT_EQ(analysis.stale_artifact_paths.size(), 1U);
@@ -307,7 +306,7 @@ NOLINT_TEST_F(
   PersistState(std::array { request }, std::array { artifact });
   WriteTextFile(out_file_, "existing");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { request }, include_dirs, profile_);
 
   EXPECT_TRUE(HasReason(analysis, DirtyReason::kMissingDebugArtifact));
@@ -329,7 +328,7 @@ NOLINT_TEST_F(
   PersistState(std::array { request }, std::array { artifact });
   WriteTextFile(out_file_, "existing");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { request }, include_dirs, profile_);
 
   EXPECT_FALSE(HasReason(analysis, DirtyReason::kMissingDebugArtifact));
@@ -350,7 +349,7 @@ NOLINT_TEST_F(ShaderBakeDirtyAnalysisTest, ProfileChangeInvalidatesArtifact)
   WriteExpectedPdb(request);
   WriteTextFile(out_file_, "existing");
 
-  const auto analysis = AnalyzeDirtyRequests(workspace_root_, shader_root_,
+  const auto analysis = AnalyzeDirtyRequests(engine_root_, shader_root_,
     layout_, out_file_, std::array { request }, include_dirs,
     MakeShaderCompileProfile(ShaderConfig::kRelease));
 

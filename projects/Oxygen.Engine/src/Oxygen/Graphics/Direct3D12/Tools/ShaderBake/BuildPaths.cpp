@@ -86,7 +86,7 @@ auto GetBuildRootLayout(const std::filesystem::path& build_root)
   return BuildRootLayout {
     .root = build_root,
     .state_dir = state_dir,
-    .build_state_file = state_dir / "build-state-v1.json",
+    .build_state_file = state_dir / "build-state-v2.json",
     .manifest_file = state_dir / "manifest-v1.json",
     .modules_dir = build_root / "modules",
     .logs_dir = build_root / "logs",

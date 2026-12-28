@@ -99,10 +99,10 @@ auto MakePayload(uint64_t first, uint64_t second) -> std::vector<std::byte>
 
 class FakeCompiler final {
 public:
-  FakeCompiler(std::filesystem::path workspace_root,
+  FakeCompiler(std::filesystem::path engine_root,
     std::filesystem::path shader_root,
     std::vector<std::filesystem::path> include_dirs, uint64_t toolchain_hash)
-    : workspace_root_(std::move(workspace_root))
+    : engine_root_(std::move(engine_root))
     , shader_root_(std::move(shader_root))
     , include_dirs_(std::move(include_dirs))
     , toolchain_hash_(toolchain_hash)
@@ -155,7 +155,7 @@ public:
     }
 
     const auto source_file = shader_root_ / request.request.source_path;
-    const auto primary = ComputeFileFingerprint(source_file, workspace_root_);
+    const auto primary = ComputeFileFingerprint(source_file, engine_root_);
 
     uint64_t dependency_seed = 0;
     std::vector<DependencyFingerprint> dependencies;
@@ -164,7 +164,7 @@ public:
       dependencies.reserve(it->second.size());
       for (const auto& dependency_path : it->second) {
         auto fingerprint
-          = ComputeFileFingerprint(dependency_path, workspace_root_);
+          = ComputeFileFingerprint(dependency_path, engine_root_);
         dependency_seed ^= fingerprint.content_hash;
         dependencies.push_back(std::move(fingerprint));
       }
@@ -194,7 +194,7 @@ public:
   }
 
 private:
-  std::filesystem::path workspace_root_;
+  std::filesystem::path engine_root_;
   std::filesystem::path shader_root_;
   std::vector<std::filesystem::path> include_dirs_;
   uint64_t toolchain_hash_ { 0 };
@@ -211,9 +211,9 @@ class ShaderBakeExecutionTest : public oxygen::testing::TempDirTest {
 protected:
   void SetUp() override
   {
-    workspace_root_ = TempDir() / "workspace";
-    shader_root_ = workspace_root_ / "src" / "Oxygen" / "Graphics"
-      / "Direct3D12" / "Shaders";
+    engine_root_ = TempDir() / "engine";
+    shader_root_
+      = engine_root_ / "src" / "Oxygen" / "Graphics" / "Direct3D12" / "Shaders";
     build_root_ = TempDir() / "build";
     out_file_ = TempDir() / "bin" / "shaders.bin";
     include_dirs_ = { shader_root_ };
@@ -254,7 +254,7 @@ protected:
   {
     return ExecutionOptions {
       .profile = compiler.Profile(),
-      .workspace_root = workspace_root_,
+      .engine_root = engine_root_,
       .shader_source_root = shader_root_,
       .final_archive_path
       = out_file_override.empty() ? out_file_ : out_file_override,
@@ -289,7 +289,7 @@ protected:
   }
 
   const uint64_t toolchain_hash_ = 0x1234567890ABCDEFULL;
-  std::filesystem::path workspace_root_;
+  std::filesystem::path engine_root_;
   std::filesystem::path shader_root_;
   std::filesystem::path build_root_;
   std::filesystem::path out_file_;
@@ -342,7 +342,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest, UnchangedUpdateIsSilentUnlessVerbose)
   WriteTextFile(shader_root_ / request.request.source_path,
     "float4 PS() : SV_Target { return 1; }\n");
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   const auto options = MakeOptions(requests, compiler);
   ASSERT_HAS_VALUE(ExecuteUpdate(options));
   EXPECT_TRUE(capture.Contains("Wrote 1 modules"));
@@ -381,7 +381,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest, UpdateRecompilesOnlyEditedLeafRequest)
     "float4 PS() : SV_Target { return 2; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
 
   const auto first_run = ExecuteUpdate(MakeOptions(requests, compiler));
   ASSERT_HAS_VALUE(first_run);
@@ -416,7 +416,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest, UpdateRecompilesRequestWithMissingPdb)
     "float4 PS() : SV_Target { return 1; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   ASSERT_TRUE(ExecuteUpdate(MakeOptions(requests, compiler)).has_value());
 
   const auto pdb_path = GetRequestPdbPath(out_file_, request);
@@ -439,7 +439,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest, ProfileWithoutPdbsRemovesStaleSidecars)
     "float4 PS() : SV_Target { return 1; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   ASSERT_TRUE(ExecuteUpdate(MakeOptions(requests, compiler)).has_value());
   const auto pdb_path = GetRequestPdbPath(out_file_, request);
   ASSERT_TRUE(std::filesystem::exists(pdb_path));
@@ -478,7 +478,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest,
   WriteTextFile(unrelated_include, "float3 EvalFog() { return 2; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   compiler.SetDependencies(first.request_key, { shared_include });
   compiler.SetDependencies(second.request_key, { shared_include });
   compiler.SetDependencies(third.request_key, { unrelated_include });
@@ -512,7 +512,7 @@ NOLINT_TEST_F(
     "float4 PS() : SV_Target { return 2; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   ASSERT_TRUE(
     ExecuteUpdate(MakeOptions(initial_requests, compiler)).has_value());
   const auto stale_artifact_path
@@ -553,7 +553,7 @@ NOLINT_TEST_F(
     "float4 PS() : SV_Target { return 2; }\n");
 
   FakeCompiler update_compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   ASSERT_TRUE(
     ExecuteUpdate(MakeOptions(requests, update_compiler)).has_value());
   const auto update_bytes = ReadFileBytes(out_file_);
@@ -562,10 +562,10 @@ NOLINT_TEST_F(
   const auto rebuild_out = TempDir() / "bin" / "rebuild-shaders.bin";
   EnsureBuildRootLayout(rebuild_layout);
   FakeCompiler rebuild_compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   const ExecutionOptions rebuild_options {
     .profile = rebuild_compiler.Profile(),
-    .workspace_root = workspace_root_,
+    .engine_root = engine_root_,
     .shader_source_root = shader_root_,
     .final_archive_path = rebuild_out,
     .layout = rebuild_layout,
@@ -599,7 +599,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest,
     "float4 PS() : SV_Target { return 2; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   ASSERT_TRUE(ExecuteUpdate(MakeOptions(requests, compiler)).has_value());
 
   const auto archive_before = ReadFileBytes(out_file_);
@@ -638,7 +638,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest,
     "float4 PS() : SV_Target { return 2; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   ASSERT_TRUE(ExecuteUpdate(MakeOptions(requests, compiler)).has_value());
 
   const auto archive_before = ReadFileBytes(out_file_);
@@ -668,7 +668,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest, ReleaseProfileWritesFailureLogs)
     "float4 PS() : SV_Target { return 1; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   compiler.SetProfile(MakeShaderCompileProfile(ShaderConfig::kRelease));
   compiler.FailRequest(request.request_key, "synthetic release failure");
 
@@ -724,7 +724,7 @@ NOLINT_TEST_F(ShaderBakeExecutionTest,
     "float4 PS() : SV_Target { return 2; }\n");
 
   FakeCompiler compiler(
-    workspace_root_, shader_root_, include_dirs_, toolchain_hash_);
+    engine_root_, shader_root_, include_dirs_, toolchain_hash_);
   const auto first_artifact = compiler(first, 1, 2).artifact;
   const auto second_artifact = compiler(second, 2, 2).artifact;
   ASSERT_HAS_VALUE(first_artifact);

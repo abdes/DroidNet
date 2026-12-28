@@ -53,7 +53,7 @@ struct DirtyAnalysisResult {
 };
 
 [[nodiscard]] auto AnalyzeDirtyRequests(
-  const std::filesystem::path& workspace_root,
+  const std::filesystem::path& engine_root,
   const std::filesystem::path& shader_source_root,
   const BuildRootLayout& layout,
   const std::filesystem::path& final_archive_path,

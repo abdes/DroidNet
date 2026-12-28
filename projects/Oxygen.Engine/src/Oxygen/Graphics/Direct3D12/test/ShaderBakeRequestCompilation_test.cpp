@@ -47,7 +47,7 @@ struct IncludedHeader {
 };
 
 //! The bound-view header and every header it includes. Each must lie in the
-//! test's own root, since the bake refuses includes outside its workspace.
+//! test's own root, since the bake refuses includes outside its engine root.
 constexpr auto kIncludedHeaders = std::to_array<IncludedHeader>({
   { .include_root = OXYGEN_ENGINE_SHADER_ROOT, .path = kBoundViewHeader },
   {
@@ -110,7 +110,7 @@ protected:
     };
     const std::array include_dirs { TempDir() };
     const RequestCompilerConfig config {
-      .workspace_root = TempDir(),
+      .engine_root = TempDir(),
       .shader_source_root = TempDir(),
       .profile
       = MakeShaderCompileProfile(ShaderConfig::kDebug, ShaderDebugInfo::kNone),

@@ -33,28 +33,28 @@ namespace {
 
 } // namespace
 
-auto CanonicalizeWorkspaceRelativePath(const std::filesystem::path& file_path,
-  const std::filesystem::path& workspace_root) -> std::string
+auto CanonicalizeEngineRelativePath(const std::filesystem::path& file_path,
+  const std::filesystem::path& engine_root) -> std::string
 {
   const auto normalized_file = file_path.lexically_normal();
-  const auto normalized_root = workspace_root.lexically_normal();
+  const auto normalized_root = engine_root.lexically_normal();
   if (!normalized_file.is_absolute()) {
-    throw std::runtime_error(
-      "dependency path must be absolute before workspace canonicalization");
+    throw std::runtime_error("dependency path must be absolute before it is "
+                             "made relative to the engine root");
   }
   if (!normalized_root.is_absolute()) {
     throw std::runtime_error(
-      "workspace root must be absolute before dependency canonicalization");
+      "engine root must be absolute before dependency canonicalization");
   }
 
   const auto relative = normalized_file.lexically_relative(normalized_root);
   if (relative.empty()) {
     throw std::runtime_error(
-      "dependency path cannot be relativized against workspace root");
+      "dependency path cannot be relativized against engine root");
   }
   for (const auto& part : relative) {
     if (part == "..") {
-      throw std::runtime_error("dependency path escapes workspace root");
+      throw std::runtime_error("dependency path escapes engine root");
     }
   }
 
@@ -66,7 +66,7 @@ auto CanonicalizeWorkspaceRelativePath(const std::filesystem::path& file_path,
 }
 
 auto ComputeFileFingerprint(const std::filesystem::path& file_path,
-  const std::filesystem::path& workspace_root) -> DependencyFingerprint
+  const std::filesystem::path& engine_root) -> DependencyFingerprint
 {
   const auto normalized_file = file_path.lexically_normal();
 
@@ -80,7 +80,7 @@ auto ComputeFileFingerprint(const std::filesystem::path& file_path,
   const auto file = ReadFileBytes(normalized_file, "file");
   const auto bytes = file.Bytes();
   return DependencyFingerprint {
-    .path = CanonicalizeWorkspaceRelativePath(file_path, workspace_root),
+    .path = CanonicalizeEngineRelativePath(file_path, engine_root),
     .content_hash = oxygen::ComputeFNV1a64(bytes.data(), bytes.size()),
     .size_bytes = file_size,
     .write_time_utc = GetWriteTimeUtcTicks(normalized_file),

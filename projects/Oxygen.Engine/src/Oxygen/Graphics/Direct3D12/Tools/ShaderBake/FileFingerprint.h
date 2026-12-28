@@ -21,12 +21,12 @@ struct DependencyFingerprint {
   auto operator==(const DependencyFingerprint&) const -> bool = default;
 };
 
-[[nodiscard]] auto CanonicalizeWorkspaceRelativePath(
+[[nodiscard]] auto CanonicalizeEngineRelativePath(
   const std::filesystem::path& file_path,
-  const std::filesystem::path& workspace_root) -> std::string;
+  const std::filesystem::path& engine_root) -> std::string;
 
 [[nodiscard]] auto ComputeFileFingerprint(
   const std::filesystem::path& file_path,
-  const std::filesystem::path& workspace_root) -> DependencyFingerprint;
+  const std::filesystem::path& engine_root) -> DependencyFingerprint;
 
 } // namespace oxygen::graphics::d3d12::tools::shader_bake

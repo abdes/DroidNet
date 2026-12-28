@@ -70,7 +70,7 @@ auto BakeShaderLibrary(const BakeArgs& args) -> int
   auto include_dirs = BuildIncludeDirs(args);
   const ExecutionOptions options {
     .profile = args.profile,
-    .workspace_root = args.workspace_root,
+    .engine_root = args.engine_root,
     .shader_source_root = args.shader_source_root,
     .final_archive_path = args.out_file,
     .layout = layout,
@@ -82,7 +82,7 @@ auto BakeShaderLibrary(const BakeArgs& args) -> int
         const size_t total_count) -> RequestCompileOutcome {
       return CompileExpandedShaderRequest(
         RequestCompilerConfig {
-          .workspace_root = args.workspace_root,
+          .engine_root = args.engine_root,
           .shader_source_root = args.shader_source_root,
           .profile = args.profile,
           .toolchain_hash = toolchain_hash,

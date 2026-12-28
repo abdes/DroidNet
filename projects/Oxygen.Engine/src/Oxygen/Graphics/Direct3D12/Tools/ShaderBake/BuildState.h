@@ -27,7 +27,7 @@ struct BuildStateModuleRecord {
 };
 
 struct BuildStateSnapshot {
-  std::filesystem::path workspace_root;
+  std::filesystem::path engine_root;
   std::filesystem::path build_root;
   std::vector<BuildStateModuleRecord> modules;
 
@@ -35,7 +35,7 @@ struct BuildStateSnapshot {
 };
 
 [[nodiscard]] auto BuildBuildStateSnapshot(
-  const std::filesystem::path& workspace_root, const BuildRootLayout& layout,
+  const std::filesystem::path& engine_root, const BuildRootLayout& layout,
   std::span<const ModuleArtifact> artifacts) -> BuildStateSnapshot;
 
 auto WriteBuildStateFile(const std::filesystem::path& build_state_path,
@@ -45,11 +45,11 @@ auto WriteBuildStateFile(const std::filesystem::path& build_state_path,
   const std::filesystem::path& build_state_path) -> BuildStateSnapshot;
 
 [[nodiscard]] auto ScanModulesForBuildState(
-  const std::filesystem::path& workspace_root, const BuildRootLayout& layout)
+  const std::filesystem::path& engine_root, const BuildRootLayout& layout)
   -> BuildStateSnapshot;
 
 [[nodiscard]] auto LoadOrRecoverBuildStateFile(
-  const std::filesystem::path& workspace_root, const BuildRootLayout& layout)
+  const std::filesystem::path& engine_root, const BuildRootLayout& layout)
   -> BuildStateSnapshot;
 
 } // namespace oxygen::graphics::d3d12::tools::shader_bake

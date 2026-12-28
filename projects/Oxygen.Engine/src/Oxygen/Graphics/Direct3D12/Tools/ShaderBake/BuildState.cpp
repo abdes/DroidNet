@@ -34,7 +34,7 @@ namespace {
 
   using nlohmann::json;
 
-  constexpr uint32_t kBuildStateSchemaVersion = 1;
+  constexpr uint32_t kBuildStateSchemaVersion = 2;
   constexpr uint32_t kShaderBakeStateVersion = 1;
 
   //! The request key stored as hex in the field `field` of `object`.
@@ -271,7 +271,7 @@ namespace {
     -> BuildStateSnapshot
   {
     BuildStateSnapshot validated {
-      .workspace_root = state.workspace_root.lexically_normal(),
+      .engine_root = state.engine_root.lexically_normal(),
       .build_root = state.build_root.lexically_normal(),
       .modules = state.modules,
     };
@@ -292,22 +292,22 @@ namespace {
   }
 
   auto SnapshotMatchesLayout(const BuildStateSnapshot& state,
-    const std::filesystem::path& workspace_root, const BuildRootLayout& layout)
+    const std::filesystem::path& engine_root, const BuildRootLayout& layout)
     -> bool
   {
-    return state.workspace_root.lexically_normal()
-      == workspace_root.lexically_normal()
+    return state.engine_root.lexically_normal()
+      == engine_root.lexically_normal()
       && state.build_root.lexically_normal() == layout.root.lexically_normal();
   }
 
 } // namespace
 
-auto BuildBuildStateSnapshot(const std::filesystem::path& workspace_root,
+auto BuildBuildStateSnapshot(const std::filesystem::path& engine_root,
   const BuildRootLayout& layout, std::span<const ModuleArtifact> artifacts)
   -> BuildStateSnapshot
 {
   BuildStateSnapshot state {
-    .workspace_root = workspace_root.lexically_normal(),
+    .engine_root = engine_root.lexically_normal(),
     .build_root = layout.root.lexically_normal(),
   };
   state.modules.reserve(artifacts.size());
@@ -343,7 +343,7 @@ auto WriteBuildStateFile(const std::filesystem::path& build_state_path,
   auto payload = json {
     { "schema_version", kBuildStateSchemaVersion },
     { "shaderbake_version", kShaderBakeStateVersion },
-    { "workspace_root", validated.workspace_root.generic_string() },
+    { "engine_root", validated.engine_root.generic_string() },
     { "build_root", validated.build_root.generic_string() },
     { "module_count", validated.modules.size() },
     { "modules", std::move(modules_json) },
@@ -383,8 +383,8 @@ auto ReadBuildStateFile(const std::filesystem::path& build_state_path)
     }
 
     BuildStateSnapshot state {
-      .workspace_root
-      = std::filesystem::path(payload.at("workspace_root").get<std::string>()),
+      .engine_root
+      = std::filesystem::path(payload.at("engine_root").get<std::string>()),
       .build_root
       = std::filesystem::path(payload.at("build_root").get<std::string>()),
     };
@@ -414,11 +414,11 @@ auto ReadBuildStateFile(const std::filesystem::path& build_state_path)
   }
 }
 
-auto ScanModulesForBuildState(const std::filesystem::path& workspace_root,
+auto ScanModulesForBuildState(const std::filesystem::path& engine_root,
   const BuildRootLayout& layout) -> BuildStateSnapshot
 {
   BuildStateSnapshot state {
-    .workspace_root = workspace_root.lexically_normal(),
+    .engine_root = engine_root.lexically_normal(),
     .build_root = layout.root.lexically_normal(),
   };
 
@@ -451,12 +451,12 @@ auto ScanModulesForBuildState(const std::filesystem::path& workspace_root,
   return state;
 }
 
-auto LoadOrRecoverBuildStateFile(const std::filesystem::path& workspace_root,
+auto LoadOrRecoverBuildStateFile(const std::filesystem::path& engine_root,
   const BuildRootLayout& layout) -> BuildStateSnapshot
 {
   try {
     const auto state = ReadBuildStateFile(layout.build_state_file);
-    if (SnapshotMatchesLayout(state, workspace_root, layout)) {
+    if (SnapshotMatchesLayout(state, engine_root, layout)) {
       return state;
     }
   } catch (const std::exception& error) {
@@ -465,7 +465,7 @@ auto LoadOrRecoverBuildStateFile(const std::filesystem::path& workspace_root,
       INFO, "Rebuilding the build state from its modules: {}", error.what());
   }
 
-  return ScanModulesForBuildState(workspace_root, layout);
+  return ScanModulesForBuildState(engine_root, layout);
 }
 
 } // namespace oxygen::graphics::d3d12::tools::shader_bake

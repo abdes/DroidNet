@@ -45,13 +45,13 @@ private:
 };
 
 [[nodiscard]] auto ResolveTrackedInclude(std::wstring_view requested_filename,
-  const std::filesystem::path& workspace_root,
+  const std::filesystem::path& engine_root,
   std::span<const std::filesystem::path> include_dirs)
   -> std::optional<ResolvedInclude>;
 
 class TrackingIncludeHandler final : public IDxcIncludeHandler {
 public:
-  TrackingIncludeHandler(IDxcUtils& utils, std::filesystem::path workspace_root,
+  TrackingIncludeHandler(IDxcUtils& utils, std::filesystem::path engine_root,
     std::span<const std::filesystem::path> include_dirs);
 
   auto STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppvObject)
@@ -70,7 +70,7 @@ public:
 private:
   std::atomic<ULONG> ref_count_ { 1 };
   Microsoft::WRL::ComPtr<IDxcUtils> utils_;
-  std::filesystem::path workspace_root_;
+  std::filesystem::path engine_root_;
   std::vector<std::filesystem::path> include_dirs_;
   TrackingDependencyRecorder recorder_;
 };

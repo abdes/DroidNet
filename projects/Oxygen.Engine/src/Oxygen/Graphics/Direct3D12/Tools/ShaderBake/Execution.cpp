@@ -230,8 +230,7 @@ namespace {
     const ManifestSnapshot& manifest_snapshot) -> void
   {
     WriteBuildStateFile(options.layout.build_state_file,
-      BuildBuildStateSnapshot(
-        options.workspace_root, options.layout, artifacts));
+      BuildBuildStateSnapshot(options.engine_root, options.layout, artifacts));
     WriteManifestFile(options.layout.manifest_file, manifest_snapshot);
   }
 
@@ -240,7 +239,7 @@ namespace {
 auto ExecuteUpdate(const ExecutionOptions& options)
   -> std::optional<ExecutionResult>
 {
-  auto dirty_analysis = AnalyzeDirtyRequests(options.workspace_root,
+  auto dirty_analysis = AnalyzeDirtyRequests(options.engine_root,
     options.shader_source_root, options.layout, options.final_archive_path,
     options.requests, options.include_dirs, options.profile);
 

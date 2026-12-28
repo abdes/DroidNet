@@ -19,7 +19,7 @@ endif()
 execute_process(
   COMMAND
     ${OXYGEN_SHADERBAKE_RUNTIME} "${OXYGEN_SHADERBAKE_EXECUTABLE}" update
-    --workspace-root "${OXYGEN_SHADERBAKE_WORKSPACE}" --build-root
+    --engine-root "${OXYGEN_SHADERBAKE_ENGINE_ROOT}" --build-root
     "${OXYGEN_SHADERBAKE_CACHE}" --out "${OXYGEN_SHADERBAKE_OUTPUT}" --config
     "${OXYGEN_SHADERBAKE_CONFIG}" ${_debug_info_args}
   RESULT_VARIABLE _result

@@ -247,7 +247,7 @@ flag is added later.
 
 All build commands (`update`, `rebuild`, `clean-cache`) accept:
 
-- `--workspace-root <path>`
+- `--engine-root <path>`
 - `--build-root <path>`
 - `--out <path>`
 
@@ -264,7 +264,7 @@ Required by `update` and `rebuild`:
 
 Resolution rules:
 
-1. Relative paths are resolved against `--workspace-root`.
+1. Relative paths are resolved against `--engine-root`.
 2. `--build-root` is the root for all ShaderBake intermediary outputs.
 3. `--out` is the final archive path. It may be inside or outside the build
    tree.
@@ -278,7 +278,7 @@ For a given `--build-root`, ShaderBake owns this subtree:
 ```text
 <build-root>/
   state/
-    build-state-v1.json
+    build-state-v2.json
     manifest-v1.json
   modules/
     ab/
@@ -291,7 +291,7 @@ For a given `--build-root`, ShaderBake owns this subtree:
 
 Rules:
 
-1. `state/build-state-v1.json` is the authoritative incremental state file.
+1. `state/build-state-v2.json` is the authoritative incremental state file.
 2. `state/manifest-v1.json` is the last successful expanded catalog snapshot.
 3. `modules/` stores one module artifact per request key.
 4. Module artifacts are sharded into two directory levels using the first four
@@ -393,7 +393,7 @@ scanning.
 
 Each dependency fingerprint stores:
 
-- canonical workspace-relative path,
+- canonical path relative to the engine root,
 - content hash (FNV-1a 64-bit over raw file bytes),
 - file size in bytes,
 - last write time in UTC ticks (platform file-time resolution).
@@ -469,15 +469,15 @@ Rules:
 
 ### 11.1 Build State Index
 
-`build-state-v1.json` is UTF-8 JSON with no comments.
+`build-state-v2.json` is UTF-8 JSON with no comments.
 
 Required top-level fields:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "shaderbake_version": 1,
-  "workspace_root": "...",
+  "engine_root": "...",
   "build_root": "...",
   "module_count": 0,
   "modules": []
@@ -689,7 +689,7 @@ separators are platform-dependent):
 
 ```text
 ShaderBake update
-  --workspace-root <repo-root>
+  --engine-root <engine-root>
   --build-root <active-build-dir>/shaderbake
   --out <final-shader-library-path>
 ```

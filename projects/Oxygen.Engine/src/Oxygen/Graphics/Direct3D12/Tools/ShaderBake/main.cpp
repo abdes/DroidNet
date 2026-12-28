@@ -71,7 +71,7 @@ using oxygen::graphics::d3d12::tools::shader_bake::ShaderDebugInfo;
 
 struct BakeCliStorage {
   bool verbose { false };
-  std::string workspace_root_string;
+  std::string engine_root_string;
   std::string build_root_string;
   std::string out_file_string;
   std::string shader_root_string;
@@ -106,29 +106,29 @@ auto AddBakeOptions(
         .StoreTo(&storage.verbose)
         .DefaultValue(false)
         .Build())
-    .WithOption(OptionBuilder("workspace_root")
-        .Long("workspace-root")
-        .About("Workspace root (repo root).")
+    .WithOption(OptionBuilder("engine_root")
+        .Long("engine-root")
+        .About("Folder of the engine.")
         .WithValue<std::string>()
-        .StoreTo(&storage.workspace_root_string)
+        .StoreTo(&storage.engine_root_string)
         .Build())
     .WithOption(OptionBuilder("build_root")
         .Long("build-root")
         .About("Build root for ShaderBake intermediary state (relative to "
-               "workspace root if relative).")
+               "engine root if relative).")
         .WithValue<std::string>()
         .StoreTo(&storage.build_root_string)
         .Build())
     .WithOption(OptionBuilder("shader_root")
         .Long("shader-root")
-        .About("Shader source root (relative to workspace root "
+        .About("Shader source root (relative to engine root "
                "if relative).")
         .WithValue<std::string>()
         .StoreTo(&storage.shader_root_string)
         .Build())
     .WithOption(OptionBuilder("oxygen_include_root")
         .Long("oxygen-include-root")
-        .About("Oxygen include root (relative to workspace "
+        .About("Oxygen include root (relative to engine "
                "root if relative).")
         .WithValue<std::string>()
         .StoreTo(&storage.oxygen_include_root_string)
@@ -136,13 +136,13 @@ auto AddBakeOptions(
     .WithOption(OptionBuilder("include_dir")
         .Long("include-dir")
         .About("Additional include directory (relative to "
-               "workspace root if relative). Can be repeated.")
+               "engine root if relative). Can be repeated.")
         .WithValue<std::string>()
         .Repeatable()
         .Build())
     .WithOption(OptionBuilder("out")
         .Long("out")
-        .About("Output shaders.bin path (relative to workspace "
+        .About("Output shaders.bin path (relative to engine "
                "root if relative).")
         .WithValue<std::string>()
         .StoreTo(&storage.out_file_string)
@@ -254,42 +254,42 @@ auto ParseBakeArgs(const BakeCliStorage& storage,
   const oxygen::clap::CommandLineContext& context,
   const ShaderBakeCommand command) -> BakeArgs
 {
-  std::filesystem::path workspace_root(storage.workspace_root_string);
+  std::filesystem::path engine_root(storage.engine_root_string);
   std::filesystem::path build_root(storage.build_root_string);
   std::filesystem::path out_file(storage.out_file_string);
   std::filesystem::path shader_root(storage.shader_root_string);
   std::filesystem::path oxygen_include_root(storage.oxygen_include_root_string);
 
-  if (workspace_root.empty()) {
-    throw std::runtime_error("--workspace-root is required");
+  if (engine_root.empty()) {
+    throw std::runtime_error("--engine-root is required");
   }
 
   if (build_root.empty()) {
     throw std::runtime_error("--build-root is required");
   }
   if (build_root.is_relative()) {
-    build_root = workspace_root / build_root;
+    build_root = engine_root / build_root;
   }
 
   if (shader_root.empty()) {
     shader_root = std::filesystem::path(kDefaultShaderSourceRoot);
   }
   if (shader_root.is_relative()) {
-    shader_root = workspace_root / shader_root;
+    shader_root = engine_root / shader_root;
   }
 
   if (oxygen_include_root.empty()) {
     oxygen_include_root = std::filesystem::path(kDefaultOxygenIncludeRoot);
   }
   if (oxygen_include_root.is_relative()) {
-    oxygen_include_root = workspace_root / oxygen_include_root;
+    oxygen_include_root = engine_root / oxygen_include_root;
   }
 
   std::vector<std::filesystem::path> extra_include_dirs;
   for (const auto& value : context.ovm.ValuesOf("include_dir")) {
     std::filesystem::path include_dir(value.GetAs<std::string>());
     if (include_dir.is_relative()) {
-      include_dir = workspace_root / include_dir;
+      include_dir = engine_root / include_dir;
     }
     extra_include_dirs.push_back(std::move(include_dir));
   }
@@ -302,13 +302,13 @@ auto ParseBakeArgs(const BakeCliStorage& storage,
     }
   }
   if (out_file.is_relative()) {
-    out_file = workspace_root / out_file;
+    out_file = engine_root / out_file;
   }
 
   return BakeArgs {
     .command = command,
     .profile = ParseCompileProfile(storage, command),
-    .workspace_root = std::move(workspace_root),
+    .engine_root = std::move(engine_root),
     .build_root = std::move(build_root),
     .out_file = std::move(out_file),
     .shader_source_root = std::move(shader_root),

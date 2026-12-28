@@ -536,7 +536,7 @@ auto DxcShaderCompiler::CompileFromSource(const std::u8string& shader_source,
   // A COM object frees itself on its last Release: the ComPtr owns the initial
   // reference, and DXC may take more while it compiles.
   auto owned_handler = std::make_unique<TrackingIncludeHandler>(
-    *utils, options.workspace_root, options.include_dirs);
+    *utils, options.engine_root, options.include_dirs);
   auto& include_handler = *owned_handler;
   ComPtr<IDxcIncludeHandler> include_handler_reference;
   include_handler_reference.Attach(owned_handler.release());

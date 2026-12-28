@@ -88,11 +88,11 @@ namespace {
     return static_cast<int64_t>(write_time.time_since_epoch().count());
   }
 
-  auto MatchesDependencyFingerprint(const std::filesystem::path& workspace_root,
+  auto MatchesDependencyFingerprint(const std::filesystem::path& engine_root,
     const DependencyFingerprint& dependency) -> bool
   {
     const auto absolute_path
-      = (workspace_root / std::filesystem::path(dependency.path))
+      = (engine_root / std::filesystem::path(dependency.path))
           .lexically_normal();
 
     std::error_code ec;
@@ -116,11 +116,11 @@ namespace {
       return true;
     }
 
-    const auto current = ComputeFileFingerprint(absolute_path, workspace_root);
+    const auto current = ComputeFileFingerprint(absolute_path, engine_root);
     return current.content_hash == dependency.content_hash;
   }
 
-  auto AnalyzeOneRequest(const std::filesystem::path& workspace_root,
+  auto AnalyzeOneRequest(const std::filesystem::path& engine_root,
     const std::filesystem::path& shader_source_root,
     std::span<const std::filesystem::path> include_dirs,
     const bool has_previous_manifest,
@@ -170,14 +170,14 @@ namespace {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(source_path, ec) || ec) {
       analysis.dirty_reasons.push_back(DirtyReason::kMissingPrimarySource);
-    } else if (ComputeFileFingerprint(source_path, workspace_root).content_hash
+    } else if (ComputeFileFingerprint(source_path, engine_root).content_hash
       != artifact->primary_hash) {
       analysis.dirty_reasons.push_back(DirtyReason::kPrimarySourceChanged);
     }
 
     for (const auto& dependency : artifact->dependencies) {
       const auto absolute_path
-        = (workspace_root / std::filesystem::path(dependency.path))
+        = (engine_root / std::filesystem::path(dependency.path))
             .lexically_normal();
       ec.clear();
       if (!std::filesystem::is_regular_file(absolute_path, ec) || ec) {
@@ -185,7 +185,7 @@ namespace {
         break;
       }
 
-      if (!MatchesDependencyFingerprint(workspace_root, dependency)) {
+      if (!MatchesDependencyFingerprint(engine_root, dependency)) {
         analysis.dirty_reasons.push_back(DirtyReason::kDependencyChanged);
         break;
       }
@@ -208,7 +208,7 @@ namespace {
 
 } // namespace
 
-auto AnalyzeDirtyRequests(const std::filesystem::path& workspace_root,
+auto AnalyzeDirtyRequests(const std::filesystem::path& engine_root,
   const std::filesystem::path& shader_source_root,
   const BuildRootLayout& layout,
   const std::filesystem::path& final_archive_path,
@@ -220,8 +220,7 @@ auto AnalyzeDirtyRequests(const std::filesystem::path& workspace_root,
   const auto previous_manifest = LoadPreviousManifest(layout.manifest_file);
   const auto previous_manifest_keys
     = BuildPreviousManifestKeySet(previous_manifest);
-  const auto previous_state
-    = LoadOrRecoverBuildStateFile(workspace_root, layout);
+  const auto previous_state = LoadOrRecoverBuildStateFile(engine_root, layout);
   const auto previous_modules = BuildStateModuleMap(previous_state);
   const auto current_request_keys = BuildRequestKeySet(requests);
 
@@ -236,10 +235,9 @@ auto AnalyzeDirtyRequests(const std::filesystem::path& workspace_root,
   result.requests.reserve(requests.size());
 
   for (const auto& request : requests) {
-    result.requests.push_back(
-      AnalyzeOneRequest(workspace_root, shader_source_root, include_dirs,
-        previous_manifest.has_value(), previous_manifest_keys, previous_modules,
-        layout, final_archive_path, profile, request));
+    result.requests.push_back(AnalyzeOneRequest(engine_root, shader_source_root,
+      include_dirs, previous_manifest.has_value(), previous_manifest_keys,
+      previous_modules, layout, final_archive_path, profile, request));
   }
 
   for (const auto& previous_module : previous_state.modules) {

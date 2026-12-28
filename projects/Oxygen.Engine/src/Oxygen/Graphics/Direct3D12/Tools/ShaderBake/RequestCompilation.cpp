@@ -74,7 +74,7 @@ auto CompileExpandedShaderRequest(const RequestCompilerConfig& config,
     DxcShaderCompiler compiler(
       DxcShaderCompiler::Config { .name = "DXC", .global_defines = {} });
     const DxcShaderCompiler::CompileOptions shader_options {
-      .workspace_root = config.workspace_root,
+      .engine_root = config.engine_root,
       .include_dirs = std::vector<std::filesystem::path>(
         config.include_dirs.begin(), config.include_dirs.end()),
       .defines = shader.defines,

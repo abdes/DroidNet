@@ -64,7 +64,7 @@ auto TrackingDependencyRecorder::RecordDependency(
 }
 
 auto ResolveTrackedInclude(std::wstring_view requested_filename,
-  const std::filesystem::path& workspace_root,
+  const std::filesystem::path& engine_root,
   std::span<const std::filesystem::path> include_dirs)
   -> std::optional<ResolvedInclude>
 {
@@ -76,15 +76,15 @@ auto ResolveTrackedInclude(std::wstring_view requested_filename,
 
   return ResolvedInclude {
     .absolute_path = *resolved_path,
-    .fingerprint = ComputeFileFingerprint(*resolved_path, workspace_root),
+    .fingerprint = ComputeFileFingerprint(*resolved_path, engine_root),
   };
 }
 
 TrackingIncludeHandler::TrackingIncludeHandler(IDxcUtils& utils,
-  std::filesystem::path workspace_root,
+  std::filesystem::path engine_root,
   std::span<const std::filesystem::path> include_dirs)
   : utils_(&utils)
-  , workspace_root_(std::move(workspace_root))
+  , engine_root_(std::move(engine_root))
   , include_dirs_(include_dirs.begin(), include_dirs.end())
 {
 }
@@ -135,7 +135,7 @@ auto STDMETHODCALLTYPE TrackingIncludeHandler::LoadSource(
   // the process. An include that cannot be tracked fails its compilation.
   try {
     const auto resolved
-      = ResolveTrackedInclude(pFilename, workspace_root_, include_dirs_);
+      = ResolveTrackedInclude(pFilename, engine_root_, include_dirs_);
     if (!resolved.has_value()) {
       return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     }
@@ -152,8 +152,8 @@ auto STDMETHODCALLTYPE TrackingIncludeHandler::LoadSource(
     *ppIncludeSource = include_blob.Detach();
     return S_OK;
   } catch (const std::exception& error) {
-    LOG_F(ERROR, "Cannot track include `{}` under workspace `{}`: {}",
-      std::filesystem::path(pFilename).string(), workspace_root_.string(),
+    LOG_F(ERROR, "Cannot track include `{}` under engine root `{}`: {}",
+      std::filesystem::path(pFilename).string(), engine_root_.string(),
       error.what());
     return E_FAIL;
   } catch (...) {

@@ -28,7 +28,7 @@ namespace oxygen::graphics::d3d12::tools::shader_bake {
 class DxcShaderCompiler {
 public:
   struct CompileOptions {
-    std::filesystem::path workspace_root;
+    std::filesystem::path engine_root;
     std::vector<std::filesystem::path> include_dirs;
     std::vector<ShaderDefine> defines {};
     ShaderCompileProfile profile {};
