@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <fmt/format.h>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -22,6 +23,7 @@
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/Workspace.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Control/Internal/FileCommand.h>
 #include <Oxygen/Control/Internal/Job.h>
@@ -120,7 +122,8 @@ namespace {
       ++ran;
     }
     co_return CommandResult::Success(
-      fmt::format("ran {} line(s) of '{}'", ran, path->string()));
+      fmt::format("ran {} line(s) of '{}'", ran, path->string()),
+      nlohmann::json { { "path", path->string() }, { "lines", ran } });
   }
 
 } // namespace

@@ -36,6 +36,7 @@ namespace {
   using nlohmann::json;
 
   constexpr std::string_view kListCommand = "cmd.list";
+  constexpr std::string_view kDescribeCommand = "cmd.describe";
 
   auto NotFound(const std::string_view name) -> CommandResult
   {
@@ -43,13 +44,11 @@ namespace {
       ExecutionStatus::kNotFound, fmt::format("unknown command: {}", name));
   }
 
-  auto InvalidArguments(const std::string_view name, ArgumentErrors errors)
-    -> CommandResult
+  auto InvalidArguments(
+    const std::string_view name, const ArgumentErrors& errors) -> CommandResult
   {
-    auto result = CommandResult::Failure(ExecutionStatus::kInvalidArguments,
+    return CommandResult::Failure(ExecutionStatus::kInvalidArguments,
       fmt::format("{}: {}", name, fmt::join(errors.messages, "; ")));
-    result.data = json { { "errors", std::move(errors.messages) } };
-    return result;
   }
 
   auto Matches(const CommandDefinition& command, const std::string_view pattern)
@@ -257,6 +256,19 @@ auto CommandRegistry::Describe(const CommandDefinition& command,
   return description;
 }
 
+auto CommandRegistry::DescribeAsText(const CommandDefinition& command)
+  -> std::string
+{
+  auto text = fmt::format("command {} ({}) flags={}: {}", command.name,
+    command.label, to_string(command.flags), command.help);
+  for (const auto& param : command.params) {
+    text += fmt::format("\n  {} {}{}{}", param.name, to_string(param.type),
+      param.required ? " required" : "",
+      param.help.empty() ? std::string {} : " - " + param.help);
+  }
+  return text;
+}
+
 auto CommandRegistry::SetSourcePolicy(
   const CommandSource source, const SourcePolicy& policy) -> void
 {
@@ -329,8 +341,8 @@ auto CommandRegistry::RegisterBuiltins() -> void
   static_cast<void>(Register(CommandDefinition {
     .name = std::string(kListCommand),
     .label = "List Commands",
-    .help = "List commands whose name or label contains the pattern, with "
-            "their parameters, result schema and availability",
+    .help = "List commands whose name or label contains the pattern, and what "
+            "they do; cmd.describe tells more of one",
     .params = {
       CommandParam {
         .name = "pattern",
@@ -342,17 +354,50 @@ auto CommandRegistry::RegisterBuiltins() -> void
     .handler = [this](const CommandArgs& args,
                  const CommandContext& context) -> CommandResult {
       const auto& pattern = args.GetString("pattern");
-      auto described = json::array();
+      auto listed = json::array();
       auto lines = std::vector<std::string> {};
       for (const auto& command : List()) {
         if (!Matches(*command, pattern)) {
           continue;
         }
-        described.push_back(Describe(*command, context));
+        auto entry = json {
+          { "name", command->name },
+          { "help", command->help },
+        };
+        // Said only of the few that cannot run now.
+        if (const auto availability = Availability(*command, context);
+          !availability.enabled) {
+          entry["disabled"] = availability.reason;
+        }
+        listed.push_back(std::move(entry));
         lines.push_back(fmt::format("{} - {}", command->name, command->help));
       }
       return CommandResult::Success(
-        fmt::format("{}", fmt::join(lines, "\n")), std::move(described));
+        fmt::format("{}", fmt::join(lines, "\n")), std::move(listed));
+    },
+  }));
+  static_cast<void>(Register(CommandDefinition {
+    .name = std::string(kDescribeCommand),
+    .label = "Describe Command",
+    .help = "Tell everything of one command: what it takes and gives, and if "
+            "it can run now",
+    .params = {
+      CommandParam {
+        .name = "name",
+        .type = ParamType::kString,
+        .help = "The full name of the command",
+        .required = true,
+      },
+    },
+    .handler = [this](const CommandArgs& args,
+                 const CommandContext& context) -> CommandResult {
+      const auto& name = args.GetString("name");
+      const auto command = Find(name);
+      if (command == nullptr) {
+        return NotFound(name);
+      }
+      return CommandResult::Success(
+        DescribeAsText(*command), Describe(*command, context));
     },
   }));
 }

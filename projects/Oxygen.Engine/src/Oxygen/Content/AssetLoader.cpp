@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <fmt/format.h>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/EnumIndexedArray.h>
 #include <Oxygen/Base/Filesystem.h>
@@ -2048,6 +2049,112 @@ auto AssetLoader::RegisterConsoleBindings(
   UpdateTelemetrySummaryCVar();
 }
 
+namespace {
+
+auto DescribeLoads(const AssetLoader::TypedLoadTelemetry& counters)
+  -> nlohmann::json
+{
+  auto described = nlohmann::json::object();
+  for (const auto idx : ::enum_as_index<AssetLoader::TypedLoadMetric>) {
+    const auto metric = idx.to_enum();
+    described[std::string(nostd::to_string(metric))] = counters.at(metric);
+  }
+  return described;
+}
+
+//! The statistics by scope, as `cntt.dump_stats` names them.
+auto DescribeTelemetry(const AssetLoader::TelemetryStats& stats)
+  -> nlohmann::json
+{
+  return {
+    {
+      "asset",
+      {
+        { "material", DescribeLoads(stats.material_assets) },
+        { "geometry", DescribeLoads(stats.geometry_assets) },
+        { "scene", DescribeLoads(stats.scene_assets) },
+        { "physics_scene", DescribeLoads(stats.physics_scene_assets) },
+        { "script", DescribeLoads(stats.script_assets) },
+        { "input_action", DescribeLoads(stats.input_action_assets) },
+        {
+          "input_mapping_context",
+          DescribeLoads(stats.input_mapping_context_assets),
+        },
+        { "collision_shape", DescribeLoads(stats.collision_shape_assets) },
+      },
+    },
+    {
+      "resource",
+      {
+        { "texture", DescribeLoads(stats.texture_resources) },
+        { "buffer", DescribeLoads(stats.buffer_resources) },
+        { "script", DescribeLoads(stats.script_resources) },
+        { "physics", DescribeLoads(stats.physics_resources) },
+      },
+    },
+    {
+      "pressure",
+      {
+        { "events_total", stats.pressure.events_total },
+        { "events_forced", stats.pressure.events_forced },
+        { "events_soft", stats.pressure.events_soft },
+        { "resource_store_failed", stats.pressure.resource_store_failed },
+        {
+          "resource_store_over_budget",
+          stats.pressure.resource_store_over_budget,
+        },
+        { "asset_store_failed", stats.pressure.asset_store_failed },
+        { "asset_store_succeeded", stats.pressure.asset_store_succeeded },
+      },
+    },
+    {
+      "trim",
+      {
+        { "manual_attempts", stats.trim.manual_attempts },
+        { "auto_attempts", stats.trim.auto_attempts },
+        { "reclaimed_items", stats.trim.reclaimed_items },
+        { "reclaimed_bytes", stats.trim.reclaimed_bytes },
+        { "blocked_total", stats.trim.blocked_total },
+        { "pruned_live_branches", stats.trim.pruned_live_branches },
+        { "blocked_priority_roots", stats.trim.blocked_priority_roots },
+        { "orphan_resources", stats.trim.orphan_resources },
+      },
+    },
+    {
+      "eviction",
+      {
+        { "on_refcount_zero", stats.eviction.on_refcount_zero },
+        { "on_trim", stats.eviction.on_trim },
+        { "on_clear", stats.eviction.on_clear },
+        { "on_shutdown", stats.eviction.on_shutdown },
+      },
+    },
+    {
+      "cache",
+      {
+        { "entries", stats.cache.entries },
+        { "consumed_budget", stats.cache.consumed_budget },
+        { "checked_out", stats.cache.checked_out_items },
+        { "over_budget", stats.cache.over_budget },
+      },
+    },
+    {
+      "inflight",
+      {
+        { "find_calls", stats.in_flight.find_calls },
+        { "find_hits", stats.in_flight.find_hits },
+        { "insert_calls", stats.in_flight.insert_calls },
+        { "erase_calls", stats.in_flight.erase_calls },
+        { "clear_calls", stats.in_flight.clear_calls },
+        { "active_type_buckets", stats.in_flight.active_type_buckets },
+        { "active_operations", stats.in_flight.active_operations },
+      },
+    },
+  };
+}
+
+} // namespace
+
 auto AssetLoader::RegisterCommands(
   const observer_ptr<commands::CommandRegistry> registry) noexcept -> void
 {
@@ -2072,7 +2179,7 @@ auto AssetLoader::RegisterCommands(
   static_cast<void>(registry->Register(commands::CommandDefinition {
     .name = std::string(kCommandDumpStats),
     .label = "Dump Asset Telemetry",
-    .help = "Log AssetLoader telemetry for a scope",
+    .help = "Tell what the AssetLoader has loaded, kept and dropped",
     .params = {
       commands::CommandParam {
         .name = "scope",
@@ -2087,83 +2194,11 @@ auto AssetLoader::RegisterCommands(
                  const commands::CommandContext&) -> commands::CommandResult {
       const auto& scope = args.GetString("scope");
       const auto stats = GetTelemetryStats();
-      LOG_SCOPE_F(INFO, "AssetLoader Telemetry ({})", scope);
-      auto log_kv = [](const std::string_view key, const auto& value) -> void {
-        LOG_F(INFO, "{:<30}: {}", key, value);
-      };
-      auto log_typed
-        = [&](const char* label, const TypedLoadTelemetry& counters) -> void {
-        LOG_SCOPE_F(INFO, "{}", label);
-        for (const auto idx : ::enum_as_index<TypedLoadMetric>) {
-          const auto metric = idx.to_enum();
-          log_kv(nostd::to_string(metric), counters.at(metric));
-        }
-      };
-
-      if (scope == "all" || scope == "asset") {
-        LOG_SCOPE_F(INFO, "Asset Telemetry");
-        log_typed("material_assets", stats.material_assets);
-        log_typed("geometry_assets", stats.geometry_assets);
-        log_typed("scene_assets", stats.scene_assets);
-        log_typed("physics_scene_assets", stats.physics_scene_assets);
-        log_typed("script_assets", stats.script_assets);
-        log_typed("input_action_assets", stats.input_action_assets);
-        log_typed("input_mapping_context", stats.input_mapping_context_assets);
-        log_typed("collision_shape_assets", stats.collision_shape_assets);
+      auto data = DescribeTelemetry(stats);
+      if (scope != "all") {
+        data = nlohmann::json { { scope, std::move(data.at(scope)) } };
       }
-      if (scope == "all" || scope == "resource") {
-        LOG_SCOPE_F(INFO, "Resource Telemetry");
-        log_typed("texture_resources", stats.texture_resources);
-        log_typed("buffer_resources", stats.buffer_resources);
-        log_typed("script_resources", stats.script_resources);
-        log_typed("physics_resources", stats.physics_resources);
-      }
-      if (scope == "all" || scope == "pressure") {
-        LOG_SCOPE_F(INFO, "Pressure Telemetry");
-        log_kv("events_total", stats.pressure.events_total);
-        log_kv("events_forced", stats.pressure.events_forced);
-        log_kv("events_soft", stats.pressure.events_soft);
-        log_kv("resource_store_failed", stats.pressure.resource_store_failed);
-        log_kv("resource_store_over_budget",
-          stats.pressure.resource_store_over_budget);
-        log_kv("asset_store_failed", stats.pressure.asset_store_failed);
-        log_kv("asset_store_succeeded", stats.pressure.asset_store_succeeded);
-      }
-      if (scope == "all" || scope == "trim") {
-        LOG_SCOPE_F(INFO, "Trim Telemetry");
-        log_kv("manual_attempts", stats.trim.manual_attempts);
-        log_kv("auto_attempts", stats.trim.auto_attempts);
-        log_kv("reclaimed_items", stats.trim.reclaimed_items);
-        log_kv("reclaimed_bytes", stats.trim.reclaimed_bytes);
-        log_kv("blocked_total", stats.trim.blocked_total);
-        log_kv("pruned_live_branches", stats.trim.pruned_live_branches);
-        log_kv("blocked_priority_roots", stats.trim.blocked_priority_roots);
-        log_kv("orphan_resources", stats.trim.orphan_resources);
-      }
-      if (scope == "all" || scope == "eviction") {
-        LOG_SCOPE_F(INFO, "Eviction Telemetry");
-        log_kv("on_refcount_zero", stats.eviction.on_refcount_zero);
-        log_kv("on_trim", stats.eviction.on_trim);
-        log_kv("on_clear", stats.eviction.on_clear);
-        log_kv("on_shutdown", stats.eviction.on_shutdown);
-      }
-      if (scope == "all" || scope == "cache") {
-        LOG_SCOPE_F(INFO, "Cache Snapshot");
-        log_kv("entries", stats.cache.entries);
-        log_kv("consumed_budget", stats.cache.consumed_budget);
-        log_kv("checked_out", stats.cache.checked_out_items);
-        log_kv("over_budget", stats.cache.over_budget ? "true" : "false");
-      }
-      if (scope == "all" || scope == "inflight") {
-        LOG_SCOPE_F(INFO, "InFlight Telemetry");
-        log_kv("find_calls", stats.in_flight.find_calls);
-        log_kv("find_hits", stats.in_flight.find_hits);
-        log_kv("insert_calls", stats.in_flight.insert_calls);
-        log_kv("erase_calls", stats.in_flight.erase_calls);
-        log_kv("clear_calls", stats.in_flight.clear_calls);
-        log_kv("active_type_buckets", stats.in_flight.active_type_buckets);
-        log_kv("active_operations", stats.in_flight.active_operations);
-      }
+      LOG_F(INFO, "AssetLoader Telemetry ({}): {}", scope, data.dump(2));
 
       const auto output = fmt::format(
         "entries={} consumed_budget={} over_budget={} asset_req={} "
@@ -2187,6 +2222,7 @@ auto AssetLoader::RegisterCommands(
         .status = commands::ExecutionStatus::kOk,
         .output = output,
         .error = {},
+        .data = std::move(data),
       };
     },
   }));

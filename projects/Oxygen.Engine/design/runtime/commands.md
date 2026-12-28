@@ -108,6 +108,8 @@ What they promise:
 
 - A command that has started has valid arguments. Its code never has to look at
   a text.
+- What the text of an answer tells, its data tells too, as values. No program
+  has to read numbers out of a sentence.
 - The answer comes when the effect is there, and not when the command was
   accepted.
 - Commands take effect in the order in which they came, whoever has sent them.
@@ -275,19 +277,21 @@ How a command is written, and all kinds of parameters and statuses, is in the
 README of [Commands](../../src/Oxygen/Commands/README.md). These are always
 there:
 
-| Command                                     | What it does                                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `help`, `find`, `list`                      | For people: what there is                                                                        |
-| `cmd.list`                                  | For programs: all commands with their schemas, and if they can run now                           |
-| `cvar.get`, `cvar.set`, `cvar.list`         | Variables, with their type, limits and allowed values                                            |
-| `exec`                                      | Runs a file of lines                                                                             |
-| `cmd.jobs`, `cmd.cancel`                    | What is running, and calling it off                                                              |
-| `ngin.pause`, `ngin.resume`, `ngin.step`    | [Pause and steps](../engine/pause-and-sessions.md). `ngin.step` answers when its frames have run |
-| `ngin.session.end`                          | Ends the game, and answers when it has ended                                                     |
-| `ngin.quit`                                 | Ends the program                                                                                 |
-| `host.window.…`, `host.snapshot`, `input.…` | The window, pictures of a view, and the keys and the mouse: [host](host.md#reference)            |
-| `ui.console`, `ui.palette`                  | Shows and hides them                                                                             |
-| `gfx.capture.…`                             | Takes a [frame capture](host.md#command-line) for RenderDoc or PIX                               |
+| Command                                     | What it does                                                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `help`, `find`                              | For people: what there is                                                                                   |
+| `cmd.list`                                  | The names of all commands, and what each does. Short, so that a program can read it whole                   |
+| `cmd.describe`                              | For programs: everything of one command, with the schemas of what it takes and gives, and if it can run now |
+| `cvar.list`                                 | The names of all variables, and what each is for. As short                                                  |
+| `cvar.get`, `cvar.set`                      | One variable: its value, with its type, limits and allowed values, and setting it                           |
+| `exec`                                      | Runs a file of lines                                                                                        |
+| `cmd.jobs`, `cmd.cancel`                    | What is running, and calling it off                                                                         |
+| `ngin.pause`, `ngin.resume`, `ngin.step`    | [Pause and steps](../engine/pause-and-sessions.md). `ngin.step` answers when its frames have run            |
+| `ngin.session.end`                          | Ends the game, and answers when it has ended                                                                |
+| `ngin.quit`                                 | Ends the program                                                                                            |
+| `host.window.…`, `host.snapshot`, `input.…` | The window, pictures of a view, and the keys and the mouse: [host](host.md#reference)                       |
+| `ui.console`, `ui.palette`                  | Shows and hides them                                                                                        |
+| `gfx.capture.…`                             | Takes a [frame capture](host.md#command-line) for RenderDoc or PIX                                          |
 
 The names begin with the part that they belong to: `ngin`, `gfx`, `cntt` for
 content, `scripting`, `host`, `ui`. `ngin.session.begin` comes from the

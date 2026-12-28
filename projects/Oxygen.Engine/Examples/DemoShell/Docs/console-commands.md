@@ -47,7 +47,7 @@ reports that fact. Editing the scene does not overwrite a producer's override.
 
 ### Commands
 
-Every command takes typed parameters, so `cmd.list` describes them to remote
+Every command takes typed parameters, so `cmd.describe` tells them to remote
 clients. On the console the target comes first and the rest by position or as
 `name=value`; a remote client sends `{"target": "scene:3", "mode": "auto"}`.
 

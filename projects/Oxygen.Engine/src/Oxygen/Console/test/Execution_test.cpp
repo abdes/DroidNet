@@ -101,7 +101,7 @@ NOLINT_TEST_F(ConsoleExecution, HandlesExecutionErrorsInChains)
   EXPECT_EQ(call_count, 1);
 }
 
-NOLINT_TEST_F(ConsoleExecution, ProvidesBuiltinHelpFindAndList)
+NOLINT_TEST_F(ConsoleExecution, ProvidesBuiltinHelpAndFind)
 {
   ASSERT_TRUE(registry_
       .Register({
@@ -117,10 +117,6 @@ NOLINT_TEST_F(ConsoleExecution, ProvidesBuiltinHelpFindAndList)
       })
       .IsValid());
 
-  const auto list_result = console_.Execute("list commands");
-  EXPECT_EQ(list_result.status, ExecutionStatus::kOk);
-  EXPECT_NE(list_result.output.find("sys.custom"), std::string::npos);
-
   const auto help_result = console_.Execute("help sys.custom");
   EXPECT_EQ(help_result.status, ExecutionStatus::kOk);
   EXPECT_NE(help_result.output.find("Custom command help"), std::string::npos);
@@ -128,6 +124,9 @@ NOLINT_TEST_F(ConsoleExecution, ProvidesBuiltinHelpFindAndList)
   const auto find_result = console_.Execute("find custom");
   EXPECT_EQ(find_result.status, ExecutionStatus::kOk);
   EXPECT_NE(find_result.output.find("sys.custom"), std::string::npos);
+  ASSERT_EQ(find_result.data.size(), 1U);
+  EXPECT_EQ(find_result.data.at(0).at("kind"), "command");
+  EXPECT_EQ(find_result.data.at(0).at("name"), "sys.custom");
 }
 
 } // namespace

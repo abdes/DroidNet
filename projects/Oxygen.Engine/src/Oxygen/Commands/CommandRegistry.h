@@ -132,6 +132,9 @@ public:
   //! Name, label, help, flags, parameter and result schemas, availability.
   OXGN_CMDS_NDAPI auto Describe(const CommandDefinition& command,
     const CommandContext& context) const -> nlohmann::json;
+  //! The command and its parameters, as text for people.
+  OXGN_CMDS_NDAPI static auto DescribeAsText(const CommandDefinition& command)
+    -> std::string;
 
   OXGN_CMDS_API auto SetSourcePolicy(
     CommandSource source, const SourcePolicy& policy) -> void;

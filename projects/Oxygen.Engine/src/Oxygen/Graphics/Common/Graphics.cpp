@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -135,9 +137,10 @@ auto JoinCaptureCommandNames(const std::vector<std::string_view>& commands)
   return out;
 }
 
-auto BuildCaptureStatusOutput(
+//! The capture commands that the provider can carry out.
+auto MeaningfulCaptureCommands(
   const oxygen::observer_ptr<oxygen::graphics::FrameCaptureController>
-    frame_capture) -> std::string
+    frame_capture) -> std::vector<std::string_view>
 {
   std::vector<std::string_view> meaningful_commands {
     kCommandGraphicsCaptureStatus,
@@ -159,7 +162,33 @@ auto BuildCaptureStatusOutput(
         oxygen::graphics::FrameCaptureFeature::kReplayUI)) {
     meaningful_commands.push_back(kCommandGraphicsCaptureOpenUi);
   }
+  return meaningful_commands;
+}
 
+auto DescribeCaptureStatus(
+  const oxygen::observer_ptr<oxygen::graphics::FrameCaptureController>
+    frame_capture) -> nlohmann::json
+{
+  auto features = nlohmann::json::array();
+  for (const auto feature : kAllCaptureFeatures) {
+    if (frame_capture->SupportsFeature(feature)) {
+      features.push_back(oxygen::graphics::to_string(feature));
+    }
+  }
+  return {
+    { "provider", frame_capture->GetProviderName() },
+    { "available", frame_capture->IsAvailable() },
+    { "capturing", frame_capture->IsCapturing() },
+    { "features", std::move(features) },
+    { "commands", MeaningfulCaptureCommands(frame_capture) },
+    { "state", frame_capture->DescribeState() },
+  };
+}
+
+auto BuildCaptureStatusOutput(
+  const oxygen::observer_ptr<oxygen::graphics::FrameCaptureController>
+    frame_capture) -> std::string
+{
   std::string output;
   output += "provider: " + std::string(frame_capture->GetProviderName());
   output += "\navailable: "
@@ -170,8 +199,8 @@ auto BuildCaptureStatusOutput(
     += "\nsupported features: " + JoinCaptureFeatureNames(frame_capture, true);
   output += "\nunsupported features: "
     + JoinCaptureFeatureNames(frame_capture, false);
-  output
-    += "\nmeaningful commands: " + JoinCaptureCommandNames(meaningful_commands);
+  output += "\nmeaningful commands: "
+    + JoinCaptureCommandNames(MeaningfulCaptureCommands(frame_capture));
   if (frame_capture->SupportsFeature(
         oxygen::graphics::FrameCaptureFeature::kCaptureFileTemplate)) {
     output
@@ -557,9 +586,14 @@ auto Graphics::RegisterCommands(
     = [this](const CommandArgs&, const CommandContext&) -> CommandResult {
       const auto frame_capture = GetFrameCaptureController();
       if (frame_capture == nullptr) {
-        return CommandResult::Success("frame capture provider not configured");
+        return CommandResult::Success("frame capture provider not configured",
+          nlohmann::json {
+            { "available", false },
+            { "capturing", false },
+          });
       }
-      return CommandResult::Success(BuildCaptureStatusOutput(frame_capture));
+      return CommandResult::Success(BuildCaptureStatusOutput(frame_capture),
+        DescribeCaptureStatus(frame_capture));
     },
   }));
 

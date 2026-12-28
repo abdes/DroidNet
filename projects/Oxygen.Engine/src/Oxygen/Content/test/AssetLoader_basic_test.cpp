@@ -12,7 +12,6 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Cooker/testing/Materialize.h>
 #include <Oxygen/Data/CookedFormatError.h>
@@ -79,6 +78,13 @@ NOLINT_TEST_F(AssetLoaderBasicTest, ConsoleTelemetryBindingsExpectedToRoundTrip)
   const auto dump = console_.Execute("cntt.dump_stats");
   EXPECT_EQ(dump.status, oxygen::commands::ExecutionStatus::kOk);
   EXPECT_FALSE(dump.output.empty());
+  EXPECT_EQ(dump.data.at("cache").at("entries"), 0);
+  EXPECT_TRUE(dump.data.contains("asset"));
+
+  // One scope alone.
+  const auto cache = console_.Execute("cntt.dump_stats cache");
+  EXPECT_EQ(cache.data.size(), 1U);
+  EXPECT_TRUE(cache.data.contains("cache"));
 
   const auto reset = console_.Execute("cntt.reset_stats");
   EXPECT_EQ(reset.status, oxygen::commands::ExecutionStatus::kOk);

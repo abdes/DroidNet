@@ -41,6 +41,7 @@ using oxygen::commands::CommandSource;
 using oxygen::commands::ExecutionStatus;
 using oxygen::commands::ParamType;
 using oxygen::commands::ParamValue;
+using testing::HasSubstr;
 
 //! `test.add a b` returns their sum as text and data.
 auto AddCommand() -> CommandDefinition
@@ -91,7 +92,8 @@ NOLINT_TEST(CommandRegistry, BindFailuresAreResults)
   EXPECT_EQ(unknown.error().status, ExecutionStatus::kNotFound);
   ASSERT_FALSE(invalid);
   EXPECT_EQ(invalid.error().status, ExecutionStatus::kInvalidArguments);
-  EXPECT_EQ(invalid.error().data["errors"].size(), 2U);
+  EXPECT_THAT(invalid.error().error, HasSubstr("a: "));
+  EXPECT_THAT(invalid.error().error, HasSubstr("b: "));
 }
 
 //! A duplicate name or a definition without exactly one handler is refused.
@@ -230,20 +232,54 @@ NOLINT_TEST_F(CommandRegistryAsyncTest, CancellingRunCancelsHandler)
   EXPECT_TRUE(cleaned_up_);
 }
 
-//! `cmd.list` describes registered commands with their schemas.
-NOLINT_TEST(CommandRegistry, ListDescribesCommands)
+//! `cmd.list` is a summary: names and what the commands do, and why one cannot
+//! run.
+NOLINT_TEST(CommandRegistry, ListIsASummary)
 {
   CommandRegistry registry;
   static_cast<void>(registry.Register(AddCommand()));
+  auto closed = AddCommand();
+  closed.name = "test.closed";
+  closed.availability = [](const CommandContext&) -> CommandAvailability {
+    return { .enabled = false, .reason = "the window is closed" };
+  };
+  const auto help = closed.help;
+  static_cast<void>(registry.Register(std::move(closed)));
   const auto invocation
     = registry.BindJson("cmd.list", json { { "pattern", "test." } }).value();
 
   const auto result = registry.Execute(invocation, {});
 
   ASSERT_EQ(result.status, ExecutionStatus::kOk);
-  ASSERT_EQ(result.data.size(), 1U);
-  EXPECT_EQ(result.data[0]["name"], "test.add");
-  EXPECT_EQ(result.data[0]["params"]["required"], json::array({ "a", "b" }));
+  EXPECT_EQ(result.data,
+    json::array({
+      { { "name", "test.add" }, { "help", help } },
+      {
+        { "name", "test.closed" },
+        { "help", help },
+        { "disabled", "the window is closed" },
+      },
+    }));
+}
+
+//! `cmd.describe` tells everything of one command.
+NOLINT_TEST(CommandRegistry, DescribeTellsWhatACommandTakes)
+{
+  CommandRegistry registry;
+  static_cast<void>(registry.Register(AddCommand()));
+  const auto known
+    = registry.BindJson("cmd.describe", json { { "name", "test.add" } })
+        .value();
+  const auto unknown
+    = registry.BindJson("cmd.describe", json { { "name", "test.ad" } }).value();
+
+  const auto result = registry.Execute(known, {});
+
+  ASSERT_EQ(result.status, ExecutionStatus::kOk);
+  EXPECT_EQ(result.data["name"], "test.add");
+  EXPECT_EQ(result.data["params"]["required"], json::array({ "a", "b" }));
+  EXPECT_EQ(result.data["enabled"], true);
+  EXPECT_EQ(registry.Execute(unknown, {}).status, ExecutionStatus::kNotFound);
 }
 
 } // namespace

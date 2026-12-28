@@ -26,6 +26,7 @@
 #include <fmt/format.h>
 #include <lua.h>
 #include <lualib.h>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
@@ -523,6 +524,7 @@ auto ScriptingModule::RegisterCommands(
       return {
         .status = commands::ExecutionStatus::kOk,
         .output = fmt::format("Recompiling {} script(s)...", submitted),
+        .data = nlohmann::json { { "scripts", submitted } },
       };
     },
   }));
@@ -542,14 +544,21 @@ auto ScriptingModule::RegisterCommands(
       DCHECK_NOTNULL_F(engine_);
       const auto mounts = engine_->GetPathFinder().SourceMounts();
       std::string output = "Source Mounts:\n";
+      auto described = nlohmann::json::array();
       for (const auto& [name, folder] : mounts) {
-        output
-          += fmt::format("  - /{} -> {} ({})\n", name, folder.generic_string(),
-            std::filesystem::exists(folder) ? "active" : "missing");
+        const auto exists = std::filesystem::exists(folder);
+        output += fmt::format("  - /{} -> {} ({})\n", name,
+          folder.generic_string(), exists ? "active" : "missing");
+        described.push_back({
+          { "name", name },
+          { "folder", folder.generic_string() },
+          { "exists", exists },
+        });
       }
       return {
         .status = commands::ExecutionStatus::kOk,
         .output = output,
+        .data = std::move(described),
       };
     },
   }));

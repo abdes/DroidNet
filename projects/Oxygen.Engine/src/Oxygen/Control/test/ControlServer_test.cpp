@@ -71,6 +71,7 @@ using oxygen::control::EventNumber;
 using oxygen::control::testing::TestEngine;
 using oxygen::frame::SequenceNumber;
 using oxygen::testing::ScopedLogCapture;
+using testing::HasSubstr;
 
 //! A line-based JSON client over the test's I/O context.
 class Client {
@@ -397,6 +398,37 @@ NOLINT_TEST_F(ControlServerTest, AnswersMalformedRequestsAndGoesOn)
   });
 }
 
+//! A client that asks for JSON gets the values, any other the text. Nobody gets
+//! both.
+NOLINT_TEST_F(ControlServerTest, AnswersInTheFormatThatTheClientAsksFor)
+{
+  static_cast<void>(engine_.GetCommands().Register(CommandDefinition {
+    .name = "test.count",
+    .label = "Count",
+    .help = "Counts to three",
+    .handler = [](const CommandArgs&, const CommandContext&) -> CommandResult {
+      return CommandResult::Success("three", json { { "count", 3 } });
+    },
+  }));
+  RunServing([&] -> Co<> {
+    auto person = Client(io_);
+    static_cast<void>(co_await Enter(person));
+    auto program = Client(io_);
+    static_cast<void>(co_await Enter(program, { { "json", true } }));
+
+    const auto text = co_await person.Call(2, "test.count");
+    const auto values = co_await program.Call(2, "test.count");
+
+    EXPECT_EQ(text["result"], (json { { "output", "three" } }));
+    EXPECT_EQ(values["result"], (json { { "data", { { "count", 3 } } } }));
+    // Nothing to tell, so nothing is said.
+    EXPECT_EQ(
+      (co_await person.Call(3, "ngin.pause"))["result"], json::object());
+    EXPECT_EQ(
+      (co_await program.Call(3, "ngin.pause"))["result"], json::object());
+  });
+}
+
 //! A command may fail and still return data that is a list.
 NOLINT_TEST_F(ControlServerTest, ReportsAFailureWhoseDataIsAList)
 {
@@ -413,7 +445,7 @@ NOLINT_TEST_F(ControlServerTest, ReportsAFailureWhoseDataIsAList)
   }));
   RunServing([&] -> Co<> {
     auto client = Client(io_);
-    static_cast<void>(co_await Enter(client));
+    static_cast<void>(co_await Enter(client, { { "json", true } }));
 
     const auto reply = co_await client.Call(2, "test.fail");
 
@@ -706,7 +738,9 @@ NOLINT_TEST_F(ControlServerTest, WrongValuesAreAllNamed)
       2, "rpc.events", { { "since", "a" }, { "limit", "b" } });
 
     EXPECT_EQ(reply["error"]["code"], -32602);
-    EXPECT_EQ(reply["error"]["data"]["errors"].size(), 2U);
+    const auto message = reply["error"]["message"].get<std::string>();
+    EXPECT_THAT(message, HasSubstr("since: "));
+    EXPECT_THAT(message, HasSubstr("limit: "));
   });
 }
 
@@ -762,6 +796,34 @@ NOLINT_TEST_F(ControlServerTest, CatchesUpWithoutAGap)
     co_await read();
 
     EXPECT_EQ(seen, (std::vector { 1, 2, 3 }));
+  });
+}
+
+//! A client that names no limit gets 100 events, and is told where to go on.
+//! One that wants more says so.
+NOLINT_TEST_F(ControlServerTest, GivesAHundredEventsUnlessAskedForMore)
+{
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    const auto hello = co_await Enter(client);
+    for (int i = 0; i < 150; ++i) {
+      events_.Publish("custom", i);
+    }
+    auto params = json {
+      { "since", hello["result"]["event_seq"] },
+      { "topics", { "custom" } },
+    };
+
+    const auto usual = co_await client.Call(2, "rpc.events", params);
+    params["limit"] = 150;
+    const auto more = co_await client.Call(3, "rpc.events", params);
+    params.erase("limit");
+    params["since"] = usual["result"]["next_seq"];
+    const auto rest = co_await client.Call(4, "rpc.events", params);
+
+    EXPECT_EQ(usual["result"]["events"].size(), 100U);
+    EXPECT_EQ(more["result"]["events"].size(), 150U);
+    EXPECT_EQ(rest["result"]["events"].size(), 50U);
   });
 }
 

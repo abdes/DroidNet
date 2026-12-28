@@ -65,7 +65,7 @@ struct CommandContext {
   //! A remote client's name, for audit; empty for local sources.
   std::string client {}; // NOLINT(*-member-init)
   //! The job running this invocation; 0 outside the dispatcher.
-  JobId job {};
+  JobId job;
 };
 
 struct CommandResult {
@@ -73,7 +73,8 @@ struct CommandResult {
   //! Human-readable text, shown by the console.
   std::string output {}; // NOLINT(*-member-init)
   std::string error {}; // NOLINT(*-member-init)
-  //! Structured result for programs; null when the command has none.
+  //! The same as `output`, as values for programs; null only when the command
+  //! has nothing to tell.
   nlohmann::json data {}; // NOLINT(*-member-init)
 
   [[nodiscard]] static auto Success(

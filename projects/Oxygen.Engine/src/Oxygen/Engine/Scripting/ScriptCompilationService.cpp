@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <fmt/format.h>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Hash.h>
 #include <Oxygen/Base/Logging.h>
@@ -685,21 +686,26 @@ auto ScriptCompilationService::RegisterCommands(
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
       const auto counters = GetCounters();
-      LOG_F(INFO, "Scripting Statistics:");
-      LOG_F(INFO, "  L1 Hits: {}", counters.l1_hits);
-      LOG_F(INFO, "  L2 Hits: {}", counters.l2_hits);
-      LOG_F(INFO, "  Compile Started: {}", counters.compile_started);
-      LOG_F(INFO, "  Compile Succeeded: {}", counters.compile_succeeded);
-      LOG_F(INFO, "  Compile Failed: {}", counters.compile_failed);
-      LOG_F(INFO, "  Avg Latency: {} us",
-        counters.compile_latency_samples == 0
-          ? 0
-          : counters.compile_latency_total_us
-            / counters.compile_latency_samples);
-      LOG_F(INFO, "  Max Latency: {} us", counters.compile_latency_max_us);
-      return {
-        .status = commands::ExecutionStatus::kOk,
-      };
+      const auto average_us = counters.compile_latency_samples == 0
+        ? 0
+        : counters.compile_latency_total_us / counters.compile_latency_samples;
+      return commands::CommandResult::Success(
+        fmt::format("found in memory: {}\n"
+                    "found in the file: {}\n"
+                    "compilations: {} started, {} succeeded, {} failed\n"
+                    "time to compile: {} us on average, {} us at most",
+          counters.l1_hits, counters.l2_hits, counters.compile_started,
+          counters.compile_succeeded, counters.compile_failed, average_us,
+          counters.compile_latency_max_us),
+        nlohmann::json {
+          { "found_in_memory", counters.l1_hits },
+          { "found_in_file", counters.l2_hits },
+          { "compilations_started", counters.compile_started },
+          { "compilations_succeeded", counters.compile_succeeded },
+          { "compilations_failed", counters.compile_failed },
+          { "average_us", average_us },
+          { "longest_us", counters.compile_latency_max_us },
+        });
     },
   }));
 

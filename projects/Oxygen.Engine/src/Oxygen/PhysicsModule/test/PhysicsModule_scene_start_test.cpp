@@ -15,7 +15,6 @@
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Cooker/testing/PhysicsSidecarBuilder.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
@@ -432,6 +431,11 @@ NOLINT_TEST_F(SceneStartTest, StatisticsCountWhatIsSimulated)
   EXPECT_THAT(stats.output, ::testing::HasSubstr("vehicles: 1"));
   EXPECT_THAT(stats.output, ::testing::HasSubstr("soft bodies: 1"));
   EXPECT_THAT(stats.output, ::testing::HasSubstr("groups: 1"));
+  EXPECT_EQ(stats.data.at("bodies"), 6);
+  EXPECT_EQ(stats.data.at("characters"), 1);
+  EXPECT_EQ(stats.data.at("vehicles"), 1);
+  EXPECT_EQ(stats.data.at("soft_bodies"), 1);
+  EXPECT_EQ(stats.data.at("groups"), 1);
 }
 
 NOLINT_TEST_F(PhysicsModuleSyncTest, SecondCharacterOfANodeIsRefused)

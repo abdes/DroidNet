@@ -25,12 +25,18 @@ and a token to `%LOCALAPPDATA%\Oxygen\control`. Connect, and send one JSON
 object a line:
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"rpc.hello","params":{"token":"…","client":"agent"}}
+{"jsonrpc":"2.0","id":1,"method":"rpc.hello","params":{"token":"…","client":"agent","json":true}}
 {"jsonrpc":"2.0","id":2,"method":"cmd.list"}
-{"jsonrpc":"2.0","id":3,"method":"ngin.step","params":{"frames":3}}
+{"jsonrpc":"2.0","id":3,"method":"cmd.describe","params":{"name":"ngin.step"}}
+{"jsonrpc":"2.0","id":4,"method":"ngin.step","params":{"frames":3}}
 ```
 
-`cmd.list` gives every command of this program, with what it takes and gives.
+With `json`, answers have their values in `data`. Without it, they have their
+text in `output`. A command that has nothing to tell answers with neither.
+
+`cmd.list` gives the name of every command of this program, and what it does.
+`cmd.describe` tells of one what it takes and gives. `cvar.list` and `cvar.get`
+do the same for variables.
 
 ## The parts
 
@@ -61,5 +67,5 @@ its data holds. Ask `HasInterest` first when they cost something to produce.
 - [Remote control](../../../design/runtime/remote-control.md): how a program
   comes in, the methods of the connection, and the numbers of the errors.
 - [`Oxygen.Commands`](../Commands/README.md): how to write a command.
-- [The player](../Player/Schemas/oxygen.player-events.schema.json): the events
+- [The player](../Player/Schemas/oxygen.player-protocol.schema.json): the events
   of the player.

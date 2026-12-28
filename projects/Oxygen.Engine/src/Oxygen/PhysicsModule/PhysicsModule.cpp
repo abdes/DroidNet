@@ -22,6 +22,7 @@
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/ext/quaternion_geometric.hpp>
 #include <glm/geometric.hpp>
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -551,12 +552,27 @@ auto PhysicsModule::RegisterCommands(
             "the scene and the simulation",
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
-      return commands::CommandResult::Success(DescribeStatistics());
+      auto counts = CountStatistics();
+      auto text = fmt::format("bodies: {}, awake with the characters: {}\n"
+                              "characters: {}\n"
+                              "vehicles: {}\n"
+                              "soft bodies: {}\n"
+                              "groups: {}\n"
+                              "places given to the simulation: {}\n"
+                              "places taken from it: {}\n"
+                              "contact events: {}\n",
+        counts.at("bodies").dump(), counts.at("awake").dump(),
+        counts.at("characters").dump(), counts.at("vehicles").dump(),
+        counts.at("soft_bodies").dump(), counts.at("groups").dump(),
+        counts.at("places_given").dump(), counts.at("places_taken").dump(),
+        counts.at("contact_events").dump());
+      return commands::CommandResult::Success(
+        std::move(text), std::move(counts));
     },
   }));
 }
 
-auto PhysicsModule::DescribeStatistics() -> std::string
+auto PhysicsModule::CountStatistics() -> nlohmann::json
 {
   auto awake = std::vector<system::ActiveBodyTransform>(
     body_to_binding_.size() + character_to_binding_.size());
@@ -572,19 +588,18 @@ auto PhysicsModule::DescribeStatistics() -> std::string
       ++soft_bodies;
     }
   }
-  return fmt::format("bodies: {}, awake with the characters: {}\n"
-                     "characters: {}\n"
-                     "vehicles: {}\n"
-                     "soft bodies: {}\n"
-                     "groups: {}\n"
-                     "places given to the simulation: {}\n"
-                     "places taken from it: {}\n"
-                     "contact events: {}\n",
-    body_to_binding_.size(), awake_count, character_to_binding_.size(),
-    vehicles, soft_bodies,
-    aggregate_to_binding_.size() - vehicles - soft_bodies,
-    diagnostics_.kinematic_push_success, diagnostics_.scene_pull_success,
-    diagnostics_.event_drain_count);
+  return {
+    { "bodies", body_to_binding_.size() },
+    // With the characters.
+    { "awake", awake_count },
+    { "characters", character_to_binding_.size() },
+    { "vehicles", vehicles },
+    { "soft_bodies", soft_bodies },
+    { "groups", aggregate_to_binding_.size() - vehicles - soft_bodies },
+    { "places_given", diagnostics_.kinematic_push_success },
+    { "places_taken", diagnostics_.scene_pull_success },
+    { "contact_events", diagnostics_.event_drain_count },
+  };
 }
 
 auto PhysicsModule::OnShutdown() noexcept -> void

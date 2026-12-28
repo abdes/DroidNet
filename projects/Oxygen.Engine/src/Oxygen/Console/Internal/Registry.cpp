@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -18,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -62,11 +64,6 @@ namespace {
 
   constexpr std::string_view kBuiltinHelpCommand = "help";
   constexpr std::string_view kBuiltinFindCommand = "find";
-  constexpr std::string_view kBuiltinListCommand = "list";
-
-  constexpr std::string_view kListModeAll = "all";
-  constexpr std::string_view kListModeCommands = "commands";
-  constexpr std::string_view kListModeCVars = "cvars";
 
   constexpr int kJsonIndentSpaces = 2;
   constexpr std::string_view kArchiveJsonVersionKey = "version";
@@ -613,6 +610,7 @@ auto Registry::SaveArchiveCVars(const ArchiveSaveMode mode) -> CommandResult
     .status = ExecutionStatus::kOk,
     .output = "saved cvar archive to " + archive_path.generic_string(),
     .error = {},
+    .data = json { { "path", archive_path.generic_string() } },
   };
 }
 
@@ -729,6 +727,10 @@ auto Registry::LoadArchiveCVars([[maybe_unused]] const CommandContext& context)
     .output = "loaded " + std::to_string(applied) + " cvar override(s) from "
       + archive_path.generic_string(),
     .error = {},
+    .data = json {
+      { "path", archive_path.generic_string() },
+      { "variables", applied },
+    },
   };
 }
 
@@ -829,6 +831,10 @@ auto Registry::SaveHistory() const -> CommandResult
     .status = ExecutionStatus::kOk,
     .output = "saved console history to " + history_path.generic_string(),
     .error = {},
+    .data = json {
+      { "path", history_path.generic_string() },
+      { "lines", history_.Entries().size() },
+    },
   };
 }
 
@@ -908,6 +914,10 @@ auto Registry::LoadHistory() -> CommandResult
     .output = "loaded " + std::to_string(loaded) + " history entries from "
       + history_path.generic_string(),
     .error = {},
+    .data = json {
+      { "path", history_path.generic_string() },
+      { "lines", loaded },
+    },
   };
 }
 
@@ -1237,6 +1247,54 @@ auto Registry::GetExecutionRecords() const
 
 auto Registry::ClearExecutionRecords() -> void { execution_records_.clear(); }
 
+auto Registry::FindSymbols(const std::string& pattern) const -> CommandResult
+{
+  struct Symbol {
+    std::string_view kind;
+    std::string_view name;
+    std::string_view help;
+  };
+  auto found = std::vector<Symbol> {};
+  const auto add_match = [&found, &pattern](const Symbol& symbol) -> void {
+    if (ContainsCaseInsensitive({ .text = symbol.name, .needle = pattern })
+      || ContainsCaseInsensitive({ .text = symbol.help, .needle = pattern })) {
+      found.push_back(symbol);
+    }
+  };
+  for (const auto& command : commands_->List()) {
+    add_match(
+      { .kind = "command", .name = command->name, .help = command->help });
+  }
+  for (const auto& [name, cvar] : cvars_) {
+    if (!IsHidden(cvar.snapshot.definition)) {
+      add_match({
+        .kind = "cvar",
+        .name = name,
+        .help = cvar.snapshot.definition.help,
+      });
+    }
+  }
+  if (found.empty()) {
+    return Failure(ExecutionStatus::kNotFound, "no matches");
+  }
+  std::ranges::sort(found, [](const Symbol& a, const Symbol& b) -> bool {
+    return std::tie(a.kind, a.name) < std::tie(b.kind, b.name);
+  });
+
+  auto lines = std::vector<std::string> {};
+  auto described = json::array();
+  for (const auto& [kind, name, help] : found) {
+    lines.push_back(fmt::format("{:<7} {} - {}", kind, name, help));
+    described.push_back({
+      { "kind", kind },
+      { "name", name },
+      { "help", help },
+    });
+  }
+  return CommandResult::Success(
+    fmt::format("{}", fmt::join(lines, "\n")), std::move(described));
+}
+
 void Registry::RegisterBuiltinCommands()
 {
   const auto add = [this](CommandDefinition definition) -> void {
@@ -1265,33 +1323,25 @@ void Registry::RegisterBuiltinCommands()
         return CommandResult::Success(
           "usage:\n"
           "  help [name]                 help for a command or variable\n"
-          "  list [all|commands|cvars]   list commands and variables\n"
           "  find <pattern>              search commands and variables\n"
+          "  cmd.list [pattern]          list commands\n"
+          "  cvar.list [pattern]         list variables\n"
           "  exec <path>                 run a file of console lines\n"
           "  <cvar> [value]              read or set a variable");
       }
       if (const auto command = commands_->Find(name); command != nullptr) {
-        auto lines = std::vector<std::string> {
-          fmt::format("command {} ({}) flags={}: {}", command->name,
-            command->label, commands::to_string(command->flags),
-            command->help),
-        };
-        for (const auto& param : command->params) {
-          lines.push_back(fmt::format("  {} {}{}{}", param.name,
-            commands::to_string(param.type),
-            param.required ? " required" : "",
-            param.help.empty() ? std::string {} : " - " + param.help));
-        }
-        return CommandResult::Success(fmt::format("{}", fmt::join(lines, "\n")),
+        return CommandResult::Success(
+          commands::CommandRegistry::DescribeAsText(*command),
           commands_->Describe(*command, CommandContext {}));
       }
       if (const auto cvar = FindCVar(name);
         cvar != nullptr && !IsHidden(cvar->definition)) {
         return CommandResult::Success("cvar " + cvar->definition.name
-          + " flags=" + to_string(cvar->definition.flags)
-          + " default=" + ValueToString(cvar->definition.default_value)
-          + " current=" + ValueToString(cvar->current_value) + " : "
-          + cvar->definition.help);
+            + " flags=" + to_string(cvar->definition.flags)
+            + " default=" + ValueToString(cvar->definition.default_value)
+            + " current=" + ValueToString(cvar->current_value) + " : "
+            + cvar->definition.help,
+          DescribeCVar(*cvar));
       }
       return Failure(ExecutionStatus::kNotFound, "name not found");
     },
@@ -1311,74 +1361,15 @@ void Registry::RegisterBuiltinCommands()
     },
     .handler = [this](const CommandArgs& args,
                  const CommandContext&) -> CommandResult {
-      const auto& pattern = args.GetString("pattern");
-      auto matches = std::vector<std::string> {};
-      for (const auto& command : commands_->List()) {
-        if (ContainsCaseInsensitive({ .text = command->name, .needle = pattern })
-          || ContainsCaseInsensitive(
-            { .text = command->help, .needle = pattern })) {
-          matches.push_back("cmd  " + command->name + " - " + command->help);
-        }
-      }
-      for (const auto& [name, cvar] : cvars_) {
-        if (IsHidden(cvar.snapshot.definition)) {
-          continue;
-        }
-        if (ContainsCaseInsensitive({ .text = name, .needle = pattern })
-          || ContainsCaseInsensitive(
-            { .text = cvar.snapshot.definition.help, .needle = pattern })) {
-          matches.push_back(
-            "cvar " + name + " - " + cvar.snapshot.definition.help);
-        }
-      }
-      if (matches.empty()) {
-        return Failure(ExecutionStatus::kNotFound, "no matches");
-      }
-      std::ranges::sort(matches);
-      return CommandResult::Success(
-        fmt::format("{}", fmt::join(matches, "\n")));
-    },
-  });
-
-  add(CommandDefinition {
-    .name = std::string(kBuiltinListCommand),
-    .label = "List",
-    .help = "List commands, console variables, or both",
-    .params = {
-      CommandParam {
-        .name = "mode",
-        .type = ParamType::kEnum,
-        .default_value = ParamValue { std::string(kListModeAll) },
-        .allowed_values = { std::string(kListModeAll),
-          std::string(kListModeCommands), std::string(kListModeCVars), },
-      },
-    },
-    .handler = [this](const CommandArgs& args,
-                 const CommandContext&) -> CommandResult {
-      const auto& mode = args.GetString("mode");
-      auto lines = std::vector<std::string> {};
-      if (mode != kListModeCVars) {
-        for (const auto& command : commands_->List()) {
-          lines.push_back("cmd  " + command->name + " - " + command->help);
-        }
-      }
-      if (mode != kListModeCommands) {
-        for (const auto& [name, cvar] : cvars_) {
-          if (!IsHidden(cvar.snapshot.definition)) {
-            lines.push_back(
-              "cvar " + name + " - " + cvar.snapshot.definition.help);
-          }
-        }
-      }
-      std::ranges::sort(lines);
-      return CommandResult::Success(fmt::format("{}", fmt::join(lines, "\n")));
+      return FindSymbols(args.GetString("pattern"));
     },
   });
 
   add(CommandDefinition {
     .name = std::string(kCVarGetCommand),
     .label = "Get Variable",
-    .help = "Read a console variable",
+    .help = "Tell everything of one console variable: its value, type, "
+            "default, limits and allowed values",
     .params = {
       CommandParam {
         .name = "name",
@@ -1426,7 +1417,8 @@ void Registry::RegisterBuiltinCommands()
   add(CommandDefinition {
     .name = std::string(kCVarListCommand),
     .label = "List Variables",
-    .help = "List console variables whose name contains the pattern",
+    .help = "List the names of console variables and what they are for; "
+            "cvar.get tells more of one",
     .params = {
       CommandParam {
         .name = "pattern",
@@ -1437,18 +1429,20 @@ void Registry::RegisterBuiltinCommands()
     .handler = [this](const CommandArgs& args,
                  const CommandContext&) -> CommandResult {
       const auto& pattern = args.GetString("pattern");
+      auto matches = std::map<std::string_view, std::string_view> {};
+      for (const auto& [name, cvar] : cvars_) {
+        const auto& definition = cvar.snapshot.definition;
+        if (!IsHidden(definition)
+          && ContainsCaseInsensitive({ .text = name, .needle = pattern })) {
+          matches.emplace(name, definition.help);
+        }
+      }
       auto described = json::array();
       auto lines = std::vector<std::string> {};
-      for (const auto& [name, cvar] : cvars_) {
-        if (IsHidden(cvar.snapshot.definition)
-          || !ContainsCaseInsensitive({ .text = name, .needle = pattern })) {
-          continue;
-        }
-        described.push_back(DescribeCVar(cvar.snapshot));
-        lines.push_back(
-          name + " = " + ValueToString(cvar.snapshot.current_value));
+      for (const auto& [name, help] : matches) {
+        described.push_back({ { "name", name }, { "help", help } });
+        lines.push_back(fmt::format("{} - {}", name, help));
       }
-      std::ranges::sort(lines);
       return CommandResult::Success(
         fmt::format("{}", fmt::join(lines, "\n")), std::move(described));
     },

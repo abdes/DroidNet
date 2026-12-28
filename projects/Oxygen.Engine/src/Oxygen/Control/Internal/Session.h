@@ -47,7 +47,7 @@ public:
   };
 
   Session(const Services& services, std::shared_ptr<Connection> connection,
-    std::string client);
+    std::string client, rpc::AnswerFormat format);
   ~Session() = default;
 
   OXYGEN_MAKE_NON_COPYABLE(Session)
@@ -94,6 +94,7 @@ private:
   Services services_;
   std::shared_ptr<Connection> connection_;
   std::string client_;
+  rpc::AnswerFormat format_;
   std::vector<std::string> topics_;
   //! The last event that was sent, or that came before the first topic.
   EventNumber cursor_;

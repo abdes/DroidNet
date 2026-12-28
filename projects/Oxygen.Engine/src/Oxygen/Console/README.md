@@ -112,8 +112,8 @@ into the command registry it is given and unregisters them when it is destroyed:
 
 - `help [name]`
 - `find <pattern>`
-- `list [all|commands|cvars]`
-- `cvar.get <name>`, `cvar.set <name> <value>`, `cvar.list [pattern]`
+- `cvar.list [pattern]`: names, and what each variable is for
+- `cvar.get <name>`: everything of one, and `cvar.set <name> <value>`
 
 Line syntax:
 

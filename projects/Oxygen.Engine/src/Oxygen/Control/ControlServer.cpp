@@ -74,6 +74,7 @@ namespace {
     json id;
     std::string client;
     bool claims_ownership { false };
+    rpc::AnswerFormat format { rpc::AnswerFormat::kText };
   };
 
   //! Reads the first message, or the reply that refuses it.
@@ -95,6 +96,8 @@ namespace {
       .id = request->id,
       .client = params.Text("client", "client"),
       .claims_ownership = params.Flag("owner"),
+      .format = params.Flag("json") ? rpc::AnswerFormat::kJson
+                                    : rpc::AnswerFormat::kText,
     };
     const auto shown = params.Text("token", {});
     if (request->method != "rpc.hello" || !params.Errors().empty()
@@ -342,7 +345,8 @@ auto ControlServer::Impl::Welcome(std::shared_ptr<Connection> connection)
     co_await connection->SendLast(hello.error(), kFlushTimeout);
     co_return nullptr;
   }
-  auto session = std::make_shared<Session>(services, connection, hello->client);
+  auto session = std::make_shared<Session>(
+    services, connection, hello->client, hello->format);
   const auto is_owner = hello->claims_ownership && owner == nullptr;
   if (is_owner) {
     owner = observer_ptr<const Session> { session.get() };

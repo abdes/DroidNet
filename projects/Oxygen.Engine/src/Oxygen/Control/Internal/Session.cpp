@@ -36,6 +36,8 @@ using nlohmann::json;
 
 namespace {
 
+  //! What a client gets that names no limit: it may have to read it all.
+  constexpr std::size_t kUsualEventsPerRequest = 100U;
   constexpr std::size_t kMaxEventsPerRequest = 1000U;
 
   auto EventJson(const ControlEvent& event) -> json
@@ -51,10 +53,12 @@ namespace {
 } // namespace
 
 Session::Session(const Services& services,
-  std::shared_ptr<Connection> connection, std::string client)
+  std::shared_ptr<Connection> connection, std::string client,
+  const rpc::AnswerFormat format)
   : services_(services)
   , connection_(std::move(connection))
   , client_(std::move(client))
+  , format_(format)
 {
 }
 
@@ -102,7 +106,8 @@ auto Session::Answer(const std::string line) -> co::Co<>
   auto invocation = services_.engine->GetCommands().BindJson(
     request->method, request->params);
   if (!invocation) {
-    SendAnswer(*request, rpc::ReplyResult(*request, invocation.error()));
+    SendAnswer(
+      *request, rpc::ReplyResult(*request, invocation.error(), format_));
     co_return;
   }
   auto run = services_.dispatcher->Run(std::move(invocation).value(),
@@ -133,7 +138,8 @@ auto Session::Answer(const std::string line) -> co::Co<>
       result
         ? *result
         : commands::CommandResult::Failure(
-            commands::ExecutionStatus::kCancelled, "cancelled by rpc.cancel")));
+            commands::ExecutionStatus::kCancelled, "cancelled by rpc.cancel"),
+      format_));
 }
 
 auto Session::Subscribe(ParamsReader& params) -> json
@@ -166,7 +172,7 @@ auto Session::ReadEvents(ParamsReader& params) -> json
 {
   const auto since = EventNumber { params.Count("since", 0U) };
   const auto limit = std::clamp<uint64_t>(
-    params.Count("limit", kMaxEventsPerRequest), 1U, kMaxEventsPerRequest);
+    params.Count("limit", kUsualEventsPerRequest), 1U, kMaxEventsPerRequest);
   const auto batch = services_.events->Since(since, params.Topics(), limit);
   auto events = json::array();
   for (const auto& event : batch.events) {

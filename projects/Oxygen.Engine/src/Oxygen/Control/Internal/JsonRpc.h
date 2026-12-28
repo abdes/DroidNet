@@ -66,9 +66,16 @@ struct BadRequest {
 [[nodiscard]] auto FailParams(const Request& request,
   const std::vector<std::string>& errors) -> nlohmann::json;
 
-//! The answer to a command that has ended, well or not.
+//! In which form a client gets what a command has to tell.
+enum class AnswerFormat : std::uint8_t {
+  kText,
+  kJson,
+};
+
+//! The answer to a command that has ended, well or not: `output` with its text,
+//! or `data` with its values. A command that has nothing to tell has neither.
 [[nodiscard]] auto ReplyResult(const Request& request,
-  const commands::CommandResult& result) -> nlohmann::json;
+  const commands::CommandResult& result, AnswerFormat format) -> nlohmann::json;
 
 //! The message that tells a client of something it has not asked for.
 [[nodiscard]] auto Notify(std::string_view method, nlohmann::json params)

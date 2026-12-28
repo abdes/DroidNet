@@ -198,12 +198,12 @@ The code departs from this design in these places:
 
 ## Reference
 
-| Setting or command               | What it does                                          |
-| -------------------------------- | ----------------------------------------------------- |
-| `scripting.cache_budget_mb`      | Memory for compiled scripts, in MiB                   |
-| `scripting.deferred_persistence` | Write the file only at the end, or after each script  |
-| `scripting.stats`                | Shows in the log what was compiled, and what was kept |
-| `scripting.flush_cache`          | Writes the file now                                   |
+| Setting or command               | What it does                                         |
+| -------------------------------- | ---------------------------------------------------- |
+| `scripting.cache_budget_mb`      | Memory for compiled scripts, in MiB                  |
+| `scripting.deferred_persistence` | Write the file only at the end, or after each script |
+| `scripting.stats`                | Tells what was compiled, and what was kept           |
+| `scripting.flush_cache`          | Writes the file now                                  |
 
 The place of the file is `ScriptBytecodeCachePath` of the
 [path configuration](../../src/Oxygen/Config/PathFinderConfig.h), and

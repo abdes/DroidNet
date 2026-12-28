@@ -159,21 +159,26 @@ One message is one line of JSON, in the form of
 
 ```json
 {"jsonrpc":"2.0","id":7,"method":"ngin.step","params":{"frames":3}}
-{"jsonrpc":"2.0","id":7,"result":{"output":"stepped 3 frame(s)","data":{"frames":3,"ran":3}}}
+{"jsonrpc":"2.0","id":7,"result":{"data":{"frames":3,"ran":3}}}
 ```
 
 The method is the name of the command, and the parameters are those that it has
-[declared](commands.md#saying-what-a-command-is). The text in the answer is for
-people, the data for programs. When it fails, the number of the error says how:
-no such command, wrong values, not now, called off. With it come the message
-that a person would get, and what the command has to say about it. A scene that
-could not be loaded comes back with its reason, a code, and a list of what was
-wrong in it.
+[declared](commands.md#saying-what-a-command-is). A client that has said `json`
+in its hello gets the values of an answer, as `data`. Any other gets its text,
+as `output`. A command that has nothing to tell has neither. When it fails, the
+number of the error says how: no such command, wrong values, not now, called
+off. With it come the message that a person would get, and what the command has
+to say besides. A scene that could not be loaded comes back with its reason as
+the message, a code, and a list of what was wrong in it.
 
 A client can send the next request before the last one is answered (W6). The
 commands begin in this order. The answers come when each one is done.
 
-`cmd.list` gives all commands with their schemas (W4). An agent starts there.
+`cmd.list` gives the names of all commands and what each does (W4). An agent
+starts there. `cmd.describe` tells everything of the one that it wants to use:
+what it takes, and what it gives. It is the same for variables: `cvar.list`, and
+then `cvar.get`. So an agent reads little to find what it needs, and all about
+that alone.
 
 ### Seeing and playing
 
@@ -304,30 +309,30 @@ says what it takes.
 
 The methods of the connection. All others are commands:
 
-| Method            | Takes                                         | Gives                                                                                 |
-| ----------------- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `rpc.hello`       | `token`, `client` (a name), `owner`           | `protocol`, `application`, `name`, `pid`, `owner`, `event_seq`: the last event so far |
-| `rpc.subscribe`   | `topics`                                      | The topics that are now subscribed                                                    |
-| `rpc.unsubscribe` | `topics`                                      | The topics that are left                                                              |
-| `rpc.events`      | `since`, `topics`, `limit` (1,000 at most)    | `events`, `next_seq`: the `since` to ask with next, `dropped`: how many are lost      |
-| `rpc.cancel`      | `id` of an earlier request of this connection | `cancelled`                                                                           |
+| Method            | Takes                                                                      | Gives                                                                                 |
+| ----------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `rpc.hello`       | `token`, `client` (a name), `owner`, `json`: answers have values, not text | `protocol`, `application`, `name`, `pid`, `owner`, `event_seq`: the last event so far |
+| `rpc.subscribe`   | `topics`                                                                   | The topics that are now subscribed                                                    |
+| `rpc.unsubscribe` | `topics`                                                                   | The topics that are left                                                              |
+| `rpc.events`      | `since`, `topics`, `limit` (100 at first, 1,000 at most)                   | `events`, `next_seq`: the `since` to ask with next, `dropped`: how many are lost      |
+| `rpc.cancel`      | `id` of an earlier request of this connection                              | `cancelled`                                                                           |
 
-| Outcome                    | Number of the error                 |
-| -------------------------- | ----------------------------------- |
-| Not JSON                   | `-32700`                            |
-| Not a request, or no hello | `-32600`                            |
-| No such command            | `-32601`                            |
-| Wrong values               | `-32602`, with all that is wrong    |
-| The command has failed     | `-32000`                            |
-| It cannot run now          | `-32001`, the message is the reason |
-| Not allowed                | `-32002`                            |
-| Called off                 | `-32003`                            |
+| Outcome                    | Number of the error                  |
+| -------------------------- | ------------------------------------ |
+| Not JSON                   | `-32700`                             |
+| Not a request, or no hello | `-32600`                             |
+| No such command            | `-32601`                             |
+| Wrong values               | `-32602`, the message names them all |
+| The command has failed     | `-32000`                             |
+| It cannot run now          | `-32001`, the message is the reason  |
+| Not allowed                | `-32002`                             |
+| Called off                 | `-32003`                             |
 
 An event is a message with the method `rpc.event` and `seq`, `frame`, `topic`
 and `data`. What the data of each topic holds is said by whoever publishes it:
 `command` and `log` in the README of
 [Control](../../src/Oxygen/Control/README.md), the topics of the player in
-[its schema](../../src/Oxygen/Player/Schemas/oxygen.player-events.schema.json).
+[its schema](../../src/Oxygen/Player/Schemas/oxygen.player-protocol.schema.json).
 
 The files are in `%LOCALAPPDATA%\Oxygen\control`, or in `Oxygen/control` below
 `$XDG_RUNTIME_DIR`. `--control` takes a port, 0 lets the system choose one, and

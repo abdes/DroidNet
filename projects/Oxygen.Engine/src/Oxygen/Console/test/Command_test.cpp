@@ -135,6 +135,30 @@ NOLINT_TEST_F(ConsoleCommandTest, VariableShorthandUsesCVarCommands)
   EXPECT_EQ(parsed->front().name, "cvar.set");
 }
 
+//! `cvar.list` is for finding a variable: names and what they are for, in
+//! order. All the rest is told by `cvar.get`, of one.
+NOLINT_TEST_F(ConsoleCommandTest, TheListOfVariablesHasOnlyNamesAndHelp)
+{
+  for (const auto* const name : { "test.b", "test.c", "test.a" }) {
+    ASSERT_TRUE(console_
+        .RegisterCVar(CVarDefinition {
+          .name = name,
+          .help = "A size",
+          .default_value = int64_t { 4 },
+        })
+        .IsValid());
+  }
+
+  const auto listed = console_.Execute("cvar.list test.");
+
+  EXPECT_EQ(listed.output, "test.a - A size\ntest.b - A size\ntest.c - A size");
+  EXPECT_EQ(listed.data, nlohmann::json::parse(R"([
+      { "name": "test.a", "help": "A size" },
+      { "name": "test.b", "help": "A size" },
+      { "name": "test.c", "help": "A size" }
+    ])"));
+}
+
 //! A line run synchronously reports an asynchronous command as pending
 //! without running it.
 NOLINT_TEST_F(ConsoleCommandTest, AsynchronousCommandIsPendingInExecute)

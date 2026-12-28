@@ -28,12 +28,12 @@ class ConsoleHistoryFiles : public ConsoleFilesTest { };
 NOLINT_TEST_F(ConsoleHistory, RecordsExecutedLines)
 {
   EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console_.Execute("list commands").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("cvar.list").status, ExecutionStatus::kOk);
 
   const auto& entries = console_.GetHistory();
   ASSERT_EQ(entries.size(), 2);
   EXPECT_EQ(entries[0], "help");
-  EXPECT_EQ(entries[1], "list commands");
+  EXPECT_EQ(entries[1], "cvar.list");
 }
 
 NOLINT_TEST_F(ConsoleHistory, DoesNotRecordDuplicateConsecutiveLines)
@@ -51,7 +51,7 @@ NOLINT_TEST_F(ConsoleHistory, RecordsOnlyLocalConsoleLines)
 {
   EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
   EXPECT_EQ(console_
-              .Execute("list commands",
+              .Execute("cvar.list",
                 oxygen::commands::CommandContext {
                   .source = oxygen::commands::CommandSource::kAutomation,
                 })

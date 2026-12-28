@@ -45,7 +45,9 @@ const auto handle = registry.Register(CommandDefinition {
   disabled command returns `kDisabled` with that reason, and UI reads it to grey
   out controls.
 - **Result**: `status`, human-readable `output`, `error`, and structured `data`
-  for programs; `result_schema` optionally describes `data`.
+  for programs; `result_schema` optionally describes `data`. A command that
+  tells something gives it in both: no program has to read numbers out of a
+  text.
 - **Handle**: `Register` returns a `CommandHandle`; unregister it when the owner
   goes away. Engine modules register from `EngineModule::RegisterCommands`.
 
@@ -86,10 +88,11 @@ allowed; `SetAuditHook` observes every outcome with its source and client.
 
 ## Built-ins
 
-`cmd.list [pattern]` lists commands as `Describe` does, with current
-availability. Console built-ins (`help`, `find`, `list`, `cvar.*`) are
-registered by [`Oxygen.Console`](../Console/README.md); dispatcher and run-state
-commands by [`Oxygen.Control`](../Control/README.md).
+`cmd.list [pattern]` gives the names of commands and what they do, and why one
+cannot run now. `cmd.describe <name>` gives what `Describe` does, for one
+command. Console built-ins (`help`, `find`, `cvar.*`) are registered by
+[`Oxygen.Console`](../Console/README.md); dispatcher and run-state commands by
+[`Oxygen.Control`](../Control/README.md).
 
 ## Testing
 

@@ -54,11 +54,14 @@ NOLINT_TEST_F(ConsoleVisibility, FiltersHiddenCVarsFromPublicListings)
   }
   EXPECT_FALSE(found_hidden);
 
-  // List commands should not show hidden
-  const auto list_result = console_.Execute("list cvars");
+  // The list and the search should not show hidden
+  const auto list_result = console_.Execute("cvar.list");
   EXPECT_EQ(list_result.status, ExecutionStatus::kOk);
   EXPECT_EQ(list_result.output.find("sys.hidden"), std::string::npos);
   EXPECT_NE(list_result.output.find("sys.visible"), std::string::npos);
+  const auto find_result = console_.Execute("find sys.");
+  ASSERT_EQ(find_result.data.size(), 1U);
+  EXPECT_EQ(find_result.data.at(0).at("name"), "sys.visible");
 
   // Help should not find hidden
   EXPECT_EQ(

@@ -16,6 +16,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/ReadingDomain.h>
@@ -401,7 +403,7 @@ private:
   auto ForgetAggregate(AggregateId aggregate_id) -> void;
   auto TakePendingEvents() -> std::vector<events::PhysicsEvent>;
   auto DrainPhysicsEvents() -> void;
-  auto DescribeStatistics() -> std::string;
+  auto CountStatistics() -> nlohmann::json;
 
   engine::ModulePriority priority_;
   observer_ptr<IAsyncEngine> engine_;

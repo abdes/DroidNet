@@ -112,7 +112,7 @@ private:
 class CaptureConsoleGraphics final
   : public oxygen::graphics::testing::MockGraphics {
 public:
-  CaptureConsoleGraphics(
+  explicit CaptureConsoleGraphics(
     oxygen::observer_ptr<oxygen::graphics::FrameCaptureController>
       frame_capture)
     : MockGraphics("CaptureConsoleGraphics")
@@ -149,6 +149,10 @@ NOLINT_TEST(GraphicsCaptureConsoleTest, StatusCommandPrintsSummaryAndRawState)
   const auto result = console.Execute("gfx.capture.status");
 
   EXPECT_EQ(result.status, oxygen::commands::ExecutionStatus::kOk);
+  EXPECT_EQ(result.data.at("provider"), "PIX");
+  EXPECT_EQ(result.data.at("available"), false);
+  EXPECT_EQ(result.data.at("capturing"), false);
+  EXPECT_EQ(result.data.at("features").size(), 3U);
   EXPECT_THAT(result.output, ::testing::HasSubstr("provider: PIX"));
   EXPECT_THAT(result.output, ::testing::HasSubstr("available: no"));
   EXPECT_THAT(result.output, ::testing::HasSubstr("capturing: no"));

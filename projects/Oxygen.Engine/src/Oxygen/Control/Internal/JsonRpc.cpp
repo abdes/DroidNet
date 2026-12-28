@@ -155,27 +155,33 @@ auto FailParams(const Request& request, const std::vector<std::string>& errors)
   -> json
 {
   return Fail(request.id, Error::kInvalidParams,
-    fmt::format("{}: {}", request.method, fmt::join(errors, "; ")),
-    { { "errors", errors } });
+    fmt::format("{}: {}", request.method, fmt::join(errors, "; ")));
 }
 
-auto ReplyResult(const Request& request, const commands::CommandResult& result)
-  -> json
+auto ReplyResult(const Request& request, const commands::CommandResult& result,
+  const AnswerFormat format) -> json
 {
+  const auto wants_json = format == AnswerFormat::kJson;
   if (result.status == commands::ExecutionStatus::kOk) {
-    return Reply(
-      request.id, { { "output", result.output }, { "data", result.data } });
+    auto told = json::object();
+    if (wants_json && !result.data.is_null()) {
+      told["data"] = result.data;
+    } else if (!wants_json && !result.output.empty()) {
+      told["output"] = result.output;
+    }
+    return Reply(request.id, std::move(told));
   }
-  auto data = json::object();
-  if (result.data.is_object()) {
-    data = result.data;
-  } else if (!result.data.is_null()) {
-    data["details"] = result.data;
+  auto told = json::object();
+  if (wants_json && result.data.is_object()) {
+    told = result.data;
+  } else if (wants_json && !result.data.is_null()) {
+    told["details"] = result.data;
+  } else if (!wants_json && !result.output.empty()) {
+    told["output"] = result.output;
   }
-  data["status"] = commands::to_string(result.status);
-  data["output"] = result.output;
+  told["status"] = commands::to_string(result.status);
   return Fail(
-    request.id, ErrorCodeFor(result.status), result.error, std::move(data));
+    request.id, ErrorCodeFor(result.status), result.error, std::move(told));
 }
 
 auto Notify(const std::string_view method, json params) -> json

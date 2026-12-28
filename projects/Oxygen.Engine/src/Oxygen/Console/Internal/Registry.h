@@ -35,7 +35,7 @@ namespace oxygen::console {
  The registry owns console variables (registration, latching, persistence,
  startup values) and turns console lines into command invocations. Commands
  themselves live in a `commands::CommandRegistry`; this registry adds the
- console built-ins (`help`, `find`, `list`, `cvar.*`) to it and
+ console built-ins (`help`, `find`, `cvar.*`) to it and
  removes them again when destroyed.
 */
 class Registry final {
@@ -141,6 +141,10 @@ private:
     bool applied { false };
   };
 
+  //! Commands and variables with the pattern in their name or their help:
+  //! commands first, each kind by name. Hidden variables are not among them.
+  [[nodiscard]] auto FindSymbols(const std::string& pattern) const
+    -> commands::CommandResult;
   void RegisterBuiltinCommands();
   //! The answer to a change that is not allowed; nothing when it is.
   [[nodiscard]] auto RefuseChange(const CVarDefinition& definition,
