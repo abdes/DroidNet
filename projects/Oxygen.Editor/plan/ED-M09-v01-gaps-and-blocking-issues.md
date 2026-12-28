@@ -77,7 +77,7 @@ used again:
 | 24                                  | Its issue, in the scene                                                              |
 | 25                                  | VX-API-01                                                                            |
 | 26, 27                              | RT-01                                                                                |
-| 30, 31                              | SR-01                                                                                |
+| 30, 31                              | SR-03                                                                                |
 | 32                                  | VX-FOG-02                                                                            |
 | 33, 34                              | VX-VIS-01                                                                            |
 | 40, and the engine's part of 41     | CP-01, drawn by VX-MATERIAL-01                                                       |

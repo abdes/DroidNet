@@ -164,8 +164,12 @@ Lua scripts: their API, their life and their errors.
 
 | Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it |
 | --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| [SR-01]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
-| [SR-02]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                                       | [In full][SR-02]       |
+| [SR-01]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                                       | [In full][SR-01]       |
+| SR-02     | ⏩  | Next             | Scripting is designed again from the start, and rebuilt on the new design                                                                                                                                                                                         | -                      |
+| [SR-03]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
+
+SR-02 comes before every other open milestone of the engine. It starts with its
+design.
 
 Smaller work, in its issue: the clang-tidy findings of the test that reloads
 scripts ([#43]).
@@ -507,7 +511,7 @@ comment stands at each such place, and it goes away when the item is delivered.
 The links that are not named "Design" show the code or the document an item
 starts from.
 
-### SR-02
+### SR-01
 
 **A script cannot end the game.** A script that is wrong gets an error or an
 answer, and the game goes on:
@@ -1529,8 +1533,8 @@ original text is in Git:
 [RT-05]: #rt-05
 [RT-06]: #rt-06
 [PH-01]: #ph-01
-[SR-02]: #sr-02
-[SR-01]: https://github.com/abdes/DroidNet/issues/102
+[SR-01]: #sr-01
+[SR-03]: https://github.com/abdes/DroidNet/issues/102
 [VX-VIS-01]: plan/VX-VIS-01-visibility.md
 [#18]: https://github.com/abdes/DroidNet/issues/18
 [#20]: https://github.com/abdes/DroidNet/issues/20
