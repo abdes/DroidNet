@@ -19,6 +19,7 @@
 #include <fmt/ranges.h>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Base/StringUtils.h>
 #include <Oxygen/Clap/Internal/Errors.h>
 #include <Oxygen/Clap/Parser/Context.h>
 
@@ -42,32 +43,6 @@ auto ToLower(std::string_view text) -> std::string
   return lowered;
 }
 
-auto LevenshteinDistance(std::string_view left, std::string_view right)
-  -> std::size_t
-{
-  if (left.empty()) {
-    return right.size();
-  }
-  if (right.empty()) {
-    return left.size();
-  }
-  std::vector<std::size_t> costs(right.size() + 1U, 0U);
-  for (std::size_t j = 0; j <= right.size(); ++j) {
-    costs[j] = j;
-  }
-  for (std::size_t i = 1; i <= left.size(); ++i) {
-    std::size_t prev = costs[0];
-    costs[0] = i;
-    for (std::size_t j = 1; j <= right.size(); ++j) {
-      const std::size_t temp = costs[j];
-      const std::size_t cost = left[i - 1] == right[j - 1] ? 0U : 1U;
-      costs[j] = std::min({ costs[j] + 1U, costs[j - 1] + 1U, prev + cost });
-      prev = temp;
-    }
-  }
-  return costs.back();
-}
-
 auto BestMatches(std::string_view input,
   const std::vector<std::pair<std::string, std::string>>& candidates,
   const std::optional<std::size_t> max_distance_override = std::nullopt)
@@ -85,7 +60,8 @@ auto BestMatches(std::string_view input,
   std::vector<std::pair<std::string, std::size_t>> ranked;
   ranked.reserve(candidates.size());
   for (const auto& [display, compare] : candidates) {
-    const auto distance = LevenshteinDistance(lowered_input, ToLower(compare));
+    const auto distance
+      = oxygen::string_utils::EditDistance(lowered_input, ToLower(compare));
     if (distance <= max_distance) {
       ranked.emplace_back(display, distance);
     }

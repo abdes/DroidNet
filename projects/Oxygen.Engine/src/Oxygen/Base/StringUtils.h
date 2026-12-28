@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -32,5 +33,14 @@ OXYGEN_BASE_API auto Utf8ToWide(std::string_view in, std::wstring& out) -> void;
  It throws as `Utf8ToWide` does. A surrogate without its pair is not valid.
 */
 OXYGEN_BASE_API auto WideToUtf8(std::wstring_view in, std::string& out) -> void;
+
+//! How many characters have to be added, removed or exchanged to turn one text
+//! into the other (Levenshtein). It finds the name that somebody meant to
+//! write.
+/*!
+ It compares bytes, so a character outside of ASCII counts as several.
+*/
+OXGN_BASE_NDAPI auto EditDistance(std::string_view left, std::string_view right)
+  -> std::size_t;
 
 } // namespace oxygen::string_utils

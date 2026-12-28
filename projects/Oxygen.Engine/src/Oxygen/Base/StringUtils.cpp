@@ -4,11 +4,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstddef>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Base/Platforms.h>
 #include <Oxygen/Base/StringUtils.h>
@@ -211,5 +214,24 @@ auto WideToUtf8(const std::wstring_view in, std::string& out) -> void
 }
 
 #endif
+
+auto EditDistance(const std::string_view left, const std::string_view right)
+  -> std::size_t
+{
+  // The costs to reach each prefix of `right` from the present prefix of
+  // `left`; first from the empty one, by adding every character.
+  auto costs = std::vector<std::size_t>(right.size() + 1);
+  std::ranges::iota(costs, std::size_t { 0 });
+  for (const auto letter : left) {
+    auto diagonal = costs.front()++;
+    for (auto column = std::size_t { 0 }; column < right.size(); ++column) {
+      const auto exchange = diagonal + (letter == right[column] ? 0 : 1);
+      diagonal = costs[column + 1];
+      costs[column + 1]
+        = std::min({ costs[column] + 1, diagonal + 1, exchange });
+    }
+  }
+  return costs.back();
+}
 
 } // namespace oxygen::string_utils

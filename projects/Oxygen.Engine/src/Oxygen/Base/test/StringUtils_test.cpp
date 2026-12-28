@@ -200,4 +200,32 @@ NOLINT_TEST(StringUtilsTest, IsValidUtf8RefusesMalformedText)
   EXPECT_FALSE(IsValidUtf8("\xF4\x90\x80\x80")); // above U+10FFFF
 }
 
+struct EditDistanceTestParam {
+  std::string_view left;
+  std::string_view right;
+  size_t distance;
+};
+
+class EditDistanceTest
+  : public ::testing::TestWithParam<EditDistanceTestParam> { };
+
+NOLINT_TEST_P(EditDistanceTest, CountsTheCharactersThatDiffer)
+{
+  const auto& [left, right, distance] = GetParam();
+  EXPECT_EQ(EditDistance(left, right), distance);
+  EXPECT_EQ(EditDistance(right, left), distance) << "it is symmetric";
+}
+
+INSTANTIATE_TEST_SUITE_P( // NOLINT
+  EditDistanceTests, EditDistanceTest,
+  ::testing::Values(
+    EditDistanceTestParam { .left = "", .right = "", .distance = 0 },
+    EditDistanceTestParam { .left = "", .right = "range", .distance = 5 },
+    EditDistanceTestParam { .left = "range", .right = "range", .distance = 0 },
+    EditDistanceTestParam { .left = "rang", .right = "range", .distance = 1 },
+    EditDistanceTestParam { .left = "rnage", .right = "range", .distance = 2 },
+    EditDistanceTestParam { .left = "Range", .right = "range", .distance = 1 },
+    EditDistanceTestParam {
+      .left = "kitten", .right = "sitting", .distance = 3 }));
+
 } // namespace oxygen::string_utils
