@@ -76,4 +76,11 @@ NOLINT_TEST(FilesystemPathTest, PosixPathsRetainTheirFilesystemSemantics)
   EXPECT_EQ(ToLogicalPath(path), path);
 }
 #endif
+//! Whatever the environment says, there is a folder to write in.
+NOLINT_TEST(FilesystemPathTest, UserFoldersAreFullPaths)
+{
+  EXPECT_TRUE(oxygen::base::UserDataFolder().is_absolute());
+  EXPECT_TRUE(oxygen::base::UserRuntimeFolder().is_absolute());
+}
+
 } // namespace

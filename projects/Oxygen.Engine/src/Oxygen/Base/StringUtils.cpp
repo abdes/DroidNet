@@ -150,6 +150,16 @@ auto IsValidUtf8(const std::string_view text) noexcept -> bool
   return true;
 }
 
+auto Trim(const std::string_view text) noexcept -> std::string_view
+{
+  constexpr auto kWhitespace = std::string_view { " \t\n\v\f\r" };
+  const auto first = text.find_first_not_of(kWhitespace);
+  if (first == std::string_view::npos) {
+    return {};
+  }
+  return text.substr(first, text.find_last_not_of(kWhitespace) - first + 1);
+}
+
 #ifdef OXYGEN_WINDOWS
 
 // The length goes with the data, checked by ToApiLength, which the check
@@ -215,6 +225,7 @@ auto WideToUtf8(const std::wstring_view in, std::string& out) -> void
 
 #endif
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - it is symmetric
 auto EditDistance(const std::string_view left, const std::string_view right)
   -> std::size_t
 {

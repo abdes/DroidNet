@@ -18,6 +18,9 @@ namespace oxygen::string_utils {
 //! U+10FFFF or truncated sequence.
 OXGN_BASE_NDAPI auto IsValidUtf8(std::string_view text) noexcept -> bool;
 
+//! The part of `text` between the ASCII whitespace at its two ends.
+OXGN_BASE_NDAPI auto Trim(std::string_view text) noexcept -> std::string_view;
+
 //! Converts strict UTF-8 to a wide string, which replaces what `out` holds.
 /*!
  A wide string is UTF-16 on Windows, and UTF-32 elsewhere.

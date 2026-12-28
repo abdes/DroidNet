@@ -34,4 +34,15 @@ OXGN_BASE_NDAPI auto ToLogicalPath(const std::filesystem::path& path)
 OXGN_BASE_NDAPI auto PathIdentityKey(const std::filesystem::path& path)
   -> std::string;
 
+//! Returns the folder where applications keep data for the current user.
+//! That is `%LOCALAPPDATA%` on Windows, and `$XDG_DATA_HOME` or
+//! `~/.local/share` elsewhere. Falls back to the temporary folder when the
+//! environment names none.
+OXGN_BASE_NDAPI auto UserDataFolder() -> std::filesystem::path;
+
+//! Returns the folder for files that live as long as the user's session, such
+//! as those that announce a running process. That is `$XDG_RUNTIME_DIR` where
+//! it exists, and otherwise `UserDataFolder()`.
+OXGN_BASE_NDAPI auto UserRuntimeFolder() -> std::filesystem::path;
+
 } // namespace oxygen::base

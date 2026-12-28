@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
@@ -20,6 +21,8 @@
 #  include <Windows.h> // IWYU pragma: keep
 
 #  include <errhandlingapi.h>
+#  include <minwindef.h>
+#  include <processenv.h>
 #  include <winnls.h>
 #endif
 
@@ -37,8 +40,8 @@ namespace {
     return path.size() >= kExtendedUncPrefix.size()
       && std::ranges::equal(path.substr(0, kExtendedUncPrefix.size()),
         kExtendedUncPrefix, [](const wchar_t lhs, const wchar_t rhs) -> bool {
-          const auto upper
-            = lhs >= L'a' && lhs <= L'z' ? lhs - (L'a' - L'A') : lhs;
+          const auto upper = static_cast<wchar_t>(
+            lhs >= L'a' && lhs <= L'z' ? lhs - (L'a' - L'A') : lhs);
           return upper == rhs;
         });
   }
@@ -123,6 +126,53 @@ auto PathIdentityKey(const std::filesystem::path& path) -> std::string
 #endif
   const auto encoded = normalized.generic_u8string();
   return { encoded.begin(), encoded.end() };
+}
+
+namespace {
+
+  //! The path in an environment variable; empty when it is not set.
+#ifdef OXYGEN_WINDOWS
+  auto PathFromEnvironment(const wchar_t* const name) -> std::filesystem::path
+  {
+    constexpr auto kMaxLength = std::size_t { 32767 }; // a limit of Windows
+    auto value = std::wstring(kMaxLength, L'\0');
+    value.resize(GetEnvironmentVariableW(
+      name, value.data(), static_cast<DWORD>(value.size())));
+    return value;
+  }
+#else
+  auto PathFromEnvironment(const char* const name) -> std::filesystem::path
+  {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe) - nothing changes the environment
+    const auto* const value = std::getenv(name);
+    return value == nullptr ? std::filesystem::path {} : value;
+  }
+#endif
+
+} // namespace
+
+auto UserDataFolder() -> std::filesystem::path
+{
+#ifdef OXYGEN_WINDOWS
+  auto folder = PathFromEnvironment(L"LOCALAPPDATA");
+#else
+  auto folder = PathFromEnvironment("XDG_DATA_HOME");
+  if (const auto home = PathFromEnvironment("HOME");
+    folder.empty() && !home.empty()) {
+    folder = home / ".local" / "share";
+  }
+#endif
+  return folder.empty() ? std::filesystem::temp_directory_path() : folder;
+}
+
+auto UserRuntimeFolder() -> std::filesystem::path
+{
+#ifndef OXYGEN_WINDOWS
+  if (auto folder = PathFromEnvironment("XDG_RUNTIME_DIR"); !folder.empty()) {
+    return folder;
+  }
+#endif
+  return UserDataFolder();
 }
 
 } // namespace oxygen::base

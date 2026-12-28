@@ -54,11 +54,10 @@ INSTANTIATE_TEST_SUITE_P( // NOLINT
 
 NOLINT_TEST_F(ToWideTest, RejectsInvalidUtf8Sequence)
 {
-  constexpr char invalid_utf8[]
-    = { '\xC3', '\x28', '\0' }; // 0xC3 0x28 is invalid UTF-8
+  constexpr auto kInvalidUtf8 = std::string_view { "\xC3\x28" };
   std::wstring output {};
   try {
-    Utf8ToWide(&invalid_utf8[0], output);
+    Utf8ToWide(kInvalidUtf8, output);
     FAIL() << "Expected an invalid-sequence exception";
 #ifdef OXYGEN_WINDOWS
   } catch (const WindowsException& ex) {
@@ -120,10 +119,12 @@ INSTANTIATE_TEST_SUITE_P( // NOLINT
 
 NOLINT_TEST_F(ToUtf8Test, RejectsInvalidWideSequence)
 {
-  constexpr wchar_t invalid_wide[] = { 0xD800, L'a', L'\0' };
+  // A surrogate without its pair.
+  constexpr auto kInvalidWide = std::wstring_view { L"\xD800"
+                                                    L"a" };
   std::string output {};
   try {
-    WideToUtf8(&invalid_wide[0], output);
+    WideToUtf8(kInvalidWide, output);
     FAIL() << "Expected an invalid-sequence exception";
 #ifdef OXYGEN_WINDOWS
   } catch (const WindowsException& ex) {
@@ -227,5 +228,27 @@ INSTANTIATE_TEST_SUITE_P( // NOLINT
     EditDistanceTestParam { .left = "Range", .right = "range", .distance = 1 },
     EditDistanceTestParam {
       .left = "kitten", .right = "sitting", .distance = 3 }));
+
+struct TrimTestParam {
+  std::string_view text;
+  std::string_view trimmed;
+};
+
+class TrimTest : public ::testing::TestWithParam<TrimTestParam> { };
+
+NOLINT_TEST_P(TrimTest, RemovesTheWhitespaceAtBothEnds)
+{
+  const auto& [text, trimmed] = GetParam();
+  EXPECT_EQ(Trim(text), trimmed);
+}
+
+INSTANTIATE_TEST_SUITE_P( // NOLINT
+  TrimTests, TrimTest,
+  ::testing::Values(TrimTestParam { .text = "", .trimmed = "" },
+    TrimTestParam { .text = " \t\n\v\f\r", .trimmed = "" },
+    TrimTestParam { .text = "crane", .trimmed = "crane" },
+    TrimTestParam { .text = "  crane", .trimmed = "crane" },
+    TrimTestParam { .text = "crane\r\n", .trimmed = "crane" },
+    TrimTestParam { .text = "\tharbour crane ", .trimmed = "harbour crane" }));
 
 } // namespace oxygen::string_utils
