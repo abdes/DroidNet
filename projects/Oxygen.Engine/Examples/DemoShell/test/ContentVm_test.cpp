@@ -557,7 +557,8 @@ namespace {
           const runtime::GenerationPublication& publication) -> void {
           published.push_back(publication);
         });
-      vm.StartImport(model_);
+      const auto started = vm.StartImport(model_);
+      EXPECT_TRUE(started.has_value()) << started.error();
       WaitForImport(vm);
       return published;
     }
@@ -767,10 +768,11 @@ namespace {
     auto vm = MakeVm();
 
     // Act
-    vm->ImportFile(file);
+    const auto started = vm->ImportFile(file);
     WaitForImport(*vm);
 
     // Assert
+    ASSERT_TRUE(started.has_value()) << started.error();
     EXPECT_EQ(vm->GetImportTab().source_mount, "Elsewhere");
     const auto* model
       = vm->Models().Find(std::filesystem::weakly_canonical(file));
