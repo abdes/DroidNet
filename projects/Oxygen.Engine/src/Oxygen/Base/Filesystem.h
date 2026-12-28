@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 #include <Oxygen/Base/api_export.h>
 
@@ -44,5 +45,11 @@ OXGN_BASE_NDAPI auto UserDataFolder() -> std::filesystem::path;
 //! as those that announce a running process. That is `$XDG_RUNTIME_DIR` where
 //! it exists, and otherwise `UserDataFolder()`.
 OXGN_BASE_NDAPI auto UserRuntimeFolder() -> std::filesystem::path;
+
+//! Creates an empty file. It is an error when there is one already
+//! (`std::errc::file_exists`), so of several who ask for the same file, one
+//! gets it.
+OXGN_BASE_NDAPI auto CreateNewFile(const std::filesystem::path& path)
+  -> std::error_code;
 
 } // namespace oxygen::base

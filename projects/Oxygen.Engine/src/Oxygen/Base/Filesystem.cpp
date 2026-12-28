@@ -21,9 +21,17 @@
 #  include <Windows.h> // IWYU pragma: keep
 
 #  include <errhandlingapi.h>
+#  include <fileapi.h>
+#  include <handleapi.h>
 #  include <minwindef.h>
 #  include <processenv.h>
 #  include <winnls.h>
+#  include <winnt.h>
+#else
+#  include <cerrno>
+
+#  include <fcntl.h>
+#  include <unistd.h>
 #endif
 
 namespace oxygen::base {
@@ -173,6 +181,27 @@ auto UserRuntimeFolder() -> std::filesystem::path
   }
 #endif
   return UserDataFolder();
+}
+
+auto CreateNewFile(const std::filesystem::path& path) -> std::error_code
+{
+#ifdef OXYGEN_WINDOWS
+  const auto file = CreateFileW(ToNativePath(path).c_str(), GENERIC_WRITE, 0,
+    nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    return { static_cast<int>(GetLastError()), std::system_category() };
+  }
+  CloseHandle(file);
+#else
+  constexpr auto kReadWriteForUser = 0600;
+  const auto file
+    = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, kReadWriteForUser);
+  if (file < 0) {
+    return { errno, std::generic_category() };
+  }
+  close(file);
+#endif
+  return {};
 }
 
 } // namespace oxygen::base

@@ -5,10 +5,12 @@
 //===----------------------------------------------------------------------===//
 
 #include <filesystem>
+#include <system_error>
 
 #include <Oxygen/Base/Filesystem.h>
 #include <Oxygen/Base/Platforms.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedTempDir.h>
 
 namespace {
 using oxygen::base::PathIdentityKey;
@@ -76,6 +78,18 @@ NOLINT_TEST(FilesystemPathTest, PosixPathsRetainTheirFilesystemSemantics)
   EXPECT_EQ(ToLogicalPath(path), path);
 }
 #endif
+//! A file can be made once. Whoever comes second learns that it is there.
+NOLINT_TEST(FilesystemTest, ANewFileBelongsToOne)
+{
+  const oxygen::testing::ScopedTempDir folder;
+  const auto path = folder.Path() / "crane.log";
+
+  EXPECT_FALSE(oxygen::base::CreateNewFile(path));
+  EXPECT_TRUE(std::filesystem::exists(path));
+  EXPECT_EQ(oxygen::base::CreateNewFile(path), std::errc::file_exists);
+  EXPECT_TRUE(oxygen::base::CreateNewFile(folder.Path() / "no" / "crane.log"));
+}
+
 //! Whatever the environment says, there is a folder to write in.
 NOLINT_TEST(FilesystemPathTest, UserFoldersAreFullPaths)
 {
