@@ -235,8 +235,8 @@ The code departs from this design in these places:
 
 ## Limits
 
-- **A script that was compiled as `optimized`** has no lines. Its errors name
-  the node, the slot and the hook, and no place.
+- **A script that was compiled as `optimized`** has no names of variables. Its
+  errors still name the line.
 - **Only the first line** of several under one another is marked, except for one
   span in each text, which is drawn along the margin.
 

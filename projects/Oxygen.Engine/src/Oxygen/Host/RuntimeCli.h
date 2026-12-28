@@ -48,6 +48,8 @@ struct RuntimeCliState {
   int control_port { -1 };
   //! Launch label of this instance, given with the control server.
   std::string control_name;
+  //! `debug` or `optimized`. Empty leaves the choice to the application.
+  std::string scripts;
 
   bool enable_debug_layer { DefaultGraphicsDebugLayerEnabled() };
   bool enable_aftermath { DefaultGraphicsAftermathEnabled() };
@@ -78,10 +80,11 @@ struct RuntimeOptionSet {
   bool vsync { true };
   bool resolution { true };
   bool control { true };
+  bool scripts { true };
 };
 
-//! Frame count, frame rate, headless, fullscreen, vsync, resolution and
-//! the control server port.
+//! Frame count, frame rate, headless, fullscreen, vsync, resolution, the
+//! control server port and how scripts are compiled.
 OXGN_HOST_NDAPI auto MakeRuntimeOptions(RuntimeCliState& state,
   RuntimeOptionSet selection = {}) -> clap::Options::Ptr;
 

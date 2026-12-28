@@ -291,10 +291,12 @@ namespace {
 
 ScriptCompilationService::ScriptCompilationService(
   const observer_ptr<co::ThreadPool> thread_pool,
-  std::filesystem::path persistent_cache_path)
+  std::filesystem::path persistent_cache_path,
+  const core::meta::scripting::ScriptCompileMode compile_mode)
   : thread_pool_(thread_pool)
   , l1_cache_(kL1ByteBudget)
   , persistent_cache_path_(std::move(persistent_cache_path))
+  , compile_mode_(compile_mode)
 {
   l1_cache_.GetPolicy().SetCostFunction([](const TypeErased& value) -> size_t {
     const auto blob = As<ScriptBytecodeBlob>(value);

@@ -36,6 +36,7 @@
 #include <Oxygen/Clap/OptionValue.h>
 #include <Oxygen/Config/GraphicsConfig.h>
 #include <Oxygen/Control/ControlServer.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Graphics/Common/BackendModule.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RuntimeCli.h>
@@ -88,6 +89,21 @@ namespace {
     }
     throw RuntimeCliError("Invalid value for --capture-load. Expected one of: "
                           "attached, search, path");
+  }
+
+  auto ParseScriptMode(std::string value)
+    -> core::meta::scripting::ScriptCompileMode
+  {
+    using core::meta::scripting::ScriptCompileMode;
+    value = NormalizeToken(std::move(value));
+    for (const auto mode :
+      { ScriptCompileMode::kDebug, ScriptCompileMode::kOptimized }) {
+      if (value == to_string(mode)) {
+        return mode;
+      }
+    }
+    throw RuntimeCliError(
+      "Invalid value for --scripts. Expected one of: debug, optimized");
   }
 
   auto BuildFrameCaptureConfig(const RuntimeCliState& state)
@@ -336,6 +352,15 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
         .WithValue<std::string>()
         .UserFriendlyName("label")
         .StoreTo(&state.control_name)
+        .Build());
+  }
+  if (selection.scripts) {
+    options->Add(clap::Option::WithKey("scripts")
+        .About("How scripts are compiled from their source: debug or optimized")
+        .Long("scripts")
+        .WithValue<std::string>()
+        .UserFriendlyName("mode")
+        .StoreTo(&state.scripts)
         .Build());
   }
   return options;
@@ -644,6 +669,9 @@ auto ApplyRuntimeCli(const clap::CommandLineContext& context,
   config.engine.graphics.enable_aftermath = state.enable_aftermath;
   ApplyGraphicsAdapterCli(state, config.engine.graphics);
   config.engine.graphics.frame_capture = BuildFrameCaptureConfig(state);
+  if (!state.scripts.empty()) {
+    config.engine.scripting.compile_mode = ParseScriptMode(state.scripts);
+  }
   config.platform.headless = state.headless;
   config.window.fullscreen = state.fullscreen;
   if (!state.resolution.empty()) {
@@ -680,11 +708,11 @@ auto ApplyRuntimeCli(const clap::CommandLineContext& context,
   LOG_F(INFO,
     "Runtime options: frames={} fps={} headless={} fullscreen={} vsync={} "
     "resolution='{}' debug_layer={} aftermath={} gpu='{}' gpu_id='{}' "
-    "require_display={} capture_provider={}",
+    "require_display={} capture_provider={} scripts={}",
     state.frames, state.target_fps, state.headless, state.fullscreen,
     state.vsync, state.resolution, state.enable_debug_layer,
     state.enable_aftermath, state.gpu, state.gpu_id, state.require_display,
-    state.capture_provider);
+    state.capture_provider, to_string(config.engine.scripting.compile_mode));
 }
 
 } // namespace oxygen::host

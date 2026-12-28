@@ -201,7 +201,13 @@ auto MakeHostConfig(const player::PlayerLaunch& launch,
   // The launch file is the whole input: nothing persists between launches.
   config.engine.load_console_state = false;
   config.engine.save_console_state = false;
-  config.engine.scripting.enable_hot_reload = !launch.source_mounts.empty();
+  // With the sources at hand somebody works on the scripts, else they play.
+  // `--scripts` overrides this.
+  const bool has_sources = !launch.source_mounts.empty();
+  config.engine.scripting.enable_hot_reload = has_sources;
+  config.engine.scripting.compile_mode = has_sources
+    ? oxygen::core::meta::scripting::ScriptCompileMode::kDebug
+    : oxygen::core::meta::scripting::ScriptCompileMode::kOptimized;
   config.engine.path_finder_config
     = PathFinderConfig::Create()
         .WithWorkspaceRoot(paths.root)

@@ -21,6 +21,7 @@
 #include <Oxygen/Clap/Fluent/CommandBuilder.h>
 #include <Oxygen/Config/GraphicsConfig.h>
 #include <Oxygen/Console/CVar.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Graphics/Common/GraphicsCapabilities.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RuntimeCli.h>
@@ -97,6 +98,22 @@ private:
   std::unique_ptr<oxygen::clap::Cli> cli_;
   std::vector<const char*> argv_;
 };
+
+//! What the developer asks for wins over what the application has chosen.
+NOLINT_TEST_F(RuntimeCliTest, ScriptsOptionWinsOverTheApplication)
+{
+  using oxygen::core::meta::scripting::ScriptCompileMode;
+  auto& mode = MutableConfig().engine.scripting.compile_mode;
+
+  mode = ScriptCompileMode::kOptimized;
+  ParseAndApply({});
+  EXPECT_EQ(mode, ScriptCompileMode::kOptimized);
+  ParseAndApply({ "--scripts", "debug" });
+  EXPECT_EQ(mode, ScriptCompileMode::kDebug);
+  ParseAndApply({ "--scripts=optimized" });
+  EXPECT_EQ(mode, ScriptCompileMode::kOptimized);
+  EXPECT_THROW(ParseAndApply({ "--scripts", "fast" }), RuntimeCliError);
+}
 
 //! Options the user omits keep the application's defaults.
 NOLINT_TEST_F(RuntimeCliTest, NoArgumentsKeepApplicationDefaults)

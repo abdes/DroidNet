@@ -22,7 +22,6 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Span.h>
 #include <Oxygen/Config/PathFinder.h>
-#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -43,9 +42,6 @@
 namespace oxygen::scripting {
 
 namespace {
-  constexpr auto kCompileMode
-    = core::meta::scripting::ScriptCompileMode::kDebug;
-
   //! Calls `visit` with every node of `scene`.
   auto ForEachNode(scene::Scene& scene,
     const std::function<void(scene::SceneNode&)>& visit) -> void
@@ -230,13 +226,13 @@ auto ScriptSourceReload::Reload(const std::shared_ptr<scene::Scene>& scene,
   const std::shared_ptr<const data::ScriptAsset> reloaded
     = asset->WithDeclarations(std::move(declarations));
 
-  const auto compile_key
-    = ComputeScriptCompileKey(asset->GetAssetKey(), source, kCompileMode);
+  const auto compile_key = ComputeScriptCompileKey(
+    asset->GetAssetKey(), source, compiler_->CompileMode());
   (void)compiler_->AcquireForSlot(
     IScriptCompilationService::Request {
       .compile_key = compile_key,
       .source = std::move(source),
-      .compile_mode = kCompileMode,
+      .compile_mode = compiler_->CompileMode(),
     },
     IScriptCompilationService::SlotAcquireCallbacks {
       .on_ready

@@ -76,6 +76,13 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(IScriptCompilationService)
   OXYGEN_MAKE_NON_MOVABLE(IScriptCompilationService)
 
+  //! How the scripts of this engine are compiled from their source.
+  [[nodiscard]] virtual auto CompileMode() const
+    -> core::meta::scripting::ScriptCompileMode
+  {
+    return core::meta::scripting::ScriptCompileMode::kDebug;
+  }
+
   [[nodiscard]] virtual auto RegisterCompiler(
     std::shared_ptr<const IScriptCompiler> compiler) -> bool = 0;
   [[nodiscard]] virtual auto UnregisterCompiler(

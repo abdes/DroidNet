@@ -66,7 +66,9 @@ public:
 
   OXGN_NGIN_API explicit ScriptCompilationService(
     observer_ptr<co::ThreadPool> thread_pool,
-    std::filesystem::path persistent_cache_path = {});
+    std::filesystem::path persistent_cache_path = {},
+    core::meta::scripting::ScriptCompileMode compile_mode
+    = core::meta::scripting::ScriptCompileMode::kDebug);
   OXGN_NGIN_API ~ScriptCompilationService() override = default;
 
   OXYGEN_MAKE_NON_COPYABLE(ScriptCompilationService)
@@ -77,6 +79,12 @@ public:
   OXGN_NGIN_API auto Run() -> void override;
   OXGN_NGIN_API auto Stop() -> void override;
   OXGN_NGIN_NDAPI auto IsRunning() const -> bool override;
+
+  [[nodiscard]] auto CompileMode() const
+    -> core::meta::scripting::ScriptCompileMode override
+  {
+    return compile_mode_;
+  }
 
   OXGN_NGIN_NDAPI auto RegisterCompiler(
     std::shared_ptr<const IScriptCompiler> compiler) -> bool override;
@@ -157,6 +165,7 @@ private:
   mutable std::mutex l1_cache_mutex_;
   AnyCache<uint64_t, oxygen::LruEviction<uint64_t>> l1_cache_;
   std::filesystem::path persistent_cache_path_;
+  core::meta::scripting::ScriptCompileMode compile_mode_;
   std::mutex persistent_flush_mutex_;
   mutable std::mutex persistent_cache_mutex_;
   std::unordered_map<CompileKey, PersistentIndexEntry> persistent_index_;

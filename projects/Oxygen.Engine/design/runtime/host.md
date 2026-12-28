@@ -350,3 +350,4 @@ and `help-advanced` the rarer ones. What is given here wins over what was saved.
 | `--debug-layer`, `--aftermath`                          | Help with mistakes on the graphics card. Only one of them at a time |
 | `--capture-provider`, and the other `--capture-…`       | Take a frame for RenderDoc or PIX, also by itself from a frame on   |
 | `--control`, `--control-name`                           | [Remote control](remote-control.md)                                 |
+| `--scripts <mode>`                                      | `debug` or `optimized`. Wins over what the program would choose     |

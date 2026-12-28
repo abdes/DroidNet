@@ -22,7 +22,6 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Span.h>
 #include <Oxygen/Content/IAssetLoader.h>
-#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -48,9 +47,6 @@ namespace oxygen::scripting {
 namespace {
   using Slot = scene::SceneNode::Scripting::Slot;
   using State = SceneScriptSlotOutcome::State;
-
-  constexpr auto kCompileMode
-    = core::meta::scripting::ScriptCompileMode::kDebug;
 
   //! Attaches the slots of one node and records their outcomes.
   class NodeAttachment {
@@ -343,13 +339,13 @@ namespace {
       const data::AssetKey& script_key, ScriptSourceBlob source) const -> void
     {
       const auto compile_key
-        = ComputeScriptCompileKey(script_key, source, kCompileMode);
+        = ComputeScriptCompileKey(script_key, source, compiler_->CompileMode());
       const auto shared_slot = std::make_shared<const Slot>(slot);
       (void)compiler_->AcquireForSlot(
         IScriptCompilationService::Request {
           .compile_key = compile_key,
           .source = std::move(source),
-          .compile_mode = kCompileMode,
+          .compile_mode = compiler_->CompileMode(),
         },
         IScriptCompilationService::SlotAcquireCallbacks {
           .on_ready

@@ -14,6 +14,7 @@
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Core/Meta/Physics/Backend.h>
 #include <Oxygen/Core/Meta/Physics/WorldLimits.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Core/Time/Types.h>
 
 namespace oxygen {
@@ -119,6 +120,11 @@ struct EngineConfig {
 
   //! Configuration for the Scripting module.
   struct ScriptingConfig {
+    //! How scripts are compiled from their source.
+    core::meta::scripting::ScriptCompileMode compile_mode {
+      core::meta::scripting::ScriptCompileMode::kDebug,
+    };
+
     //! Enables asynchronous polling of script source directories for changes.
     //! If true, changes to .lua/.luau files in the folder of any source mount
     //! (PathFinderConfig::SourceMounts) trigger an automatic reload and

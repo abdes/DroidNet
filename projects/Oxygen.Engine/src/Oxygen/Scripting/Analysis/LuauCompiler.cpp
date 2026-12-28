@@ -27,9 +27,9 @@ namespace {
   using core::meta::scripting::ScriptCompileMode;
 
   // Luau documents these levels in Luau/Compiler.h but exposes no constants.
-  constexpr int kNoOptimization = 0;
+  constexpr int kDebuggableOptimization = 1;
   constexpr int kFullOptimization = 2;
-  constexpr int kNoDebugInfo = 0;
+  constexpr int kLinesAndFunctionNames = 1;
   constexpr int kFullDebugInfo = 2;
 
   auto MakeCompileOptions(const ScriptCompileMode mode) noexcept
@@ -38,9 +38,9 @@ namespace {
     auto options = Luau::CompileOptions {};
     if (mode == ScriptCompileMode::kOptimized) {
       options.optimizationLevel = kFullOptimization;
-      options.debugLevel = kNoDebugInfo;
+      options.debugLevel = kLinesAndFunctionNames;
     } else {
-      options.optimizationLevel = kNoOptimization;
+      options.optimizationLevel = kDebuggableOptimization;
       options.debugLevel = kFullDebugInfo;
     }
     return options;

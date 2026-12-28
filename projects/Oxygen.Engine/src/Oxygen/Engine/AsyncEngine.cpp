@@ -1622,7 +1622,7 @@ auto AsyncEngine::InitializeDetachedServices() -> void
   script_compilation_service_
     = std::make_shared<scripting::ScriptCompilationService>(
       observer_ptr<co::ThreadPool> { &platform_->Threads() },
-      path_finder_.ScriptBytecodeCachePath());
+      path_finder_.ScriptBytecodeCachePath(), config_.scripting.compile_mode);
   LOG_F(INFO, "ScriptCompilationService initialized");
 
   // TODO: Initialize crash dump detection service
