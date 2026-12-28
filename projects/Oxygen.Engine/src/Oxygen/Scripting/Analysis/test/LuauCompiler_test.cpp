@@ -66,12 +66,16 @@ NOLINT_TEST(LuauCompilerTest, ReportsEverySyntaxErrorWithItsSpan)
 NOLINT_TEST(LuauCompilerTest, ReportsCompileErrorWithItsSpan)
 {
   // Luau limits a function to 200 local variables; the 201st cannot be
-  // allocated, which the parser accepts and the compiler rejects.
+  // allocated, which the parser accepts and the compiler rejects. Each has to
+  // be used at the end, or its register goes to the next one.
   constexpr uint32_t kLocalCount = 201;
   auto source = std::string {};
+  auto uses = std::string {};
   for (uint32_t i = 1; i <= kLocalCount; ++i) {
-    source += fmt::format("local v{} = {}\n", i, i);
+    source += fmt::format("local v{} = {{}}\n", i);
+    uses += fmt::format("v{}, ", i);
   }
+  source += "return { " + uses + "}\n";
 
   const auto output = Compile(source);
 

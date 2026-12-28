@@ -185,7 +185,7 @@ namespace {
     },
     {
       .importer = Importer::kScriptAsset,
-      .revision = 4,
+      .revision = 5,
       .digest
       = "353ba50bfa45e69b6790f674a896c771b200d248eac35529e8eb81c23b0cbb91",
     },
