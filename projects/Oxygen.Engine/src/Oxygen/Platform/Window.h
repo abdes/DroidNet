@@ -128,6 +128,9 @@ public:
   OXGN_PLAT_NDAPI auto BorderLess() const -> bool;
   OXGN_PLAT_NDAPI auto Position() const -> window::PositionT;
   OXGN_PLAT_NDAPI auto Title() const -> std::string;
+  //! Where the mouse is now, from the top left corner of the window. It can be
+  //! outside.
+  OXGN_PLAT_NDAPI auto MousePosition() const -> SubPixelPosition;
 
   OXGN_PLAT_API auto Show() const -> void;
   OXGN_PLAT_API auto Hide() const -> void;
@@ -152,6 +155,13 @@ public:
     -> void;
   OXGN_PLAT_API auto MoveTo(const window::PositionT& position) const -> void;
   OXGN_PLAT_API auto SetTitle(const std::string& title) const -> void;
+  //! Puts the mouse at a position, from the top left corner of the window.
+  /*!
+   The input gets a motion event with the position, and with a distance of zero:
+   nobody has moved the mouse there. Nothing happens while the window is
+   minimized.
+  */
+  OXGN_PLAT_API auto PlaceMouse(const SubPixelPosition& position) const -> void;
   OXGN_PLAT_API auto Activate() const -> void;
   OXGN_PLAT_API auto KeepAlwaysOnTop(bool always_on_top = true) const -> void;
 

@@ -17,6 +17,14 @@ namespace oxygen::platform::sdl {
 //! has no Oxygen equivalent.
 [[nodiscard]] auto MapKeyCode(SDL_Keycode code) -> Key;
 
+//! The SDL key code that `MapKeyCode` maps to `key`; `SDLK_UNKNOWN` for
+//! `Key::kNone`.
+[[nodiscard]] auto KeyCodeOf(Key key) -> SDL_Keycode;
+
+//! The SDL mouse button that `MapMouseButton` maps to `button`; 0 for
+//! `MouseButton::kNone`.
+[[nodiscard]] auto MouseButtonCodeOf(MouseButton button) -> Uint8;
+
 //! Maps an SDL mouse button to Oxygen's; `MouseButton::kNone` when it has no
 //! Oxygen equivalent.
 [[nodiscard]] auto MapMouseButton(Uint8 button) -> MouseButton;

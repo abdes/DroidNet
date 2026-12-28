@@ -273,10 +273,10 @@ program ends meanwhile, it says this too, and nobody waits for ever.
 ### Keys and mouse for a program
 
 A person plays with keys. An agent that is to play needs them too (H12).
-`input.key` and its sisters write the same events into the same place as the
-window does. The [actions](../content/input-assets.md) of the game, their
-combinations and their scripts cannot tell the difference. So what is tried out
-is the real game, with its real bindings.
+`input.key` and its sisters put their event into the input of the platform, as
+it is, when it arrives. From there on it is an event like any other. So what is
+tried out is the real game, with its real
+[bindings](../content/input-assets.md).
 
 - A **tap** is pressed, held for a number of frames, and let go. The answer
   comes when the game has seen all of it. So the next look at the scene already
@@ -285,11 +285,23 @@ is the real game, with its real bindings.
   else happens.
 - A tap that is called off lets the key go. No key is stuck because an agent has
   lost its connection.
-- The mouse is moved by a distance, as games read it.
+- A key types its character, as on a keyboard. A letter is in upper case while
+  shift is down.
+- The mouse is moved to a place in the window, or by a distance. It is the mouse
+  of the machine: the pointer moves, and stops at the edge of the screen. Where
+  it is can be asked at any time.
 
-These keys pass by the debug UI. When a person types in the console, their
-letters do not steer the ship. The keys of an agent do, also while the console
-is open.
+**Straight to the game.** `input.event` puts one event into the queue of the
+input system, as it is. It does not come through the platform: no text is typed,
+the mouse stays where it is, and nobody but the game sees it. The frame that
+runs reads it, or the next one when the queue is full. So a program can move the
+character exactly as it wants.
+
+- It takes any event: a key or a mouse button with its state, a motion or a turn
+  of the wheel with its distance.
+- One command is one event. Whoever wants to hold a key sends that it is
+  pressed, and later that it is released.
+- An event that lacks something, or has what its kind does not have, is refused.
 
 ### Settings that stay
 
@@ -303,19 +315,20 @@ free again.
 
 ## Decisions
 
-| #     | Decision                                                     | Why                                                                                                 | Rejected                                                                                                                   |
-| ----- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| H-D1  | One start and one end for all programs                       | The order is hard to get right, and it was wrong in different ways in each copy                     | Each program has its own, the simplest to begin with                                                                       |
-| H-D2  | The program gives its views in each frame                    | Nobody has to remember what was switched on. A view cannot be left over                             | Add and remove views. After each failure some would stay                                                                   |
-| H-D3  | The main view is named by its identity                       | Views come and go in the list                                                                       | The first one. A map that is built earlier would get the view modes                                                        |
-| H-D4  | A scene is swapped at the start of a frame                   | Everybody sees one scene for a whole frame                                                          | Swap when it is finished. The physics would have had the old one, and the renderer the new one                             |
-| H-D5  | A closed window is a command                                 | One way to end, and it leaves a trace                                                               | The window stops the engine                                                                                                |
-| H-D6  | Panels of the examples stay with the examples                | No other program has any                                                                            | Move the frame for panels into the engine, for one user                                                                    |
-| H-D7  | Only the first program that runs saves                       | Nobody loses settings, and nobody is stopped from starting twice                                    | The last one that ends wins. What was set in the other one is lost, without a word                                         |
-| H-D8  | A snapshot is taken from the renderer                        | It is exact, can be repeated, and can be in any view mode                                           | A photograph of the screen, the simplest. It shows what lies over the window, and only what is shown right now             |
-| H-D9  | Another mode is drawn as a second view, not switched for all | The person at the window sees nothing of it, and all pictures of a paused frame fit onto each other | Switch the main view, take the picture, switch it back. The window flickers, and the history of the view is that of a mode |
-| H-D10 | Keys of a program go in where those of the window go in      | The whole way from the key to the script is the real one                                            | Set the actions directly. The bindings, which are half of what can be wrong, would not be tried                            |
-| H-D11 | Each scene begins with an empty input                        | What the program and the scene want is said once, and nothing of the scene before can be left       | Each scene takes back what it did. The first one that forgets it takes the mouse from all that follow                      |
+| #     | Decision                                                     | Why                                                                                                 | Rejected                                                                                                                                         |
+| ----- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| H-D1  | One start and one end for all programs                       | The order is hard to get right, and it was wrong in different ways in each copy                     | Each program has its own, the simplest to begin with                                                                                             |
+| H-D2  | The program gives its views in each frame                    | Nobody has to remember what was switched on. A view cannot be left over                             | Add and remove views. After each failure some would stay                                                                                         |
+| H-D3  | The main view is named by its identity                       | Views come and go in the list                                                                       | The first one. A map that is built earlier would get the view modes                                                                              |
+| H-D4  | A scene is swapped at the start of a frame                   | Everybody sees one scene for a whole frame                                                          | Swap when it is finished. The physics would have had the old one, and the renderer the new one                                                   |
+| H-D5  | A closed window is a command                                 | One way to end, and it leaves a trace                                                               | The window stops the engine                                                                                                                      |
+| H-D6  | Panels of the examples stay with the examples                | No other program has any                                                                            | Move the frame for panels into the engine, for one user                                                                                          |
+| H-D7  | Only the first program that runs saves                       | Nobody loses settings, and nobody is stopped from starting twice                                    | The last one that ends wins. What was set in the other one is lost, without a word                                                               |
+| H-D8  | A snapshot is taken from the renderer                        | It is exact, can be repeated, and can be in any view mode                                           | A photograph of the screen, the simplest. It shows what lies over the window, and only what is shown right now                                   |
+| H-D9  | Another mode is drawn as a second view, not switched for all | The person at the window sees nothing of it, and all pictures of a paused frame fit onto each other | Switch the main view, take the picture, switch it back. The window flickers, and the history of the view is that of a mode                       |
+| H-D10 | Keys of a program go in where those of the window go in      | The whole way from the key to the script is the real one                                            | Set the actions directly, or write into the input of the game. The first does not try the bindings, the second leaves out what the platform does |
+| H-D11 | Each scene begins with an empty input                        | What the program and the scene want is said once, and nothing of the scene before can be left       | Each scene takes back what it did. The first one that forgets it takes the mouse from all that follow                                            |
+| H-D12 | Two ways in: the platform, and the queue of the input system | One is a person at the machine, the other drives the game exactly. No single way is both            | One command that chooses. Nobody would know what it did                                                                                          |
 
 ## Limits
 
@@ -327,23 +340,23 @@ free again.
   follow each other. It is made for looking, not for films.
 - **Offscreen views come after the shown ones**, because they may take their
   exposure from them.
-- **A click has no place.** A program can press the buttons of the mouse and
-  move it by a distance. It cannot click on a certain point of the picture.
 - **`--headless` is an experiment.** Nothing should be built on it.
 
 ## Reference
 
-Commands of the host. All of them are listed with their parameters by
-`cmd.list`:
+Commands of the host. `cmd.describe` tells the parameters of each:
 
-| Command                                 | What it does                                                                                                                                                                                                 |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `host.window.size`                      | `width` and `height` in physical pixels                                                                                                                                                                      |
-| `host.window.mode`                      | `windowed`, or `borderless` over the whole display, at the resolution of the desktop                                                                                                                         |
-| `host.snapshot`                         | `mode` (`shown`, or a view mode), `path` (a plain name, or none, is a file in the [captures](workspace.md#a-plain-name)), `view` (or the main one). Gives `path`, `view`, `mode`, `frame`, `width`, `height` |
-| `input.key`                             | `key`, by its name in the [input assets](../content/input-assets.md), `action` (`tap`, `press`, `release`), `frames`                                                                                         |
-| `input.mouse.button`                    | `button` (`left`, `right`, `middle`, `extra1`, `extra2`), `action`, `frames`                                                                                                                                 |
-| `input.mouse.move`, `input.mouse.wheel` | `dx`, `dy`                                                                                                                                                                                                   |
+| Command                                    | What it does                                                                                                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `host.window.size`                         | `width` and `height` in physical pixels                                                                                                                                                                      |
+| `host.window.mode`                         | `windowed`, or `borderless` over the whole display, at the resolution of the desktop                                                                                                                         |
+| `host.snapshot`                            | `mode` (`shown`, or a view mode), `path` (a plain name, or none, is a file in the [captures](workspace.md#a-plain-name)), `view` (or the main one). Gives `path`, `view`, `mode`, `frame`, `width`, `height` |
+| `input.key`                                | `key`, by its name in the [input assets](../content/input-assets.md), `action` (`tap`, `press`, `release`), `frames`                                                                                         |
+| `input.mouse.button`                       | `button` (`left`, `right`, `middle`, `extra1`, `extra2`), `action`, `frames`                                                                                                                                 |
+| `input.mouse.position`                     | Gives `x` and `y`, from the top left corner of the window                                                                                                                                                    |
+| `input.mouse.move_to`                      | `x`, `y`                                                                                                                                                                                                     |
+| `input.mouse.move_by`, `input.mouse.wheel` | `dx`, `dy`                                                                                                                                                                                                   |
+| `input.event`                              | `type` (`key`, `mouse_button`, `mouse_motion`, `mouse_wheel`), and what this kind has: `key`, `button`, `state` (`pressed`, `released`), `repeat`, `dx`, `dy`, `x`, `y`                                      |
 
 ### Command line
 

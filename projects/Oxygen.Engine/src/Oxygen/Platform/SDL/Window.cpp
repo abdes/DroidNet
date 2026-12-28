@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/OxCo/Co.h>
@@ -311,6 +313,24 @@ auto Window::Position() const -> window::PositionT
   sdl::GetWindowPosition(
     GetComponent<Data>().sdl_window_.get(), &position.x, &position.y);
   return position;
+}
+
+auto Window::MousePosition() const -> SubPixelPosition
+{
+  const auto corner = Position();
+  auto mouse = SubPixelPosition {};
+  sdl::GetGlobalMousePosition(&mouse.x, &mouse.y);
+  // The corner is negative on a display to the left of the first one.
+  return SubPixelPosition {
+    .x = mouse.x - static_cast<float>(static_cast<std::int32_t>(corner.x)),
+    .y = mouse.y - static_cast<float>(static_cast<std::int32_t>(corner.y)),
+  };
+}
+
+auto Window::PlaceMouse(const SubPixelPosition& position) const -> void
+{
+  sdl::WarpMouseInWindow(
+    GetComponent<Data>().sdl_window_.get(), position.x, position.y);
 }
 
 auto Window::Title() const -> std::string

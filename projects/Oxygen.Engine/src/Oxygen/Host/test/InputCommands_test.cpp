@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <asio/steady_timer.hpp>
@@ -33,6 +34,8 @@
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/Types.h>
+#include <Oxygen/Platform/UiEvent.h>
+#include <Oxygen/Platform/Window.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/TestPathFinder.h>
 
@@ -51,6 +54,9 @@ using oxygen::platform::ButtonState;
 using oxygen::platform::Key;
 using oxygen::platform::KeyEvent;
 using oxygen::platform::MouseMotionEvent;
+using oxygen::platform::UiEvent;
+using oxygen::platform::UiKeyEvent;
+using oxygen::platform::UiTextInputEvent;
 
 //! A key event and the frame whose input phase read it.
 struct SeenKey {
@@ -67,7 +73,9 @@ protected:
   InputCommandsTest()
   {
     oxygen::host::RegisterInputCommands(
-      engine_.GetCommands(), platform_, observer_ptr { &dispatcher_ });
+      engine_.GetCommands(), platform_,
+      [] -> observer_ptr<oxygen::platform::Window> { return nullptr; },
+      observer_ptr { &dispatcher_ });
   }
 
   //! Runs the command for `frames` frames, cancelling it at the start of
@@ -82,6 +90,8 @@ protected:
     oxygen::co::Run(io, [&] -> Co<> {
       OXCO_WITH_NURSERY(n)
       {
+        co_await n.Start(&Platform::ActivateAsync, platform_.get());
+        platform_->Run();
         co_await n.Start(&CommandDispatcher::ActivateAsync, &dispatcher_);
         n.Start(
           [&] -> Co<> { result_ = co_await dispatcher_.Run(*invocation, {}); });
@@ -230,7 +240,7 @@ NOLINT_TEST_F(InputCommandsTest, MouseMoveWaitsForRoom)
 {
   crowded_frame_ = 1U;
 
-  Play("input.mouse.move", { { "dx", 12.0 } }, 6U);
+  Play("input.mouse.move_by", { { "dx", 12.0 } }, 6U);
 
   EXPECT_FLOAT_EQ(motions_.back().dx, 12.0F);
   EXPECT_TRUE(result_.has_value());
@@ -241,7 +251,7 @@ NOLINT_TEST_F(InputCommandsTest, MouseMoveWaitsForRoom)
 NOLINT_TEST_F(InputCommandsTest, EndlessDistancesAreRefused)
 {
   for (const auto* const command :
-    { "input.mouse.move", "input.mouse.wheel" }) {
+    { "input.mouse.move_by", "input.mouse.wheel" }) {
     for (const auto distance : { 1.0e300, -1.0e300 }) {
       const auto invocation
         = engine_.GetCommands().BindJson(command, { { "dy", distance } });
@@ -252,14 +262,101 @@ NOLINT_TEST_F(InputCommandsTest, EndlessDistancesAreRefused)
   }
 }
 
+//! A key enters the input of the platform, with the character that it types.
+NOLINT_TEST_F(InputCommandsTest, AKeyEntersTheInputOfThePlatform)
+{
+  auto keys = std::vector<Key> {};
+  auto typed = std::string {};
+  platform_->RegisterUiEventFilter([&](const UiEvent& event) -> bool {
+    if (const auto* const key = std::get_if<UiKeyEvent>(&event)) {
+      keys.push_back(key->key);
+    } else if (const auto* const text = std::get_if<UiTextInputEvent>(&event)) {
+      typed += text->text;
+    }
+    return false;
+  });
+
+  Play("input.key", { { "key", "W" } }, 6U);
+
+  EXPECT_EQ(keys, (std::vector<Key> { Key::kW, Key::kW }));
+  EXPECT_EQ(typed, "w");
+}
+
 //! The mouse moves by the distance asked for.
 NOLINT_TEST_F(InputCommandsTest, MouseMovesByTheDistance)
 {
-  Play("input.mouse.move", { { "dx", 12.0 }, { "dy", -3.0 } }, 4U);
+  Play("input.mouse.move_by", { { "dx", 12.0 }, { "dy", -3.0 } }, 4U);
 
   ASSERT_EQ(motions_.size(), 1U);
   EXPECT_FLOAT_EQ(motions_.front().dx, 12.0F);
   EXPECT_FLOAT_EQ(motions_.front().dy, -3.0F);
+}
+
+//! An event is in the queue of the input system as it is: in the frame that
+//! runs, and without a way through the platform.
+NOLINT_TEST_F(InputCommandsTest, AnEventGoesStraightToTheInputSystem)
+{
+  auto platform_events = 0;
+  platform_->RegisterUiEventFilter([&](const UiEvent&) -> bool {
+    ++platform_events;
+    return true;
+  });
+
+  Play("input.event",
+    { { "type", "key" }, { "key", "W" }, { "state", "pressed" } }, 4U);
+
+  EXPECT_EQ(
+    keys_, (std::vector<SeenKey> { { 1U, Key::kW, ButtonState::kPressed } }));
+  EXPECT_EQ(platform_events, 0);
+  EXPECT_EQ(finished_, 2U);
+}
+
+//! The same for the mouse. What is not said is zero.
+NOLINT_TEST_F(InputCommandsTest, AMouseEventHasTheDistanceThatIsGiven)
+{
+  Play("input.event", { { "type", "mouse_motion" }, { "dx", 12.5 } }, 4U);
+
+  ASSERT_EQ(motions_.size(), 1U);
+  EXPECT_FLOAT_EQ(motions_.front().dx, 12.5F);
+  EXPECT_FLOAT_EQ(motions_.front().dy, 0.0F);
+}
+
+//! An event waits until the queue has room for it.
+NOLINT_TEST_F(InputCommandsTest, AnEventWaitsForRoom)
+{
+  crowded_frame_ = 1U;
+
+  Play("input.event",
+    { { "type", "key" }, { "key", "W" }, { "state", "pressed" } }, 6U);
+
+  EXPECT_EQ(keys_.size(), 1U);
+  EXPECT_EQ(Outcome(), ExecutionStatus::kOk);
+}
+
+//! An event that lacks something is refused, and nothing is guessed.
+NOLINT_TEST_F(InputCommandsTest, AnIncompleteEventIsRefused)
+{
+  Play("input.event", { { "type", "key" }, { "key", "W" } }, 4U);
+
+  EXPECT_EQ(Outcome(), ExecutionStatus::kInvalidArguments);
+  EXPECT_TRUE(keys_.empty());
+}
+
+//! So is one with something that its kind does not have.
+NOLINT_TEST_F(InputCommandsTest, AnEventWithAFieldOfAnotherKindIsRefused)
+{
+  Play("input.event", { { "type", "mouse_wheel" }, { "key", "W" } }, 4U);
+
+  EXPECT_EQ(Outcome(), ExecutionStatus::kInvalidArguments);
+}
+
+//! A position is one in the window.
+NOLINT_TEST_F(InputCommandsTest, PositionsNeedAWindow)
+{
+  Play("input.mouse.move_to", { { "x", 10.0 }, { "y", 20.0 } }, 4U);
+
+  EXPECT_EQ(Outcome(), ExecutionStatus::kError);
+  EXPECT_TRUE(motions_.empty());
 }
 
 //! A key that no input asset could name is refused before anything runs.

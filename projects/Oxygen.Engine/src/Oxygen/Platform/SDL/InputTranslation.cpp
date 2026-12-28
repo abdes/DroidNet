@@ -4,8 +4,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
+
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
 #include <SDL3/SDL_stdinc.h>
 
 #include <Oxygen/Platform/Input.h>
@@ -162,6 +165,43 @@ auto MapMouseButton(const Uint8 button) -> MouseButton
     default: return MouseButton::kNone;
     }
   // clang-format on
+}
+
+auto KeyCodeOf(const Key key) -> SDL_Keycode
+{
+  if (key == Key::kNone) {
+    return SDLK_UNKNOWN;
+  }
+  // A key code is either a character or a scan code with a mark.
+  constexpr SDL_Keycode kCharacters = 0x80U;
+  for (SDL_Keycode code = 0U; code < kCharacters; ++code) {
+    if (MapKeyCode(code) == key) {
+      return code;
+    }
+  }
+  for (SDL_Keycode scan = 0U; scan < SDL_SCANCODE_COUNT; ++scan) {
+    if (const auto code = scan | SDLK_SCANCODE_MASK; MapKeyCode(code) == key) {
+      return code;
+    }
+  }
+  return SDLK_UNKNOWN;
+}
+
+auto MouseButtonCodeOf(const MouseButton button) -> Uint8
+{
+  constexpr auto kCodes = std::array<Uint8, 5> {
+    SDL_BUTTON_LEFT,
+    SDL_BUTTON_MIDDLE,
+    SDL_BUTTON_RIGHT,
+    SDL_BUTTON_X1,
+    SDL_BUTTON_X2,
+  };
+  for (const auto code : kCodes) {
+    if (MapMouseButton(code) == button) {
+      return code;
+    }
+  }
+  return 0U;
 }
 
 } // namespace oxygen::platform::sdl

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include <Oxygen/Base/ObserverPtr.h>
@@ -19,21 +20,28 @@ namespace commands {
 namespace control {
   class CommandDispatcher;
 } // namespace control
+namespace platform {
+  class Window;
+} // namespace platform
 } // namespace oxygen
 
 namespace oxygen::host {
 
-//! Registers `input.key`, `input.mouse.button`, `input.mouse.move` and
-//! `input.mouse.wheel`, which play the game's keys and mouse.
+//! Registers `input.key`, `input.mouse.position`, `input.mouse.move_to`,
+//! `input.mouse.move_by`, `input.mouse.button`, `input.mouse.wheel` and
+//! `input.event`.
 /*!
- They write to the platform's input events, as the window does, so the input
- system sees no difference. They pass by the debug UI: the game gets the key
- even while the console has the focus.
+ `input.event` puts any one event into the queue of the input system, as it is.
+ The others put theirs into the input of the platform. A move moves the mouse of
+ the machine, and the position is the one that the mouse has.
 
- The dispatcher must outlive the registrations and every running command.
+ `window` gives the window that the events are for, or null when there is none;
+ it must stay callable as long as the commands are registered. The dispatcher
+ must outlive the registrations and every running command.
 */
 OXGN_HOST_API auto RegisterInputCommands(commands::CommandRegistry& registry,
   std::shared_ptr<Platform> platform,
+  std::function<observer_ptr<platform::Window>()> window,
   observer_ptr<control::CommandDispatcher> dispatcher) -> void;
 
 } // namespace oxygen::host

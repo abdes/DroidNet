@@ -275,7 +275,12 @@ auto HostModule::RegisterCommands(
     }
     snapshot_command_->Register(*registry);
     RegisterInputCommands(
-      *registry, host_.platform, observer_ptr { host_.commands.get() });
+      *registry, host_.platform,
+      [host_window = std::weak_ptr(window_)] -> observer_ptr<platform::Window> {
+        const auto shown = host_window.lock();
+        return shown ? shown->GetWindow() : nullptr;
+      },
+      observer_ptr { host_.commands.get() });
   } catch (const std::exception& ex) {
     LOG_F(ERROR, "{}: command registration failed: {}", GetName(), ex.what());
   } catch (...) {

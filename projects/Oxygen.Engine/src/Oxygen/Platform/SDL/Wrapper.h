@@ -148,33 +148,42 @@ inline auto RestoreWindow(SDL_Window* window) -> void
 inline auto GetWindowSize(SDL_Window* window, uint32_t* width, uint32_t* height)
   -> void
 {
-  SdlCheck(SDL_GetWindowSize(
-    window, reinterpret_cast<int*>(width), reinterpret_cast<int*>(height)));
+  int sdl_width = 0;
+  int sdl_height = 0;
+  SdlCheck(SDL_GetWindowSize(window, &sdl_width, &sdl_height));
+  *width = static_cast<uint32_t>(sdl_width);
+  *height = static_cast<uint32_t>(sdl_height);
 }
 
 inline auto GetWindowSizeInPixels(
   SDL_Window* window, uint32_t* width, uint32_t* height) -> void
 {
-  SdlCheck(SDL_GetWindowSizeInPixels(
-    window, reinterpret_cast<int*>(width), reinterpret_cast<int*>(height)));
+  int sdl_width = 0;
+  int sdl_height = 0;
+  SdlCheck(SDL_GetWindowSizeInPixels(window, &sdl_width, &sdl_height));
+  *width = static_cast<uint32_t>(sdl_width);
+  *height = static_cast<uint32_t>(sdl_height);
 }
 
 inline auto SetWindowSize(
   SDL_Window* window, const uint32_t width, const uint32_t height) -> void
 {
-  SdlCheck(SDL_SetWindowSize(window, width, height));
+  SdlCheck(SDL_SetWindowSize(
+    window, static_cast<int>(width), static_cast<int>(height)));
 }
 
 inline auto SetWindowMinimumSize(
   SDL_Window* window, const uint32_t width, const uint32_t height) -> void
 {
-  SdlCheck(SDL_SetWindowMinimumSize(window, width, height));
+  SdlCheck(SDL_SetWindowMinimumSize(
+    window, static_cast<int>(width), static_cast<int>(height)));
 }
 
 inline auto SetWindowMaximumSize(
   SDL_Window* window, const uint32_t width, const uint32_t height) -> void
 {
-  SdlCheck(SDL_SetWindowMaximumSize(window, width, height));
+  SdlCheck(SDL_SetWindowMaximumSize(
+    window, static_cast<int>(width), static_cast<int>(height)));
 }
 
 inline auto SetWindowResizable(SDL_Window* window, const bool resizable) -> void
@@ -182,17 +191,34 @@ inline auto SetWindowResizable(SDL_Window* window, const bool resizable) -> void
   SdlCheck(SDL_SetWindowResizable(window, resizable));
 }
 
+//! A position left of the first display, or above it, is negative. It keeps its
+//! bits in the unsigned type.
 inline auto SetWindowPosition(
   SDL_Window* window, const uint32_t pos_x, const uint32_t pos_y) -> void
 {
-  SdlCheck(SDL_SetWindowPosition(window, pos_x, pos_y));
+  SdlCheck(SDL_SetWindowPosition(
+    window, static_cast<int>(pos_x), static_cast<int>(pos_y)));
 }
 
 inline auto GetWindowPosition(
   SDL_Window* window, uint32_t* pos_x, uint32_t* pos_y) -> void
 {
-  SdlCheck(SDL_GetWindowPosition(
-    window, reinterpret_cast<int*>(pos_x), reinterpret_cast<int*>(pos_y)));
+  int sdl_pos_x = 0;
+  int sdl_pos_y = 0;
+  SdlCheck(SDL_GetWindowPosition(window, &sdl_pos_x, &sdl_pos_y));
+  *pos_x = static_cast<uint32_t>(sdl_pos_x);
+  *pos_y = static_cast<uint32_t>(sdl_pos_y);
+}
+
+inline auto GetGlobalMousePosition(float* pos_x, float* pos_y) -> void
+{
+  static_cast<void>(SDL_GetGlobalMouseState(pos_x, pos_y));
+}
+
+inline auto WarpMouseInWindow(
+  SDL_Window* window, const float pos_x, const float pos_y) -> void
+{
+  SDL_WarpMouseInWindow(window, pos_x, pos_y);
 }
 
 inline auto SetWindowTitle(SDL_Window* window, const std::string& title) -> void

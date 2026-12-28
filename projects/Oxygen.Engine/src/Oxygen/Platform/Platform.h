@@ -129,6 +129,17 @@ namespace platform {
     */
     OXGN_PLAT_API auto PollOne() -> bool;
 
+    //! Adds an input event to the queue that the events of the windows come
+    //! through, so that it goes the same way as theirs.
+    /*!
+     A key that is pressed also types its character, as on a keyboard: a letter
+     in upper case while a posted shift key is down, and any other key the
+     character that it is named after.
+
+     \param event A key, mouse button, mouse motion or mouse wheel event.
+    */
+    OXGN_PLAT_API auto Post(const InputEvent& event) -> void;
+
     //! Suspends the caller until a platform event is available.
     /*!
      When an event is ready, all suspended tasks are resumed and will have a
@@ -187,6 +198,8 @@ namespace platform {
     co::RepeatableShared<PlatformEvent> event_source_;
     co::ParkingLot poll_;
     std::atomic<bool> shutdown_requested_ { false };
+    //! The modifier keys that were posted and are down, as SDL has them.
+    std::uint16_t posted_modifiers_ { 0U };
   };
 
   class InputEvents final : public Component {
