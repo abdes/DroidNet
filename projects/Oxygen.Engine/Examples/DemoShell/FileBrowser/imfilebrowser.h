@@ -36,7 +36,6 @@
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/Platforms.h>
 #include <Oxygen/Base/ScopeGuard.h>
-#include <Oxygen/Base/StringUtils.h>
 
 namespace ImGui {
 
@@ -122,18 +121,15 @@ namespace file_browser_detail {
   [[nodiscard]] inline auto PathToUtf8(const std::filesystem::path& path)
     -> std::string
   {
-    std::string utf8;
-    oxygen::string_utils::WideToUtf8(path.u8string(), utf8);
-    return utf8;
+    const auto utf8 = path.u8string();
+    return { utf8.begin(), utf8.end() };
   }
 
   //! Converts UTF-8 text to a path.
   [[nodiscard]] inline auto PathFromUtf8(const std::string_view text)
     -> std::filesystem::path
   {
-    std::u8string utf8;
-    oxygen::string_utils::WideToUtf8(text, utf8);
-    return std::filesystem::path { utf8 };
+    return std::filesystem::path { std::u8string { text.begin(), text.end() } };
   }
 
   //! Builds the key ordering directory listings.

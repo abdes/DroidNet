@@ -18,6 +18,7 @@
 #  include <memory>
 #  include <span>
 #  include <string>
+#  include <string_view>
 #  include <system_error>
 
 #  include <WTypesbase.h>
@@ -61,7 +62,8 @@ auto GetComErrorMessage(const HRESULT hr, IErrorInfo* help) -> std::string
 
     std::string utf8_description;
     try {
-      WideToUtf8(std::wstring(description_span.data(), description_span.size()),
+      WideToUtf8(
+        std::wstring_view(description_span.data(), description_span.size()),
         utf8_description);
     } catch (const std::exception& e) {
       LOG_F(WARNING, "Failed to convert wide string to UTF-8: {}", e.what());
@@ -72,16 +74,7 @@ auto GetComErrorMessage(const HRESULT hr, IErrorInfo* help) -> std::string
     return utf8_description;
   }
 
-  std::string utf8_error_message;
-  try {
-    WideToUtf8(_com_error(hr).ErrorMessage(), utf8_error_message);
-  } catch (const std::exception& e) {
-    LOG_F(WARNING, "Failed to convert wide string to UTF-8: {}", e.what());
-    utf8_error_message.append("__not_available__ (")
-      .append(e.what())
-      .append(")");
-  }
-  return utf8_error_message;
+  return _com_error(hr).ErrorMessage();
 }
 
 } // namespace
@@ -95,14 +88,7 @@ auto oxygen::windows::ComCategory() noexcept -> const std::error_category&
 auto oxygen::windows::ComErrorCategory::message(const int hr) const
   -> std::string
 {
-  std::string utf8_message;
-  try {
-    WideToUtf8(_com_error { hr }.ErrorMessage(), utf8_message);
-  } catch (const std::exception& e) {
-    LOG_F(WARNING, "Failed to convert wide string to UTF-8: {}", e.what());
-    utf8_message.append("__not_available__ (").append(e.what()).append(")");
-  }
-  return utf8_message;
+  return _com_error { hr }.ErrorMessage();
 }
 
 void oxygen::windows::detail::HandleComErrorImpl(

@@ -6,13 +6,10 @@
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
-#include <exception>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <variant>
 
 #include <gmock/gmock-matchers.h>
 
@@ -28,9 +25,7 @@ using oxygen::windows::WindowsException;
 namespace oxygen::string_utils {
 
 struct StringConversionTestParam {
-  std::variant<const char*, const char8_t*, const uint8_t*, std::string_view,
-    std::u8string_view>
-    input;
+  std::string_view input;
   std::wstring expected_output;
 };
 
@@ -42,35 +37,16 @@ NOLINT_TEST_P(ToWideTest, ConvertsValidUtf8SequenceToWideString)
   const auto& [input, expected_output] = GetParam();
   std::wstring output;
 
-  NOLINT_EXPECT_NO_THROW(
-    std::visit([&](auto&& arg) { Utf8ToWide(arg, output); }, input););
+  NOLINT_EXPECT_NO_THROW(Utf8ToWide(input, output));
 
   EXPECT_EQ(output, expected_output);
 }
 
 INSTANTIATE_TEST_SUITE_P( // NOLINT
   ToWideTests, ToWideTest,
-  ::testing::Values(StringConversionTestParam { std::string_view(""), L"" },
-    StringConversionTestParam { std::u8string_view(u8""), L"" },
-    StringConversionTestParam { "", L"" },
-    StringConversionTestParam { u8"", L"" },
-    StringConversionTestParam { reinterpret_cast<const uint8_t*>(""), L"" },
-    StringConversionTestParam {
-      std::string_view("Hello, World!"), L"Hello, World!" },
-    StringConversionTestParam {
-      std::u8string_view(u8"Hello, World!"), L"Hello, World!" },
+  ::testing::Values(StringConversionTestParam { "", L"" },
     StringConversionTestParam { "Hello, World!", L"Hello, World!" },
-    StringConversionTestParam { u8"Hello, World!", L"Hello, World!" },
-    StringConversionTestParam {
-      reinterpret_cast<const uint8_t*>("Hello, World!"), L"Hello, World!" },
-    StringConversionTestParam {
-      std::string_view("こんにちは世界"), L"こんにちは世界" },
-    StringConversionTestParam {
-      std::u8string_view(u8"こんにちは世界"), L"こんにちは世界" },
-    StringConversionTestParam { "こんにちは世界", L"こんにちは世界" },
-    StringConversionTestParam { u8"こんにちは世界", L"こんにちは世界" },
-    StringConversionTestParam {
-      reinterpret_cast<const uint8_t*>("こんにちは世界"), L"こんにちは世界" }),
+    StringConversionTestParam { "こんにちは世界", L"こんにちは世界" }),
   [](const ::testing::TestParamInfo<ToWideTest::ParamType>& info) {
     // Return a simple name based on the index
     return std::to_string(info.index);
@@ -105,7 +81,7 @@ NOLINT_TEST_F(ToWideTest, RejectsInvalidUtf8Sequence)
 NOLINT_TEST_F(ToWideTest, CanConvertLargeUtf8String)
 {
   constexpr size_t length = 1000;
-  const std::u8string big_utf8(length, u8'*');
+  const std::string big_utf8(length, '*');
 
   std::wstring output {};
   NOLINT_EXPECT_NO_THROW(Utf8ToWide(big_utf8, output));
@@ -114,9 +90,8 @@ NOLINT_TEST_F(ToWideTest, CanConvertLargeUtf8String)
 }
 
 struct WideStringConversionTestParam {
-  std::variant<const wchar_t*, const char16_t*, std::wstring_view, std::wstring>
-    input;
-  std::variant<const char*, const char8_t*> expected_output;
+  std::wstring_view input;
+  std::string expected_output;
 };
 
 class ToUtf8Test
@@ -127,35 +102,17 @@ NOLINT_TEST_P(ToUtf8Test, ConvertsValidWideStringToUtf8String)
   const auto& [input, expected_output] = GetParam();
   std::string output;
 
-  NOLINT_EXPECT_NO_THROW(
-    std::visit([&](auto&& arg) { WideToUtf8(arg, output); }, input););
+  NOLINT_EXPECT_NO_THROW(WideToUtf8(input, output));
 
-  std::string expected;
-  std::visit(
-    [&](auto&& arg) -> auto {
-      const auto text = std::basic_string_view(arg);
-      expected.assign(text.begin(), text.end());
-    },
-    expected_output);
-
-  EXPECT_EQ(output, expected);
+  EXPECT_EQ(output, expected_output);
 }
 
 INSTANTIATE_TEST_SUITE_P( // NOLINT
   ToUtf8Tests, ToUtf8Test,
-  ::testing::Values(WideStringConversionTestParam { L"", u8"" },
-    WideStringConversionTestParam { L"Hello, World!", u8"Hello, World!" },
-    WideStringConversionTestParam { L"こんにちは世界", u8"こんにちは世界" },
-    WideStringConversionTestParam {
-      std::wstring_view(L"Hello, World!"), u8"Hello, World!" },
-    WideStringConversionTestParam {
-      std::wstring_view(L"こんにちは世界"), u8"こんにちは世界" },
-    WideStringConversionTestParam {
-      std::wstring(L"Hello, World!"), u8"Hello, World!" },
-    WideStringConversionTestParam {
-      std::wstring(L"こんにちは世界"), u8"こんにちは世界" },
-    WideStringConversionTestParam { u"Hello, World!", u8"Hello, World!" },
-    WideStringConversionTestParam { u"こんにちは世界", u8"こんにちは世界" }),
+  ::testing::Values(WideStringConversionTestParam { L"", "" },
+    WideStringConversionTestParam { L"Hello, World!", "Hello, World!" },
+    WideStringConversionTestParam { L"こんにちは世界", "こんにちは世界" },
+    WideStringConversionTestParam { L"\U0001F600", "\xF0\x9F\x98\x80" }),
   [](const ::testing::TestParamInfo<ToUtf8Test::ParamType>& info) {
     // Return a simple name based on the index
     return std::to_string(info.index);
@@ -199,79 +156,34 @@ NOLINT_TEST_F(ToUtf8Test, CanConvertLargeWideString)
   EXPECT_EQ(length - 1, output.size());
 }
 
-//! A length the Windows conversion APIs take as an `int` is passed as is up
-//! to the largest one; a longer one is refused, never narrowed to a negative
-//! length that would make the API scan for a terminator.
-NOLINT_TEST(ApiLengthTest, RefusesALengthAnIntCannotHold)
+#ifdef OXYGEN_WINDOWS
+//! The Windows functions take a length as an `int`. A longer one is refused,
+//! never narrowed to a negative length that would make them scan for a
+//! terminator.
+NOLINT_TEST(StringUtilsTest, RefusesALengthAnIntCannotHold)
 {
-  constexpr auto kLargest = std::numeric_limits<int>::max();
+  constexpr auto kTooLong
+    = static_cast<size_t>(std::numeric_limits<int>::max()) + 1U;
+  std::string narrow = "kept";
+  std::wstring wide = L"kept";
 
-  EXPECT_EQ(detail::ToApiLength(0U), 0);
-  EXPECT_EQ(detail::ToApiLength(static_cast<size_t>(kLargest)), kLargest);
+  // The length is refused before anything is read.
   EXPECT_THROW(
-    static_cast<void>(detail::ToApiLength(static_cast<size_t>(kLargest) + 1U)),
+    Utf8ToWide(std::string_view { "x", kTooLong }, wide), std::length_error);
+  EXPECT_THROW(WideToUtf8(std::wstring_view { L"x", kTooLong }, narrow),
     std::length_error);
-  EXPECT_THROW(
-    static_cast<void>(detail::ToApiLength(std::numeric_limits<size_t>::max())),
-    std::length_error);
+
+  EXPECT_EQ(narrow, "kept");
+  EXPECT_EQ(wide, L"kept");
 }
-
-//=== UTF-16 (char16_t) to UTF-8 Conversion Tests ===-------------------------//
-
-namespace {
-  //! UTF-16 code units: 'G' 'r' 'ü' U+1F600 (surrogate pair) 'Ω',
-  //! NUL-terminated.
-  constexpr std::array<char16_t, 7> kUtf16Text {
-    char16_t { 'G' },
-    char16_t { 'r' },
-    char16_t { 0x00FC },
-    char16_t { 0xD83D },
-    char16_t { 0xDE00 },
-    char16_t { 0x03A9 },
-    char16_t { 0 },
-  };
-
-  //! The same text encoded in UTF-8: G r C3BC F09F9880 CEA9.
-  constexpr std::string_view kExpectedUtf8 {
-    "G\x72\xC3\xBC\xF0\x9F\x98\x80\xCE\xA9"
-  };
-} // namespace
-
-//! char16_t input converts correctly on every platform (on Linux wchar_t is
-//! UTF-32, so the storage must never be reinterpreted).
-NOLINT_TEST(StringUtilsTest, WideToUtf8_Char16IntoNarrowString)
-{
-  std::string output;
-  NOLINT_EXPECT_NO_THROW(WideToUtf8(kUtf16Text.data(), output));
-  EXPECT_EQ(output, kExpectedUtf8);
-}
-
-NOLINT_TEST(StringUtilsTest, WideToUtf8_Char16IntoUtf8String)
-{
-  std::u8string output;
-  NOLINT_EXPECT_NO_THROW(WideToUtf8(kUtf16Text.data(), output));
-  const std::string as_narrow(output.begin(), output.end());
-  EXPECT_EQ(as_narrow, kExpectedUtf8);
-}
-
-NOLINT_TEST(StringUtilsTest, WideToUtf8_Char16LoneSurrogateThrows)
-{
-  constexpr std::array<char16_t, 3> lone_surrogate {
-    char16_t { 0xD83D },
-    char16_t { 'x' },
-    char16_t { 0 },
-  };
-  std::string output;
-  NOLINT_EXPECT_THROW(
-    WideToUtf8(lone_surrogate.data(), output), std::exception);
-}
+#endif
 
 //! Strict UTF-8 accepts every well-formed sequence length, the empty text and
 //! embedded NUL, which is a valid code point.
 NOLINT_TEST(StringUtilsTest, IsValidUtf8AcceptsWellFormedText)
 {
   EXPECT_TRUE(IsValidUtf8(""));
-  EXPECT_TRUE(IsValidUtf8(kExpectedUtf8));
+  EXPECT_TRUE(IsValidUtf8("G\x72\xC3\xBC\xF0\x9F\x98\x80\xCE\xA9"));
   EXPECT_TRUE(IsValidUtf8(std::string_view { "a\0b", 3 }));
   EXPECT_TRUE(IsValidUtf8("\xF4\x8F\xBF\xBF")); // U+10FFFF
 }

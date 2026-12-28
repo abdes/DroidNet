@@ -9,9 +9,15 @@
 #include <Oxygen/Base/Platforms.h>
 #ifdef OXYGEN_WINDOWS
 
+#  include <windows.h> // IWYU pragma: keep
+
+#  include <concepts>
+#  include <exception>
 #  include <optional>
 #  include <string>
+#  include <string_view>
 #  include <system_error>
+#  include <type_traits>
 
 #  include <Oxygen/Base/StringTypes.h>
 #  include <Oxygen/Base/StringUtils.h>

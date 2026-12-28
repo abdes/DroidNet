@@ -105,6 +105,7 @@ set(
   "Hex.cpp"
   "ReadingDomain.cpp"
   "Sha256.cpp"
+  "StringUtils.cpp"
   "SystemError.cpp"
   "TrulyGlobal.cpp"
   "Uuid.cpp"
