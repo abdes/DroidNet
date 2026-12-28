@@ -256,6 +256,7 @@ link named "Design" leads to it.
 | [VX-SKY-02]                           | 💤  | Put&nbsp;off | Sun disk over static skybox                                                                                                        |
 | [VX-AP-01]                            | 💤  | Put&nbsp;off | Reflection-view aerial perspective                                                                                                 |
 | [Translucent surfaces get no fog]     | 🐞  | Fault        | Only the haze of the atmosphere is on them. Height fog, volumetric fog and local fog are missing. How to see it is in VX-TRANS-01. |
+| [#281]                                | 🐞  | Bug          | Local fog disappears when volumetric fog is on                                                                                     |
 | [VX-FOG-01]                           | 💤  | Put&nbsp;off | Fog inscattering cubemaps                                                                                                          |
 | [Volumetric clouds]                   | 💤  | Put&nbsp;off | `VolumetricCloudsEnvironmentRecord` is loaded with a scene, but no Vortex pass draws clouds.                                       |
 | [Fog history behind a moving surface] | 💤  | Put&nbsp;off | Unreal corrects the history of volumetric fog with a conservative depth.                                                           |
@@ -1684,6 +1685,7 @@ original text is in Git:
 [#275]: https://github.com/abdes/DroidNet/issues/275
 [#276]: https://github.com/abdes/DroidNet/issues/276
 [#279]: https://github.com/abdes/DroidNet/issues/279
+[#281]: https://github.com/abdes/DroidNet/issues/281
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137
