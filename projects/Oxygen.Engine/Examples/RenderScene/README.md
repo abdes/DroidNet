@@ -309,21 +309,22 @@ choose representative captures. Use `--environment-profile scene` and
 `--preview-sun=false` for this authored lighting matrix, especially the emissive
 and point/spot-light scenes.
 
-| Scene                                              | Nodes / renderables | Expected coverage                                                                     |
-| -------------------------------------------------- | ------------------: | ------------------------------------------------------------------------------------- |
-| `CubeScene`                                        |              11 / 4 | Opaque, masked, blended, double-sided materials; directional, point, and spot lights. |
-| `EmissiveScene`                                    |               8 / 6 | RGB/textured/masked emission. No lights; the non-emissive reference can stay dark.    |
-| `TexturePrecision`                                 |               4 / 2 | One 16-bit ramp: RGBA8 above shows nine bands, RGBA16 below stays smooth.             |
-| `CityEnvironmentValidation`                        |           316 / 310 | Material overrides, sun, atmosphere, fog, sky light. Authored camera: `(0,-760,145)`. |
-| `InstancingTestScene`                              |         1051 / 1000 | Repeated geometry, 49 point lights, and a directional light.                          |
-| `LampQuay`                                         |         1443 / 1153 | 144 point lights with shadows, and a crate that circles each.                         |
-| `PointShadowValidation`, `SpotShadowValidation`    |          6 / 3 each | Three surfaces and the named local-light shadow type; no directional sun.             |
-| `VsmTwoCubes`                                      |               6 / 3 | Two cubes and ground with authored environment.                                       |
-| `VsmBug1LargePlane`, `VsmBug1LargeThinCube`        |          4 / 1 each | Large thin-surface coverage; compare plane and thin solid.                            |
-| `bottle-on-box`                                    |               7 / 4 | Textured bottle, box, floor, sphere, and physics hydration.                           |
-| `physics_domains`, `physics_domains_vsm_benchmark` |        23 / 17 each | Physics families, scripts, and camera behavior; require sidecar hydration.            |
-| `SceneProcCubes`, `multi_script_scene`             |        3 / 0; 5 / 0 | Scripts create visible geometry after loading.                                        |
-| `backpack`, `chest`                                |            Imported | glTF textures/geometry and rotation script sidecars. Check camera and lighting.       |
+| Scene                                              | Nodes / renderables | Expected coverage                                                                      |
+| -------------------------------------------------- | ------------------: | -------------------------------------------------------------------------------------- |
+| `CubeScene`                                        |              11 / 4 | Opaque, masked, blended, double-sided materials; directional, point, and spot lights.  |
+| `EmissiveScene`                                    |               8 / 6 | RGB/textured/masked emission. No lights; the non-emissive reference can stay dark.     |
+| `TexturePrecision`                                 |               4 / 2 | One 16-bit ramp: RGBA8 above shows nine bands, RGBA16 below stays smooth.              |
+| `CityEnvironmentValidation`                        |           316 / 310 | Material overrides, sun, atmosphere, fog, sky light. Authored camera: `(0,-760,145)`.  |
+| `InstancingTestScene`                              |         1051 / 1000 | Repeated geometry, 49 point lights, and a directional light.                           |
+| `LampQuay`                                         |         1443 / 1153 | 144 point lights with shadows, and a crate that circles each.                          |
+| `PlayerValidation`                                 |              14 / 5 | The exact reference for checks of the player: fixed exposure, nothing moves by itself. |
+| `PointShadowValidation`, `SpotShadowValidation`    |          6 / 3 each | Three surfaces and the named local-light shadow type; no directional sun.              |
+| `VsmTwoCubes`                                      |               6 / 3 | Two cubes and ground with authored environment.                                        |
+| `VsmBug1LargePlane`, `VsmBug1LargeThinCube`        |          4 / 1 each | Large thin-surface coverage; compare plane and thin solid.                             |
+| `bottle-on-box`                                    |               7 / 4 | Textured bottle, box, floor, sphere, and physics hydration.                            |
+| `physics_domains`, `physics_domains_vsm_benchmark` |        23 / 17 each | Physics families, scripts, and camera behavior; require sidecar hydration.             |
+| `SceneProcCubes`, `multi_script_scene`             |        3 / 0; 5 / 0 | Scripts create visible geometry after loading.                                         |
+| `backpack`, `chest`                                |            Imported | glTF textures/geometry and rotation script sidecars. Check camera and lighting.        |
 
 `VsmTwoCubes`, `CityEnvironmentValidation` and `physics_domains` keep the fog
 cutoff disabled. Fog end distance bounds horizontal integration; cutoff distance

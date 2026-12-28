@@ -1,0 +1,25 @@
+{
+  "name": "BlueCube",
+  "lods": [
+    {
+      "name": "BlueCube_lod0",
+      "mesh_type": "procedural",
+      "procedural": {
+        "generator": "Cube",
+        "mesh_name": "BlueCube"
+      },
+      "submeshes": [
+        {
+          "name": "BlueCube_surface",
+          "surface_id": "43e103c7-a2e6-480b-af26-ae7b1682b059",
+          "material_ref": "Blue.omat",
+          "views": [
+            {
+              "view_ref": "__all__"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

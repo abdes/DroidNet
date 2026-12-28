@@ -1,0 +1,11 @@
+{
+  "name": "Blue",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "base_color": [0.08, 0.25, 0.85, 1.0],
+    "metalness": 0.0,
+    "roughness": 0.5,
+    "ambient_occlusion": 1.0
+  }
+}

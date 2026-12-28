@@ -1,0 +1,7 @@
+{
+  "name": "floor",
+  "shape_type": "box",
+  "material_ref": "solid.opmat",
+  "half_extents": [20.0, 20.0, 0.5],
+  "local_position": [0.0, 0.0, -0.5]
+}

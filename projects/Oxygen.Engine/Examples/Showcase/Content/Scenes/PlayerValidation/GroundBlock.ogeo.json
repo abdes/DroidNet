@@ -1,0 +1,25 @@
+{
+  "name": "GroundBlock",
+  "lods": [
+    {
+      "name": "GroundBlock_lod0",
+      "mesh_type": "procedural",
+      "procedural": {
+        "generator": "Cube",
+        "mesh_name": "GroundBlock"
+      },
+      "submeshes": [
+        {
+          "name": "GroundBlock_surface",
+          "surface_id": "f4678062-3526-41aa-bd0e-2c203712c5ab",
+          "material_ref": "Ground.omat",
+          "views": [
+            {
+              "view_ref": "__all__"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

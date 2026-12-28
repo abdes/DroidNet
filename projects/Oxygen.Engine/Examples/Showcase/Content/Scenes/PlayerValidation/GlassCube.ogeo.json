@@ -1,0 +1,25 @@
+{
+  "name": "GlassCube",
+  "lods": [
+    {
+      "name": "GlassCube_lod0",
+      "mesh_type": "procedural",
+      "procedural": {
+        "generator": "Cube",
+        "mesh_name": "GlassCube"
+      },
+      "submeshes": [
+        {
+          "name": "GlassCube_surface",
+          "surface_id": "fd088eff-b77f-4f48-a9eb-9cddba3accd9",
+          "material_ref": "Glass.omat",
+          "views": [
+            {
+              "view_ref": "__all__"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

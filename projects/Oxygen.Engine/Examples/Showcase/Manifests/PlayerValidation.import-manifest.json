@@ -1,0 +1,245 @@
+{
+  "$schema": "oxygen.import-manifest.schema.json",
+  "schema_version": 2,
+  "project_root": "..",
+  "mounts": [
+    {
+      "name": "Showcase",
+      "kind": "Source",
+      "path": "Content"
+    }
+  ],
+  "max_in_flight_jobs": 1,
+  "jobs": [
+    {
+      "id": "/Showcase/Models/chest.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/chest.glb"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/Ground.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/Ground.omat.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/Ground.omat",
+      "name": "Ground"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/Orange.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/Orange.omat.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/Orange.omat",
+      "name": "Orange"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/Blue.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/Blue.omat.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/Blue.omat",
+      "name": "Blue"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/Glass.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/Glass.omat.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/Glass.omat",
+      "name": "Glass"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/GroundBlock.ogeo",
+      "type": "geometry-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/GroundBlock.ogeo.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/GroundBlock.ogeo",
+      "name": "GroundBlock",
+      "depends_on": ["/Showcase/Scenes/PlayerValidation/Ground.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/OrangeCube.ogeo",
+      "type": "geometry-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/OrangeCube.ogeo.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/OrangeCube.ogeo",
+      "name": "OrangeCube",
+      "depends_on": ["/Showcase/Scenes/PlayerValidation/Orange.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/BlueCube.ogeo",
+      "type": "geometry-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/BlueCube.ogeo.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/BlueCube.ogeo",
+      "name": "BlueCube",
+      "depends_on": ["/Showcase/Scenes/PlayerValidation/Blue.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/GlassCube.ogeo",
+      "type": "geometry-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/GlassCube.ogeo.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/GlassCube.ogeo",
+      "name": "GlassCube",
+      "depends_on": ["/Showcase/Scenes/PlayerValidation/Glass.omat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/player_validation.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/PlayerValidation/player_validation.lua",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/player_validation.oscript",
+      "name": "player_validation",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/player_validation.input",
+      "type": "input",
+      "source": "/Showcase/Scenes/PlayerValidation/player_validation.input.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/player_validation.input"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/solid.opmat",
+      "type": "physics-material-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/solid.physics-material.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/solid.opmat",
+      "name": "solid"
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/floor.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/floor.shape.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/floor.ocshape",
+      "name": "floor",
+      "depends_on": ["/Showcase/Scenes/PlayerValidation/solid.opmat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/crate.ocshape",
+      "type": "collision-shape-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/crate.shape.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/crate.ocshape",
+      "name": "crate",
+      "depends_on": ["/Showcase/Scenes/PlayerValidation/solid.opmat"]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene",
+      "type": "scene-descriptor",
+      "source": "/Showcase/Scenes/PlayerValidation/PlayerValidation.scene.json",
+      "virtual_path": "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene",
+      "name": "player_validation",
+      "depends_on": [
+        "/Showcase/Scenes/PlayerValidation/GroundBlock.ogeo",
+        "/Showcase/Scenes/PlayerValidation/OrangeCube.ogeo",
+        "/Showcase/Scenes/PlayerValidation/BlueCube.ogeo",
+        "/Showcase/Scenes/PlayerValidation/GlassCube.ogeo",
+        "/Showcase/Scenes/PlayerValidation/player_validation.input",
+        "/Showcase/Models/chest.glb"
+      ]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene#script-sidecar",
+      "type": "script-sidecar",
+      "name": "player_validation_sidecar",
+      "target_scene_virtual_path": "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene",
+      "depends_on": [
+        "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene",
+        "/Showcase/Scenes/PlayerValidation/player_validation.oscript",
+        "/Showcase/Scenes/PlayerValidation/player_validation.input"
+      ],
+      "bindings": [
+        {
+          "node_index": 5,
+          "slot_id": "80a8141e-8833-4fc3-8d21-f669577ab4fe",
+          "script_virtual_path": "player_validation.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "front_camera",
+              "type": "node",
+              "value": {
+                "node": 2
+              }
+            },
+            {
+              "key": "side_camera",
+              "type": "node",
+              "value": {
+                "node": 3
+              }
+            },
+            {
+              "key": "turner",
+              "type": "node",
+              "value": {
+                "node": 6
+              }
+            },
+            {
+              "key": "marker",
+              "type": "node",
+              "value": {
+                "node": 7
+              }
+            },
+            {
+              "key": "play_context",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationPlay.oimap"
+            },
+            {
+              "key": "menu_context",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationMenu.oimap"
+            },
+            {
+              "key": "change_camera",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationChangeCamera.oiact"
+            },
+            {
+              "key": "open_menu",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationOpenMenu.oiact"
+            },
+            {
+              "key": "close_menu",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationCloseMenu.oiact"
+            },
+            {
+              "key": "turn",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationTurn.oiact"
+            },
+            {
+              "key": "left_button",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationLeftButton.oiact"
+            },
+            {
+              "key": "middle_button",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationMiddleButton.oiact"
+            },
+            {
+              "key": "drag",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationDrag.oiact"
+            },
+            {
+              "key": "wheel",
+              "type": "asset",
+              "value": "player_validation.input/PlayerValidationWheel.oiact"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene#physics-sidecar",
+      "type": "physics-sidecar",
+      "source": "/Showcase/Scenes/PlayerValidation/PlayerValidation.physics-sidecar.json",
+      "target_scene_virtual_path": "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene",
+      "name": "player_validation_physics",
+      "depends_on": [
+        "/Showcase/Scenes/PlayerValidation/PlayerValidation.oscene",
+        "/Showcase/Scenes/PlayerValidation/floor.ocshape",
+        "/Showcase/Scenes/PlayerValidation/crate.ocshape",
+        "/Showcase/Scenes/PlayerValidation/solid.opmat"
+      ]
+    }
+  ]
+}

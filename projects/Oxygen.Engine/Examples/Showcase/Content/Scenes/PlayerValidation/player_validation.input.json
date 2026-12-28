@@ -1,0 +1,131 @@
+{
+  "actions": [
+    {
+      "name": "PlayerValidationChangeCamera",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationOpenMenu",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationCloseMenu",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationTurn",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationLeftButton",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationMiddleButton",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationHoldDrag",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationDrag",
+      "type": "axis2d",
+      "consumes_input": true
+    },
+    {
+      "name": "PlayerValidationWheel",
+      "type": "axis1d",
+      "consumes_input": true
+    }
+  ],
+  "contexts": [
+    {
+      "name": "PlayerValidationPlay",
+      "priority": 100,
+      "mappings": [
+        {
+          "action": "PlayerValidationChangeCamera",
+          "slot": "C",
+          "trigger": "pressed"
+        },
+        {
+          "action": "PlayerValidationOpenMenu",
+          "slot": "Tab",
+          "trigger": "pressed"
+        },
+        {
+          "action": "PlayerValidationTurn",
+          "slot": "T",
+          "trigger": "pressed"
+        },
+        {
+          "action": "PlayerValidationLeftButton",
+          "slot": "LeftMouseButton",
+          "trigger": "pressed"
+        },
+        {
+          "action": "PlayerValidationMiddleButton",
+          "slot": "MiddleMouseButton",
+          "trigger": "pressed"
+        },
+        {
+          "action": "PlayerValidationHoldDrag",
+          "slot": "RightMouseButton",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "PlayerValidationDrag",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            },
+            {
+              "type": "action_chain",
+              "behavior": "implicit",
+              "linked_action": "PlayerValidationHoldDrag",
+              "require_prerequisite_held": true
+            }
+          ]
+        },
+        {
+          "action": "PlayerValidationWheel",
+          "slot": "MouseWheelY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PlayerValidationMenu",
+      "priority": 200,
+      "mappings": [
+        {
+          "action": "PlayerValidationCloseMenu",
+          "slot": "Tab",
+          "trigger": "pressed"
+        }
+      ]
+    }
+  ]
+}

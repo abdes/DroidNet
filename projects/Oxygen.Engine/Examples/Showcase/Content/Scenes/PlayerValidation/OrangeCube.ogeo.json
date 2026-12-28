@@ -1,0 +1,25 @@
+{
+  "name": "OrangeCube",
+  "lods": [
+    {
+      "name": "OrangeCube_lod0",
+      "mesh_type": "procedural",
+      "procedural": {
+        "generator": "Cube",
+        "mesh_name": "OrangeCube"
+      },
+      "submeshes": [
+        {
+          "name": "OrangeCube_surface",
+          "surface_id": "7f26cf2c-9d51-4860-b927-6a1fe22995c7",
+          "material_ref": "Orange.omat",
+          "views": [
+            {
+              "view_ref": "__all__"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

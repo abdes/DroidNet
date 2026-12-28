@@ -93,6 +93,12 @@
       "tags": ["benchmark", "physics"]
     },
     {
+      "name": "PlayerValidation",
+      "description": "The exact reference for checks of the player: cameras, menu, mouse, turning, physics and a model, at a fixed exposure.",
+      "scenes": ["PlayerValidation"],
+      "tags": ["validation", "scripting", "input", "physics"]
+    },
+    {
       "name": "PointShadowValidation",
       "description": "A point light over a cube and floor, for validating point-light shadows.",
       "scenes": ["PointShadowValidation"],

@@ -1,0 +1,9 @@
+{
+  "name": "solid",
+  "static_friction": 0.9,
+  "dynamic_friction": 0.9,
+  "restitution": 0.0,
+  "density": 1000.0,
+  "combine_mode_friction": "max",
+  "combine_mode_restitution": "min"
+}

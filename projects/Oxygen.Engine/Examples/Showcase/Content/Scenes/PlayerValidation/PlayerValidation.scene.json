@@ -1,0 +1,318 @@
+{
+  "schema_version": 16,
+  "name": "player_validation",
+  "starting_camera": {
+    "node": 2
+  },
+  "starting_input_contexts": [
+    {
+      "context_ref": "player_validation.input/PlayerValidationPlay.oimap",
+      "priority": 100
+    }
+  ],
+  "nodes": [
+    {
+      "id": "4189e5c8-9809-469f-ae71-fca5812e782f",
+      "name": "Root"
+    },
+    {
+      "id": "75f27683-53df-4e5f-8c06-ac7f38ef34f9",
+      "name": "Ground",
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "static": true,
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      },
+      "transform": {
+        "translation": [0.0, 0.0, -0.05],
+        "scale": [2000.0, 2000.0, 0.1]
+      }
+    },
+    {
+      "id": "a1ca2ffc-9082-4673-9160-4fedf319ec90",
+      "name": "FrontCamera",
+      "parent": 0,
+      "transform": {
+        "translation": [0.0, -9.0, 1.6],
+        "rotation": [0.0, 0.0, 1.0, 0.0]
+      }
+    },
+    {
+      "id": "8907ec97-dab2-4364-ba46-6354af515281",
+      "name": "SideCamera",
+      "parent": 0,
+      "transform": {
+        "translation": [9.0, 0.0, 1.6],
+        "rotation": [0.0, 0.0, -0.70710678, 0.70710678]
+      }
+    },
+    {
+      "id": "be7b1c40-baee-436d-919a-696462978202",
+      "name": "Sun",
+      "parent": 0,
+      "transform": {
+        "translation": [0.0, 5.0, 8.0],
+        "rotation": [
+          0.1391121249605866, -0.3822074221015613, -0.8584519252992376,
+          0.3124509483574361
+        ]
+      }
+    },
+    {
+      "id": "dd9c31fc-2120-47ab-bdbc-8e4364a546aa",
+      "name": "Controller",
+      "parent": 0
+    },
+    {
+      "id": "1d255e7c-937e-4c09-85e9-4e25183422b4",
+      "name": "Turner",
+      "parent": 0,
+      "transform": {
+        "translation": [-2.5, 0.0, 0.5]
+      }
+    },
+    {
+      "id": "0d683038-66ac-4b65-8955-77104a1cc284",
+      "name": "MouseMarker",
+      "parent": 0,
+      "transform": {
+        "translation": [0.0, 0.0, 2.6],
+        "scale": [0.4, 0.4, 0.4]
+      }
+    },
+    {
+      "id": "490fcff7-82d1-4f69-9f91-679298fd650f",
+      "name": "Floor",
+      "parent": 0
+    },
+    {
+      "id": "2a8b986f-5bca-481d-bcf7-a1c04d7bc21a",
+      "name": "Crate",
+      "parent": 0,
+      "transform": {
+        "translation": [2.5, 0.0, 2.0]
+      }
+    },
+    {
+      "id": "3fc2a4c6-714d-44c1-93c7-a77eb5545c28",
+      "name": "Chest",
+      "parent": 0,
+      "transform": {
+        "translation": [0.0, 0.0, 0.3255]
+      },
+      "instance": {
+        "scene_ref": "../../Models/chest.glb/chest.oscene"
+      }
+    },
+    {
+      "id": "ad54a8ce-ae72-44d1-b683-4cfe7df41369",
+      "name": "Lamp",
+      "parent": 0,
+      "transform": {
+        "translation": [1.2, -1.6, 1.3]
+      }
+    },
+    {
+      "id": "f7ee2a66-9373-468b-bbfa-f6edebed4165",
+      "name": "Glass",
+      "parent": 0,
+      "transform": {
+        "translation": [-4.6, -0.5, 0.5]
+      }
+    },
+    {
+      "id": "3db2f0c4-f088-4c5b-a740-91b58e87e121",
+      "name": "Mist",
+      "parent": 0,
+      "transform": {
+        "translation": [7.0, 16.0, 1.0],
+        "scale": [4.0, 4.0, 4.0]
+      }
+    }
+  ],
+  "renderables": [
+    {
+      "node": 1,
+      "geometry_ref": "GroundBlock.ogeo"
+    },
+    {
+      "node": 6,
+      "geometry_ref": "OrangeCube.ogeo"
+    },
+    {
+      "node": 7,
+      "geometry_ref": "BlueCube.ogeo"
+    },
+    {
+      "node": 9,
+      "geometry_ref": "OrangeCube.ogeo"
+    },
+    {
+      "node": 12,
+      "geometry_ref": "GlassCube.ogeo"
+    }
+  ],
+  "cameras": {
+    "perspective": [
+      {
+        "node": 2,
+        "fov_y": 0.785398,
+        "aspect_ratio": 1.777778,
+        "aspect_mode": "fixed",
+        "near_plane": 0.1,
+        "far_plane": 2000.0
+      },
+      {
+        "node": 3,
+        "fov_y": 0.785398,
+        "aspect_ratio": 1.777778,
+        "aspect_mode": "fixed",
+        "near_plane": 0.1,
+        "far_plane": 2000.0
+      }
+    ]
+  },
+  "lights": {
+    "directional": [
+      {
+        "node": 4,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.9, 0.78],
+          "casts_shadows": true,
+          "shadow": {
+            "bias": 0.03
+          }
+        },
+        "angular_size_radians": 0.00935,
+        "atmosphere_light_slot": 1,
+        "intensity_lux": 25000.0
+      }
+    ],
+    "point": [
+      {
+        "node": 11,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.35, 0.2],
+          "casts_shadows": true,
+          "shadow": {
+            "bias": 0.0,
+            "normal_bias": 0.02,
+            "resolution_hint": 1
+          }
+        },
+        "range": 6.0,
+        "source_radius": 0.05,
+        "luminous_flux_lm": 250000.0
+      }
+    ]
+  },
+  "local_fog_volumes": [
+    {
+      "node": 13,
+      "enabled": true,
+      "radial_fog_extinction": 1.2,
+      "height_fog_extinction": 0.4,
+      "height_fog_falloff": 2.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.95, 0.95, 0.95],
+      "fog_emissive": [0.0, 0.0, 0.0],
+      "sort_priority": 1
+    }
+  ],
+  "environment": {
+    "sky_atmosphere": {
+      "enabled": true,
+      "planet_radius_m": 6360000.0,
+      "atmosphere_height_m": 100000.0,
+      "ground_albedo_rgb": [0.16, 0.15, 0.14],
+      "rayleigh_scattering_rgb": [5.802e-6, 1.3558e-5, 3.31e-5],
+      "rayleigh_scale_height_m": 8000.0,
+      "mie_scattering_rgb": [3.996e-6, 3.996e-6, 3.996e-6],
+      "mie_absorption_rgb": [4.405e-7, 4.405e-7, 4.405e-7],
+      "mie_scale_height_m": 1200.0,
+      "mie_anisotropy": 0.8,
+      "ozone_absorption_rgb": [6.5e-7, 1.881e-6, 8.5e-8],
+      "ozone_density_profile": [10000.0, 25000.0, 40000.0],
+      "multi_scattering_factor": 1.0,
+      "sky_luminance_factor_rgb": [1.0, 1.0, 1.0],
+      "sky_and_aerial_perspective_luminance_factor_rgb": [1.0, 1.0, 1.0],
+      "aerial_perspective_distance_scale": 1.0,
+      "aerial_scattering_strength": 1.0,
+      "aerial_perspective_start_depth_m": 40.0,
+      "height_fog_contribution": 1.0,
+      "trace_sample_count_scale": 1.0,
+      "transmittance_min_light_elevation_deg": -90.0,
+      "sun_disk_enabled": true,
+      "holdout": false,
+      "render_in_main_pass": true
+    },
+    "sky_light": {
+      "enabled": true,
+      "source": 0,
+      "intensity": 1.0,
+      "tint_rgb": [0.95, 0.96, 1.0],
+      "diffuse_intensity": 1.0,
+      "specular_intensity": 0.5,
+      "lower_hemisphere_color": [0.03, 0.03, 0.03],
+      "volumetric_scattering_intensity": 1.5,
+      "affect_reflections": true
+    },
+    "post_process_volume": {
+      "enabled": true,
+      "exposure_enabled": true,
+      "exposure_mode": 0,
+      "manual_exposure_ev": 12.0
+    },
+    "fog": {
+      "enabled": true,
+      "model": 1,
+      "extinction_sigma_t_per_m": 0.002,
+      "height_falloff_per_m": 0.05,
+      "height_offset_m": 0.0,
+      "start_distance_m": 12.0,
+      "max_opacity": 0.7200000286102295,
+      "single_scattering_albedo_rgb": [
+        0.8199999928474426, 0.8799999952316284, 0.949999988079071
+      ],
+      "anisotropy_g": 0.18,
+      "enable_height_fog": true,
+      "enable_volumetric_fog": true,
+      "second_fog_density": 0.0,
+      "second_fog_height_falloff": 0.006000000052154064,
+      "second_fog_height_offset": 180.0,
+      "fog_inscattering_luminance": [
+        0.30000001192092896, 0.36000001430511475, 0.46000000834465027
+      ],
+      "sky_atmosphere_ambient_contribution_color_scale": [1.0, 1.0, 1.0],
+      "inscattering_color_cubemap_angle": 0.0,
+      "inscattering_texture_tint": [1.0, 1.0, 1.0],
+      "fully_directional_inscattering_color_distance": 1800.0,
+      "non_directional_inscattering_color_distance": 600.0,
+      "directional_inscattering_luminance": [
+        1.0, 0.8199999928474426, 0.5799999833106995
+      ],
+      "directional_inscattering_exponent": 6.0,
+      "directional_inscattering_start_distance": 120.0,
+      "end_distance_m": 5600.0,
+      "fog_cutoff_distance_m": 0.0,
+      "volumetric_fog_scattering_distribution": 0.35,
+      "volumetric_fog_albedo": [0.7, 0.8, 0.92],
+      "volumetric_fog_emissive": [0.0, 0.0, 0.0],
+      "volumetric_fog_extinction_scale": 1.0,
+      "volumetric_fog_distance": 200.0,
+      "volumetric_fog_start_distance": 50.0,
+      "volumetric_fog_near_fade_in_distance": 100.0,
+      "volumetric_fog_static_lighting_scattering_intensity": 1.0,
+      "override_light_colors_with_fog_inscattering_colors": false,
+      "holdout": false,
+      "render_in_main_pass": true,
+      "visible_in_reflection_captures": true,
+      "visible_in_real_time_sky_captures": true
+    }
+  }
+}
