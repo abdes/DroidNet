@@ -53,7 +53,7 @@ if ($SettingsFrom) {
     Copy-Item -LiteralPath $SettingsFrom -Destination $settings
     $start.Environment['OXYGEN_UI_TEST_SETTINGS'] = $settings
 }
-foreach ($argument in @('--resolution', '1920x1080', '--fps', '60', '-v=INFO') + $DemoArguments) {
+foreach ($argument in @('--workspace', (Join-Path $Output 'workspace'), '--resolution', '1920x1080', '--fps', '60', '-v=INFO') + $DemoArguments) {
     $start.ArgumentList.Add($argument)
 }
 $startedUtc = [DateTime]::UtcNow.ToString('O')

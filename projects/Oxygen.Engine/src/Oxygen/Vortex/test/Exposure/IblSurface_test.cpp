@@ -1189,7 +1189,7 @@ namespace {
       }
     }
     ASSERT_NE(summary, nullptr);
-    EXPECT_GT(summary->valid_frames, 0U);
+    EXPECT_GT(summary->valid_frames.get(), 0U);
     const auto* ibl = find_ibl(*summary);
     ASSERT_NE(ibl, nullptr);
     EXPECT_GT(ibl->time.avg_ms, 0.0F);
@@ -1709,12 +1709,12 @@ namespace {
       EXPECT_TRUE(status.observed);
       EXPECT_TRUE(status.usable);
       EXPECT_EQ(status.scene_lifetime, scene->GetLifetimeId().get());
-      EXPECT_EQ(status.frame_sequence, sequence);
+      EXPECT_EQ(status.frame_sequence.get(), sequence);
       // The published luminance names the frame whose snapshot it shows.
       const auto snapshot_frame = last_published < 1.5F
         ? first_snapshot_frame
         : warmup_end + static_cast<unsigned>(std::lround(last_published)) - 1U;
-      EXPECT_EQ(status.source_age_frames, sequence - snapshot_frame);
+      EXPECT_EQ(status.source_age_frames.get(), sequence - snapshot_frame);
       if (edit == 4U && capture) {
         EXPECT_TRUE(capture->EndCapture());
       }
@@ -1724,7 +1724,7 @@ namespace {
     ASSERT_NO_FATAL_FAILURE(RenderDeferred(kSettleFrames));
     EXPECT_NEAR(SurfaceColor()[0], static_cast<float>(kEdits + 1U), 0.002F);
     const auto current = SkyState();
-    EXPECT_EQ(current.source_age_frames, 0U);
+    EXPECT_EQ(current.source_age_frames.get(), 0U);
     EXPECT_EQ(current.building_revision, 0U);
     const auto other = std::make_shared<scene::Scene>("Unrendered scene");
     EXPECT_FALSE(renderer_->InspectSkyLight(*other).observed);
@@ -1852,7 +1852,7 @@ namespace {
           = processor.InspectState(scene->GetLifetimeId().get());
         EXPECT_TRUE(snapshot.usable);
         EXPECT_EQ(snapshot.face_size, 16U);
-        EXPECT_EQ(snapshot.source_age_frames, 0U);
+        EXPECT_EQ(snapshot.source_age_frames.get(), 0U);
         EXPECT_EQ(
           snapshot.desired_source_revision, snapshot.published_source_revision);
         ++failure_frame;

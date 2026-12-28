@@ -15,6 +15,8 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Console/Console.h>
 #include <Oxygen/Content/AssetLoader.h>
 #include <Oxygen/Content/ContentLoadError.h>
 #include <Oxygen/Cooker/testing/Descriptors.h>
@@ -29,6 +31,7 @@
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/TempDirTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace oxygen::content::testing {
 
@@ -40,6 +43,11 @@ protected:
   auto SetUp() -> void override;
   auto TearDown() -> void override;
 
+  commands::CommandRegistry commands_;
+  console::Console console_ {
+    observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
   std::unique_ptr<AssetLoader> asset_loader_;
 };
 

@@ -62,6 +62,7 @@ A program and those who drive it:
 | ----------------------------------- | -------------------------------------------------------------------------- |
 | [Host](host.md)                     | How a program gets a window, shows a scene, starts and ends                |
 | [Player](player.md)                 | How one cooked scene is played, stopped and played again                   |
+| [Workspace](workspace.md)           | Where a game keeps its settings, its logs and what people capture of it    |
 | [Commands](commands.md)             | Why everything that somebody does is a command                             |
 | [Remote control](remote-control.md) | How another program finds a running one, sees it, drives it and follows it |
 | [Debug UI](debug-ui.md)             | What is drawn over the picture: view modes, times, play controls, console  |

@@ -67,7 +67,7 @@ private:
     std::uint32_t dispatches {};
   };
   struct PendingFrame {
-    std::uint64_t sequence {};
+    frame::SequenceNumber sequence {};
     std::size_t count {};
     bool rejected {};
     bool occupied {};

@@ -2124,7 +2124,7 @@ auto Renderer::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void
   }
 
   frame_slot_ = context->GetFrameSlot();
-  frame_seq_num_ = context->GetFrameSequenceNumber().get();
+  frame_seq_num_ = context->GetFrameSequenceNumber();
   deformation_history_cache_->BeginFrame(frame_seq_num_,
     observer_ptr<const scene::Scene> { context->GetScene().get() });
   previous_view_history_cache_->BeginFrame(frame_seq_num_,
@@ -2285,7 +2285,7 @@ auto Renderer::OnCompositing(observer_ptr<engine::FrameContext> context)
     comp_context.SetRenderer(this, gfx.get());
     comp_context.pass_target = observer_ptr { payload.composite_target.get() };
     comp_context.frame_slot = frame_slot_;
-    comp_context.frame_sequence = frame::SequenceNumber { frame_seq_num_ };
+    comp_context.frame_sequence = frame_seq_num_;
 
     const auto resolve_composition_source
       = [&](const ViewId view_id) -> std::shared_ptr<graphics::Texture> {
@@ -4132,7 +4132,7 @@ auto Renderer::WireContext(RenderContext& context) -> void
   CHECK_F(gfx != nullptr, "Renderer requires a live Graphics backend");
   context.SetRenderer(this, gfx.get());
   context.frame_slot = frame_slot_;
-  context.frame_sequence = frame::SequenceNumber { frame_seq_num_ };
+  context.frame_sequence = frame_seq_num_;
   context.delta_time = last_frame_dt_seconds_;
   context.view_constants = {};
   context.shader_debug_mode = GetShaderDebugMode();
@@ -4154,15 +4154,15 @@ auto Renderer::CheckFrameSession(const FrameSessionInput& session) const
   if (frame_slot_ == frame::kInvalidSlot) {
     return std::nullopt;
   }
-  if (session.frame_sequence.get() < frame_seq_num_) {
+  if (session.frame_sequence < frame_seq_num_) {
     return ValidationIssue {
       .code = "frame_session.stale_sequence",
       .message
       = fmt::format("Frame session {} precedes the renderer's frame {}",
-        session.frame_sequence.get(), frame_seq_num_),
+        session.frame_sequence.get(), frame_seq_num_.get()),
     };
   }
-  if (session.frame_sequence.get() == frame_seq_num_
+  if (session.frame_sequence == frame_seq_num_
     && session.frame_slot != frame_slot_) {
     return ValidationIssue {
       .code = "frame_session.slot_mismatch",
@@ -4186,9 +4186,9 @@ auto Renderer::BeginStandaloneFrameExecution(const FrameSessionInput& session)
     return false;
   }
   const bool frame_already_started = frame_slot_ == session.frame_slot
-    && frame_seq_num_ == session.frame_sequence.get();
+    && frame_seq_num_ == session.frame_sequence;
   frame_slot_ = session.frame_slot;
-  frame_seq_num_ = session.frame_sequence.get();
+  frame_seq_num_ = session.frame_sequence;
   last_frame_dt_seconds_ = session.delta_time_seconds;
   previous_view_history_cache_->BeginFrame(
     frame_seq_num_, observer_ptr<const scene::Scene> { session.scene.get() });
@@ -4236,8 +4236,7 @@ auto Renderer::InitializeStandaloneCurrentView(RenderContext& render_context,
   view_const_cpu_
     .SetTimeSeconds(last_frame_dt_seconds_, ViewConstants::kRenderer)
     .SetFrameSlot(frame_slot_, ViewConstants::kRenderer)
-    .SetFrameSequenceNumber(
-      frame::SequenceNumber { frame_seq_num_ }, ViewConstants::kRenderer);
+    .SetFrameSequenceNumber(frame_seq_num_, ViewConstants::kRenderer);
 
   // A failed write is logged and leaves no b1 record, so every camera pass
   // rejects the view.

@@ -150,16 +150,6 @@ internal static class EngineStartupSettingsExtensions
         {
             config.DirectionalShadowPolicy = NativeSessionConversions.ToNative<DirectionalShadowImplementationPolicyManaged>(settings.DirectionalShadowPolicy.Value);
         }
-
-        if (settings.PathFinder.HasAnySetting())
-        {
-            config.PathFinder ??= new PathFinderConfigManaged();
-            settings.PathFinder.ApplyTo(config.PathFinder);
-        }
-        else
-        {
-            config.PathFinder = engine.PathFinder;
-        }
     }
 
     private static void ApplyTo(this GraphicsSettings settings, GraphicsConfigManaged config)

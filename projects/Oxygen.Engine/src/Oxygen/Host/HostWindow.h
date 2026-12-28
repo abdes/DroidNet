@@ -42,8 +42,6 @@ namespace platform {
 
 namespace oxygen::host {
 
-class ImGuiLayer;
-
 //! The host's main window with its surface and per-frame framebuffers.
 /*!
  Owns the platform window, the swapchain surface and one colour-only
@@ -52,7 +50,7 @@ class ImGuiLayer;
  resizes; GPU resources change only on the engine thread.
 
  Once the ImGui module is attached the window binds it and, when the renderer
- is attached too, registers an `ImGuiLayer` for the window's surface. Both
+ is attached too, draws the ImGui frame as a layer of the window's surface. Both
  are undone when the window is cleaned up.
 
  Must be owned by a `std::shared_ptr`: the lifecycle coroutine holds a weak
@@ -122,6 +120,7 @@ private:
   struct SubscriptionToken;
   std::unique_ptr<SubscriptionToken> module_subscription_;
 
+  class ImGuiLayer;
   std::unique_ptr<ImGuiLayer> imgui_layer_;
   vortex::SurfaceLayerToken imgui_layer_token_ {
     vortex::kInvalidSurfaceLayerToken

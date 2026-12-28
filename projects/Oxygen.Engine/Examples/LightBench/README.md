@@ -83,8 +83,8 @@ account for material packing, sampling and output encoding.
   are available in ordinary Debug and Release builds.
 - **Save / Load Settings**:
   - Scene settings can be serialized to JSON.
-  - The default target path is `Examples/LightBench/lightbench.saved.json`
-    (ignored by Git).
+  - The default target path is `settings/lightbench.saved.json` in the
+    [workspace](../../design/runtime/workspace.md).
   - Shipped reference preset file:
     `Examples/LightBench/demo_settings_indoor.json`.
 

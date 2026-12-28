@@ -55,7 +55,7 @@ auto to_string(const CVarFlags value) -> std::string
   const auto append = [&](const CVarFlags flag, const char* name) -> void {
     if ((value & flag) == flag) {
       if (!first) {
-        result += "|";
+        result += '|';
       }
       result += name;
       first = false;

@@ -8,13 +8,15 @@
 #include <unordered_map>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/Internal/DeformationHistoryCache.h>
 #include <Oxygen/Vortex/Types/VelocityPublications.h>
 
 namespace oxygen::vortex::internal {
 
-void DeformationHistoryCache::BeginFrame(const std::uint64_t frame_sequence,
+void DeformationHistoryCache::BeginFrame(
+  const frame::SequenceNumber frame_sequence,
   const observer_ptr<const scene::Scene> scene)
 {
   current_frame_ = frame_sequence;

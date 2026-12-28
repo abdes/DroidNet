@@ -23,7 +23,7 @@ auto Measurement(std::uint64_t sequence, const char* shader, float ms)
   -> GpuTimelineFrame
 {
   auto frame = GpuTimelineFrame {};
-  frame.frame_sequence = sequence;
+  frame.frame_sequence = oxygen::frame::SequenceNumber { sequence };
   frame.profiling_enabled = true;
   frame.scopes.push_back({
     .display_name = IblWorkBudget::TimingLabel(shader),

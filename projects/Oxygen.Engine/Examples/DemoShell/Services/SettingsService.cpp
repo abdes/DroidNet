@@ -14,10 +14,10 @@
 #include <mutex>
 #include <optional>
 #include <shared_mutex>
-#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -34,14 +34,6 @@ struct SettingsService::JsonStorage {
 };
 
 namespace {
-
-  auto MakeStoragePathFromLocation(const std::source_location& location)
-    -> std::filesystem::path
-  {
-    std::filesystem::path source_path(location.file_name());
-    const auto directory = source_path.parent_path();
-    return directory / "demo_settings.json";
-  }
 
   struct DefaultState {
     std::unique_ptr<SettingsService> owned { nullptr };
@@ -130,19 +122,11 @@ SettingsService::~SettingsService() noexcept
   }
 }
 
-auto SettingsService::CreateForDemo(std::source_location location)
-  -> std::unique_ptr<SettingsService>
-{
-  return std::make_unique<SettingsService>(
-    MakeStoragePathFromLocation(location));
-}
-
-auto SettingsService::ResolveDefault(std::source_location location)
-  -> observer_ptr<SettingsService>
+auto SettingsService::ForDemoApp() -> observer_ptr<SettingsService>
 {
   auto& state = GetDefaultState();
   if (!state.owned) {
-    state.owned = CreateForDemo(location);
+    state.owned = std::make_unique<SettingsService>(std::filesystem::path {});
   }
   return observer_ptr { state.owned.get() };
 }
@@ -231,8 +215,15 @@ auto SettingsService::Save() const -> void
     snapshot = storage_->data;
   }
 
+  if (storage_path_.empty()) {
+    return;
+  }
+  auto error = std::error_code {};
+  std::filesystem::create_directories(storage_path_.parent_path(), error);
   std::ofstream output(storage_path_);
   if (!output.is_open()) {
+    LOG_F(WARNING, "SettingsService: cannot write '{}'; settings are not saved",
+      storage_path_.string());
     return;
   }
 

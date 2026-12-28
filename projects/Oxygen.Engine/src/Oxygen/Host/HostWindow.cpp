@@ -23,7 +23,6 @@
 #include <Oxygen/Graphics/Common/Surface.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Host/HostWindow.h>
-#include <Oxygen/Host/ImGuiLayer.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/OxCo/Algorithms.h>
 #include <Oxygen/OxCo/Awaitables.h>
@@ -45,6 +44,28 @@ struct HostWindow::SubscriptionToken {
   }
 
   AsyncEngine::ModuleSubscription sub;
+};
+
+//! Draws the ImGui module's frame as a Vortex surface layer.
+class HostWindow::ImGuiLayer final : public vortex::SurfaceLayerSource {
+public:
+  explicit ImGuiLayer(const observer_ptr<imgui::ImGuiModule> module) noexcept
+    : module_(module)
+  {
+  }
+
+  [[nodiscard]] auto IsActive() const noexcept -> bool override
+  {
+    return module_->IsFrameActive();
+  }
+
+  auto Record(graphics::CommandRecorder& recorder) -> void override
+  {
+    module_->Render(recorder);
+  }
+
+private:
+  observer_ptr<imgui::ImGuiModule> module_;
 };
 
 HostWindow::HostWindow(const observer_ptr<Platform> platform,

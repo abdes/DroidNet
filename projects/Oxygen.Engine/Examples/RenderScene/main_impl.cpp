@@ -37,10 +37,6 @@
 #include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 
-#ifdef OXYGEN_BUILD_UI_TESTS
-#  include "DemoShell/test/UiTestSession.h"
-#endif
-
 namespace examples = oxygen::examples;
 namespace host = oxygen::host;
 namespace render_scene = oxygen::examples::render_scene;
@@ -68,7 +64,6 @@ auto ParseDirectionalShadowPolicy(std::string value)
 struct DeveloperOptions {
   bool verify_hashes { false };
   bool hot_reload { true };
-  std::string cvars_archive;
   std::string directional_shadows { "conventional" };
 };
 
@@ -117,13 +112,6 @@ auto MakeDeveloperOptions(render_scene::StartupOptions& startup,
       .UserFriendlyName("hot-reload")
       .StoreTo(&developer.hot_reload)
       .Build());
-  options->Add(Option::WithKey("cvars-archive")
-      .About("Override the persisted CVar archive path for this run")
-      .Long("cvars-archive")
-      .WithValue<std::string>()
-      .UserFriendlyName("path")
-      .StoreTo(&developer.cvars_archive)
-      .Build());
   options->Add(Option::WithKey("directional-shadows")
       .About("Directional shadow backend policy")
       .Long("directional-shadows")
@@ -150,23 +138,42 @@ auto MakeDeveloperOptions(render_scene::StartupOptions& startup,
   return options;
 }
 
-auto ReadStartupOptions(const examples::SettingsService& settings)
-  -> render_scene::StartupOptions
+//! Fills in what the command line has left to the settings.
+auto ReadStartupSettings(const oxygen::clap::CommandLineContext& context,
+  const examples::SettingsService& settings,
+  render_scene::StartupOptions& startup) -> void
 {
   const auto frame = [&settings](const char* key) -> std::uint32_t {
     return static_cast<std::uint32_t>(
       std::max(settings.GetFloat(key).value_or(0.0F), 0.0F));
   };
-  return render_scene::StartupOptions {
-    .preview_sun_enabled
-    = settings.GetBool("render_scene.preview_sun.enabled").value_or(false),
-    .sky_light_lifecycle_proof_enabled
-    = settings.GetBool("env.sky_light.lifecycle_proof.enabled").value_or(false),
-    .sky_light_lifecycle_disable_frame
-    = frame("env.sky_light.lifecycle_proof.disable_frame"),
-    .sky_light_lifecycle_enable_frame
-    = frame("env.sky_light.lifecycle_proof.enable_frame"),
-  };
+  if (!host::WasPassed(context, "preview-sun")) {
+    startup.preview_sun_enabled
+      = settings.GetBool("render_scene.preview_sun.enabled").value_or(false);
+  }
+  startup.sky_light_lifecycle_proof_enabled
+    = settings.GetBool("env.sky_light.lifecycle_proof.enabled").value_or(false);
+  startup.sky_light_lifecycle_disable_frame
+    = frame("env.sky_light.lifecycle_proof.disable_frame");
+  startup.sky_light_lifecycle_enable_frame
+    = frame("env.sky_light.lifecycle_proof.enable_frame");
+}
+
+//! Where the files of this program are, in the source tree or in an SDK.
+auto MakePaths(const render_scene::RuntimePaths& runtime_paths)
+  -> oxygen::PathFinderConfig
+{
+  auto paths = oxygen::PathFinderConfig::Create()
+                 .WithEngineRoot(runtime_paths.root)
+                 .WithSourceMount("Showcase", runtime_paths.content_mount);
+  if (runtime_paths.installed) {
+    paths
+      = std::move(paths)
+          .WithShaderLibraryPath("share/oxygen/shaders/shaders.bin")
+          .WithEngineContentPakPath("share/oxygen/engine.pak")
+          .WithScriptBytecodeCachePath(runtime_paths.showcase / "scripts.bin");
+  }
+  return std::move(paths).Build();
 }
 
 } // namespace
@@ -174,19 +181,8 @@ auto ReadStartupOptions(const examples::SettingsService& settings)
 extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
   const auto runtime_paths = render_scene::ResolveRuntimePaths();
-#ifdef OXYGEN_BUILD_UI_TESTS
-  const bool isolated_settings
-    = examples::testing::UiTestSession::InitializeSettings();
-#else
-  constexpr bool isolated_settings = false;
-#endif
-  if (runtime_paths.installed && !isolated_settings) {
-    examples::SettingsService::InitializeForDemoApp(
-      runtime_paths.showcase / "demo_settings.json", runtime_paths.root);
-  }
-  const auto settings = examples::SettingsService::ForDemoApp();
 
-  auto startup = ReadStartupOptions(*settings);
+  auto startup = render_scene::StartupOptions {};
   std::string environment_profile;
   auto developer = DeveloperOptions {};
   auto renderer_config = oxygen::RendererConfig {};
@@ -197,6 +193,9 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
       .about = "Render a cooked scene from mounted content",
       .application = "RenderScene Example",
       .runtime_options = { .headless = false },
+      .paths = MakePaths(runtime_paths),
+      .portable_root = runtime_paths.installed ? runtime_paths.root
+                                               : std::filesystem::path {},
       .options = {
         { MakeEnvironmentOptions(startup, environment_profile), false },
         { MakeDeveloperOptions(startup, developer), true },
@@ -204,6 +203,8 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
       .configure =
         [&](const oxygen::clap::CommandLineContext& context,
           host::HostConfig& config) -> void {
+        ReadStartupSettings(
+          context, *examples::SettingsService::ForDemoApp(), startup);
         if (!environment_profile.empty()) {
           const auto index
             = examples::ui::EnvironmentVm::FindPresetIndex(environment_profile);
@@ -226,24 +227,6 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
         renderer_config.directional_shadow_policy
           = ParseDirectionalShadowPolicy(developer.directional_shadows);
 
-        auto paths
-          = oxygen::PathFinderConfig::Create()
-              .WithWorkspaceRoot(runtime_paths.root)
-              .WithSourceMount("Showcase", runtime_paths.content_mount)
-              .WithCVarsArchivePath("bin/Oxygen/render-scene/cvars.json");
-        if (runtime_paths.installed) {
-          paths = std::move(paths)
-                    .WithShaderLibraryPath("share/oxygen/shaders/shaders.bin")
-                    .WithEngineContentPakPath("share/oxygen/engine.pak")
-                    .WithCVarsArchivePath(runtime_paths.showcase / "cvars.json")
-                    .WithScriptBytecodeCachePath(
-                      runtime_paths.showcase / "scripts.bin");
-        }
-        if (!developer.cvars_archive.empty()) {
-          paths = std::move(paths).WithCVarsArchivePath(
-            std::filesystem::path(developer.cvars_archive));
-        }
-        config.engine.path_finder_config = std::move(paths).Build();
         config.engine.asset_loader.verify_content_hashes
           = developer.verify_hashes;
         config.engine.scripting.enable_hot_reload = developer.hot_reload;

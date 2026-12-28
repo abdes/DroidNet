@@ -66,7 +66,7 @@ struct CVarDefinition {
 };
 
 struct CVarRegistrationOptions {
-  std::optional<StampedCVarValue> initial {};
+  std::optional<StampedCVarValue> initial;
 };
 
 enum class ArchiveSaveMode : uint8_t {

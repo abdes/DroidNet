@@ -16,11 +16,11 @@ namespace {
   //! It tells of all residencies and of the shapes, and what a picture needed.
   NOLINT_TEST_F(ExposureLightingGpuTest, ResidencyStatsTellWhatAPictureUses)
   {
-    renderer_->RegisterCommands(observer_ptr { &fixture_commands });
+    renderer_->RegisterCommands(observer_ptr { &commands_ });
     RenderSurface(false, 0.0F, 3U);
     ASSERT_FALSE(HasFatalFailure());
 
-    const auto result = fixture_console.Execute("vtx.residency.stats");
+    const auto result = console_.Execute("vtx.residency.stats");
 
     ASSERT_EQ(result.status, commands::ExecutionStatus::kOk);
     EXPECT_FALSE(result.output.empty());

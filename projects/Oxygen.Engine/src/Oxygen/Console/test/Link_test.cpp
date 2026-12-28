@@ -13,13 +13,15 @@
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 auto main(int /*argc*/, char** /*argv*/) -> int
 {
   namespace c = oxygen::console;
 
   oxygen::commands::CommandRegistry command_registry;
-  c::Console console { oxygen::observer_ptr { &command_registry } };
+  c::Console console { oxygen::observer_ptr { &command_registry },
+    oxygen::testing::MakeTestPathFinder() };
 
   const auto cvar_ok = console.RegisterCVar(c::CVarDefinition {
     .name = "r.vsync",

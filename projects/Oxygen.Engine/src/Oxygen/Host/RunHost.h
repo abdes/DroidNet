@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 
+#include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/api_export.h>
 
@@ -26,6 +27,9 @@ using RegisterModules = std::function<void(AsyncEngine&, HostContext&)>;
 
 //! Runs the platform, graphics and engine until the engine stops.
 /*!
+ `path_finder` says where the files of the program are. It must have a
+ workspace: the program names it before anything runs.
+
  In order: creates the platform and loads the graphics backend; creates the
  command queues and the engine; activates and runs platform, graphics and
  engine; registers the input system, then the ImGui module unless headless,
@@ -37,8 +41,8 @@ using RegisterModules = std::function<void(AsyncEngine&, HostContext&)>;
 
  \return the process exit code.
 */
-OXGN_HOST_NDAPI auto RunHost(
-  HostConfig config, const RegisterModules& register_modules) -> int;
+OXGN_HOST_NDAPI auto RunHost(PathFinder path_finder, HostConfig config,
+  const RegisterModules& register_modules) -> int;
 
 //! Registers a module the application cannot run without.
 /*!

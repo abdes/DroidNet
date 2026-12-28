@@ -18,6 +18,7 @@
 #include <Oxygen/Graphics/Common/Queues.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
@@ -82,6 +83,11 @@ protected:
   }
 
   std::shared_ptr<FakeGraphics> graphics_;
+  oxygen::commands::CommandRegistry commands_;
+  oxygen::console::Console console_ {
+    oxygen::observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
 };
 
 NOLINT_TEST(RendererCapabilityTest,
@@ -199,16 +205,14 @@ NOLINT_TEST_F(RendererCapabilityBindingTest, OcclusionConsoleCVarDefaultsOn)
 {
   const auto renderer = MakeRenderer(RendererCapabilityFamily::kScenePreparation
     | RendererCapabilityFamily::kDeferredShading);
-  auto commands = oxygen::commands::CommandRegistry {};
-  auto console = Console { oxygen::observer_ptr { &commands } };
   renderer->RegisterConsoleBindings(oxygen::observer_ptr {
-    &console,
+    &console_,
   });
 
   EXPECT_TRUE(renderer->GetOcclusionEnabled());
 
-  EXPECT_EQ(
-    console.Execute("vtx.occlusion.enable false").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("vtx.occlusion.enable false").status,
+    ExecutionStatus::kOk);
   EXPECT_FALSE(renderer->GetOcclusionEnabled());
 }
 

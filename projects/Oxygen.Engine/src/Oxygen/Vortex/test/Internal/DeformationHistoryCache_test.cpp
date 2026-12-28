@@ -10,6 +10,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
@@ -57,7 +58,7 @@ NOLINT_TEST(DeformationHistoryCacheTest,
     .contract_hash = 11U,
     .capability_flags = 1U,
   };
-  cache.BeginFrame(1U,
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U },
     observer_ptr<const scene::Scene> {
       scene.get(),
     });
@@ -73,7 +74,7 @@ NOLINT_TEST(DeformationHistoryCacheTest,
     .contract_hash = 11U,
     .capability_flags = 3U,
   };
-  cache.BeginFrame(2U,
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U },
     observer_ptr<const scene::Scene> {
       scene.get(),
     });
@@ -94,7 +95,7 @@ NOLINT_TEST(DeformationHistoryCacheTest, ContractChangeInvalidatesHistory)
     = AssetKey::FromVirtualPath("/Tests/Vortex/GeoC.ogeo");
   auto cache = DeformationHistoryCache {};
 
-  cache.BeginFrame(1U,
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U },
     observer_ptr<const scene::Scene> {
       scene.get(),
     });
@@ -107,7 +108,7 @@ NOLINT_TEST(DeformationHistoryCacheTest, ContractChangeInvalidatesHistory)
     });
   cache.EndFrame();
 
-  cache.BeginFrame(2U,
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U },
     observer_ptr<const scene::Scene> {
       scene.get(),
     });
@@ -135,7 +136,7 @@ NOLINT_TEST(DeformationHistoryCacheTest, SceneSwitchInvalidatesPriorHistory)
     .contract_hash = 33U,
     .capability_flags = 5U,
   };
-  cache.BeginFrame(1U,
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U },
     observer_ptr<const scene::Scene> {
       scene_a.get(),
     });
@@ -149,7 +150,7 @@ NOLINT_TEST(DeformationHistoryCacheTest, SceneSwitchInvalidatesPriorHistory)
     .contract_hash = 44U,
     .capability_flags = 7U,
   };
-  cache.BeginFrame(2U,
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U },
     observer_ptr<const scene::Scene> {
       scene_b.get(),
     });

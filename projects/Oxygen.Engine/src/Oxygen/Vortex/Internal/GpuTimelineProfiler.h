@@ -44,7 +44,7 @@ inline constexpr uint32_t kGpuTimelineReportSchemaVersion = 3;
 struct GpuTimelineDiagnostic {
   std::string code;
   std::string message;
-  uint64_t frame_sequence { 0 };
+  frame::SequenceNumber frame_sequence { 0 };
   uint32_t used_query_slots { 0 };
   uint32_t max_query_slots { 0 };
 };
@@ -77,7 +77,7 @@ struct GpuTimelineScope {
 };
 
 struct GpuTimelineFrame {
-  uint64_t frame_sequence { 0 };
+  frame::SequenceNumber frame_sequence { 0 };
   uint64_t timestamp_frequency_hz { 0 };
   bool profiling_enabled { false };
   bool overflowed { false };
@@ -148,7 +148,7 @@ private:
   };
 
   struct GpuFrameCapture {
-    uint64_t frame_sequence { 0 };
+    frame::SequenceNumber frame_sequence { 0 };
     uint64_t resolve_fence_value { 0 };
     uint64_t timestamp_frequency_hz { 0 };
     uint32_t query_offset { 0 };

@@ -67,9 +67,9 @@ That produces:
 - `*.stderr.log`
 
 `Run-ConventionalShadowBaseline.ps1` treats
-[demo_settings.json](demo_settings.json) as the canonical capture baseline,
-copies it into the live `Examples/RenderScene/demo_settings.json` before launch,
-then restores the original live file after the run.
+[demo_settings.json](demo_settings.json) as the canonical capture baseline, and
+runs RenderScene in a [workspace](../../design/runtime/workspace.md) of its own,
+`<output>.workspace`, with a copy of it.
 
 ## Replay Workflow
 

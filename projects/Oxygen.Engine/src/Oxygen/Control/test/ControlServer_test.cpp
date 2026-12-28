@@ -5,9 +5,11 @@
 //===----------------------------------------------------------------------===//
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -26,6 +28,7 @@
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
@@ -33,14 +36,17 @@
 #include <Oxygen/Control/CommandDispatcher.h>
 #include <Oxygen/Control/ControlServer.h>
 #include <Oxygen/Control/EventLog.h>
+#include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/OxCo/Algorithms.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Event.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/asio.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Testing/ScopedTempDir.h>
+#include <Oxygen/Testing/ScopedLogCapture.h>
 #include <Oxygen/Testing/TempDirTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace {
 
@@ -49,11 +55,22 @@ using asio::ip::tcp;
 using nlohmann::json;
 using oxygen::observer_ptr;
 using oxygen::co::Co;
+using oxygen::commands::CommandArgs;
+using oxygen::commands::CommandAvailability;
+using oxygen::commands::CommandContext;
+using oxygen::commands::CommandDefinition;
+using oxygen::commands::CommandFlags;
+using oxygen::commands::CommandResult;
+using oxygen::commands::CommandSource;
+using oxygen::commands::ExecutionStatus;
 using oxygen::control::CommandDispatcher;
 using oxygen::control::ControlServer;
 using oxygen::control::ControlServerConfig;
 using oxygen::control::EventLog;
+using oxygen::control::EventNumber;
 using oxygen::control::testing::TestEngine;
+using oxygen::frame::SequenceNumber;
+using oxygen::testing::ScopedLogCapture;
 
 //! A line-based JSON client over the test's I/O context.
 class Client {
@@ -141,13 +158,17 @@ protected:
         co_await n.Start(&ControlServer::ActivateAsync, server_.get());
         server_->Run();
         n.Start([&] -> Co<> {
-          for (uint64_t frame = 1;; ++frame) {
+          for (auto frame = SequenceNumber { 1U };; ++frame) {
             dispatcher_.OnFrameStart(frame, true);
             auto timer = asio::steady_timer(io_, 1ms);
             co_await timer.async_wait(oxygen::co::asio_awaitable);
           }
         });
-        co_await body();
+        // A body that never finishes fails the test instead of hanging it.
+        auto limit = asio::steady_timer(io_, 5s);
+        const auto ended = co_await oxygen::co::AnyOf(
+          body(), limit.async_wait(oxygen::co::asio_awaitable));
+        EXPECT_TRUE(std::get<0>(ended)) << "the test body did not finish";
         co_return oxygen::co::kCancel;
       };
     });
@@ -161,16 +182,46 @@ protected:
     return json::parse(text).at("token").get<std::string>();
   }
 
+  //! Connects and says hello; returns the answer.
+  auto Enter(Client& client, json params = json::object()) -> Co<json>
+  {
+    params["token"] = Token();
+    co_await client.Connect(server_->Port());
+    co_return co_await client.Call(1, "rpc.hello", params);
+  }
+
+  //! Waits for `condition`; the limit of `RunServing` ends it.
+  auto Until(std::function<bool()> condition) -> Co<>
+  {
+    while (!condition()) {
+      auto timer = asio::steady_timer(io_, 1ms);
+      co_await timer.async_wait(oxygen::co::asio_awaitable);
+    }
+  }
+
+  //! Adds `test.wait`, which ends when `release_` is triggered.
+  auto AddWait() -> void
+  {
+    static_cast<void>(engine_.GetCommands().Register(CommandDefinition {
+      .name = "test.wait",
+      .label = "Wait",
+      .help = "Waits for the test",
+      .async_handler
+      = [this](CommandArgs, CommandContext) -> Co<CommandResult> {
+        co_await release_;
+        co_return CommandResult::Success("released");
+      },
+    }));
+  }
+
+  oxygen::co::Event release_;
   asio::io_context io_;
-  TestEngine engine_;
+  TestEngine engine_ { oxygen::testing::MakeTestPathFinder(TempDir()) };
   EventLog events_;
   CommandDispatcher dispatcher_ {
     observer_ptr<oxygen::IAsyncEngine> { &engine_ }, observer_ptr { &events_ }
   };
-  ControlServerConfig config_ {
-    .application = "ControlServerTest",
-    .discovery_folder = TempDir(),
-  };
+  ControlServerConfig config_ { .application = "ControlServerTest" };
   std::unique_ptr<ControlServer> server_;
 };
 
@@ -333,9 +384,7 @@ NOLINT_TEST_F(ControlServerTest, AnswersMalformedRequestsAndGoesOn)
   };
   RunServing([&] -> Co<> {
     auto client = Client(io_);
-    co_await client.Connect(server_->Port());
-    static_cast<void>(
-      co_await client.Call(1, "rpc.hello", { { "token", Token() } }));
+    static_cast<void>(co_await Enter(client));
 
     for (const auto& [line, code] : cases) {
       co_await client.SendLine(line);
@@ -351,28 +400,24 @@ NOLINT_TEST_F(ControlServerTest, AnswersMalformedRequestsAndGoesOn)
 //! A command may fail and still return data that is a list.
 NOLINT_TEST_F(ControlServerTest, ReportsAFailureWhoseDataIsAList)
 {
-  static_cast<void>(
-    engine_.GetCommands().Register(oxygen::commands::CommandDefinition {
-      .name = "test.fail",
-      .label = "Fail",
-      .help = "Fails with a list",
-      .handler = [](const oxygen::commands::CommandArgs&,
-                   const oxygen::commands::CommandContext&)
-        -> oxygen::commands::CommandResult {
-        auto result = oxygen::commands::CommandResult::Failure(
-          oxygen::commands::ExecutionStatus::kError, "two things are wrong");
-        result.data = json::array({ "one", "two" });
-        return result;
-      },
-    }));
+  static_cast<void>(engine_.GetCommands().Register(CommandDefinition {
+    .name = "test.fail",
+    .label = "Fail",
+    .help = "Fails with a list",
+    .handler = [](const CommandArgs&, const CommandContext&) -> CommandResult {
+      auto result = CommandResult::Failure(
+        ExecutionStatus::kError, "two things are wrong");
+      result.data = json::array({ "one", "two" });
+      return result;
+    },
+  }));
   RunServing([&] -> Co<> {
     auto client = Client(io_);
-    co_await client.Connect(server_->Port());
-    static_cast<void>(
-      co_await client.Call(1, "rpc.hello", { { "token", Token() } }));
+    static_cast<void>(co_await Enter(client));
 
     const auto reply = co_await client.Call(2, "test.fail");
 
+    EXPECT_EQ(reply["error"]["code"], -32000);
     EXPECT_EQ(reply["error"]["message"], "two things are wrong");
     EXPECT_EQ(reply["error"]["data"]["details"], json::array({ "one", "two" }));
   });
@@ -383,9 +428,7 @@ NOLINT_TEST_F(ControlServerTest, PushesSubscribedEvents)
 {
   RunServing([&] -> Co<> {
     auto client = Client(io_);
-    co_await client.Connect(server_->Port());
-    static_cast<void>(co_await client.Call(
-      1, "rpc.hello", { { "token", Token() }, { "client", "test" } }));
+    static_cast<void>(co_await Enter(client));
     static_cast<void>(
       co_await client.Call(2, "rpc.subscribe", { { "topics", { "custom" } } }));
 
@@ -405,9 +448,7 @@ NOLINT_TEST_F(ControlServerTest, FlushSendsTheLastEventsBeforeStopping)
 {
   RunServing([&] -> Co<> {
     auto client = Client(io_);
-    co_await client.Connect(server_->Port());
-    static_cast<void>(co_await client.Call(
-      1, "rpc.hello", { { "token", Token() }, { "client", "test" } }));
+    static_cast<void>(co_await Enter(client));
     static_cast<void>(
       co_await client.Call(2, "rpc.subscribe", { { "topics", { "custom" } } }));
 
@@ -425,28 +466,13 @@ NOLINT_TEST_F(ControlServerTest, FlushSendsTheLastEventsBeforeStopping)
 //! `rpc.cancel` cancels a command in flight, which replies `kCancelled`.
 NOLINT_TEST_F(ControlServerTest, RpcCancelCancelsARequestInFlight)
 {
-  static_cast<void>(
-    engine_.GetCommands().Register(oxygen::commands::CommandDefinition {
-      .name = "test.forever",
-      .label = "Forever",
-      .help = "Never finishes",
-      .async_handler
-      = [](oxygen::commands::CommandArgs, oxygen::commands::CommandContext)
-        -> Co<oxygen::commands::CommandResult> {
-        // Never triggered: only cancellation ends the job.
-        oxygen::co::Event never;
-        co_await never;
-        co_return oxygen::commands::CommandResult::Success("unreachable");
-      },
-    }));
+  AddWait();
   RunServing([&] -> Co<> {
     auto client = Client(io_);
-    co_await client.Connect(server_->Port());
-    static_cast<void>(co_await client.Call(
-      1, "rpc.hello", { { "token", Token() }, { "client", "test" } }));
+    static_cast<void>(co_await Enter(client));
 
     co_await client.Send(
-      { { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "test.forever" } });
+      { { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "test.wait" } });
     co_await client.Send({
       { "jsonrpc", "2.0" },
       { "id", 3 },
@@ -475,6 +501,7 @@ NOLINT_TEST_F(ControlServerTest, RpcCancelCancelsARequestInFlight)
 //! A ninth connection is refused and closed.
 NOLINT_TEST_F(ControlServerTest, RefusesConnectionsBeyondTheLimit)
 {
+  const ScopedLogCapture warnings("Refused", loguru::Verbosity_WARNING);
   RunServing([&] -> Co<> {
     auto clients = std::vector<std::unique_ptr<Client>> {};
     for (int i = 0; i < 8; ++i) {
@@ -489,6 +516,7 @@ NOLINT_TEST_F(ControlServerTest, RefusesConnectionsBeyondTheLimit)
 
     EXPECT_EQ(refusal["error"]["code"], -32000);
     EXPECT_TRUE(closed.is_null());
+    EXPECT_FALSE(warnings.Messages().empty());
   });
 }
 
@@ -506,14 +534,10 @@ NOLINT_TEST_F(ControlServerTest, OwnerLeavingPostsQuit)
       EXPECT_EQ(hello["result"]["owner"], true);
       owner.Close();
     }
-    for (int i = 0; i < 200 && !engine_.stopped; ++i) {
-      auto timer = asio::steady_timer(io_, 1ms);
-      co_await timer.async_wait(oxygen::co::asio_awaitable);
-    }
+    co_await Until([&] -> bool { return engine_.stopped; });
 
-    EXPECT_TRUE(engine_.stopped);
     const auto batch
-      = events_.Since(0U, std::vector<std::string> { "command" });
+      = events_.Since(EventNumber {}, std::vector<std::string> { "command" });
     EXPECT_FALSE(batch.events.empty());
     if (!batch.events.empty()) {
       const auto& quit = batch.events.back().data;
@@ -524,80 +548,348 @@ NOLINT_TEST_F(ControlServerTest, OwnerLeavingPostsQuit)
 }
 
 //! The discovery file exists while the server runs and goes with it.
-NOLINT_TEST(ControlServerDiscovery, FileLivesWithTheServer)
+NOLINT_TEST_F(ControlServerTest, DiscoveryFileLivesWithTheServer)
 {
-  const oxygen::testing::ScopedTempDir temp_dir;
   auto path = std::filesystem::path {};
-  {
-    asio::io_context io;
-    TestEngine engine;
-    EventLog events;
-    CommandDispatcher dispatcher {
-      observer_ptr<oxygen::IAsyncEngine> { &engine }, observer_ptr { &events }
-    };
-    ControlServer server { observer_ptr<oxygen::IAsyncEngine> { &engine },
-      observer_ptr { &dispatcher }, observer_ptr { &events }, io,
-      ControlServerConfig { .discovery_folder = temp_dir.Path() } };
-    oxygen::co::Run(io, [&] -> Co<> {
-      OXCO_WITH_NURSERY(n)
-      {
-        co_await n.Start(&ControlServer::ActivateAsync, &server);
-        server.Run();
-        path = server.DiscoveryFile();
-        EXPECT_TRUE(std::filesystem::exists(path));
-        co_return oxygen::co::kCancel;
-      };
-    });
-  }
+  RunServing([&] -> Co<> {
+    path = server_->DiscoveryFile();
+    EXPECT_TRUE(std::filesystem::exists(path));
+    co_return;
+  });
+  server_.reset();
+
   EXPECT_FALSE(path.empty());
   EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 //! Starting a server removes the discovery files of processes that are gone,
 //! and its own file names the instance.
-NOLINT_TEST(ControlServerDiscovery, RemovesStaleFilesAndNamesTheInstance)
+NOLINT_TEST_F(ControlServerTest, RemovesStaleFilesAndNamesTheInstance)
 {
-  const oxygen::testing::ScopedTempDir temp_dir;
-  const auto& folder = temp_dir.Path();
+  const auto folder = engine_.GetPathFinder().ControlFolder();
+  std::filesystem::create_directories(folder);
   // No process has this id; the file is what a killed application leaves.
   const auto stale = folder / "999999990.json";
   std::ofstream(stale) << "{}";
   ASSERT_TRUE(std::filesystem::exists(stale));
+  config_.name = "left";
 
-  asio::io_context io;
-  TestEngine engine;
-  EventLog events;
-  CommandDispatcher dispatcher { observer_ptr<oxygen::IAsyncEngine> { &engine },
-    observer_ptr { &events } };
-  ControlServer server { observer_ptr<oxygen::IAsyncEngine> { &engine },
-    observer_ptr { &dispatcher }, observer_ptr { &events }, io,
-    ControlServerConfig {
-      .application = "ControlServerTest",
-      .name = "left",
-      .discovery_folder = folder,
-    } };
-  oxygen::co::Run(io, [&] -> Co<> {
-    OXCO_WITH_NURSERY(n)
-    {
-      co_await n.Start(&ControlServer::ActivateAsync, &server);
-      server.Run();
-      EXPECT_FALSE(std::filesystem::exists(stale));
-      auto file = std::ifstream(server.DiscoveryFile());
-      const auto discovery = json::parse(file);
-      EXPECT_EQ(discovery.at("name"), "left");
-      EXPECT_FALSE(discovery.at("started").get<std::string>().empty());
-      // The file is published whole: every key is there and no pending
-      // sibling remains.
-      for (const auto* key :
-        { "protocol", "pid", "application", "command_line", "port", "token" }) {
-        EXPECT_TRUE(discovery.contains(key)) << key;
+  RunServing([&] -> Co<> {
+    EXPECT_FALSE(std::filesystem::exists(stale));
+    auto file = std::ifstream(server_->DiscoveryFile());
+    const auto discovery = json::parse(file);
+    EXPECT_EQ(discovery.at("application"), "ControlServerTest");
+    EXPECT_EQ(discovery.at("name"), "left");
+    EXPECT_EQ(discovery.at("workspace"),
+      engine_.GetPathFinder().Workspace().Root().string());
+    EXPECT_FALSE(discovery.at("started").get<std::string>().empty());
+    // The file is published whole: every key is there and no pending sibling
+    // remains.
+    for (const auto* key :
+      { "protocol", "pid", "command_line", "port", "token" }) {
+      EXPECT_TRUE(discovery.contains(key)) << key;
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(folder)) {
+      EXPECT_NE(entry.path().extension(), ".tmp") << entry.path();
+    }
+    co_return;
+  });
+}
+
+//! Each run has a secret of its own.
+NOLINT_TEST_F(ControlServerTest, EveryRunHasANewToken)
+{
+  auto tokens = std::vector<std::string> {};
+  for (int run = 0; run < 2; ++run) {
+    RunServing([&] -> Co<> {
+      tokens.push_back(Token());
+      co_return;
+    });
+  }
+
+  EXPECT_NE(tokens[0], tokens[1]);
+}
+
+//! Requests do not wait for each other: each is answered when it is done.
+NOLINT_TEST_F(ControlServerTest, AnswersEachRequestWhenItIsDone)
+{
+  AddWait();
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+
+    co_await client.Send(
+      { { "jsonrpc", "2.0" }, { "id", 2 }, { "method", "test.wait" } });
+    static_cast<void>(co_await client.Call(3, "ngin.pause"));
+    release_.Trigger();
+    const auto last = co_await client.Receive();
+
+    EXPECT_EQ(last["id"], 2);
+    EXPECT_EQ(last["result"]["output"], "released");
+  });
+}
+
+//! A request without an id gets no answer, also when it is wrong.
+NOLINT_TEST_F(ControlServerTest, DoesNotAnswerARequestWithoutAnId)
+{
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+
+    for (const auto* line :
+      {
+        R"({"jsonrpc":"2.0","method":"ngin.pause"})",
+        R"({"jsonrpc":"2.0","method":"no.such.command"})",
+        R"({"jsonrpc":"2.0","method":"ngin.step","params":{"frames":"a"}})",
+        R"({"jsonrpc":"2.0","method":"rpc.subscribe","params":{"topics":5}})",
+      }) {
+      co_await client.SendLine(line);
+    }
+    co_await client.Send(
+      { { "jsonrpc", "2.0" }, { "id", 9 }, { "method", "cmd.jobs" } });
+    const auto first = co_await client.Receive();
+
+    EXPECT_EQ(first["id"], 9);
+    EXPECT_TRUE(engine_.paused);
+  });
+}
+
+//! The number of an error says how the request has failed.
+NOLINT_TEST_F(ControlServerTest, TheErrorSaysHowItFailed)
+{
+  auto& commands = engine_.GetCommands();
+  const auto succeed
+    = [](const CommandArgs&, const CommandContext&) -> CommandResult {
+    return CommandResult::Success();
+  };
+  static_cast<void>(commands.Register({
+    .name = "test.disabled",
+    .label = "Disabled",
+    .help = "Cannot run now",
+    .availability = [](const CommandContext&) -> CommandAvailability {
+      return { .enabled = false, .reason = "no game is running" };
+    },
+    .handler = succeed,
+  }));
+  static_cast<void>(commands.Register({
+    .name = "test.denied",
+    .label = "Denied",
+    .help = "Not for remote clients",
+    .flags = CommandFlags::kDevOnly,
+    .handler = succeed,
+  }));
+  commands.SetSourcePolicy(CommandSource::kRemote, { .allow_dev_only = false });
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+
+    const auto disabled = co_await client.Call(2, "test.disabled");
+    const auto denied = co_await client.Call(3, "test.denied");
+    co_await client.SendLine("not json");
+    const auto unreadable = co_await client.Receive();
+
+    EXPECT_EQ(disabled["error"]["code"], -32001);
+    EXPECT_EQ(disabled["error"]["message"], "no game is running");
+    EXPECT_EQ(denied["error"]["code"], -32002);
+    EXPECT_EQ(unreadable["error"]["code"], -32700);
+  });
+}
+
+//! An answer to wrong values has all that is wrong with them.
+NOLINT_TEST_F(ControlServerTest, WrongValuesAreAllNamed)
+{
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+
+    const auto reply = co_await client.Call(
+      2, "rpc.events", { { "since", "a" }, { "limit", "b" } });
+
+    EXPECT_EQ(reply["error"]["code"], -32602);
+    EXPECT_EQ(reply["error"]["data"]["errors"].size(), 2U);
+  });
+}
+
+//! A request of over 1 MiB is refused with a message, and costs its sender the
+//! connection. Others go on.
+NOLINT_TEST_F(ControlServerTest, RefusesARequestThatIsTooLong)
+{
+  constexpr auto kTooLong = (std::size_t { 1024 } * 1024) + 1;
+  const ScopedLogCapture warnings("TooLong", loguru::Verbosity_WARNING);
+  RunServing([&] -> Co<> {
+    auto other = Client(io_);
+    static_cast<void>(co_await Enter(other));
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+
+    co_await client.SendLine(std::string(kTooLong, 'x'));
+    const auto refusal = co_await client.Receive();
+    const auto closed = co_await client.Receive();
+    const auto pause = co_await other.Call(2, "ngin.pause");
+
+    EXPECT_EQ(refusal["error"]["code"], -32600);
+    EXPECT_TRUE(closed.is_null());
+    EXPECT_TRUE(pause.contains("result"));
+    EXPECT_FALSE(warnings.Messages().empty());
+  });
+}
+
+//! From the hello on, a client can ask for all that has happened since, piece
+//! by piece, and misses nothing.
+NOLINT_TEST_F(ControlServerTest, CatchesUpWithoutAGap)
+{
+  events_.Publish("custom", 0);
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    const auto hello = co_await Enter(client);
+    auto since = hello["result"]["event_seq"];
+    auto seen = std::vector<int> {};
+    const auto read = [&]() -> Co<> {
+      const auto reply = co_await client.Call(2, "rpc.events",
+        { { "since", since }, { "topics", { "custom" } }, { "limit", 1 } });
+      for (const auto& event : reply["result"]["events"]) {
+        seen.push_back(event["data"].get<int>());
       }
-      EXPECT_EQ(discovery.at("application"), "ControlServerTest");
-      for (const auto& entry : std::filesystem::directory_iterator(folder)) {
-        EXPECT_NE(entry.path().extension(), ".tmp") << entry.path();
-      }
-      co_return oxygen::co::kCancel;
+      since = reply["result"]["next_seq"];
     };
+
+    events_.Publish("custom", 1);
+    events_.Publish("custom", 2);
+    co_await read();
+    co_await read();
+    co_await read();
+    events_.Publish("custom", 3);
+    co_await read();
+
+    EXPECT_EQ(seen, (std::vector { 1, 2, 3 }));
+  });
+}
+
+//! After `rpc.unsubscribe`, the events of the topic no longer come, and nobody
+//! has to produce them.
+NOLINT_TEST_F(ControlServerTest, UnsubscribingEndsATopic)
+{
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+    static_cast<void>(co_await client.Call(
+      2, "rpc.subscribe", { { "topics", { "crane", "ship" } } }));
+
+    const auto reply = co_await client.Call(
+      3, "rpc.unsubscribe", { { "topics", { "crane" } } });
+    events_.Publish("crane", 1);
+    events_.Publish("ship", 2);
+    const auto event = co_await client.Receive();
+
+    EXPECT_EQ(reply["result"]["topics"], json::array({ "ship" }));
+    EXPECT_FALSE(events_.HasInterest("crane"));
+    EXPECT_EQ(event["params"]["topic"], "ship");
+  });
+}
+
+//! The log of the program is on topic `log` while the server runs.
+NOLINT_TEST_F(ControlServerTest, TheLogIsATopic)
+{
+  const ScopedLogCapture expected("TheLogIsATopic");
+  const auto lines = [&] -> std::size_t {
+    return events_.Since(EventNumber {}, std::vector<std::string> { "log" })
+      .events.size();
+  };
+  auto while_serving = std::size_t { 0U };
+  RunServing([&] -> Co<> {
+    LOG_F(WARNING, "the crane stops");
+    while_serving = lines();
+    co_return;
+  });
+  server_.reset();
+  LOG_F(WARNING, "nobody listens");
+
+  EXPECT_EQ(while_serving, 1U);
+  EXPECT_EQ(lines(), while_serving);
+}
+
+//! A command goes on when its client leaves, and its outcome is an event. The
+//! topics of the client are no longer produced.
+NOLINT_TEST_F(ControlServerTest, ACommandOutlivesItsClient)
+{
+  AddWait();
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+    static_cast<void>(
+      co_await client.Call(2, "rpc.subscribe", { { "topics", { "ship" } } }));
+    co_await client.Send(
+      { { "jsonrpc", "2.0" }, { "id", 3 }, { "method", "test.wait" } });
+    static_cast<void>(co_await client.Call(4, "ngin.pause"));
+
+    client.Close();
+    co_await Until([&] -> bool { return !events_.HasInterest("ship"); });
+    release_.Trigger();
+    auto outcome = json {};
+    co_await Until([&] -> bool {
+      const auto batch
+        = events_.Since(EventNumber {}, std::vector<std::string> { "command" });
+      outcome = batch.events.back().data;
+      return outcome["commands"][0]["command"] == "test.wait";
+    });
+
+    EXPECT_EQ(outcome["status"], to_string(ExecutionStatus::kOk));
+  });
+}
+
+//! An application has at most one owner, and unless it was asked to, it does
+//! not end with it.
+NOLINT_TEST_F(ControlServerTest, GoesOnWithoutItsOwner)
+{
+  RunServing([&] -> Co<> {
+    auto owner = Client(io_);
+    auto other = Client(io_);
+    const auto first = co_await Enter(owner, { { "owner", true } });
+    const auto second = co_await Enter(other, { { "owner", true } });
+    static_cast<void>(
+      co_await owner.Call(2, "rpc.subscribe", { { "topics", { "ship" } } }));
+
+    owner.Close();
+    co_await Until([&] -> bool { return !events_.HasInterest("ship"); });
+    const auto pause = co_await other.Call(2, "ngin.pause");
+
+    EXPECT_EQ(first["result"]["owner"], true);
+    EXPECT_EQ(second["result"]["owner"], false);
+    EXPECT_TRUE(pause.contains("result"));
+    EXPECT_FALSE(engine_.stopped);
+  });
+}
+
+//! An owner that never comes ends the application too: whoever has started it
+//! may have crashed before it could connect.
+NOLINT_TEST_F(ControlServerTest, QuitsWhenNoOwnerComes)
+{
+  config_.exit_when_owner_leaves = true;
+  config_.owner_grace = 5ms;
+  const ScopedLogCapture warnings("NoOwner", loguru::Verbosity_WARNING);
+  RunServing(
+    [&] -> Co<> { co_await Until([&] -> bool { return engine_.stopped; }); });
+
+  EXPECT_FALSE(warnings.Messages().empty());
+}
+
+//! A client that no longer reads does not keep the application from ending.
+NOLINT_TEST_F(ControlServerTest, FlushDoesNotWaitForAStalledClient)
+{
+  // More than a socket takes when nobody reads it.
+  constexpr auto kEvents = 16;
+  const auto text = std::string(std::size_t { 1024 } * 1024, 'x');
+  RunServing([&] -> Co<> {
+    auto client = Client(io_);
+    static_cast<void>(co_await Enter(client));
+    static_cast<void>(
+      co_await client.Call(2, "rpc.subscribe", { { "topics", { "ship" } } }));
+    for (int i = 0; i < kEvents; ++i) {
+      events_.Publish("ship", text);
+    }
+
+    // `RunServing` fails the test when this does not end.
+    co_await server_->FlushAsync();
   });
 }
 

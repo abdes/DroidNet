@@ -10,13 +10,16 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Config/EngineConfig.h>
+#include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 
 namespace oxygen::control::testing {
@@ -25,12 +28,15 @@ namespace oxygen::control::testing {
 //! (pause, steps, session, stop) the tests drive.
 /*!
  A plain fake: the dispatcher and the server use only the registry, the
- console and the run state. Services they never touch (path finder, script
+ console, the path finder and the run state. Services they never touch (script
  compilation) abort when called, so a new dependency fails loudly.
 */
 class TestEngine final : public IAsyncEngine {
 public:
-  TestEngine() = default;
+  explicit TestEngine(PathFinder path_finder)
+    : path_finder_(std::move(path_finder))
+  {
+  }
   ~TestEngine() override = default;
 
   OXYGEN_MAKE_NON_COPYABLE(TestEngine)
@@ -42,8 +48,8 @@ public:
     if (!paused) {
       return true;
     }
-    if (pending_steps > 0U) {
-      --pending_steps;
+    if (pending_steps > frame::Count { 0U }) {
+      pending_steps -= frame::Count { 1U };
       return true;
     }
     return false;
@@ -70,7 +76,7 @@ public:
   [[nodiscard]] auto GetPathFinder() const noexcept
     -> const PathFinder& override
   {
-    ABORT_F("TestEngine has no path finder");
+    return path_finder_;
   }
 
   [[nodiscard]] auto GetGraphics() const noexcept
@@ -113,18 +119,18 @@ public:
   auto Resume() -> void override
   {
     paused = false;
-    pending_steps = 0U;
+    pending_steps = frame::Count { 0U };
   }
 
   [[nodiscard]] auto IsPaused() const -> bool override { return paused; }
 
-  auto Step(const std::uint32_t frames) -> void override
+  auto Step(const frame::Count frames) -> void override
   {
     paused = true;
     pending_steps += frames;
   }
 
-  [[nodiscard]] auto GetPendingSteps() const -> std::uint32_t override
+  [[nodiscard]] auto GetPendingSteps() const -> frame::Count override
   {
     return pending_steps;
   }
@@ -138,7 +144,14 @@ public:
     return true;
   }
 
-  auto EndSession() -> void override { session = SessionState::kNone; }
+  //! A request, as in the engine: a test that clears `ends_session` ends the
+  //! session itself.
+  auto EndSession() -> void override
+  {
+    if (ends_session) {
+      session = SessionState::kNone;
+    }
+  }
 
   [[nodiscard]] auto IsSessionRequested() const -> bool override
   {
@@ -168,14 +181,16 @@ public:
   }
 
   bool paused { false };
-  std::uint32_t pending_steps { 0U };
+  frame::Count pending_steps { 0U };
   bool stopped { false };
   SessionState session { SessionState::kRunning };
+  bool ends_session { true };
 
 private:
   EngineConfig config_ {};
   commands::CommandRegistry commands_;
-  console::Console console_ { observer_ptr { &commands_ } };
+  PathFinder path_finder_;
+  console::Console console_ { observer_ptr { &commands_ }, path_finder_ };
 };
 
 } // namespace oxygen::control::testing

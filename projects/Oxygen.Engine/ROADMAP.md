@@ -152,9 +152,10 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 The loop that runs a game, its host and its player, and how an installed engine
 finds its files.
 
-| Milestone |     | State | What it brings                                                                                                                                 | Where to read about it |
-| --------- | --- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK | [#78], then [#18]      |
+| Milestone |     | State | What it brings                                                                                                                                 | Where to read about it                              |
+| --------- | --- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| RT-07     | ✅  | Done  | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work     | [Commands](design/runtime/commands.md#when-it-runs) |
+| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK | [#78], then [#18]                                   |
 
 Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
 
@@ -286,13 +287,15 @@ link named "Design" leads to it.
 
 ### Open items of the engine core
 
-The loop, its modules and its time, and which scene it runs.
+The loop, its modules and its time, which scene it runs, and who may run which
+command.
 
-| Item    |     | Kind         | What it is                                                        |
-| ------- | --- | ------------ | ----------------------------------------------------------------- |
-| [#275]  | 🐞  | Bug          | A critical module that fails does not stop the engine             |
-| [#276]  | 🐞  | Bug          | Examples update the scene a second time in a frame                |
-| [RT-06] | 💤  | Put&nbsp;off | A game goes from one scene to another, and decides which it keeps |
+| Item    |     | Kind         | What it is                                                                               |
+| ------- | --- | ------------ | ---------------------------------------------------------------------------------------- |
+| [#275]  | 🐞  | Bug          | A critical module that fails does not stop the engine                                    |
+| [#276]  | 🐞  | Bug          | Examples update the scene a second time in a frame                                       |
+| [#279]  | 🐞  | Bug          | Whoever plays a shipped game can see and run the commands for developers. It needs RT-01 |
+| [RT-06] | 💤  | Put&nbsp;off | A game goes from one scene to another, and decides which it keeps                        |
 
 ### Open items of remote control
 
@@ -1680,6 +1683,7 @@ original text is in Git:
 [#274]: https://github.com/abdes/DroidNet/issues/274
 [#275]: https://github.com/abdes/DroidNet/issues/275
 [#276]: https://github.com/abdes/DroidNet/issues/276
+[#279]: https://github.com/abdes/DroidNet/issues/279
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

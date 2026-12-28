@@ -703,7 +703,7 @@ NOLINT_TEST_F(
     .width = 4.0F,
     .height = 4.0F,
   };
-  history.BeginFrame(1U, {});
+  history.BeginFrame(frame::SequenceNumber { 1U }, {});
   history.TouchCurrent(handle, state);
   history.TouchCurrent(
     CompositionView::ViewStateHandle {
@@ -711,7 +711,7 @@ NOLINT_TEST_F(
     },
     state);
   history.EndFrame();
-  history.BeginFrame(2U, {});
+  history.BeginFrame(frame::SequenceNumber { 2U }, {});
   ASSERT_TRUE(
     renderer_->NotifyViewDiscontinuity(handle, ViewDiscontinuity::kCameraCut)
       .has_value());

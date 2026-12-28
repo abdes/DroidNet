@@ -124,7 +124,7 @@ namespace Oxygen::Interop {
     static PathFinderConfigManaged^ FromNative(
       native::PathFinderConfig const& n) {
       auto m = gcnew PathFinderConfigManaged();
-      m->WorkspaceRootPath = detail::ToManagedString(n.WorkspaceRootPath().string());
+      m->WorkspaceRootPath = detail::ToManagedString(n.EngineRootPath().string());
       m->ShaderLibraryPath = detail::ToManagedString(n.ShaderLibraryPath().string());
       m->CVarsArchivePath = detail::ToManagedString(n.CVarsArchivePath().string());
       m->SourceMounts = detail::ToManagedSourceMounts(n.SourceMounts());
@@ -138,7 +138,7 @@ namespace Oxygen::Interop {
     native::PathFinderConfig ToNative() {
       auto builder = native::PathFinderConfig::Create();
       if (!System::String::IsNullOrWhiteSpace(WorkspaceRootPath)) {
-        builder = std::move(builder).WithWorkspaceRoot(
+        builder = std::move(builder).WithEngineRoot(
           detail::ToStdString(WorkspaceRootPath));
       }
       if (!System::String::IsNullOrWhiteSpace(ShaderLibraryPath)) {
@@ -187,22 +187,19 @@ namespace Oxygen::Interop {
   public
   ref class RendererConfigManaged sealed {
   public:
-    PathFinderConfigManaged^ PathFinder;
     System::String^ UploadQueueKey; // required
     System::UInt64 MaxActiveViews;
     ShadowQualityTierManaged ShadowQualityTier;
     DirectionalShadowImplementationPolicyManaged DirectionalShadowPolicy;
 
     RendererConfigManaged()
-      : PathFinder(gcnew PathFinderConfigManaged()),
-      UploadQueueKey(gcnew System::String("")), MaxActiveViews(8),
+      : UploadQueueKey(gcnew System::String("")), MaxActiveViews(8),
       ShadowQualityTier(ShadowQualityTierManaged::High),
       DirectionalShadowPolicy(DirectionalShadowImplementationPolicyManaged::ConventionalOnly) {
     }
 
     static RendererConfigManaged^ FromNative(native::RendererConfig const& n) {
       auto m = gcnew RendererConfigManaged();
-      m->PathFinder = PathFinderConfigManaged::FromNative(n.path_finder_config);
       m->UploadQueueKey = detail::ToManagedString(n.upload_queue_key);
       m->MaxActiveViews = n.max_active_views;
       m->ShadowQualityTier =
@@ -215,9 +212,6 @@ namespace Oxygen::Interop {
 
     native::RendererConfig ToNative() {
       native::RendererConfig n;
-      n.path_finder_config = PathFinder != nullptr
-        ? PathFinder->ToNative()
-        : native::PathFinderConfig {};
       n.upload_queue_key = detail::ToStdString(UploadQueueKey);
       n.max_active_views = static_cast<std::size_t>(MaxActiveViews);
       n.shadow_quality_tier =
@@ -500,7 +494,7 @@ namespace Oxygen::Interop {
       m->EnableScriptHotReload = n.scripting.enable_hot_reload;
       m->ScriptHotReloadPollInterval =
         detail::MillisecondsToTimeSpan(n.scripting.hot_reload_poll_interval);
-      m->PathFinder = PathFinderConfigManaged::FromNative(n.path_finder_config);
+      m->PathFinder = PathFinderConfigManaged::FromNative(native::PathFinderConfig {});
       m->Graphics = GraphicsConfigManaged::FromNative(n.graphics);
       m->Timing = TimingConfigManaged::FromNative(n.timing);
       return m;
@@ -521,9 +515,6 @@ namespace Oxygen::Interop {
       n.scripting.enable_hot_reload = EnableScriptHotReload;
       n.scripting.hot_reload_poll_interval =
         detail::TimeSpanToMilliseconds(ScriptHotReloadPollInterval);
-      n.path_finder_config = PathFinder != nullptr
-        ? PathFinder->ToNative()
-        : native::PathFinderConfig {};
       if (Graphics != nullptr) {
         n.graphics = Graphics->ToNative();
       }
@@ -566,6 +557,7 @@ namespace Oxygen::Interop {
       auto m = gcnew EditorEngineConfigManaged();
       m->Platform = PlatformConfigManaged::FromNative(n.platform);
       m->Engine = EngineConfig::FromNative(n.engine);
+      m->Engine->PathFinder = PathFinderConfigManaged::FromNative(n.paths);
       m->Renderer = RendererConfigManaged::FromNative(n.renderer);
       return m;
     }
@@ -576,6 +568,9 @@ namespace Oxygen::Interop {
         ? Platform->ToNative()
         : native::PlatformConfig {};
       n.engine = Engine != nullptr ? Engine->ToNative() : native::EngineConfig {};
+      n.paths = Engine != nullptr && Engine->PathFinder != nullptr
+        ? Engine->PathFinder->ToNative()
+        : native::PathFinderConfig {};
       n.renderer = Renderer != nullptr
         ? Renderer->ToNative()
         : native::RendererConfig {};
@@ -596,8 +591,6 @@ namespace Oxygen::Interop {
     static EditorEngineConfigManaged^ CreateDefaultEditorEngineConfig() {
       native::engine::interop::EditorEngineConfig native_default;
       native_default.platform.headless = native_default.engine.graphics.headless;
-      native_default.renderer.path_finder_config =
-        native_default.engine.path_finder_config;
       return EditorEngineConfigManaged::FromNative(native_default);
     }
   };

@@ -126,13 +126,12 @@ auto ExposureAllocationScenario::SetUp() -> void
     .extinction_sigma_t_per_m = 0,
   });
   ASSERT_EQ(
-    fixture_.fixture_console
+    fixture_.console_
       .Execute(temporal_ ? "vtx.volumetric_fog.temporal_reprojection true"
                          : "vtx.volumetric_fog.temporal_reprojection false")
       .status,
     commands::ExecutionStatus::kOk);
-  ASSERT_EQ(
-    fixture_.fixture_console.Execute("vtx.volumetric_fog.jitter false").status,
+  ASSERT_EQ(fixture_.console_.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   fixture_.probe->prepare = [](RenderContext& context) -> void {
     context.current_view.with_atmosphere = true;

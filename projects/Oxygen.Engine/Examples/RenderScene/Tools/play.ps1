@@ -123,7 +123,7 @@ if (-not (Test-Path -Path (Join-Path $ExamplesCookedRoot "Scenes/$($entry.name)/
 }
 
 $launch = [ordered]@{
-    schema_version = 4
+    schema_version = 5
     mounts         = @($ExamplesCookedRoot)
     scene          = $virtualPath
     source_mounts  = Get-ExamplesSourceMounts

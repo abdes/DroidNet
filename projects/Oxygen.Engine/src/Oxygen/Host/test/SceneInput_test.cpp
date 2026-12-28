@@ -48,6 +48,7 @@
 #include <Oxygen/Platform/Types.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace oxygen::host::testing {
 namespace {
@@ -147,8 +148,9 @@ namespace {
       config.enable_asset_loader = true;
       config.load_console_state = false;
       config.save_console_state = false;
-      host_.engine = std::make_shared<AsyncEngine>(
-        host_.platform, host_.gfx_weak, std::move(config));
+      host_.engine
+        = std::make_shared<AsyncEngine>(host_.platform, host_.gfx_weak,
+          oxygen::testing::MakeTestPathFinder(), std::move(config));
       host_.input_system = observer_ptr { &input_ };
       program_ = std::make_unique<Program>(host_);
     }

@@ -276,7 +276,7 @@ TEST(SceneTextureLeasePoolTest, ReleasesFamiliesThatNobodyUses)
   pool.OnFrameStart(oxygen::frame::SequenceNumber { 1U });
   std::ignore = pool.Acquire(old_key);
 
-  constexpr auto kLastFrame = SceneTextureLeasePool::kMaxIdleFrames + 2U;
+  constexpr auto kLastFrame = SceneTextureLeasePool::kMaxIdleFrames.get() + 2U;
   for (auto frame = std::uint64_t { 2U }; frame <= kLastFrame; ++frame) {
     pool.OnFrameStart(oxygen::frame::SequenceNumber { frame });
     std::ignore = pool.Acquire(new_key);

@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include <Oxygen/Content/ResourceKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 
 namespace oxygen::vortex {
@@ -53,7 +54,8 @@ struct ExposureSettingsStatus {
   std::string mask_error;
   //! Last qualified asynchronous input status, absent when not observed.
   std::optional<bool> metering_input_failed;
-  std::uint64_t observed_frame { 0U };
+  //! The frame of that status; 0 when none was observed.
+  frame::SequenceNumber observed_frame { 0U };
 };
 
 } // namespace oxygen::vortex

@@ -12,7 +12,7 @@
 
 #include <spng.h>
 
-#include <Oxygen/Host/PngEncoder.h>
+#include <Oxygen/Host/Internal/PngEncoder.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {

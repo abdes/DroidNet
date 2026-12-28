@@ -6,23 +6,18 @@
 
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <string>
-#include <string_view>
-#include <unordered_map>
-#include <vector>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Control/api_export.h>
-#include <Oxygen/Core/EngineModule.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/LiveObject.h>
 #include <Oxygen/OxCo/Nursery.h>
-#include <Oxygen/OxCo/ParkingLot.h>
 
 namespace oxygen {
 class IAsyncEngine;
@@ -45,9 +40,9 @@ class EventLog;
  (the host), activated in that owner's nursery so its jobs outlive module
  teardown. `CommandDispatchModule` ticks it from the engine's frame start.
 
- It registers the run-state commands (`ngin.pause`, `ngin.resume`,
- `ngin.step`, `ngin.session.end`, `ngin.quit`) and `cmd.jobs`, `cmd.cancel`:
- these need frames to report their outcome.
+ It registers the commands that need jobs or frames: those of the run state
+ (`ngin.pause`, `ngin.resume`, `ngin.step`, `ngin.session.end`, `ngin.quit`),
+ `exec`, `cmd.jobs` and `cmd.cancel`.
 */
 class CommandDispatcher final : public co::LiveObject {
 public:
@@ -62,10 +57,7 @@ public:
   OXGN_CTRL_NDAPI auto ActivateAsync(co::TaskStarted<> started)
     -> co::Co<> override;
   OXGN_CTRL_API auto Stop() -> void override;
-  OXGN_CTRL_NDAPI auto IsRunning() const -> bool override
-  {
-    return nursery_ != nullptr;
-  }
+  OXGN_CTRL_NDAPI auto IsRunning() const -> bool override;
 
   //! Queue an invocation for the next frame start.
   OXGN_CTRL_API auto Post(commands::CommandInvocation invocation,
@@ -75,6 +67,7 @@ public:
   //! a line that does not parse is recorded at once.
   OXGN_CTRL_API auto PostLine(
     std::string line, commands::CommandContext context) -> void;
+  using LiveObject::Run;
   //! Queue an invocation and await its result. Cancelling the awaiter
   //! cancels the job.
   OXGN_CTRL_NDAPI auto Run(commands::CommandInvocation invocation,
@@ -86,63 +79,14 @@ public:
 
   //! Counts a frame step, wakes frame waiters and starts the queued jobs;
   //! called at frame start. `simulating` is false on a paused frame.
-  OXGN_CTRL_API auto OnFrameStart(uint64_t frame, bool simulating) -> void;
+  OXGN_CTRL_API auto OnFrameStart(frame::SequenceNumber frame, bool simulating)
+    -> void;
   OXGN_CTRL_API auto RegisterCommands(commands::CommandRegistry& registry)
     -> void;
 
 private:
-  struct Job;
-
-  auto Enqueue(std::vector<commands::CommandInvocation> invocations,
-    commands::CommandContext context, std::string line = {})
-    -> std::shared_ptr<Job>;
-  auto RunJob(std::shared_ptr<Job> job) -> co::Co<>;
-
-  observer_ptr<IAsyncEngine> engine_;
-  observer_ptr<EventLog> events_;
-  co::Nursery* nursery_ { nullptr };
-  uint64_t frame_ { 0U };
-  co::ParkingLot frame_start_;
-  //! Frames simulated while paused, that is frame steps.
-  uint64_t stepped_frames_ { 0U };
-  uint64_t next_job_ { 1U };
-  std::vector<std::shared_ptr<Job>> pending_;
-  std::unordered_map<commands::JobId, std::shared_ptr<Job>> running_;
-};
-
-//! Engine module that ticks a `CommandDispatcher` and registers its commands.
-class CommandDispatchModule final : public engine::EngineModule {
-  OXYGEN_TYPED(CommandDispatchModule)
-public:
-  OXGN_CTRL_API explicit CommandDispatchModule(
-    observer_ptr<CommandDispatcher> dispatcher);
-  ~CommandDispatchModule() override = default;
-
-  OXYGEN_MAKE_NON_COPYABLE(CommandDispatchModule)
-  OXYGEN_MAKE_NON_MOVABLE(CommandDispatchModule)
-
-  [[nodiscard]] auto GetName() const noexcept -> std::string_view override
-  {
-    return "CommandDispatchModule";
-  }
-  [[nodiscard]] auto GetPriority() const noexcept
-    -> engine::ModulePriority override
-  {
-    return engine::kModulePriorityHighest;
-  }
-  [[nodiscard]] auto GetSupportedPhases() const noexcept
-    -> engine::ModulePhaseMask override
-  {
-    return engine::MakeModuleMask<core::PhaseId::kFrameStart>();
-  }
-
-  OXGN_CTRL_API auto RegisterCommands(
-    observer_ptr<commands::CommandRegistry> registry) noexcept -> void override;
-  OXGN_CTRL_API auto OnFrameStart(observer_ptr<engine::FrameContext> context)
-    -> void override;
-
-private:
-  observer_ptr<CommandDispatcher> dispatcher_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 } // namespace oxygen::control

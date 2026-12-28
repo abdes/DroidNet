@@ -47,14 +47,36 @@ set(
   OXYGEN_CONTROL_HEADERS
   "api_export.h"
   "CommandDispatcher.h"
+  "CommandDispatchModule.h"
   "ControlServer.h"
   "EventLog.h"
 )
 set(
   OXYGEN_CONTROL_PRIVATE_SOURCES
   "CommandDispatcher.cpp"
+  "CommandDispatchModule.cpp"
   "ControlServer.cpp"
   "EventLog.cpp"
+  "Internal/Connection.cpp"
+  "Internal/Connection.h"
+  "Internal/DiscoveryFile.cpp"
+  "Internal/DiscoveryFile.h"
+  "Internal/FileCommand.cpp"
+  "Internal/FileCommand.h"
+  "Internal/FrameClock.h"
+  "Internal/Job.h"
+  "Internal/JobCommands.cpp"
+  "Internal/JobCommands.h"
+  "Internal/JobRunner.cpp"
+  "Internal/JobRunner.h"
+  "Internal/JsonRpc.cpp"
+  "Internal/JsonRpc.h"
+  "Internal/ParamsReader.cpp"
+  "Internal/ParamsReader.h"
+  "Internal/RunStateCommands.cpp"
+  "Internal/RunStateCommands.h"
+  "Internal/Session.cpp"
+  "Internal/Session.h"
 )
 
 target_sources(

@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include <Oxygen/Content/ResourceKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/Environment/Types/StaticSkyLightProducts.h>
 
 namespace oxygen::vortex {
@@ -31,14 +32,14 @@ struct SkyLightRuntimeState {
   std::uint32_t source { 0U };
   content::ResourceKey source_cubemap {};
   std::uint64_t scene_lifetime { 0U };
-  std::uint64_t frame_sequence { 0U };
+  frame::SequenceNumber frame_sequence { 0U };
   std::uint64_t published_source_revision { 0U };
   std::uint64_t desired_source_revision { 0U };
   std::uint32_t published_revision { 0U };
   std::uint32_t building_revision { 0U };
   std::uint32_t face_size { 0U };
   //! Snapshot age while behind the desired source; zero when current.
-  std::uint64_t source_age_frames { 0U };
+  frame::Count source_age_frames { 0U };
   double cpu_update_ms { 0.0 };
   environment::StaticSkyLightProductStatus status {
     environment::StaticSkyLightProductStatus::kDisabled,

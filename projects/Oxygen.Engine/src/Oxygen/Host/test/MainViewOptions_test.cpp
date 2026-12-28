@@ -15,8 +15,9 @@
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/Types/View.h>
-#include <Oxygen/Host/MainViewOptions.h>
+#include <Oxygen/Host/Internal/MainViewOptions.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Diagnostics/ViewModeCatalog.h>
 #include <Oxygen/Vortex/RenderMode.h>
@@ -73,7 +74,8 @@ protected:
 
 private:
   oxygen::commands::CommandRegistry commands_;
-  Console console_ { oxygen::observer_ptr { &commands_ } };
+  Console console_ { oxygen::observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder() };
 };
 
 //! Defaults leave a view exactly as it was built.

@@ -13,6 +13,7 @@
 #include <glm/vec2.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Scene.h>
@@ -38,8 +39,8 @@ public:
     bool previous_valid { false };
   };
 
-  OXGN_VRTX_API void BeginFrame(
-    std::uint64_t frame_sequence, observer_ptr<const scene::Scene> scene);
+  OXGN_VRTX_API void BeginFrame(frame::SequenceNumber frame_sequence,
+    observer_ptr<const scene::Scene> scene);
   OXGN_VRTX_API auto TouchCurrent(
     CompositionView::ViewStateHandle view_state_handle,
     const CurrentState& current) -> Snapshot;
@@ -52,11 +53,11 @@ private:
   struct Entry {
     CurrentState current {};
     CurrentState previous {};
-    std::uint64_t last_seen_frame { 0U };
+    frame::SequenceNumber last_seen_frame { 0U };
     bool previous_valid { false };
   };
 
-  std::uint64_t current_frame_ { 0U };
+  frame::SequenceNumber current_frame_ { 0U };
   const scene::Scene* current_scene_ { nullptr };
   std::unordered_map<CompositionView::ViewStateHandle, Entry> entries_;
 };

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -40,8 +41,8 @@ public:
   MOCK_METHOD(void, Pause, (), (override));
   MOCK_METHOD(void, Resume, (), (override));
   MOCK_METHOD(bool, IsPaused, (), (const, override));
-  MOCK_METHOD(void, Step, (std::uint32_t), (override));
-  MOCK_METHOD(std::uint32_t, GetPendingSteps, (), (const, override));
+  MOCK_METHOD(void, Step, (frame::Count), (override));
+  MOCK_METHOD(frame::Count, GetPendingSteps, (), (const, override));
   MOCK_METHOD(bool, IsSessionRequested, (), (const, override));
   MOCK_METHOD(bool, BeginSession, (), (override));
   MOCK_METHOD(void, EndSession, (), (override));

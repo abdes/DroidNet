@@ -162,7 +162,7 @@ auto LightingGpuAbiTest::BackendConfigJson() const -> std::string
 
 auto LightingGpuAbiTest::PathFinderConfigJson() const -> std::string
 {
-  return R"({"workspace_root_path":")" OXYGEN_LIGHTING_ABI_WORKSPACE R"("})";
+  return R"({"engine_root_path":")" OXYGEN_LIGHTING_ABI_WORKSPACE R"("})";
 }
 
 auto LightingGpuAbiTest::Decode(const DecodeRequest& request)

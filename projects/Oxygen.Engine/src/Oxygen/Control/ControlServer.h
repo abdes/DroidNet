@@ -40,11 +40,11 @@ struct ControlServerConfig {
   //! Stop the engine when the owning client disconnects, or when no owner
   //! connects within the grace period.
   bool exit_when_owner_leaves { false };
+  //! How long the server waits for the first owner.
+  std::chrono::milliseconds owner_grace { std::chrono::seconds(10) };
   //! Label the launcher gives this instance, so a client can tell instances
   //! of one application apart; empty for none.
   std::string name;
-  //! Folder of the discovery file; empty for the per-user folder.
-  std::filesystem::path discovery_folder;
 };
 
 //! JSON-RPC 2.0 control server: every command is a method.
@@ -81,10 +81,7 @@ public:
   //! engine completed, so clients receive the last events, such as a player's
   //! `stopping`, before the connections close.
   OXGN_CTRL_API auto FlushAsync() -> co::Co<>;
-  OXGN_CTRL_NDAPI auto IsRunning() const -> bool override
-  {
-    return nursery_ != nullptr;
-  }
+  OXGN_CTRL_NDAPI auto IsRunning() const -> bool override;
 
   //! The port listened on; valid after `Run`.
   OXGN_CTRL_NDAPI auto Port() const noexcept -> uint16_t;
@@ -93,19 +90,7 @@ public:
 
 private:
   struct Impl;
-  struct Connection;
-
-  auto AcceptLoop() -> co::Co<>;
-  auto Serve(std::shared_ptr<Connection> connection) -> co::Co<>;
-  auto Handle(std::shared_ptr<Connection> connection, std::string line)
-    -> co::Co<>;
-  auto PushEvents(std::shared_ptr<Connection> connection) -> co::Co<>;
-  auto PushPending(Connection& connection) -> void;
-  auto DrainConnections() -> co::Co<>;
-  auto OwnerGrace() -> co::Co<>;
-
   std::unique_ptr<Impl> impl_;
-  co::Nursery* nursery_ { nullptr };
 };
 
 } // namespace oxygen::control

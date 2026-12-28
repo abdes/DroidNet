@@ -6,6 +6,7 @@
 
 #include <glm/gtc/matrix_access.hpp>
 
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Internal/PreviousViewHistoryCache.h>
@@ -47,11 +48,11 @@ TEST(PreviousViewHistoryCacheTest, ReusesHistoryForStableProducerHandle)
     11U,
   };
 
-  cache.BeginFrame(1U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U }, {});
   const auto first = cache.TouchCurrent(handle, MakeState(1.0F));
   cache.EndFrame();
 
-  cache.BeginFrame(2U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U }, {});
   const auto second = cache.TouchCurrent(handle, MakeState(2.0F));
 
   EXPECT_FALSE(first.previous_valid);
@@ -63,7 +64,7 @@ TEST(PreviousViewHistoryCacheTest, DifferentProducerHandleStartsFreshHistory)
 {
   PreviousViewHistoryCache cache;
 
-  cache.BeginFrame(1U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U }, {});
   cache.TouchCurrent(
     CompositionView::ViewStateHandle {
       21U,
@@ -71,7 +72,7 @@ TEST(PreviousViewHistoryCacheTest, DifferentProducerHandleStartsFreshHistory)
     MakeState(1.0F));
   cache.EndFrame();
 
-  cache.BeginFrame(2U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U }, {});
   const auto recreated = cache.TouchCurrent(
     CompositionView::ViewStateHandle {
       22U,
@@ -86,11 +87,11 @@ TEST(PreviousViewHistoryCacheTest, StatelessViewsNeverPublishPreviousHistory)
 {
   PreviousViewHistoryCache cache;
 
-  cache.BeginFrame(1U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U }, {});
   const auto first = cache.TouchStateless(MakeState(1.0F));
   cache.EndFrame();
 
-  cache.BeginFrame(2U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U }, {});
   const auto second = cache.TouchStateless(MakeState(2.0F));
 
   EXPECT_FALSE(first.previous_valid);
@@ -105,14 +106,14 @@ TEST(PreviousViewHistoryCacheTest, DescriptorChangeInvalidatesHistory)
     31U,
   };
 
-  cache.BeginFrame(1U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 1U }, {});
   cache.TouchCurrent(handle, MakeState(1.0F));
   cache.EndFrame();
 
   auto resized = MakeState(2.0F);
   resized.viewport.width = 800.0F;
 
-  cache.BeginFrame(2U, {});
+  cache.BeginFrame(oxygen::frame::SequenceNumber { 2U }, {});
   const auto changed = cache.TouchCurrent(handle, resized);
 
   EXPECT_FALSE(changed.previous_valid);

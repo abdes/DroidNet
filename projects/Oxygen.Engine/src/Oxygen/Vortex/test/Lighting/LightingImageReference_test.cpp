@@ -1032,14 +1032,14 @@ namespace {
     for (const bool forward : { false, true }) {
       SCOPED_TRACE(forward);
       std::vector<float> culled_off;
-      ASSERT_EQ(fixture_console.Execute("vtx.occlusion.enable false").status,
+      ASSERT_EQ(console_.Execute("vtx.occlusion.enable false").status,
         commands::ExecutionStatus::kOk);
       ASSERT_NO_FATAL_FAILURE(RenderVisibility(forward, culled_off));
       std::vector<float> culled_on;
-      ASSERT_EQ(fixture_console.Execute("vtx.occlusion.enable true").status,
+      ASSERT_EQ(console_.Execute("vtx.occlusion.enable true").status,
         commands::ExecutionStatus::kOk);
       ASSERT_NO_FATAL_FAILURE(RenderVisibility(forward, culled_on));
-      ASSERT_EQ(fixture_console.Execute("vtx.occlusion.enable false").status,
+      ASSERT_EQ(console_.Execute("vtx.occlusion.enable false").status,
         commands::ExecutionStatus::kOk);
       const auto shadowed = std::ranges::count_if(
         culled_off, [](const float v) -> bool { return v < 0.5F; });

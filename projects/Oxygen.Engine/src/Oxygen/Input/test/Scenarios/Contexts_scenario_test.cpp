@@ -19,6 +19,7 @@
 #include <Oxygen/Platform/Input.h>
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 using oxygen::observer_ptr;
 using oxygen::commands::ExecutionStatus;
@@ -33,7 +34,14 @@ using oxygen::platform::Key;
 
 namespace {
 
-class ContextScenario : public ScenarioTest { };
+class ContextScenario : public ScenarioTest {
+protected:
+  oxygen::commands::CommandRegistry commands_;
+  oxygen::console::Console console_ {
+    oxygen::observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
+};
 
 //! Hold Shift to sprint, open the pause menu (gameplay context deactivated,
 //! menu context activated), release Shift in the menu, close the menu. Sprint
@@ -123,9 +131,7 @@ NOLINT_TEST_F(ContextScenario, RemovedContextCancelsItsActions)
 //! turned back on.
 NOLINT_TEST_F(ContextScenario, DisablingInputCancelsHeldActions)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  System().RegisterConsoleBindings(observer_ptr { &console });
+  System().RegisterConsoleBindings(observer_ptr { &console_ });
 
   oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
     auto move = MakeAction("Move", ActionValueType::kBool);
@@ -138,8 +144,8 @@ NOLINT_TEST_F(ContextScenario, DisablingInputCancelsHeldActions)
     co_await Frame();
     EXPECT_TRUE(move->IsOngoing());
 
-    EXPECT_EQ(console.Execute("nput.enabled 0").status, ExecutionStatus::kOk);
-    System().ApplyConsoleCVars(observer_ptr<const Console> { &console });
+    EXPECT_EQ(console_.Execute("nput.enabled 0").status, ExecutionStatus::kOk);
+    System().ApplyConsoleCVars(observer_ptr<const Console> { &console_ });
     co_await Frame();
     EXPECT_FALSE(move->IsOngoing());
     EXPECT_TRUE(move->WasCanceledThisFrame());
@@ -151,8 +157,8 @@ NOLINT_TEST_F(ContextScenario, DisablingInputCancelsHeldActions)
     SendKeyEvent(Key::kW, ButtonState::kReleased);
     co_await Frame();
 
-    EXPECT_EQ(console.Execute("nput.enabled 1").status, ExecutionStatus::kOk);
-    System().ApplyConsoleCVars(observer_ptr<const Console> { &console });
+    EXPECT_EQ(console_.Execute("nput.enabled 1").status, ExecutionStatus::kOk);
+    System().ApplyConsoleCVars(observer_ptr<const Console> { &console_ });
     co_await Frame();
     EXPECT_FALSE(move->IsOngoing());
 

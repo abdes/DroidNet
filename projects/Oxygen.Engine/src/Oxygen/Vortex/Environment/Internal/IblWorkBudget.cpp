@@ -147,8 +147,8 @@ auto IblWorkBudget::Record(const frame::SequenceNumber sequence,
   const std::span<const IblGpuDispatch> work) noexcept -> void
 {
   auto& pending = pending_[sequence.get() % kPendingFrames];
-  if (!pending.occupied || pending.sequence != sequence.get()) {
-    pending.sequence = sequence.get();
+  if (!pending.occupied || pending.sequence != sequence) {
+    pending.sequence = sequence;
     pending.count = 0U;
     pending.rejected = false;
     pending.occupied = true;
@@ -178,7 +178,7 @@ auto IblWorkBudget::Reject(const frame::SequenceNumber sequence) noexcept
   -> void
 {
   auto& pending = pending_[sequence.get() % kPendingFrames];
-  if (pending.occupied && pending.sequence == sequence.get())
+  if (pending.occupied && pending.sequence == sequence)
     pending.rejected = true;
 }
 
@@ -187,7 +187,7 @@ auto IblWorkBudget::ConsumeFrame(
 {
   if (!active_)
     return false;
-  auto& pending = pending_[frame.frame_sequence % kPendingFrames];
+  auto& pending = pending_[frame.frame_sequence.get() % kPendingFrames];
   if (!pending.occupied || pending.sequence != frame.frame_sequence
     || pending.count == 0U)
     return true;

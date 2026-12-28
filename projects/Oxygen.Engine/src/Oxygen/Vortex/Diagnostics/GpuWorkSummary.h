@@ -83,9 +83,9 @@ struct GpuWorkSummary {
   //! Newest frame in the window.
   frame::SequenceNumber last_frame { 0U };
   float window_ms { 0.0F };
-  std::uint32_t valid_frames { 0U };
+  frame::Count valid_frames { 0U };
   //! Overflowed, incomplete or failed-resolve frames.
-  std::uint32_t invalid_frames { 0U };
+  frame::Count invalid_frames { 0U };
   //! Whole-frame GPU span.
   GpuWorkStat frame_gpu;
   GpuWorkStat idle;

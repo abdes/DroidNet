@@ -19,8 +19,10 @@
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace {
 
@@ -39,12 +41,7 @@ using oxygen::commands::ParamValue;
 using oxygen::console::Console;
 using oxygen::console::CVarDefinition;
 
-//! A console over its own command registry.
-class ConsoleCommandTest : public testing::Test {
-protected:
-  CommandRegistry registry_;
-  Console console_ { observer_ptr { &registry_ } };
-};
+class ConsoleCommandTest : public oxygen::console::testing::ConsoleTest { };
 
 //! `test.echo text [count]` repeats its text.
 auto EchoCommand() -> CommandDefinition
@@ -133,9 +130,9 @@ NOLINT_TEST_F(ConsoleCommandTest, VariableShorthandUsesCVarCommands)
   EXPECT_EQ(set.status, ExecutionStatus::kOk);
   EXPECT_EQ(get.output, "test.size = 8");
   EXPECT_EQ(get.data["value"], 8);
-  ASSERT_TRUE(parsed);
-  ASSERT_EQ(parsed.value().size(), 1U);
-  EXPECT_EQ(parsed.value()[0].name, "cvar.set");
+  ASSERT_HAS_VALUE(parsed);
+  ASSERT_EQ(parsed->size(), 1U);
+  EXPECT_EQ(parsed->front().name, "cvar.set");
 }
 
 //! A line run synchronously reports an asynchronous command as pending
@@ -169,7 +166,7 @@ NOLINT_TEST_F(ConsoleCommandTest, HistoryRecordsOnlyLocalConsoleLines)
   static_cast<void>(console_.Execute("test.echo scripted",
     CommandContext { .source = CommandSource::kAutomation }));
 
-  EXPECT_EQ(console_.GetHistory().Entries().size(), 1U);
+  EXPECT_EQ(console_.GetHistory().size(), 1U);
 }
 
 //! The console stops offering a command once it is unregistered, and runs a
@@ -229,7 +226,8 @@ NOLINT_TEST(ConsoleCommand, BuiltinsLiveAsLongAsTheConsole)
 {
   CommandRegistry registry;
   {
-    const Console console { observer_ptr { &registry } };
+    const Console console { observer_ptr { &registry },
+      oxygen::testing::MakeTestPathFinder() };
     EXPECT_NE(registry.Find("help"), nullptr);
     EXPECT_NE(registry.Find("cvar.set"), nullptr);
   }

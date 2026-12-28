@@ -68,6 +68,7 @@
 #include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Types/Traversal.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Environment/EnvironmentLightingService.h>
 #include <Oxygen/Vortex/Environment/Internal/AtmosphereLightState.h>
@@ -446,6 +447,11 @@ protected:
     };
   }
 
+  oxygen::commands::CommandRegistry commands_;
+  oxygen::console::Console console_ {
+    oxygen::observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
   std::shared_ptr<FakeGraphics> graphics_;
   std::shared_ptr<Renderer> renderer_;
 };
@@ -2259,26 +2265,23 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   AerialPerspectiveLutCvarsDriveRuntimeVolumeControls)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  oxygen::console::Console console { oxygen::observer_ptr {
-    &command_registry } };
   renderer_->RegisterConsoleBindings(oxygen::observer_ptr {
-    &console,
+    &console_,
   });
   EXPECT_EQ(
-    console.Execute("vtx.sky_atmosphere.aerial_perspective_lut.width 16")
+    console_.Execute("vtx.sky_atmosphere.aerial_perspective_lut.width 16")
       .status,
     oxygen::commands::ExecutionStatus::kOk);
-  EXPECT_EQ(console
+  EXPECT_EQ(console_
               .Execute("vtx.sky_atmosphere.aerial_perspective_lut."
                        "depth_resolution 8")
               .status,
     oxygen::commands::ExecutionStatus::kOk);
   EXPECT_EQ(
-    console.Execute("vtx.sky_atmosphere.aerial_perspective_lut.depth_km 64")
+    console_.Execute("vtx.sky_atmosphere.aerial_perspective_lut.depth_km 64")
       .status,
     oxygen::commands::ExecutionStatus::kOk);
-  EXPECT_EQ(console
+  EXPECT_EQ(console_
               .Execute("vtx.sky_atmosphere.aerial_perspective_lut."
                        "sample_count_max_per_slice 6")
               .status,
@@ -3981,13 +3984,10 @@ NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
 NOLINT_TEST_F(EnvironmentLightingServiceBehaviorTest,
   LocalFogStage14HonorsUeShapedPerViewInstanceCapOfOne)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  oxygen::console::Console console { oxygen::observer_ptr {
-    &command_registry } };
   renderer_->RegisterConsoleBindings(oxygen::observer_ptr {
-    &console,
+    &console_,
   });
-  EXPECT_EQ(console.Execute("vtx.local_fog.tile_max_instance_count 1").status,
+  EXPECT_EQ(console_.Execute("vtx.local_fog.tile_max_instance_count 1").status,
     oxygen::commands::ExecutionStatus::kOk);
 
   auto service = EnvironmentLightingService(*renderer_);

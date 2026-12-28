@@ -42,6 +42,7 @@
 #include <Oxygen/Serio/ByteBuffer.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/TempDirTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 using oxygen::EngineConfig;
 using oxygen::GraphicsConfig;
@@ -113,7 +114,7 @@ protected:
       = std::make_shared<oxygen::Platform>(PlatformConfig { .headless = true });
 
     pfc_ = PathFinderConfig::Create()
-             .WithWorkspaceRoot(TempDir())
+             .WithEngineRoot(TempDir())
              .WithSourceMount("Root1", TempDir() / "root1")
              .WithSourceMount("Root2", TempDir() / "root2")
              .BuildShared();
@@ -123,8 +124,8 @@ protected:
     config.headless = true;
     auto gfx = loader.LoadBackend(BackendType::kHeadless, config, *pfc_);
 
-    ctx_.engine = std::make_shared<oxygen::AsyncEngine>(
-      ctx_.platform, gfx, EngineConfig {});
+    ctx_.engine = std::make_shared<oxygen::AsyncEngine>(ctx_.platform, gfx,
+      oxygen::testing::MakeTestPathFinder(TempDir()), EngineConfig {});
   }
 
   [[nodiscard]] auto PFC() const -> auto& { return pfc_; }

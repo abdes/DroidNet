@@ -27,6 +27,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Uuid.h>
 #include <Oxygen/Cooker/testing/SceneBuilder.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/PostProcess.h>
@@ -70,6 +71,22 @@ namespace {
 
   class EnvironmentSettingsServiceTest : public ::testing::Test {
   protected:
+    //! The settings are saved and read again here, so they need a file.
+    static auto SetUpTestSuite() -> void
+    {
+      SettingsService::InitializeForDemoApp(
+        std::filesystem::temp_directory_path()
+        / ("oxygen-environment-settings-" + Uuid::Generate().ToString()
+          + ".json"));
+    }
+
+    static auto TearDownTestSuite() -> void
+    {
+      std::error_code ignored;
+      std::filesystem::remove(
+        SettingsService::ForDemoApp()->GetStoragePath(), ignored);
+    }
+
     auto MakeScene(std::string_view name) -> std::shared_ptr<scene::Scene>
     {
       return std::make_shared<scene::Scene>(std::string(name));

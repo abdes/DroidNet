@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -32,6 +33,8 @@
 #endif
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/EditorInterface/Api.h>
 #include <Oxygen/EditorInterface/EngineContext.h>
@@ -191,8 +194,8 @@ auto CreateEngine(const EditorEngineConfig& config)
 
     // Load the graphics backend
     const auto& loader = GraphicsBackendLoader::GetInstanceRelaxed();
-    ctx->gfx_weak = loader.LoadBackend(graphics::BackendType::kDirect3D12,
-      config.engine.graphics, config.engine.path_finder_config);
+    ctx->gfx_weak = loader.LoadBackend(
+      graphics::BackendType::kDirect3D12, config.engine.graphics, config.paths);
     CHECK_F(
       !ctx->gfx_weak.expired()); // Expect a valid graphics backend, or abort
     ctx->gfx_weak.lock()->CreateCommandQueues(ctx->queue_strategy);
@@ -204,8 +207,10 @@ auto CreateEngine(const EditorEngineConfig& config)
     }
 
     // Create the async engine
-    ctx->engine = std::make_shared<AsyncEngine>(
-      ctx->platform, ctx->gfx_weak, config.engine);
+    ctx->engine = std::make_shared<AsyncEngine>(ctx->platform, ctx->gfx_weak,
+      PathFinder { std::make_shared<const PathFinderConfig>(config.paths),
+        std::filesystem::current_path() },
+      config.engine);
 
     return ctx;
   } catch (const std::exception& ex) {
@@ -225,15 +230,6 @@ auto CreateEngine(const EditorEngineConfig& config)
   }
 
   return {};
-}
-
-auto CreateEngine(const EngineConfig& config) -> std::unique_ptr<EngineContext>
-{
-  EditorEngineConfig editor_config;
-  editor_config.engine = config;
-  editor_config.platform.headless = config.graphics.headless;
-  editor_config.renderer.path_finder_config = config.path_finder_config;
-  return CreateEngine(editor_config);
 }
 
 auto RunEngine(const std::shared_ptr<EngineContext>& ctx) -> void

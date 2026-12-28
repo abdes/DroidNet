@@ -30,6 +30,7 @@
 #include <Oxygen/Core/Types/Format.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedTempDir.h>
 
 namespace oxygen::examples {
 namespace {
@@ -108,6 +109,20 @@ namespace {
     EXPECT_EQ(saved.find("rendering"), std::string::npos);
     EXPECT_EQ(saved.find("stats"), std::string::npos);
     EXPECT_NE(saved.find("axes"), std::string::npos);
+  }
+
+  //! The first save makes the folder; nothing is there before.
+  NOLINT_TEST(SettingsServicePersistenceTest, SavingMakesTheFolder)
+  {
+    const oxygen::testing::ScopedTempDir temp_dir;
+    const auto path = temp_dir.Path() / "settings" / "demo_settings.json";
+    SettingsService settings(path);
+    EXPECT_FALSE(std::filesystem::exists(path.parent_path()));
+
+    settings.SetBool("flag", true);
+    settings.Save();
+
+    EXPECT_EQ(SettingsService(path).GetBool("flag"), true);
   }
 
   //! Integers keep their type, and an object's entries can be listed.

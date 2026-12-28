@@ -9,18 +9,23 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <utility>
 
+#include <Oxygen/Base/Filesystem.h>
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Config/PathFinderConfig.h>
+#include <Oxygen/Config/Workspace.h>
 
 namespace oxygen {
 
 //! Stateless path resolver built from an immutable PathFinderConfig.
 /*!
- Resolves workspace-root-relative paths and provides canonical include roots.
+ Resolves paths in the folder of the engine, and provides canonical include
+ roots. The paths in the workspace of the program come from `Workspace()`.
 
- The resolver is intentionally cheap to construct and can be instantiated in
- each module/DLL as needed.
+ A program builds one when it starts, and gives it to all that need paths. It is
+ cheap to copy. Only a graphics backend builds its own, from `Config()`, because
+ it is loaded as a DLL.
 */
 class PathFinder final {
 public:
@@ -36,10 +41,18 @@ public:
   OXYGEN_DEFAULT_COPYABLE(PathFinder)
   OXYGEN_DEFAULT_MOVABLE(PathFinder)
 
-  [[nodiscard]] auto WorkspaceRoot() const -> std::filesystem::path
+  //! What the paths are worked out from, for a backend that is loaded later.
+  [[nodiscard]] auto Config() const noexcept -> const PathFinderConfig&
   {
-    if (!config_->WorkspaceRootPath().empty()) {
-      return config_->WorkspaceRootPath();
+    return *config_;
+  }
+
+  //! Returns the folder of the engine, its sources or the SDK. All relative
+  //! paths are in it, but for those of the workspace.
+  [[nodiscard]] auto EngineRoot() const -> std::filesystem::path
+  {
+    if (!config_->EngineRootPath().empty()) {
+      return config_->EngineRootPath();
     }
     return working_directory_;
   }
@@ -50,7 +63,7 @@ public:
     if (path.is_absolute()) {
       return path;
     }
-    return WorkspaceRoot() / path;
+    return EngineRoot() / path;
   }
 
   [[nodiscard]] auto ShaderLibraryPath() const -> std::filesystem::path
@@ -58,9 +71,47 @@ public:
     return ResolvePath(config_->ShaderLibraryPath());
   }
 
+  //! Returns the per-user data folder: the configured one, or the system's.
+  [[nodiscard]] auto UserDataFolder() const -> std::filesystem::path
+  {
+    return config_->UserDataFolder().empty() ? base::UserDataFolder()
+                                             : config_->UserDataFolder();
+  }
+
+  //! Returns the folder where control servers publish their discovery files.
+  [[nodiscard]] auto ControlFolder() const -> std::filesystem::path
+  {
+    const auto root = config_->UserDataFolder().empty()
+      ? base::UserRuntimeFolder()
+      : config_->UserDataFolder();
+    return root / "Oxygen" / "control";
+  }
+
+  //! Returns the workspace of the program, which knows all paths in it. Its
+  //! root is empty when none is configured.
+  [[nodiscard]] auto Workspace() const -> oxygen::Workspace
+  {
+    const auto& root = config_->Workspace();
+    if (root.empty()) {
+      return oxygen::Workspace { {} };
+    }
+    // A full path replaces the user data folder.
+    return oxygen::Workspace {
+      (UserDataFolder() / root).lexically_normal().make_preferred(),
+    };
+  }
+
+  //! Returns the file that console variables are saved in: the configured path,
+  //! or `cvars.json` in the settings of the workspace.
   [[nodiscard]] auto CVarsArchivePath() const -> std::filesystem::path
   {
-    return ResolvePath(config_->CVarsArchivePath());
+    if (!config_->CVarsArchivePath().empty()) {
+      return ResolvePath(config_->CVarsArchivePath());
+    }
+    if (config_->Workspace().empty()) {
+      return ResolvePath("bin/Oxygen/cvars.json");
+    }
+    return Workspace().Folder(WorkspaceFolder::kSettings) / "cvars.json";
   }
 
   [[nodiscard]] auto EngineContentPakPath() const -> std::filesystem::path
@@ -68,8 +119,8 @@ public:
     return ResolvePath(config_->EngineContentPakPath());
   }
 
-  //! The source mount folders, relative ones resolved against the workspace
-  //! root.
+  //! The source mount folders, relative ones resolved against the root
+  //! of the engine.
   [[nodiscard]] auto SourceMounts() const -> PathFinderConfig::SourceMountTable
   {
     auto resolved = PathFinderConfig::SourceMountTable {};
@@ -87,7 +138,7 @@ public:
   [[nodiscard]] auto ShaderIncludeRoots() const
     -> std::array<std::filesystem::path, 2>
   {
-    const auto root = WorkspaceRoot();
+    const auto root = EngineRoot();
     return {
       root / "src/Oxygen",
       root / "src/Oxygen/Graphics/Direct3D12/Shaders",

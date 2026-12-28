@@ -30,7 +30,6 @@
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
 #include <Oxygen/Host/HostWindow.h>
-#include <Oxygen/Host/ViewportToolbar.h>
 #include <Oxygen/ImGui/Console/ConsoleUiState.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/OxCo/Co.h>

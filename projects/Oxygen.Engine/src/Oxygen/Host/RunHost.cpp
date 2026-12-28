@@ -11,17 +11,22 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
+#include <Oxygen/Config/EngineConfig.h>
+#include <Oxygen/Config/GraphicsConfig.h>
 #include <Oxygen/Config/PathFinder.h>
-#include <Oxygen/Config/PathFinderConfig.h>
+#include <Oxygen/Config/Workspace.h>
+#include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/StartupPlan.h>
+#include <Oxygen/Control/CommandDispatchModule.h>
 #include <Oxygen/Control/CommandDispatcher.h>
 #include <Oxygen/Control/ControlServer.h>
 #include <Oxygen/Core/EngineModule.h>
@@ -29,7 +34,7 @@
 #include <Oxygen/Graphics/Common/BackendModule.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Host/HostConfig.h>
-#include <Oxygen/Host/PersistenceLock.h>
+#include <Oxygen/Host/Internal/PersistenceLock.h>
 #include <Oxygen/Host/RunHost.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/Input/InputSystem.h>
@@ -80,9 +85,21 @@ namespace {
     }
   }
 
+  //! Warns about startup variables that nobody has registered: a typing
+  //! mistake on the command line would otherwise go unnoticed.
+  auto ReportUnknownVariables(const console::Console& console,
+    const console::ConsoleStartupPlan& startup_cvars) -> void
+  {
+    for (const auto& entry : startup_cvars.Entries()) {
+      if (!console.FindCVar(entry.name)) {
+        LOG_F(WARNING, "'{}' was set at startup, but is not a console variable",
+          entry.name);
+      }
+    }
+  }
+
   auto AsyncMain(HostContext& host, const RegisterModules& register_modules,
-    const std::string& application,
-    const std::optional<control::ControlServerConfig>& control) -> co::Co<int>
+    const HostConfig& config) -> co::Co<int>
   {
     OXCO_WITH_NURSERY(n)
     {
@@ -114,21 +131,23 @@ namespace {
       if (register_modules) {
         register_modules(*host.engine, host);
       }
+      ReportUnknownVariables(host.engine->GetConsole(), config.startup_cvars);
 
-      if (control) {
+      if (config.control) {
         host.control_server = std::make_unique<control::ControlServer>(
           observer_ptr<IAsyncEngine> { host.engine.get() },
           observer_ptr { host.commands.get() },
           observer_ptr { host.events.get() },
-          host.platform->Async().IoContext(), *control);
+          host.platform->Async().IoContext(), *config.control);
         co_await n.Start(&control::ControlServer::ActivateAsync,
           std::ref(*host.control_server));
         host.control_server->Run();
       }
 
-      n.Start([&host, &application] -> co::Co<> {
+      n.Start([&host, &config] -> co::Co<> {
         co_await host.platform->Windows().LastWindowClosed();
-        LOG_F(INFO, "{}: last window closed -> ngin.quit", application);
+        LOG_F(INFO, "{}: last window closed -> ngin.quit",
+          config.engine.application.name);
         // Closing the window is an interaction like any other: a command.
         host.commands->PostLine("ngin.quit",
           commands::CommandContext { .source = commands::CommandSource::kUi });
@@ -159,6 +178,43 @@ namespace {
       config.platform.thread_pool_size
         = (std::min)(config.platform.thread_pool_size, cores);
     }
+  }
+
+  //! Saves GPU captures in the workspace, unless they have a place already.
+  auto EnsureCaptureFile(
+    FrameCaptureConfig& capture, const Workspace& workspace) -> void
+  {
+    if (capture.provider != FrameCaptureProvider::kNone
+      && capture.capture_file_template.empty()) {
+      capture.capture_file_template
+        = workspace.NewPath(WorkspaceFolder::kCaptures, {}).string();
+    }
+  }
+
+  //! Claims the folder of the saved state. A program that does not get it runs
+  //! with what is saved there, and saves nothing.
+  auto ClaimSavedState(const std::filesystem::path& folder, HostConfig& config)
+    -> std::unique_ptr<PersistenceLock>
+  {
+    auto lock = std::make_unique<PersistenceLock>(folder);
+    if (lock->IsOwner()) {
+      return lock;
+    }
+    config.engine.save_console_state = false;
+    const auto& application = config.engine.application.name;
+    if (lock->Problem() == std::errc::device_or_resource_busy) {
+      LOG_F(WARNING,
+        "{}: another instance owns the saved state in '{}'; this instance "
+        "uses it but will not save its settings, console variables or "
+        "history",
+        application, folder.string());
+    } else {
+      LOG_F(WARNING,
+        "{}: cannot write in '{}' ({}); settings, console variables and "
+        "history of this run will not be saved",
+        application, folder.string(), lock->Problem().message());
+    }
+    return lock;
   }
 
   //! Stops and releases everything `RunHost` created, in reverse order.
@@ -199,51 +255,42 @@ auto RegisterRequiredModule(
   }
 }
 
-auto RunHost(HostConfig config, const RegisterModules& register_modules) -> int
+auto RunHost(PathFinder path_finder, HostConfig config,
+  const RegisterModules& register_modules) -> int
 {
-  Resolve(config);
+  const auto workspace = path_finder.Workspace();
+  CHECK_F(!workspace.Root().empty(), "a program must name its workspace");
   const auto& application = config.engine.application.name;
-
   HostContext host {};
-  host.headless = config.platform.headless;
-  host.window = config.window;
-  if (config.control) {
-    host.instance_name = config.control->name;
-  }
-
-  // The first instance of an application owns its saved state; a later one
-  // starts from it but does not save, rather than overwrite the owner's
-  // changes on exit.
   auto persistence_lock = std::unique_ptr<PersistenceLock> {};
-  if (config.engine.save_console_state) {
-    const auto folder = PathFinder(std::make_shared<const PathFinderConfig>(
-                                     config.engine.path_finder_config),
-      std::filesystem::current_path())
-                          .CVarsArchivePath()
-                          .parent_path()
-                          .lexically_normal()
-                          .make_preferred();
-    persistence_lock = std::make_unique<PersistenceLock>(folder);
-    host.owns_persistence = persistence_lock->IsOwner();
-    if (!host.owns_persistence) {
-      config.engine.save_console_state = false;
-      LOG_F(WARNING,
-        "{}: another instance owns the saved state in '{}'; this instance "
-        "uses it but will not save its settings, console variables or "
-        "history",
-        application, folder.string());
-    }
-  }
-
   // The host is a library: the loader's first call does not come from the
   // executable, so it uses the relaxed singleton.
   const auto& loader = GraphicsBackendLoader::GetInstanceRelaxed();
   bool backend_loaded = false;
   int exit_code = EXIT_FAILURE;
   try {
+    Resolve(config);
+    EnsureCaptureFile(config.engine.graphics.frame_capture, workspace);
+    LOG_F(INFO, "{}: workspace '{}'", application, workspace.Root().string());
+
+    host.headless = config.platform.headless;
+    host.window = config.window;
+    if (config.control) {
+      host.instance_name = config.control->name;
+    }
+
+    // The first instance of an application owns its saved state; a later one
+    // starts from it but does not save, rather than overwrite the owner's
+    // changes on exit.
+    if (config.engine.save_console_state) {
+      persistence_lock
+        = ClaimSavedState(path_finder.CVarsArchivePath().parent_path(), config);
+      host.owns_persistence = persistence_lock->IsOwner();
+    }
+
     host.platform = std::make_shared<Platform>(config.platform);
     host.gfx_weak = loader.LoadBackend(
-      config.backend, config.engine.graphics, config.engine.path_finder_config);
+      config.backend, config.engine.graphics, path_finder.Config());
     backend_loaded = !host.gfx_weak.expired();
     if (!backend_loaded) {
       throw std::runtime_error("Failed to load the graphics backend");
@@ -251,10 +298,9 @@ auto RunHost(HostConfig config, const RegisterModules& register_modules) -> int
     host.gfx_weak.lock()->CreateCommandQueues(host.queue_strategy);
 
     host.engine = std::make_shared<AsyncEngine>(host.platform, host.gfx_weak,
-      config.engine, std::move(config.startup_cvars));
+      std::move(path_finder), config.engine, config.startup_cvars);
 
-    exit_code = co::Run(
-      host, AsyncMain(host, register_modules, application, config.control));
+    exit_code = co::Run(host, AsyncMain(host, register_modules, config));
   } catch (const std::exception& ex) {
     LOG_F(ERROR, "{}: {}", application, ex.what());
     exit_code = EXIT_FAILURE;

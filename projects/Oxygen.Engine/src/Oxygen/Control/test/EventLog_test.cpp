@@ -5,35 +5,41 @@
 //===----------------------------------------------------------------------===//
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include <Oxygen/Base/Finally.h>
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Control/EventLog.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedLogCapture.h>
 
 namespace {
 
 using nlohmann::json;
-using oxygen::control::ClassifyLogLine;
 using oxygen::control::EventLog;
+using oxygen::control::EventNumber;
+using oxygen::frame::SequenceNumber;
+using oxygen::testing::ScopedLogCapture;
 
 //! Events are numbered across topics and stamped with the current frame.
 NOLINT_TEST(EventLog, NumbersAndStampsEvents)
 {
   EventLog log;
-  log.SetFrame(7U);
+  log.SetFrame(SequenceNumber { 7U });
 
   log.Publish("lifecycle", json { { "state", "paused" } });
   log.Publish("command", json { { "job", 1 } });
 
-  const auto batch = log.Since(0U);
+  const auto batch = log.Since(EventNumber {});
   ASSERT_EQ(batch.events.size(), 2U);
-  EXPECT_EQ(batch.events[0].seq, 1U);
-  EXPECT_EQ(batch.events[1].seq, 2U);
-  EXPECT_EQ(batch.events[1].frame, 7U);
-  EXPECT_EQ(batch.next_seq, 3U);
-  EXPECT_EQ(log.LatestSeq(), 2U);
+  EXPECT_EQ(batch.events[0].seq, EventNumber { 1U });
+  EXPECT_EQ(batch.events[1].seq, EventNumber { 2U });
+  EXPECT_EQ(batch.events[1].frame, SequenceNumber { 7U });
+  EXPECT_EQ(log.LatestSeq(), EventNumber { 2U });
 }
 
 //! Catch-up filters by topic and limit, and reports what the buffer dropped.
@@ -44,17 +50,44 @@ NOLINT_TEST(EventLog, CatchUpFiltersLimitsAndReportsDrops)
     log.Publish(i % 2 == 0 ? "a" : "b", json { { "i", i } });
   }
 
-  const auto all = log.Since(0U);
-  const auto only_a = log.Since(0U, std::vector<std::string> { "a" });
-  const auto limited = log.Since(2U, {}, 1U);
+  const auto all = log.Since(EventNumber {});
+  const auto only_a
+    = log.Since(EventNumber {}, std::vector<std::string> { "a" });
+  const auto limited = log.Since(EventNumber { 2U }, {}, 1U);
 
   EXPECT_EQ(all.dropped, 2U);
   ASSERT_EQ(all.events.size(), 3U);
-  EXPECT_EQ(all.events.front().seq, 3U);
+  EXPECT_EQ(all.events.front().seq, EventNumber { 3U });
   EXPECT_EQ(only_a.events.size(), 2U);
   ASSERT_EQ(limited.events.size(), 1U);
-  EXPECT_EQ(limited.events.front().seq, 3U);
-  EXPECT_EQ(limited.next_seq, 4U);
+  EXPECT_EQ(limited.events.front().seq, EventNumber { 3U });
+}
+
+//! Whoever asks on with `next_seq` gets every event once, also with a limit
+//! and also what is published later.
+NOLINT_TEST(EventLog, NextSeqGoesOnWithoutAGap)
+{
+  EventLog log;
+  log.Publish("a", 1);
+  log.Publish("b", 2);
+  log.Publish("a", 3);
+
+  auto seen = std::vector<int> {};
+  auto since = EventNumber {};
+  const auto read = [&] -> void {
+    const auto batch = log.Since(since, {}, 2U);
+    for (const auto& event : batch.events) {
+      seen.push_back(event.data.get<int>());
+    }
+    since = batch.next_seq;
+  };
+  read();
+  read();
+  read();
+  log.Publish("b", 4);
+  read();
+
+  EXPECT_EQ(seen, (std::vector { 1, 2, 3, 4 }));
 }
 
 //! Interest is counted per topic.
@@ -85,18 +118,33 @@ NOLINT_TEST(EventLog, CallsThePublishedHandler)
   EXPECT_EQ(calls, 2);
 }
 
-//! Script output goes to channel `script`, other lines to their file stem.
-NOLINT_TEST(EventLog, ClassifiesLogLines)
+//! While captured, the log is on topic `log`: script output on channel
+//! `script`, other lines on the name of their file. Lines below INFO are not.
+NOLINT_TEST(EventLog, CapturesTheLog)
 {
-  const auto script = ClassifyLogLine(
-    "H:/Oxygen/Scripting/LogBindings.cpp", "[lua.info] hello world");
-  const auto engine
-    = ClassifyLogLine("H:\\Oxygen\\Engine\\AsyncEngine.cpp", "frame start");
+  const auto verbosity
+    = std::exchange(loguru::g_global_verbosity, loguru::Verbosity_1);
+  const auto restore = oxygen::Finally(
+    [verbosity] -> void { loguru::g_global_verbosity = verbosity; });
+  const ScopedLogCapture expected("CapturesTheLog");
+  EventLog log;
 
-  EXPECT_EQ(script.channel, "script");
-  EXPECT_EQ(script.text, "hello world");
-  EXPECT_EQ(engine.channel, "AsyncEngine");
-  EXPECT_EQ(engine.text, "frame start");
+  log.StartLogCapture();
+  LOG_F(WARNING, "[lua.warn] hello world");
+  LOG_F(ERROR, "the crane stops");
+  LOG_F(1, "a detail");
+  log.StopLogCapture();
+  LOG_F(WARNING, "nobody listens");
+
+  const auto events
+    = log.Since(EventNumber {}, std::vector<std::string> { "log" }).events;
+  ASSERT_EQ(events.size(), 2U);
+  EXPECT_EQ(events[0].data["severity"], "warning");
+  EXPECT_EQ(events[0].data["channel"], "script");
+  EXPECT_EQ(events[0].data["text"], "hello world");
+  EXPECT_EQ(events[1].data["severity"], "error");
+  EXPECT_EQ(events[1].data["channel"], "EventLog_test");
+  EXPECT_EQ(events[1].data["text"], "the crane stops");
 }
 
 } // namespace

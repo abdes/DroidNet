@@ -4,20 +4,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <algorithm>
-#include <cctype>
-#include <chrono>
 #include <cstdint>
 #include <exception>
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <tuple>
 #include <utility>
 
-#include <fmt/format.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
@@ -32,21 +26,21 @@
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Engine/AsyncEngine.h>
+#include <Oxygen/Host/GpuWorkOverlay.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/HostModule.h>
 #include <Oxygen/Host/HostWindow.h>
-#include <Oxygen/Host/InputCommands.h>
-#include <Oxygen/Host/MainViewOptions.h>
-#include <Oxygen/Host/PngEncoder.h>
-#include <Oxygen/Host/ViewSnapshots.h>
-#include <Oxygen/Host/ViewportToolbar.h>
+#include <Oxygen/Host/Internal/ISnapshotSource.h>
+#include <Oxygen/Host/Internal/InputCommands.h>
+#include <Oxygen/Host/Internal/MainViewOptions.h>
+#include <Oxygen/Host/Internal/SnapshotCommand.h>
+#include <Oxygen/Host/Internal/ViewSnapshots.h>
+#include <Oxygen/Host/Internal/ViewportToolbar.h>
 #include <Oxygen/ImGui/ImGuiModule.h>
 #include <Oxygen/Input/InputSystem.h>
 #include <Oxygen/OxCo/Co.h>
-#include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Serio/AtomicFile.h>
 #include <Oxygen/Vortex/Renderer.h>
 
 namespace oxygen::host {
@@ -63,40 +57,120 @@ namespace {
       host.window.resolution);
   }
 
-  //! Where a snapshot is saved: the path that was asked for, or a file of its
-  //! own in the temporary folder.
-  auto SnapshotPath(const std::string& requested, const Snapshot& snapshot,
-    const std::string_view mode) -> std::filesystem::path
-  {
-    if (!requested.empty()) {
-      return std::filesystem::absolute(requested);
-    }
-    auto view = snapshot.view;
-    std::ranges::replace_if(
-      view, [](const unsigned char c) -> bool { return std::isalnum(c) == 0; },
-      '_');
-    // The time tells runs apart, and two snapshots of one paused frame.
-    const auto now
-      = std::chrono::system_clock::now().time_since_epoch().count();
-    return std::filesystem::temp_directory_path() / "Oxygen" / "snapshots"
-      / fmt::format(
-        "{}-{}-frame{}-{}.png", now, view, snapshot.frame.get(), mode);
-  }
+  constexpr std::string_view kWindowedMode = "windowed";
+  constexpr std::string_view kBorderlessMode = "borderless";
 
-  //! Encodes and writes the image; returns what went wrong, or nothing.
-  auto SavePng(const RgbaImage& image, const std::filesystem::path& path)
-    -> std::string
+  //! The smallest and the largest side of the framebuffer, in physical pixels.
+  constexpr std::uint32_t kMinWindowExtent = 64U;
+  constexpr std::uint32_t kMaxWindowExtent = 16384U;
+
+  //! Registers `host.window.size` and `host.window.mode`. `window` must outlive
+  //! the registrations.
+  auto RegisterWindowCommands(commands::CommandRegistry& registry,
+    const observer_ptr<HostWindow> window) -> void
   {
-    const auto png = EncodePng(image);
-    if (!png) {
-      return png.error();
-    }
-    auto error = std::error_code {};
-    std::filesystem::create_directories(path.parent_path(), error);
-    const auto written = serio::WriteFileAtomically(path, png.value());
-    return written ? std::string {}
-                   : fmt::format("cannot write '{}': {}", path.string(),
-                       written.error().message());
+    using commands::CommandArgs;
+    using commands::CommandAvailability;
+    using commands::CommandContext;
+    using commands::CommandParam;
+    using commands::CommandResult;
+    using commands::ExecutionStatus;
+    using commands::ParamType;
+
+    const auto extent_param
+      = [](std::string name, std::string help) -> CommandParam {
+      return CommandParam {
+        .name = std::move(name),
+        .type = ParamType::kInt,
+        .help = std::move(help),
+        .required = true,
+        .min_value = static_cast<double>(kMinWindowExtent),
+        .max_value = static_cast<double>(kMaxWindowExtent),
+      };
+    };
+    static_cast<void>(registry.Register(commands::CommandDefinition {
+      .name = "host.window.size",
+      .label = "Window Size",
+      .help = "Resize the window's framebuffer, in physical pixels; a maximized "
+              "window is restored first",
+      .params = {
+        extent_param("width", "Framebuffer width, in physical pixels"),
+        extent_param("height", "Framebuffer height, in physical pixels"),
+      },
+      .availability = [window](const CommandContext&) -> CommandAvailability {
+        const auto shown = window->GetWindow();
+        if (!shown) {
+          return { .enabled = false, .reason = "the window is closed" };
+        }
+        if (shown->FullScreen()) {
+          return { .enabled = false, .reason = "the window is full screen" };
+        }
+        if (shown->Minimized()) {
+          return { .enabled = false, .reason = "the window is minimized" };
+        }
+        return {};
+      },
+      .handler
+      = [window](const CommandArgs& args, const CommandContext&) -> CommandResult {
+        const auto shown = window->GetWindow();
+        if (!shown) {
+          return CommandResult::Failure(
+            ExecutionStatus::kDisabled, "the window is closed");
+        }
+        if (shown->Maximized()) {
+          shown->Restore();
+        }
+        const platform::window::ExtentT extent {
+          .width = static_cast<std::uint32_t>(args.GetInt("width")),
+          .height = static_cast<std::uint32_t>(args.GetInt("height")),
+        };
+        shown->ResizeFramebuffer(extent);
+        return CommandResult::Success({},
+          nlohmann::json {
+            { "width", extent.width },
+            { "height", extent.height },
+          });
+      },
+    }));
+    static_cast<void>(registry.Register(commands::CommandDefinition {
+      .name = "host.window.mode",
+      .label = "Window Mode",
+      .help = "Show the window in a frame, or borderless over its display at the "
+              "desktop resolution",
+      .params = {
+        CommandParam {
+          .name = "mode",
+          .type = ParamType::kEnum,
+          .help = "windowed or borderless",
+          .required = true,
+          .allowed_values = {
+            std::string(kWindowedMode),
+            std::string(kBorderlessMode),
+          },
+        },
+      },
+      .availability = [window](const CommandContext&) -> CommandAvailability {
+        if (!window->GetWindow()) {
+          return { .enabled = false, .reason = "the window is closed" };
+        }
+        return {};
+      },
+      .handler
+      = [window](const CommandArgs& args, const CommandContext&) -> CommandResult {
+        const auto shown = window->GetWindow();
+        if (!shown) {
+          return CommandResult::Failure(
+            ExecutionStatus::kDisabled, "the window is closed");
+        }
+        const auto& mode = args.GetString("mode");
+        if (mode == kBorderlessMode) {
+          shown->EnterBorderlessFullScreen();
+        } else {
+          shown->ExitFullScreen();
+        }
+        return CommandResult::Success({}, nlohmann::json { { "mode", mode } });
+      },
+    }));
   }
 
 } // namespace
@@ -106,7 +180,13 @@ HostModule::HostModule(const HostContext& host)
   , window_(MakeWindow(host))
   , publisher_(observer_ptr { host.engine.get() }, host.gfx_weak,
       observer_ptr { window_.get() })
-  , snapshots_(observer_ptr { &publisher_ }, host.gfx_weak)
+  , snapshots_(std::make_unique<ViewSnapshots>(
+      observer_ptr { &publisher_ }, host.gfx_weak))
+  , snapshot_command_(std::make_unique<SnapshotCommand>(
+      host.engine->GetPathFinder().Workspace(), host.platform,
+      observer_ptr<ISnapshotSource> { snapshots_.get() }))
+  , main_view_options_(std::make_unique<MainViewOptions>())
+  , toolbar_(std::make_unique<ViewportToolbar>())
 {
   publisher_.SetMainViewReadyHandler(
     [this](const ViewId view_id, const scene::SceneNode& camera,
@@ -119,6 +199,16 @@ HostModule::HostModule(const HostContext& host)
 }
 
 HostModule::~HostModule() = default;
+
+auto HostModule::GpuWork() noexcept -> GpuWorkOverlay&
+{
+  return toolbar_->GpuWork();
+}
+
+auto HostModule::UiTopInset() const noexcept -> float
+{
+  return toolbar_->TopInset();
+}
 
 auto HostModule::BuildWindowProperties() const -> platform::window::Properties
 {
@@ -162,9 +252,9 @@ auto HostModule::OnAttached(const observer_ptr<IAsyncEngine> engine) noexcept
 auto HostModule::OnShutdown() noexcept -> void
 {
   try {
-    toolbar_.ReleaseGpuTimeline();
+    toolbar_->ReleaseGpuTimeline();
     console_host_.UnregisterCommands();
-    snapshots_.Shutdown();
+    snapshots_->Shutdown();
     publisher_.Shutdown();
     stage_.Clear();
     views_ = {};
@@ -181,205 +271,17 @@ auto HostModule::RegisterCommands(
   try {
     console_host_.RegisterCommands(*registry);
     if (window_) {
-      RegisterWindowCommands(*registry);
+      RegisterWindowCommands(*registry, observer_ptr { window_.get() });
     }
-    RegisterSnapshotCommand(*registry);
+    snapshot_command_->Register(*registry);
     RegisterInputCommands(
       *registry, host_.platform, observer_ptr { host_.commands.get() });
   } catch (const std::exception& ex) {
     LOG_F(ERROR, "{}: command registration failed: {}", GetName(), ex.what());
+  } catch (...) {
+    LOG_F(ERROR, "{}: command registration failed with an unknown exception",
+      GetName());
   }
-}
-
-auto HostModule::RegisterWindowCommands(commands::CommandRegistry& registry)
-  -> void
-{
-  using commands::CommandArgs;
-  using commands::CommandAvailability;
-  using commands::CommandContext;
-  using commands::CommandParam;
-  using commands::CommandResult;
-  using commands::ExecutionStatus;
-  using commands::ParamType;
-
-  const auto extent_param
-    = [](std::string name, std::string help) -> CommandParam {
-    return CommandParam {
-      .name = std::move(name),
-      .type = ParamType::kInt,
-      .help = std::move(help),
-      .required = true,
-      .min_value = static_cast<double>(kMinWindowExtent),
-      .max_value = static_cast<double>(kMaxWindowExtent),
-    };
-  };
-  static_cast<void>(registry.Register(commands::CommandDefinition {
-    .name = std::string(kWindowSizeCommand),
-    .label = "Window Size",
-    .help = "Resize the window's framebuffer, in physical pixels; a maximized "
-            "window is restored first",
-    .params = {
-      extent_param("width", "Framebuffer width, in physical pixels"),
-      extent_param("height", "Framebuffer height, in physical pixels"),
-    },
-    .availability = [this](const CommandContext&) -> CommandAvailability {
-      const auto window = window_->GetWindow();
-      if (!window) {
-        return { .enabled = false, .reason = "the window is closed" };
-      }
-      if (window->FullScreen()) {
-        return { .enabled = false, .reason = "the window is full screen" };
-      }
-      if (window->Minimized()) {
-        return { .enabled = false, .reason = "the window is minimized" };
-      }
-      return {};
-    },
-    .handler
-    = [this](const CommandArgs& args, const CommandContext&) -> CommandResult {
-      const auto window = window_->GetWindow();
-      if (!window) {
-        return CommandResult::Failure(
-          ExecutionStatus::kDisabled, "the window is closed");
-      }
-      if (window->Maximized()) {
-        window->Restore();
-      }
-      const platform::window::ExtentT extent {
-        .width = static_cast<std::uint32_t>(args.GetInt("width")),
-        .height = static_cast<std::uint32_t>(args.GetInt("height")),
-      };
-      window->ResizeFramebuffer(extent);
-      return CommandResult::Success({},
-        nlohmann::json {
-          { "width", extent.width },
-          { "height", extent.height },
-        });
-    },
-  }));
-  static_cast<void>(registry.Register(commands::CommandDefinition {
-    .name = std::string(kWindowModeCommand),
-    .label = "Window Mode",
-    .help = "Show the window in a frame, or borderless over its display at the "
-            "desktop resolution",
-    .params = {
-      CommandParam {
-        .name = "mode",
-        .type = ParamType::kEnum,
-        .help = "windowed or borderless",
-        .required = true,
-        .allowed_values = {
-          std::string(kWindowedMode),
-          std::string(kBorderlessMode),
-        },
-      },
-    },
-    .availability = [this](const CommandContext&) -> CommandAvailability {
-      if (!window_->GetWindow()) {
-        return { .enabled = false, .reason = "the window is closed" };
-      }
-      return {};
-    },
-    .handler
-    = [this](const CommandArgs& args, const CommandContext&) -> CommandResult {
-      const auto window = window_->GetWindow();
-      if (!window) {
-        return CommandResult::Failure(
-          ExecutionStatus::kDisabled, "the window is closed");
-      }
-      const auto& mode = args.GetString("mode");
-      if (mode == kBorderlessMode) {
-        window->EnterBorderlessFullScreen();
-      } else {
-        window->ExitFullScreen();
-      }
-      return CommandResult::Success({}, nlohmann::json { { "mode", mode } });
-    },
-  }));
-}
-
-auto HostModule::RegisterSnapshotCommand(commands::CommandRegistry& registry)
-  -> void
-{
-  using commands::CommandArgs;
-  using commands::CommandContext;
-  using commands::CommandParam;
-  using commands::CommandResult;
-  using commands::ExecutionStatus;
-  using commands::ParamType;
-  using commands::ParamValue;
-
-  auto modes = SelectableViewModes();
-  modes.insert(modes.begin(), std::string(kShownMode));
-  static_cast<void>(registry.Register(commands::CommandDefinition {
-    .name = std::string(kSnapshotCommand),
-    .label = "Snapshot",
-    .help = "Save an image of a view as a PNG file: its own image as it is "
-            "shown, or the same frame rendered in another view mode",
-    .params = {
-      CommandParam {
-        .name = "mode",
-        .type = ParamType::kEnum,
-        .help = "shown, or a view mode",
-        .default_value = ParamValue { std::string(kShownMode) },
-        .allowed_values = std::move(modes),
-      },
-      CommandParam {
-        .name = "path",
-        .type = ParamType::kPath,
-        .help = "The file to write; one in the temporary folder when empty",
-        .default_value = ParamValue { std::string {} },
-      },
-      CommandParam {
-        .name = "view",
-        .type = ParamType::kString,
-        .help = "The name of the view; the main view when empty",
-        .default_value = ParamValue { std::string {} },
-      },
-    },
-    // Waits for the image and saves it. The coroutine may outlive the module:
-    // after the request it uses only the snapshot and the platform.
-    .async_handler = [this, platform = host_.platform](CommandArgs args,
-                       CommandContext) -> co::Co<CommandResult> {
-      const auto& mode = args.GetString("mode");
-      const auto snapshot
-        = snapshots_.Take({ .view = args.GetString("view"), .mode = mode });
-      co_await snapshot->done;
-      if (!snapshot->failure.empty()) {
-        co_return CommandResult::Failure(
-          ExecutionStatus::kError, snapshot->failure);
-      }
-      const auto path = SnapshotPath(args.GetString("path"), *snapshot, mode);
-      const auto problem = co_await platform->Threads().Run(
-        [snapshot, path] -> std::string {
-          return SavePng(snapshot->image, path);
-        });
-      if (!problem.empty()) {
-        co_return CommandResult::Failure(ExecutionStatus::kError, problem);
-      }
-      co_return CommandResult::Success(path.string(),
-        nlohmann::json {
-          { "path", path.string() },
-          { "view", snapshot->view },
-          { "mode", mode },
-          { "frame", snapshot->frame.get() },
-          { "width", snapshot->image.width },
-          { "height", snapshot->image.height },
-        });
-    },
-    .result_schema = nlohmann::json {
-      { "type", "object" },
-      { "properties",
-        {
-          { "path", { { "type", "string" } } },
-          { "view", { { "type", "string" } } },
-          { "mode", { { "type", "string" } } },
-          { "frame", { { "type", "integer" } } },
-          { "width", { { "type", "integer" } } },
-          { "height", { { "type", "integer" } } },
-        }, },
-    },
-  }));
 }
 
 auto HostModule::PostLine(
@@ -409,7 +311,7 @@ auto HostModule::ApplyConsoleCVars(
   const observer_ptr<const console::Console> console) noexcept -> void
 {
   try {
-    main_view_options_ = MainViewOptions::FromConsole(*console);
+    *main_view_options_ = MainViewOptions::FromConsole(*console);
   } catch (const std::exception& ex) {
     LOG_F(
       ERROR, "{}: reading console variables failed: {}", GetName(), ex.what());
@@ -424,7 +326,7 @@ auto HostModule::OnFrameStart(const observer_ptr<engine::FrameContext> context)
   -> void
 {
   DCHECK_NOTNULL_F(context);
-  snapshots_.Collect();
+  snapshots_->Collect();
   publisher_.BeginFrame(*context);
   if (stage_.PublishStaged()) {
     StartSceneInput();
@@ -456,9 +358,9 @@ auto HostModule::OnSceneMutation(
   views_ = {};
   if (!window_ || window_->GetWindow()) {
     BuildViews(*context, views_);
-    main_view_options_.ApplyToMain(views_.views, views_.main);
+    main_view_options_->ApplyToMain(views_.views, views_.main);
   }
-  snapshots_.AddViews(views_, context->GetFrameSequenceNumber());
+  snapshots_->AddViews(views_, context->GetFrameSequenceNumber());
   co_return;
 }
 
@@ -478,7 +380,7 @@ auto HostModule::OnGuiUpdate(const observer_ptr<engine::FrameContext> context)
     = [this](std::string line, const commands::CommandSource source) -> void {
     PostLine(std::move(line), source);
   };
-  toolbar_.Draw(*host_.engine, *context, ResolveRenderer(), views_.main,
+  toolbar_->Draw(*host_.engine, *context, ResolveRenderer(), views_.main,
     console_host_.State(), run);
   console_host_.Draw(host_.engine->GetConsole(), imgui_context, run);
   co_return;

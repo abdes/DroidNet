@@ -100,8 +100,6 @@ protected:
   bool persistent_surface_state = true;
   float frame_delta_seconds = 0;
   DepthPrePassMode depth_mode = DepthPrePassMode::kOpaqueAndMasked;
-  commands::CommandRegistry fixture_commands;
-  console::Console fixture_console { observer_ptr { &fixture_commands } };
 };
 
 } // namespace oxygen::vortex::testing::exposure

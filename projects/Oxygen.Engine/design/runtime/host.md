@@ -3,7 +3,7 @@
 - **Purpose:** How a program gets a window, shows a scene in it, starts and
   ends, without writing any of this itself.
 - **Status:** Built.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-28
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -82,16 +82,16 @@ flowchart LR
 
 ### Parts
 
-| Part                                                    | It decides                                       | It refuses to                     |
-| ------------------------------------------------------- | ------------------------------------------------ | --------------------------------- |
-| [Start and end](../../src/Oxygen/Host/RunHost.h)        | In which order everything comes up and goes down | Know what the program is for      |
-| [Window](../../src/Oxygen/Host/HostWindow.h)            | When it can be drawn into, and how large it is   | Know what is drawn                |
-| [View publisher](../../src/Oxygen/Host/ViewPublisher.h) | Which textures a view gets, and for how long     | Choose views                      |
-| [Stage](../../src/Oxygen/Host/SceneStage.h)             | Which scene is shown                             | Load one                          |
-| [Host module](../../src/Oxygen/Host/HostModule.h)       | When in a frame each of these has its turn       | Decide what is shown              |
-| [Command line](../../src/Oxygen/Host/RuntimeCli.h)      | What the options that all programs share mean    | Keep options of a single program  |
-| [Snapshots](../../src/Oxygen/Host/ViewSnapshots.h)      | Which frame a picture is taken of                | Hold up a frame                   |
-| [Input commands](../../src/Oxygen/Host/InputCommands.h) | Which events a "key" or a "mouse move" is        | Know what the game does with them |
+| Part                                                             | It decides                                       | It refuses to                     |
+| ---------------------------------------------------------------- | ------------------------------------------------ | --------------------------------- |
+| [Start and end](../../src/Oxygen/Host/RunHost.h)                 | In which order everything comes up and goes down | Know what the program is for      |
+| [Window](../../src/Oxygen/Host/HostWindow.h)                     | When it can be drawn into, and how large it is   | Know what is drawn                |
+| [View publisher](../../src/Oxygen/Host/ViewPublisher.h)          | Which textures a view gets, and for how long     | Choose views                      |
+| [Stage](../../src/Oxygen/Host/SceneStage.h)                      | Which scene is shown                             | Load one                          |
+| [Host module](../../src/Oxygen/Host/HostModule.h)                | When in a frame each of these has its turn       | Decide what is shown              |
+| [Command line](../../src/Oxygen/Host/RuntimeCli.h)               | What the options that all programs share mean    | Keep options of a single program  |
+| [Snapshots](../../src/Oxygen/Host/Internal/ViewSnapshots.h)      | Which frame a picture is taken of                | Hold up a frame                   |
+| [Input commands](../../src/Oxygen/Host/Internal/InputCommands.h) | Which events a "key" or a "mouse move" is        | Know what the game does with them |
 
 What they promise:
 
@@ -114,16 +114,23 @@ class HarbourModule final : public host::HostModule {
   }
 };
 
-return host::RunHost(config, [](AsyncEngine& engine, host::HostContext& host) {
-  host::RegisterRequiredModule(
-    engine, std::make_unique<HarbourModule>(host));
-});
+return host::RunHost(path_finder, config,
+  [](AsyncEngine& engine, host::HostContext& host) {
+    host::RegisterRequiredModule(
+      engine, std::make_unique<HarbourModule>(host));
+    host::RegisterRequiredModule(engine,
+      std::make_unique<vortex::Renderer>(
+        host.gfx_weak, renderer_config, capabilities));
+  });
 ```
 
-This is a whole program, with a window that can change its size, a toolbar, a
-console and [remote control](remote-control.md). Everything else that a module
-can decide has a default: the title of the window, what happens when a scene
-appears, which layers come on top.
+The program says where its files are, which includes its
+[workspace](workspace.md#which-game-it-is). It brings the renderer, because it
+knows which of its abilities it needs. This is a whole program, with a window
+that can change its size, a toolbar, a console and
+[remote control](remote-control.md). Everything else that a module can decide
+has a default: the title of the window, what happens when a scene appears, which
+layers come on top.
 
 **The context** is what the host hands to the modules of the program: the
 platform, the engine, the input, the [dispatcher](commands.md#when-it-runs), the
@@ -287,11 +294,12 @@ is open.
 ### Settings that stay
 
 The variables, the history of the console and what a program saves itself belong
-to the program, and not to its window. When it runs twice, the second one would
-write over what the first one has changed (H9). So the first one takes the
-folder for itself. The second one reads the settings, says in the log that it
-will not save them, and does not. When the first one ends, even by being killed,
-the folder is free again.
+to the program, and not to its window. They are in its
+[workspace](workspace.md). When it runs twice, the second one would write over
+what the first one has changed (H9). So the first one takes the folder for
+itself. The second one reads the settings, says in the log that it will not save
+them, and does not. When the first one ends, even by being killed, the folder is
+free again.
 
 ## Decisions
 
@@ -328,26 +336,30 @@ the folder is free again.
 Commands of the host. All of them are listed with their parameters by
 `cmd.list`:
 
-| Command                                 | What it does                                                                                                                                                     |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host.window.size`                      | `width` and `height` in physical pixels                                                                                                                          |
-| `host.window.mode`                      | `windowed`, or `borderless` over the whole display, at the resolution of the desktop                                                                             |
-| `host.snapshot`                         | `mode` (`shown`, or a view mode), `path` (or a file in the temporary folder), `view` (or the main one). Gives `path`, `view`, `mode`, `frame`, `width`, `height` |
-| `input.key`                             | `key`, by its name in the [input assets](../content/input-assets.md), `action` (`tap`, `press`, `release`), `frames`                                             |
-| `input.mouse.button`                    | `button` (`left`, `right`, `middle`, `extra1`, `extra2`), `action`, `frames`                                                                                     |
-| `input.mouse.move`, `input.mouse.wheel` | `dx`, `dy`                                                                                                                                                       |
+| Command                                 | What it does                                                                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `host.window.size`                      | `width` and `height` in physical pixels                                                                                                                                                                      |
+| `host.window.mode`                      | `windowed`, or `borderless` over the whole display, at the resolution of the desktop                                                                                                                         |
+| `host.snapshot`                         | `mode` (`shown`, or a view mode), `path` (a plain name, or none, is a file in the [captures](workspace.md#a-plain-name)), `view` (or the main one). Gives `path`, `view`, `mode`, `frame`, `width`, `height` |
+| `input.key`                             | `key`, by its name in the [input assets](../content/input-assets.md), `action` (`tap`, `press`, `release`), `frames`                                                                                         |
+| `input.mouse.button`                    | `button` (`left`, `right`, `middle`, `extra1`, `extra2`), `action`, `frames`                                                                                                                                 |
+| `input.mouse.move`, `input.mouse.wheel` | `dx`, `dy`                                                                                                                                                                                                   |
 
 ### Command line
 
 A program takes those of the shared options that it wants. `--help` lists them,
 and `help-advanced` the rarer ones. What is given here wins over what was saved.
 
-| Options                                                 | What for                                                            |
-| ------------------------------------------------------- | ------------------------------------------------------------------- |
-| `--frames`, `--fps`, `--vsync`                          | How many frames, and [how fast](../engine/time.md)                  |
-| `--resolution`, `--fullscreen`                          | The window                                                          |
-| `--gpu`, `--gpu-id`, `--require-display`, `--list-gpus` | Which graphics card. The list can be had as JSON                    |
-| `--debug-layer`, `--aftermath`                          | Help with mistakes on the graphics card. Only one of them at a time |
-| `--capture-provider`, and the other `--capture-…`       | Take a frame for RenderDoc or PIX, also by itself from a frame on   |
-| `--control`, `--control-name`                           | [Remote control](remote-control.md)                                 |
-| `--optimize-scripts`                                    | Scripts run fast. `=false` helps with mistakes in them              |
+| Options                                                 | What for                                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--frames`                                              | How many frames                                                                                                                            |
+| `-c`, `--cvar name=value`                               | Sets a variable [for this run](workspace.md#what-stays-from-one-run-to-the-next). Can be repeated. A name that does not exist is a warning |
+| `-r`, `--fps`, and `-s`, `--vsync`                      | Short for `--cvar` with [`ngin.target_fps`](../engine/time.md) and `gfx.vsync`                                                             |
+| `-L`, `--log-file`                                      | Writes the log also [to a file](workspace.md#the-log-in-a-file)                                                                            |
+| `--workspace`                                           | [Where the files of the program are](workspace.md)                                                                                         |
+| `--resolution`, `--fullscreen`                          | The window                                                                                                                                 |
+| `--gpu`, `--gpu-id`, `--require-display`, `--list-gpus` | Which graphics card. The list can be had as JSON                                                                                           |
+| `--debug-layer`, `--aftermath`                          | Help with mistakes on the graphics card. Only one of them at a time                                                                        |
+| `--capture-provider`, and the other `--capture-…`       | Take a frame for RenderDoc or PIX, also by itself from a frame on                                                                          |
+| `--control`, `--control-name`                           | [Remote control](remote-control.md)                                                                                                        |
+| `--optimize-scripts`                                    | Scripts run fast. `=false` helps with mistakes in them                                                                                     |

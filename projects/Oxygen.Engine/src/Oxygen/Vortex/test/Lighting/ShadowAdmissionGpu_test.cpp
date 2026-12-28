@@ -1108,8 +1108,7 @@ namespace {
     RetainedShadowReadbackSurvivesUnsubmittedFrameSlotRollovers)
   {
     // It counts the textures of the maps that somebody reads.
-    ASSERT_EQ(
-      fixture_console.Execute("vtx.local_shadows.still_maps false").status,
+    ASSERT_EQ(console_.Execute("vtx.local_shadows.still_maps false").status,
       commands::ExecutionStatus::kOk);
     auto light = scene->CreateNode("Retained capture spot");
     ASSERT_TRUE(light.GetLight<scene::SpotLight>().Attach({

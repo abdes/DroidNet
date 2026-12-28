@@ -95,7 +95,7 @@ public:
   }
 
 private:
-  std::vector<Entry> entries_ {};
+  std::vector<Entry> entries_;
 };
 
 } // namespace oxygen::console

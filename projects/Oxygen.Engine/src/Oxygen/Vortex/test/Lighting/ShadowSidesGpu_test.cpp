@@ -442,7 +442,7 @@ namespace {
     const auto allocated
       = renderer_->GetLightingAllocationBudget()->Snapshot().allocated.get();
     constexpr auto kBytesPerMebibyte = 1024ULL * 1024ULL;
-    ASSERT_EQ(fixture_console
+    ASSERT_EQ(console_
                 .Execute("vtx.lighting.memory_limit_mib "
                   + std::to_string(allocated * 8U / 7U / kBytesPerMebibyte))
                 .status,

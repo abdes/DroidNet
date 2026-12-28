@@ -4,6 +4,18 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # ===-----------------------------------------------------------------------===#
 
+# -- Library Link Test ---------------------------------------------------------
+
+add_executable("Oxygen.Control.LinkTest" "Link_test.cpp")
+set_target_properties(
+  "Oxygen.Control.LinkTest"
+  PROPERTIES
+    FOLDER
+      "Testing"
+)
+target_link_libraries("Oxygen.Control.LinkTest" PRIVATE oxygen::control)
+add_test(NAME "Oxygen.Control.LinkTest" COMMAND "Oxygen.Control.LinkTest")
+
 # -- GTest Test Programs -------------------------------------------------------
 
 include(GTestHelpers)

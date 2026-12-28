@@ -72,8 +72,9 @@ struct HostContext {
   //! The control server's launch label; shown in the window title so a
   //! person can tell instances apart. Empty without one.
   std::string instance_name;
-  //! False when another instance of the application owns its saved state;
-  //! this instance then must not save settings of its own.
+  //! False when this instance must not save settings of its own: another
+  //! instance of the application owns the saved state, or its folder cannot be
+  //! written.
   bool owns_persistence { true };
 
   graphics::SharedTransferQueueStrategy queue_strategy;

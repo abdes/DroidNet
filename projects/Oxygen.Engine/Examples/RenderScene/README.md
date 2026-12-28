@@ -215,7 +215,7 @@ require an exact name match.
 | Option                                    | Purpose                                                                                                                                                 |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--verify-hashes=true`                    | Enable mounted-content hash verification.                                                                                                               |
-| `--cvars-archive <path>`                  | Use a separate persisted CVar archive.                                                                                                                  |
+| `--workspace <folder>`                    | Keep the settings, console variables and captures of this run in another folder.                                                                        |
 | `--directional-shadows conventional\|vsm` | Directional shadow policy; default is conventional.                                                                                                     |
 | `--hot-reload=false`                      | Disable disk script hot reload for a controlled run.                                                                                                    |
 | `--environment-profile <key>`             | Select `scene`, `custom`, `outdoor-sunny`, `outdoor-cloudy`, `foggy-daylight`, `outdoor-dawn`, or `outdoor-dusk` for this run.                          |
@@ -364,24 +364,24 @@ for speed.
 
 ## Settings and repeatable runs
 
-The installed SDK saves `demo_settings.json` beside this guide. Checkout runs
-save it in `Examples/RenderScene`. It stores mounts, active scene, camera poses
-by name, exposure, environment, rendering/debug choices and panels. Camera names
-can recur across scenes. **Reset Camera Position** restores the loaded camera's
-initial pose; `--scene` leaves the other saved preferences in place. Automatic
-exposure uses mode `2`, manual EV mode `0`; solid rendering is
+RenderScene keeps `settings/demo_settings.json` in its
+[workspace](../../design/runtime/workspace.md),
+`%LOCALAPPDATA%/Oxygen/games/render-scene`. It stores mounts, active scene,
+camera poses by name, exposure, environment, rendering/debug choices and panels.
+Camera names can recur across scenes. **Reset Camera Position** restores the
+loaded camera's initial pose; `--scene` leaves the other saved preferences in
+place. Automatic exposure uses mode `2`, manual EV mode `0`; solid rendering is
 `rendering.view_mode = "solid"`. Allow exposure to settle before judging
 brightness.
 
 CLI profile/preview options apply to the current run. Explicit UI edits persist.
-`--cvars-archive <path>` selects a separate CVar archive; it does not redirect
-demo settings. Keep real settings unchanged while another RenderScene process
-can save them on shutdown.
+While another RenderScene runs, a second one uses the same settings and does not
+save them.
 
-For a repeatable application run, close RenderScene, save the settings file
-outside the source tree, and use identical camera, exposure, source mounts and
-environment for each comparison. Restore the saved bytes afterward. Scene
-scripts resolve against the Content source root; use `--hot-reload=false` when
+For a repeatable application run, use `--workspace` with a folder of its own.
+Put the settings for the comparison into its `settings`, so that camera,
+exposure, source mounts and environment are the same each time. Scene scripts
+resolve against the Content source root; use `--hot-reload=false` when
 evaluating cooked script behavior. Camera navigation input is created by
 DemoShell, while authored scene input contexts are cooked and hydrated with
 their content.
@@ -395,7 +395,7 @@ A build configured with `OXYGEN_BUILD_UI_TESTS` supports isolated settings:
    to the copied file. Set `OXYGEN_UI_TEST_FILTER` to a test name, such as
    `model_import_record` for a settings file with model import records
    configured.
-3. Run the existing executable with `--cvars-archive` pointing into that
+3. Run the existing executable with `--workspace` naming a folder in that
    directory.
 4. Require a successful exit and a nonempty, passing `results.xml`. Remove those
    environment variables from the shell after the run.

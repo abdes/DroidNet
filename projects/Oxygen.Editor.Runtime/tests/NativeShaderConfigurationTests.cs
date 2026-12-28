@@ -18,26 +18,22 @@ public sealed class NativeShaderConfigurationTests
     {
         using var fixture = new Fixture();
         var settings = new EngineStartupSettings();
-        settings.Renderer.PathFinder.WorkspaceRootPath = fixture.Root;
+        settings.Engine.PathFinder.WorkspaceRootPath = fixture.Root;
         var config = NativeEngineSession.CreateConfig(settings, editorCVarsArchivePath: null, fixture.RuntimeLibrary);
         _ = config.Engine.PathFinder.ShaderLibraryPath.Should().Be(fixture.Archive);
-        _ = config.Renderer.PathFinder.ShaderLibraryPath.Should().Be(fixture.Archive);
         _ = config.Engine.PathFinder.EngineContentPakPath.Should().Be(fixture.Installation.EngineContentPakPath);
         _ = settings.Engine.PathFinder.ShaderLibraryPath.Should().BeNull();
-        _ = settings.Renderer.PathFinder.ShaderLibraryPath.Should().BeNull();
     }
 
-    /// <summary>Explicit development archives keep their native path-resolution semantics.</summary>
+    /// <summary>An explicit development archive keeps its native path-resolution semantics.</summary>
     [TestMethod]
-    public void ExplicitArchivesRemainIndependent()
+    public void ExplicitArchiveIsKept()
     {
         using var fixture = new Fixture();
         var settings = new EngineStartupSettings();
         settings.Engine.PathFinder.ShaderLibraryPath = "custom/engine.bin";
-        settings.Renderer.PathFinder.ShaderLibraryPath = "custom/renderer.bin";
         var config = NativeEngineSession.CreateConfig(settings, editorCVarsArchivePath: null, fixture.RuntimeLibrary);
         _ = config.Engine.PathFinder.ShaderLibraryPath.Should().Be("custom/engine.bin");
-        _ = config.Renderer.PathFinder.ShaderLibraryPath.Should().Be("custom/renderer.bin");
     }
 
     /// <summary>Source mounts reach the native path finder by name, so external scripts resolve their mount paths.</summary>

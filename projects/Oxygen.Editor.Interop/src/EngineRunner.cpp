@@ -146,9 +146,6 @@ namespace Oxygen::Interop {
       if (engine_cfg->Graphics != nullptr) {
         editor_cfg->Platform->Headless = engine_cfg->Graphics->Headless;
       }
-      if (engine_cfg->PathFinder != nullptr) {
-        editor_cfg->Renderer->PathFinder = engine_cfg->PathFinder;
-      }
     }
     return CreateEngine(editor_cfg, swapChainPanel);
   }

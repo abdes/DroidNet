@@ -642,9 +642,7 @@ NOLINT_TEST_F(
         vortex::internal::RendererTagFactory::Get(),
         frame::Slot { (attempt + 1U) % 3U });
       textures->OnFrameStart();
-      ctx_.frame_sequence = frame::SequenceNumber {
-        ctx_.frame_sequence.get() + 1U,
-      };
+      ++ctx_.frame_sequence;
       ready = processor.RefreshSkyLightProducts(
         ready.probe_state, ctx_, stable, {}, textures);
     }
@@ -700,9 +698,7 @@ NOLINT_TEST_F(
     }
     stable.view_products.sky_light.cubemap_resource
       = content::ResourceKey { 991U };
-    ctx_.frame_sequence = frame::SequenceNumber {
-      ctx_.frame_sequence.get() + 1U,
-    };
+    ++ctx_.frame_sequence;
     const auto pending = processor.RefreshSkyLightProducts(
       ready.probe_state, ctx_, stable, {}, textures);
     EXPECT_FALSE(pending.probe_state.valid);
@@ -745,9 +741,7 @@ NOLINT_TEST_F(ExposureGpuTest,
   auto processor = environment::internal::IblProcessor(*renderer_);
   auto stable = environment::internal::StableAtmosphereState {};
   const auto refresh = [&](const EnvironmentProbeState& previous) -> auto {
-    ctx_.frame_sequence = frame::SequenceNumber {
-      ctx_.frame_sequence.get() + 1U,
-    };
+    ++ctx_.frame_sequence;
     stable.view_products.sky_light = model;
     return processor.RefreshSkyLightProducts(
       previous, ctx_, stable, {}, textures);

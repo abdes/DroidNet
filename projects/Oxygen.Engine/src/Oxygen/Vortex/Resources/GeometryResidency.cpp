@@ -172,7 +172,7 @@ private:
     //! The pieces of this attempt that are still on their way.
     std::uint32_t open_pieces { 0U };
     //! The frame in which sending failed last. It is not tried twice in one.
-    std::uint64_t failed_frame { 0U };
+    frame::SequenceNumber failed_frame { 0U };
     bool given_up { false };
   };
 
@@ -238,7 +238,7 @@ private:
   //! Those that are not sent in full yet, in the order of asking.
   std::list<sceneprep::GeometryHandle> sending_;
   std::list<Piece> pieces_;
-  std::uint64_t frame_ { 1U };
+  frame::SequenceNumber frame_ { frame::kFirstSequenceNumber };
   std::size_t frame_bytes_ { 0U };
   std::uint64_t sent_bytes_ { 0U };
   bool sending_fails_ { false };
@@ -429,7 +429,7 @@ auto GeometryResidency::Impl::Begin(
   }
   ++entry.attempt;
   entry.open_pieces = 0U;
-  entry.failed_frame = 0U;
+  entry.failed_frame = frame::SequenceNumber { 0U };
   entry.vertices = {};
   entry.indices = {};
   entry.source.reset();

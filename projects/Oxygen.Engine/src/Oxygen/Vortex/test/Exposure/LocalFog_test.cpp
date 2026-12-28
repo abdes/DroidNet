@@ -511,12 +511,10 @@ NOLINT_TEST_F(ExposureGpuTest, AuthoredLocalFogPreservesRadiometryThroughUpload)
     kPhase1DefaultRuntimeCapabilityFamilies
       | RendererCapabilityFamily::kEnvironmentLighting);
   pass_ = std::make_unique<postprocess::ExposurePass>(*renderer_);
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
   renderer_->RegisterConsoleBindings(observer_ptr {
-    &console,
+    &console_,
   });
-  ASSERT_EQ(console.Execute("vtx.local_fog.global_start_distance_m 0").status,
+  ASSERT_EQ(console_.Execute("vtx.local_fog.global_start_distance_m 0").status,
     commands::ExecutionStatus::kOk);
   auto fog_scene
     = std::make_shared<scene::Scene>("Local fog radiometric domain");

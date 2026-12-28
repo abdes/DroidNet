@@ -5,35 +5,31 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstdint>
-#include <fstream>
 #include <optional>
 
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Testing/ScopedTempDir.h>
 
 namespace {
 
 using oxygen::commands::CommandContext;
-using oxygen::commands::CommandDefinition;
 using oxygen::commands::CommandFlags;
 using oxygen::commands::CommandResult;
 using oxygen::commands::ExecutionStatus;
-using oxygen::console::Console;
 using oxygen::console::CVarFlags;
+using oxygen::console::testing::ConsoleTest;
 
-NOLINT_TEST(ConsoleExecution, SupportsCommandChaining)
+class ConsoleExecution : public ConsoleTest { };
+
+NOLINT_TEST_F(ConsoleExecution, SupportsCommandChaining)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
   bool was_called = false;
 
-  ASSERT_TRUE(console
+  ASSERT_TRUE(console_
       .RegisterCVar({
         .name = "sys.val",
         .help = "System value",
@@ -44,7 +40,7 @@ NOLINT_TEST(ConsoleExecution, SupportsCommandChaining)
       })
       .IsValid());
 
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({
         .name = "sys.mark",
         .help = "Mark command",
@@ -59,51 +55,16 @@ NOLINT_TEST(ConsoleExecution, SupportsCommandChaining)
       })
       .IsValid());
 
-  const auto result = console.Execute("sys.val 4; sys.mark");
+  const auto result = console_.Execute("sys.val 4; sys.mark");
   EXPECT_EQ(result.status, ExecutionStatus::kOk);
   EXPECT_TRUE(was_called);
-  EXPECT_EQ(std::get<int64_t>(console.FindCVar("sys.val")->current_value), 4);
+  EXPECT_EQ(std::get<int64_t>(console_.FindCVar("sys.val")->current_value), 4);
 }
 
-NOLINT_TEST(ConsoleExecution, SupportsScriptExecution)
+NOLINT_TEST_F(ConsoleExecution, HandlesExecutionErrorsInChains)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(console
-      .RegisterCVar({
-        .name = "r.exposure",
-        .help = "Exposure",
-        .default_value = 1.0,
-        .flags = CVarFlags::kNone,
-        .min_value = std::nullopt,
-        .max_value = std::nullopt,
-      })
-      .IsValid());
-
-  const oxygen::testing::ScopedTempDir temp_dir;
-  const auto script_path = temp_dir.File("oxygen_console_script.cfg");
-  {
-    std::ofstream script { script_path };
-    script << "# comment\n";
-    script << "// double slash comment\n";
-    script << "r.exposure 2.5\n";
-  }
-
-  const auto result
-    = console.Execute("exec \"" + script_path.generic_string() + "\"");
-  EXPECT_EQ(result.status, ExecutionStatus::kOk);
-
-  const auto snapshot = console.FindCVar("r.exposure");
-  ASSERT_NE(snapshot, nullptr);
-  EXPECT_DOUBLE_EQ(std::get<double>(snapshot->current_value), 2.5);
-}
-
-NOLINT_TEST(ConsoleExecution, HandlesExecutionErrorsInChains)
-{
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
   int call_count = 0;
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({
         .name = "cmd.inc",
         .help = "Increment",
@@ -118,7 +79,7 @@ NOLINT_TEST(ConsoleExecution, HandlesExecutionErrorsInChains)
       })
       .IsValid());
 
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({
         .name = "cmd.fail",
         .help = "Fails",
@@ -130,22 +91,19 @@ NOLINT_TEST(ConsoleExecution, HandlesExecutionErrorsInChains)
       .IsValid());
 
   // The whole line is checked before anything runs: a typo runs nothing.
-  const auto unknown = console.Execute("cmd.inc; unknown.cmd; cmd.inc");
+  const auto unknown = console_.Execute("cmd.inc; unknown.cmd; cmd.inc");
   EXPECT_EQ(unknown.status, ExecutionStatus::kNotFound);
   EXPECT_EQ(call_count, 0);
 
   // A command that fails while running stops the rest of the line.
-  const auto failed = console.Execute("cmd.inc; cmd.fail; cmd.inc");
+  const auto failed = console_.Execute("cmd.inc; cmd.fail; cmd.inc");
   EXPECT_EQ(failed.status, ExecutionStatus::kError);
   EXPECT_EQ(call_count, 1);
 }
 
-NOLINT_TEST(ConsoleExecution, ProvidesBuiltinHelpFindAndList)
+NOLINT_TEST_F(ConsoleExecution, ProvidesBuiltinHelpFindAndList)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({
         .name = "sys.custom",
         .help = "Custom command help",
@@ -159,15 +117,15 @@ NOLINT_TEST(ConsoleExecution, ProvidesBuiltinHelpFindAndList)
       })
       .IsValid());
 
-  const auto list_result = console.Execute("list commands");
+  const auto list_result = console_.Execute("list commands");
   EXPECT_EQ(list_result.status, ExecutionStatus::kOk);
   EXPECT_NE(list_result.output.find("sys.custom"), std::string::npos);
 
-  const auto help_result = console.Execute("help sys.custom");
+  const auto help_result = console_.Execute("help sys.custom");
   EXPECT_EQ(help_result.status, ExecutionStatus::kOk);
   EXPECT_NE(help_result.output.find("Custom command help"), std::string::npos);
 
-  const auto find_result = console.Execute("find custom");
+  const auto find_result = console_.Execute("find custom");
   EXPECT_EQ(find_result.status, ExecutionStatus::kOk);
   EXPECT_NE(find_result.output.find("sys.custom"), std::string::npos);
 }

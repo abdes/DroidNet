@@ -12,8 +12,14 @@ share these runtime controls:
 | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `--resolution 1920x1080` | Request an exact framebuffer size in physical pixels, accounting for DPI.                                  |
 | `--fullscreen true`      | Use fullscreen; with `--resolution`, select a matching display mode at its highest available refresh rate. |
-| `--fps 0`                | Disable the engine's frame-rate target.                                                                    |
-| `--vsync false`          | Present without synchronization, using tearing when the DXGI swap chain supports it.                       |
+| `--fps 0`                | Disable the engine's frame-rate target; short for `--cvar ngin.target_fps=0`.                              |
+| `--vsync false`          | Present without synchronization, using tearing when the swap chain supports it; `--cvar gfx.vsync=false`.  |
+| `--cvar name=value`      | Set a console variable for this run, from its first frame. Can be repeated.                                |
+| `--workspace <folder>`   | Keep settings and captures of this run there. A new folder starts with the usual settings.                 |
+
+Each example keeps its settings, console variables and captures in its
+[workspace](../design/runtime/workspace.md),
+`%LOCALAPPDATA%/Oxygen/games/<name>`. The log names it at the start.
 
 The resolution separator accepts either `x` or `X` (`1920x1080` or `1920X1080`).
 Fullscreen without a resolution retains desktop-mode behavior. An unavailable

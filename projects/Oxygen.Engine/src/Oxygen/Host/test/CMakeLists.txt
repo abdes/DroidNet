@@ -24,7 +24,7 @@ set_target_properties(
       "Testing"
 )
 target_link_libraries("Oxygen.Host.LinkTest" PRIVATE oxygen::host)
-add_test(NAME "Oxygen.Host Link Test" COMMAND "Oxygen.Host.LinkTest")
+add_test(NAME "Oxygen.Host.LinkTest" COMMAND "Oxygen.Host.LinkTest")
 
 # -- GTest Test Programs -------------------------------------------------------
 
@@ -40,6 +40,8 @@ m_gtest_program(
     "RuntimeCli_test.cpp"
     "SceneInput_test.cpp"
     "SceneStage_test.cpp"
+    "SnapshotCommand_test.cpp"
+    "ViewPublisher_test.cpp"
     "ViewSnapshots_test.cpp"
 )
 target_link_libraries(
@@ -51,3 +53,7 @@ target_link_libraries(
     spng::spng_static
 )
 add_dependencies(Oxygen.Host.Host.Tests oxygen-graphics-headless)
+
+# Runs whole programs with the headless backend, one after the other.
+m_gtest_program(RunHost SOURCES "RunHost_test.cpp")
+add_dependencies(Oxygen.Host.RunHost.Tests oxygen-graphics-headless)

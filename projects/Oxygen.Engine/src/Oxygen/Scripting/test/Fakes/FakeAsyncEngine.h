@@ -19,6 +19,7 @@
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Scripting/test/Fakes/FakeScriptCompilationService.h>
 
@@ -109,9 +110,9 @@ public:
   auto Pause() -> void override { paused_ = true; }
   auto Resume() -> void override { paused_ = false; }
   auto IsPaused() const -> bool override { return paused_; }
-  auto Step(std::uint32_t /*frames*/) -> void override { paused_ = true; }
+  auto Step(frame::Count /*frames*/) -> void override { paused_ = true; }
   auto IsSessionRequested() const -> bool override { return false; }
-  auto GetPendingSteps() const -> std::uint32_t override { return 0U; }
+  auto GetPendingSteps() const -> frame::Count override { return {}; }
   auto BeginSession() -> bool override
   {
     if (session_ != SessionState::kNone) {
@@ -195,14 +196,14 @@ private:
     -> std::shared_ptr<const PathFinderConfig>
   {
     const auto cwd = ResolveWorkingDirectory();
-    return PathFinderConfig::Create().WithWorkspaceRoot(cwd).BuildShared();
+    return PathFinderConfig::Create().WithEngineRoot(cwd).BuildShared();
   }
 
   EngineConfig config_ {};
   std::shared_ptr<const PathFinderConfig> path_finder_config_;
   PathFinder path_finder_;
   commands::CommandRegistry commands_;
-  console::Console console_ { observer_ptr { &commands_ } };
+  console::Console console_ { observer_ptr { &commands_ }, path_finder_ };
   FakeScriptCompilationService compilation_service_ {};
   bool running_ { true };
   observer_ptr<content::IAssetLoader> asset_loader_;

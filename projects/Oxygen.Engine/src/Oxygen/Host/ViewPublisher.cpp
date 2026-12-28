@@ -220,23 +220,22 @@ auto ViewPublisher::Publish(
   if (!ResolveRenderer()) {
     return;
   }
-  const auto frame = observer_ptr { &context };
   if ((window_ != nullptr && !HasLiveWindow()) || !context.GetScene()) {
-    ReleaseInactiveViews(frame, {});
+    ReleaseInactiveViews(context, {});
     return;
   }
 
-  std::vector<ViewId> published;
-  published.reserve(views.views.size() + views.offscreen.size());
+  std::vector<ViewId> present;
+  present.reserve(views.views.size() + views.offscreen.size());
   for (const auto& group :
     { std::span(views.views), std::span(views.offscreen) }) {
     for (const auto& view : group) {
       if (SceneCameraOf(view) != nullptr) {
-        published.push_back(view.id);
+        present.push_back(view.id);
       }
     }
   }
-  ReleaseInactiveViews(frame, published);
+  ReleaseInactiveViews(context, present);
 
   for (const auto& view : views.views) {
     const auto camera = SceneCameraOf(view);
@@ -283,6 +282,7 @@ auto ViewPublisher::PublishView(engine::FrameContext& context,
     LOG_F(WARNING, "Skip publishing view {}: no framebuffer", view.id.get());
     return;
   }
+  published_views_.insert(view.id);
   ResolveRenderer()->PublishRuntimeCompositionView(context,
     vortex::Renderer::RuntimeViewPublishInput {
       .composition_view = std::move(normalized),
@@ -327,10 +327,11 @@ auto ViewPublisher::Compose(const ExtraLayersHandler& extra_layers) -> void
 auto ViewPublisher::Shutdown() -> void
 {
   if (const auto renderer = ResolveRenderer()) {
-    for (const auto& [_, view_id] : view_ids_) {
+    for (const auto view_id : published_views_) {
       renderer->RemovePublishedRuntimeView(view_id);
     }
   }
+  published_views_.clear();
   ClearSceneTargets();
   view_ids_.clear();
   layers_.clear();
@@ -369,40 +370,35 @@ auto ViewPublisher::GetOrCreateViewId(const std::string_view name) -> ViewId
 }
 
 auto ViewPublisher::ReleaseInactiveViews(
-  const observer_ptr<engine::FrameContext> context,
-  const std::span<const ViewId> retained) -> void
+  engine::FrameContext& context, const std::span<const ViewId> present) -> void
 {
   const auto renderer = ResolveRenderer();
   if (!renderer) {
     return;
   }
-  for (const auto& [_, view_id] : view_ids_) {
-    if (std::ranges::find(retained, view_id) != retained.end()) {
-      continue;
+  std::erase_if(published_views_, [&](const ViewId view_id) -> bool {
+    if (std::ranges::contains(present, view_id)) {
+      return false;
     }
-    if (context != nullptr && retain_inactive_view_
-      && retain_inactive_view_(view_id)) {
+    if (retain_inactive_view_ && retain_inactive_view_(view_id)) {
       // Keep the view's history; it publishes no outputs this frame.
       const auto published = renderer->ResolvePublishedRuntimeViewId(view_id);
       if (published != kInvalidViewId) {
-        auto inactive = context->GetViewContext(published);
+        auto inactive = context.GetViewContext(published);
         inactive.render_target = {};
         inactive.composite_source = {};
-        context->UpdateView(published, std::move(inactive));
-        continue;
+        context.UpdateView(published, std::move(inactive));
+        return false;
       }
     }
-    if (context != nullptr) {
-      renderer->RemovePublishedRuntimeView(*context, view_id);
-    } else {
-      renderer->RemovePublishedRuntimeView(view_id);
-    }
+    renderer->RemovePublishedRuntimeView(context, view_id);
     if (const auto it = scene_targets_.find(view_id);
       it != scene_targets_.end()) {
       RetireSceneTarget(it->second);
       scene_targets_.erase(it);
     }
-  }
+    return true;
+  });
 }
 
 auto ViewPublisher::EnsureSceneTarget(

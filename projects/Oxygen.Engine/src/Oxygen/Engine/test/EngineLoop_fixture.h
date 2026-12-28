@@ -28,6 +28,7 @@
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace oxygen::engine::test {
 
@@ -100,7 +101,8 @@ protected:
   {
     config.load_console_state = false;
     config.save_console_state = false;
-    engine_ = std::make_shared<AsyncEngine>(loop_.platform, gfx_, config);
+    engine_ = std::make_shared<AsyncEngine>(
+      loop_.platform, gfx_, oxygen::testing::MakeTestPathFinder(), config);
     ASSERT_EQ(co::Run(loop_, Main()), EXIT_SUCCESS);
   }
 

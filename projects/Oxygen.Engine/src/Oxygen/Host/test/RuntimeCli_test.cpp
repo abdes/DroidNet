@@ -5,33 +5,39 @@
 //===----------------------------------------------------------------------===//
 
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include <nlohmann/json.hpp>
-
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Clap/Cli.h>
 #include <Oxygen/Clap/Command.h>
 #include <Oxygen/Clap/CommandLineContext.h>
 #include <Oxygen/Clap/Fluent/CommandBuilder.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
-#include <Oxygen/Graphics/Common/GraphicsCapabilities.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RuntimeCli.h>
-#include <Oxygen/Loader/GraphicsBackendLoader.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedLogCapture.h>
+#include <Oxygen/Testing/TempDirTest.h>
 
 namespace {
 
 using oxygen::FrameCaptureInitMode;
 using oxygen::FrameCaptureProvider;
+using oxygen::PathFinder;
+using oxygen::PathFinderConfig;
 using oxygen::clap::CmdLineArgumentsError;
 using oxygen::clap::Command;
 using oxygen::clap::CommandBuilder;
@@ -39,22 +45,20 @@ using oxygen::clap::CommandLineContext;
 using oxygen::console::CVarValue;
 using oxygen::host::ApplyRuntimeCli;
 using oxygen::host::BuildCli;
-using oxygen::host::FormatGraphicsAdapters;
-using oxygen::host::FormatGraphicsAdaptersJson;
 using oxygen::host::HostConfig;
 using oxygen::host::MakeAdvancedCaptureOptions;
 using oxygen::host::MakeCaptureOptions;
 using oxygen::host::MakeGraphicsAdapterOptions;
 using oxygen::host::MakeGraphicsToolingOptions;
+using oxygen::host::MakePathFinder;
 using oxygen::host::MakeRuntimeOptions;
 using oxygen::host::ParseWindowResolution;
 using oxygen::host::RuntimeCliError;
 using oxygen::host::RuntimeCliState;
 using oxygen::host::RuntimeOptionSet;
+using oxygen::testing::ScopedLogCapture;
 
-constexpr std::uint32_t kDefaultFps = 100U;
-
-class RuntimeCliTest : public testing::Test {
+class RuntimeCliTest : public oxygen::testing::TempDirTest {
 protected:
   auto Parse(std::initializer_list<const char*> arguments,
     const RuntimeOptionSet selection = {}) -> CommandLineContext
@@ -74,8 +78,23 @@ protected:
 
   auto ParseAndApply(std::initializer_list<const char*> arguments) -> void
   {
-    const auto context = Parse(arguments);
-    ApplyRuntimeCli(context, state_, config_);
+    state_ = {};
+    static_cast<void>(Parse(arguments));
+    path_finder_.emplace(MakePathFinder(state_, paths_));
+    ApplyRuntimeCli(state_, *path_finder_, config_);
+  }
+
+  //! The variables that `arguments` set, as `name=value`.
+  auto StartupCVars(std::initializer_list<const char*> arguments)
+    -> std::vector<std::string>
+  {
+    config_.startup_cvars = {};
+    ParseAndApply(arguments);
+    auto assignments = std::vector<std::string> {};
+    for (const auto& [name, stamped] : config_.startup_cvars.Entries()) {
+      assignments.push_back(name + "=" + std::get<std::string>(stamped.value));
+    }
+    return assignments;
   }
 
   [[nodiscard]] auto FindCVar(const std::string_view name) const
@@ -92,9 +111,19 @@ protected:
   [[nodiscard]] auto Config() const -> const HostConfig& { return config_; }
   auto MutableConfig() -> HostConfig& { return config_; }
 
+  //! The paths that the program has before its command line is read.
+  auto SetPaths(PathFinderConfig paths) -> void { paths_ = std::move(paths); }
+  //! The paths after `ParseAndApply`.
+  [[nodiscard]] auto Paths() const -> const PathFinder&
+  {
+    return path_finder_.value();
+  }
+
 private:
-  RuntimeCliState state_ { .target_fps = kDefaultFps };
+  RuntimeCliState state_ {};
   HostConfig config_ {};
+  PathFinderConfig paths_ {};
+  std::optional<PathFinder> path_finder_;
   std::unique_ptr<oxygen::clap::Cli> cli_;
   std::vector<const char*> argv_;
 };
@@ -119,8 +148,6 @@ NOLINT_TEST_F(RuntimeCliTest, NoArgumentsKeepApplicationDefaults)
   ParseAndApply({});
 
   EXPECT_EQ(Config().engine.frame_count, 0U);
-  EXPECT_EQ(Config().engine.target_fps, kDefaultFps);
-  EXPECT_TRUE(Config().engine.graphics.enable_vsync);
   EXPECT_FALSE(Config().platform.headless);
   EXPECT_FALSE(Config().window.fullscreen);
   EXPECT_FALSE(Config().window.resolution.has_value());
@@ -129,32 +156,172 @@ NOLINT_TEST_F(RuntimeCliTest, NoArgumentsKeepApplicationDefaults)
   EXPECT_FALSE(Config().engine.graphics.preferred_card_name.has_value());
   EXPECT_FALSE(Config().engine.graphics.preferred_card_device_id.has_value());
   EXPECT_FALSE(Config().engine.graphics.require_display);
-  EXPECT_FALSE(FindCVar("ngin.target_fps").has_value());
-  // A defaulted option is not passed, so persisted values still apply.
-  EXPECT_FALSE(FindCVar("gfx.vsync").has_value());
+  // Nothing is set that nobody has typed, so saved values apply.
+  EXPECT_TRUE(Config().startup_cvars.Entries().empty());
 }
 
-//! Runtime options reach the engine, the window and the startup variables.
+//! Runtime options reach the engine and the window.
 NOLINT_TEST_F(RuntimeCliTest, RuntimeOptionsFillEngineAndWindow)
 {
   ParseAndApply({
     "--frames=5",
-    "--fps=60",
-    "--vsync=false",
     "--fullscreen",
     "--resolution=1920x1080",
   });
 
   EXPECT_EQ(Config().engine.frame_count, 5U);
-  EXPECT_EQ(Config().engine.target_fps, 60U);
-  EXPECT_FALSE(Config().engine.graphics.enable_vsync);
   EXPECT_TRUE(Config().window.fullscreen);
   const auto resolution
     = Config().window.resolution.value_or(oxygen::Extent<std::uint32_t> {});
   EXPECT_EQ(resolution.width, 1920U);
   EXPECT_EQ(resolution.height, 1080U);
-  EXPECT_EQ(FindCVar("ngin.target_fps"), CVarValue { std::int64_t { 60 } });
-  EXPECT_EQ(FindCVar("gfx.vsync"), CVarValue { false });
+}
+
+//! `--cvar` sets any variable at the start, as often as it is given; a value
+//! may hold `=`.
+NOLINT_TEST_F(RuntimeCliTest, CVarsReachTheStartupPlan)
+{
+  ParseAndApply({ "--cvar=vtx.occlusion.enable=true", "-c", "app.text=a=b" });
+
+  EXPECT_EQ(
+    FindCVar("vtx.occlusion.enable"), CVarValue { std::string("true") });
+  EXPECT_EQ(FindCVar("app.text"), CVarValue { std::string("a=b") });
+}
+
+//! `--fps` and `--vsync` are only another way to write `--cvar`.
+NOLINT_TEST_F(RuntimeCliTest, FpsAndVsyncAreShortForCVars)
+{
+  const auto as_cvars
+    = StartupCVars({ "--cvar=ngin.target_fps=0", "--cvar=gfx.vsync=false" });
+  ASSERT_EQ(as_cvars.size(), 2U);
+
+  EXPECT_EQ(StartupCVars({ "--fps=0", "--vsync=false" }), as_cvars);
+  EXPECT_EQ(StartupCVars({ "-r", "0", "-s", "false" }), as_cvars);
+}
+
+//! Of two values for one variable, the one that is typed last counts.
+NOLINT_TEST_F(RuntimeCliTest, TheLastValueOfACVarCounts)
+{
+  using Assignments = std::vector<std::string>;
+
+  EXPECT_EQ(StartupCVars({ "--fps=30", "--cvar=ngin.target_fps=90" }),
+    Assignments { "ngin.target_fps=90" });
+  EXPECT_EQ(StartupCVars({ "--cvar=ngin.target_fps=90", "--fps=30" }),
+    Assignments { "ngin.target_fps=30" });
+}
+
+//! An assignment needs a name and a value.
+NOLINT_TEST_F(RuntimeCliTest, MalformedCVarIsRejected)
+{
+  NOLINT_EXPECT_THROW(ParseAndApply({ "--cvar=gfx.vsync" }), RuntimeCliError);
+}
+
+//! `--workspace` replaces the workspace of the program, and no other path. A
+//! relative one is relative to where the program was started.
+NOLINT_TEST_F(RuntimeCliTest, WorkspaceReplacesOnlyTheWorkspace)
+{
+  SetPaths(PathFinderConfig::Create()
+      .WithEngineRoot("engine")
+      .WithSourceMount("Harbour", "scripts")
+      .WithWorkspace(TempDir() / "player")
+      .Build());
+
+  ParseAndApply({});
+  EXPECT_EQ(Paths().Workspace().Root(), TempDir() / "player");
+
+  ParseAndApply({ "--workspace=out/run-17" });
+  EXPECT_EQ(Paths().Workspace().Root(),
+    std::filesystem::absolute("out/run-17").make_preferred());
+  EXPECT_EQ(Paths().EngineRoot(), "engine");
+  EXPECT_TRUE(Paths().SourceMounts().contains("Harbour"));
+}
+
+//! Asks for a log file in a workspace of its own.
+class LogFileTest : public RuntimeCliTest {
+protected:
+  LogFileTest()
+  {
+    SetPaths(
+      PathFinderConfig::Create().WithWorkspace(TempDir() / "harbour").Build());
+  }
+
+  void TearDown() override
+  {
+    // Closes the files, which a program does when it ends.
+    loguru::remove_all_callbacks();
+    TempDirTest::TearDown();
+  }
+
+  [[nodiscard]] auto Logs() const -> std::filesystem::path
+  {
+    return TempDir() / "harbour" / "logs";
+  }
+
+  //! Logs a line, and returns what is in the file then.
+  static auto ContentAfter(const std::string_view line,
+    const std::filesystem::path& file) -> std::string
+  {
+    const ScopedLogCapture quiet { "LogFileTest" };
+    LOG_F(WARNING, "{}", line);
+    auto stream = std::ifstream(file);
+    return { std::istreambuf_iterator<char>(stream), {} };
+  }
+};
+
+NOLINT_TEST_F(LogFileTest, NoFileIsWrittenUnasked)
+{
+  ParseAndApply({});
+
+  EXPECT_FALSE(std::filesystem::exists(Logs()));
+}
+
+//! A plain name is a file in the logs. What it had before is gone.
+NOLINT_TEST_F(LogFileTest, ANameIsAFileInTheLogs)
+{
+  std::filesystem::create_directories(Logs());
+  std::ofstream(Logs() / "crane.log") << "an old line";
+
+  ParseAndApply({ "-L", "crane.log" });
+
+  const auto content = ContentAfter("the crane turns", Logs() / "crane.log");
+  EXPECT_TRUE(content.contains("the crane turns"));
+  EXPECT_FALSE(content.contains("an old line"));
+}
+
+NOLINT_TEST_F(LogFileTest, AFullPathIsThatFile)
+{
+  const auto file = TempDir() / "elsewhere" / "crane.log";
+
+  ParseAndApply({ ("--log-file=" + file.string()).c_str() });
+
+  EXPECT_TRUE(ContentAfter("the crane turns", file).contains("crane turns"));
+}
+
+//! Two runs right after each other have two files.
+NOLINT_TEST_F(LogFileTest, WithoutANameEveryRunHasANewFile)
+{
+  ParseAndApply({ "--log-file" });
+  ParseAndApply({ "-L" });
+
+  EXPECT_EQ(std::distance(std::filesystem::directory_iterator(Logs()),
+              std::filesystem::directory_iterator {}),
+    2);
+}
+
+NOLINT_TEST_F(LogFileTest, APathThatBeginsNowhereIsRefused)
+{
+  NOLINT_EXPECT_THROW(ParseAndApply({ "-L", "../crane.log" }), RuntimeCliError);
+}
+
+//! The program runs without its log file, and says so.
+NOLINT_TEST_F(LogFileTest, AFileThatCannotBeWrittenIsAnError)
+{
+  std::ofstream(TempDir() / "harbour") << "not a folder";
+  const ScopedLogCapture errors { "LogFileTest", loguru::Verbosity_ERROR };
+
+  NOLINT_EXPECT_NO_THROW(ParseAndApply({ "-L", "crane.log" }));
+
+  EXPECT_FALSE(errors.Messages().empty());
 }
 
 //! `--headless` selects a headless platform.
@@ -244,99 +411,6 @@ NOLINT_TEST_F(RuntimeCliTest, RequireDisplayReachesGraphicsConfig)
   ParseAndApply({ "--require-display=true" });
 
   EXPECT_TRUE(Config().engine.graphics.require_display);
-}
-
-//! GPUs as `--list-gpus` reports them: one with every optional feature, and
-//! one whose device could not be created to query it.
-auto MakeListedGpus() -> std::vector<oxygen::loader::GraphicsAdapter>
-{
-  return {
-    {
-      .name = "AMD Radeon RX 9070 XT",
-      .vendor_id = 0x1002U,
-      .device_id = 0x7550U,
-      .dedicated_memory = 16ULL << 30U,
-      .has_display = false,
-      .features = oxygen::loader::GraphicsAdapterFeatures {
-        .feature_level = "12_2",
-        .shader_model = "6.8",
-        .binding_tier = 3U,
-        .wave_ops = true,
-        .memory_architecture = oxygen::graphics::MemoryArchitecture::kDedicated,
-        .ray_tracing = "1.1",
-        .variable_shading_rate = 2U,
-        .mesh_shaders = 1U,
-        .sampler_feedback = "1.0",
-      },
-      .missing_requirements = {},
-      .default_choice = true,
-    },
-    {
-      .name = "Legacy GPU",
-      .vendor_id = 0x10DEU,
-      .device_id = 0x13C0U,
-      .dedicated_memory = 1ULL << 30U,
-      .has_display = true,
-      .features = std::nullopt,
-      .missing_requirements = { "feature level 12_0" },
-      .default_choice = false,
-    },
-  };
-}
-
-//! One row per GPU, with its features and, when it falls short, what it
-//! misses on the lines below.
-NOLINT_TEST(RuntimeCliGpuListTest, TableListsEachGpuWithDetails)
-{
-  const auto table = FormatGraphicsAdapters(MakeListedGpus());
-
-  EXPECT_EQ(table,
-    "INDEX  ID      VENDOR  MEMORY    DEFAULT  DISPLAY  REQUIREMENTS  NAME\n"
-    "[0]    0x7550  0x1002  16.00 GB  yes      no       met           "
-    "AMD Radeon RX 9070 XT\n"
-    "       Features: FL 12_2, SM 6.8, tier 3, wave ops, dedicated, RT 1.1, "
-    "VRS 2, mesh 1, sampler 1.0\n"
-    "\n"
-    "[1]    0x13c0  0x10de   1.00 GB  no       yes      missing       "
-    "Legacy GPU\n"
-    "       Missing: feature level 12_0\n");
-}
-
-//! The JSON has typed fields; a GPU without a queried device has `null`
-//! features and lists what it misses.
-NOLINT_TEST(RuntimeCliGpuListTest, JsonHasTypedFields)
-{
-  const auto json
-    = nlohmann::json::parse(FormatGraphicsAdaptersJson(MakeListedGpus()));
-
-  ASSERT_EQ(json.size(), 2U);
-  const auto& discrete = json[0];
-  EXPECT_EQ(discrete["id"], "0x7550");
-  EXPECT_EQ(discrete["vendor_id"], "0x1002");
-  EXPECT_EQ(discrete["name"], "AMD Radeon RX 9070 XT");
-  EXPECT_EQ(discrete["memory_bytes"], 16ULL << 30U);
-  EXPECT_EQ(discrete["memory_human"], "16.00 GB");
-  EXPECT_EQ(discrete["is_default"], true);
-  EXPECT_EQ(discrete["has_display"], false);
-  EXPECT_EQ(discrete["requirements_met"], true);
-  EXPECT_EQ(discrete["missing_requirements"], nlohmann::json::array());
-  EXPECT_EQ(discrete["features"], nlohmann::json::parse(R"({
-      "feature_level": "12_2", "shader_model": "6.8", "binding_tier": 3,
-      "ray_tracing": "1.1", "vrs": 2, "mesh_shaders": 1,
-      "sampler_feedback": "1.0", "memory_type": "dedicated", "wave_ops": true
-    })"));
-
-  const auto& legacy = json[1];
-  EXPECT_EQ(legacy["requirements_met"], false);
-  EXPECT_EQ(legacy["missing_requirements"],
-    nlohmann::json::array({ "feature level 12_0" }));
-  EXPECT_TRUE(legacy["features"].is_null());
-}
-
-//! Without hardware GPUs the table says so.
-NOLINT_TEST(RuntimeCliGpuListTest, NoGpuIsReported)
-{
-  EXPECT_EQ(FormatGraphicsAdapters({}), "No hardware GPU found.\n");
 }
 
 //! Capture options produce the frame capture configuration.
@@ -451,10 +525,12 @@ NOLINT_TEST_F(RuntimeCliTest, ControlNameWithoutControlIsRejected)
     ParseAndApply({ "--control-name=left" }), RuntimeCliError);
 }
 
-//! A port beyond 16 bits is rejected.
+//! What is not a port is rejected.
 NOLINT_TEST_F(RuntimeCliTest, ControlPortOutOfRangeIsRejected)
 {
-  NOLINT_EXPECT_THROW(ParseAndApply({ "--control=70000" }), RuntimeCliError);
+  for (const auto* value : { "--control=70000", "--control=-1" }) {
+    NOLINT_EXPECT_THROW(ParseAndApply({ value }), RuntimeCliError) << value;
+  }
 }
 
 //! An explicit capture library path is required with `--capture-load=path`.

@@ -11,7 +11,6 @@
 #include <memory>
 #include <optional>
 #include <shared_mutex>
-#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -33,11 +32,7 @@ public:
 
   ~SettingsService() noexcept;
 
-  //! Creates a settings service stored alongside the calling demo source file.
-  static auto CreateForDemo(std::source_location location
-    = std::source_location::current()) -> std::unique_ptr<SettingsService>;
-
-  //! Selects the installed showcase's settings file before its first use.
+  //! Selects the demo's settings file, before the first use of its settings.
   static auto InitializeForDemoApp(std::filesystem::path storage_path,
     const std::filesystem::path& portable_root = {}) -> void;
 
@@ -50,12 +45,9 @@ public:
   [[nodiscard]] auto DecodePath(const std::filesystem::path& path) const
     -> std::filesystem::path;
 
-  //! Returns the process-wide default settings service.
-  static auto ForDemoApp(std::source_location location
-    = std::source_location::current()) -> observer_ptr<SettingsService>
-  {
-    return ResolveDefault(location);
-  }
+  //! The settings of the running demo. Without `InitializeForDemoApp` they are
+  //! only in memory.
+  static auto ForDemoApp() -> observer_ptr<SettingsService>;
 
   //! Loads settings from disk (called automatically by constructor).
   auto Load() -> void;
@@ -116,8 +108,6 @@ public:
   }
 
 private:
-  static auto ResolveDefault(std::source_location location)
-    -> observer_ptr<SettingsService>;
   static auto SplitKey(std::string_view key) -> std::vector<std::string>;
   auto FindNode(std::string_view key) const -> const void*;
   auto ResolveNode(std::string_view key) -> void*;

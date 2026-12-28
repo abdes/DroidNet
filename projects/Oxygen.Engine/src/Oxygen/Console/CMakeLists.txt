@@ -51,12 +51,8 @@ set(
   OXYGEN_CONSOLE_HEADERS
   "api_export.h"
   "Completion.h"
-  "Constants.h"
   "Console.h"
   "CVar.h"
-  "History.h"
-  "Parser.h"
-  "Registry.h"
   "StartupPlan.h"
 )
 set(
@@ -64,9 +60,14 @@ set(
   "Completion.cpp"
   "Console.cpp"
   "CVar.cpp"
-  "History.cpp"
-  "Parser.cpp"
-  "Registry.cpp"
+  "Internal/CompletionCycle.cpp"
+  "Internal/CompletionCycle.h"
+  "Internal/History.cpp"
+  "Internal/History.h"
+  "Internal/Parser.cpp"
+  "Internal/Parser.h"
+  "Internal/Registry.cpp"
+  "Internal/Registry.h"
 )
 
 target_sources(

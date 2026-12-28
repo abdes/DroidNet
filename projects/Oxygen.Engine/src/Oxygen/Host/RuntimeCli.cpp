@@ -8,6 +8,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -35,6 +36,9 @@
 #include <Oxygen/Clap/Option.h>
 #include <Oxygen/Clap/OptionValue.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/PathFinderConfig.h>
+#include <Oxygen/Config/Workspace.h>
 #include <Oxygen/Control/ControlServer.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Graphics/Common/BackendModule.h>
@@ -243,6 +247,83 @@ namespace {
     };
   }
 
+  //! The GPU table `--list-gpus` prints.
+  auto FormatGraphicsAdapters(
+    const std::span<const loader::GraphicsAdapter> adapters) -> std::string
+  {
+    if (adapters.empty()) {
+      return "No hardware GPU found.\n";
+    }
+    constexpr std::string_view kHeader
+      = "INDEX  ID      VENDOR  MEMORY    "
+        "DEFAULT  DISPLAY  REQUIREMENTS  NAME\n";
+    constexpr std::string_view kRow
+      = "{:<5}  {:<6}  {:<6}  {:>8}  {:<7}  {:<7}  {:<12}  {}\n";
+    constexpr std::string_view kDetailIndent = "       ";
+
+    auto text = std::string { kHeader };
+    for (const auto& [index, adapter] : std::views::enumerate(adapters)) {
+      if (index != 0) {
+        text += '\n';
+      }
+      const auto meets_requirements = adapter.missing_requirements.empty();
+      text += fmt::format(kRow, fmt::format("[{}]", index),
+        HexId(adapter.device_id), HexId(adapter.vendor_id),
+        MemoryText(adapter.dedicated_memory),
+        adapter.default_choice ? "yes" : "no",
+        adapter.has_display ? "yes" : "no",
+        meets_requirements ? "met" : "missing", adapter.name);
+      if (adapter.features) {
+        text += fmt::format(
+          "{}Features: {}\n", kDetailIndent, FeaturesText(*adapter.features));
+      }
+      if (!meets_requirements) {
+        text += fmt::format("{}Missing: {}\n", kDetailIndent,
+          fmt::join(adapter.missing_requirements, "; "));
+      }
+    }
+    return text;
+  }
+
+  //! The JSON array `--list-gpus --json` prints.
+  auto FormatGraphicsAdaptersJson(
+    const std::span<const loader::GraphicsAdapter> adapters) -> std::string
+  {
+    auto list = nlohmann::ordered_json::array();
+    for (const auto& adapter : adapters) {
+      list.push_back(AdapterJson(adapter));
+    }
+    return list.dump(2) + "\n";
+  }
+
+  //! Writes the log to a file, from now to the end of the process. Which
+  //! messages are in it is what the verbosity of the program says.
+  auto StartLogFile(const std::string& name, const Workspace& workspace) -> void
+  {
+    auto file = std::filesystem::path {};
+    if (name.empty()) {
+      auto made = workspace.NewFile(WorkspaceFolder::kLogs, ".log");
+      if (!made) {
+        LOG_F(ERROR, "the log is not written to a file: {}", made.error());
+        return;
+      }
+      file = *std::move(made);
+    } else {
+      auto named = workspace.PathOf(WorkspaceFolder::kLogs, name);
+      if (!named) {
+        throw RuntimeCliError("--log-file: " + named.error());
+      }
+      file = (*std::move(named)).make_preferred();
+      // loguru says why it cannot open the file, also when this fails.
+      auto error = std::error_code {};
+      std::filesystem::create_directories(file.parent_path(), error);
+    }
+    if (loguru::add_file(
+          file.string().c_str(), loguru::Truncate, loguru::Verbosity_MAX)) {
+      LOG_F(INFO, "Log file '{}'", file.string());
+    }
+  }
+
   auto MakeAdvancedHelpCommand() -> clap::Command::Ptr
   {
     return clap::CommandBuilder(std::string(kAdvancedHelpCommand))
@@ -255,6 +336,37 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
   const RuntimeOptionSet selection) -> clap::Options::Ptr
 {
   auto options = std::make_shared<clap::Options>("Runtime options");
+  options->Add(clap::Option::WithKey("cvar")
+      .About("Set a console variable for this run, from its first frame, e.g. "
+             "--cvar vtx.occlusion.enable=true; repeatable")
+      .Short("c")
+      .Long("cvar")
+      .WithValue<std::string>()
+      .UserFriendlyName("name=value")
+      .Repeatable()
+      .CallOnEachValue([&state](const std::string& assignment) -> void {
+        state.cvars.push_back(assignment);
+      })
+      .Build());
+  options->Add(clap::Option::WithKey("workspace")
+      .About("Folder for the settings, logs, scripts and captures of this run; "
+             "a new one starts with the usual settings")
+      .Long("workspace")
+      .WithValue<std::string>()
+      .UserFriendlyName("folder")
+      .StoreTo(&state.workspace)
+      .Build());
+  options->Add(clap::Option::WithKey("log-file")
+      .About("Write the log also to a file: a plain name in the logs of the "
+             "workspace, or a full path; a new file without a name")
+      .Short("L")
+      .Long("log-file")
+      .WithValue<std::string>()
+      .ImplicitValue({}, "")
+      .UserFriendlyName("file")
+      .CallOnEachValue(
+        [&state](const std::string& file) -> void { state.log_file = file; })
+      .Build());
   if (selection.frames) {
     options->Add(clap::Option::WithKey("frames")
         .About("Number of frames to run before exiting")
@@ -267,12 +379,15 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
   }
   if (selection.fps) {
     options->Add(clap::Option::WithKey("fps")
-        .About("Target frames per second for frame pacing")
+        .About("Target frames per second, 0 for no limit; short for --cvar "
+               "ngin.target_fps=<rate>")
         .Short("r")
         .Long("fps")
         .WithValue<std::uint32_t>()
         .UserFriendlyName("rate")
-        .StoreTo(&state.target_fps)
+        .CallOnEachValue([&state](const std::uint32_t& rate) -> void {
+          state.cvars.push_back(fmt::format("ngin.target_fps={}", rate));
+        })
         .Build());
   }
   if (selection.headless) {
@@ -299,13 +414,15 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
   }
   if (selection.vsync) {
     options->Add(clap::Option::WithKey("vsync")
-        .About("Enable vertical synchronization")
+        .About("Vertical synchronization; short for --cvar "
+               "gfx.vsync=<enabled>")
         .Short("s")
         .Long("vsync")
         .WithValue<bool>()
-        .DefaultValue(state.vsync)
-        .UserFriendlyName("vsync")
-        .StoreTo(&state.vsync)
+        .UserFriendlyName("enabled")
+        .CallOnEachValue([&state](const bool& enabled) -> void {
+          state.cvars.push_back(fmt::format("gfx.vsync={}", enabled));
+        })
         .Build());
   }
   if (selection.resolution) {
@@ -325,10 +442,10 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
                "one); clients find it in the discovery file")
         .Long("control")
         .WithValue<int>()
-        .DefaultValue(state.control_port)
         .ImplicitValue(0)
         .UserFriendlyName("port")
-        .StoreTo(&state.control_port)
+        .CallOnEachValue(
+          [&state](const int& port) -> void { state.control_port = port; })
         .Build());
     options->Add(clap::Option::WithKey("control-name")
         .About("Label of this instance for control clients and the window "
@@ -539,51 +656,6 @@ auto HandleMetaCommand(const clap::CommandLineContext& context,
   return true;
 }
 
-auto FormatGraphicsAdapters(
-  const std::span<const loader::GraphicsAdapter> adapters) -> std::string
-{
-  if (adapters.empty()) {
-    return "No hardware GPU found.\n";
-  }
-  constexpr std::string_view kHeader = "INDEX  ID      VENDOR  MEMORY    "
-                                       "DEFAULT  DISPLAY  REQUIREMENTS  NAME\n";
-  constexpr std::string_view kRow
-    = "{:<5}  {:<6}  {:<6}  {:>8}  {:<7}  {:<7}  {:<12}  {}\n";
-  constexpr std::string_view kDetailIndent = "       ";
-
-  auto text = std::string { kHeader };
-  for (const auto& [index, adapter] : std::views::enumerate(adapters)) {
-    if (index != 0) {
-      text += '\n';
-    }
-    const auto meets_requirements = adapter.missing_requirements.empty();
-    text += fmt::format(kRow, fmt::format("[{}]", index),
-      HexId(adapter.device_id), HexId(adapter.vendor_id),
-      MemoryText(adapter.dedicated_memory),
-      adapter.default_choice ? "yes" : "no", adapter.has_display ? "yes" : "no",
-      meets_requirements ? "met" : "missing", adapter.name);
-    if (adapter.features) {
-      text += fmt::format(
-        "{}Features: {}\n", kDetailIndent, FeaturesText(*adapter.features));
-    }
-    if (!meets_requirements) {
-      text += fmt::format("{}Missing: {}\n", kDetailIndent,
-        fmt::join(adapter.missing_requirements, "; "));
-    }
-  }
-  return text;
-}
-
-auto FormatGraphicsAdaptersJson(
-  const std::span<const loader::GraphicsAdapter> adapters) -> std::string
-{
-  auto list = nlohmann::ordered_json::array();
-  for (const auto& adapter : adapters) {
-    list.push_back(AdapterJson(adapter));
-  }
-  return list.dump(2) + "\n";
-}
-
 auto WasPassed(
   const clap::CommandLineContext& context, const std::string& option) -> bool
 {
@@ -635,8 +707,20 @@ auto ApplyGraphicsAdapterCli(
   config.require_display = state.require_display;
 }
 
-auto ApplyRuntimeCli(const clap::CommandLineContext& context,
-  const RuntimeCliState& state, HostConfig& config) -> void
+auto MakePathFinder(const RuntimeCliState& state, PathFinderConfig config)
+  -> PathFinder
+{
+  auto builder = PathFinderConfig::Builder(std::move(config));
+  if (!state.workspace.empty()) {
+    builder = std::move(builder).WithWorkspace(
+      std::filesystem::absolute(state.workspace));
+  }
+  return PathFinder(
+    std::move(builder).BuildShared(), std::filesystem::current_path());
+}
+
+auto ApplyRuntimeCli(const RuntimeCliState& state,
+  const PathFinder& path_finder, HostConfig& config) -> void
 {
   if (!AreGraphicsToolingOptionsMutuallyExclusive(
         state.enable_debug_layer, state.enable_aftermath)) {
@@ -649,8 +733,6 @@ auto ApplyRuntimeCli(const clap::CommandLineContext& context,
   }
 
   config.engine.frame_count = state.frames;
-  config.engine.target_fps = state.target_fps;
-  config.engine.graphics.enable_vsync = state.vsync;
   config.engine.graphics.enable_debug_layer = state.enable_debug_layer;
   config.engine.graphics.enable_aftermath = state.enable_aftermath;
   ApplyGraphicsAdapterCli(state, config.engine.graphics);
@@ -664,40 +746,44 @@ auto ApplyRuntimeCli(const clap::CommandLineContext& context,
   if (!state.resolution.empty()) {
     config.window.resolution = ParseWindowResolution(state.resolution);
   }
-  if (std::cmp_greater(
-        state.control_port, std::numeric_limits<std::uint16_t>::max())) {
-    throw RuntimeCliError("--control expects a port up to 65535");
+  if (state.control_port
+    && !std::in_range<std::uint16_t>(*state.control_port)) {
+    throw RuntimeCliError("--control expects a port from 0 to 65535");
   }
-  if (!state.control_name.empty() && state.control_port < 0) {
+  if (!state.control_name.empty() && !state.control_port) {
     throw RuntimeCliError("--control-name needs --control");
   }
-  if (state.control_port >= 0) {
+  if (state.control_port) {
     // The port wins; an ownership rule the application set stays.
     auto control = config.control.value_or(control::ControlServerConfig {
       .application = config.engine.application.name,
     });
-    control.port = static_cast<std::uint16_t>(state.control_port);
+    control.port = static_cast<std::uint16_t>(*state.control_port);
     if (!state.control_name.empty()) {
       control.name = state.control_name;
     }
     config.control = std::move(control);
   }
 
-  // Explicit options win over persisted console values.
-  if (WasPassed(context, "fps")) {
-    config.startup_cvars.Set(
-      "ngin.target_fps", static_cast<std::int64_t>(state.target_fps));
-  }
-  if (WasPassed(context, "vsync")) {
-    config.startup_cvars.Set("gfx.vsync", state.vsync);
+  for (const auto& assignment : state.cvars) {
+    const auto separator = assignment.find('=');
+    if (separator == std::string::npos || separator == 0U) {
+      throw RuntimeCliError(
+        "--cvar expects name=value, got '" + assignment + "'");
+    }
+    config.startup_cvars.Set(assignment.substr(0U, separator),
+      std::string_view(assignment).substr(separator + 1U));
   }
 
+  if (state.log_file) {
+    StartLogFile(*state.log_file, path_finder.Workspace());
+  }
   LOG_F(INFO,
-    "Runtime options: frames={} fps={} headless={} fullscreen={} vsync={} "
-    "resolution='{}' debug_layer={} aftermath={} gpu='{}' gpu_id='{}' "
+    "Runtime options: frames={} headless={} fullscreen={} resolution='{}' "
+    "cvars=[{}] debug_layer={} aftermath={} gpu='{}' gpu_id='{}' "
     "require_display={} capture_provider={} optimize_scripts={}",
-    state.frames, state.target_fps, state.headless, state.fullscreen,
-    state.vsync, state.resolution, state.enable_debug_layer,
+    state.frames, state.headless, state.fullscreen, state.resolution,
+    fmt::join(state.cvars, ", "), state.enable_debug_layer,
     state.enable_aftermath, state.gpu, state.gpu_id, state.require_display,
     state.capture_provider, state.optimize_scripts);
 }

@@ -123,7 +123,7 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     return !left.owner_before(right) && !right.owner_before(left);
   };
   std::weak_ptr<const void> stable_pool;
-  std::vector<std::uint64_t> observed_frames;
+  std::vector<frame::SequenceNumber> observed_frames;
   std::size_t created_readbacks = 0U;
   PostProcessService* service = nullptr;
   constexpr auto stable_frames = 4U * frame::kFramesInFlight.get();
@@ -373,10 +373,9 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     .extinction_sigma_t_per_m = 0,
   }));
   ASSERT_EQ(
-    fixture_console.Execute("vtx.volumetric_fog.temporal_reprojection false")
-      .status,
+    console_.Execute("vtx.volumetric_fog.temporal_reprojection false").status,
     commands::ExecutionStatus::kOk);
-  ASSERT_EQ(fixture_console.Execute("vtx.volumetric_fog.jitter false").status,
+  ASSERT_EQ(console_.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   probe->prepare = [](RenderContext& ctx) -> void {
     ctx.current_view.with_atmosphere = true;
@@ -488,8 +487,8 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
   unsigned cases = 0;
   for (const auto& change : changes) {
     SCOPED_TRACE(change.command);
-    ASSERT_EQ(fixture_console.Execute(change.command).status,
-      commands::ExecutionStatus::kOk);
+    ASSERT_EQ(
+      console_.Execute(change.command).status, commands::ExecutionStatus::kOk);
     // The first view must reject its stale certificate before a second view
     // can refresh the shared cache and conceal a stale-layout selection.
     for (const auto id : {

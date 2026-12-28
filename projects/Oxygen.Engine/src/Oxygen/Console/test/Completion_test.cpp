@@ -4,11 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -18,14 +17,13 @@ using oxygen::commands::CommandDefinition;
 using oxygen::commands::CommandFlags;
 using oxygen::commands::CommandResult;
 using oxygen::commands::ExecutionStatus;
-using oxygen::console::Console;
+using oxygen::console::testing::ConsoleTest;
 
-NOLINT_TEST(ConsoleCompletion, RanksByFrequencyAndRecency)
+class ConsoleCompletion : public ConsoleTest { };
+
+NOLINT_TEST_F(ConsoleCompletion, RanksByFrequencyAndRecency)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register(CommandDefinition {
         .name = "r.reset",
         .help = "Reset",
@@ -39,7 +37,7 @@ NOLINT_TEST(ConsoleCompletion, RanksByFrequencyAndRecency)
       })
       .IsValid());
 
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register(CommandDefinition {
         .name = "r.reload",
         .help = "Reload",
@@ -53,21 +51,19 @@ NOLINT_TEST(ConsoleCompletion, RanksByFrequencyAndRecency)
       })
       .IsValid());
 
-  EXPECT_EQ(console.Execute("r.reload").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console.Execute("r.reset").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console.Execute("r.reload").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("r.reload").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("r.reset").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("r.reload").status, ExecutionStatus::kOk);
 
-  const auto completions = console.Complete("r.re");
+  const auto completions = console_.Complete("r.re");
   ASSERT_GE(completions.size(), 2);
   EXPECT_EQ(completions[0].token, "r.reload");
   EXPECT_EQ(completions[1].token, "r.reset");
 }
 
-NOLINT_TEST(ConsoleCompletion, IsCaseInsensitive)
+NOLINT_TEST_F(ConsoleCompletion, IsCaseInsensitive)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register(CommandDefinition {
         .name = "sys.Exit",
         .help = "Exit",
@@ -81,20 +77,18 @@ NOLINT_TEST(ConsoleCompletion, IsCaseInsensitive)
       })
       .IsValid());
 
-  auto completions = console.Complete("SYS.EX");
+  auto completions = console_.Complete("SYS.EX");
   ASSERT_EQ(completions.size(), 1);
   EXPECT_EQ(completions[0].token, "sys.Exit");
 
-  completions = console.Complete("sys.ex");
+  completions = console_.Complete("sys.ex");
   ASSERT_EQ(completions.size(), 1);
   EXPECT_EQ(completions[0].token, "sys.Exit");
 }
 
-NOLINT_TEST(ConsoleCompletion, SupportsCyclingState)
+NOLINT_TEST_F(ConsoleCompletion, SupportsCyclingState)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register(CommandDefinition {
         .name = "gfx.reload",
         .help = "Reload",
@@ -107,7 +101,7 @@ NOLINT_TEST(ConsoleCompletion, SupportsCyclingState)
         },
       })
       .IsValid());
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register(CommandDefinition {
         .name = "gfx.reset",
         .help = "Reset",
@@ -121,14 +115,14 @@ NOLINT_TEST(ConsoleCompletion, SupportsCyclingState)
       })
       .IsValid());
 
-  const auto start = console.BeginCompletionCycle("gfx.re");
+  const auto start = console_.BeginCompletionCycle("gfx.re");
   ASSERT_NE(start, nullptr);
 
-  const auto next = console.NextCompletion();
+  const auto next = console_.NextCompletion();
   ASSERT_NE(next, nullptr);
-  const auto wrapped = console.NextCompletion();
+  const auto wrapped = console_.NextCompletion();
   ASSERT_NE(wrapped, nullptr);
-  const auto previous = console.PreviousCompletion();
+  const auto previous = console_.PreviousCompletion();
   ASSERT_NE(previous, nullptr);
 
   EXPECT_EQ(previous->token, next->token);

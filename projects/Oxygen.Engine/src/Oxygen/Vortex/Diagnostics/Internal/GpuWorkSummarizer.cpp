@@ -141,14 +141,15 @@ GpuWorkSummarizer::GpuWorkSummarizer(NowFn now)
 
 GpuWorkSummarizer::~GpuWorkSummarizer() = default;
 
-auto GpuWorkSummarizer::Activate(const std::uint64_t first_frame) -> void
+auto GpuWorkSummarizer::Activate(const frame::SequenceNumber first_frame)
+  -> void
 {
   std::scoped_lock lock(mutex_);
   active_ = true;
   first_frame_ = first_frame;
   window_start_.reset();
   window_.clear();
-  invalid_frames_ = 0U;
+  invalid_frames_ = frame::Count { 0U };
   history_.clear();
   latest_.reset();
 }
@@ -159,7 +160,7 @@ auto GpuWorkSummarizer::Deactivate() -> void
   active_ = false;
   window_start_.reset();
   window_.clear();
-  invalid_frames_ = 0U;
+  invalid_frames_ = frame::Count { 0U };
   history_.clear();
   latest_.reset();
 }
@@ -329,10 +330,10 @@ auto GpuWorkSummarizer::Publish(const Clock::time_point now) -> void
 {
   auto summary = std::make_shared<GpuWorkSummary>();
   summary->revision = ++revision_;
-  summary->last_frame = frame::SequenceNumber { last_frame_ };
+  summary->last_frame = last_frame_;
   summary->window_ms
     = std::chrono::duration<float, std::milli>(now - *window_start_).count();
-  summary->valid_frames = static_cast<std::uint32_t>(window_.size());
+  summary->valid_frames = frame::Count { window_.size() };
   summary->invalid_frames = invalid_frames_;
   summary->frame_gpu_history_ms = history_;
 
@@ -385,7 +386,7 @@ auto GpuWorkSummarizer::Publish(const Clock::time_point now) -> void
   latest_ = std::move(summary);
   window_start_.reset();
   window_.clear();
-  invalid_frames_ = 0U;
+  invalid_frames_ = frame::Count { 0U };
 }
 
 } // namespace oxygen::vortex::internal

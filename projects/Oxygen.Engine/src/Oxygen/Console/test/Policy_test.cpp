@@ -7,34 +7,33 @@
 #include <cstdint>
 #include <optional>
 
-#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedLogCapture.h>
 
 namespace {
 
 using oxygen::commands::CommandContext;
-using oxygen::commands::CommandDefinition;
 using oxygen::commands::CommandFlags;
 using oxygen::commands::CommandResult;
 using oxygen::commands::CommandSource;
 using oxygen::commands::ExecutionStatus;
-using oxygen::console::Console;
-using oxygen::console::CVarDefinition;
 using oxygen::console::CVarFlags;
 using oxygen::console::CVarValueOrigin;
+using oxygen::console::testing::ConsoleTest;
+using oxygen::testing::ScopedLogCapture;
 
-NOLINT_TEST(ConsolePolicy, EnforcesShippingBuildRestrictions)
+class ConsolePolicy : public ConsoleTest { };
+
+NOLINT_TEST_F(ConsolePolicy, EnforcesShippingBuildRestrictions)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-
   // DevOnly Command
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({
         .name = "sys.dev_cmd",
         .help = "Dev cmd",
@@ -49,7 +48,7 @@ NOLINT_TEST(ConsolePolicy, EnforcesShippingBuildRestrictions)
       .IsValid());
 
   // Regular Command
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({
         .name = "sys.normal_cmd",
         .help = "Normal cmd",
@@ -65,38 +64,36 @@ NOLINT_TEST(ConsolePolicy, EnforcesShippingBuildRestrictions)
 
   // DevOnly allowed in non-shipping
   EXPECT_EQ(
-    console
+    console_
       .Execute("sys.dev_cmd",
         { .source = CommandSource::kLocalConsole, .shipping_build = false })
       .status,
     ExecutionStatus::kOk);
   // DevOnly denied in shipping
   EXPECT_EQ(
-    console
+    console_
       .Execute("sys.dev_cmd",
         { .source = CommandSource::kLocalConsole, .shipping_build = true })
       .status,
     ExecutionStatus::kDenied);
   // Normal allowed in both
   EXPECT_EQ(
-    console
+    console_
       .Execute("sys.normal_cmd",
         { .source = CommandSource::kLocalConsole, .shipping_build = false })
       .status,
     ExecutionStatus::kOk);
   EXPECT_EQ(
-    console
+    console_
       .Execute("sys.normal_cmd",
         { .source = CommandSource::kLocalConsole, .shipping_build = true })
       .status,
     ExecutionStatus::kOk);
 }
 
-NOLINT_TEST(ConsolePolicy, AppliesSourcePolicyMatrix)
+NOLINT_TEST_F(ConsolePolicy, AppliesSourcePolicyMatrix)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(console
+  ASSERT_TRUE(console_
       .RegisterCVar({
         .name = "sys.val",
         .help = "Val",
@@ -108,32 +105,33 @@ NOLINT_TEST(ConsolePolicy, AppliesSourcePolicyMatrix)
       .IsValid());
 
   // Disable CVars for Automation
-  console.SetSourcePolicy(CommandSource::kAutomation,
+  console_.SetSourcePolicy(CommandSource::kAutomation,
     {
       .allow_cvars = false,
       .allow_dev_only = true,
       .allow_cheat = true,
     });
 
+  const ScopedLogCapture warnings("Refused", loguru::Verbosity_WARNING);
   EXPECT_EQ(
-    console
+    console_
       .Execute("sys.val 1",
         { .source = CommandSource::kAutomation, .shipping_build = false })
       .status,
     ExecutionStatus::kDenied);
+  EXPECT_FALSE(warnings.Messages().empty());
+
   EXPECT_EQ(
-    console
+    console_
       .Execute("sys.val 1",
         { .source = CommandSource::kLocalConsole, .shipping_build = false })
       .status,
     ExecutionStatus::kOk);
 }
 
-NOLINT_TEST(ConsolePolicy, SupportsRequiresRestart)
+NOLINT_TEST_F(ConsolePolicy, SupportsRequiresRestart)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(console
+  ASSERT_TRUE(console_
       .RegisterCVar({
         .name = "gfx.backend",
         .help = "Backend",
@@ -144,15 +142,16 @@ NOLINT_TEST(ConsolePolicy, SupportsRequiresRestart)
       })
       .IsValid());
 
-  const auto set_result = console.Execute("gfx.backend vulkan");
+  const auto set_result = console_.Execute("gfx.backend vulkan");
   EXPECT_EQ(set_result.status, ExecutionStatus::kOk);
 
-  const auto snapshot = console.FindCVar("gfx.backend");
+  const auto snapshot = console_.FindCVar("gfx.backend");
   ASSERT_NE(snapshot, nullptr);
   EXPECT_EQ(std::get<std::string>(snapshot->current_value), "d3d12");
   EXPECT_EQ(snapshot->current_origin, CVarValueOrigin::kAppDefault);
-  ASSERT_TRUE(snapshot->restart_value.has_value());
-  EXPECT_EQ(std::get<std::string>(*snapshot->restart_value), "vulkan");
+  const auto& restart_value = snapshot->restart_value;
+  ASSERT_HAS_VALUE(restart_value);
+  EXPECT_EQ(std::get<std::string>(*restart_value), "vulkan");
 }
 
 } // namespace

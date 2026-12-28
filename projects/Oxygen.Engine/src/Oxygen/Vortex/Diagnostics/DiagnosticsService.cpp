@@ -346,7 +346,7 @@ auto DiagnosticsService::ExportCaptureManifest(
 auto DiagnosticsService::BeginFrame(const frame::SequenceNumber frame) -> void
 {
   std::scoped_lock lock(mutex_);
-  current_frame_ = frame.get();
+  current_frame_ = frame;
   frame_ledger_.BeginFrame(frame);
   RefreshLedgerState();
 }
@@ -437,7 +437,7 @@ auto DiagnosticsService::ApplyGpuTimelineEnabled() -> void
   if (gpu_work_summarizer_ && viewer_timing != viewer_timing_active_) {
     // Frames already in flight were recorded without view collection.
     if (viewer_timing) {
-      gpu_work_summarizer_->Activate(current_frame_ + 1U);
+      gpu_work_summarizer_->Activate(current_frame_ + frame::Count { 1U });
     } else {
       gpu_work_summarizer_->Deactivate();
     }
@@ -467,7 +467,7 @@ auto DiagnosticsService::ReportGpuTimelineIssue(
     diagnostic.message.empty() ? diagnostic.code : diagnostic.message);
   issue.pass_name = "Vortex.GpuTimeline";
   issue.product_name = "Vortex.GpuTimelineFrame";
-  issue.view_name = "frame:" + std::to_string(diagnostic.frame_sequence);
+  issue.view_name = "frame:" + std::to_string(diagnostic.frame_sequence.get());
   frame_ledger_.ReportIssue(std::move(issue));
 }
 

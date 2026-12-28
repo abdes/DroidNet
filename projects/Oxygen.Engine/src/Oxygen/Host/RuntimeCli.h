@@ -8,10 +8,11 @@
 
 #include <cstdint>
 #include <memory>
-#include <span>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Clap/Cli.h>
@@ -19,10 +20,11 @@
 #include <Oxygen/Clap/CommandLineContext.h>
 #include <Oxygen/Clap/Option.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/api_export.h>
-#include <Oxygen/Loader/GraphicsBackendLoader.h>
 
 namespace oxygen::host {
 
@@ -40,13 +42,19 @@ public:
 */
 struct RuntimeCliState {
   std::uint32_t frames { 0U };
-  std::uint32_t target_fps { 0U };
   bool headless { false };
   bool fullscreen { false };
-  bool vsync { true };
   std::string resolution;
-  //! Control server port; negative leaves the server off, 0 is ephemeral.
-  int control_port { -1 };
+  //! Console variable assignments, `name=value`, in the order given. `--fps`
+  //! and `--vsync` add theirs.
+  std::vector<std::string> cvars;
+  //! The folder to use as the workspace; empty keeps the program's own.
+  std::string workspace;
+  //! The file to write the log to: a plain name in the logs of the workspace,
+  //! or a full path. Empty is a new file there; none writes no file.
+  std::optional<std::string> log_file;
+  //! Control server port; none leaves the server off, 0 is ephemeral.
+  std::optional<int> control_port;
   //! Launch label of this instance, given with the control server.
   std::string control_name;
   //! Compile scripts to run fast, and not to look for mistakes in them.
@@ -87,8 +95,9 @@ struct RuntimeOptionSet {
   bool optimize_scripts { true };
 };
 
-//! Frame count, frame rate, headless, fullscreen, vsync, resolution, the
-//! control server port and the optimization of scripts.
+//! Console variables, the workspace, the log file, frame count, frame rate,
+//! headless, fullscreen, vsync, resolution, the control server port and the
+//! optimization of scripts. The first three are in every program.
 OXGN_HOST_NDAPI auto MakeRuntimeOptions(RuntimeCliState& state,
   RuntimeOptionSet selection = {}) -> clap::Options::Ptr;
 
@@ -123,20 +132,6 @@ OXGN_HOST_NDAPI auto BuildCli(const std::string& program_name,
 OXGN_HOST_NDAPI auto HandleMetaCommand(const clap::CommandLineContext& context,
   const clap::Command::Ptr& default_command) -> bool;
 
-//! The GPU table `--list-gpus` prints.
-/*!
- One row per GPU (index, id, vendor, memory, default choice, display,
- requirements and name), followed by a line with its features and, when it
- falls short, a line with the requirements it misses.
-*/
-OXGN_HOST_NDAPI auto FormatGraphicsAdapters(
-  std::span<const loader::GraphicsAdapter> adapters) -> std::string;
-
-//! The JSON array `--list-gpus --json` prints: one object per GPU with typed
-//! fields; unsupported optional features are `null`.
-OXGN_HOST_NDAPI auto FormatGraphicsAdaptersJson(
-  std::span<const loader::GraphicsAdapter> adapters) -> std::string;
-
 //! True when `option` was given on the command line, not just defaulted.
 OXGN_HOST_NDAPI auto WasPassed(
   const clap::CommandLineContext& context, const std::string& option) -> bool;
@@ -153,17 +148,27 @@ OXGN_HOST_NDAPI auto ParseWindowResolution(std::string_view value)
 OXGN_HOST_API auto ApplyGraphicsAdapterCli(
   const RuntimeCliState& state, GraphicsConfig& config) -> void;
 
+//! Builds the path finder of a program: the paths of `config`, with the
+//! workspace that was given on the command line. Main does this once, and
+//! everybody else gets it from there.
+OXGN_HOST_NDAPI auto MakePathFinder(
+  const RuntimeCliState& state, PathFinderConfig config) -> PathFinder;
+
 //! Validates the parsed values and writes them into `config`.
 /*!
- Sets the frame count, frame rate, vsync, graphics tooling, GPU selection,
- frame capture, headless and window options and the control server port, and
- seeds the
- `ngin.target_fps` and `gfx.vsync` startup variables when those options were
- passed, so they win over persisted console values.
+ Sets the frame count, graphics tooling, GPU selection, frame capture, headless
+ and window options, the control server port and the startup
+ variables. These win over persisted console values, and are not
+ saved.
 
- @throw RuntimeCliError For contradictory or malformed values.
+ When a log file was asked for, writes the log to it from here to the end of the
+ process. A file that
+ cannot be opened is an error in the log, and nothing else.
+
+ @throw RuntimeCliError For contradictory or malformed values, and for a log
+ file that is neither a plain name nor a full path.
 */
-OXGN_HOST_API auto ApplyRuntimeCli(const clap::CommandLineContext& context,
-  const RuntimeCliState& state, HostConfig& config) -> void;
+OXGN_HOST_API auto ApplyRuntimeCli(const RuntimeCliState& state,
+  const PathFinder& path_finder, HostConfig& config) -> void;
 
 } // namespace oxygen::host

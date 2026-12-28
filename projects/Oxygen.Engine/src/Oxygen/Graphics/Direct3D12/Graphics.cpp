@@ -662,25 +662,23 @@ Graphics::Graphics(const SerializedBackendConfig& config,
   if (path_finder_config.json_data != nullptr && path_finder_config.size > 0U) {
     const auto path_finder_json = nlohmann::json::parse(
       std::string_view(path_finder_config.json_data, path_finder_config.size));
-    std::filesystem::path workspace_root;
+    std::filesystem::path engine_root;
     std::filesystem::path shader_library;
     std::filesystem::path cvars_archive;
 
-    if (path_finder_json.contains("workspace_root_path")) {
-      workspace_root
-        = path_finder_json.at("workspace_root_path").get<std::string>();
+    if (path_finder_json.contains("engine_root_path")) {
+      engine_root = path_finder_json.at("engine_root_path").get<std::string>();
     }
     if (path_finder_json.contains("shader_library_path")) {
       shader_library
         = path_finder_json.at("shader_library_path").get<std::string>();
     }
 
-    if (!workspace_root.empty() || !shader_library.empty()
+    if (!engine_root.empty() || !shader_library.empty()
       || !cvars_archive.empty()) {
       auto builder = oxygen::PathFinderConfig::Create();
-      if (!workspace_root.empty()) {
-        builder
-          = std::move(builder).WithWorkspaceRoot(std::move(workspace_root));
+      if (!engine_root.empty()) {
+        builder = std::move(builder).WithEngineRoot(std::move(engine_root));
       }
       if (!shader_library.empty()) {
         builder

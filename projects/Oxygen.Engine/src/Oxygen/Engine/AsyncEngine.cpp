@@ -150,15 +150,13 @@ namespace {
 // building them leaves nothing to recover, so it terminates.
 // NOLINTNEXTLINE(bugprone-exception-escape)
 AsyncEngine::AsyncEngine(std::shared_ptr<Platform> platform,
-  std::weak_ptr<Graphics> graphics, EngineConfig config,
+  std::weak_ptr<Graphics> graphics, PathFinder path_finder, EngineConfig config,
   const console::ConsoleStartupPlan& startup_plan) noexcept
   : config_(std::move(config))
   , platform_(std::move(platform))
   , gfx_weak_(std::move(graphics))
-  , console_(observer_ptr { &commands_ })
-  , path_finder_config_(
-      std::make_shared<const PathFinderConfig>(config_.path_finder_config))
-  , path_finder_(path_finder_config_, std::filesystem::current_path())
+  , path_finder_(std::move(path_finder))
+  , console_(observer_ptr { &commands_ }, path_finder_)
   , module_manager_(std::make_unique<ModuleManager>(observer_ptr { this }))
 {
   CHECK_F(platform_ != nullptr);
@@ -321,26 +319,26 @@ auto AsyncEngine::Resume() -> void
 {
   std::scoped_lock lock(run_state_mutex_);
   run_state_requests_.pause = false;
-  run_state_requests_.step_frames = 0U;
+  run_state_requests_.step_frames = frame::Count { 0U };
   run_state_requests_.cancel_steps = true;
 }
 
 auto AsyncEngine::IsPaused() const -> bool { return paused_.load(); }
 
-auto AsyncEngine::Step(const std::uint32_t frames) -> void
+auto AsyncEngine::Step(const frame::Count frames) -> void
 {
   std::scoped_lock lock(run_state_mutex_);
   run_state_requests_.pause = true;
   run_state_requests_.step_frames += frames;
 }
 
-auto AsyncEngine::GetPendingSteps() const -> std::uint32_t
+auto AsyncEngine::GetPendingSteps() const -> frame::Count
 {
   std::scoped_lock lock(run_state_mutex_);
   // A cancel or session change waiting to apply drops the applied steps.
   const bool dropped = run_state_requests_.cancel_steps
     || run_state_requests_.end_session || run_state_requests_.begin_session;
-  const auto applied = dropped ? 0U : steps_remaining_.load();
+  const auto applied = dropped ? frame::Count { 0U } : steps_remaining_.load();
   return applied + run_state_requests_.step_frames;
 }
 
@@ -391,13 +389,13 @@ auto AsyncEngine::ApplyRunStateRequests() -> bool
   if (requests.end_session && session_active_) {
     module_manager_->EndSession(self);
     session_active_ = false;
-    steps_remaining_ = 0U;
+    steps_remaining_.store(frame::Count { 0U });
     clock.Reset();
     LOG_F(INFO, "Play session ended (frame {})", frame_number_);
   }
   if (requests.begin_session && !session_active_) {
     clock.Reset();
-    steps_remaining_ = 0U;
+    steps_remaining_.store(frame::Count { 0U });
     session_active_ = module_manager_->BeginSession(self);
     LOG_F(INFO, "Play session {} (frame {})",
       session_active_ ? "began" : "refused", frame_number_);
@@ -406,18 +404,20 @@ auto AsyncEngine::ApplyRunStateRequests() -> bool
   // The clock's pause flag changes only on a request, so code that pauses the
   // clock directly keeps working.
   if (requests.cancel_steps) {
-    steps_remaining_ = 0U;
+    steps_remaining_.store(frame::Count { 0U });
   }
   if (requests.pause.has_value()) {
     clock.SetPaused(*requests.pause);
   }
-  steps_remaining_ += requests.step_frames;
+  // Only this thread writes the steps that remain.
+  auto steps_remaining = steps_remaining_.load() + requests.step_frames;
 
   const bool paused = clock.IsPaused();
-  const bool step_frame = paused && steps_remaining_ > 0U;
+  const bool step_frame = paused && steps_remaining > frame::Count { 0U };
   if (step_frame) {
-    --steps_remaining_;
+    steps_remaining -= frame::Count { 1U };
   }
+  steps_remaining_.store(steps_remaining);
   paused_.store(paused);
   if (!session_active_) {
     session_state_.store(SessionState::kNone);
@@ -513,28 +513,26 @@ auto AsyncEngine::SetTargetFps(uint32_t fps) noexcept -> void
   fps = (std::min)(fps, EngineConfig::kMaxTargetFps);
 
   const auto fps_text = std::to_string(fps);
-  const auto result = console_.SetCVarFromText({
-    .name = kCVarEngineTargetFps,
-    .text = fps_text,
-  });
+  const auto result = console_.SetCVarFromText(
+    {
+      .name = kCVarEngineTargetFps,
+      .text = fps_text,
+    },
+    { .source = commands::CommandSource::kAutomation });
   if (result.status != ExecutionStatus::kOk) {
     DLOG_F(WARNING, "Failed to update {} CVar from SetTargetFps({}): {}",
       kCVarEngineTargetFps, fps, result.error);
   }
-
-  if (config_.target_fps == fps) {
-    return;
-  }
-  config_.target_fps = fps;
-  LOG_F(INFO, "AsyncEngine target_fps set to {}", config_.target_fps);
 }
 
 auto AsyncEngine::SetVSyncEnabled(const bool enabled) noexcept -> void
 {
-  const auto result = console_.SetCVarFromText({
-    .name = kCVarGraphicsVsync,
-    .text = enabled ? "true" : "false",
-  });
+  const auto result = console_.SetCVarFromText(
+    {
+      .name = kCVarGraphicsVsync,
+      .text = enabled ? "true" : "false",
+    },
+    { .source = commands::CommandSource::kAutomation });
   if (result.status != ExecutionStatus::kOk) {
     DLOG_F(WARNING, "Failed to update {} CVar from SetVSyncEnabled({}): {}",
       kCVarGraphicsVsync, enabled, result.error);
@@ -556,14 +554,19 @@ auto AsyncEngine::GetCommands() noexcept -> commands::CommandRegistry&
   return commands_;
 }
 
-auto AsyncEngine::NextFrame() -> bool
+auto AsyncEngine::HasNextFrame() const -> bool
+{
+  const auto last_frame
+    = frame::SequenceNumber { 0U } + frame::Count { config_.frame_count };
+  return config_.frame_count == 0U || frame_number_ < last_frame;
+}
+
+auto AsyncEngine::NextFrame() -> void
 {
   ++frame_number_;
+  const auto frames_before = frame_number_ - frame::kFirstSequenceNumber;
   frame_slot_ = frame::Slot { static_cast<frame::Slot::UnderlyingType>(
-    (frame_number_.get() - 1ULL) % frame::kFramesInFlight.get()) };
-
-  // False once the requested number of frames has run.
-  return config_.frame_count == 0 || frame_number_.get() <= config_.frame_count;
+    frames_before.get() % frame::kFramesInFlight.get()) };
 }
 
 auto AsyncEngine::FrameLoop() -> co::Co<>
@@ -593,11 +596,10 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
       break;
     }
 
-    if (!NextFrame()) {
-      // Cancel that last increment
-      frame_number_ = frame::SequenceNumber { frame_number_.get() - 1ULL };
+    if (!HasNextFrame()) {
       break;
     }
+    NextFrame();
 
     LOG_SCOPE_F(1, "Frame {}", frame_number_.get());
     profiling::MarkFrame();
@@ -956,8 +958,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     .help = "Save archived console variables to the archive path",
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
-      return console_.SaveArchiveCVars(
-        path_finder_, ArchiveSaveMode::kExplicit);
+      return console_.SaveArchiveCVars(ArchiveSaveMode::kExplicit);
     },
   });
   add(commands::CommandDefinition {
@@ -966,8 +967,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     .help = "Load archived console variables from the archive path",
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
-      auto result
-        = console_.LoadArchiveCVars(path_finder_, MakeConfigFileContext());
+      auto result = console_.LoadArchiveCVars(MakeConfigFileContext());
       if (result.status == commands::ExecutionStatus::kOk) {
         ApplyAllConsoleCVars();
       }
@@ -980,7 +980,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     .help = "Save the console history",
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
-      return console_.SaveHistory(path_finder_);
+      return console_.SaveHistory();
     },
   });
   add(commands::CommandDefinition {
@@ -989,7 +989,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     .help = "Load the console history",
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
-      return console_.LoadHistory(path_finder_);
+      return console_.LoadHistory();
     },
   });
 }
@@ -1017,8 +1017,7 @@ auto AsyncEngine::LoadPersistedConsoleCVars() -> void
   if (!config_.load_console_state) {
     return;
   }
-  const auto result
-    = console_.LoadArchiveCVars(path_finder_, MakeConfigFileContext());
+  const auto result = console_.LoadArchiveCVars(MakeConfigFileContext());
   if (result.status == ExecutionStatus::kOk) {
     LOG_F(INFO, "{}", result.output);
   } else if (result.status != ExecutionStatus::kNotFound) {
@@ -1031,8 +1030,7 @@ auto AsyncEngine::SavePersistedConsoleCVars() -> void
   if (!config_.save_console_state) {
     return;
   }
-  const auto result
-    = console_.SaveArchiveCVars(path_finder_, ArchiveSaveMode::kAutomatic);
+  const auto result = console_.SaveArchiveCVars(ArchiveSaveMode::kAutomatic);
   if (result.status == ExecutionStatus::kOk) {
     LOG_F(INFO, "{}", result.output);
   } else {
@@ -1045,7 +1043,7 @@ auto AsyncEngine::LoadPersistedConsoleHistory() -> void
   if (!config_.load_console_state) {
     return;
   }
-  const auto result = console_.LoadHistory(path_finder_);
+  const auto result = console_.LoadHistory();
   if (result.status == ExecutionStatus::kOk) {
     LOG_F(INFO, "{}", result.output);
   } else if (result.status != ExecutionStatus::kNotFound) {
@@ -1058,7 +1056,7 @@ auto AsyncEngine::SavePersistedConsoleHistory() const -> void
   if (!config_.save_console_state) {
     return;
   }
-  const auto result = console_.SaveHistory(path_finder_);
+  const auto result = console_.SaveHistory();
   if (result.status == ExecutionStatus::kOk) {
     LOG_F(INFO, "{}", result.output);
   } else {
@@ -1098,7 +1096,8 @@ auto AsyncEngine::ApplyEngineOwnedConsoleCVars() -> void
       target_fps, 0, static_cast<int64_t>(EngineConfig::kMaxTargetFps));
     const auto new_target_fps = static_cast<uint32_t>(clamped);
     if (config_.target_fps != new_target_fps) {
-      SetTargetFps(new_target_fps);
+      config_.target_fps = new_target_fps;
+      LOG_F(INFO, "AsyncEngine target_fps set to {}", config_.target_fps);
     }
   }
 }

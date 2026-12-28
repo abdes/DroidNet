@@ -978,9 +978,7 @@ private:
     std::shared_ptr<ViewPickRequest> pending_pick;
   };
 
-  static constexpr frame::SequenceNumber kPublishedRuntimeViewMaxIdleFrames {
-    60
-  };
+  static constexpr frame::Count kPublishedRuntimeViewMaxIdleFrames { 60U };
 
   auto ComposeSurfaceLayers() -> void;
   OXGN_VRTX_API auto PopulateRenderContextViewState(
@@ -1133,7 +1131,7 @@ private:
   mutable std::mutex view_extension_mutex_;
   std::vector<ViewExtensionPtr> view_extensions_;
 
-  std::uint64_t frame_seq_num_ { 0 };
+  frame::SequenceNumber frame_seq_num_ { 0 };
   frame::Slot frame_slot_ { frame::kInvalidSlot };
   float last_frame_dt_seconds_ { time::SimulationClock::kMinDeltaTimeSeconds };
   bool shutdown_called_ { false };

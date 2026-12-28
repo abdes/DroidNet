@@ -10,6 +10,7 @@
 
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/EditorInterface/EngineContext.h>
@@ -33,6 +34,8 @@ struct LoggingConfig {
 
 struct EditorEngineConfig {
   PlatformConfig platform;
+  //! Where the files of the engine and of the program are.
+  PathFinderConfig paths;
   EngineConfig engine;
   RendererConfig renderer;
 };
@@ -41,8 +44,6 @@ OXGN_EI_API auto ConfigureLogging(const LoggingConfig& config) -> bool;
 OXGN_EI_API auto LogInfoMessage(const char* message) -> void;
 
 OXGN_EI_API auto CreateEngine(const EditorEngineConfig& config)
-  -> std::unique_ptr<EngineContext>;
-OXGN_EI_API auto CreateEngine(const EngineConfig& config)
   -> std::unique_ptr<EngineContext>;
 OXGN_EI_API auto RunEngine(const std::shared_ptr<EngineContext>& ctx) -> void;
 //! Run the loop and acknowledge completed platform, graphics, and module

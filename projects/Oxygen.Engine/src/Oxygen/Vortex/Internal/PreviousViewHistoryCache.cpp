@@ -12,6 +12,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -47,7 +48,8 @@ auto ViewPortMatches(
 
 namespace oxygen::vortex::internal {
 
-void PreviousViewHistoryCache::BeginFrame(const std::uint64_t frame_sequence,
+void PreviousViewHistoryCache::BeginFrame(
+  const frame::SequenceNumber frame_sequence,
   const observer_ptr<const scene::Scene> scene)
 {
   current_frame_ = frame_sequence;

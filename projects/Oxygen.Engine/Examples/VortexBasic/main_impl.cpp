@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -202,7 +203,8 @@ auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
 
 extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
-  host::RuntimeCliState runtime { .target_fps = 100U };
+  constexpr std::uint32_t kDefaultTargetFps = 100U;
+  host::RuntimeCliState runtime {};
   std::string shader_debug_mode_name;
   std::string validation_scene_name;
   std::string shading_path_name;
@@ -467,30 +469,32 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
       validation_scene_name, shading_path_name, validation.animate,
       vortex::to_string(shader_debug_mode));
 
-    const auto workspace_root
+    const auto engine_root
       = std::filesystem::path(std::source_location::current().file_name())
           .parent_path()
           .parent_path()
           .parent_path();
+
+    const auto path_finder = host::MakePathFinder(runtime,
+      PathFinderConfig::Create()
+        .WithEngineRoot(engine_root)
+        // The examples project's committed mount: Showcase -> Content.
+        .WithSourceMount(
+          "Showcase", engine_root / "Examples" / "Showcase" / "Content")
+        .WithWorkspace(PathFinderConfig::DefaultWorkspace("vortex-basic"))
+        .Build());
 
     host::HostConfig config {};
     config.engine.renderer.implementation = RendererImplementation::kVortex;
     config.engine.application
       = { .name = "Vortex Basic Example", .version = 1U };
     config.engine.enable_asset_loader = true;
-    config.engine.path_finder_config
-      = PathFinderConfig::Create()
-          .WithWorkspaceRoot(workspace_root)
-          // The examples project's committed mount: Showcase -> Content.
-          .WithSourceMount(
-            "Showcase", workspace_root / "Examples" / "Showcase" / "Content")
-          .WithCVarsArchivePath("bin/Oxygen/vortex-basic/cvars.json")
-          .Build();
     config.engine.timing.pacing_safety_margin = 250us;
-    host::ApplyRuntimeCli(context, runtime, config);
+    config.engine.target_fps = kDefaultTargetFps;
+    host::ApplyRuntimeCli(runtime, path_finder, config);
     SeedSceneCVars(scene, config);
 
-    const auto exit_code = host::RunHost(std::move(config),
+    const auto exit_code = host::RunHost(path_finder, std::move(config),
       [&](AsyncEngine& engine, host::HostContext& host_context) -> void {
         RegisterModules(
           engine, host_context, shader_debug_mode, validation, scene);

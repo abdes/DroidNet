@@ -14,7 +14,6 @@
 #include <string_view>
 
 #include "DemoShell/Runtime/DemoMain.h"
-#include "DemoShell/Services/SettingsService.h"
 #include "MultiView/MainModule.h"
 #include "MultiView/ScenarioCatalog.h"
 
@@ -54,8 +53,6 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
     ListScenarios();
     return 0;
   }
-
-  examples::SettingsService::ForDemoApp();
 
   auto name = std::string { multiview::AllScenarios().front().name };
   auto list = false;

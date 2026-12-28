@@ -202,8 +202,8 @@ void* CreateBackend(const SerializedBackendConfig& config,
   const auto frame_capture = parsed.value("frame_capture", nlohmann::json::object());
   const std::string frame_capture_provider
     = frame_capture.value("provider", "none");
-  const std::string workspace_root
-    = parsed_paths.value("workspace_root_path", "");
+  const std::string engine_root
+    = parsed_paths.value("engine_root_path", "");
   // ... construct and return backend implementation instance ...
 }
 ```

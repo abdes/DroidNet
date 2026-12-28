@@ -253,17 +253,16 @@ auto ExposureBaselineScenario::ConfigureScene() -> void
     });
   }
   ASSERT_EQ(
-    fixture_.fixture_console
+    fixture_.console_
       .Execute(temporal ? "vtx.volumetric_fog.temporal_reprojection true"
                         : "vtx.volumetric_fog.temporal_reprojection false")
       .status,
     commands::ExecutionStatus::kOk);
-  ASSERT_EQ(
-    fixture_.fixture_console.Execute("vtx.volumetric_fog.jitter false").status,
+  ASSERT_EQ(fixture_.console_.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   for (const auto* command : quality_commands) {
-    ASSERT_EQ(fixture_.fixture_console.Execute(command).status,
-      commands::ExecutionStatus::kOk)
+    ASSERT_EQ(
+      fixture_.console_.Execute(command).status, commands::ExecutionStatus::kOk)
       << command;
   }
   fixture_.probe->prepare = [](RenderContext& context) -> void {

@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/NamedType.h>
 #include <Oxygen/Core/api_export.h>
 
@@ -67,8 +68,9 @@ public:
   // Construct from an explicit value; enforce value >= 1.
   explicit constexpr FrameSlotCount(uint32_t v)
     : Base { [](uint32_t v) -> uint32_t {
-      if (v >= 1U)
+      if (v >= 1U) {
         return v;
+      }
       throw std::invalid_argument("FrameSlotCount must be >= 1");
     }(v) }
   {
@@ -99,7 +101,9 @@ namespace frame {
   constexpr SlotCount kFramesInFlight { 3 };
 
   //! Sentinel representing an invalid frame slot.
-  inline constexpr Slot kInvalidSlot { (std::numeric_limits<uint32_t>::max)() };
+  inline constexpr Slot kInvalidSlot {
+    std::numeric_limits<uint32_t>::max(),
+  };
 
   //! Maximum exclusive slot value (one past the last valid slot) matching the
   //! underlying storage.
@@ -111,8 +115,23 @@ namespace frame {
  The sequence number increases for each frame presentation/submission and is
  intended to be a global, ever-increasing counter. Use a 64-bit underlying type
  to avoid wraparound in long-running processes.
+
+ It says which frame, and not how many: two of them cannot be added, and their
+ difference is a `FrameCount`.
 */
 using FrameSequenceNumber = NamedType<uint64_t, struct FrameSequenceNumberTag,
+  // clang-format off
+  DefaultInitialized,
+  PreIncrementable,
+  Comparable,
+  Printable,
+  Hashable>; // clang-format on
+
+//! Convert a FrameSequenceNumber to a human-readable string.
+OXGN_CORE_NDAPI auto to_string(FrameSequenceNumber seq) -> std::string;
+
+//! Strong type representing a number of frames: how many, and not which one.
+using FrameCount = NamedType<uint64_t, struct FrameCountTag,
   // clang-format off
   DefaultInitialized,
   PreIncrementable,
@@ -122,21 +141,67 @@ using FrameSequenceNumber = NamedType<uint64_t, struct FrameSequenceNumberTag,
   Printable,
   Hashable>; // clang-format on
 
-//! Convert a FrameSequenceNumber to a human-readable string.
-OXGN_CORE_NDAPI auto to_string(FrameSequenceNumber seq) -> std::string;
-
 namespace frame {
   //! Alias for clarity
   using SequenceNumber = FrameSequenceNumber;
 
+  //! Alias for clarity
+  using Count = FrameCount;
+
+  //! The number of the first frame. 0 is before all frames.
+  inline constexpr SequenceNumber kFirstSequenceNumber { 1U };
+
   //! Maximum exclusive sequence value (sentinel). This is a reserved/unusable
   //! value used to represent "invalid" or "uninitialized" sequence numbers.
   //! Valid sequence numbers are strictly less than this sentinel.
-  inline constexpr SequenceNumber kMaxSequenceNumber { (
-    std::numeric_limits<uint64_t>::max)() };
+  inline constexpr SequenceNumber kMaxSequenceNumber {
+    std::numeric_limits<uint64_t>::max(),
+  };
 
   //! Sentinel representing an invalid/uninitialized sequence number.
   inline constexpr SequenceNumber kInvalidSequenceNumber { kMaxSequenceNumber };
+} // namespace frame
+
+//! The number of frames from `earlier` to `later`.
+/*!
+ Frame numbers only increase, so `earlier` cannot be after `later`. The program
+ stops when it is, or when `later` is not a valid number.
+*/
+[[nodiscard]] constexpr auto operator-(const FrameSequenceNumber later,
+  const FrameSequenceNumber earlier) noexcept -> FrameCount
+{
+  CHECK_F(later < frame::kMaxSequenceNumber, "not a valid frame number");
+  CHECK_F(earlier <= later, "frame {} is not before frame {}", earlier.get(),
+    later.get());
+  return FrameCount { later.get() - earlier.get() };
+}
+
+//! The frame that comes `count` frames after `start`.
+/*!
+ The program stops when `start` is not a valid number, or when there is no
+ number for the result.
+*/
+[[nodiscard]] constexpr auto operator+(const FrameSequenceNumber start,
+  const FrameCount count) noexcept -> FrameSequenceNumber
+{
+  CHECK_F(start < frame::kMaxSequenceNumber, "not a valid frame number");
+  CHECK_F(count.get() < frame::kMaxSequenceNumber.get() - start.get(),
+    "there is no frame {} frames after frame {}", count.get(), start.get());
+  return FrameSequenceNumber { start.get() + count.get() };
+}
+
+//! The frame that was `count` frames before `start`.
+/*!
+ The program stops when `start` is not a valid number, or when there was no such
+ frame.
+*/
+[[nodiscard]] constexpr auto operator-(const FrameSequenceNumber start,
+  const FrameCount count) noexcept -> FrameSequenceNumber
+{
+  CHECK_F(start < frame::kMaxSequenceNumber, "not a valid frame number");
+  CHECK_F(count.get() <= start.get(),
+    "there is no frame {} frames before frame {}", count.get(), start.get());
+  return FrameSequenceNumber { start.get() - count.get() };
 }
 
 } // namespace oxygen

@@ -284,7 +284,7 @@ auto ConsolePanel::ConsoleInputCallback(ImGuiInputTextCallbackData* data) -> int
   }
 
   if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
-    const auto& entries = console.GetHistory().Entries();
+    const auto& entries = console.GetHistory();
     if (entries.empty()) {
       return 0;
     }

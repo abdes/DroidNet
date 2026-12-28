@@ -1435,7 +1435,7 @@ NOLINT_TEST_F(
       EXPECT_FALSE(snapshot.usable);
       EXPECT_EQ(snapshot.source, environment::kSkyLightSourceSpecifiedCubemap);
       EXPECT_EQ(snapshot.source_cubemap, content::ResourceKey { 123U });
-      EXPECT_EQ(snapshot.frame_sequence, 5U);
+      EXPECT_EQ(snapshot.frame_sequence, frame::SequenceNumber { 5U });
       EXPECT_EQ(snapshot.published_revision, 0U);
       EXPECT_EQ(snapshot.building_revision, 0U);
       EXPECT_EQ(snapshot.desired_source_revision, 0U);
@@ -1522,7 +1522,7 @@ NOLINT_TEST_F(
   profiler.OnFrameStart(frame::SequenceNumber { 4U });
   const auto invalid = profiler.GetLastPublishedFrame();
   ASSERT_HAS_VALUE(invalid);
-  EXPECT_EQ(invalid->frame_sequence, 3U);
+  EXPECT_EQ(invalid->frame_sequence, frame::SequenceNumber { 3U });
   EXPECT_FALSE(invalid->profiling_enabled);
   EXPECT_TRUE(std::ranges::none_of(
     invalid->scopes, [](const auto& scope) -> bool { return scope.valid; }));

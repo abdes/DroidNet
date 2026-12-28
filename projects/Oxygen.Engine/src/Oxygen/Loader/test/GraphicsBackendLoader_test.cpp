@@ -655,7 +655,7 @@ NOLINT_TEST_F(GraphicsBackendLoaderTest, ConfigSerialization)
   };
   config.extra = R"({"custom_key": "custom_value", "another_key": 42})";
   const auto path_config = oxygen::PathFinderConfig::Create()
-                             .WithWorkspaceRoot("F:/ws")
+                             .WithEngineRoot("F:/ws")
                              .WithShaderLibraryPath("bin/Oxygen/shaders.bin")
                              .WithCVarsArchivePath("bin/Oxygen/cvars.json")
                              .Build();
@@ -697,7 +697,7 @@ NOLINT_TEST_F(GraphicsBackendLoaderTest, ConfigSerialization)
   EXPECT_TRUE(json_str.contains(R"("another_key": 42)"));
 
   const std::string path_json(captured_mock->GetPathFinderJsonData());
-  EXPECT_TRUE(path_json.contains(R"("workspace_root_path": "F:/ws")"));
+  EXPECT_TRUE(path_json.contains(R"("engine_root_path": "F:/ws")"));
   EXPECT_TRUE(
     path_json.contains(R"("shader_library_path": "bin/Oxygen/shaders.bin")"));
   EXPECT_TRUE(

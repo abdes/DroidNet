@@ -402,20 +402,18 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, EventsOfASceneAreGoneWithIt)
 
 NOLINT_TEST_F(PhysicsModuleSyncTest, GravityIsAConsoleVariable)
 {
-  auto commands = commands::CommandRegistry {};
-  auto console = console::Console { observer_ptr { &commands } };
-  module_->RegisterConsoleBindings(observer_ptr { &console });
+  module_->RegisterConsoleBindings(observer_ptr { &console_ });
   const auto apply = [&]() -> void {
     module_->ApplyConsoleCVars(
-      observer_ptr<const console::Console> { &console });
+      observer_ptr<const console::Console> { &console_ });
   };
   // The fake starts with another one. A value that nobody set changes nothing.
   const auto at_first = FakeState().gravity;
   apply();
   EXPECT_EQ(FakeState().gravity, at_first);
 
-  EXPECT_EQ(
-    console.Execute("phys.gravity 2.0").status, commands::ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("phys.gravity 2.0").status,
+    commands::ExecutionStatus::kOk);
   apply();
 
   EXPECT_EQ(FakeState().gravity, 2.0F * space::move::Down);
@@ -423,12 +421,10 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, GravityIsAConsoleVariable)
 
 NOLINT_TEST_F(SceneStartTest, StatisticsCountWhatIsSimulated)
 {
-  auto commands = commands::CommandRegistry {};
-  auto console = console::Console { observer_ptr { &commands } };
-  module_->RegisterCommands(observer_ptr { &commands });
+  module_->RegisterCommands(observer_ptr { &commands_ });
   ASSERT_FALSE(Start(Cooked(AllPreparedData())).has_error());
 
-  const auto stats = console.Execute("phys.stats");
+  const auto stats = console_.Execute("phys.stats");
 
   EXPECT_EQ(stats.status, commands::ExecutionStatus::kOk);
   EXPECT_THAT(stats.output, ::testing::HasSubstr("bodies: 6"));

@@ -16,13 +16,21 @@
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace oxygen::examples::light_bench::testing {
 
-NOLINT_TEST(LightBenchConsole, ValidatesArgumentsDispatchesAndRetiresCommands)
+class LightBenchConsole : public ::testing::Test {
+protected:
+  commands::CommandRegistry commands_;
+  console::Console console_ {
+    observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
+};
+
+NOLINT_TEST_F(LightBenchConsole, ValidatesArgumentsDispatchesAndRetiresCommands)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
   std::optional<LightBenchPreset> pending;
   unsigned resets = 0;
   const auto context = commands::CommandContext {
@@ -30,44 +38,42 @@ NOLINT_TEST(LightBenchConsole, ValidatesArgumentsDispatchesAndRetiresCommands)
     .shipping_build = true,
   };
   {
-    LightBenchConsoleBindings bindings(console,
+    LightBenchConsoleBindings bindings(console_,
       {
         .select = [&](LightBenchPreset preset) { pending = preset; },
         .reset = [&] { ++resets; },
         .inspect = [] { return "owner snapshot"; },
       });
-    EXPECT_EQ(console.Complete("lightbench.").size(), 3U);
-    EXPECT_NE(console.Execute("lightbench.presets", context)
+    EXPECT_EQ(console_.Complete("lightbench.").size(), 3U);
+    EXPECT_NE(console_.Execute("lightbench.presets", context)
                 .output.find("outdoor-daylight"),
       std::string::npos);
-    EXPECT_EQ(console.Execute("lightbench.preset invalid", context).status,
+    EXPECT_EQ(console_.Execute("lightbench.preset invalid", context).status,
       commands::ExecutionStatus::kInvalidArguments);
     EXPECT_FALSE(pending);
-    const auto queued = console.Execute("lightbench.preset indoor", context);
+    const auto queued = console_.Execute("lightbench.preset indoor", context);
     EXPECT_EQ(queued.status, commands::ExecutionStatus::kOk);
     EXPECT_TRUE(queued.output.starts_with("queued"));
     EXPECT_EQ(pending, LightBenchPreset::kIndoor);
     EXPECT_EQ(
-      console.Execute("lightbench.preset", context).output, "owner snapshot");
-    EXPECT_EQ(console.Execute("lightbench.reset extra", context).status,
+      console_.Execute("lightbench.preset", context).output, "owner snapshot");
+    EXPECT_EQ(console_.Execute("lightbench.reset extra", context).status,
       commands::ExecutionStatus::kInvalidArguments);
     EXPECT_EQ(resets, 0U);
-    EXPECT_EQ(console.Execute("lightbench.reset", context).status,
+    EXPECT_EQ(console_.Execute("lightbench.reset", context).status,
       commands::ExecutionStatus::kOk);
     EXPECT_EQ(resets, 1U);
     // Applying a queued preset and resetting the real scene are covered by
     // console_preset_and_settings in the in-app Test Engine suite.
   }
-  EXPECT_TRUE(console.Complete("lightbench.").empty());
-  EXPECT_EQ(console.Execute("lightbench.reset", context).status,
+  EXPECT_TRUE(console_.Complete("lightbench.").empty());
+  EXPECT_EQ(console_.Execute("lightbench.reset", context).status,
     commands::ExecutionStatus::kNotFound);
 }
 
-NOLINT_TEST(LightBenchConsole, FailedRegistrationRollsBackOnlyItsOwnCommands)
+NOLINT_TEST_F(LightBenchConsole, FailedRegistrationRollsBackOnlyItsOwnCommands)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
-  const auto existing = command_registry.Register({
+  const auto existing = commands_.Register({
     .name = "lightbench.reset",
     .help = "Existing owner",
     .flags = commands::CommandFlags::kNone,
@@ -77,7 +83,7 @@ NOLINT_TEST(LightBenchConsole, FailedRegistrationRollsBackOnlyItsOwnCommands)
   });
   ASSERT_TRUE(existing.IsValid());
   const auto construct = [&] {
-    LightBenchConsoleBindings binding(console,
+    LightBenchConsoleBindings binding(console_,
       {
         .select = [](LightBenchPreset) { },
         .reset = [] { },
@@ -85,9 +91,9 @@ NOLINT_TEST(LightBenchConsole, FailedRegistrationRollsBackOnlyItsOwnCommands)
       });
   };
   EXPECT_THROW(construct(), std::runtime_error);
-  EXPECT_EQ(console.Complete("lightbench.").size(), 1U);
-  EXPECT_EQ(console.Execute("lightbench.reset").output, "existing");
-  EXPECT_EQ(console.Execute("lightbench.presets").status,
+  EXPECT_EQ(console_.Complete("lightbench.").size(), 1U);
+  EXPECT_EQ(console_.Execute("lightbench.reset").output, "existing");
+  EXPECT_EQ(console_.Execute("lightbench.presets").status,
     commands::ExecutionStatus::kNotFound);
 }
 

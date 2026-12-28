@@ -86,7 +86,7 @@ return script
     [[nodiscard]] auto MakeReload() -> ScriptSourceReload
     {
       return { PathFinder(PathFinderConfig::Create()
-                            .WithWorkspaceRoot(TempDir())
+                            .WithEngineRoot(TempDir())
                             .WithSourceMount("Content", TempDir())
                             .BuildShared(),
                  TempDir()),

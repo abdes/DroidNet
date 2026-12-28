@@ -8,27 +8,17 @@
 #include <span>
 
 #include "DemoShell/Runtime/DemoMain.h"
-#include "DemoShell/Services/SettingsService.h"
 #include "InputSystem/MainModule.h"
 
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RunHost.h>
 
-#ifdef OXYGEN_BUILD_UI_TESTS
-#  include "DemoShell/test/UiTestSession.h"
-#endif
-
 namespace examples = oxygen::examples;
 namespace host = oxygen::host;
 
 extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
-#ifdef OXYGEN_BUILD_UI_TESTS
-  examples::testing::UiTestSession::InitializeSettings();
-#endif
-  examples::SettingsService::ForDemoApp();
-
   return examples::RunDemo(args,
     {
       .program = "input-system",

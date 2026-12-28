@@ -11,8 +11,6 @@
 #include <string>
 #include <string_view>
 
-#include <Oxygen/Config/PathFinderConfig.h>
-
 namespace oxygen {
 
 enum class ShadowQualityTier : std::uint8_t {
@@ -42,9 +40,6 @@ enum class DirectionalShadowImplementationPolicy : std::uint8_t {
 }
 
 struct RendererConfig {
-  //! Immutable configuration for path resolution.
-  PathFinderConfig path_finder_config;
-
   //! Upload queue key to use for staging/upload recording. Renderer will set
   //! this into the UploadPolicy passed to the UploadCoordinator. This field
   //! is required; do not default-initialize.

@@ -107,7 +107,7 @@ protected:
     std::filesystem::create_directories(TempDir() / "scripts");
 
     auto config = PathFinderConfig::Create()
-                    .WithWorkspaceRoot(TempDir())
+                    .WithEngineRoot(TempDir())
                     .WithSourceMount("Content", "scripts")
                     .BuildShared();
     auto path_finder = PathFinder(config, TempDir());
@@ -438,13 +438,13 @@ NOLINT_TEST_F(
   auto platform
     = std::make_shared<Platform>(PlatformConfig { .headless = true });
   const auto pfc
-    = PathFinderConfig::Create().WithWorkspaceRoot(TempDir()).BuildShared();
+    = PathFinderConfig::Create().WithEngineRoot(TempDir()).BuildShared();
   auto& loader = GraphicsBackendLoader::GetInstanceRelaxed();
   auto gfx = loader.LoadBackend(graphics::BackendType::kHeadless,
     GraphicsConfig { .headless = true }, *pfc);
 
-  std::shared_ptr<IAsyncEngine> engine
-    = std::make_shared<AsyncEngine>(platform, gfx, EngineConfig {});
+  std::shared_ptr<IAsyncEngine> engine = std::make_shared<AsyncEngine>(platform,
+    gfx, PathFinder { pfc, std::filesystem::current_path() }, EngineConfig {});
 
   ScriptingModule module(engine::kScriptingModulePriority);
   ASSERT_TRUE(module.OnAttached(observer_ptr<IAsyncEngine> { engine.get() }));

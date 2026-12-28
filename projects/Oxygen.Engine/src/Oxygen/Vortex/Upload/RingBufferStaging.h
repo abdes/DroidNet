@@ -144,7 +144,7 @@ private:
 
   // Frames in a row that used only a small part of a large partition, and the
   // most that one of them used.
-  std::uint32_t quiet_frames_ { 0U };
+  frame::Count quiet_frames_ { 0U };
   std::uint64_t most_used_ { 0U };
 
   // Stable scenario-based name used for the underlying upload buffer resource

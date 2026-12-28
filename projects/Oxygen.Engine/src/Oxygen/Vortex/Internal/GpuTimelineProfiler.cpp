@@ -100,7 +100,7 @@ auto WriteJsonFrame(std::ostream& out,
   out << "{\n";
   out << fmt::format("  \"schema_version\": {},\n",
     oxygen::vortex::internal::kGpuTimelineFrameSchemaVersion);
-  out << fmt::format("  \"frame_seq\": {},\n", frame.frame_sequence);
+  out << fmt::format("  \"frame_seq\": {},\n", frame.frame_sequence.get());
   out << fmt::format(
     "  \"timestamp_freq_hz\": {},\n", frame.timestamp_frequency_hz);
   out << fmt::format("  \"profiling_enabled\": {},\n",
@@ -194,7 +194,7 @@ private:
     for (const auto& scope : frame.scopes) {
       out << fmt::format(
         "{},{},{},{},{},{},\"{}\",{:.6f},{:.6f},{:.6f},{},{}\n",
-        frame.frame_sequence, scope.scope_id, scope.parent_scope_id,
+        frame.frame_sequence.get(), scope.scope_id, scope.parent_scope_id,
         scope.depth, scope.stream_id, scope.name_hash,
         EscapeJson(scope.display_name), scope.start_ms, scope.end_ms,
         scope.duration_ms, scope.valid ? 1 : 0, scope.flags);
@@ -216,7 +216,7 @@ class RecordingExportSink final
   : public oxygen::vortex::internal::GpuTimelineSink {
 public:
   RecordingExportSink(const std::filesystem::path& path,
-    const uint64_t first_frame, const uint32_t frame_count)
+    const oxygen::frame::SequenceNumber first_frame, const uint32_t frame_count)
     : first_frame_(first_frame)
     , seen_(frame_count, false)
   {
@@ -229,8 +229,8 @@ public:
       "{{\n\"schema_version\": {},\n\"first_frame_seq\": {},\n"
       "\"requested_frames\": {},\n\"serialization\": \"worker\",\n"
       "\"queue_capacity_frames\": {},\n\"frames\": [\n",
-      oxygen::vortex::internal::kGpuTimelineReportSchemaVersion, first_frame,
-      frame_count, kMaximumQueuedFrames);
+      oxygen::vortex::internal::kGpuTimelineReportSchemaVersion,
+      first_frame.get(), frame_count, kMaximumQueuedFrames);
     worker_ = std::jthread([this] -> void { WriteFrames(); });
   }
 
@@ -253,12 +253,14 @@ public:
     if (write_failed_.load(std::memory_order_acquire)) {
       return false;
     }
-    if (frame.frame_sequence < first_frame_
-      || frame.frame_sequence - first_frame_ >= seen_.size()) {
+    if (frame.frame_sequence < first_frame_) {
       return true;
     }
     const auto index
-      = static_cast<std::size_t>(frame.frame_sequence - first_frame_);
+      = static_cast<std::size_t>((frame.frame_sequence - first_frame_).get());
+    if (index >= seen_.size()) {
+      return true;
+    }
     if (seen_[index]) {
       ++duplicate_frames_;
       return true;
@@ -317,7 +319,7 @@ private:
         "\"cancel_reason\": \"{}\",\n\"cancelled_frame_seq\": {}\n}}\n",
         written_frames_, duplicate_frames_, complete,
         complete && timing_valid_ && duplicate_frames_ == 0U, cancel_reason_,
-        cancelled_frame_.value_or(0U));
+        cancelled_frame_.value_or(oxygen::frame::SequenceNumber { 0U }).get());
       output_.close();
     } catch (const std::exception& ex) {
       write_failed_.store(true, std::memory_order_release);
@@ -327,13 +329,13 @@ private:
 
   static constexpr auto kMaximumQueuedFrames = std::size_t { 8U };
   std::ofstream output_;
-  uint64_t first_frame_ { 0U };
+  oxygen::frame::SequenceNumber first_frame_ { 0U };
   std::vector<bool> seen_;
   uint32_t received_frames_ { 0U };
   uint32_t written_frames_ { 0U };
   uint64_t duplicate_frames_ { 0U };
   bool timing_valid_ { true };
-  std::optional<uint64_t> cancelled_frame_;
+  std::optional<oxygen::frame::SequenceNumber> cancelled_frame_;
   std::string_view cancel_reason_;
   std::mutex queue_mutex_;
   std::condition_variable queue_ready_;
@@ -689,9 +691,7 @@ auto GpuTimelineProfiler::RequestRecording(
 {
   constexpr auto max_recording_frames = 1'000'000U;
   if (path.empty() || frame_count == 0U || frame_count > max_recording_frames
-    || !frame_capture_.profiling_enabled || !recording_sink_.expired()
-    || frame_capture_.frame_sequence
-      > std::numeric_limits<uint64_t>::max() - (frame_count - 1U)) {
+    || !frame_capture_.profiling_enabled || !recording_sink_.expired()) {
     return false;
   }
   try {
@@ -743,7 +743,7 @@ auto GpuTimelineProfiler::ConsumePreviousFrame() -> void
 auto GpuTimelineProfiler::ResetForFrame(
   const frame::SequenceNumber frame_sequence) -> void
 {
-  frame_capture_.frame_sequence = frame_sequence.get();
+  frame_capture_.frame_sequence = frame_sequence;
   frame_capture_.resolve_fence_value = 0U;
   frame_capture_.timestamp_frequency_hz = 0U;
   frame_capture_.used_query_slots = 0U;

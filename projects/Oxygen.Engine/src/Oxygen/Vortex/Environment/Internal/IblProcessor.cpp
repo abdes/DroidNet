@@ -308,15 +308,15 @@ auto IblProcessor::InspectState(const std::uint64_t scene_lifetime) const
     .source = cached.source,
     .source_cubemap = cached.desired_key.source_cubemap,
     .scene_lifetime = scene_lifetime,
-    .frame_sequence = cached.last_frame.get(),
+    .frame_sequence = cached.last_frame,
     .published_source_revision = cached.key.source_revision,
     .desired_source_revision = cached.desired_key.source_revision,
     .published_revision = cached.published ? cached.published->revision : 0U,
     .building_revision = cached.candidate ? cached.candidate_revision : 0U,
     .face_size = cached.published ? cached.key.output_face_size : 0U,
     .source_age_frames = cached.published && cached.key != cached.desired_key
-      ? cached.last_frame.get() - cached.published_frame.get()
-      : 0U,
+      ? cached.last_frame - cached.published_frame
+      : frame::Count { 0U },
     .cpu_update_ms = cached.cpu_update_ms,
     .status = state.static_sky_light.status,
     .unavailable_reason = state.static_sky_light.unavailable_reason,
@@ -331,7 +331,7 @@ auto IblProcessor::InspectState(const std::uint64_t scene_lifetime) const
     result.published_revision = 0U;
     result.published_source_revision = 0U;
     result.face_size = 0U;
-    result.source_age_frames = 0U;
+    result.source_age_frames = frame::Count { 0U };
   }
   if (result.usable) {
     const bool collect
@@ -468,7 +468,7 @@ try {
   scene_cache.source = light.source;
   scene_cache.empty_capture = false;
   const bool resumed = scene_cache.has_frame
-    && ctx.frame_sequence.get() != scene_cache.last_frame.get() + 1U;
+    && ctx.frame_sequence != scene_cache.last_frame + frame::Count { 1U };
   const bool authoring
     = stable.authored_revision != scene_cache.authored_revision;
   scene_cache.authored_revision = stable.authored_revision;
@@ -764,9 +764,11 @@ try {
     scene_cache.processor->SetTimingContext(cache.budget, ctx.frame_sequence);
     const auto pending
       = scene_cache.processor->PendingDispatches(*scene_cache.candidate);
-    const auto age
-      = ctx.frame_sequence.get() - scene_cache.candidate_frame.get();
-    const auto frames_left = age < 4U ? 4U - age : 1U;
+    // A candidate is to be complete within this many frames.
+    constexpr auto kDeadline = frame::Count { 4U };
+    constexpr auto kLastFrame = frame::Count { 1U };
+    const auto age = ctx.frame_sequence - scene_cache.candidate_frame;
+    const auto frames_left = age < kDeadline ? kDeadline - age : kLastFrame;
     double remaining_ms = 0.0;
     for (const auto& step : pending) {
       remaining_ms += cache.budget->Predict(step);
@@ -776,11 +778,11 @@ try {
     // batches.
     const auto allowance = std::max(IblWorkBudget::kFrameBudgetMs
         - (snapshot_started ? IblWorkBudget::kSnapshotReserveMs : 0.0),
-      remaining_ms / static_cast<double>(frames_left));
+      remaining_ms / static_cast<double>(frames_left.get()));
     const auto selection = cache.budget->Select(pending, allowance);
     const auto advanced = scene_cache.processor->Advance(scene_cache.candidate,
-      frames_left == 1U ? static_cast<std::uint32_t>(pending.size())
-                        : selection.count);
+      frames_left == kLastFrame ? static_cast<std::uint32_t>(pending.size())
+                                : selection.count);
     if (advanced && advanced->products) {
       publish(advanced->products, scene_cache.candidate_key);
       scene_cache.candidate.reset();

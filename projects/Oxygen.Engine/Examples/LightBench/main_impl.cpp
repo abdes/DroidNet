@@ -26,10 +26,6 @@
 #include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Vortex/Renderer.h>
 
-#ifdef OXYGEN_BUILD_UI_TESTS
-#  include "DemoShell/test/UiTestSession.h"
-#endif
-
 namespace examples = oxygen::examples;
 namespace host = oxygen::host;
 namespace light_bench = oxygen::examples::light_bench;
@@ -38,11 +34,6 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
   using oxygen::clap::Option;
   using oxygen::clap::Options;
-
-#ifdef OXYGEN_BUILD_UI_TESTS
-  examples::testing::UiTestSession::InitializeSettings();
-#endif
-  examples::SettingsService::ForDemoApp();
 
   std::string preset_id = "neutral-reference";
   auto preset = light_bench::LightBenchPreset::kNeutralReference;

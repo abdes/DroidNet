@@ -108,7 +108,7 @@ public:
     content::ResourceKey requested_mask {};
     std::string mask_error;
     std::optional<bool> metering_input_failed;
-    std::uint64_t observed_frame { 0U };
+    frame::SequenceNumber observed_frame { 0U };
     std::uint64_t observed_control_revision { 0U };
     //! Set only when it is ready and fit to meter with.
     resources::TextureHold mask;
@@ -307,7 +307,7 @@ private:
     std::uint64_t source_generation { 0U };
     bool source_pending { false };
     std::uint64_t epoch { 0U };
-    std::uint64_t last_completed_frame { 0U };
+    frame::SequenceNumber last_completed_frame { 0U };
     frame::SequenceNumber configured_frame { 0U };
     std::optional<frame::SequenceNumber> prepared_frame;
     std::uint64_t prepared_epoch { 0U };
@@ -338,7 +338,7 @@ private:
     std::optional<ExposureTransitionToken> token;
     CompositionView::ViewStateHandle handle {};
     std::uint64_t lifetime { 0U };
-    std::uint64_t frame_sequence { 0U };
+    frame::SequenceNumber frame_sequence { 0U };
     std::uint64_t settings_revision { 0U };
     std::uint64_t control_revision { 0U };
     std::optional<std::uint64_t> precision_epoch;
@@ -355,7 +355,7 @@ private:
     reusable_exposure_status_;
   struct AdaptationObservation {
     std::uint64_t lifetime { 0U };
-    std::uint64_t frame_sequence { 0U };
+    frame::SequenceNumber frame_sequence { 0U };
     bool adapting { false };
   };
   std::unordered_map<CompositionView::ViewStateHandle, AdaptationObservation>

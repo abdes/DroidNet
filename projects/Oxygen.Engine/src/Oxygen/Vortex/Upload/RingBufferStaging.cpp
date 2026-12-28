@@ -45,7 +45,7 @@ constexpr auto AlignUp(std::uint64_t v, std::uint64_t a) -> std::uint64_t
 
 //! A frame is quiet when it uses at most this part of a partition.
 constexpr std::uint64_t kQuietDivisor = 4U;
-constexpr std::uint32_t kQuietFramesBeforeShrink = 120U;
+constexpr auto kQuietFramesBeforeShrink = oxygen::frame::Count { 120U };
 
 template <typename Resource>
 auto RegisterResourceIfNeeded(const oxygen::observer_ptr<oxygen::Graphics> gfx,
@@ -226,7 +226,7 @@ auto RingBufferStaging::ShrinkAfterQuietFrames() -> void
 
 auto RingBufferStaging::ForgetQuietFrames() noexcept -> void
 {
-  quiet_frames_ = 0U;
+  quiet_frames_ = frame::Count { 0U };
   most_used_ = 0U;
 }
 

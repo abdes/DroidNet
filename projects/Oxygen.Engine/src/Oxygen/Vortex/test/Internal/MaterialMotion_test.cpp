@@ -27,10 +27,10 @@ namespace {
   }
 
   auto Collect(const PublishedRuntimeMotionSnapshot& snapshot,
-    internal::DeformationHistoryCache& history, const std::uint64_t frame)
+    internal::DeformationHistoryCache& history, const std::uint64_t number)
     -> MaterialMotion
   {
-    history.BeginFrame(frame, nullptr);
+    history.BeginFrame(frame::SequenceNumber { number }, nullptr);
     auto motion = CollectMaterialMotion(observer_ptr { &snapshot }, history);
     history.EndFrame();
     return motion;

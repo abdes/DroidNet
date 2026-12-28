@@ -29,6 +29,7 @@
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Types/ExposureTransition.h>
@@ -95,7 +96,8 @@ namespace {
         });
     }
     oxygen::commands::CommandRegistry command_registry;
-    console::Console console { oxygen::observer_ptr { &command_registry } };
+    console::Console console { oxygen::observer_ptr { &command_registry },
+      oxygen::testing::MakeTestPathFinder() };
     std::shared_ptr<vortex::testing::FakeGraphics> graphics;
     std::unique_ptr<vortex::Renderer> renderer;
     std::shared_ptr<scene::Scene> world;

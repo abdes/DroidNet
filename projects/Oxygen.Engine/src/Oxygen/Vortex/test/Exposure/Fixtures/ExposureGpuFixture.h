@@ -22,6 +22,9 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/Bindless/Generated.RootSignature.D3D12.h>
 #include <Oxygen/Graphics/Common/DescriptorAllocator.h>
 #include <Oxygen/Graphics/Common/FrameCaptureController.h>
@@ -30,6 +33,7 @@
 #include <Oxygen/Graphics/Common/ResourceRegistry.h>
 #include <Oxygen/Graphics/Common/Shaders.h>
 #include <Oxygen/Graphics/Direct3D12/test/Fixtures/ReadbackTestFixture.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 #include <Oxygen/Vortex/PostProcess/Passes/ExposurePass.h>
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
 #include <Oxygen/Vortex/RenderContext.h>
@@ -279,6 +283,11 @@ protected:
   auto StartSharedServiceView(PostProcessService& service,
     engine::FrameContext& frame, scene::ExposureSettings consumer_settings = {})
     -> ViewId;
+  commands::CommandRegistry commands_;
+  console::Console console_ {
+    observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
   std::unique_ptr<Renderer> renderer_;
   std::unique_ptr<vortex::testing::FakeAssetLoader> owned_asset_loader_;
   std::unique_ptr<::testing::NiceMock<ExposureTestEngine>> owned_test_engine_;

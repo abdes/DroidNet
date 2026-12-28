@@ -19,6 +19,7 @@
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/ModuleManager.h>
 
@@ -104,10 +105,10 @@ public:
   virtual auto Resume() -> void = 0;
   [[nodiscard]] virtual auto IsPaused() const -> bool = 0;
   //! Pause if running, simulate `frames` frames, then stay paused.
-  virtual auto Step(std::uint32_t frames) -> void = 0;
+  virtual auto Step(frame::Count frames) -> void = 0;
   //! Frame steps requested or applied and not yet started; 0 once every
   //! step has begun or `Resume` or a session change cancelled them.
-  [[nodiscard]] virtual auto GetPendingSteps() const -> std::uint32_t = 0;
+  [[nodiscard]] virtual auto GetPendingSteps() const -> frame::Count = 0;
 
   //! Request a play session; false when one runs or is already requested.
   virtual auto BeginSession() -> bool = 0;

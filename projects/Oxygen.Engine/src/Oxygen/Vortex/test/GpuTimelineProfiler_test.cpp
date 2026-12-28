@@ -38,6 +38,7 @@ namespace {
 
 using oxygen::Graphics;
 using oxygen::observer_ptr;
+using oxygen::frame::SequenceNumber;
 using oxygen::graphics::QueueRole;
 using oxygen::vortex::internal::GpuTimelineDiagnostic;
 using oxygen::vortex::internal::GpuTimelineFrame;
@@ -150,7 +151,7 @@ TEST(GpuTimelineProfilerTest, PublishesNestedTimelineOnNextFrame)
 
   ASSERT_EQ(sink->frames.size(), 1U);
   const auto& frame = sink->frames.front();
-  ASSERT_EQ(frame.frame_sequence, 1U);
+  ASSERT_EQ(frame.frame_sequence, SequenceNumber { 1U });
   ASSERT_EQ(frame.scopes.size(), 2U);
   EXPECT_EQ(frame.used_query_slots, 4U);
   EXPECT_TRUE(frame.scopes.at(0).valid);
@@ -267,7 +268,7 @@ TEST(GpuTimelineProfilerTest, RetainedLatestFramePublishesWithoutExternalSink)
   if (!frame.has_value()) {
     FAIL() << "Expected frame to have a value";
   }
-  EXPECT_EQ(frame->frame_sequence, 31U);
+  EXPECT_EQ(frame->frame_sequence, SequenceNumber { 31U });
   ASSERT_EQ(frame->scopes.size(), 1U);
   EXPECT_EQ(frame->scopes.front().display_name, "Retained");
   EXPECT_TRUE(frame->scopes.front().valid);
@@ -498,7 +499,7 @@ TEST(GpuTimelineProfilerTest, DelayedFramesKeepIndependentTimestampStorage)
   ASSERT_EQ(sink->frames.size(), 3U);
   for (std::size_t i = 0; i < sink->frames.size(); ++i) {
     const auto& frame = sink->frames.at(i);
-    EXPECT_EQ(frame.frame_sequence, i + 1U);
+    EXPECT_EQ(frame.frame_sequence, SequenceNumber { i + 1U });
     ASSERT_EQ(frame.scopes.size(), 1U);
     EXPECT_TRUE(frame.scopes.front().valid);
     EXPECT_EQ(frame.scopes.front().display_name, "DelayedScope");
@@ -549,9 +550,8 @@ TEST(GpuTimelineProfilerTest, CaptureBacklogReportsMissingFrameWithoutOverwrite)
     capture_slots + 2U,
   });
   ASSERT_EQ(sink->frames.size(), capture_slots + 1U);
-  const auto missing
-    = std::ranges::find(sink->frames, static_cast<uint64_t>(capture_slots + 1U),
-      &GpuTimelineFrame::frame_sequence);
+  const auto missing = std::ranges::find(sink->frames,
+    SequenceNumber { capture_slots + 1U }, &GpuTimelineFrame::frame_sequence);
   ASSERT_NE(missing, sink->frames.end());
   EXPECT_FALSE(missing->profiling_enabled);
   EXPECT_THAT(missing->diagnostics,
@@ -599,11 +599,8 @@ TEST(GpuTimelineProfilerTest, CapacityGrowthPreservesPendingCaptures)
     3U,
   });
   EXPECT_GT(graphics->GetTimestampQueryProvider().GetCapacity(), old_capacity);
-  const auto original = std::ranges::find(sink->frames,
-    uint64_t {
-      1U,
-    },
-    &GpuTimelineFrame::frame_sequence);
+  const auto original = std::ranges::find(
+    sink->frames, SequenceNumber { 1U }, &GpuTimelineFrame::frame_sequence);
   ASSERT_NE(original, sink->frames.end());
   ASSERT_EQ(original->scopes.size(), 1U);
   EXPECT_TRUE(original->scopes.front().valid);
@@ -640,7 +637,7 @@ TEST(GpuTimelineProfilerTest, FailedResolvePublishesInvalidTiming)
   });
   ASSERT_EQ(sink->frames.size(), 1U);
   const auto& frame = sink->frames.front();
-  EXPECT_EQ(frame.frame_sequence, 1U);
+  EXPECT_EQ(frame.frame_sequence, SequenceNumber { 1U });
   EXPECT_FALSE(frame.profiling_enabled);
   ASSERT_EQ(frame.scopes.size(), 1U);
   EXPECT_FALSE(frame.scopes.front().valid);

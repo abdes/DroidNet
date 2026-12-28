@@ -119,7 +119,6 @@ class OxygenConan(ConanFile):
         "!**/.mounts.json",
         "!Examples/RenderScene/.build/**",
         "!Examples/RenderScene/.scratch/**",
-        "!Examples/RenderScene/demo_settings.json",
     )
 
     @staticmethod

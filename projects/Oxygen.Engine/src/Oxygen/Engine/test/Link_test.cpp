@@ -4,12 +4,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <filesystem>
 #include <iostream>
 #include <memory>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Graphics/Common/BackendModule.h>
@@ -55,7 +58,10 @@ auto main(int argc, char** argv) -> int
 
   {
     const EngineConfig props {};
-    AsyncEngine engine(platform, gfx_weak, props);
+    AsyncEngine engine(platform, gfx_weak,
+      oxygen::PathFinder { oxygen::PathFinderConfig::Create().BuildShared(),
+        std::filesystem::current_path() },
+      props);
     std::cout << "AsyncEngine link test successful\n";
   }
 

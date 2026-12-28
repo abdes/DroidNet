@@ -8,12 +8,11 @@
 #include <cstdint>
 #include <optional>
 
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Completion.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -21,14 +20,14 @@ namespace {
 using oxygen::commands::CommandFlags;
 using oxygen::commands::ExecutionStatus;
 using oxygen::console::CompletionKind;
-using oxygen::console::Console;
 using oxygen::console::CVarFlags;
+using oxygen::console::testing::ConsoleTest;
 
-NOLINT_TEST(ConsoleRegistry, ListSymbolsReturnsAllVisibleSymbols)
+class ConsoleRegistry : public ConsoleTest { };
+
+NOLINT_TEST_F(ConsoleRegistry, ListSymbolsReturnsAllVisibleSymbols)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(console
+  ASSERT_TRUE(console_
       .RegisterCVar({
         .name = "sys.val",
         .help = "Val",
@@ -39,7 +38,7 @@ NOLINT_TEST(ConsoleRegistry, ListSymbolsReturnsAllVisibleSymbols)
       })
       .IsValid());
 
-  ASSERT_TRUE(command_registry
+  ASSERT_TRUE(registry_
       .Register({ .name = "sys.cmd",
         .help = "Cmd",
         .flags = CommandFlags::kNone,
@@ -50,7 +49,7 @@ NOLINT_TEST(ConsoleRegistry, ListSymbolsReturnsAllVisibleSymbols)
         } })
       .IsValid());
 
-  const auto symbols = console.ListSymbols(false);
+  const auto symbols = console_.ListSymbols(false);
   ASSERT_GE(symbols.size(), 2);
 
   bool found_cvar = false;
@@ -67,28 +66,24 @@ NOLINT_TEST(ConsoleRegistry, ListSymbolsReturnsAllVisibleSymbols)
   EXPECT_TRUE(found_cmd);
 }
 
-NOLINT_TEST(ConsoleRegistry, CaptureExecutionRecords)
+NOLINT_TEST_F(ConsoleRegistry, CaptureExecutionRecords)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  EXPECT_EQ(console.Execute("help").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console.Execute("unknown.cmd").status, ExecutionStatus::kNotFound);
+  EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("unknown.cmd").status, ExecutionStatus::kNotFound);
 
-  const auto& records = console.GetExecutionRecords();
+  const auto& records = console_.GetExecutionRecords();
   constexpr size_t kExpectedRecords = 2;
   ASSERT_EQ(records.size(), kExpectedRecords);
   EXPECT_EQ(records[0].line, "help");
   EXPECT_EQ(records[1].line, "unknown.cmd");
 
-  console.ClearExecutionRecords();
-  EXPECT_TRUE(console.GetExecutionRecords().empty());
+  console_.ClearExecutionRecords();
+  EXPECT_TRUE(console_.GetExecutionRecords().empty());
 }
 
-NOLINT_TEST(ConsoleRegistry, PreventDuplicateRegistrations)
+NOLINT_TEST_F(ConsoleRegistry, PreventDuplicateRegistrations)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  const auto h1 = console.RegisterCVar({
+  const auto h1 = console_.RegisterCVar({
     .name = "test",
     .help = "Test",
     .default_value = int64_t { 0 },
@@ -96,7 +91,7 @@ NOLINT_TEST(ConsoleRegistry, PreventDuplicateRegistrations)
     .min_value = std::nullopt,
     .max_value = std::nullopt,
   });
-  const auto h2 = console.RegisterCVar({
+  const auto h2 = console_.RegisterCVar({
     .name = "test",
     .help = "Test duplicate",
     .default_value = int64_t { 1 },

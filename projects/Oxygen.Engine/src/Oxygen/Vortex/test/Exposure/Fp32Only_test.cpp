@@ -317,8 +317,7 @@ NOLINT_TEST_F(ExposureLightingGpuTest,
     .extinction_sigma_t_per_m = 0,
   }));
   ASSERT_EQ(
-    fixture_console.Execute("vtx.volumetric_fog.temporal_reprojection true")
-      .status,
+    console_.Execute("vtx.volumetric_fog.temporal_reprojection true").status,
     commands::ExecutionStatus::kOk);
   probe->prepare = [](RenderContext& ctx) -> void {
     ctx.current_view.with_atmosphere = true;

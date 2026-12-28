@@ -23,7 +23,8 @@
 #include <Oxygen/Control/CommandDispatcher.h>
 #include <Oxygen/Control/test/TestEngine.h>
 #include <Oxygen/Core/Time/Types.h>
-#include <Oxygen/Host/InputCommands.h>
+#include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Host/Internal/InputCommands.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/Run.h>
@@ -33,6 +34,7 @@
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/Types.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace {
 
@@ -92,7 +94,8 @@ protected:
           if (cancel_at == frame) {
             dispatcher_.Cancel(oxygen::commands::JobId { 1U });
           }
-          dispatcher_.OnFrameStart(frame, true);
+          dispatcher_.OnFrameStart(
+            oxygen::frame::SequenceNumber { frame }, true);
           // The commands advance before the input is read, as they do between
           // the phases of a frame.
           co_await LoopTurn();
@@ -150,7 +153,9 @@ protected:
 
   std::shared_ptr<Platform> platform_
     = std::make_shared<Platform>(PlatformConfig { .headless = true });
-  oxygen::control::testing::TestEngine engine_;
+  oxygen::control::testing::TestEngine engine_ {
+    oxygen::testing::MakeTestPathFinder(),
+  };
   CommandDispatcher dispatcher_ {
     observer_ptr<oxygen::IAsyncEngine> { &engine_ }, {}
   };

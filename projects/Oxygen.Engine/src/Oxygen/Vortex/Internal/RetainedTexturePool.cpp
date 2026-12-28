@@ -162,9 +162,8 @@ auto RetainedTexturePool::OnFrameStart(const frame::SequenceNumber sequence)
   -> void
 {
   impl_->sequence = sequence;
-  std::erase_if(impl_->views, [sequence](const auto& item) -> auto {
-    const auto last_seen = item.second->last_seen.get();
-    return last_seen > sequence.get() || sequence.get() - last_seen > 1U;
+  std::erase_if(impl_->views, [sequence](const auto& item) -> bool {
+    return sequence - item.second->last_seen > frame::Count { 1U };
   });
 }
 

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -29,7 +30,6 @@
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/Console.h>
-#include <Oxygen/Console/Parser.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Scene/ExposureSettings.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -605,19 +605,22 @@ auto PostProcessConsoleBindings::Curve(const Args& args) -> Result
   if (!IsCurrentTarget(args.GetString(kTarget))) {
     return StaleTarget();
   }
-  const auto tokens = console::Parser::Tokenize(args.GetString("keys"));
+  const auto& text = args.GetString("keys");
   std::vector<scene::ExposureCompensationKey> keys;
-  if (tokens.size() != 1 || tokens.front() != "clear") {
-    if (tokens.size() > engine::kMaxExposureCompensationCurveKeys) {
-      return Invalid("At most 64 curve keys are supported.");
-    }
-    for (const auto& token : tokens) {
-      const auto text = std::string_view(token);
-      const auto separator = text.find(':');
+  if (text != "clear") {
+    for (const auto part : std::views::split(text, ' ')) {
+      const auto point = std::string_view(part);
+      if (point.empty()) {
+        continue;
+      }
+      if (keys.size() == engine::kMaxExposureCompensationCurveKeys) {
+        return Invalid("At most 64 curve keys are supported.");
+      }
+      const auto separator = point.find(':');
       scene::ExposureCompensationKey key;
       if (separator == std::string_view::npos
-        || !Scalar(text.substr(0, separator), key.metered_ev)
-        || !Scalar(text.substr(separator + 1), key.compensation_ev)) {
+        || !Scalar(point.substr(0, separator), key.metered_ev)
+        || !Scalar(point.substr(separator + 1), key.compensation_ev)) {
         return Invalid(
           "Each curve key must be finite metered_ev:compensation_ev.");
       }

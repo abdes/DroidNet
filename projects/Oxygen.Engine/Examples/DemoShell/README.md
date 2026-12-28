@@ -19,8 +19,10 @@ an example turns panels on in `DemoShellPanelConfig` and binds the host hooks in
 
 - Every panel control runs a command, so the console, the command palette and
   the UI share one path: [console commands](Docs/console-commands.md).
-- Settings persist in one `demo_settings.json` (`SettingsService`); each panel's
-  service owns its keys.
+- Settings persist in `settings/demo_settings.json` of the demo's
+  [workspace](../../design/runtime/workspace.md) (`SettingsService`); each
+  panel's service owns its keys. `RunDemo` selects the file; without it, as in
+  most tests, settings are only in memory.
 - Tests: [DemoShell tests](test/README.md).
 
 ## Content Loader

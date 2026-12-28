@@ -15,6 +15,7 @@
 #include <Oxygen/Graphics/Common/FrameCaptureController.h>
 #include <Oxygen/Graphics/Common/test/Mocks/MockGraphics.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace {
 
@@ -139,8 +140,8 @@ NOLINT_TEST(GraphicsCaptureConsoleTest, StatusCommandPrintsSummaryAndRawState)
     oxygen::observer_ptr<oxygen::graphics::FrameCaptureController>(&controller)
   };
   oxygen::commands::CommandRegistry command_registry;
-  oxygen::console::Console console { oxygen::observer_ptr {
-    &command_registry } };
+  oxygen::console::Console console { oxygen::observer_ptr { &command_registry },
+    oxygen::testing::MakeTestPathFinder() };
 
   graphics.RegisterConsoleBindings(
     oxygen::observer_ptr<oxygen::console::Console>(&console));

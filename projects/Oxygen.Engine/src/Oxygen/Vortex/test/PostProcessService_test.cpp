@@ -502,9 +502,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
          0x1p-15F,
          0x1p-16F,
        }) {
-    context.frame_sequence = oxygen::frame::SequenceNumber {
-      context.frame_sequence.get() + 1U,
-    };
+    ++context.frame_sequence;
     service.OnFrameStart(context.frame_sequence, context.frame_slot);
     auto config = PostProcessConfig {};
     config.exposure.mode = oxygen::engine::ExposureMode::kManual;
@@ -1265,9 +1263,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
          false,
          true,
        }) {
-    context.frame_sequence = oxygen::frame::SequenceNumber {
-      context.frame_sequence.get() + 1U,
-    };
+    ++context.frame_sequence;
     graphics_->SetFailSubmission(!recording_failure);
     graphics_->SetFailRecording(recording_failure);
     const auto failed = oxygen::graphics::testing::SubmitCommands(*graphics_,
@@ -1520,9 +1516,7 @@ NOLINT_TEST_F(PostProcessServiceBehaviorTest,
          false,
          true,
        }) {
-    context.frame_sequence = oxygen::frame::SequenceNumber {
-      context.frame_sequence.get() + 1U,
-    };
+    ++context.frame_sequence;
     const auto committed_before
       = oxygen::vortex::testing::RendererPublicationProbe::ExposureStateForView(
         pass, context.current_view.view_state_handle);

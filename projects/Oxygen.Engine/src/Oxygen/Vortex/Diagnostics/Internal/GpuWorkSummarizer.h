@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/Diagnostics/GpuWorkSummary.h>
 #include <Oxygen/Vortex/Internal/GpuTimelineProfiler.h>
 #include <Oxygen/Vortex/api_export.h>
@@ -51,7 +52,7 @@ public:
   OXYGEN_MAKE_NON_MOVABLE(GpuWorkSummarizer)
 
   //! Starts summarizing frames from `first_frame` on, from an empty window.
-  OXGN_VRTX_API auto Activate(std::uint64_t first_frame) -> void;
+  OXGN_VRTX_API auto Activate(frame::SequenceNumber first_frame) -> void;
   //! Stops summarizing and drops the window and the published snapshot.
   OXGN_VRTX_API auto Deactivate() -> void;
 
@@ -88,11 +89,11 @@ private:
   NowFn now_;
   mutable std::mutex mutex_;
   bool active_ { false };
-  std::uint64_t first_frame_ { 0U };
+  frame::SequenceNumber first_frame_ { 0U };
   std::optional<Clock::time_point> window_start_;
   std::vector<FrameSample> window_;
-  std::uint32_t invalid_frames_ { 0U };
-  std::uint64_t last_frame_ { 0U };
+  frame::Count invalid_frames_ { 0U };
+  frame::SequenceNumber last_frame_ { 0U };
   std::vector<float> history_;
   std::uint64_t revision_ { 0U };
   std::shared_ptr<const GpuWorkSummary> latest_;

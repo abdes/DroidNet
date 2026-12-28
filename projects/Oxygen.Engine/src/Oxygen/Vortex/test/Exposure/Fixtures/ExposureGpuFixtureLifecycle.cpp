@@ -494,13 +494,11 @@ auto ExposureGpuTest::CheckFogViewRetirement(
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
   renderer_->RegisterConsoleBindings(observer_ptr {
-    &console,
+    &console_,
   });
   ASSERT_EQ(
-    console
+    console_
       .Execute(temporal ? "vtx.volumetric_fog.temporal_reprojection true"
                         : "vtx.volumetric_fog.temporal_reprojection false")
       .status,

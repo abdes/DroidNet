@@ -132,7 +132,7 @@ auto SceneTextureLeasePool::OnFrameStart(const frame::SequenceNumber sequence)
   expected_leases_.front() = 0U;
   std::erase_if(entries_, [sequence](const auto& entry) -> bool {
     return entry.use_count() == 1 && entry->retired
-      && sequence.get() > entry->last_used.get() + kMaxIdleFrames;
+      && sequence - entry->last_used > kMaxIdleFrames;
   });
 }
 

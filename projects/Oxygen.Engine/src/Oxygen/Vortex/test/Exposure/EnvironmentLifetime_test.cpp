@@ -236,12 +236,10 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kFinalOutputComposition);
   renderer_->GetDiagnosticsService().SetHdrPrecisionControl(
     HdrPrecisionControl::kQualified);
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
   renderer_->RegisterConsoleBindings(observer_ptr {
-    &console,
+    &console_,
   });
-  ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
+  ASSERT_EQ(console_.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   auto scene = std::make_shared<scene::Scene>("OffscreenRetirement");
   EXPECT_TRUE(scene->GetSkyAtmosphere().Attach());

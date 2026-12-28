@@ -65,7 +65,8 @@ class AsyncEngine final : public co::LiveObject,
   OXYGEN_TYPED(AsyncEngine)
 public:
   OXGN_NGIN_API AsyncEngine(std::shared_ptr<Platform> platform,
-    std::weak_ptr<Graphics> graphics, EngineConfig config = {},
+    std::weak_ptr<Graphics> graphics, PathFinder path_finder,
+    EngineConfig config = {},
     const console::ConsoleStartupPlan& startup_plan = {}) noexcept;
 
   OXGN_NGIN_API ~AsyncEngine() override;
@@ -89,8 +90,8 @@ public:
   OXGN_NGIN_API auto Pause() -> void override;
   OXGN_NGIN_API auto Resume() -> void override;
   OXGN_NGIN_NDAPI auto IsPaused() const -> bool override;
-  OXGN_NGIN_API auto Step(std::uint32_t frames) -> void override;
-  OXGN_NGIN_NDAPI auto GetPendingSteps() const -> std::uint32_t override;
+  OXGN_NGIN_API auto Step(frame::Count frames) -> void override;
+  OXGN_NGIN_NDAPI auto GetPendingSteps() const -> frame::Count override;
   OXGN_NGIN_NDAPI auto BeginSession() -> bool override;
   OXGN_NGIN_API auto EndSession() -> void override;
   OXGN_NGIN_NDAPI auto IsSessionRequested() const -> bool override;
@@ -194,9 +195,9 @@ public:
   OXGN_NGIN_NDAPI auto GetHotReloadService() noexcept
     -> observer_ptr<scripting::ScriptHotReloadService>;
 
-  //! Set the engine target frames-per-second at runtime. 0 = uncapped.
-  //! Value will be clamped to range [0, 240]. Thread-safety is caller's
-  //! responsibility.
+  //! Request a frame rate through the `ngin.target_fps` console variable; the
+  //! engine applies it at the next frame start. 0 is no limit, and more than
+  //! 240 counts as 240. Thread-safety is the responsibility of the caller.
   OXGN_NGIN_API auto SetTargetFps(uint32_t fps) noexcept -> void;
 
   //! Request graphics vsync on or off through the `gfx.vsync` console
@@ -312,9 +313,11 @@ private:
   //! Internal coroutine performing the per-frame sequence and yielding.
   auto FrameLoop() -> co::Co<>;
 
-  //! Advances the frame counters to the next frame, and decides if the frame
-  //! loop should continue or not.
-  auto NextFrame() -> bool;
+  //! Whether there is another frame to run; false once the requested number of
+  //! frames has run.
+  [[nodiscard]] auto HasNextFrame() const -> bool;
+  //! Advances the frame number and slot to the next frame.
+  auto NextFrame() -> void;
 
   // Professional timing system integration
   auto UpdateFrameTiming(observer_ptr<engine::FrameContext> context) -> void;
@@ -341,12 +344,8 @@ private:
   std::shared_ptr<Platform> platform_;
   std::weak_ptr<Graphics> gfx_weak_;
   commands::CommandRegistry commands_;
+  PathFinder path_finder_;
   console::Console console_;
-  std::shared_ptr<const PathFinderConfig> path_finder_config_;
-  PathFinder path_finder_ {
-    std::make_shared<const PathFinderConfig>(),
-    std::filesystem::current_path(),
-  };
 
   // Module management system
   std::unique_ptr<engine::ModuleManager> module_manager_;
@@ -369,7 +368,7 @@ private:
   // frame start.
   struct RunStateRequests {
     std::optional<bool> pause;
-    std::uint32_t step_frames { 0U };
+    frame::Count step_frames { 0U };
     bool cancel_steps { false };
     bool begin_session { false };
     bool end_session { false };
@@ -381,7 +380,7 @@ private:
   std::atomic_bool paused_ { false };
   std::atomic<SessionState> session_state_ { SessionState::kNone };
   bool session_active_ { false };
-  std::atomic<std::uint32_t> steps_remaining_ { 0U };
+  std::atomic<frame::Count> steps_remaining_ { frame::Count { 0U } };
 };
 
 } // namespace oxygen

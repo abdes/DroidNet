@@ -186,7 +186,7 @@ namespace {
       | vortex::DiagnosticsFeature::kFrameLedger);
     for (unsigned wait = 0U; wait < 600U; ++wait) {
       const auto state = renderer.InspectSkyLight(scene);
-      if (state.usable && state.source_age_frames == 0U
+      if (state.usable && state.source_age_frames.get() == 0U
         && state.gpu_validation == vortex::SkyLightGpuValidation::kValid) {
         break;
       }
@@ -195,7 +195,7 @@ namespace {
     const auto state = renderer.InspectSkyLight(scene);
     IM_CHECK(state.usable && state.observed && !state.empty_capture);
     IM_CHECK_EQ(state.scene_lifetime, scene.GetLifetimeId().get());
-    IM_CHECK_EQ(state.source_age_frames, 0U);
+    IM_CHECK_EQ(state.source_age_frames.get(), 0U);
     IM_CHECK_EQ(state.published_source_revision, state.desired_source_revision);
     IM_CHECK(state.gpu_validation == vortex::SkyLightGpuValidation::kValid);
     IM_CHECK_EQ(state.validated_revision, state.published_revision);
@@ -433,7 +433,7 @@ auto MainModule::RegisterIblSourceAndFogUiTest(ImGuiTestEngine* engine) -> void
     IM_CHECK(fog->GetExtinctionSigmaTPerMeter() != density);
     IM_CHECK(
       renderer->InspectSkyLight(*scene).published_revision > fog_revision);
-    IM_CHECK_EQ(renderer->InspectSkyLight(*scene).source_age_frames, 0U);
+    IM_CHECK_EQ(renderer->InspectSkyLight(*scene).source_age_frames.get(), 0U);
     ctx->ItemUncheck("**/Include in Sky Lighting");
     ctx->Yield(3);
     IM_CHECK(renderer->InspectSkyLight(*scene).empty_capture);
@@ -454,7 +454,7 @@ auto MainModule::RegisterIblSourceAndFogUiTest(ImGuiTestEngine* engine) -> void
     ctx->Yield(3);
     IM_CHECK(
       renderer->InspectSkyLight(*scene).published_revision > sun_revision);
-    IM_CHECK_EQ(renderer->InspectSkyLight(*scene).source_age_frames, 0U);
+    IM_CHECK_EQ(renderer->InspectSkyLight(*scene).source_age_frames.get(), 0U);
     ctx->ItemClose("**/Sun");
     SelectOutdoorProfile(ctx);
     const auto sky
@@ -626,7 +626,7 @@ auto MainModule::RegisterIblAppearanceUiTests(ImGuiTestEngine* engine) -> void
         { "scene_lifetime", state.scene_lifetime },
         { "published_revision", state.published_revision },
         { "validated_revision", state.validated_revision },
-        { "source_age_frames", state.source_age_frames },
+        { "source_age_frames", state.source_age_frames.get() },
       }.dump(2);
       record.flush();
       IM_CHECK(record.good());

@@ -38,6 +38,7 @@
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Engine/AsyncEngine.h>
@@ -252,7 +253,7 @@ auto MainModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
   }
   if (const auto scene_ptr = Stage().TryGetScene()) {
     ApplySkyLightLifecycleProofToggle(
-      *scene_ptr, context->GetFrameSequenceNumber().get());
+      *scene_ptr, context->GetFrameSequenceNumber());
   }
 }
 
@@ -362,9 +363,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
             ? request.source_path
             : std::filesystem::path {},
           observer_ptr { &Host().engine->GetScriptCompilationService() },
-          PathFinder(std::make_shared<const PathFinderConfig>(
-                       Host().engine->GetEngineConfig().path_finder_config),
-            std::filesystem::current_path()));
+          Host().engine->GetPathFinder());
       active_scene_load_key_ = request.key;
       scene_loader_->StartLoad(request.key);
       LOG_F(INFO,
@@ -668,7 +667,7 @@ auto MainModule::StageFallbackScene() -> void
 }
 
 auto MainModule::ApplySkyLightLifecycleProofToggle(
-  scene::Scene& scene, const std::uint64_t frame_index) -> void
+  scene::Scene& scene, const frame::SequenceNumber frame) -> void
 {
   if (!startup_.sky_light_lifecycle_proof_enabled) {
     return;
@@ -680,25 +679,27 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
       LOG_F(WARNING,
         "RenderScene: Static SkyLight lifecycle proof could not {} SkyLight "
         "at frame {} because the active scene has no SkyLight",
-        action, frame_index);
+        action, frame);
       return;
     }
 
     scene.Update();
     LOG_F(INFO,
       "RenderScene: Static SkyLight lifecycle proof {} SkyLight at frame {}",
-      action, frame_index);
+      action, frame);
   };
 
   if (!startup_sky_light_lifecycle_disable_applied_
-    && frame_index >= startup_.sky_light_lifecycle_disable_frame) {
+    && frame
+      >= frame::SequenceNumber { startup_.sky_light_lifecycle_disable_frame }) {
     startup_sky_light_lifecycle_disable_applied_ = true;
     toggle_sky_light(false, "disabled");
   }
 
   if (startup_sky_light_lifecycle_disable_applied_
     && !startup_sky_light_lifecycle_enable_applied_
-    && frame_index >= startup_.sky_light_lifecycle_enable_frame) {
+    && frame
+      >= frame::SequenceNumber { startup_.sky_light_lifecycle_enable_frame }) {
     startup_sky_light_lifecycle_enable_applied_ = true;
     toggle_sky_light(true, "re-enabled");
   }

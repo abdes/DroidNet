@@ -95,7 +95,7 @@ auto DiagnosticsPanel::DrawSkyLight() -> void
   ImGui::Text("Published / building: %u / %u", state.published_revision,
     state.building_revision);
   ImGui::Text("Snapshot age: %llu frames",
-    static_cast<unsigned long long>(state.source_age_frames));
+    static_cast<unsigned long long>(state.source_age_frames.get()));
   ImGui::Text("Cube: %u x %u", state.face_size, state.face_size);
   if (state.gpu_validation != vortex::SkyLightGpuValidation::kInvalid
     && state.unavailable_reason

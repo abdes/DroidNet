@@ -25,6 +25,7 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
+#include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
@@ -146,7 +147,9 @@ try {
         .save = [this](const auto& path) -> auto { return SaveSettings(path); },
         .load = [this](const auto& path) -> auto { return LoadSettings(path); },
       },
-      demo_root / "lightbench.saved.json", shell->GetPanelCommands());
+      engine->GetPathFinder().Workspace().Folder(WorkspaceFolder::kSettings)
+        / "lightbench.saved.json",
+      shell->GetPanelCommands());
   if (!shell->RegisterPanel(light_bench_panel_)) {
     LOG_F(WARNING, "LightBench: failed to register LightBench panel");
   }

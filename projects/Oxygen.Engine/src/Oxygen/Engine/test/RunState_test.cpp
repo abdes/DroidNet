@@ -26,6 +26,7 @@
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Core/Time/SimulationClock.h>
 #include <Oxygen/Core/Time/Types.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/OxCo/Co.h>
@@ -41,6 +42,7 @@ using oxygen::engine::EngineModule;
 using oxygen::engine::FrameContext;
 using oxygen::engine::ModulePhaseMask;
 using oxygen::engine::ModulePriority;
+using oxygen::frame::Count;
 using SessionState = oxygen::IAsyncEngine::SessionState;
 using std::chrono::nanoseconds;
 
@@ -276,7 +278,7 @@ NOLINT_TEST_F(RunStateTest, StepRunsOneFixedStepThenStaysPaused)
       if (frame == 4U) {
         // A long wait must not change the stepped delta.
         std::this_thread::sleep_for(50ms);
-        engine.Step(1U);
+        engine.Step(Count { 1U });
       }
     },
   });
@@ -308,7 +310,7 @@ NOLINT_TEST_F(RunStateTest, StepFromRunningPausesFirst)
     .name = "probe",
     .on_gameplay = [](IAsyncEngine& engine, const uint64_t frame) -> void {
       if (frame == 2U) {
-        engine.Step(2U);
+        engine.Step(Count { 2U });
       }
     },
   });
@@ -338,7 +340,7 @@ NOLINT_TEST_F(RunStateTest, ResumeCancelsPendingSteps)
         engine.Pause();
       }
       if (frame == 3U) {
-        engine.Step(10U);
+        engine.Step(Count { 10U });
         engine.Resume();
       }
       if (frame == 5U) {
@@ -366,8 +368,8 @@ NOLINT_TEST_F(RunStateTest, ResumeCancelsPendingSteps)
 NOLINT_TEST_F(RunStateTest, PendingStepsCountDownAndCancel)
 {
   // Arrange
-  auto pending = std::map<uint64_t, std::uint32_t> {};
-  auto after_request = std::map<uint64_t, std::uint32_t> {};
+  auto pending = std::map<uint64_t, Count> {};
+  auto after_request = std::map<uint64_t, Count> {};
   static_cast<void>(AddProbe({
     .name = "probe",
     .on_frame_start = [&](IAsyncEngine& engine, const uint64_t frame) -> void {
@@ -376,11 +378,11 @@ NOLINT_TEST_F(RunStateTest, PendingStepsCountDownAndCancel)
         engine.Pause();
       }
       if (frame == 2U) {
-        engine.Step(2U);
+        engine.Step(Count { 2U });
         after_request[frame] = engine.GetPendingSteps();
       }
       if (frame == 5U) {
-        engine.Step(3U);
+        engine.Step(Count { 3U });
         engine.Resume();
         after_request[frame] = engine.GetPendingSteps();
       }
@@ -391,11 +393,11 @@ NOLINT_TEST_F(RunStateTest, PendingStepsCountDownAndCancel)
   Run(6U);
 
   // Assert
-  EXPECT_EQ(after_request[2U], 2U);
-  EXPECT_EQ(pending[3U], 1U);
-  EXPECT_EQ(pending[4U], 0U);
-  EXPECT_EQ(after_request[5U], 0U);
-  EXPECT_EQ(pending[6U], 0U);
+  EXPECT_EQ(after_request[2U], Count { 2U });
+  EXPECT_EQ(pending[3U], Count { 1U });
+  EXPECT_EQ(pending[4U], Count { 0U });
+  EXPECT_EQ(after_request[5U], Count { 0U });
+  EXPECT_EQ(pending[6U], Count { 0U });
 }
 
 //! The frame's time scale follows the simulation clock.

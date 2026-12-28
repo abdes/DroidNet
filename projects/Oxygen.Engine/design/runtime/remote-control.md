@@ -3,7 +3,7 @@
 - **Purpose:** How another program, such as a tool, a test or an agent, finds a
   running application, drives it, and follows what happens in it.
 - **Status:** Built.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-28
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -119,8 +119,8 @@ what it was started with. It is made for development.
 **The file** is written to one folder for each user, whole or not at all. Its
 name is the number of the process. A tool that has started an application waits
 for the file with this number. Somebody who comes later looks through the folder
-and finds the name, the application, when it was started and with which command
-line.
+and finds the name, the application, its [workspace](workspace.md), when it was
+started and with which command line.
 
 ```json
 {
@@ -128,6 +128,7 @@ line.
   "pid": 41236,
   "application": "Oxygen Player",
   "name": "left",
+  "workspace": "C:\\Users\\ada\\AppData\\Local\\Oxygen\\games\\player",
   "started": "2026-10-13T17:23:04Z",
   "command_line": "Oxygen.Player.exe --control --control-name left",
   "port": 50513,
@@ -308,7 +309,7 @@ The methods of the connection. All others are commands:
 | `rpc.hello`       | `token`, `client` (a name), `owner`           | `protocol`, `application`, `name`, `pid`, `owner`, `event_seq`: the last event so far |
 | `rpc.subscribe`   | `topics`                                      | The topics that are now subscribed                                                    |
 | `rpc.unsubscribe` | `topics`                                      | The topics that are left                                                              |
-| `rpc.events`      | `since`, `topics`, `limit` (1,000 at most)    | `events`, `next_seq` to ask for next, `dropped`: how many are lost                    |
+| `rpc.events`      | `since`, `topics`, `limit` (1,000 at most)    | `events`, `next_seq`: the `since` to ask with next, `dropped`: how many are lost      |
 | `rpc.cancel`      | `id` of an earlier request of this connection | `cancelled`                                                                           |
 
 | Outcome                    | Number of the error                 |

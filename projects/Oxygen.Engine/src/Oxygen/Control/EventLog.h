@@ -21,38 +21,37 @@
 #include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/NamedType.h>
 #include <Oxygen/Control/api_export.h>
+#include <Oxygen/Core/Types/Frame.h>
 
 namespace oxygen::control {
 
-//! A log line as a `log` event: script output (`[lua.<level>] text`) on
-//! channel `script`, other lines on their source file's stem.
-struct LogLine {
-  std::string_view channel;
-  std::string_view text;
-};
-
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - loguru's order
-OXGN_CTRL_NDAPI auto ClassifyLogLine(
-  std::string_view file, std::string_view text) -> LogLine;
+//! The place of an event in the log. It increases by one per event, across all
+//! topics. The first is 1; 0 is before all of them.
+using EventNumber = NamedType<uint64_t, struct EventNumberTag,
+  // clang-format off
+  DefaultInitialized,
+  PreIncrementable,
+  Comparable,
+  Printable>; // clang-format on
 
 //! One published event.
 struct ControlEvent {
-  //! Increases by one per event, across all topics; starts at 1.
-  uint64_t seq { 0U };
+  EventNumber seq;
   //! The engine frame being run when the event was published.
-  uint64_t frame { 0U };
+  frame::SequenceNumber frame;
   std::string topic;
   nlohmann::json data;
 };
 
-//! Events missed since a sequence number.
+//! The events after a number.
 struct EventBatch {
   std::vector<ControlEvent> events;
-  //! The sequence number to ask for next.
-  uint64_t next_seq { 1U };
-  //! Events after `since` that the buffer no longer holds.
-  uint64_t dropped { 0U };
+  //! What to ask for next: the `since` that goes on without a gap.
+  EventNumber next_seq;
+  //! How many events after `since` the buffer no longer holds.
+  std::size_t dropped { 0U };
 };
 
 //! The numbered events a running engine publishes for remote clients.
@@ -79,13 +78,15 @@ public:
   //! Thread-safe; must not log (it runs inside log capture).
   OXGN_CTRL_API auto Publish(
     std::string_view topic, nlohmann::json data) noexcept -> void;
-  OXGN_CTRL_NDAPI auto Since(uint64_t since,
+  //! The events after `since`, the last one already seen; 0 for all. With
+  //! `topics`, only theirs; with `limit`, at most as many.
+  OXGN_CTRL_NDAPI auto Since(EventNumber since,
     std::span<const std::string> topics = {}, std::size_t limit = 0U) const
     -> EventBatch;
-  OXGN_CTRL_NDAPI auto LatestSeq() const -> uint64_t;
+  OXGN_CTRL_NDAPI auto LatestSeq() const -> EventNumber;
 
   //! Stamps later events with the frame being run.
-  OXGN_CTRL_API auto SetFrame(uint64_t frame) noexcept -> void;
+  OXGN_CTRL_API auto SetFrame(frame::SequenceNumber frame) noexcept -> void;
 
   //! Called after each publish, from the publishing thread.
   OXGN_CTRL_API auto SetPublishedHandler(std::function<void()> handler) -> void;
@@ -94,7 +95,9 @@ public:
   OXGN_CTRL_API auto RemoveInterest(std::string_view topic) -> void;
   OXGN_CTRL_NDAPI auto HasInterest(std::string_view topic) const -> bool;
 
-  //! Publishes log lines at INFO and above on topic `log` until stopped.
+  //! Publishes log lines at INFO and above on topic `log` until stopped: script
+  //! output (`[lua.<level>] text`) on channel `script`, other lines on the name
+  //! of their source file.
   OXGN_CTRL_API auto StartLogCapture() -> void;
   OXGN_CTRL_API auto StopLogCapture() noexcept -> void;
 
@@ -102,8 +105,8 @@ private:
   std::size_t capacity_;
   mutable std::mutex mutex_;
   std::deque<ControlEvent> events_;
-  uint64_t next_seq_ { 1U };
-  std::atomic<uint64_t> frame_ { 0U };
+  EventNumber latest_;
+  std::atomic<frame::SequenceNumber> frame_;
   std::function<void()> published_;
   std::map<std::string, int, std::less<>> interest_;
   bool capturing_ { false };

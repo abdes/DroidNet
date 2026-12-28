@@ -176,7 +176,8 @@ auto PostProcessService::InspectExposureSettings(
     return std::nullopt;
   }
   const auto& state = found->second;
-  const bool current_observation = state.observed_frame != 0U
+  const bool current_observation
+    = state.observed_frame != frame::SequenceNumber { 0U }
     && state.observed_control_revision
       == renderer_.GetDiagnosticsService().GetHdrPrecisionControlRevision();
   return ExposureSettingsStatus {
@@ -191,7 +192,8 @@ auto PostProcessService::InspectExposureSettings(
     .mask_error = state.mask_error,
     .metering_input_failed
     = current_observation ? state.metering_input_failed : std::nullopt,
-    .observed_frame = current_observation ? state.observed_frame : 0U,
+    .observed_frame
+    = current_observation ? state.observed_frame : frame::SequenceNumber { 0U },
   };
 }
 
@@ -302,7 +304,7 @@ auto PostProcessService::ResolveViewExposureSettings(
     state->resolved = *candidate;
     ++state->revision;
     state->metering_input_failed.reset();
-    state->observed_frame = 0U;
+    state->observed_frame = frame::SequenceNumber { 0U };
   }
   state->camera_ev = camera_ev;
   state->last_error.reset();
@@ -869,7 +871,7 @@ auto PostProcessService::SelectPrecisionCandidate(RenderContext& ctx,
     precision.diagnostic = diagnostic;
     precision.fp32_only = ctx.current_view.hdr_fp32_only;
     precision.restart_streak = true;
-    precision.last_completed_frame = 0U;
+    precision.last_completed_frame = frame::SequenceNumber { 0U };
     precision.candidate.reset();
   }
   precision.configured_frame = ctx.frame_sequence;
@@ -1040,7 +1042,7 @@ auto PostProcessService::FinalizeScenePrecision(RenderContext& ctx,
       .token = prepared.status_transition,
       .handle = prepared.handle,
       .lifetime = prepared.lifetime,
-      .frame_sequence = ctx.frame_sequence.get(),
+      .frame_sequence = ctx.frame_sequence,
       .settings_revision = prepared.config.Revision(),
       .precision_epoch = {},
       .precision = PrecisionTicket { .layout_revision=precision.layout_revision,
@@ -1223,7 +1225,7 @@ void PostProcessService::EnqueueExposureStatus(
       .token = token,
       .handle = token.target,
       .lifetime = token.lifetime,
-      .frame_sequence = sequence.get(),
+      .frame_sequence = sequence,
       .settings_revision = settings_revision,
       .precision_epoch = {},
       .precision = {},
@@ -1250,7 +1252,7 @@ auto PostProcessService::ObserveExposureAdaptation(const RenderContext& ctx,
       .token = {},
       .handle = prepared.handle,
       .lifetime = prepared.lifetime,
-      .frame_sequence = ctx.frame_sequence.get(),
+      .frame_sequence = ctx.frame_sequence,
       .settings_revision = prepared.config.Revision(),
       .precision_epoch = {},
       .precision = {},
@@ -1470,9 +1472,11 @@ auto PostProcessService::PollExposureStatus() -> void
           return false;
         }
         const auto& status = **packet;
+        const auto status_frame
+          = frame::SequenceNumber { integer(status.frame_sequence) };
         if (job.adaptation
           && integer(status.view_state_identity) == job.lifetime
-          && integer(status.frame_sequence) == job.frame_sequence) {
+          && status_frame == job.frame_sequence) {
           constexpr uint32_t kExposureAdapting = 1U << 6U;
           auto& observed = exposure_adaptation_[job.handle];
           if (observed.lifetime != job.lifetime
@@ -1493,7 +1497,7 @@ auto PostProcessService::PollExposureStatus() -> void
           requested_generation = job.token->generation;
         }
         if (integer(status.view_state_identity) != job.lifetime
-          || integer(status.frame_sequence) != job.frame_sequence
+          || status_frame != job.frame_sequence
           || integer(status.settings_revision) != job.settings_revision
           || integer(status.requested_generation) != requested_generation
           || (job.precision
@@ -1544,7 +1548,8 @@ auto PostProcessService::PollExposureStatus() -> void
           }
           const bool eligible = (status.flags & 7U) == 5U
             && status.fp16_eligible_streak == 2U
-            && integer(status.candidate_state_generation) == job.frame_sequence;
+            && integer(status.candidate_state_generation)
+              == job.frame_sequence.get();
           precision.candidate = eligible ? job.state : nullptr;
         }
         return true;

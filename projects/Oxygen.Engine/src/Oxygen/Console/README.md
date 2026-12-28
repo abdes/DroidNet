@@ -29,15 +29,14 @@ Key operations:
 - `ApplyStartupPlan(...)`
 - `Parse(line)`: bind a whole line (commands separated by `;`) to invocations,
   or return the first error without running anything
-- `Execute(line, context)`: parse and run a line synchronously (startup, `exec`,
+- `Execute(line, context)`: parse and run a line synchronously (startup,
   configuration); an asynchronous command returns `kPending`, because only a
   dispatcher can run it
 - `RecordHistory(line)`, `RecordExecution(line, result)`: used by a dispatcher
   that runs lines itself
 - `Complete(prefix)` and completion cycling helpers
 - `ApplyLatchedCVars()`
-- `SaveArchiveCVars(path_finder, mode)` /
-  `LoadArchiveCVars(path_finder, context)`
+- `SaveArchiveCVars(mode)` / `LoadArchiveCVars(context)`
 - `SaveHistory(path_finder)` / `LoadHistory(path_finder)`
 - `ApplyCommandLineOverrides(args, context)`
 - `SetSourcePolicy(...)`: CVar mutation, `DevOnly` and `Cheat` allowance per
@@ -114,7 +113,6 @@ into the command registry it is given and unregisters them when it is destroyed:
 - `help [name]`
 - `find <pattern>`
 - `list [all|commands|cvars]`
-- `exec <path>`
 - `cvar.get <name>`, `cvar.set <name> <value>`, `cvar.list [pattern]`
 
 Line syntax:
@@ -144,9 +142,12 @@ History:
 
 ## Persistence
 
-Persistence is path-driven through `oxygen::PathFinder`:
+Persistence is path-driven through the `oxygen::PathFinder` that the console is
+constructed with:
 
-- CVar archive path: `PathFinder::CVarsArchivePath()`
+- CVar archive path: `PathFinder::CVarsArchivePath()`, `settings/cvars.json` in
+  the [workspace](../../../design/runtime/workspace.md) unless a host sets
+  another one
 - History path: sibling of the archive path, file name `console_history.json`
 
 Formats:
@@ -171,10 +172,17 @@ Archive save modes:
   - persists the current live value for all origins except `AppForced`
   - `AppForced` values remain non-promotable
 
-Runtime logging:
+Runtime logging. A variable can change anything in a running program, so no
+change to one goes unseen:
 
-- `INFO` on successful save/load.
-- `WARNING` for expected non-fatal missing-file cases.
+- `INFO` for every change of a variable: its old and new value, where the new
+  one comes from, and who asked for it, with the name of a remote client. That
+  includes a value that waits for its time or for a restart, and one that is
+  ignored because a stronger one is set.
+- `WARNING` for a change that is refused, and who asked for it.
+- `INFO` on successful save/load, and when there is no file yet.
+- `WARNING` for a file that exists but cannot be read, and for a startup or
+  saved value that a variable does not accept.
 - `ERROR` for filesystem/parse/schema failures.
 
 ## Source Policy

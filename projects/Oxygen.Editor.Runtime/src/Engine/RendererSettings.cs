@@ -33,9 +33,4 @@ public sealed class RendererSettings
     ///     Gets or sets the renderer directional shadow implementation policy.
     /// </summary>
     public DirectionalShadowPolicy? DirectionalShadowPolicy { get; set; }
-
-    /// <summary>
-    ///     Gets or sets renderer path resolution settings.
-    /// </summary>
-    public PathFinderSettings PathFinder { get; set; } = new();
 }

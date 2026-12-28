@@ -11,7 +11,6 @@
 #include <string>
 
 #include <Oxygen/Config/GraphicsConfig.h>
-#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Core/Meta/Physics/Backend.h>
 #include <Oxygen/Core/Meta/Physics/WorldLimits.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
@@ -127,16 +126,13 @@ struct EngineConfig {
 
     //! Enables asynchronous polling of script source directories for changes.
     //! If true, changes to .lua/.luau files in the folder of any source mount
-    //! (PathFinderConfig::SourceMounts) trigger an automatic reload and
+    //! (PathFinder::SourceMounts) trigger an automatic reload and
     //! recompile.
     bool enable_hot_reload { true };
 
     //! Frequency at which source directories are scanned for changes.
     std::chrono::milliseconds hot_reload_poll_interval { 100 }; // NOLINT
   } scripting;
-
-  //! Global engine path resolution config (workspace-root aware).
-  PathFinderConfig path_finder_config;
 
   GraphicsConfig graphics; //!< Graphics configuration.
   TimingConfig timing; //!< Frame timing and fixed timestep configuration.

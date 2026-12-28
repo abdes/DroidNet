@@ -4,7 +4,7 @@
   command, and what follows from this for buttons, keys, the console and other
   programs.
 - **Status:** Built.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-28
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -191,6 +191,11 @@ A line is read whole before any of it runs. So a mistake at its end leaves
 nothing half done (X6). Then its commands run one after the other, and stop at
 the first that fails. Only what a person has typed goes into the history of the
 console.
+
+A file that `exec` runs is a list of lines. They run in the same way, one after
+the other, and each is a command of its own: it can wait for frames, and leaves
+its event. The first that fails ends the file, and the answer says which line it
+was. Who calls the file off calls off the line that is running.
 
 `gfx.vsync false` is short for `cvar.set gfx.vsync false`. So a variable is
 changed by a command, with everything that this brings: limits, answer, trace.

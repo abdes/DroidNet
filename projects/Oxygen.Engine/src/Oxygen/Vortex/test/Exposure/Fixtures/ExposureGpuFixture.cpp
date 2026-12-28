@@ -243,7 +243,7 @@ auto ExposureGpuTest::BeginOptionalCapture()
 
 auto ExposureGpuTest::PathFinderConfigJson() const -> std::string
 {
-  return R"({"workspace_root_path":")" OXYGEN_EXPOSURE_WORKSPACE R"("})";
+  return R"({"engine_root_path":")" OXYGEN_EXPOSURE_WORKSPACE R"("})";
 }
 
 auto ExposureGpuTest::SetUp() -> void

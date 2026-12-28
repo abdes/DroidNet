@@ -61,7 +61,7 @@ public:
     result.SkyLightPublishedRevision = value.sky_light.published_revision;
     result.SkyLightPublishedSourceRevision = value.sky_light.published_source_revision;
     result.SkyLightDesiredSourceRevision = value.sky_light.desired_source_revision;
-    result.SkyLightSourceAgeFrames = value.sky_light.source_age_frames;
+    result.SkyLightSourceAgeFrames = value.sky_light.source_age_frames.get();
     result.AtmosphereEnabled = value.atmosphere.enabled;
     result.SunDiskEnabled = value.atmosphere.sun_disk_enabled;
     result.PlanetRadiusMeters = value.atmosphere.planet_radius_m;

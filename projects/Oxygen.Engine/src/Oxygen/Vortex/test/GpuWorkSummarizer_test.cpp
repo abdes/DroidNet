@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Graphics/Common/CommandRecorder.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Diagnostics/GpuWorkSummary.h>
@@ -34,6 +35,9 @@ using oxygen::vortex::internal::GpuTimelineScope;
 using oxygen::vortex::internal::GpuWorkSummarizer;
 namespace gpu_work = oxygen::vortex::gpu_work;
 
+using oxygen::frame::Count;
+using oxygen::frame::SequenceNumber;
+
 constexpr auto kNoParent = std::uint32_t { 0xFFFFFFFFU };
 
 //! Builds a timeline frame; scopes nest by the parent given to `Add`.
@@ -41,7 +45,7 @@ class FrameBuilder {
 public:
   explicit FrameBuilder(const std::uint64_t sequence)
   {
-    frame_.frame_sequence = sequence;
+    frame_.frame_sequence = SequenceNumber { sequence };
     frame_.profiling_enabled = true;
   }
 
@@ -108,7 +112,7 @@ class GpuWorkSummarizerTest : public testing::Test {
 protected:
   using Clock = GpuWorkSummarizer::Clock;
 
-  void SetUp() override { summarizer_.Activate(1U); }
+  void SetUp() override { summarizer_.Activate(SequenceNumber { 1U }); }
 
   //! Consumes `frame`, then closes the window.
   auto Publish(const GpuTimelineFrame& frame)
@@ -116,7 +120,7 @@ protected:
   {
     Consume(frame);
     now_ += GpuWorkSummarizer::kWindow;
-    Consume(Invalid(frame.frame_sequence + 1U));
+    Consume(Invalid(frame.frame_sequence.get() + 1U));
     return summarizer_.Latest();
   }
 
@@ -128,7 +132,7 @@ protected:
   static auto Invalid(const std::uint64_t sequence) -> GpuTimelineFrame
   {
     auto frame = GpuTimelineFrame {};
-    frame.frame_sequence = sequence;
+    frame.frame_sequence = SequenceNumber { sequence };
     frame.profiling_enabled = true;
     frame.overflowed = true;
     return frame;
@@ -176,8 +180,8 @@ NOLINT_TEST_F(GpuWorkSummarizerTest, NestedScopesRollUpIntoTheOutermostEntry)
   const auto summary = Publish(builder.Get());
 
   ASSERT_NE(summary, nullptr);
-  EXPECT_EQ(summary->valid_frames, 1U);
-  EXPECT_EQ(summary->invalid_frames, 1U);
+  EXPECT_EQ(summary->valid_frames, Count { 1U });
+  EXPECT_EQ(summary->invalid_frames, Count { 1U });
   EXPECT_FLOAT_EQ(summary->frame_gpu.avg_ms, 10.0F);
   ASSERT_EQ(summary->views.size(), 1U);
   const auto& main = summary->views.front();
@@ -356,7 +360,7 @@ NOLINT_TEST_F(GpuWorkSummarizerTest, AbsentItemCountsAsZero)
   const auto summary = Publish(second.Get());
 
   ASSERT_NE(summary, nullptr);
-  EXPECT_EQ(summary->valid_frames, 2U);
+  EXPECT_EQ(summary->valid_frames, Count { 2U });
   EXPECT_FLOAT_EQ(summary->frame_gpu.avg_ms, 4.0F);
   EXPECT_FLOAT_EQ(summary->frame_gpu.max_ms, 5.0F);
   const auto* environment
@@ -387,8 +391,8 @@ NOLINT_TEST_F(GpuWorkSummarizerTest, ExcludesInvalidFrames)
   const auto summary = Publish(valid.Get());
 
   ASSERT_NE(summary, nullptr);
-  EXPECT_EQ(summary->valid_frames, 1U);
-  EXPECT_EQ(summary->invalid_frames, 3U);
+  EXPECT_EQ(summary->valid_frames, Count { 1U });
+  EXPECT_EQ(summary->invalid_frames, Count { 3U });
   EXPECT_FLOAT_EQ(summary->frame_gpu.avg_ms, 2.0F);
 }
 
@@ -398,8 +402,8 @@ NOLINT_TEST_F(GpuWorkSummarizerTest, PublishesEmptyWindowWithCounts)
   const auto summary = Publish(Invalid(1U));
 
   ASSERT_NE(summary, nullptr);
-  EXPECT_EQ(summary->valid_frames, 0U);
-  EXPECT_EQ(summary->invalid_frames, 2U);
+  EXPECT_EQ(summary->valid_frames, Count { 0U });
+  EXPECT_EQ(summary->invalid_frames, Count { 2U });
   EXPECT_TRUE(summary->views.empty());
 }
 
@@ -418,7 +422,7 @@ NOLINT_TEST_F(GpuWorkSummarizerTest, PublishesOncePerWindow)
   Consume(builder.Get());
   const auto first = summarizer_.Latest();
   ASSERT_NE(first, nullptr);
-  EXPECT_EQ(first->valid_frames, 3U);
+  EXPECT_EQ(first->valid_frames, Count { 3U });
   EXPECT_FLOAT_EQ(first->window_ms, 500.0F);
 
   auto later = FrameBuilder { 5U };
@@ -456,7 +460,7 @@ NOLINT_TEST_F(GpuWorkSummarizerTest, KeepsBoundedHistory)
 //! drops the published snapshot.
 NOLINT_TEST_F(GpuWorkSummarizerTest, IgnoresFramesOutsideActivation)
 {
-  summarizer_.Activate(10U);
+  summarizer_.Activate(SequenceNumber { 10U });
   auto early = FrameBuilder { 9U };
   early.Frame(1.0F);
   Consume(early.Get());

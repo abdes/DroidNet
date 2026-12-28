@@ -705,20 +705,18 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
   renderer_->RegisterConsoleBindings(observer_ptr {
-    &console,
+    &console_,
   });
   ASSERT_EQ(
-    console.Execute("vtx.volumetric_fog.temporal_reprojection true").status,
+    console_.Execute("vtx.volumetric_fog.temporal_reprojection true").status,
     commands::ExecutionStatus::kOk);
-  ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
+  ASSERT_EQ(console_.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   // Without a history, the fog adds up this many samples of a froxel. The
   // brightest finite emission then leaves the range of FP32.
   ASSERT_EQ(
-    console.Execute("vtx.volumetric_fog.history_miss_supersample_count 16")
+    console_.Execute("vtx.volumetric_fog.history_miss_supersample_count 16")
       .status,
     commands::ExecutionStatus::kOk);
   auto scene = std::make_shared<scene::Scene>("Producer range");

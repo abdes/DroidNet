@@ -99,14 +99,15 @@ namespace {
     return result;
   }
 
-  auto VolumetricFogTemporalRandom(const std::uint32_t frame_number,
+  auto VolumetricFogTemporalRandom(const frame::SequenceNumber frame_number,
     const bool jitter_enabled) noexcept -> glm::vec4
   {
     if (!jitter_enabled) {
       return { 0.5F, 0.5F, 0.5F, 0.0F };
     }
 
-    const auto halton_index = frame_number & 1023U;
+    const auto halton_index
+      = static_cast<std::uint32_t>(frame_number.get() & 1023U);
     return { Halton(halton_index, kHaltonBaseX),
       Halton(halton_index, kHaltonBaseY), Halton(halton_index, kHaltonBaseZ),
       0.0F };
@@ -462,9 +463,12 @@ auto VolumetricFogPass::Record(RenderContext& ctx,
       kUeVolumetricFogMaxHistoryMissSamples);
   for (std::uint32_t sample_index = 0U;
     sample_index < kUeVolumetricFogMaxHistoryMissSamples; ++sample_index) {
-    const auto sample_frame = ctx.frame_sequence.get() > sample_index
-      ? static_cast<std::uint32_t>(ctx.frame_sequence.get() - sample_index)
-      : 0U;
+    // The samples are those of the last frames, or of none before the first.
+    constexpr auto kNoFrame = frame::SequenceNumber { 0U };
+    const auto frames_ago = frame::Count { sample_index };
+    const auto sample_frame = ctx.frame_sequence - kNoFrame > frames_ago
+      ? ctx.frame_sequence - frames_ago
+      : kNoFrame;
     const auto jitter
       = VolumetricFogTemporalRandom(sample_frame, temporal_jitter_enabled);
     constants.temporal_history1.frame_jitter_offsets.at(sample_index)

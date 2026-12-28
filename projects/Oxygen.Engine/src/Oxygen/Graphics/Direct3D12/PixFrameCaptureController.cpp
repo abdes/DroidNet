@@ -146,11 +146,6 @@ auto PathsEquivalent(
   return NormalizePathForComparison(lhs) == NormalizePathForComparison(rhs);
 }
 
-auto ToEngineFrameSequence(const uint64_t zero_based_frame_index) -> uint64_t
-{
-  return zero_based_frame_index + 1U;
-}
-
 auto SanitizeCaptureLabel(std::string_view label) -> std::string
 {
   std::string sanitized;
@@ -374,14 +369,14 @@ private:
     std::scoped_lock lock(mutex_);
 
     if (scheduled_capture_frame_count_ == 0
-      || frame_number.get()
-        != ToEngineFrameSequence(scheduled_capture_from_frame_)) {
+      || frame_number - oxygen::frame::kFirstSequenceNumber
+        != scheduled_capture_from_frame_) {
       return;
     }
 
     const auto requested_from_frame = scheduled_capture_from_frame_;
     const auto requested_frame_count = scheduled_capture_frame_count_;
-    scheduled_capture_from_frame_ = 0;
+    scheduled_capture_from_frame_ = oxygen::frame::Count { 0U };
     scheduled_capture_frame_count_ = 0;
 
     const auto* const label = requested_frame_count == 1 ? "frame" : "frames";
@@ -438,7 +433,8 @@ private:
           status_message_);
         return;
       }
-      scheduled_capture_from_frame_ = config_.from_frame;
+      scheduled_capture_from_frame_
+        = oxygen::frame::Count { config_.from_frame };
       scheduled_capture_frame_count_ = config_.frame_count;
       const auto armed_message = fmt::format(
         "configured frame-range capture armed from frame {} for {} frame(s)",
@@ -672,7 +668,8 @@ private:
   std::string last_capture_file_path_;
   mutable std::mutex mutex_;
   HWND last_target_window_ { nullptr };
-  uint64_t scheduled_capture_from_frame_ { 0 };
+  //! How many frames come before the first one to capture.
+  oxygen::frame::Count scheduled_capture_from_frame_ { 0 };
   uint32_t scheduled_capture_frame_count_ { 0 };
   uint64_t capture_request_serial_ { 0 };
 };

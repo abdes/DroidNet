@@ -78,8 +78,8 @@ it is the same.
 
 | Part                                                                           | It decides                                    | It refuses to                       |
 | ------------------------------------------------------------------------------ | --------------------------------------------- | ----------------------------------- |
-| [Strip](../../src/Oxygen/Host/ViewportToolbar.h)                               | Which command belongs to which control        | Remember a value                    |
-| [Main view options](../../src/Oxygen/Host/MainViewOptions.h)                   | How the variables change the main view        | Touch another view                  |
+| [Strip](../../src/Oxygen/Host/Internal/ViewportToolbar.h)                      | Which command belongs to which control        | Remember a value                    |
+| [Main view options](../../src/Oxygen/Host/Internal/MainViewOptions.h)          | How the variables change the main view        | Touch another view                  |
 | [Catalog of view modes](../../src/Oxygen/Vortex/Diagnostics/ViewModeCatalog.h) | Which modes there are, and which are possible | Know that there is a menu           |
 | [Widgets](../../src/Oxygen/ImGui/README.md)                                    | How a menu, a button or a chart looks         | Know the renderer, or what is shown |
 | [Console and palette](../../src/Oxygen/ImGui/Console/ConsoleHost.h)            | When they open, and what is typed             | Run anything themselves             |

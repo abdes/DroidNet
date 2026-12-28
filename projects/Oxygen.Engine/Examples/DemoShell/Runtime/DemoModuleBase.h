@@ -21,6 +21,7 @@
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
+#include <Oxygen/Host/GpuWorkOverlay.h>
 #include <Oxygen/Host/HostModule.h>
 #include <Oxygen/ImGui/Console/ConsoleUiState.h>
 #include <Oxygen/OxCo/Co.h>

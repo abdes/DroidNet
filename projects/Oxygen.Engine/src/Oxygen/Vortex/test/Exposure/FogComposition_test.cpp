@@ -99,12 +99,10 @@ NOLINT_TEST_F(
       | RendererCapabilityFamily::kLightingData
       | RendererCapabilityFamily::kEnvironmentLighting
       | RendererCapabilityFamily::kFinalOutputComposition);
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
   renderer_->RegisterConsoleBindings(observer_ptr {
-    &console,
+    &console_,
   });
-  ASSERT_EQ(console.Execute("vtx.volumetric_fog.jitter false").status,
+  ASSERT_EQ(console_.Execute("vtx.volumetric_fog.jitter false").status,
     commands::ExecutionStatus::kOk);
   auto scene = std::make_shared<scene::Scene>("FogDomainFixture");
   auto fog = scene->GetFog();

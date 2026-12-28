@@ -37,11 +37,8 @@ auto main(int argc, char** argv) -> int
     loguru::g_preamble_uptime = false;
     loguru::g_preamble_thread = true;
     loguru::g_preamble_header = false;
-#ifndef NDEBUG
+    // A test that expects more sets it for itself, and `-v` sets it for a run.
     loguru::g_global_verbosity = loguru::Verbosity_WARNING;
-#else
-    loguru::g_global_verbosity = loguru::Verbosity_0;
-#endif // !NDEBUG
   }
 
   if (!list_tests) {

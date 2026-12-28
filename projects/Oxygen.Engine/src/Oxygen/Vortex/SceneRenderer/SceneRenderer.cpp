@@ -1281,9 +1281,9 @@ void SceneRenderer::BeginFrame(const frame::SequenceNumber sequence,
 
   // Keep the last outcome until this view renders again or is removed. Capture
   // consumers can inspect it after EndFrame; frame identity prevents stale use.
-  std::erase_if(view_render_status_, [sequence](const auto& entry) -> auto {
-    return sequence.get()
-      > entry.second.frame_sequence.get() + frame::kFramesInFlight.get();
+  std::erase_if(view_render_status_, [sequence](const auto& entry) -> bool {
+    return sequence - entry.second.frame_sequence
+      > frame::Count { frame::kFramesInFlight.get() };
   });
   scene_texture_pool_.OnFrameStart(sequence);
   if (!scene_texture_pool_.Holds(*inspected_scene_textures_)) {

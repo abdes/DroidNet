@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <span>
@@ -19,6 +18,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Control/EventLog.h>
+#include <Oxygen/Core/Types/Frame.h>
 
 namespace oxygen::control {
 
@@ -40,6 +40,38 @@ namespace {
       return "warning";
     }
     return "info";
+  }
+
+  //! How many events lie after `seen` and before `first_held`.
+  auto CountAfter(const EventNumber seen, const EventNumber first_held)
+    -> std::size_t
+  {
+    return first_held > seen ? first_held.get() - seen.get() - 1U : 0U;
+  }
+
+  struct LogLine {
+    std::string_view channel;
+    std::string_view text;
+  };
+
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - loguru's order
+  auto ClassifyLogLine(const std::string_view file, const std::string_view text)
+    -> LogLine
+  {
+    if (text.starts_with(kScriptLogPrefix)) {
+      if (const auto end = text.find("] "); end != std::string_view::npos) {
+        return { .channel = "script", .text = text.substr(end + 2U) };
+      }
+    }
+    auto channel = file;
+    if (const auto slash = channel.find_last_of("/\\");
+      slash != std::string_view::npos) {
+      channel.remove_prefix(slash + 1U);
+    }
+    if (const auto dot = channel.find('.'); dot != std::string_view::npos) {
+      channel = channel.substr(0U, dot);
+    }
+    return { .channel = channel, .text = text };
   }
 
   // Runs under loguru's lock: it must not log.
@@ -64,26 +96,6 @@ namespace {
 
 } // namespace
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - loguru's order
-auto ClassifyLogLine(const std::string_view file, const std::string_view text)
-  -> LogLine
-{
-  if (text.starts_with(kScriptLogPrefix)) {
-    if (const auto end = text.find("] "); end != std::string_view::npos) {
-      return { .channel = "script", .text = text.substr(end + 2U) };
-    }
-  }
-  auto channel = file;
-  if (const auto slash = channel.find_last_of("/\\");
-    slash != std::string_view::npos) {
-    channel.remove_prefix(slash + 1U);
-  }
-  if (const auto dot = channel.find('.'); dot != std::string_view::npos) {
-    channel = channel.substr(0U, dot);
-  }
-  return { .channel = channel, .text = text };
-}
-
 EventLog::EventLog(const std::size_t capacity)
   : capacity_((std::max)(capacity, std::size_t { 1U }))
 {
@@ -98,7 +110,7 @@ auto EventLog::Publish(
   try {
     const auto lock = std::scoped_lock(mutex_);
     events_.push_back(ControlEvent {
-      .seq = next_seq_++,
+      .seq = ++latest_,
       .frame = frame_.load(std::memory_order_relaxed),
       .topic = std::string(topic),
       .data = std::move(data),
@@ -120,38 +132,39 @@ auto EventLog::Publish(
   }
 }
 
-auto EventLog::Since(const uint64_t since,
+auto EventLog::Since(const EventNumber since,
   const std::span<const std::string> topics, const std::size_t limit) const
   -> EventBatch
 {
   const auto lock = std::scoped_lock(mutex_);
-  auto batch = EventBatch { .next_seq = next_seq_ };
-  const auto first = since + 1U;
-  if (!events_.empty() && events_.front().seq > first) {
-    batch.dropped = events_.front().seq - first;
+  auto batch = EventBatch { .next_seq = latest_ };
+  if (!events_.empty()) {
+    batch.dropped = CountAfter(since, events_.front().seq);
   }
+  auto previous = since;
   for (const auto& event : events_) {
-    if (event.seq < first) {
+    if (event.seq <= since) {
       continue;
     }
     if (limit != 0U && batch.events.size() >= limit) {
-      batch.next_seq = event.seq;
+      batch.next_seq = previous;
       break;
     }
     if (topics.empty() || std::ranges::contains(topics, event.topic)) {
       batch.events.push_back(event);
     }
+    previous = event.seq;
   }
   return batch;
 }
 
-auto EventLog::LatestSeq() const -> uint64_t
+auto EventLog::LatestSeq() const -> EventNumber
 {
   const auto lock = std::scoped_lock(mutex_);
-  return next_seq_ - 1U;
+  return latest_;
 }
 
-auto EventLog::SetFrame(const uint64_t frame) noexcept -> void
+auto EventLog::SetFrame(const frame::SequenceNumber frame) noexcept -> void
 {
   frame_.store(frame, std::memory_order_relaxed);
 }
@@ -171,10 +184,9 @@ auto EventLog::AddInterest(const std::string_view topic) -> void
 auto EventLog::RemoveInterest(const std::string_view topic) -> void
 {
   const auto lock = std::scoped_lock(mutex_);
-  if (const auto it = interest_.find(topic); it != interest_.end()) {
-    if (--it->second <= 0) {
-      interest_.erase(it);
-    }
+  if (const auto it = interest_.find(topic);
+    (it != interest_.end()) && (--it->second <= 0)) {
+    interest_.erase(it);
   }
 }
 

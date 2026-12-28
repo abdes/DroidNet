@@ -39,6 +39,7 @@ set(
   "PathFinderConfig.h"
   "PlatformConfig.h"
   "RendererConfig.h"
+  "Workspace.h"
 )
 
 target_sources(
@@ -64,6 +65,7 @@ target_include_directories(
 )
 
 target_compile_features(${META_MODULE_TARGET} INTERFACE cxx_std_20)
+target_link_libraries(${META_MODULE_TARGET} INTERFACE oxygen::base)
 
 # The native interface target lists its headers directly, so Visual Studio
 # displays them without a separate utility project.
@@ -78,9 +80,9 @@ set_target_properties(
 # Tests
 # ------------------------------------------------------------------------------
 
-# if(OXYGEN_BUILD_TESTS)
-#   add_subdirectory("test")
-# endif()
+if(OXYGEN_BUILD_TESTS)
+  add_subdirectory("test")
+endif()
 
 # ==============================================================================
 # Deployment instructions

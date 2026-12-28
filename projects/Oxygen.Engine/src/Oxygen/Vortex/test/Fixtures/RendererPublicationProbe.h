@@ -20,6 +20,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Vortex/Environment/EnvironmentLightingService.h>
 #include <Oxygen/Vortex/Environment/Passes/AtmosphereCameraAerialPerspectivePass.h>
 #include <Oxygen/Vortex/Environment/Passes/AtmosphereSkyViewLutPass.h>
@@ -275,7 +276,7 @@ struct RendererPublicationProbe {
   struct ExposureStatusReuseState {
     std::weak_ptr<const void> pool;
     internal::GpuFeedbackPool::Stats transport;
-    std::vector<std::uint64_t> pending_frames;
+    std::vector<frame::SequenceNumber> pending_frames;
   };
 
   static auto ExposureStatusReuseForView(const PostProcessService& service,

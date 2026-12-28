@@ -10,49 +10,47 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
 #include <Oxygen/Commands/CommandRegistry.h>
-#include <Oxygen/Config/PathFinder.h>
-#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/Testing/GTest.h>
-#include <Oxygen/Testing/ScopedTempDir.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace {
 
 using oxygen::commands::ExecutionStatus;
 using oxygen::console::Console;
+using oxygen::console::testing::ConsoleFilesTest;
+using oxygen::console::testing::ConsoleTest;
 
-NOLINT_TEST(ConsoleHistory, RecordsExecutedLines)
+class ConsoleHistory : public ConsoleTest { };
+class ConsoleHistoryFiles : public ConsoleFilesTest { };
+
+NOLINT_TEST_F(ConsoleHistory, RecordsExecutedLines)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  EXPECT_EQ(console.Execute("help").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console.Execute("list commands").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("list commands").status, ExecutionStatus::kOk);
 
-  const auto& entries = console.GetHistory().Entries();
+  const auto& entries = console_.GetHistory();
   ASSERT_EQ(entries.size(), 2);
   EXPECT_EQ(entries[0], "help");
   EXPECT_EQ(entries[1], "list commands");
 }
 
-NOLINT_TEST(ConsoleHistory, DoesNotRecordDuplicateConsecutiveLines)
+NOLINT_TEST_F(ConsoleHistory, DoesNotRecordDuplicateConsecutiveLines)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  EXPECT_EQ(console.Execute("help").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console.Execute("help").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
 
-  const auto& entries = console.GetHistory().Entries();
+  const auto& entries = console_.GetHistory();
   EXPECT_EQ(entries.size(), 1);
   EXPECT_EQ(entries[0], "help");
 }
 
 //! Only lines typed in the console are history.
-NOLINT_TEST(ConsoleHistory, RecordsOnlyLocalConsoleLines)
+NOLINT_TEST_F(ConsoleHistory, RecordsOnlyLocalConsoleLines)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  EXPECT_EQ(console.Execute("help").status, ExecutionStatus::kOk);
-  EXPECT_EQ(console
+  EXPECT_EQ(console_.Execute("help").status, ExecutionStatus::kOk);
+  EXPECT_EQ(console_
               .Execute("list commands",
                 oxygen::commands::CommandContext {
                   .source = oxygen::commands::CommandSource::kAutomation,
@@ -60,18 +58,17 @@ NOLINT_TEST(ConsoleHistory, RecordsOnlyLocalConsoleLines)
               .status,
     ExecutionStatus::kOk);
 
-  const auto& entries = console.GetHistory().Entries();
+  const auto& entries = console_.GetHistory();
   ASSERT_EQ(entries.size(), 1);
   EXPECT_EQ(entries[0], "help");
 }
 
-NOLINT_TEST(ConsoleHistory, RespectsCapacity)
+NOLINT_TEST_F(ConsoleHistory, RespectsCapacity)
 {
-  // Minimum capacity is enforced as 32 in History.cpp
   constexpr size_t kHistoryCapacity = 32;
   oxygen::commands::CommandRegistry command_registry;
   Console console { oxygen::observer_ptr { &command_registry },
-    kHistoryCapacity };
+    oxygen::testing::MakeTestPathFinder(), kHistoryCapacity };
 
   // Register commands so they don't fail with kNotFound
   constexpr int kTotalCommands = 40;
@@ -94,63 +91,43 @@ NOLINT_TEST(ConsoleHistory, RespectsCapacity)
       console.Execute("cmd" + std::to_string(i)).status, ExecutionStatus::kOk);
   }
 
-  const auto& entries = console.GetHistory().Entries();
+  const auto& entries = console.GetHistory();
   EXPECT_EQ(entries.size(), kHistoryCapacity);
   EXPECT_EQ(entries.front(), "cmd8");
   EXPECT_EQ(entries.back(), "cmd39");
 }
 
-NOLINT_TEST(ConsoleHistory, PersistsAcrossSessions)
+NOLINT_TEST_F(ConsoleHistoryFiles, PersistsAcrossSessions)
 {
-  const oxygen::testing::ScopedTempDir temp_dir;
-  const auto& temp_root = temp_dir.Path();
-
-  auto config = oxygen::PathFinderConfig::Create()
-                  .WithWorkspaceRoot(temp_root)
-                  .WithCVarsArchivePath("console/cvars.json")
-                  .BuildShared();
-  oxygen::PathFinder path_finder { config, temp_root };
-
-  {
-    oxygen::commands::CommandRegistry writer_commands;
-    Console writer { oxygen::observer_ptr { &writer_commands } };
-    ASSERT_TRUE(writer_commands
-        .Register({ .name = "cmd1",
+  for (const auto* name : { "cmd1", "cmd2" }) {
+    ASSERT_TRUE(registry_
+        .Register({
+          .name = name,
           .help = "dummy",
           .flags = oxygen::commands::CommandFlags::kNone,
           .handler = [](const auto&, const auto&) -> auto {
-            return oxygen::commands::CommandResult { .status
-              = oxygen::commands::ExecutionStatus::kOk,
+            return oxygen::commands::CommandResult {
+              .status = ExecutionStatus::kOk,
               .output = {},
-              .error = {} };
-          } })
+              .error = {},
+            };
+          },
+        })
         .IsValid());
-    ASSERT_TRUE(writer_commands
-        .Register({ .name = "cmd2",
-          .help = "dummy",
-          .flags = oxygen::commands::CommandFlags::kNone,
-          .handler = [](const auto&, const auto&) -> auto {
-            return oxygen::commands::CommandResult { .status
-              = oxygen::commands::ExecutionStatus::kOk,
-              .output = {},
-              .error = {} };
-          } })
-        .IsValid());
-
-    EXPECT_EQ(writer.Execute("cmd1").status, ExecutionStatus::kOk);
-    EXPECT_EQ(writer.Execute("cmd2").status, ExecutionStatus::kOk);
-    EXPECT_EQ(writer.SaveHistory(path_finder).status, ExecutionStatus::kOk);
+    EXPECT_EQ(console_.Execute(name).status, ExecutionStatus::kOk);
   }
+  EXPECT_EQ(console_.SaveHistory().status, ExecutionStatus::kOk);
 
-  {
-    oxygen::commands::CommandRegistry reader_commands;
-    Console reader { oxygen::observer_ptr { &reader_commands } };
-    EXPECT_EQ(reader.LoadHistory(path_finder).status, ExecutionStatus::kOk);
-    const auto& entries = reader.GetHistory().Entries();
-    ASSERT_EQ(entries.size(), 2);
-    EXPECT_EQ(entries[0], "cmd1");
-    EXPECT_EQ(entries[1], "cmd2");
-  }
+  oxygen::commands::CommandRegistry next_registry;
+  Console next_session {
+    oxygen::observer_ptr { &next_registry },
+    path_finder_,
+  };
+  EXPECT_EQ(next_session.LoadHistory().status, ExecutionStatus::kOk);
+  const auto& entries = next_session.GetHistory();
+  ASSERT_EQ(entries.size(), 2);
+  EXPECT_EQ(entries[0], "cmd1");
+  EXPECT_EQ(entries[1], "cmd2");
 }
 
 } // namespace

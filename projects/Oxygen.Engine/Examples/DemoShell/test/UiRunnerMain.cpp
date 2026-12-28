@@ -8,9 +8,7 @@
 #include <span>
 
 #include "DemoShell/Runtime/DemoMain.h"
-#include "DemoShell/Services/SettingsService.h"
 #include "DemoShell/test/UiRunnerModule.h"
-#include "DemoShell/test/UiTestSession.h"
 
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
@@ -22,9 +20,6 @@ namespace host = oxygen::host;
 //! Runs the DemoShell UI tests on an empty scene, without any example.
 extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
-  examples::testing::UiTestSession::InitializeSettings();
-  examples::SettingsService::ForDemoApp();
-
   return examples::RunDemo(args,
     {
       .program = "demoshell-ui-runner",

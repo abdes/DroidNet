@@ -6,24 +6,19 @@
 
 #pragma once
 
-#include <cstdint>
 #include <memory>
-#include <optional>
-#include <string_view>
-#include <vector>
+#include <string>
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/Command.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Host/HostViews.h>
-#include <Oxygen/Host/MainViewOptions.h>
 #include <Oxygen/Host/SceneStage.h>
 #include <Oxygen/Host/ViewPublisher.h>
-#include <Oxygen/Host/ViewSnapshots.h>
-#include <Oxygen/Host/ViewportToolbar.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/ImGui/Console/ConsoleHost.h>
 #include <Oxygen/OxCo/Co.h>
@@ -51,29 +46,18 @@ namespace scene {
 namespace oxygen::host {
 
 struct HostContext;
+struct MainViewOptions;
+class GpuWorkOverlay;
 class HostWindow;
-
-//! Resizes the host window: `{width, height}` of its framebuffer in physical
-//! pixels, each between `kMinWindowExtent` and `kMaxWindowExtent`.
-inline constexpr std::string_view kWindowSizeCommand = "host.window.size";
-inline constexpr std::uint32_t kMinWindowExtent = 64U;
-inline constexpr std::uint32_t kMaxWindowExtent = 16384U;
-
-//! Switches the host window between `kWindowedMode` and `kBorderlessMode`
-//! (full screen at the desktop resolution): `{mode}`.
-inline constexpr std::string_view kWindowModeCommand = "host.window.mode";
-inline constexpr std::string_view kWindowedMode = "windowed";
-inline constexpr std::string_view kBorderlessMode = "borderless";
-
-//! Saves an image of a view as a PNG file, as the renderer drew it or in
-//! another view mode: `{view, mode, path}`.
-inline constexpr std::string_view kSnapshotCommand = "host.snapshot";
+class SnapshotCommand;
+class ViewSnapshots;
+class ViewportToolbar;
 
 //! Base for the application module that owns the window, the views and the
 //! scene hand-off.
 /*!
  Creates the host window on attach (unless headless) and runs the window,
- the view publisher and the scene stage across four phases:
+ the view publisher and the scene stage across five phases:
 
  - `kFrameStart`: register the window surface and apply resizes, publish a
    staged scene and start its input, then set the frame's scene.
@@ -189,12 +173,6 @@ protected:
     return observer_ptr { window_.get() };
   }
   [[nodiscard]] auto Stage() noexcept -> SceneStage& { return stage_; }
-  //! The main-view settings applied this frame.
-  [[nodiscard]] auto GetMainViewOptions() const noexcept
-    -> const MainViewOptions&
-  {
-    return main_view_options_;
-  }
   [[nodiscard]] auto Publisher() noexcept -> ViewPublisher&
   {
     return publisher_;
@@ -206,16 +184,10 @@ protected:
     return console_host_.State();
   }
   //! The GPU work overlay, for an application that keeps its position.
-  [[nodiscard]] auto GpuWork() noexcept -> GpuWorkOverlay&
-  {
-    return toolbar_.GpuWork();
-  }
+  OXGN_HOST_NDAPI auto GpuWork() noexcept -> GpuWorkOverlay&;
   //! Height the toolbar covers at the top of the window this frame; zero
   //! while it is hidden. Valid after the base `OnGuiUpdate` ran.
-  [[nodiscard]] auto UiTopInset() const noexcept -> float
-  {
-    return toolbar_.TopInset();
-  }
+  OXGN_HOST_NDAPI auto UiTopInset() const noexcept -> float;
 
   //! True when headless, or while the window is open and not closing.
   OXGN_HOST_NDAPI auto HasRenderableWindow() const noexcept -> bool;
@@ -234,18 +206,17 @@ private:
   //! Empties the input, then starts what the program and the published scene
   //! bring.
   auto StartSceneInput() -> void;
-  auto RegisterWindowCommands(commands::CommandRegistry& registry) -> void;
-  auto RegisterSnapshotCommand(commands::CommandRegistry& registry) -> void;
 
   const HostContext& host_;
   std::shared_ptr<HostWindow> window_;
   ViewPublisher publisher_;
-  ViewSnapshots snapshots_;
+  std::unique_ptr<ViewSnapshots> snapshots_;
+  std::unique_ptr<SnapshotCommand> snapshot_command_;
   SceneStage stage_;
   HostViews views_;
-  MainViewOptions main_view_options_;
+  std::unique_ptr<MainViewOptions> main_view_options_;
   imgui::consoleui::ConsoleHost console_host_;
-  ViewportToolbar toolbar_;
+  std::unique_ptr<ViewportToolbar> toolbar_;
 };
 
 } // namespace oxygen::host

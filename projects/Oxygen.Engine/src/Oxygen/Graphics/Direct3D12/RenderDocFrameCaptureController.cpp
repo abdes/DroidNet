@@ -108,11 +108,6 @@ auto LastErrorMessage(const std::string_view action) -> std::string
     + std::to_string(::GetLastError());
 }
 
-auto ToEngineFrameSequence(const uint64_t zero_based_frame_index) -> uint64_t
-{
-  return zero_based_frame_index + 1U;
-}
-
 auto HasExplicitTarget(const RenderDocCaptureTarget& target) -> bool
 {
   return target.device != nullptr && target.window != nullptr;
@@ -284,7 +279,7 @@ private:
     }
 
     if (scheduled_capture_frame_count_ > 0 && !IsCapturingUnlocked()) {
-      scheduled_capture_from_frame_ = 0;
+      scheduled_capture_from_frame_ = oxygen::frame::Count { 0U };
       scheduled_capture_frame_count_ = 0;
       capture_mode_ = CaptureMode::kNone;
       configured_capture_frames_remaining_ = 0;
@@ -395,14 +390,14 @@ private:
     }
 
     if (scheduled_capture_frame_count_ == 0
-      || frame_number.get()
-        != ToEngineFrameSequence(scheduled_capture_from_frame_)) {
+      || frame_number - oxygen::frame::kFirstSequenceNumber
+        != scheduled_capture_from_frame_) {
       return;
     }
 
     const auto requested_from_frame = scheduled_capture_from_frame_;
     const auto requested_frame_count = scheduled_capture_frame_count_;
-    scheduled_capture_from_frame_ = 0;
+    scheduled_capture_from_frame_ = oxygen::frame::Count { 0U };
     scheduled_capture_frame_count_ = 0;
 
     if (!StartCaptureUnlocked(nullptr)) {
@@ -417,7 +412,7 @@ private:
     configured_capture_start_grace_frames_ = 0U;
     configured_capture_pending_end_ = false;
     status_message_ = "configured frame-range capture started from frame "
-      + std::to_string(requested_from_frame) + " for "
+      + std::to_string(requested_from_frame.get()) + " for "
       + std::to_string(requested_frame_count) + " present(s)";
     LOG_F(INFO,
       "RenderDoc configured frame-range capture started from frame {} for {} "
@@ -492,7 +487,8 @@ private:
         config_.capture_file_template);
     }
     if (api_ != nullptr && config_.frame_count > 0) {
-      scheduled_capture_from_frame_ = config_.from_frame;
+      scheduled_capture_from_frame_
+        = oxygen::frame::Count { config_.from_frame };
       scheduled_capture_frame_count_ = config_.frame_count;
       status_message_ = "configured frame-range capture armed from frame "
         + std::to_string(config_.from_frame) + " for "
@@ -730,7 +726,8 @@ private:
   std::string status_message_ {};
   mutable std::mutex mutex_ {};
   RenderDocCaptureTarget last_present_target_ {};
-  uint64_t scheduled_capture_from_frame_ { 0 };
+  //! How many frames come before the first one to capture.
+  oxygen::frame::Count scheduled_capture_from_frame_ { 0 };
   uint32_t scheduled_capture_frame_count_ { 0 };
   CaptureMode capture_mode_ { CaptureMode::kNone };
   uint32_t configured_capture_frames_remaining_ { 0 };

@@ -6,7 +6,7 @@
 
 #include <cstddef>
 
-#include <Oxygen/Console/Parser.h>
+#include <Oxygen/Console/Internal/Parser.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {

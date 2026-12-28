@@ -12,6 +12,9 @@
 #include <optional>
 #include <utility>
 
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Commands/CommandRegistry.h>
+#include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/OxCo/Run.h>
@@ -22,6 +25,7 @@
 #include <Oxygen/PhysicsModule/test/Fakes/FakePhysicsSystem.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -125,6 +129,11 @@ protected:
   std::shared_ptr<scene::Scene> scene_;
   engine::FrameContext frame_;
   co::testing::TestEventLoop loop_;
+  commands::CommandRegistry commands_;
+  console::Console console_ {
+    observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
   std::unique_ptr<PhysicsModule> module_;
   observer_ptr<detail::FakePhysicsSystem> fake_physics_;
 };

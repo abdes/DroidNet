@@ -60,6 +60,7 @@ target_sources(
       "ScopedStreamCapture.h"
       "ScopedTempDir.h"
       "TempDirTest.h"
+      "TestPathFinder.h"
 )
 
 # Set include directories

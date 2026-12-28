@@ -84,24 +84,12 @@ internal sealed partial class NativeEngineSession
         // The engine mounts its content pak beneath every project mount and warns when the SDK lacks it.
         config.Engine.PathFinder.EngineContentPakPath = installation.EngineContentPakPath;
 
-        config.Renderer.PathFinder ??= new PathFinderConfigManaged();
-        if (string.IsNullOrWhiteSpace(settings.Renderer.PathFinder.ShaderLibraryPath))
-        {
-            config.Renderer.PathFinder.ShaderLibraryPath = config.Engine.PathFinder.ShaderLibraryPath;
-        }
-
         if (editorCVarsArchivePath is not null)
         {
             config.Engine.PathFinder ??= new PathFinderConfigManaged();
             if (ShouldUseEditorArchive(config.Engine.PathFinder.CVarsArchivePath))
             {
                 config.Engine.PathFinder.CVarsArchivePath = editorCVarsArchivePath;
-            }
-
-            config.Renderer.PathFinder ??= config.Engine.PathFinder;
-            if (ShouldUseEditorArchive(config.Renderer.PathFinder.CVarsArchivePath))
-            {
-                config.Renderer.PathFinder.CVarsArchivePath = editorCVarsArchivePath;
             }
         }
 

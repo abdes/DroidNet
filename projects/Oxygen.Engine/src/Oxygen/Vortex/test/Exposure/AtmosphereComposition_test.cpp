@@ -944,15 +944,13 @@ NOLINT_TEST_F(
   constexpr auto kPreExposure = 2.0F;
   constexpr auto kTolerance = 2.0e-5F;
   constexpr auto kFarDepth = 0.0F;
-  oxygen::commands::CommandRegistry command_registry;
-  console::Console console { oxygen::observer_ptr { &command_registry } };
-  renderer_->RegisterConsoleBindings(observer_ptr { &console });
+  renderer_->RegisterConsoleBindings(observer_ptr { &console_ });
   // The renderer reads its cvars through the console until unregistered.
   const auto unregister_console = ScopeGuard(
     [this] noexcept -> void { renderer_->RegisterConsoleBindings({}); });
   const auto set_start = [&](const char* meters) -> void {
     EXPECT_EQ(
-      console
+      console_
         .Execute(
           std::string { "vtx.local_fog.global_start_distance_m " } + meters)
         .status,

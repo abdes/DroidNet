@@ -7,24 +7,23 @@
 #include <cstdint>
 #include <optional>
 
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Console/test/ConsoleTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
 
 using oxygen::commands::ExecutionStatus;
-using oxygen::console::Console;
 using oxygen::console::CVarFlags;
+using oxygen::console::testing::ConsoleTest;
 
-NOLINT_TEST(ConsoleVisibility, FiltersHiddenCVarsFromPublicListings)
+class ConsoleVisibility : public ConsoleTest { };
+
+NOLINT_TEST_F(ConsoleVisibility, FiltersHiddenCVarsFromPublicListings)
 {
-  oxygen::commands::CommandRegistry command_registry;
-  Console console { oxygen::observer_ptr { &command_registry } };
-  ASSERT_TRUE(console
+  ASSERT_TRUE(console_
       .RegisterCVar({
         .name = "sys.visible",
         .help = "Visible",
@@ -34,7 +33,7 @@ NOLINT_TEST(ConsoleVisibility, FiltersHiddenCVarsFromPublicListings)
         .max_value = std::nullopt,
       })
       .IsValid());
-  ASSERT_TRUE(console
+  ASSERT_TRUE(console_
       .RegisterCVar({
         .name = "sys.hidden",
         .help = "Hidden",
@@ -46,7 +45,7 @@ NOLINT_TEST(ConsoleVisibility, FiltersHiddenCVarsFromPublicListings)
       .IsValid());
 
   // Completion should not find hidden
-  const auto completions = console.Complete("sys.");
+  const auto completions = console_.Complete("sys.");
   bool found_hidden = false;
   for (const auto& c : completions) {
     if (c.token == "sys.hidden") {
@@ -56,18 +55,18 @@ NOLINT_TEST(ConsoleVisibility, FiltersHiddenCVarsFromPublicListings)
   EXPECT_FALSE(found_hidden);
 
   // List commands should not show hidden
-  const auto list_result = console.Execute("list cvars");
+  const auto list_result = console_.Execute("list cvars");
   EXPECT_EQ(list_result.status, ExecutionStatus::kOk);
   EXPECT_EQ(list_result.output.find("sys.hidden"), std::string::npos);
   EXPECT_NE(list_result.output.find("sys.visible"), std::string::npos);
 
   // Help should not find hidden
   EXPECT_EQ(
-    console.Execute("help sys.hidden").status, ExecutionStatus::kNotFound);
+    console_.Execute("help sys.hidden").status, ExecutionStatus::kNotFound);
 
   // But execution should still work if you know the name
-  EXPECT_EQ(console.Execute("sys.hidden 0").status, ExecutionStatus::kOk);
-  const auto snapshot = console.FindCVar("sys.hidden");
+  EXPECT_EQ(console_.Execute("sys.hidden 0").status, ExecutionStatus::kOk);
+  const auto snapshot = console_.FindCVar("sys.hidden");
   ASSERT_NE(snapshot, nullptr);
   EXPECT_EQ(std::get<int64_t>(snapshot->current_value), 0);
 }

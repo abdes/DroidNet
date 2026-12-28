@@ -280,8 +280,8 @@ auto SerializePathFinderConfigToJson(const oxygen::PathFinderConfig& config)
   -> std::string
 {
   std::string json = "{\n";
-  json += R"(  "workspace_root_path": ")"
-    + EscapeJsonString(config.WorkspaceRootPath().string()) + "\",\n";
+  json += R"(  "engine_root_path": ")"
+    + EscapeJsonString(config.EngineRootPath().string()) + "\",\n";
   json += R"(  "shader_library_path": ")"
     + EscapeJsonString(config.ShaderLibraryPath().string()) + "\",\n";
   json += R"(  "cvars_archive_path": ")"

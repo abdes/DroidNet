@@ -26,6 +26,7 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/CookedSource.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/SceneStage.h>
@@ -143,7 +144,7 @@ private:
   auto StartStagedPhysics(observer_ptr<engine::FrameContext> context) -> void;
 
   auto ApplySkyLightLifecycleProofToggle(
-    oxygen::scene::Scene& scene, std::uint64_t frame_index) -> void;
+    oxygen::scene::Scene& scene, frame::SequenceNumber frame) -> void;
 
   struct SceneLoadRequest {
     data::AssetKey key;

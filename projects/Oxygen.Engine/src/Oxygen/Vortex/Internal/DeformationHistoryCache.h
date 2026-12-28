@@ -12,6 +12,7 @@
 #include <Oxygen/Base/Hash.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/GeometryIndices.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -56,8 +57,8 @@ template <typename PublicationT> struct PublicationHistorySnapshot {
 
 class DeformationHistoryCache {
 public:
-  OXGN_VRTX_API void BeginFrame(
-    std::uint64_t frame_sequence, observer_ptr<const scene::Scene> scene);
+  OXGN_VRTX_API void BeginFrame(frame::SequenceNumber frame_sequence,
+    observer_ptr<const scene::Scene> scene);
   OXGN_VRTX_API auto TouchCurrentMaterialWpo(
     const RenderMotionIdentityKey& key, const MaterialWpoPublication& current)
     -> PublicationHistorySnapshot<MaterialWpoPublication>;
@@ -76,7 +77,7 @@ private:
   template <typename PublicationT> struct Entry {
     PublicationT current {};
     PublicationT previous {};
-    std::uint64_t last_seen_frame { 0U };
+    frame::SequenceNumber last_seen_frame { 0U };
     bool previous_valid { false };
   };
 
@@ -91,7 +92,7 @@ private:
   void EndFrame(std::unordered_map<RenderMotionIdentityKey, Entry<PublicationT>,
     RenderMotionIdentityKeyHash>& entries);
 
-  std::uint64_t current_frame_ { 0U };
+  frame::SequenceNumber current_frame_ { 0U };
   const scene::Scene* current_scene_ { nullptr };
   std::unordered_map<RenderMotionIdentityKey, Entry<MaterialWpoPublication>,
     RenderMotionIdentityKeyHash>

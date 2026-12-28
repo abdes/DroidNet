@@ -63,9 +63,9 @@ public:
   [[nodiscard]] static auto DefaultShaderLibraryPathForCurrentBuild()
     -> std::filesystem::path
   {
-    return std::filesystem::path(std::string("bin/Oxygen/")
+    return { std::string("bin/Oxygen/")
       + std::string(DefaultShaderBuildConfigName()) + "/"
-      + std::string(DefaultShaderModeName()) + "/shaders.bin");
+      + std::string(DefaultShaderModeName()) + "/shaders.bin" };
   }
 
   //! Repo-local path of the engine content pak the engine build produces for
@@ -74,8 +74,8 @@ public:
   [[nodiscard]] static auto DefaultEngineContentPakPathForCurrentBuild()
     -> std::filesystem::path
   {
-    return std::filesystem::path(std::string("bin/Oxygen/")
-      + std::string(DefaultShaderBuildConfigName()) + "/engine.pak");
+    return { std::string("bin/Oxygen/")
+      + std::string(DefaultShaderBuildConfigName()) + "/engine.pak" };
   }
 
   //! Constructs a default configuration.
@@ -86,10 +86,10 @@ public:
   OXYGEN_DEFAULT_COPYABLE(PathFinderConfig)
   OXYGEN_DEFAULT_MOVABLE(PathFinderConfig)
 
-  [[nodiscard]] auto WorkspaceRootPath() const noexcept
+  [[nodiscard]] auto EngineRootPath() const noexcept
     -> const std::filesystem::path&
   {
-    return workspace_root_path_;
+    return engine_root_path_;
   }
 
   [[nodiscard]] auto ShaderLibraryPath() const noexcept
@@ -98,6 +98,31 @@ public:
     return shader_library_path_;
   }
 
+  //! The per-user data folder; empty for the system's.
+  [[nodiscard]] auto UserDataFolder() const noexcept
+    -> const std::filesystem::path&
+  {
+    return user_data_folder_;
+  }
+
+  //! Returns `Oxygen/games/<name>`, the usual workspace of a program.
+  [[nodiscard]] static auto DefaultWorkspace(const std::string_view name)
+    -> std::filesystem::path
+  {
+    return std::filesystem::path("Oxygen") / "games" / name;
+  }
+
+  //! The folder where the program keeps its settings, logs, scripts and
+  //! captures. A relative path, such as `Fight Club Studio/Harbour`, is
+  //! resolved against the user data folder. Empty when the program has no
+  //! workspace.
+  [[nodiscard]] auto Workspace() const noexcept -> const std::filesystem::path&
+  {
+    return workspace_;
+  }
+
+  //! The file to save console variables in; empty for `cvars.json` in the
+  //! settings of the workspace.
   [[nodiscard]] auto CVarsArchivePath() const noexcept
     -> const std::filesystem::path&
   {
@@ -127,21 +152,17 @@ public:
   }
 
 private:
-  //! Default CVars archive path for repo-local development.
-  static constexpr std::string_view kDefaultCVarsArchivePath
-    = "bin/Oxygen/cvars.json";
-
   //! Default bytecode cache path.
   static constexpr std::string_view kDefaultBytecodeCachePath
     = "bin/Oxygen/scripts.bin";
 
-  std::filesystem::path workspace_root_path_;
+  std::filesystem::path engine_root_path_;
   std::filesystem::path shader_library_path_ {
     DefaultShaderLibraryPathForCurrentBuild(),
   };
-  std::filesystem::path cvars_archive_path_ {
-    std::string(kDefaultCVarsArchivePath),
-  };
+  std::filesystem::path user_data_folder_;
+  std::filesystem::path workspace_;
+  std::filesystem::path cvars_archive_path_;
   std::filesystem::path engine_content_pak_path_ {
     DefaultEngineContentPakPathForCurrentBuild(),
   };
@@ -154,15 +175,20 @@ private:
 class PathFinderConfig::Builder final {
 public:
   Builder() = default;
+  //! Creates a builder that changes a copy of `config`.
+  explicit Builder(PathFinderConfig config)
+    : config_(std::move(config))
+  {
+  }
   ~Builder() = default;
 
   OXYGEN_DEFAULT_COPYABLE(Builder)
   OXYGEN_DEFAULT_MOVABLE(Builder)
 
-  [[nodiscard]] auto WithWorkspaceRoot(
-    std::filesystem::path workspace_root) && -> Builder&&
+  [[nodiscard]] auto WithEngineRoot(
+    std::filesystem::path engine_root) && -> Builder&&
   {
-    config_.workspace_root_path_ = std::move(workspace_root);
+    config_.engine_root_path_ = std::move(engine_root);
     return std::move(*this);
   }
 
@@ -203,6 +229,20 @@ public:
     std::filesystem::path engine_content_pak_path) && -> Builder&&
   {
     config_.engine_content_pak_path_ = std::move(engine_content_pak_path);
+    return std::move(*this);
+  }
+
+  [[nodiscard]] auto WithUserDataFolder(
+    std::filesystem::path folder) && -> Builder&&
+  {
+    config_.user_data_folder_ = std::move(folder);
+    return std::move(*this);
+  }
+
+  [[nodiscard]] auto WithWorkspace(
+    std::filesystem::path workspace) && -> Builder&&
+  {
+    config_.workspace_ = std::move(workspace);
     return std::move(*this);
   }
 

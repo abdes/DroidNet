@@ -126,7 +126,7 @@ namespace {
         = RendererPublicationProbe::GetGpuTimelineProfiler(*renderer_)
             .GetLastPublishedFrame();
       ASSERT_TRUE(gpu.has_value());
-      EXPECT_EQ(gpu->frame_sequence, measured_sequence.get());
+      EXPECT_EQ(gpu->frame_sequence, measured_sequence);
       EXPECT_TRUE(gpu->profiling_enabled);
       EXPECT_FALSE(gpu->overflowed);
       EXPECT_TRUE(gpu->diagnostics.empty());

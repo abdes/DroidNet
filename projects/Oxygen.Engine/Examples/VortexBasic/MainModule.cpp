@@ -41,6 +41,7 @@
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
@@ -976,7 +977,7 @@ auto MainModule::UpdateValidationScene(
 {
   if (validation_.IsExposureFixture()) {
     if (validation_.inject_invalid_exposure && context != nullptr
-      && context->GetFrameSequenceNumber().get() == 8U) {
+      && context->GetFrameSequenceNumber() == frame::SequenceNumber { 8U }) {
       auto post_process = scene_->GetPostProcessVolume();
       if (auto settings = post_process.GetSettings()) {
         settings->exposure.key = -1.0F;

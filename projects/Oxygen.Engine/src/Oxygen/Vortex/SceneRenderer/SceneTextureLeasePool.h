@@ -101,8 +101,9 @@ class SceneTextureLeasePool {
 public:
   //! A family rests while the GPU finishes its frame, and comes back into use
   //! after the frames in flight. Twice that is a family nobody needs.
-  static constexpr std::uint64_t kMaxIdleFrames
-    = std::uint64_t { 2U } * frame::kFramesInFlight.get();
+  static constexpr frame::Count kMaxIdleFrames {
+    std::uint64_t { 2U } * frame::kFramesInFlight.get(),
+  };
 
   //! `min_lease_limit` is allowed for each key without an announcement.
   OXGN_VRTX_API explicit SceneTextureLeasePool(Graphics& gfx,

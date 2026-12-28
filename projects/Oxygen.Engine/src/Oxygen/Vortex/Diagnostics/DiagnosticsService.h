@@ -224,7 +224,7 @@ private:
   std::uint32_t gpu_debug_line_capacity_ { kDefaultGpuDebugLineCapacity };
   bool gpu_timeline_enabled_requested_ { false };
   bool viewer_timing_active_ { false };
-  std::uint64_t current_frame_ {};
+  frame::SequenceNumber current_frame_ {};
   std::uint32_t viewer_leases_ {};
   std::uint32_t production_leases_ {};
   std::shared_ptr<internal::GpuWorkSummarizer> gpu_work_summarizer_;

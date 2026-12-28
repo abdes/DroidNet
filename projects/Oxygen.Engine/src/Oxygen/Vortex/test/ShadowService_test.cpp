@@ -48,6 +48,7 @@
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/PreparedSceneFrame.h>
 #include <Oxygen/Vortex/Renderer.h>
@@ -1531,6 +1532,12 @@ public:
 
 class ShadowSharingTest : public ShadowServiceBehaviorTest {
 protected:
+  oxygen::commands::CommandRegistry commands_;
+  oxygen::console::Console console_ {
+    oxygen::observer_ptr { &commands_ },
+    oxygen::testing::MakeTestPathFinder(),
+  };
+
   [[nodiscard]] auto MakeQueueStrategy() const
     -> std::unique_ptr<oxygen::graphics::QueuesStrategy> override
   {
@@ -1841,13 +1848,10 @@ NOLINT_TEST_F(ShadowSharingTest, LostJobLeavesNoMapAndTheNextFrameDrawsAll)
 }
 NOLINT_TEST_F(ShadowSharingTest, ConsoleSetsLocalShadowsWhileTheyAreDrawn)
 {
-  auto commands = oxygen::commands::CommandRegistry {};
-  auto console
-    = oxygen::console::Console { oxygen::observer_ptr { &commands } };
-  renderer_->RegisterConsoleBindings(oxygen::observer_ptr { &console });
+  renderer_->RegisterConsoleBindings(oxygen::observer_ptr { &console_ });
   const auto run = [&](const std::string_view line) -> void {
     EXPECT_EQ(
-      console.Execute(line).status, oxygen::commands::ExecutionStatus::kOk);
+      console_.Execute(line).status, oxygen::commands::ExecutionStatus::kOk);
   };
   const auto view_id = inputs.at(0).view_id;
   LookFrom(9.0F);

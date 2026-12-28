@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -141,8 +142,9 @@ private:
     std::uint32_t height) -> observer_ptr<SceneTarget>;
   auto RetireSceneTarget(SceneTarget& target) -> void;
   auto ClearSceneTargets() -> void;
-  auto ReleaseInactiveViews(observer_ptr<engine::FrameContext> context,
-    std::span<const ViewId> retained) -> void;
+  //! Gives up what was published before and is not in `present`.
+  auto ReleaseInactiveViews(
+    engine::FrameContext& context, std::span<const ViewId> present) -> void;
 
   observer_ptr<AsyncEngine> engine_;
   std::weak_ptr<Graphics> gfx_weak_;
@@ -154,6 +156,8 @@ private:
   std::map<std::string, ViewId, std::less<>> view_ids_;
   std::uint64_t next_view_id_;
   std::map<ViewId, SceneTarget> scene_targets_;
+  //! The views the renderer has from here, the paused ones too.
+  std::set<ViewId> published_views_;
   std::vector<Layer> layers_;
 };
 

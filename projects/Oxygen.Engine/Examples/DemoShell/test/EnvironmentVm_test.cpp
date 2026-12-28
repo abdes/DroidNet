@@ -22,6 +22,7 @@
 #include "DemoShell/UI/EnvironmentVm.h"
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Uuid.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Scene/Environment/PostProcessVolume.h>
@@ -55,6 +56,21 @@ namespace {
 
   class EnvironmentVmTest : public ::testing::Test {
   protected:
+    //! The settings are saved and read again here, so they need a file.
+    static auto SetUpTestSuite() -> void
+    {
+      SettingsService::InitializeForDemoApp(
+        std::filesystem::temp_directory_path()
+        / ("oxygen-environment-vm-" + Uuid::Generate().ToString() + ".json"));
+    }
+
+    static auto TearDownTestSuite() -> void
+    {
+      std::error_code ignored;
+      std::filesystem::remove(
+        SettingsService::ForDemoApp()->GetStoragePath(), ignored);
+    }
+
     auto SetUp() -> void override
     {
       const auto settings = SettingsService::ForDemoApp();

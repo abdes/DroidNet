@@ -87,7 +87,7 @@ allowed; `SetAuditHook` observes every outcome with its source and client.
 ## Built-ins
 
 `cmd.list [pattern]` lists commands as `Describe` does, with current
-availability. Console built-ins (`help`, `find`, `list`, `exec`, `cvar.*`) are
+availability. Console built-ins (`help`, `find`, `list`, `cvar.*`) are
 registered by [`Oxygen.Console`](../Console/README.md); dispatcher and run-state
 commands by [`Oxygen.Control`](../Control/README.md).
 

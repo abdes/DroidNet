@@ -120,7 +120,7 @@ struct ShadowDepthPass::Culling {
   };
 
   //! Frames a slice's history outlives its last use.
-  static constexpr std::uint64_t kHistoryLifetime = 240U;
+  static constexpr frame::Count kHistoryLifetime { 240U };
 
   explicit Culling(Renderer& renderer)
     : cull(renderer, "Vortex.Stage8.ShadowDepths.Occlusion")
@@ -142,8 +142,7 @@ struct ShadowDepthPass::Culling {
   {
     sequence = frame_sequence;
     std::erase_if(histories, [&](const auto& entry) -> bool {
-      return entry.second.last_used.get() + kHistoryLifetime
-        < frame_sequence.get();
+      return frame_sequence - entry.second.last_used > kHistoryLifetime;
     });
   }
 
