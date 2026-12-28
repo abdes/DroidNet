@@ -34,7 +34,7 @@ local function find_sun_node()
   if valid(cached_sun_node) then
     return cached_sun_node
   end
-  cached_sun_node = scene.find_one("Sun")
+  cached_sun_node = scene.find_one("**/Sun")
   return cached_sun_node
 end
 
