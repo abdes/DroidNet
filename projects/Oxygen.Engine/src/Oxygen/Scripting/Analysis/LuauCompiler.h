@@ -23,7 +23,7 @@ struct LuauCompileInput {
   std::string_view source_name;
   std::span<const std::byte> source;
   core::meta::scripting::ScriptCompileMode mode
-    = core::meta::scripting::ScriptCompileMode::kDebug;
+    = core::meta::scripting::kDefaultScriptCompileMode;
 };
 
 //! Result of one Luau compilation.

@@ -13,6 +13,7 @@
 #include <utility>
 
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
@@ -32,6 +33,18 @@ public:
 
   OXYGEN_MAKE_NON_COPYABLE(FakeScriptCompilationService)
   OXYGEN_MAKE_NON_MOVABLE(FakeScriptCompilationService)
+
+  [[nodiscard]] auto CompileMode() const
+    -> core::meta::scripting::ScriptCompileMode override
+  {
+    return compile_mode_;
+  }
+
+  auto SetCompileMode(const core::meta::scripting::ScriptCompileMode mode)
+    -> void
+  {
+    compile_mode_ = mode;
+  }
 
   auto RegisterCompiler(std::shared_ptr<const IScriptCompiler> compiler)
     -> bool override
@@ -139,6 +152,10 @@ public:
   }
 
 private:
+  //! Tests want to hear of every mistake.
+  core::meta::scripting::ScriptCompileMode compile_mode_ {
+    core::meta::scripting::ScriptCompileMode::kDebug,
+  };
   auto CompileNow(Request request) -> Result
   {
     const auto compiler_it = compilers_.find(request.source.Language());

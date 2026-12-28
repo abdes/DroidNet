@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
+
 namespace oxygen::content::import {
 
 //! Tooling-facing settings for one script-asset import job.
@@ -39,7 +41,9 @@ struct ScriptAssetImportSettings final {
   //! Compile source scripts during import.
   bool compile_scripts { false };
   //! String compile mode parsed by the builder ("debug" or "optimized").
-  std::string compile_mode { "debug" };
+  std::string compile_mode {
+    to_string(core::meta::scripting::kDefaultScriptCompileMode),
+  };
   //! String storage mode parsed by the builder ("embedded" or "external").
   std::string script_storage { "embedded" };
 };

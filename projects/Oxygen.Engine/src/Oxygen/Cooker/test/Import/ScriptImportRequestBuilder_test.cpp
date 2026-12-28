@@ -55,7 +55,6 @@ auto MakeValidScriptAssetSettings() -> ScriptAssetImportSettings
   settings.cooked_root = MakeAbsoluteCookedRoot();
   settings.job_name = "script-asset";
   settings.compile_scripts = true;
-  settings.compile_mode = "optimized";
   settings.script_storage = "embedded";
   return settings;
 }
@@ -109,6 +108,24 @@ NOLINT_TEST(
   ASSERT_HAS_VALUE(request) << DiagnosticSummary(errors);
   EXPECT_EQ(request->OutputIdentity(), "/Game/Scenes/TestScene.oscene");
   EXPECT_EQ(request->OutputMountRoot(), "/Game");
+}
+
+//! Scripts are compiled to run fast, unless the settings ask for debugging.
+NOLINT_TEST(
+  ScriptImportRequestBuilderTest, ScriptsAreOptimizedUnlessToldOtherwise)
+{
+  auto settings = MakeValidScriptAssetSettings();
+  std::vector<ImportDiagnostic> errors;
+
+  const auto by_default = BuildScriptAssetRequest(settings, errors);
+  settings.compile_mode = "debug";
+  const auto debug = BuildScriptAssetRequest(settings, errors);
+
+  ASSERT_HAS_VALUE(by_default) << DiagnosticSummary(errors);
+  EXPECT_EQ(
+    by_default->options.scripting.compile_mode, ScriptCompileMode::kOptimized);
+  ASSERT_HAS_VALUE(debug) << DiagnosticSummary(errors);
+  EXPECT_EQ(debug->options.scripting.compile_mode, ScriptCompileMode::kDebug);
 }
 
 NOLINT_TEST(ScriptImportRequestBuilderTest, BuildScriptAssetRequestValidInput)

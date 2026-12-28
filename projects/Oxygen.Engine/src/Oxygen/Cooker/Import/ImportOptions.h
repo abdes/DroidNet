@@ -514,7 +514,7 @@ struct ImportOptions final {
 
     //! Script compiler mode when `compile_scripts` is enabled.
     core::meta::scripting::ScriptCompileMode compile_mode
-      = core::meta::scripting::ScriptCompileMode::kDebug;
+      = core::meta::scripting::kDefaultScriptCompileMode;
 
     //! Script payload storage strategy.
     ScriptStorageMode script_storage = ScriptStorageMode::kEmbedded;

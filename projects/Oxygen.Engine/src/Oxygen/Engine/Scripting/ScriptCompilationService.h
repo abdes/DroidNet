@@ -68,7 +68,7 @@ public:
     observer_ptr<co::ThreadPool> thread_pool,
     std::filesystem::path persistent_cache_path = {},
     core::meta::scripting::ScriptCompileMode compile_mode
-    = core::meta::scripting::ScriptCompileMode::kDebug);
+    = core::meta::scripting::kDefaultScriptCompileMode);
   OXGN_NGIN_API ~ScriptCompilationService() override = default;
 
   OXYGEN_MAKE_NON_COPYABLE(ScriptCompilationService)

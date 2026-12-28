@@ -44,7 +44,7 @@ public:
     CompileKey compile_key;
     ScriptSourceBlob source;
     core::meta::scripting::ScriptCompileMode compile_mode {
-      core::meta::scripting::ScriptCompileMode::kDebug,
+      core::meta::scripting::kDefaultScriptCompileMode,
     };
   };
 
@@ -78,10 +78,7 @@ public:
 
   //! How the scripts of this engine are compiled from their source.
   [[nodiscard]] virtual auto CompileMode() const
-    -> core::meta::scripting::ScriptCompileMode
-  {
-    return core::meta::scripting::ScriptCompileMode::kDebug;
-  }
+    -> core::meta::scripting::ScriptCompileMode = 0;
 
   [[nodiscard]] virtual auto RegisterCompiler(
     std::shared_ptr<const IScriptCompiler> compiler) -> bool = 0;

@@ -122,7 +122,7 @@ struct EngineConfig {
   struct ScriptingConfig {
     //! How scripts are compiled from their source.
     core::meta::scripting::ScriptCompileMode compile_mode {
-      core::meta::scripting::ScriptCompileMode::kDebug,
+      core::meta::scripting::kDefaultScriptCompileMode,
     };
 
     //! Enables asynchronous polling of script source directories for changes.
@@ -133,17 +133,6 @@ struct EngineConfig {
 
     //! Frequency at which source directories are scanned for changes.
     std::chrono::milliseconds hot_reload_poll_interval { 100 }; // NOLINT
-
-    //! Rules for Script Source Management:
-    //! 1. Bytecode Cache: Compiled scripts are stored in a single binary file
-    //!    defined by 'ScriptBytecodeCachePath'. This is independent of source.
-    //! 2. Source Roots: A list of directories (Engine, Game, Addons) searched
-    //!    to resolve script files.
-    //! 3. Resolution: When an asset points to 'scripts/my_script.lua', the
-    //!    engine searches all roots in order. The first match wins.
-    //! 4. Hot Reload: The watcher maps absolute file changes back to assets
-    //!     by finding which root contains the file and matching the relative
-    //!     path against asset metadata.
   } scripting;
 
   //! Global engine path resolution config (workspace-root aware).

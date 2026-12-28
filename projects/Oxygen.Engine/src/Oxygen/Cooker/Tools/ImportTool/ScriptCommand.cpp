@@ -90,6 +90,7 @@ auto ScriptCommand::BuildCommand() -> std::shared_ptr<clap::Command>
                         .About("Script compile mode (debug or optimized)")
                         .Long("compile-mode")
                         .WithValue<std::string>()
+                        .DefaultValue(options_.compile_mode)
                         .StoreTo(&options_.compile_mode)
                         .Build();
 

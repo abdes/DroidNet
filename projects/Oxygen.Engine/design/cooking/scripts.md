@@ -188,7 +188,7 @@ The code departs from this design in these places:
 | ---------------- | ---------------------- | ----------- |
 | `script_storage` | `embedded`, `external` | `embedded`  |
 | `compile`        | `true`, `false`        | `false`     |
-| `compile_mode`   | `debug`, `optimized`   | `debug`     |
+| `compile_mode`   | `debug`, `optimized`   | `optimized` |
 
 ```json
 {

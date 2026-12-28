@@ -23,6 +23,10 @@ static_assert(
   sizeof(std::underlying_type_t<ScriptCompileMode>) <= sizeof(uint8_t),
   "ScriptCompileMode enum fit in `uint8_t`");
 
+//! How scripts are compiled when nobody says anything: to run as fast as
+//! possible. The engine, the command line and the cooker all take it from here.
+inline constexpr auto kDefaultScriptCompileMode = ScriptCompileMode::kOptimized;
+
 [[nodiscard]] constexpr auto to_string(const ScriptCompileMode mode) noexcept
   -> std::string_view
 {

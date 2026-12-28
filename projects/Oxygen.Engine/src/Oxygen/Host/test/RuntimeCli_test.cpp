@@ -99,20 +99,18 @@ private:
   std::vector<const char*> argv_;
 };
 
-//! What the developer asks for wins over what the application has chosen.
-NOLINT_TEST_F(RuntimeCliTest, ScriptsOptionWinsOverTheApplication)
+//! Scripts run as fast as possible, unless somebody asks for something else.
+NOLINT_TEST_F(RuntimeCliTest, ScriptsAreOptimizedUnlessToldOtherwise)
 {
   using oxygen::core::meta::scripting::ScriptCompileMode;
-  auto& mode = MutableConfig().engine.scripting.compile_mode;
+  const auto& mode = Config().engine.scripting.compile_mode;
 
-  mode = ScriptCompileMode::kOptimized;
   ParseAndApply({});
   EXPECT_EQ(mode, ScriptCompileMode::kOptimized);
-  ParseAndApply({ "--scripts", "debug" });
+  ParseAndApply({ "--optimize-scripts=false" });
   EXPECT_EQ(mode, ScriptCompileMode::kDebug);
-  ParseAndApply({ "--scripts=optimized" });
+  ParseAndApply({ "--optimize-scripts=true" });
   EXPECT_EQ(mode, ScriptCompileMode::kOptimized);
-  EXPECT_THROW(ParseAndApply({ "--scripts", "fast" }), RuntimeCliError);
 }
 
 //! Options the user omits keep the application's defaults.

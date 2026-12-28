@@ -129,7 +129,7 @@ public:
     std::string_view source_name;
     std::span<const std::byte> source_bytes;
     core::meta::scripting::ScriptCompileMode compile_mode
-      = core::meta::scripting::ScriptCompileMode::kDebug;
+      = core::meta::scripting::kDefaultScriptCompileMode;
   };
 
   //! Script compile result payload used by optional compile callback wiring.

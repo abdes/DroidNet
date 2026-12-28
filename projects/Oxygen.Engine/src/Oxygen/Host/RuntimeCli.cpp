@@ -91,21 +91,6 @@ namespace {
                           "attached, search, path");
   }
 
-  auto ParseScriptMode(std::string value)
-    -> core::meta::scripting::ScriptCompileMode
-  {
-    using core::meta::scripting::ScriptCompileMode;
-    value = NormalizeToken(std::move(value));
-    for (const auto mode :
-      { ScriptCompileMode::kDebug, ScriptCompileMode::kOptimized }) {
-      if (value == to_string(mode)) {
-        return mode;
-      }
-    }
-    throw RuntimeCliError(
-      "Invalid value for --scripts. Expected one of: debug, optimized");
-  }
-
   auto BuildFrameCaptureConfig(const RuntimeCliState& state)
     -> FrameCaptureConfig
   {
@@ -354,13 +339,14 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
         .StoreTo(&state.control_name)
         .Build());
   }
-  if (selection.scripts) {
-    options->Add(clap::Option::WithKey("scripts")
-        .About("How scripts are compiled from their source: debug or optimized")
-        .Long("scripts")
-        .WithValue<std::string>()
-        .UserFriendlyName("mode")
-        .StoreTo(&state.scripts)
+  if (selection.optimize_scripts) {
+    options->Add(clap::Option::WithKey("optimize-scripts")
+        .About("Compile scripts to run fast, or else to be easy to debug")
+        .Long("optimize-scripts")
+        .WithValue<bool>()
+        .DefaultValue(state.optimize_scripts)
+        .UserFriendlyName("optimize-scripts")
+        .StoreTo(&state.optimize_scripts)
         .Build());
   }
   return options;
@@ -669,9 +655,10 @@ auto ApplyRuntimeCli(const clap::CommandLineContext& context,
   config.engine.graphics.enable_aftermath = state.enable_aftermath;
   ApplyGraphicsAdapterCli(state, config.engine.graphics);
   config.engine.graphics.frame_capture = BuildFrameCaptureConfig(state);
-  if (!state.scripts.empty()) {
-    config.engine.scripting.compile_mode = ParseScriptMode(state.scripts);
-  }
+  using core::meta::scripting::ScriptCompileMode;
+  config.engine.scripting.compile_mode = state.optimize_scripts
+    ? ScriptCompileMode::kOptimized
+    : ScriptCompileMode::kDebug;
   config.platform.headless = state.headless;
   config.window.fullscreen = state.fullscreen;
   if (!state.resolution.empty()) {
@@ -708,11 +695,11 @@ auto ApplyRuntimeCli(const clap::CommandLineContext& context,
   LOG_F(INFO,
     "Runtime options: frames={} fps={} headless={} fullscreen={} vsync={} "
     "resolution='{}' debug_layer={} aftermath={} gpu='{}' gpu_id='{}' "
-    "require_display={} capture_provider={} scripts={}",
+    "require_display={} capture_provider={} optimize_scripts={}",
     state.frames, state.target_fps, state.headless, state.fullscreen,
     state.vsync, state.resolution, state.enable_debug_layer,
     state.enable_aftermath, state.gpu, state.gpu_id, state.require_display,
-    state.capture_provider, to_string(config.engine.scripting.compile_mode));
+    state.capture_provider, state.optimize_scripts);
 }
 
 } // namespace oxygen::host

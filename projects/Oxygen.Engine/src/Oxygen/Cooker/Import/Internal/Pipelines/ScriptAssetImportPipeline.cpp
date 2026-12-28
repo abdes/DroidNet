@@ -62,7 +62,6 @@ namespace {
 
   namespace script_import = detail::script_import;
 
-  using core::meta::scripting::ScriptCompileMode;
   using data::AssetType;
   using data::loose_cooked::FileKind;
   using data::pak::core::DataBlobSizeT;
@@ -112,14 +111,11 @@ namespace {
     }
 
     if (scripting.compile_scripts && !script_compile_callback) {
-      const auto* const mode
-        = (scripting.compile_mode == ScriptCompileMode::kDebug) ? "debug"
-                                                                : "optimized";
       script_import::AddDiagnostic(session, request, ImportSeverity::kError,
         std::string(import_codes::kScriptAssetCompilerUnavailable),
         "compile_scripts=true requested, but no script compiler callback is "
         "wired in Cooker/Import for mode='"
-          + std::string { mode } + "'");
+          + std::string { to_string(scripting.compile_mode) } + "'");
       return false;
     }
 

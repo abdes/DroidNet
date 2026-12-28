@@ -19,6 +19,7 @@
 #include <Oxygen/Clap/CommandLineContext.h>
 #include <Oxygen/Clap/Option.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/Loader/GraphicsBackendLoader.h>
@@ -48,8 +49,11 @@ struct RuntimeCliState {
   int control_port { -1 };
   //! Launch label of this instance, given with the control server.
   std::string control_name;
-  //! `debug` or `optimized`. Empty leaves the choice to the application.
-  std::string scripts;
+  //! Compile scripts to run fast, and not to look for mistakes in them.
+  bool optimize_scripts {
+    core::meta::scripting::kDefaultScriptCompileMode
+      == core::meta::scripting::ScriptCompileMode::kOptimized,
+  };
 
   bool enable_debug_layer { DefaultGraphicsDebugLayerEnabled() };
   bool enable_aftermath { DefaultGraphicsAftermathEnabled() };
@@ -80,11 +84,11 @@ struct RuntimeOptionSet {
   bool vsync { true };
   bool resolution { true };
   bool control { true };
-  bool scripts { true };
+  bool optimize_scripts { true };
 };
 
 //! Frame count, frame rate, headless, fullscreen, vsync, resolution, the
-//! control server port and how scripts are compiled.
+//! control server port and the optimization of scripts.
 OXGN_HOST_NDAPI auto MakeRuntimeOptions(RuntimeCliState& state,
   RuntimeOptionSet selection = {}) -> clap::Options::Ptr;
 

@@ -34,11 +34,11 @@ namespace {
   auto ParseScriptCompileMode(const std::string_view mode)
     -> std::optional<ScriptCompileMode>
   {
-    if (mode == "debug") {
-      return ScriptCompileMode::kDebug;
-    }
-    if (mode == "optimized") {
-      return ScriptCompileMode::kOptimized;
+    for (const auto known :
+      { ScriptCompileMode::kDebug, ScriptCompileMode::kOptimized }) {
+      if (mode == to_string(known)) {
+        return known;
+      }
     }
     return std::nullopt;
   }
@@ -168,7 +168,6 @@ auto BuildScriptingSidecarRequest(
   request.options.scripting.import_kind
     = ScriptingImportKind::kScriptingSidecar;
   request.options.scripting.compile_scripts = false;
-  request.options.scripting.compile_mode = ScriptCompileMode::kDebug;
   request.options.scripting.script_storage = ScriptStorageMode::kEmbedded;
   request.options.scripting.target_scene_virtual_path
     = settings.target_scene_virtual_path;
