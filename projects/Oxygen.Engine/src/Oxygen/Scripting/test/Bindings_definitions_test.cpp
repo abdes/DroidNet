@@ -375,7 +375,7 @@ function on_scene_mutation()
       surfaces.material = paint
       child:surfaces(paint).casts_shadows = false
     end
-    surfaces.material = nil
+    surfaces.visible = true
     for _, surface in surfaces:all() do
       check(surface.node == child and surface.visible and #surface.id == 36, "surface")
     end

@@ -304,21 +304,17 @@ auto GetLodPolicy(const Asking& /*now*/, const SceneNode& self)
 }
 
 auto SetLodPolicy(const Changing& /*now*/, SceneNode& self,
-  const std::optional<LodPolicy>& policy) -> Result<bool, Mistake>
+  const LodPolicy& policy) -> Result<bool, Mistake>
 {
-  auto made = policy.transform(MakePolicy);
-  if (made && !*made) {
-    return Err(std::move(*made).error());
+  auto made = MakePolicy(policy);
+  if (!made) {
+    return Err(std::move(made).error());
   }
   auto renderable = self.GetRenderable();
   if (!renderable.HasGeometry()) {
     return Ok(false);
   }
-  if (made) {
-    renderable.SetLodPolicyOverride(**std::move(made));
-  } else {
-    renderable.ClearLodPolicyOverride();
-  }
+  renderable.SetLodPolicyOverride(*std::move(made));
   return Ok(true);
 }
 

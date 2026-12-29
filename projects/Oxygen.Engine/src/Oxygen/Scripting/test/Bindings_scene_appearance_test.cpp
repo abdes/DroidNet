@@ -148,6 +148,10 @@ function on_scene_mutation()
   ship.casts_shadows = false
   ship.receives_shadows = false
   assert(not flag.visible and not flag.casts_shadows and not flag.receives_shadows)
+  flag.casts_shadows, flag.receives_shadows = true, true
+  assert(flag.casts_shadows and flag.receives_shadows)
+  flag.casts_shadows, flag.receives_shadows = nil, nil
+  assert(not flag.casts_shadows and not flag.receives_shadows, "as its parent")
 
   flag.visible = true
   assert(flag.visible and not mast.visible, "it says otherwise")
@@ -184,9 +188,9 @@ function on_scene_mutation()
   local everything = ship:surfaces()
   everything.material = ghost
   assert(worn_by_all(ghost))
-  assert(#ship:surfaces(ghost):all() == 0, "by what they came with")
-  assert(#ship:surfaces(own):all() == 2, "whatever they wear now")
-  ship:surfaces(own).material = nil
+  assert(#ship:surfaces(ghost):all() == 2, "by what they wear now")
+  assert(#ship:surfaces(own):all() == 0)
+  ship:surfaces(ghost).material = own
   assert(worn_by_all(own))
 
   scene:create("Flag", { parent = ship, geometry = "quad" })
@@ -196,7 +200,7 @@ function on_scene_mutation()
   for _, surface in everything:all() do
     assert(not surface.visible and not surface.casts_shadows)
   end
-  everything.visible = nil
+  everything.visible = true
   assert(everything:all()[1].visible and not everything:all()[1].casts_shadows)
 
   assert(scene:destroy(ship))
@@ -217,11 +221,46 @@ function on_scene_mutation()
     function() return everything.material end)
   refuses("SurfaceSelection.material: must be a material or its reference",
     function() everything.material = "rusty red" end)
+  refuses("SurfaceSelection.material: must be a string | MaterialAsset, and not nil",
+    function() everything.material = nil end)
+  refuses("SurfaceSelection.visible: must be", function() everything.visible = nil end)
+  refuses("SurfaceSelection.casts_shadows: must be",
+    function() everything.casts_shadows = nil end)
   refuses("SceneNode:surfaces: 'material' is nil", function() ship:surfaces(nil) end)
   refuses("SceneNode:surfaces: 'material' must be a material",
     function() ship:surfaces("Hull") end)
   refuses("Did you mean 'casts_shadows'?",
     function() everything.cast_shadows = false end)
+end
+)lua",
+      RunIn::kSceneMutation);
+  }
+
+  //! The material that an author has put on a thing is its own, and not the one
+  //! of the shape below. It is found by it, read, and set again after another.
+  //! Nothing that a script does brings back the shape as it was imported.
+  NOLINT_TEST_F(SceneAppearanceTest, AuthorsMaterialIsTheOwnOne)
+  {
+    RunScript(R"lua(
+function on_scene_mutation()
+  local paint = oxygen.assets.create_debug_material()
+  local red = oxygen.assets.create_default_material()
+  local lamp = oxygen.scene:create("Lamp", { geometry = "cube", material = paint })
+  assert(#lamp:surfaces(paint):all() == 1)
+
+  local surface = lamp:surfaces():all()[1]
+  local own = surface.material
+  assert(own:guid() == paint:guid())
+  surface.material = red
+  assert(surface.material:guid() == red:guid())
+  surface.material = own
+  assert(surface.material:guid() == paint:guid())
+
+  refuses("Surface.material: must be a string | MaterialAsset, and not nil",
+    function() surface.material = nil end)
+  refuses("Surface.visible: must be", function() surface.visible = nil end)
+  refuses("Surface.casts_shadows: must be", function() surface.casts_shadows = nil end)
+  assert(surface.material:guid() == paint:guid(), "a mistake changes nothing")
 end
 )lua",
       RunIn::kSceneMutation);
@@ -242,7 +281,7 @@ function on_scene_mutation()
 
   hull.visible = false
   assert(not hull.visible and not hull.casts_shadows, "hidden, it throws none")
-  hull.visible = nil
+  hull.visible = true
   assert(hull.visible and hull.casts_shadows)
   refuses("Surface: 'id' can only be read", function() hull.id = "a" end)
 
@@ -271,8 +310,8 @@ function on_scene_mutation()
   assert(tower.lod_policy.exit_coarser_sse[1] == 100)
   tower.lod_policy = { index = 2 }
   assert(tower.lod_policy.kind == "fixed" and tower.lod_policy.index == 2)
-  tower.lod_policy = nil
-  assert(tower.lod_policy.index == 1, "that of the geometry")
+  refuses("SceneNode.lod_policy: must be", function() tower.lod_policy = nil end)
+  assert(tower.lod_policy.index == 2, "a mistake changes nothing")
 
   refuses("SceneNode.lod_policy: 'index' must be at least 1",
     function() tower.lod_policy = { index = 0 } end)

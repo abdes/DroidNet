@@ -87,7 +87,7 @@ static_assert(bridge::IsAnswer<api::kSceneSceneNodeGetLodPolicy>,
 static_assert(bridge::IsParameter<api::kSceneSceneNodeSetLodPolicy, 0>,
   "'self' of SetLodPolicy is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSceneNodeSetLodPolicy, 1>,
-  "'policy' of SetLodPolicy is a std::optional<LodPolicy>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'policy' of SetLodPolicy is a LodPolicy, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSceneNodeSetLodPolicy>,
   "SetLodPolicy returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 

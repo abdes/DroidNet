@@ -45,6 +45,14 @@ function Bot:on_start()
   self.phase = math.random() * math.pi * 2.0
   self.flash_left, self.fall_left = 0.0, 0.0
   self.size = self.node.local_scale.x
+  -- What it wears, to put it back after a flash, and what a sneaky one hides.
+  self.wears, self.skin = {}, {}
+  for _, surface in self.node:surfaces():all() do
+    self.wears[surface] = surface.material
+  end
+  for _, material in self:record().body_materials do
+    table.insert(self.skin, self.node:surfaces(material):all())
+  end
   self.lantern:attach_point_light({
     color_rgb = vector.create(1.0, 0.62, 0.26),
     luminous_flux_lm = 420.0 * self.size,
@@ -91,7 +99,9 @@ function Bot:flash(record, dt)
   elseif self.flash_left > 0.0 then
     self.flash_left -= dt
     if self.flash_left <= 0.0 then
-      self.node:surfaces().material = nil
+      for surface, material in self.wears do
+        surface.material = material
+      end
     end
   end
 end
@@ -101,8 +111,10 @@ function Bot:sneak(record)
   local is_hidden = record.is_sneaky and record.health == record.full_health
   if is_hidden ~= self.is_hidden then
     self.is_hidden = is_hidden
-    for _, material in record.body_materials do
-      self.node:surfaces(material).visible = if is_hidden then false else nil
+    for _, surfaces in self.skin do
+      for _, surface in surfaces do
+        surface.visible = not is_hidden
+      end
     end
   end
 end

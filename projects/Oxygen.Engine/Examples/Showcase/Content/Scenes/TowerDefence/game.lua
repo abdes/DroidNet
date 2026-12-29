@@ -7,7 +7,7 @@
 --   scene:copy(bot, { … })                 one more of them, alive
 --   ghost:surfaces().material = green      all of it
 --   tower:surfaces(stone).material = gold  only what came in stone
---   … = nil                                as it was made
+--   surface.material                       what one of them wears, to put it back
 
 local Game = oxygen.script {
   params = {
@@ -363,10 +363,16 @@ function Game:finish_wave()
   local is_last = self.wave == #WAVES
   if is_last and not _G.td.is_golden then
     _G.td.is_golden = true
-    self.params.house:surfaces(self.params.stripes).material = self.params.gold
+    self:paint_stripes(self.params.gold)
     log.info("[tower-defence] the lighthouse is golden")
   end
   oxygen.events.emit("td.cheer", { count = if is_last then 16 else 2 + self.wave })
+end
+
+function Game:paint_stripes(material)
+  for _, stripe in self.stripes do
+    stripe.material = material
+  end
 end
 
 function Game:run_waves(dt)
@@ -467,7 +473,7 @@ function Game:begin()
   self.wave, self.round, self.queue, self.pause = 0, 0, {}, 3.0
   self.next_in_plan, self.thinking, self.last_better = 1, 1.5, 0
   self.combo, self.combo_left = 0, 0.0
-  self.params.house:surfaces(self.params.stripes).material = nil
+  self:paint_stripes(self.params.stripes)
   self.ghost_from = vec3(-18.0, 4.0, 0.0)
 end
 
@@ -525,6 +531,7 @@ function Game:on_start()
   for index, tree in self:children_of(self.params.trees) do
     self.trees[index] = tree.local_position
   end
+  self.stripes = self.params.house:surfaces(self.params.stripes):all()
   self.time, self.lost_left = 0.0, 0.0
   self.is_watching, self.is_building, self.kind = true, false, "spark"
   self.is_ready = false

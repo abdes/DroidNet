@@ -19,8 +19,8 @@ Examples/RenderScene/Tools/play TowerDefence
 | A bot leaves the cave, a tower is built                          | `scene:copy(node, { … })`; its script runs too                          |
 | The ghost is green, or red                                       | `ghost:surfaces().material = green`                                     |
 | The stone of a better tower turns to gold, then its roof to fire | `tower:surfaces(stone).material = gold`                                 |
-| So do the stripes of the lighthouse, after the last wave         | `house:surfaces(stripes).material = gold`                               |
-| A bot that was hit is white for a moment                         | `… = white`, then `… = nil`: as it was made                             |
+| So do the stripes of the lighthouse, after the last wave         | `surface.material = gold` for each of `house:surfaces(stripes):all()`   |
+| A bot that was hit is white for a moment                         | It remembers `surface.material` at its start, and sets it again         |
 | A health bar floats over a bot of any size                       | `node.world_bounds`                                                     |
 | A light goes out, a coin is spent                                | `node.visible = false`                                                  |
 | Coins, sparks and fireworks                                      | `scene:create(name, { … })`, and `scene:destroy`                        |

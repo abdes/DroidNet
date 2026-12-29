@@ -22,7 +22,7 @@ inline constexpr auto kSceneSceneNodeSurfaces
       .name = "surfaces",
       .full_name = "SceneNode:surfaces",
       .parameters = { "self", "material" },
-      .comment = "The surfaces of the node and of all below it. With a material, only those that came with it, whatever they wear now. What is set on them holds for all.",
+      .comment = "The surfaces of the node and of all below it. With a material, only those that wear it now. What is set on them holds for all.",
     };
 
 inline constexpr auto kSceneSurfaceSelectionAll
@@ -38,7 +38,7 @@ inline constexpr auto kSceneSurfaceSelectionSetMaterial
       .name = "material",
       .full_name = "SurfaceSelection.material",
       .parameters = { "self", "material" },
-      .comment = "Puts a material on the surfaces. Nil gives each back what it came with.",
+      .comment = "Puts a material on the surfaces. It cannot be `nil`: a surface always wears one. To put back what they wear now, read it from each of `all()` first.",
     };
 
 inline constexpr auto kSceneSurfaceSelectionSetVisible
@@ -46,7 +46,7 @@ inline constexpr auto kSceneSurfaceSelectionSetVisible
       .name = "visible",
       .full_name = "SurfaceSelection.visible",
       .parameters = { "self", "visible" },
-      .comment = "Shows or hides the surfaces. Nil gives each back what it came with.",
+      .comment = "Shows or hides the surfaces, with `true` or `false`.",
     };
 
 inline constexpr auto kSceneSurfaceSelectionSetCastsShadows
@@ -54,7 +54,7 @@ inline constexpr auto kSceneSurfaceSelectionSetCastsShadows
       .name = "casts_shadows",
       .full_name = "SurfaceSelection.casts_shadows",
       .parameters = { "self", "casts_shadows" },
-      .comment = "Lets the surfaces throw shadows, or not. Nil gives each back what it came with.",
+      .comment = "Lets the surfaces throw shadows, or not, with `true` or `false`.",
     };
 
 inline constexpr auto kSceneSurfaceGetNode
@@ -86,7 +86,7 @@ inline constexpr auto kSceneSurfaceGetMaterial
       .name = "material",
       .full_name = "Surface.material",
       .parameters = { "self" },
-      .comment = "The material that it wears. Set it to nil for the one that it came with.",
+      .comment = "The material that it wears. It begins with the one that the scene has put on it, or else that of the model. To paint it for a while, read this first, and set it again later. It cannot be set to `nil`.",
     };
 
 inline constexpr auto kSceneSurfaceSetMaterial
@@ -102,7 +102,7 @@ inline constexpr auto kSceneSurfaceGetVisible
       .name = "visible",
       .full_name = "Surface.visible",
       .parameters = { "self" },
-      .comment = "Whether it is drawn when its node is. Set it to nil for what it came with.",
+      .comment = "Whether it is drawn when its node is: `true` or `false`.",
     };
 
 inline constexpr auto kSceneSurfaceSetVisible
@@ -118,7 +118,7 @@ inline constexpr auto kSceneSurfaceGetCastsShadows
       .name = "casts_shadows",
       .full_name = "Surface.casts_shadows",
       .parameters = { "self" },
-      .comment = "Whether it throws shadows when its node does. One that is hidden throws none. Set it to nil for what it came with.",
+      .comment = "Whether it throws shadows when its node does: `true` or `false`. One that is hidden throws none.",
     };
 
 inline constexpr auto kSceneSurfaceSetCastsShadows

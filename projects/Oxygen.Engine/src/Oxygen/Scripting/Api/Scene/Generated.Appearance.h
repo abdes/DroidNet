@@ -88,7 +88,7 @@ inline constexpr auto kSceneSceneNodeGetVisible
       .name = "visible",
       .full_name = "SceneNode.visible",
       .parameters = { "self" },
-      .comment = "Whether the node is drawn, with all below it that does not say otherwise. What is hidden still moves, collides and runs its scripts. Nil makes it follow its parent.",
+      .comment = "Whether the node is drawn. `true` or `false` is for the node, and for all below it that has nothing set itself. `nil` sets nothing: the node follows its parent. What is hidden still moves, collides and runs its scripts.",
     };
 
 inline constexpr auto kSceneSceneNodeSetVisible
@@ -96,7 +96,7 @@ inline constexpr auto kSceneSceneNodeSetVisible
       .name = "visible",
       .full_name = "SceneNode.visible",
       .parameters = { "self", "visible" },
-      .comment = "Shows or hides the node.",
+      .comment = "Shows or hides the node, or has it follow its parent.",
     };
 
 inline constexpr auto kSceneSceneNodeGetCastsShadows
@@ -104,7 +104,7 @@ inline constexpr auto kSceneSceneNodeGetCastsShadows
       .name = "casts_shadows",
       .full_name = "SceneNode.casts_shadows",
       .parameters = { "self" },
-      .comment = "Whether the node throws shadows, with all below it that does not say otherwise. Nil makes it follow its parent.",
+      .comment = "Whether the node throws shadows. `true` or `false` is for the node, and for all below it that has nothing set itself. `nil` sets nothing: the node follows its parent.",
     };
 
 inline constexpr auto kSceneSceneNodeSetCastsShadows
@@ -112,7 +112,7 @@ inline constexpr auto kSceneSceneNodeSetCastsShadows
       .name = "casts_shadows",
       .full_name = "SceneNode.casts_shadows",
       .parameters = { "self", "casts_shadows" },
-      .comment = "Lets the node throw shadows, or not.",
+      .comment = "Lets the node throw shadows, or not, or has it follow its parent.",
     };
 
 inline constexpr auto kSceneSceneNodeGetReceivesShadows
@@ -120,7 +120,7 @@ inline constexpr auto kSceneSceneNodeGetReceivesShadows
       .name = "receives_shadows",
       .full_name = "SceneNode.receives_shadows",
       .parameters = { "self" },
-      .comment = "Whether shadows fall on the node, and on all below it that does not say otherwise. Nil makes it follow its parent.",
+      .comment = "Whether shadows fall on the node. `true` or `false` is for the node, and for all below it that has nothing set itself. `nil` sets nothing: the node follows its parent.",
     };
 
 inline constexpr auto kSceneSceneNodeSetReceivesShadows
@@ -128,7 +128,7 @@ inline constexpr auto kSceneSceneNodeSetReceivesShadows
       .name = "receives_shadows",
       .full_name = "SceneNode.receives_shadows",
       .parameters = { "self", "receives_shadows" },
-      .comment = "Lets shadows fall on the node, or not.",
+      .comment = "Lets shadows fall on the node, or not, or has it follow its parent.",
     };
 
 inline constexpr auto kSceneSceneNodeGetLodCount
@@ -144,7 +144,7 @@ inline constexpr auto kSceneSceneNodeGetLodPolicy
       .name = "lod_policy",
       .full_name = "SceneNode.lod_policy",
       .parameters = { "self" },
-      .comment = "How the level of detail is chosen, or nil when the node shows nothing. Set it to nil for the policy that the geometry came with.",
+      .comment = "How the level of detail is chosen. It begins as the scene has set it, or as the geometry says. It is `nil` when the node shows nothing, and cannot be set to `nil`.",
     };
 
 inline constexpr auto kSceneSceneNodeSetLodPolicy

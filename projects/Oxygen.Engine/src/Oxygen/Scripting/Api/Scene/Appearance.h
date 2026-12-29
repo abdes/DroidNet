@@ -79,27 +79,29 @@ auto GetWorldBounds(const Asking& now, const SceneNode& self)
 
 //=== Whether it is seen ===-----------------------------------------------//
 
-//! Whether the node is drawn, with all below it that does not say otherwise.
-//! What is hidden still moves, collides and runs its scripts. Nil makes it
-//! follow its parent.
+//! Whether the node is drawn. `true` or `false` is for the node, and for all
+//! below it that has nothing set itself. `nil` sets nothing: the node follows
+//! its parent. What is hidden still moves, collides and runs its scripts.
 auto GetVisible(const Asking& now, const SceneNode& self) -> WhileThere<bool>;
-//! Shows or hides the node.
+//! Shows or hides the node, or has it follow its parent.
 auto SetVisible(const Changing& now, SceneNode& self,
   const std::optional<bool>& visible) -> bool;
 
-//! Whether the node throws shadows, with all below it that does not say
-//! otherwise. Nil makes it follow its parent.
+//! Whether the node throws shadows. `true` or `false` is for the node, and for
+//! all below it that has nothing set itself. `nil` sets nothing: the node
+//! follows its parent.
 auto GetCastsShadows(const Asking& now, const SceneNode& self)
   -> WhileThere<bool>;
-//! Lets the node throw shadows, or not.
+//! Lets the node throw shadows, or not, or has it follow its parent.
 auto SetCastsShadows(const Changing& now, SceneNode& self,
   const std::optional<bool>& casts_shadows) -> bool;
 
-//! Whether shadows fall on the node, and on all below it that does not say
-//! otherwise. Nil makes it follow its parent.
+//! Whether shadows fall on the node. `true` or `false` is for the node, and for
+//! all below it that has nothing set itself. `nil` sets nothing: the node
+//! follows its parent.
 auto GetReceivesShadows(const Asking& now, const SceneNode& self)
   -> WhileThere<bool>;
-//! Lets shadows fall on the node, or not.
+//! Lets shadows fall on the node, or not, or has it follow its parent.
 auto SetReceivesShadows(const Changing& now, SceneNode& self,
   const std::optional<bool>& receives_shadows) -> bool;
 
@@ -109,12 +111,13 @@ auto SetReceivesShadows(const Changing& now, SceneNode& self,
 auto GetLodCount(const Asking& now, const SceneNode& self)
   -> WhileThere<std::uint32_t>;
 
-//! How the level of detail is chosen, or nil when the node shows nothing. Set
-//! it to nil for the policy that the geometry came with.
+//! How the level of detail is chosen. It begins as the scene has set it, or as
+//! the geometry says. It is `nil` when the node shows nothing, and cannot be
+//! set to `nil`.
 auto GetLodPolicy(const Asking& now, const SceneNode& self)
   -> std::optional<LodPolicy>;
 //! Chooses the level of detail in another way.
-auto SetLodPolicy(const Changing& now, SceneNode& self,
-  const std::optional<LodPolicy>& policy) -> Result<bool, Mistake>;
+auto SetLodPolicy(const Changing& now, SceneNode& self, const LodPolicy& policy)
+  -> Result<bool, Mistake>;
 
 } // namespace oxygen::scripting::api::scene

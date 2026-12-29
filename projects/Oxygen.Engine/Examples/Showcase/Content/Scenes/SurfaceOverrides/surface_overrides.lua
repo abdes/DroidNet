@@ -85,7 +85,7 @@ local SSE_POLICY = {
   exit_coarser_sse = { 100, 30 },
 }
 local PLAY_POLICIES = {
-  { name = "asset default (distance)" },
+  { name = "own (distance)" },
   { name = "fixed LOD 1", policy = { kind = "fixed", index = 1 } },
   { name = "fixed LOD 2", policy = { kind = "fixed", index = 2 } },
   { name = "fixed LOD 3", policy = { kind = "fixed", index = 3 } },
@@ -105,7 +105,7 @@ local function check(ok, what)
   end
 end
 
--- The surface with this identity. The material that it came with would do too;
+-- The surface with this identity. The material that it wears would do too;
 -- this scene shows what one surface can be told.
 local function surface(node, id)
   for _, each in node:surfaces():all() do
@@ -220,14 +220,16 @@ local function apply_playground(self)
   local p = self.params
   local lamp = p.play_lamp
   local state = self.play
-  -- What is not set by a key is nil, and so as the asset has it.
   local shade, metal = surface(lamp, LAMP_SHADE), surface(lamp, LAMP_METAL)
-  shade.visible = if state.shade_hidden then false else nil
-  metal.casts_shadows = if state.metal_no_shadow then false else nil
-  local shade_materials = { nil, p.shade_red, p.shade_blue }
+  -- How it was before the first key.
+  local own = self.own or { shade = shade.material, lod_policy = p.play_lod.lod_policy }
+  self.own = own
+  shade.visible = not state.shade_hidden
+  metal.casts_shadows = not state.metal_no_shadow
+  local shade_materials = { own.shade, p.shade_red, p.shade_blue }
   shade.material = shade_materials[state.shade_material]
   local entry = PLAY_POLICIES[state.lod_policy]
-  p.play_lod.lod_policy = entry.policy
+  p.play_lod.lod_policy = entry.policy or own.lod_policy
   log.info(string.format(
     TAG .. "playground: shade %s, metal shadow %s, shade material %d, LOD %s",
     state.shade_hidden and "hidden" or "shown",

@@ -39,7 +39,7 @@ public:
   //! The node with which the thing begins.
   [[nodiscard]] auto Thing() const -> const SceneNode& { return thing_; }
 
-  //! Only the surfaces that came with this material, if there is one.
+  //! Only the surfaces that wear this material, if there is one.
   [[nodiscard]] auto Worn() const -> const std::optional<data::AssetKey>&
   {
     return worn_;
@@ -83,8 +83,7 @@ private:
 //=== Surfaces of a thing ===----------------------------------------------//
 
 //! The surfaces of the node and of all below it. With a material, only those
-//! that came with it, whatever they wear now. What is set on them holds for
-//! all.
+//! that wear it now. What is set on them holds for all.
 auto Surfaces(const Asking& now, const SceneNode& self,
   const MayLeaveOut<MaterialChoice>& material)
   -> Result<SurfaceSelection, Mistake>;
@@ -93,21 +92,21 @@ auto Surfaces(const Asking& now, const SceneNode& self,
 auto All(const Asking& now, const SurfaceSelection& self)
   -> std::vector<Surface>;
 
-//! Puts a material on the surfaces. Nil gives each back what it came with.
+//! Puts a material on the surfaces. It cannot be `nil`: a surface always wears
+//! one. To put back what they wear now, read it from each of `all()` first.
 //! \write_only
 auto SetMaterial(const Changing& now, SurfaceSelection& self,
-  const std::optional<MaterialChoice>& material) -> Result<bool, Mistake>;
+  const MaterialChoice& material) -> Result<bool, Mistake>;
 
-//! Shows or hides the surfaces. Nil gives each back what it came with.
+//! Shows or hides the surfaces, with `true` or `false`.
 //! \write_only
-auto SetVisible(const Changing& now, SurfaceSelection& self,
-  const std::optional<bool>& visible) -> bool;
+auto SetVisible(const Changing& now, SurfaceSelection& self, bool visible)
+  -> bool;
 
-//! Lets the surfaces throw shadows, or not. Nil gives each back what it came
-//! with.
+//! Lets the surfaces throw shadows, or not, with `true` or `false`.
 //! \write_only
-auto SetCastsShadows(const Changing& now, SurfaceSelection& self,
-  const std::optional<bool>& casts_shadows) -> bool;
+auto SetCastsShadows(
+  const Changing& now, SurfaceSelection& self, bool casts_shadows) -> bool;
 
 //=== One surface ===------------------------------------------------------//
 
@@ -122,25 +121,26 @@ auto GetId(const Asking& now, const Surface& self) -> WhileThere<std::string>;
 //! it can be empty, and several can have the same.
 auto GetName(const Asking& now, const Surface& self) -> WhileThere<std::string>;
 
-//! The material that it wears. Set it to nil for the one that it came with.
+//! The material that it wears. It begins with the one that the scene has put on
+//! it, or else that of the model. To paint it for a while, read this first, and
+//! set it again later. It cannot be set to `nil`.
 auto GetMaterial(const Asking& now, const Surface& self)
   -> WhileThere<MaterialPtr>;
 //! Puts another material on it.
 auto SetMaterial(const Changing& now, Surface& self,
-  const std::optional<MaterialChoice>& material) -> Result<bool, Mistake>;
+  const MaterialChoice& material) -> Result<bool, Mistake>;
 
-//! Whether it is drawn when its node is. Set it to nil for what it came with.
+//! Whether it is drawn when its node is: `true` or `false`.
 auto GetVisible(const Asking& now, const Surface& self) -> WhileThere<bool>;
 //! Shows or hides it.
-auto SetVisible(const Changing& now, Surface& self,
-  const std::optional<bool>& visible) -> bool;
+auto SetVisible(const Changing& now, Surface& self, bool visible) -> bool;
 
-//! Whether it throws shadows when its node does. One that is hidden throws
-//! none. Set it to nil for what it came with.
+//! Whether it throws shadows when its node does: `true` or `false`. One that is
+//! hidden throws none.
 auto GetCastsShadows(const Asking& now, const Surface& self)
   -> WhileThere<bool>;
 //! Lets it throw shadows, or not.
-auto SetCastsShadows(const Changing& now, Surface& self,
-  const std::optional<bool>& casts_shadows) -> bool;
+auto SetCastsShadows(const Changing& now, Surface& self, bool casts_shadows)
+  -> bool;
 
 } // namespace oxygen::scripting::api::scene

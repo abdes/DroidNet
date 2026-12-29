@@ -49,7 +49,7 @@ before the ship moved, it would grip beside it.
 | O13 | It makes it evening                                                            | It changes the sun, which is a lamp like others, and the sky                                         |
 | O14 | It wants one more of the same enemy                                            | A copy with all that hangs below it. Its scripts start, and know nothing of the first one            |
 | O15 | It paints a ship that has forty nodes                                          | It says it once, for the ship                                                                        |
-| O16 | It shows where a crane will stand, as a ghost                                  | All of the crane gets one material, and `nil` takes it back                                          |
+| O16 | It shows where a crane will stand, as a ghost                                  | All of the crane gets one material                                                                   |
 | O17 | It changes only what was painted red                                           | It names the material, and not the parts                                                             |
 | O18 | The player points at the quay with the mouse, to say where a crane shall stand | It asks for the ray under the mouse, and where the ray meets the ground                              |
 | O19 | It writes a name over a sailor                                                 | It asks where the head of the sailor is in the picture                                               |
@@ -66,8 +66,9 @@ before the ship moved, it would grip beside it.
 - A script works with **things**, and not with nodes. An imported ship can have
   forty nodes, and its author still says "the ship". So what is said to a node
   about how it looks is for all that hangs below it.
-- `nil` always means **as it was made**. Whoever has painted, hidden or replaced
-  something takes it back without knowing how it was.
+- **What the author of a scene has made is the original.** A script starts from
+  it, sees it, and changes it. The file of the model below it does not count any
+  more.
 
 ```mermaid
 flowchart TB
@@ -281,10 +282,21 @@ hook normally, and gets [`on_destroy`](script-instances.md#hooks) afterwards
 ### Hiding, and instances
 
 `ship.visible = false` hides a node and all below it that does not say otherwise
-(O10). `nil` makes a node follow its parent again. What is hidden still moves,
-collides and runs its scripts. `casts_shadows` and `receives_shadows` work in
-the same way. Reading one of them gives what was set last, also in the same
-frame.
+(O10). What is hidden still moves, collides and runs its scripts.
+`casts_shadows` and `receives_shadows` work in the same way. Reading one of them
+gives what was set last, also in the same frame.
+
+`nil` is a value here: it says that nothing is set on the node itself, so it
+follows its parent.
+
+| `node.visible` | The node is                           |
+| -------------- | ------------------------------------- |
+| `true`         | Shown, also when its parent is hidden |
+| `false`        | Hidden                                |
+| `nil`          | Shown or hidden, as its parent is     |
+
+A surface has no parent to follow. So its `visible` is `true` or `false`, and
+`nil` is a mistake.
 
 An instance is
 [another scene, placed below a node](../runtime/live-instances.md) (O12). A
@@ -319,8 +331,17 @@ local Shipyard = oxygen.script {
   },
 }
 
+function Shipyard:on_start()
+  self.wears = {}
+  for _, surface in self.params.ship:surfaces():all() do
+    self.wears[surface] = surface.material
+  end
+end
+
 function Shipyard:show_as_ghost(is_ghost)
-  self.params.ship:surfaces().material = if is_ghost then self.params.ghost else nil
+  for surface, material in self.wears do
+    surface.material = if is_ghost then self.params.ghost else material
+  end
 end
 
 function Shipyard:repaint()
@@ -330,17 +351,30 @@ end
 return Shipyard
 ```
 
-| Field of a selection | It says                    | `nil`               |
-| -------------------- | -------------------------- | ------------------- |
-| `material`           | What the surfaces wear     | What each came with |
-| `visible`            | Whether they are drawn     | What each came with |
-| `casts_shadows`      | Whether they throw shadows | What each came with |
+| Field of a selection | It says                    |
+| -------------------- | -------------------------- |
+| `material`           | What the surfaces wear     |
+| `visible`            | Whether they are drawn     |
+| `casts_shadows`      | Whether they throw shadows |
 
-**A script selects by the material** that the surfaces came with (O17), whatever
-they wear now. So it finds them again after it has painted them. A material is
-an [asset](content-scripting-api.md#what-comes-with-the-scene), which holds when
-something is renamed. The name of a surface does not serve for this: it comes
-from the file of the model, where it can be missing, or stand there twice.
+**What is set is what it is.** The first value is that of the author: the
+material that the scene has put on the surface, or that of the model where the
+scene has said nothing. A script that paints something for a while reads what it
+wears before, and sets that again. It does this once, when it starts, and not
+each time: an enemy that is hit twice is white at the second hit. `nil` is a
+mistake for all three, since a surface always wears something. So the look of an
+imported model never comes back by accident, when an author has replaced it.
+
+A flash, a tint or a ghost that fades needs no other material. These are
+[values of one object](../../ROADMAP.md#vx-material-03), and lie on what it
+wears.
+
+**A script selects by the material** that the surfaces wear now (O17). Who wants
+to find them again after painting them keeps them: `:all()` gives a list. A
+material is an [asset](content-scripting-api.md#what-comes-with-the-scene),
+which holds when something is renamed. The name of a surface does not serve for
+this: it comes from the file of the model, where it can be missing, or stand
+there twice.
 
 **A selection is a question, and not a list.** It looks at the thing each time
 it is used, so it can be kept, and still holds after the ship has got a new
@@ -359,7 +393,7 @@ at its `max.z`. It is `nil` as long as nothing of it shows anything.
 
 The level of detail is [chosen by the geometry](../content/geometry-asset.md). A
 script can set `lod_policy` instead: a fixed level, by distance, or by the size
-in the picture.
+in the picture. It is a value like the others, and `nil` is a mistake.
 
 ### Cameras
 
@@ -512,26 +546,27 @@ Errors and settings that are taken in part are listed in the
 
 ## Decisions
 
-| #   | Decision                                                                                             | Why                                                                                                                                                                                                                | Rejected                                                                                                                                                                    |
-| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | A place in the world is that of the last update, and there is one update in a frame                  | The engine loop decides when places are computed. All of them are of one moment, and reading costs nothing                                                                                                         | An update when a script asks, or the one node computed on its own. Each script would decide what a frame costs, and two scripts would see two different scenes in one phase |
-| D2  | `destroy` removes all below the node too                                                             | What hangs on a ship belongs to it, and authors know it from other engines. There is one function, and one name to learn                                                                                           | Refuse while something hangs on it, with a second function for the whole. It protects a forgotten crate, but each script that removes a ship has to know both               |
-| D3  | A query with a place that is gone finds nothing                                                      | The question was about this ship                                                                                                                                                                                   | Search everywhere. The answer is larger than the question                                                                                                                   |
-| D4  | A camera and a light are objects of their own, reached through the node: `node.camera`, `node.light` | A script writes `node.camera.fov_y = 0.8`, and each setting is a field with the name that the engine gives it. The object holds the node and nothing else, so it leads nowhere when the node or the camera is gone | Functions of the node for each setting, such as `camera_set_fov_y_radians`: 24 of them for a camera, and none that a script finds by its name                               |
-| D5  | Fields only for what is cheap and simple                                                             | `=` should not hide work, or an answer that matters                                                                                                                                                                | Fields for everything. A refused `node.parent = x` cannot answer                                                                                                            |
-| D6  | Surfaces are named by identifiers                                                                    | They stay right when the model changes                                                                                                                                                                             | Numbers of submeshes                                                                                                                                                        |
-| D7  | The sun is a light on a node                                                                         | It is turned, found and changed like any lamp                                                                                                                                                                      | A sun in the environment, as it was once. There were two places that said where the sun is                                                                                  |
-| D8  | Reading and making are two functions                                                                 | Looking at the fog must not make fog                                                                                                                                                                               | One function that makes what is missing                                                                                                                                     |
-| D9  | The scene is an object, and creates and destroys nodes                                               | It owns them; a node is only a handle. Like each thing, it has functions and fields                                                                                                                                | A table of functions, as for `oxygen.math`. `destroy` on the node: what makes a node and what ends it would stand in two places                                             |
-| D10 | A query is the only way to find nodes                                                                | One thing to learn. `first` stops as early as a function of its own would                                                                                                                                          | `find_one`, `find_many`, `count` and `exists` beside it, which all took a pattern and a place                                                                               |
-| D11 | What is said about the look of a node is for all below it                                            | An imported model has as many nodes as its artist liked. The author of a script means the whole thing                                                                                                              | For one node. Every script would walk over the tree itself, and miss a part                                                                                                 |
-| D12 | Surfaces are selected by the material that they came with                                            | It is an asset, so it is safe when files change, and a surface is the part of a mesh that wears one material                                                                                                       | By their names, which files repeat or leave out; by identifiers, which no author can read; by numbers, which change with the model                                          |
-| D13 | A selection can only be set                                                                          | There is no one answer for many surfaces                                                                                                                                                                           | To give the value when all have the same, and `nil` if not. `nil` means something else already                                                                              |
-| D14 | `nil` as a material to select by is a mistake                                                        | A parameter that nobody has set would paint the whole ship                                                                                                                                                         | To take it as if it was left out                                                                                                                                            |
-| D15 | A node is made complete, in one call                                                                 | Nothing half made is ever in the scene, and nobody has to clean up after a mistake                                                                                                                                 | An empty node, that is filled line by line                                                                                                                                  |
-| D16 | A place in the picture is in pixels of the window, from the top left                                 | Authors know it from other engines, and it is what an interface over the scene is laid out in                                                                                                                      | A part of the picture, from 0 to 1. Every author would multiply by a size first; pixels of what the renderer draws, which change with a setting of the player               |
-| D17 | What has no place in the picture is `nil`                                                            | A name of somebody behind the player cannot appear by mistake, and the checker reports who forgets it                                                                                                              | A number that means nothing, with a second answer that says so                                                                                                              |
-| D18 | Where the mouse is and who has it are two questions                                                  | A chair in the hand goes on following the mouse when a panel is in the way                                                                                                                                         | No position over a panel. The chair would vanish each time, and a game has many panels                                                                                      |
+| #   | Decision                                                                                             | Why                                                                                                                                                                                                                | Rejected                                                                                                                                                                                                  |
+| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | A place in the world is that of the last update, and there is one update in a frame                  | The engine loop decides when places are computed. All of them are of one moment, and reading costs nothing                                                                                                         | An update when a script asks, or the one node computed on its own. Each script would decide what a frame costs, and two scripts would see two different scenes in one phase                               |
+| D2  | `destroy` removes all below the node too                                                             | What hangs on a ship belongs to it, and authors know it from other engines. There is one function, and one name to learn                                                                                           | Refuse while something hangs on it, with a second function for the whole. It protects a forgotten crate, but each script that removes a ship has to know both                                             |
+| D3  | A query with a place that is gone finds nothing                                                      | The question was about this ship                                                                                                                                                                                   | Search everywhere. The answer is larger than the question                                                                                                                                                 |
+| D4  | A camera and a light are objects of their own, reached through the node: `node.camera`, `node.light` | A script writes `node.camera.fov_y = 0.8`, and each setting is a field with the name that the engine gives it. The object holds the node and nothing else, so it leads nowhere when the node or the camera is gone | Functions of the node for each setting, such as `camera_set_fov_y_radians`: 24 of them for a camera, and none that a script finds by its name                                                             |
+| D5  | Fields only for what is cheap and simple                                                             | `=` should not hide work, or an answer that matters                                                                                                                                                                | Fields for everything. A refused `node.parent = x` cannot answer                                                                                                                                          |
+| D6  | Surfaces are named by identifiers                                                                    | They stay right when the model changes                                                                                                                                                                             | Numbers of submeshes                                                                                                                                                                                      |
+| D7  | The sun is a light on a node                                                                         | It is turned, found and changed like any lamp                                                                                                                                                                      | A sun in the environment, as it was once. There were two places that said where the sun is                                                                                                                |
+| D8  | Reading and making are two functions                                                                 | Looking at the fog must not make fog                                                                                                                                                                               | One function that makes what is missing                                                                                                                                                                   |
+| D9  | The scene is an object, and creates and destroys nodes                                               | It owns them; a node is only a handle. Like each thing, it has functions and fields                                                                                                                                | A table of functions, as for `oxygen.math`. `destroy` on the node: what makes a node and what ends it would stand in two places                                                                           |
+| D10 | A query is the only way to find nodes                                                                | One thing to learn. `first` stops as early as a function of its own would                                                                                                                                          | `find_one`, `find_many`, `count` and `exists` beside it, which all took a pattern and a place                                                                                                             |
+| D11 | What is said about the look of a node is for all below it                                            | An imported model has as many nodes as its artist liked. The author of a script means the whole thing                                                                                                              | For one node. Every script would walk over the tree itself, and miss a part                                                                                                                               |
+| D12 | Surfaces are selected by the material that they wear                                                 | It is an asset, so it is safe when files change, and a surface is the part of a mesh that wears one material                                                                                                       | By their names, which files repeat or leave out; by identifiers, which no author can read; by numbers, which change with the model                                                                        |
+| D13 | A selection can only be set                                                                          | There is no one answer for many surfaces                                                                                                                                                                           | To give the value when all have the same, and `nil` if not. A script would have to ask for `nil` each time                                                                                                |
+| D14 | `nil` as a material to select by is a mistake                                                        | A parameter that nobody has set would paint the whole ship                                                                                                                                                         | To take it as if it was left out                                                                                                                                                                          |
+| D15 | A node is made complete, in one call                                                                 | Nothing half made is ever in the scene, and nobody has to clean up after a mistake                                                                                                                                 | An empty node, that is filled line by line                                                                                                                                                                |
+| D16 | A place in the picture is in pixels of the window, from the top left                                 | Authors know it from other engines, and it is what an interface over the scene is laid out in                                                                                                                      | A part of the picture, from 0 to 1. Every author would multiply by a size first; pixels of what the renderer draws, which change with a setting of the player                                             |
+| D17 | What has no place in the picture is `nil`                                                            | A name of somebody behind the player cannot appear by mistake, and the checker reports who forgets it                                                                                                              | A number that means nothing, with a second answer that says so                                                                                                                                            |
+| D18 | Where the mouse is and who has it are two questions                                                  | A chair in the hand goes on following the mouse when a panel is in the way                                                                                                                                         | No position over a panel. The chair would vanish each time, and a game has many panels                                                                                                                    |
+| D19 | No way back to the look of the model                                                                 | An author replaces a look on purpose, and a script paints on that. `material = nil` reads as "no material"                                                                                                         | `nil` gives back what the model has. It showed what the author had replaced, and said it with the word for nothing; a second layer for the game, of which each script would have to know whose turn it is |
 
 ## Limits
 

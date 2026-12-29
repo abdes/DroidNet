@@ -29,13 +29,16 @@ namespace oxygen::scripting::api::scene {
 
 namespace {
 
-  //! Whether the model has this material on the surface, in any level of
-  //! detail.
-  auto CameWith(const data::Surface& surface, const data::AssetKey& material)
-    -> bool
+  //! Whether the surface wears this material now, in any level of detail.
+  auto Wears(const SceneNode::Renderable& renderable,
+    const data::Surface& surface, const data::AssetKey& material) -> bool
   {
-    return std::ranges::contains(
-      surface.bindings, material, &data::SurfaceBinding::default_material_key);
+    return std::ranges::any_of(
+      surface.bindings, [&](const data::SurfaceBinding& place) -> bool {
+        const auto worn = renderable.ResolveSubmeshMaterial(
+          place.lod_index, place.submesh_index);
+        return worn != nullptr && worn->GetAssetKey() == material;
+      });
   }
 
   auto Collect(const EngineAccess& engine, const SurfaceSelection& selection)
@@ -44,9 +47,10 @@ namespace {
     auto found = std::vector<Surface> {};
     const auto& worn = selection.Worn();
     for (const auto& node : NodesThatShow(engine, selection.Thing())) {
-      const auto geometry = node.GetRenderable().GetGeometry();
+      const auto renderable = node.GetRenderable();
+      const auto geometry = renderable.GetGeometry();
       for (const auto& surface : geometry->Surfaces().surfaces) {
-        if (!worn || CameWith(surface, *worn)) {
+        if (!worn || Wears(renderable, surface, *worn)) {
           found.emplace_back(node, surface.surface_id);
         }
       }
@@ -73,30 +77,18 @@ namespace {
         surface.Id(), material);
   }
 
-  auto Show(Surface& surface, const std::optional<bool>& visible) -> bool
+  auto Show(Surface& surface, const bool visible) -> bool
   {
-    auto renderable = surface.Node().GetRenderable();
     return surface.IsThere()
-      && (visible ? renderable.SetVisibilityOverride(surface.Id(), *visible)
-                  : renderable.ClearVisibilityOverride(surface.Id()));
+      && surface.Node().GetRenderable().SetVisibilityOverride(
+        surface.Id(), visible);
   }
 
-  auto CastShadows(Surface& surface, const std::optional<bool>& casts_shadows)
-    -> bool
+  auto CastShadows(Surface& surface, const bool casts_shadows) -> bool
   {
-    auto renderable = surface.Node().GetRenderable();
     return surface.IsThere()
-      && (casts_shadows
-          ? renderable.SetCastsShadowsOverride(surface.Id(), *casts_shadows)
-          : renderable.ClearCastsShadowsOverride(surface.Id()));
-  }
-
-  //! The material that a script gives, or null for nil.
-  auto FindGiven(
-    const EngineAccess& engine, const std::optional<MaterialChoice>& material)
-    -> Result<MaterialPtr, Mistake>
-  {
-    return material ? FindMaterial(engine, *material) : Ok(MaterialPtr {});
+      && surface.Node().GetRenderable().SetCastsShadowsOverride(
+        surface.Id(), casts_shadows);
   }
 
   //! Calls \p read with the node's renderable and a place where the surface is
@@ -147,9 +139,9 @@ auto All(const Asking& now, const SurfaceSelection& self)
 }
 
 auto SetMaterial(const Changing& now, SurfaceSelection& self,
-  const std::optional<MaterialChoice>& material) -> Result<bool, Mistake>
+  const MaterialChoice& material) -> Result<bool, Mistake>
 {
-  const auto given = FindGiven(now, material);
+  const auto given = FindMaterial(now, material);
   if (!given) {
     return Err(given.error());
   }
@@ -157,15 +149,15 @@ auto SetMaterial(const Changing& now, SurfaceSelection& self,
     now, self, [&](Surface& surface) -> void { Wear(surface, *given); }));
 }
 
-auto SetVisible(const Changing& now, SurfaceSelection& self,
-  const std::optional<bool>& visible) -> bool
+auto SetVisible(const Changing& now, SurfaceSelection& self, const bool visible)
+  -> bool
 {
   return ChangeAll(
     now, self, [&](Surface& surface) -> void { Show(surface, visible); });
 }
 
-auto SetCastsShadows(const Changing& now, SurfaceSelection& self,
-  const std::optional<bool>& casts_shadows) -> bool
+auto SetCastsShadows(
+  const Changing& now, SurfaceSelection& self, const bool casts_shadows) -> bool
 {
   return ChangeAll(now, self,
     [&](Surface& surface) -> void { CastShadows(surface, casts_shadows); });
@@ -207,9 +199,9 @@ auto GetMaterial(const Asking& /*now*/, const Surface& self)
 }
 
 auto SetMaterial(const Changing& now, Surface& self,
-  const std::optional<MaterialChoice>& material) -> Result<bool, Mistake>
+  const MaterialChoice& material) -> Result<bool, Mistake>
 {
-  const auto given = FindGiven(now, material);
+  const auto given = FindMaterial(now, material);
   if (!given) {
     return Err(given.error());
   }
@@ -224,8 +216,8 @@ auto GetVisible(const Asking& /*now*/, const Surface& self) -> WhileThere<bool>
     });
 }
 
-auto SetVisible(const Changing& /*now*/, Surface& self,
-  const std::optional<bool>& visible) -> bool
+auto SetVisible(const Changing& /*now*/, Surface& self, const bool visible)
+  -> bool
 {
   return Show(self, visible);
 }
@@ -240,8 +232,8 @@ auto GetCastsShadows(const Asking& /*now*/, const Surface& self)
     });
 }
 
-auto SetCastsShadows(const Changing& /*now*/, Surface& self,
-  const std::optional<bool>& casts_shadows) -> bool
+auto SetCastsShadows(
+  const Changing& /*now*/, Surface& self, const bool casts_shadows) -> bool
 {
   return CastShadows(self, casts_shadows);
 }

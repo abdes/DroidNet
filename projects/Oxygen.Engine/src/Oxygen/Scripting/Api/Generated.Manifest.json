@@ -22,14 +22,14 @@
     "Oxygen/Scripting/Api/Core/Time.h": "a7e2e6edb7700a76706dae676ec111ee8f7a00e30cf512c5622ac92c48072372",
     "Oxygen/Scripting/Api/Core/Uuid.h": "1f9d49540c522a91fdd5865e6600e6a8c3fb84ccefdfe163e94b9d16ad59b4d3",
     "Oxygen/Scripting/Api/Input/Mouse.h": "551674220fd2e5c5bef47c8a2bcba2cae4c8f5cdc552a63c9a146f177473b530",
-    "Oxygen/Scripting/Api/Scene/Appearance.h": "357a07346ac5b98f26c8f6a16071608c17720f8fea3dc5f3894c0099729013f0",
+    "Oxygen/Scripting/Api/Scene/Appearance.h": "a552d27c01652a071c00a22bb63cfa97da0da01b011251c60cb04ffb9aa08f10",
     "Oxygen/Scripting/Api/Scene/Cameras.h": "4fe1d618542ef33aa8c2d040ea2553adf27875855d0fbedec7b86419551759ef",
     "Oxygen/Scripting/Api/Scene/Lights.h": "9cca30980e95621c6ba3d3c223db0c110980560843597cd11dc30f5b303cbe3a",
     "Oxygen/Scripting/Api/Scene/Nodes.h": "eea31ee6c016367d13dbde8fae2cc96d999de6839f15f9aafb7126b1143e9b36",
     "Oxygen/Scripting/Api/Scene/Queries.h": "1f63d4d9ccb419e00ca7f942a4e6c445a9240f7a2edb2b8016e9ea026007869b",
     "Oxygen/Scripting/Api/Scene/Rays.h": "3538b123dc3ccedc8e0621c7f731baddbe767bdd5deaa100edde4eb86527991f",
     "Oxygen/Scripting/Api/Scene/Scene.h": "f6c6aadb6c9d9061447a7255b68384d4fd3659117e858a2479b5be54d44e9bff",
-    "Oxygen/Scripting/Api/Scene/Surfaces.h": "db292339bf4e48a0a23fb028a6b8945a140f4d07de1a950501c09c61af833e96"
+    "Oxygen/Scripting/Api/Scene/Surfaces.h": "8d2d85b11860509549059abc19d7004272d87d97251d4f7cca2d4309e88e8320"
   },
   "outputs": {
     "Oxygen/Scripting/Api/Core/Generated.App.cpp": "801ef06c2dae083713b4a4d37772a5b1fd6c613d60c79285126dfbba0dd0d537",
@@ -55,8 +55,8 @@
     "Oxygen/Scripting/Api/Generated.ScriptApi.h": "4254f3d5b7cfff9916ff13eb037356c863e88883daf3ac293e7d9cb03e55a837",
     "Oxygen/Scripting/Api/Input/Generated.Mouse.cpp": "07c30b1bb6e38b5970b555482e80268faf137986903a5129927e211a078c7bd2",
     "Oxygen/Scripting/Api/Input/Generated.Mouse.h": "90511077d0c44ca71fad17bc670030d2eee6755ca9a4c42eb468d0bc524270e2",
-    "Oxygen/Scripting/Api/Scene/Generated.Appearance.cpp": "bcd63a1dce7a7d4ad9e3e8e3fef4c7fbe99061cde858cb475b583c3649b8665d",
-    "Oxygen/Scripting/Api/Scene/Generated.Appearance.h": "cad276c0e6186f68c1382c07bdc900b4f50522d6ffe2c906c00c26cbc01d737e",
+    "Oxygen/Scripting/Api/Scene/Generated.Appearance.cpp": "81ad1e2f703a66cfb1393944723825f94988307f283dd36cf6cb019068da45fa",
+    "Oxygen/Scripting/Api/Scene/Generated.Appearance.h": "1358a06dff98daa54cea3d045892a3258e5a4dc881b48e6a1ab4e42fa359b2a6",
     "Oxygen/Scripting/Api/Scene/Generated.Cameras.cpp": "0926a478657ff2bb7c55b4e994ef4f18cfe2d8c2cc5d7fa2ced1f9004e8795ed",
     "Oxygen/Scripting/Api/Scene/Generated.Cameras.h": "2bd3b8745fba883fde6ae6b71d497e8ddc6e4563f044e5dc1bfc1192f91497cd",
     "Oxygen/Scripting/Api/Scene/Generated.Lights.cpp": "d27df4706c4085cf448521b478500d3d45a56917111a0452289cc1d939df9cd5",
@@ -69,7 +69,7 @@
     "Oxygen/Scripting/Api/Scene/Generated.Rays.h": "12dd25f298e25610310a858376c918575333b3aa59fa44b506e1dcb90cf980c1",
     "Oxygen/Scripting/Api/Scene/Generated.Scene.cpp": "1b354c3d476e3f6c757ef6c28fcbc3ff39bf5cf4fa699e761d5ba2f73a77704e",
     "Oxygen/Scripting/Api/Scene/Generated.Scene.h": "dbacc1a072c780aa4143fce179fa76412273bb6f8a7cfcedd684902c08c565bf",
-    "Oxygen/Scripting/Api/Scene/Generated.Surfaces.cpp": "77ba66e6d012cac93853d8841732fc46b8869e0d42660f17e658343d2a3430e4",
-    "Oxygen/Scripting/Api/Scene/Generated.Surfaces.h": "50a62c942d1e3339e819992f772a85501ebe2eab88d8edc9b51aec53441e26d6"
+    "Oxygen/Scripting/Api/Scene/Generated.Surfaces.cpp": "1ae400081ad3ce987d332d2af871b37a6f6b952c6b2dba5a4219187f4166d30f",
+    "Oxygen/Scripting/Api/Scene/Generated.Surfaces.h": "8649381c968d976c3390d13280568bf268cc280b3f9a65b7d6f42d449341706e"
   }
 }

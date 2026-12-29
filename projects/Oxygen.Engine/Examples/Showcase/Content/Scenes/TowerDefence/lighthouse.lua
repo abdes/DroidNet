@@ -28,7 +28,10 @@ local RED = vector.create(1.0, 0.08, 0.04)
 function Lighthouse:on_start()
   self.angle, self.alarm_left, self.cheer_left = 0.0, 0.0, 0.0
   oxygen.events.on("td.cheer", function() self.cheer_left = CHEER.seconds end)
-  self.lamp = oxygen.scene:query("**/Lamp"):scope(self.node):first()
+  self.lamp = {}
+  for _, surface in oxygen.scene:query("**/Lamp"):scope(self.node):first():surfaces():all() do
+    self.lamp[surface] = surface.material
+  end
   self:show_alarm(false)
   oxygen.events.on("td.arrived", function()
     self.alarm_left = ALARM_SECONDS
@@ -37,7 +40,9 @@ end
 
 function Lighthouse:show_alarm(is_red)
   self.is_red = is_red
-  self.lamp:surfaces().material = if is_red then self.params.alarm else nil
+  for surface, material in self.lamp do
+    surface.material = if is_red then self.params.alarm else material
+  end
   self.params.shafts:surfaces().material
     = if is_red then self.params.alarm_light else self.params.light
   for _, side in oxygen.scene:query("**/Ray"):scope(self.params.beam):all() do

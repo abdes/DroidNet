@@ -27,19 +27,19 @@ static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionAll>,
 static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetMaterial, 0>,
   "'self' of SetMaterial is a SurfaceSelection, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetMaterial, 1>,
-  "'material' of SetMaterial is a std::optional<MaterialChoice>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'material' of SetMaterial is a MaterialChoice, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetMaterial>,
   "SetMaterial returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetVisible, 0>,
   "'self' of SetVisible is a SurfaceSelection, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetVisible, 1>,
-  "'visible' of SetVisible is a std::optional<bool>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'visible' of SetVisible is a bool, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetVisible>,
   "SetVisible returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetCastsShadows, 0>,
   "'self' of SetCastsShadows is a SurfaceSelection, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetCastsShadows, 1>,
-  "'casts_shadows' of SetCastsShadows is a std::optional<bool>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'casts_shadows' of SetCastsShadows is a bool, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetCastsShadows>,
   "SetCastsShadows returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceGetNode, 0>,
@@ -61,7 +61,7 @@ static_assert(bridge::IsAnswer<api::kSceneSurfaceGetMaterial>,
 static_assert(bridge::IsParameter<api::kSceneSurfaceSetMaterial, 0>,
   "'self' of SetMaterial is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSetMaterial, 1>,
-  "'material' of SetMaterial is a std::optional<MaterialChoice>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'material' of SetMaterial is a MaterialChoice, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSetMaterial>,
   "SetMaterial returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceGetVisible, 0>,
@@ -71,7 +71,7 @@ static_assert(bridge::IsAnswer<api::kSceneSurfaceGetVisible>,
 static_assert(bridge::IsParameter<api::kSceneSurfaceSetVisible, 0>,
   "'self' of SetVisible is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSetVisible, 1>,
-  "'visible' of SetVisible is a std::optional<bool>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'visible' of SetVisible is a bool, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSetVisible>,
   "SetVisible returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceGetCastsShadows, 0>,
@@ -81,7 +81,7 @@ static_assert(bridge::IsAnswer<api::kSceneSurfaceGetCastsShadows>,
 static_assert(bridge::IsParameter<api::kSceneSurfaceSetCastsShadows, 0>,
   "'self' of SetCastsShadows is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceSetCastsShadows, 1>,
-  "'casts_shadows' of SetCastsShadows is a std::optional<bool>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'casts_shadows' of SetCastsShadows is a bool, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSetCastsShadows>,
   "SetCastsShadows returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
 
