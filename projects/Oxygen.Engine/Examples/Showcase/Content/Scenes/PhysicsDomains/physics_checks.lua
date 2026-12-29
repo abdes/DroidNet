@@ -41,7 +41,6 @@ local physics = oxygen.physics
 local vec3 = vector.create
 
 local TAG = "[physics-checks] "
-local LAMP_SURFACE = "146b1397-c3e0-bc20-fce3-c55e470b4086"
 local MOVED = 0.002
 
 local LIFT_WARM_UP_SECONDS = 2.0
@@ -62,8 +61,7 @@ local function report(self, lamp, ok, what)
   else
     log.error(TAG .. "FAIL " .. what)
   end
-  lamp:renderable_set_material_override(LAMP_SURFACE,
-    oxygen.assets.get_material(ok and self.params.passed or self.params.failed))
+  lamp:surfaces().material = if ok then self.params.passed else self.params.failed
 end
 
 local function distance(a, b)
@@ -150,7 +148,7 @@ local function add_shelf(self)
   shelf.top = self.params.shelf_post.local_position + offset
     + vec3(0.0, 0.0, 0.1)
   shelf.added = post:add_shape(shelf.shape, offset) or false
-  self.params.shelf_plank:renderable_set_visibility_override(LAMP_SURFACE, true)
+  self.params.shelf_plank.visible = true
 end
 
 -- The parcel -------------------------------------------------------------------
@@ -301,7 +299,7 @@ function script.on_start(self)
     return bottom + vec3(0.0, 0.0, 1.5 * (1.0 - math.cos(t * 1.2)))
   end)
 
-  self.params.shelf_plank:renderable_set_visibility_override(LAMP_SURFACE, false)
+  self.params.shelf_plank.visible = false
 
   input.on_action(params.turn_sun, input.edges.triggered, function()
     self.turn_sun = true

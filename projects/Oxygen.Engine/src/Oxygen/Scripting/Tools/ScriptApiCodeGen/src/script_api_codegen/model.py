@@ -122,6 +122,8 @@ class Function:
     luau_type: str = ""
     #: The type and the operator that it is for, such as `Quat` and `__mul`.
     operator: tuple[str, str] | None = None
+    #: Whether it sets a property that has nothing to read.
+    is_write_only: bool = False
 
     @property
     def short_name(self) -> str:
@@ -183,6 +185,13 @@ class Property:
 
 
 @dataclass(frozen=True)
+class WriteOnlyProperty:
+    """What a script can only set."""
+
+    setter: Function
+
+
+@dataclass(frozen=True)
 class SettingProperties:
     """A property for each setting, and the method `set` for several."""
 
@@ -227,7 +236,15 @@ class TypeAlias:
     position: Position
 
 
-Member = Method | Property | SettingProperties | Operator | Constant | TypeAlias
+Member = (
+    Method
+    | Property
+    | WriteOnlyProperty
+    | SettingProperties
+    | Operator
+    | Constant
+    | TypeAlias
+)
 
 #: The subject that stands for all settings of a handle.
 SETTINGS = "Settings"
@@ -238,7 +255,23 @@ def members(functions: Sequence[Function]) -> tuple[list[Member], list[Fault]]:
     found: list[Member] = []
     faults: list[Fault] = []
     setters = {(f.handle, f.subject): f for f in functions if f.is_setter}
+    getters = {
+        (f.handle, f.subject) for f in functions if f.subject and not f.is_setter
+    }
     for function in functions:
+        if function.is_write_only:
+            subject = (function.handle, function.subject)
+            if not function.is_setter or subject in getters:
+                faults.append(
+                    Fault(
+                        function.position,
+                        f"'\\write_only' of '{function.short_name}' is for a setter "
+                        "of a handle that has no getter",
+                    )
+                )
+            else:
+                found.append(WriteOnlyProperty(setters.pop(subject)))
+                continue
         if function.is_setter:
             continue
         if function.operator is not None:
@@ -264,7 +297,8 @@ def members(functions: Sequence[Function]) -> tuple[list[Member], list[Fault]]:
         Fault(
             setter.position,
             f"'{setter.short_name}' of {setter.handle} has no "
-            f"'Get{setter.subject}'. What a script sets, it can also read",
+            f"'Get{setter.subject}'. What a script sets, it can also read, "
+            "unless its comment has '\\write_only'",
         )
         for setter in setters.values()
     ]

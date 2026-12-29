@@ -40,11 +40,11 @@ end
 function on_scene_mutation()
   local scene = oxygen.scene
   local ship = scene:create("Ship")
-  local crate = scene:create("Crate", ship)
+  local crate = scene:create("Crate", { parent = ship })
   assert(ship.parent == nil and crate.parent == ship and crate.name == "Crate")
 
   assert(scene:destroy(ship))
-  assert(scene:create("Barrel", ship) == nil, "below a ship that is gone")
+  assert(scene:create("Barrel", { parent = ship }) == nil, "below a ship that is gone")
 end
 )lua",
       RunIn::kSceneMutation);
@@ -91,7 +91,7 @@ function on_scene_mutation()
   assert(crates:count() == 0 and #crates:all() == 0)
 
   local quay, ship = scene:create("Quay"), scene:create("Ship")
-  local one, two = scene:create("Crate", quay), scene:create("Crate", ship)
+  local one, two = scene:create("Crate", { parent = quay }), scene:create("Crate", { parent = ship })
   assert(crates:any() and crates:count() == 2)
   local all = crates:all()
   assert(#all == 2 and all[1] ~= all[2] and crates:first() == all[1])

@@ -9,7 +9,7 @@ binding by hand. It is for those who work on the scripting module.
 in C++, and everything on this page is done for it. Why it is made like this
 says the [design](../../../../design/scripting/script-api-generation.md).
 
-Some areas do not work like this yet: what a node shows, its script slots, the
+Some areas do not work like this yet: the script slots of a node, the
 environment, physics, content and input. They are the files
 `../Api/*/*Bindings.cpp`. For them, the
 [second half](#areas-that-are-written-by-hand) of this page holds, until
@@ -51,13 +51,13 @@ A **pack** implements
 [`contracts::IScriptBindingPack`](Contracts/IScriptBindingPack.h) and registers
 one or more **namespaces** under the table `oxygen`.
 
-| Pack      | In a script                                                                                                                                                    | How it is written                                                                     |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `Core`    | `oxygen.app`, `oxygen.conventions`, `oxygen.events`, `oxygen.hash`, `oxygen.log`, `oxygen.math`, `oxygen.param`, `oxygen.script`, `oxygen.time`, `oxygen.uuid` | Declared                                                                              |
-| `Scene`   | `oxygen.scene`, and the nodes with their lights and cameras                                                                                                    | Declared. What a node shows, its script slots and the environment are written by hand |
-| `Content` | `oxygen.assets`                                                                                                                                                | By hand                                                                               |
-| `Input`   | `oxygen.input`                                                                                                                                                 | By hand                                                                               |
-| `Physics` | `oxygen.physics`, with a table for each kind of thing                                                                                                          | By hand                                                                               |
+| Pack      | In a script                                                                                                                                                    | How it is written                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Core`    | `oxygen.app`, `oxygen.conventions`, `oxygen.events`, `oxygen.hash`, `oxygen.log`, `oxygen.math`, `oxygen.param`, `oxygen.script`, `oxygen.time`, `oxygen.uuid` | Declared                                                                     |
+| `Scene`   | `oxygen.scene`, and the nodes with their lights and cameras                                                                                                    | Declared. The script slots of a node and the environment are written by hand |
+| `Content` | `oxygen.assets`                                                                                                                                                | By hand                                                                      |
+| `Input`   | `oxygen.input`                                                                                                                                                 | By hand                                                                      |
+| `Physics` | `oxygen.physics`, with a table for each kind of thing                                                                                                          | By hand                                                                      |
 
 ### Registration
 
@@ -228,7 +228,7 @@ All public names under `oxygen.<namespace>` and on userdata metatables are
 
 ```lua
 oxygen.time.delta_seconds
-oxygen.scene:create(name, parent?)
+oxygen.scene:create(name, settings?)
 oxygen.assets.get_material(guid)
 
 node.name
@@ -391,7 +391,7 @@ into that table instead.
 #### Methods on a declared handle
 
 The handle of a node belongs to the bridge, which makes its metatable. The areas
-that are still written by hand, such as what a node shows, add their methods to
+that are still written by hand, such as its script slots, add their methods to
 it with `RegisterSceneNodeComponentMethods`. They reach a node with
 `TryCheckSceneNode`, and give one to a script with `PushSceneNode`.
 

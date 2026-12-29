@@ -119,6 +119,10 @@ namespace {
       comment += comment.empty() ? "" : " ";
       comment += "Can only be read.";
     }
+    if (property.read == nullptr && property.write != nullptr) {
+      comment += comment.empty() ? "" : " ";
+      comment += "Can only be set.";
+    }
     return comment;
   }
 
@@ -131,6 +135,9 @@ namespace {
     };
     if (property.read != nullptr && property.write == nullptr) {
       return line("read ", property.type);
+    }
+    if (property.read == nullptr && property.write != nullptr) {
+      return line("write ", property.type);
     }
     const bool has_one_type
       = property.written_type.empty() || property.written_type == property.type;

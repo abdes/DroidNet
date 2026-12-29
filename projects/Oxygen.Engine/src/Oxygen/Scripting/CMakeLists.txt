@@ -110,7 +110,7 @@ list(
   FILTER _script_api_headers
   EXCLUDE
   REGEX
-    "/(Generated\\.[^/]*|Handles|SameNode|ComponentSettings|[^/]*Bindings(Common)?|BindingPack)\\.h$"
+    "/(Generated\\.[^/]*|Handles|SameNode|ShownNodes|AssetChoices|ComponentSettings|[^/]*Bindings(Common)?|BindingPack)\\.h$"
 )
 set(OXYGEN_SCRIPT_API_HEADERS "Api/Generated.ScriptApi.h")
 set(OXYGEN_SCRIPT_API_SOURCES "")
@@ -147,9 +147,11 @@ endforeach()
 set(
   OXYGEN_SCRIPTING_PRIVATE_HEADERS
   ${OXYGEN_SCRIPT_API_HEADERS}
+  "Api/Scene/AssetChoices.h"
   "Api/Scene/ComponentSettings.h"
   "Api/Scene/Handles.h"
   "Api/Scene/SameNode.h"
+  "Api/Scene/ShownNodes.h"
   "Attachment/ScriptName.h"
   "Bindings/ApiSearch.h"
   "Bindings/Bridge/Call.h"
@@ -168,6 +170,7 @@ set(
   "Bindings/ScriptTables.h"
   "Bindings/Vocabulary/Changes.h"
   "Bindings/Vocabulary/LuauType.h"
+  "Bindings/Vocabulary/MayLeaveOut.h"
   "Bindings/Vocabulary/Mistake.h"
   "Bindings/Vocabulary/Names.h"
   "Bindings/Vocabulary/OrNil.h"
@@ -179,6 +182,7 @@ set(
   "Api/Core/Handles.h"
   "Api/Core/QuatBindings.h"
   "Api/Input/BindingPack.h"
+  "Api/Input/Handles.h"
   "Api/Input/InputBindings.h"
   "Monitor/ApiCallWatcher.h"
   "Monitor/ScriptCallMonitor.h"
@@ -225,13 +229,14 @@ set(
   "Api/Physics/PhysicsJointBindings.cpp"
   "Api/Physics/PhysicsVehicleBindings.cpp"
   "Api/Physics/PhysicsSoftBodyBindings.cpp"
+  "Api/Scene/AssetChoices.cpp"
   "Api/Scene/BindingPack.cpp"
   "Api/Scene/SceneBindings.cpp"
   "Api/Scene/SceneEnvironmentBindings.cpp"
   "Api/Scene/SceneNodeComponentBindings.cpp"
   "Api/Scene/SceneNodeBindings.cpp"
-  "Api/Scene/SceneNodeRenderableBindings.cpp"
   "Api/Scene/SceneNodeScriptingBindings.cpp"
+  "Api/Scene/ShownNodes.cpp"
   "Bindings/ScriptPhase.cpp"
   "Bindings/ScriptTables.cpp"
   "Bindings/Vocabulary/Permit.cpp"

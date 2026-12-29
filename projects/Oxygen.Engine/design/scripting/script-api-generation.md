@@ -105,7 +105,7 @@ with 393 functions that Luau calls.
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The name of each setting                 | `source_radius` stands in seven places of [one file](https://github.com/abdes/DroidNet/blob/3e4fb9b0c4f3257b2e83c063d0eda9442dc34dd2/projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeLightBindings.cpp) |
 | The check of the phase                   | `RejectFixedSimulationWithNil` is written nine times, in [nine files of physics](../../src/Oxygen/Scripting/Api/Physics)                                                                                                          |
-| What happens when a thing is gone        | Each function for [what a node shows](../../src/Oxygen/Scripting/Api/Scene/SceneNodeRenderableBindings.cpp) begins with it                                                                                                        |
+| What happens when a thing is gone        | Each function for [the scripts of a node](../../src/Oxygen/Scripting/Api/Scene/SceneNodeScriptingBindings.cpp) begins with it                                                                                                     |
 | Each word of a choice, once for each way | `MobilityToString` and `TryParseMobility`, in the same file                                                                                                                                                                       |
 | The type of each function, as a text     | 336 texts. None is compared with what the C++ function takes                                                                                                                                                                      |
 
@@ -630,7 +630,7 @@ no conversion for a pointer. The build stops with
 
 The code departs from this design in these places:
 
-- **These areas are written by hand:** what a node shows, its script slots, the
+- **These areas are written by hand:** the script slots of a node, the
   environment, physics, content and input. Their mistakes are mostly answers
   ([#263](https://github.com/abdes/DroidNet/issues/263)), and physics has no
   definitions ([#270](https://github.com/abdes/DroidNet/issues/270)). The
@@ -667,6 +667,7 @@ The code departs from this design in these places:
 | D17 | One handle for each thing                                                                  | Every game keeps tables by node: who is selected, who was hit                                                                                                         | A new handle for each answer, which are equal and still two keys. Such a table finds nothing, and nobody says why. Or an identifier to use as the key: a second way to name the same thing                         |
 | D18 | An area that is a thing is an object, and one that is a collection of functions is a table | `oxygen.time` has fields as a node has, and `oxygen.math` has functions                                                                                               | Tables for all. What can be read would be a function there, and a field on a node                                                                                                                                  |
 | D19 | An operator has no second name                                                             | [One way for each thing](script-api.md#how-the-api-is-made)                                                                                                           | `quat_mul` beside `*`                                                                                                                                                                                              |
+| D20 | A property can be only set: `\write_only`                                                  | Something that is said to many things has no value to read. The checker and the running script both say so                                                            | A method `set_material`. The same thing would be a field on one surface and a method on many                                                                                                                       |
 
 **The simplest alternative** is to go on by hand, and to share the helpers that
 are written several times today. It removes the copies of a check. It does not
@@ -848,6 +849,7 @@ compiler, and the others by the generator:
 | `std::optional<T>`          | `T?`                            | As for `T`                                                          | Yes                            |
 | `WhileThere<T>`             | `T`                             | Only given to a script                                              | Yes                            |
 | `OrNil<Handle>`             | The handle, or `nil`            | That the script has written one of them                             | Yes                            |
+| `MayLeaveOut<T>`            | As for `T?`                     | That it is not a written `nil`                                      | Yes                            |
 | `std::variant` of settings  | Table                           | As for settings, and that the present kind has them                 | Yes                            |
 | `std::variant<A, B>`        | `A \| B`                        | Two that look the same in Luau are refused by the compiler          | Yes                            |
 | Handle                      | Its name, such as `SceneNode`   | The kind                                                            | Yes                            |

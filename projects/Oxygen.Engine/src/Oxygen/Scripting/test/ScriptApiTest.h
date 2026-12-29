@@ -8,12 +8,18 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Input/Action.h>
+#include <Oxygen/Input/InputSnapshot.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scene/Scene.h>
@@ -27,6 +33,15 @@ namespace oxygen::scripting::test {
 class ScriptApiTest : public ScriptingModuleTest {
 protected:
   enum class RunIn : std::uint8_t { kFrameStart, kGameplay, kSceneMutation };
+
+  //! Shows the scene in this part of a window. An update has seen it then.
+  auto ShowPicture(const ViewPort& picture) -> void { picture_ = picture; }
+
+  //! Puts the mouse somewhere in the window, maybe over a UI.
+  auto PlaceMouse(const oxygen::input::MouseState& mouse) -> void
+  {
+    mouse_ = mouse;
+  }
 
   //! Runs the hook of `source` for one phase, with a scene that has one node,
   //! "Lantern". The script has `refuses(expected, call)`, which checks that a
@@ -46,6 +61,18 @@ protected:
     auto context = engine::FrameContext {};
     context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
     context.SetScene(observer_ptr { scene.get() });
+    if (picture_) {
+      context.SetMainPicture(picture_);
+      scene->Update();
+    }
+    if (mouse_) {
+      context.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
+      context.SetInputSnapshot(
+        std::make_shared<const oxygen::input::InputSnapshot>(
+          std::vector<std::shared_ptr<oxygen::input::Action>> {}, *mouse_),
+        Tag::Get());
+      context.SetCurrentPhase(core::PhaseId::kFrameStart, Tag::Get());
+    }
     const auto frame = observer_ptr { &context };
     auto loop = co::testing::TestEventLoop {};
     switch (phase) {
@@ -64,6 +91,9 @@ protected:
   }
 
 private:
+  std::optional<ViewPort> picture_;
+  std::optional<oxygen::input::MouseState> mouse_;
+
   static constexpr auto kRefuses = std::string_view { R"lua(
 function refuses(expected, call)
   local ok, message = pcall(call)

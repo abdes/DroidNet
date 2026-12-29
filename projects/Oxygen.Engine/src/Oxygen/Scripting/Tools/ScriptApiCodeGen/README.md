@@ -19,17 +19,18 @@ in [the script API](../../Api/README.md#change-something).
 
 What a script sees follows from the names in C++:
 
-| C++                                              | Script                                |
-| ------------------------------------------------ | ------------------------------------- |
-| `QuatNormalize(now, q)` in the namespace `math`  | `oxygen.math.quat_normalize(q)`       |
-| `DetachLight(now, self)`                         | `node:detach_light()`                 |
-| `GetKind(now, self)`                             | `light.kind`, which is only read      |
-| `SetName(now, self, name)` with a `GetName`      | `node.name = name`                    |
-| `GetSettings(now, self)` and `SetSettings`       | `light.range = 12`, and `light:set{}` |
-| `kWorld` in the namespace `conventions`          | `oxygen.conventions.world`            |
-| `kTime` right in `api`, of a class with a handle | The object `oxygen.time`              |
-| `Script(state)` right in `api`                   | `oxygen.script{}`                     |
-| `Mat4Mul(now, a, b)` with `\operator Mat4.__mul` | `a * b`, and nothing else             |
+| C++                                              | Script                                     |
+| ------------------------------------------------ | ------------------------------------------ |
+| `QuatNormalize(now, q)` in the namespace `math`  | `oxygen.math.quat_normalize(q)`            |
+| `DetachLight(now, self)`                         | `node:detach_light()`                      |
+| `GetKind(now, self)`                             | `light.kind`, which is only read           |
+| `SetName(now, self, name)` with a `GetName`      | `node.name = name`                         |
+| `SetMaterial(now, self, m)` with `\write_only`   | `surfaces.material = m`, which is only set |
+| `GetSettings(now, self)` and `SetSettings`       | `light.range = 12`, and `light:set{}`      |
+| `kWorld` in the namespace `conventions`          | `oxygen.conventions.world`                 |
+| `kTime` right in `api`, of a class with a handle | The object `oxygen.time`                   |
+| `Script(state)` right in `api`                   | `oxygen.script{}`                          |
+| `Mat4Mul(now, a, b)` with `\operator Mat4.__mul` | `a * b`, and nothing else                  |
 
 Every field of a settings struct is there for scripts, and a new one is too. To
 keep one from them, the header of the API says so:

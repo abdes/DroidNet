@@ -10,12 +10,16 @@
 
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/VariantHelpers.h>
+#include <Oxygen/Core/Constants.h>
+#include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraType.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scripting/Api/Scene/Cameras.h>
 #include <Oxygen/Scripting/Api/Scene/ComponentSettings.h>
 #include <Oxygen/Scripting/Api/Scene/Generated.Cameras.h> // IWYU pragma: keep
+#include <Oxygen/Scripting/Api/Scene/Rays.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Changes.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Refusal.h>
@@ -44,6 +48,31 @@ namespace {
   {
     return PresentSettings<CameraSettings>(node.GetCamera<PerspectiveCamera>(),
       node.GetCamera<OrthographicCamera>());
+  }
+
+  //! What `look(camera, picture)` answers for the camera of the node. Nothing
+  //! without a picture, or before an update has seen the node.
+  template <typename Look>
+  auto InPicture(const Asking& now, const SceneNode& node, const Look& look)
+    -> decltype(look(
+      std::declval<const PerspectiveCamera&>(), std::declval<ViewPort>()))
+  {
+    const auto frame = now.Frame();
+    const auto place
+      = frame != nullptr ? frame->GetMainPicture() : std::nullopt;
+    if (!place || !node.GetTransform().GetWorldPosition()) {
+      return std::nullopt;
+    }
+    // Points are counted from the picture, wherever it is in the window.
+    const auto picture
+      = ViewPort { .width = place->width, .height = place->height };
+    if (const auto camera = node.GetCameraAs<PerspectiveCamera>()) {
+      return look(camera->get(), picture);
+    }
+    if (const auto camera = node.GetCameraAs<OrthographicCamera>()) {
+      return look(camera->get(), picture);
+    }
+    return std::nullopt;
   }
 
 } // namespace
@@ -105,6 +134,26 @@ auto SetSettings(const Changing& /*now*/, Camera& self,
         const OrthographicCameraSettings& changed) -> Result<void, Failure> {
         return SetWith(node.GetCamera<OrthographicCamera>(), changed);
       },
+    });
+}
+
+auto ScreenPointToRay(const Asking& now, const Camera& self, const Vec3& point)
+  -> std::optional<Ray>
+{
+  return InPicture(now, self.Node(),
+    [&point](
+      const auto& camera, const ViewPort& picture) -> std::optional<Ray> {
+      return Ray { camera.ScreenPointToRay(Vec2 { point }, picture) };
+    });
+}
+
+auto WorldToScreen(const Asking& now, const Camera& self, const Vec3& position)
+  -> std::optional<Vec3>
+{
+  return InPicture(now, self.Node(),
+    [&position](
+      const auto& camera, const ViewPort& picture) -> std::optional<Vec3> {
+      return camera.WorldToScreen(position, picture);
     });
 }
 

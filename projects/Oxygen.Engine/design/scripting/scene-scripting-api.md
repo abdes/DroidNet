@@ -32,21 +32,27 @@ before the ship moved, it would grip beside it.
 
 ## What happens
 
-| #   | Situation                                                            | What the script does and gets                                                                        |
-| --- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| O1  | It wants the lamp that belongs to it                                 | It has a [parameter](script-parameters.md) for a node, and the scene names the lamp                  |
-| O2  | It wants all crates of the ship that is at the quay                  | It asks for a name pattern, below this ship, and gets a list                                         |
-| O3  | The ship leaves, and the script asks again                           | An empty list, and not the crates of the whole harbour                                               |
-| O4  | It asks where the hook and the crate are, while others move the ship | Both places are from the last picture, so they fit together                                          |
-| O5  | It takes a crate off the ship                                        | It gives it another parent. The crate stays where it is                                              |
-| O6  | It lets the crate fall into the water, where it is nobody's          | It gives it no parent. The crate is a root of the scene                                              |
-| O7  | It makes a new crate                                                 | An empty node, that it places and gives a form and a material                                        |
-| O8  | It removes a ship on which others have put crates                    | The crates go with the ship, unless it has hung them elsewhere before                                |
-| O9  | It removes its own node                                              | The rest of its hook still runs, with a node that is gone. Then the script is told that it has ended |
-| O10 | It hides the hook                                                    | The hook and all below it are not drawn, and are still there                                         |
-| O11 | It switches to the camera in the driver's cabin                      | The next picture is taken from there                                                                 |
-| O12 | It wants a whole crane, and not one node                             | It asks for an instance of the crane's scene, with its scripts                                       |
-| O13 | It makes it evening                                                  | It changes the sun, which is a lamp like others, and the sky                                         |
+| #   | Situation                                                                      | What the script does and gets                                                                        |
+| --- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| O1  | It wants the lamp that belongs to it                                           | It has a [parameter](script-parameters.md) for a node, and the scene names the lamp                  |
+| O2  | It wants all crates of the ship that is at the quay                            | It asks for a name pattern, below this ship, and gets a list                                         |
+| O3  | The ship leaves, and the script asks again                                     | An empty list, and not the crates of the whole harbour                                               |
+| O4  | It asks where the hook and the crate are, while others move the ship           | Both places are from the last picture, so they fit together                                          |
+| O5  | It takes a crate off the ship                                                  | It gives it another parent. The crate stays where it is                                              |
+| O6  | It lets the crate fall into the water, where it is nobody's                    | It gives it no parent. The crate is a root of the scene                                              |
+| O7  | It makes a new crate                                                           | It is there with its place, its form and its material, or it is not made                             |
+| O8  | It removes a ship on which others have put crates                              | The crates go with the ship, unless it has hung them elsewhere before                                |
+| O9  | It removes its own node                                                        | The rest of its hook still runs, with a node that is gone. Then the script is told that it has ended |
+| O10 | It hides the hook                                                              | The hook and all below it are not drawn, and are still there                                         |
+| O11 | It switches to the camera in the driver's cabin                                | The next picture is taken from there                                                                 |
+| O12 | It wants a whole crane, and not one node                                       | It asks for an instance of the crane's scene, with its scripts                                       |
+| O13 | It makes it evening                                                            | It changes the sun, which is a lamp like others, and the sky                                         |
+| O14 | It wants one more of the same enemy                                            | A copy with all that hangs below it. Its scripts start, and know nothing of the first one            |
+| O15 | It paints a ship that has forty nodes                                          | It says it once, for the ship                                                                        |
+| O16 | It shows where a crane will stand, as a ghost                                  | All of the crane gets one material, and `nil` takes it back                                          |
+| O17 | It changes only what was painted red                                           | It names the material, and not the parts                                                             |
+| O18 | The player points at the quay with the mouse, to say where a crane shall stand | It asks for the ray under the mouse, and where the ray meets the ground                              |
+| O19 | It writes a name over a sailor                                                 | It asks where the head of the sailor is in the picture                                               |
 
 ## The idea
 
@@ -57,6 +63,11 @@ before the ship moved, it would grip beside it.
   [wait for the engine](#where-a-node-is).
 - What is on a node is reached through the node. The camera, the lamp and the
   form have no life of their own.
+- A script works with **things**, and not with nodes. An imported ship can have
+  forty nodes, and its author still says "the ship". So what is said to a node
+  about how it looks is for all that hangs below it.
+- `nil` always means **as it was made**. Whoever has painted, hidden or replaced
+  something takes it back without knowing how it was.
 
 ```mermaid
 flowchart TB
@@ -78,6 +89,7 @@ flowchart TB
 - **Query**: a path pattern that can be asked again and again.
 - **Surface**: a part of a form that has
   [one material](../content/geometry-asset.md).
+- **Selection**: surfaces of a thing, to be changed together.
 - **Environment**: sky, fog, light of the sky and exposure of the scene.
 
 ## Design
@@ -98,13 +110,14 @@ They always speak of the scene that is running in this frame.
 `oxygen.scene` is the scene that runs. It is an object like a node, with
 functions and fields:
 
-| What                          | How                                                                                                                   |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `scene:create("Crate", ship)` | A new, empty node, below a parent or as a root                                                                        |
-| `scene:destroy(crate)`        | Removes a node with [all below it](#changing-the-tree)                                                                |
-| `scene:query("**/Crate")`     | [Finds nodes](#finding-nodes)                                                                                         |
-| `scene.active_camera`         | The [camera](#cameras) of the picture. `scene:set_active_camera` changes it, since a node without a camera is refused |
-| `scene.environment`           | [The sky and the air](#environment)                                                                                   |
+| What                           | How                                                                                                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `scene:create("Crate", { … })` | Makes a node, [complete from the beginning](#changing-the-tree)                                                       |
+| `scene:copy(enemy, { … })`     | [One more of the same](#changing-the-tree), with all below it                                                         |
+| `scene:destroy(crate)`         | Removes a node with [all below it](#changing-the-tree)                                                                |
+| `scene:query("**/Crate")`      | [Finds nodes](#finding-nodes)                                                                                         |
+| `scene.active_camera`          | The [camera](#cameras) of the picture. `scene:set_active_camera` changes it, since a node without a camera is refused |
+| `scene.environment`            | [The sky and the air](#environment)                                                                                   |
 
 A script can keep it, at the top of its file for example. It always means the
 scene that runs, also after the game has gone to another one.
@@ -227,8 +240,31 @@ is not moved this way.
 
 This is allowed in [scene mutation](script-api.md#when-what-is-allowed) only.
 
-- **Make**: `scene:create` gives an empty node, below a parent or as a root
-  (O7).
+- **Make**: `scene:create` gives a node with all that the script names (O7):
+
+  ```lua
+  local crate = oxygen.scene:create("Crate", {
+    parent = quay,
+    local_position = spot,
+    geometry = "cube",
+    material = self.params.wood,
+  })
+  ```
+
+  The names are those of the [fields of a node](#where-a-node-is), and all can
+  be left out. The assets are found before the node is made. So a mistake in one
+  of them leaves nothing half made in the scene.
+
+- **Copy**: `scene:copy` gives one more of a node, with all below it: what it
+  shows, its lights and cameras, and its scripts, which start anew (O14). A
+  script parameter that names a node inside the thing names the one in the copy.
+  The copy hangs beside the original and at the same place, and takes the same
+  settings as `create`, and a `name`:
+
+  ```lua
+  local enemy = oxygen.scene:copy(self.params.enemy, { local_position = spot })
+  ```
+
 - **Hang elsewhere**: `node:set_parent`, which takes `nil` for a root. The node
   stays where it is in the world (O5), or keeps its local place if the script
   asks for that. It stays where all edits so far have put it, also those of this
@@ -244,8 +280,11 @@ hook normally, and gets [`on_destroy`](script-instances.md#hooks) afterwards
 
 ### Hiding, and instances
 
-`set_visible(false)` hides a node and all below it that does not say otherwise
-(O10). It still moves, collides and runs its scripts.
+`ship.visible = false` hides a node and all below it that does not say otherwise
+(O10). `nil` makes a node follow its parent again. What is hidden still moves,
+collides and runs its scripts. `casts_shadows` and `receives_shadows` work in
+the same way. Reading one of them gives what was set last, also in the same
+frame.
 
 An instance is
 [another scene, placed below a node](../runtime/live-instances.md) (O12). A
@@ -255,38 +294,72 @@ stands there.
 
 ### What a node shows
 
-A node shows one [geometry](content-scripting-api.md#a-form-that-is-made). A
-script sets it with `renderable_set_geometry`, and gives an asset, or one of the
-words for simple forms, such as `"sphere"`. A word that is not one of them is a
-mistake, and never becomes a cube.
-
-A geometry has surfaces, and each has a material, a visibility and a shadow of
-its own. A node can put its own values in place of those of the geometry, and
-take them back:
+A node shows one [geometry](content-scripting-api.md#a-form-that-is-made). It is
+a field:
 
 ```lua
-local Crate = oxygen.script {
-  params = { paint = oxygen.param.asset { kind = "material" } },
-}
-
-function Crate:on_start()
-  local paint = self.params.paint and oxygen.assets.get_material(self.params.paint)
-  local surfaces = self.node:renderable_get_surface_ids()
-  if paint and surfaces then
-    self.node:renderable_set_material_override(surfaces[1], paint)
-  end
-end
-
-return Crate
+node.geometry = "sphere"              -- a simple form
+node.geometry = self.params.hull      -- a geometry that is loaded
+node.geometry = nil                   -- nothing any more
 ```
 
-A surface is named by its identifier, as text, and not by a number. A number
-would mean another surface after the model was changed. What counts is for all
-LODs and submeshes that use the surface.
+A word that is no form is a mistake, and never becomes a cube.
 
-The LOD can be [chosen by the geometry](../content/geometry-asset.md), or by a
-rule that the script sets: a fixed one, by distance, or by the error on the
-screen.
+**How a thing looks is set through a selection.** `ship:surfaces()` is all
+surfaces of the ship, however many nodes it has (O15). What is set on it holds
+for each of them:
+
+```lua
+local Shipyard = oxygen.script {
+  params = {
+    ship = oxygen.param.node { description = "Ship in the dock" },
+    old_paint = oxygen.param.asset { kind = "material" },
+    new_paint = oxygen.param.asset { kind = "material" },
+    ghost = oxygen.param.asset { kind = "material" },
+  },
+}
+
+function Shipyard:show_as_ghost(is_ghost)
+  self.params.ship:surfaces().material = if is_ghost then self.params.ghost else nil
+end
+
+function Shipyard:repaint()
+  self.params.ship:surfaces(self.params.old_paint).material = self.params.new_paint
+end
+
+return Shipyard
+```
+
+| Field of a selection | It says                    | `nil`               |
+| -------------------- | -------------------------- | ------------------- |
+| `material`           | What the surfaces wear     | What each came with |
+| `visible`            | Whether they are drawn     | What each came with |
+| `casts_shadows`      | Whether they throw shadows | What each came with |
+
+**A script selects by the material** that the surfaces came with (O17), whatever
+they wear now. So it finds them again after it has painted them. A material is
+an [asset](content-scripting-api.md#what-comes-with-the-scene), which holds when
+something is renamed. The name of a surface does not serve for this: it comes
+from the file of the model, where it can be missing, or stand there twice.
+
+**A selection is a question, and not a list.** It looks at the thing each time
+it is used, so it can be kept, and still holds after the ship has got a new
+mast. It can only be set: ten surfaces can wear ten materials, and there would
+be no true answer to read. `ship:surfaces():all()` gives the surfaces one by
+one, to look at them or to treat one differently. Each has the same three
+fields, to read too, and `node`, `name` and `id`.
+
+**What hangs on a thing is a part of it.** An enemy is painted with the weapon
+in its hand. Crates on a ship become ghosts with the ship. Who does not want
+this selects by a material.
+
+`world_bounds` is the room that the whole thing takes in the world, as of the
+last update: `min`, `max` and `center`. A bar over the head of an enemy stands
+at its `max.z`. It is `nil` as long as nothing of it shows anything.
+
+The level of detail is [chosen by the geometry](../content/geometry-asset.md). A
+script can set `lod_policy` instead: a fixed level, by distance, or by the size
+in the picture.
 
 ### Cameras
 
@@ -308,6 +381,46 @@ that the camera fills, and `nil` is the whole.
 
 `scene:set_active_camera` chooses the camera of the picture (O11). It answers
 `false`, and changes nothing, if the node has none.
+
+### Between the picture and the scene
+
+A player points at the picture, and the script has to know what is meant in the
+scene (O18). It takes three lines, as in other engines:
+
+```lua
+local mouse = oxygen.input.mouse.position
+local ray = mouse and eye.camera:screen_point_to_ray(mouse)
+local place = ray and ray:hit_plane(vector.zero, vector.create(0, 0, 1))
+```
+
+| A script writes                     | It gets                                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `oxygen.input.mouse.position`       | Where the mouse is in the picture, also over a panel. `nil` when it is outside               |
+| `oxygen.input.mouse.is_over_ui`     | Whether a user interface has the mouse                                                       |
+| `camera:screen_point_to_ray(point)` | A ray with an `origin` and a `direction`, whose length is 1. Physics takes the same two      |
+| `ray:hit_plane(point, normal)`      | Where the ray meets a plane, such as the ground. `nil` when it does not                      |
+| `camera:world_to_screen(position)`  | The way back (O19): `x` and `y` in the picture, and in `z` how far ahead of the camera it is |
+
+**A place in the picture is counted in pixels from its top left corner.** They
+are the pixels of the window. When the renderer draws fewer of them, nothing
+changes for a script. Bars beside the picture do not belong to it.
+
+**All of this is about the picture that the player sees**, which is the last
+one. So a script that moves the camera and then asks gets what was under the
+mouse when the player clicked.
+
+**A panel over the scene takes clicks, and hides nothing.** A click on a button
+is for the button, and no action of the game happens. The position goes on, so a
+crane in the hand follows the mouse behind the panel. A script that reacts to
+what is under the mouse, or to a key that means it, asks `mouse.is_over_ui`
+first. Which panel takes what is decided by the user interface, for each event.
+
+**What is behind the camera has no place in the picture**, and `world_to_screen`
+answers `nil`. What is beside the picture has one: an arrow at the edge can
+point to a ship that is out of view.
+
+What a ray hits of the things in the scene is a question to
+[physics](physics-scripting-api.md).
 
 ### Lights
 
@@ -383,16 +496,11 @@ for the next ship.
 
 The code departs from this design in these places:
 
-- **A text is taken for any material.** `renderable_set_material_override` with
-  the reference of an asset, or with any word, answers `true`, and the surface
-  gets a white material that was made for this word
-  ([#264](https://github.com/abdes/DroidNet/issues/264)).
-- **A node cannot be hidden** (O10)
-  ([#271](https://github.com/abdes/DroidNet/issues/271)).
+- **A material has no values for one object.** To let one enemy flash red takes
+  another whole material. A tint, a glow and an opacity will be fields of a
+  selection ([VX-MATERIAL-03](../../ROADMAP.md#vx-material-03)).
 - **A script cannot place an instance** (O12)
   ([#271](https://github.com/abdes/DroidNet/issues/271)).
-- **A form is set on a node that is gone**, and the answer is `true`
-  ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **A script that is added never runs**
   ([#240](https://github.com/abdes/DroidNet/issues/240)). It is given as a path
   of a file, and not as an asset. A value that is set is not checked.
@@ -416,12 +524,30 @@ Errors and settings that are taken in part are listed in the
 | D8  | Reading and making are two functions                                                                 | Looking at the fog must not make fog                                                                                                                                                                               | One function that makes what is missing                                                                                                                                     |
 | D9  | The scene is an object, and creates and destroys nodes                                               | It owns them; a node is only a handle. Like each thing, it has functions and fields                                                                                                                                | A table of functions, as for `oxygen.math`. `destroy` on the node: what makes a node and what ends it would stand in two places                                             |
 | D10 | A query is the only way to find nodes                                                                | One thing to learn. `first` stops as early as a function of its own would                                                                                                                                          | `find_one`, `find_many`, `count` and `exists` beside it, which all took a pattern and a place                                                                               |
+| D11 | What is said about the look of a node is for all below it                                            | An imported model has as many nodes as its artist liked. The author of a script means the whole thing                                                                                                              | For one node. Every script would walk over the tree itself, and miss a part                                                                                                 |
+| D12 | Surfaces are selected by the material that they came with                                            | It is an asset, so it is safe when files change, and a surface is the part of a mesh that wears one material                                                                                                       | By their names, which files repeat or leave out; by identifiers, which no author can read; by numbers, which change with the model                                          |
+| D13 | A selection can only be set                                                                          | There is no one answer for many surfaces                                                                                                                                                                           | To give the value when all have the same, and `nil` if not. `nil` means something else already                                                                              |
+| D14 | `nil` as a material to select by is a mistake                                                        | A parameter that nobody has set would paint the whole ship                                                                                                                                                         | To take it as if it was left out                                                                                                                                            |
+| D15 | A node is made complete, in one call                                                                 | Nothing half made is ever in the scene, and nobody has to clean up after a mistake                                                                                                                                 | An empty node, that is filled line by line                                                                                                                                  |
+| D16 | A place in the picture is in pixels of the window, from the top left                                 | Authors know it from other engines, and it is what an interface over the scene is laid out in                                                                                                                      | A part of the picture, from 0 to 1. Every author would multiply by a size first; pixels of what the renderer draws, which change with a setting of the player               |
+| D17 | What has no place in the picture is `nil`                                                            | A name of somebody behind the player cannot appear by mistake, and the checker reports who forgets it                                                                                                              | A number that means nothing, with a second answer that says so                                                                                                              |
+| D18 | Where the mouse is and who has it are two questions                                                  | A chair in the hand goes on following the mouse when a panel is in the way                                                                                                                                         | No position over a panel. The chair would vanish each time, and a game has many panels                                                                                      |
 
 ## Limits
 
+- **A copy has no body.** Physics is not a part of the node. A script gives the
+  copy [a body of its own](physics-scripting-api.md#bodies).
+- **A copy is ready when its original is.** While a script is still compiled
+  from its text, a copy of its node does not get it. This does not happen with
+  cooked scripts.
 - **A search walks over nodes.** `**/Crate` looks at each node of the scene, and
   a path without `**` only at the branches that fit. A script that searches in
   every frame keeps the nodes instead.
+- **A script learns where the mouse points, and not at which node.** Without a
+  body there is nothing for a ray of physics to hit. What is seen under the
+  mouse, and an outline around it, are the rest of
+  [RT-08](../../ROADMAP.md#rt-08).
+- **There is one picture.** The mouse and the cameras answer for the main view.
 - **There is no event for a change of the scene.** Nobody tells a script that a
   node was made or removed. The names `scene.…` are
   [kept](script-events.md#names) for it.

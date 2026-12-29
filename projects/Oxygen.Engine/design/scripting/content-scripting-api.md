@@ -97,10 +97,7 @@ local Crate = oxygen.script {
 }
 
 function Crate:apply(material)
-  local surfaces = self.node:renderable_get_surface_ids()
-  if surfaces then
-    self.node:renderable_set_material_override(surfaces[1], material)
-  end
+  self.node:surfaces().material = material
 end
 
 function Crate:repaint(reference)
@@ -176,7 +173,7 @@ a `half_height` of `height / 2 - radius`.
 **Two forms are different things**, also when they are made with the same words
 (M8). A script that needs the same box a hundred times makes it once, and gives
 it to a hundred nodes. The short words of
-[`renderable_set_geometry`](scene-scripting-api.md#what-a-node-shows) do this by
+[`node.geometry`](scene-scripting-api.md#what-a-node-shows) do this by
 themselves: there is one sphere for all.
 
 `create_material_with_base_color` makes a plain material with a colour.

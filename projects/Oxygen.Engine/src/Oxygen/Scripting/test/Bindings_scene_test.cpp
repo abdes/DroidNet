@@ -83,13 +83,11 @@ function on_scene_mutation()
       assets.create_procedural_geometry(kind, nil),
       assets.create_procedural_geometry(kind, {}),
       kind,
-      "proc/" .. kind,
     }
-    for variant = 1, 5 do
-      local node = oxygen.scene:create(native .. "_" .. variant, nil)
-      if geometries[variant] == nil or not node:renderable_set_geometry(geometries[variant]) then
-        error("canonical procedural route failed: " .. native .. "_" .. variant)
-      end
+    for variant = 1, 4 do
+      local node = oxygen.scene:create(native .. "_" .. variant)
+      assert(geometries[variant] ~= nil)
+      node.geometry = geometries[variant]
     end
   end
 end
@@ -106,7 +104,7 @@ end
     module, observer_ptr<engine::FrameContext> { &context });
   ASSERT_FALSE(context.HasErrors());
   const auto roots = scene->GetRootNodes();
-  ASSERT_EQ(roots.size(), 55U);
+  ASSERT_EQ(roots.size(), 44U);
   for (auto node : roots) {
     const auto name = node.GetName();
     SCOPED_TRACE(name);
@@ -132,8 +130,8 @@ NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationNodeRotationsAreMathQuaternions)
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local omath = oxygen.math
-  local source = oxygen.scene:create("Source", nil)
-  local target = oxygen.scene:create("Target", nil)
+  local source = oxygen.scene:create("Source")
+  local target = oxygen.scene:create("Target")
   local turn = omath.quat_from_euler_xyz(0, 0, math.rad(90))
   source.local_rotation = turn
   -- World rotations are valid only once the scene updates its transforms;
@@ -189,10 +187,9 @@ function on_scene_mutation()
   }
   for _, request in ipairs(requests) do
     local geometry = oxygen.assets.create_procedural_geometry(request[2], request[3])
-    local node = oxygen.scene:create(request[1], nil)
-    if geometry == nil or not node:renderable_set_geometry(geometry) then
-      error("named procedural options failed: " .. request[1])
-    end
+    local node = oxygen.scene:create(request[1])
+    assert(geometry ~= nil)
+    node.geometry = geometry
   end
 end
 )lua" },
@@ -235,40 +232,6 @@ end
     }
     ExpectMeshBuffers(*geometry, *expected);
   }
-}
-
-NOLINT_TEST_F(SceneBindingsTest,
-  OnSceneMutationUnknownGeometryTokensReturnFalseAndRetainGeometry)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local node = oxygen.scene:create("GeometryRejection", nil)
-  if node:renderable_set_geometry("proc/unknown") ~= false or node:has_renderable() then
-    error("unknown token fabricated geometry")
-  end
-  if not node:renderable_set_geometry("capsule") then error("capsule failed") end
-  for _, token in ipairs({ "", "proc/unknown", "geo://cube_v1", "sphere2", "proc/sphere2" }) do
-    local ok, result = pcall(function() return node:renderable_set_geometry(token) end)
-    if not ok or result ~= false then error("unknown geometry token did not return false") end
-    if node:renderable_get_geometry() ~= "proc/capsule" then
-      error("failed geometry assignment replaced the previous capsule")
-    end
-  end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "unknown_geometry_rejection" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-  auto scene = std::make_shared<scene::Scene>("unknown_geometry_rejection");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  ASSERT_FALSE(context.HasErrors());
 }
 
 NOLINT_TEST_F(SceneBindingsTest,
@@ -409,7 +372,7 @@ NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationSceneNodeScriptingBindingsWork)
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene:create("ScriptHost", nil)
+  local node = scene:create("ScriptHost")
   if node == nil then error("node create failed") end
   if not node:attach_scripting() then error("attach_scripting failed") end
   if not node:has_scripting() then error("has_scripting false") end
@@ -468,7 +431,7 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene:create("ScriptHostStale", nil)
+  local node = scene:create("ScriptHostStale")
   if node == nil then error("node create failed") end
   if not node:attach_scripting() then error("attach_scripting failed") end
 
@@ -511,245 +474,6 @@ end
 }
 
 NOLINT_TEST_F(SceneBindingsTest,
-  OnSceneMutationSceneRenderableBindingsGeometryMaterialMarshallingWorks)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local scene = oxygen.scene
-  local node = scene:create("RenderableHost", nil)
-  if node == nil then error("node create failed") end
-
-  if not node:renderable_set_geometry("proc/cube") then
-    error("set geometry failed")
-  end
-  if not node:has_renderable() then error("has_renderable false") end
-
-  local geometry = node:renderable_get_geometry()
-  if geometry ~= "proc/cube" then error("geometry token mismatch") end
-
-  local surfaces = node:renderable_get_surface_ids()
-  if surfaces == nil or #surfaces ~= 1 then error("surface ids missing") end
-  local surface = surfaces[1]
-
-  if not node:renderable_set_material_override(surface, "mat://override_v1") then
-    error("set material override failed")
-  end
-
-  local resolved_override = node:renderable_resolve_submesh_material(1, 1)
-  if resolved_override ~= "mat://override_v1" then
-    error("resolve override mismatch")
-  end
-
-  if not node:renderable_clear_material_override(surface) then
-    error("clear material override failed")
-  end
-
-  local resolved_default = node:renderable_resolve_submesh_material(1, 1)
-  if resolved_default == nil then error("resolved default material missing") end
-
-  if node:renderable_set_material_override("not-a-surface", "mat://x") then
-    error("expected surface id check for set_material_override")
-  end
-
-  if not node:renderable_set_casts_shadows_override(surface, false) then
-    error("set casts shadows override failed")
-  end
-  if node:renderable_submesh_casts_shadows(1, 1) then
-    error("casts shadows override not applied")
-  end
-  if not node:renderable_clear_casts_shadows_override(surface) then
-    error("clear casts shadows override failed")
-  end
-  if not node:renderable_submesh_casts_shadows(1, 1) then
-    error("casts shadows default not restored")
-  end
-
-  if not node:renderable_set_visibility_override(surface, false) then
-    error("set visibility override failed")
-  end
-  if node:renderable_is_submesh_visible(1, 1)
-    or node:renderable_submesh_casts_shadows(1, 1) then
-    error("a hidden surface must neither draw nor cast")
-  end
-  if not node:renderable_clear_visibility_override(surface) then
-    error("clear visibility override failed")
-  end
-  if not node:renderable_is_submesh_visible(1, 1) then
-    error("visibility default not restored")
-  end
-
-  local call_ok_bool, ok_bool = pcall(function()
-    return node:renderable_set_visibility_override(surface, 1)
-  end)
-  if not call_ok_bool then
-    error("set_visibility_override must not throw on invalid type")
-  end
-  if ok_bool then
-    error("expected boolean type check for set_visibility_override")
-  end
-
-  if node:renderable_get_lod_policy().kind ~= "fixed" then
-    error("expected the default fixed LOD policy")
-  end
-  if not node:renderable_set_lod_policy_override({
-    kind = "distance", hysteresis_ratio = 0.25, thresholds = { 2, 4 } }) then
-    error("set lod policy override failed")
-  end
-  local policy = node:renderable_get_lod_policy()
-  if policy.kind ~= "distance" or #policy.thresholds ~= 2
-    or policy.thresholds[2] ~= 4 then
-    error("lod policy override mismatch")
-  end
-  if not node:renderable_clear_lod_policy_override() then
-    error("clear lod policy override failed")
-  end
-  if node:renderable_get_lod_policy().kind ~= "fixed" then
-    error("default lod policy not restored")
-  end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_renderable_marshalling_roundtrip" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  if (context.HasErrors()) {
-    const auto errors = context.GetErrors();
-    FAIL() << (errors.empty() ? std::string("unknown scripting error")
-                              : errors.front().message);
-  }
-}
-
-NOLINT_TEST_F(SceneBindingsTest,
-  OnSceneMutationSceneRenderableBindingsAcceptAssetsUserdataHandles)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local assets = oxygen.assets
-  local scene = oxygen.scene
-  local node = scene:create("RenderableUserdataHost", nil)
-  if node == nil then error("node create failed") end
-
-  local geometry = assets.create_procedural_geometry("cube")
-  if geometry == nil then error("procedural geometry missing") end
-  if geometry:type_name() ~= "GeometryAsset" then error("unexpected geometry type") end
-  if not node:renderable_set_geometry(geometry) then
-    error("set geometry userdata failed")
-  end
-
-  local got_geometry = node:renderable_get_geometry()
-  if got_geometry == nil then error("get geometry userdata missing") end
-  if got_geometry:type_name() ~= "GeometryAsset" then
-    error("get geometry userdata type mismatch")
-  end
-
-  local material = assets.create_default_material()
-  if material == nil then error("default material missing") end
-  if material:type_name() ~= "MaterialAsset" then error("unexpected material type") end
-  local surface = node:renderable_get_surface_ids()[1]
-  if not node:renderable_set_material_override(surface, material) then
-    error("set material userdata failed")
-  end
-
-  local resolved = node:renderable_resolve_submesh_material(1, 1)
-  if resolved == nil then error("resolved material userdata missing") end
-  if resolved:type_name() ~= "MaterialAsset" then
-    error("resolved material userdata type mismatch")
-  end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_renderable_userdata_handles" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  if (context.HasErrors()) {
-    const auto errors = context.GetErrors();
-    FAIL() << (errors.empty() ? std::string("unknown scripting error")
-                              : errors.front().message);
-  }
-}
-
-NOLINT_TEST_F(SceneBindingsTest,
-  OnSceneMutationSceneRenderableBindingsRejectWrongAssetsUserdataKinds)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local assets = oxygen.assets
-  local scene = oxygen.scene
-  local node = scene:create("RenderableWrongUserdataKinds", nil)
-  if node == nil then error("node create failed") end
-
-  local geometry = assets.create_procedural_geometry("cube")
-  local material = assets.create_default_material()
-  if geometry == nil or material == nil then
-    error("procedural assets missing")
-  end
-
-  local ok_set_geometry, result_set_geometry = pcall(function()
-    return node:renderable_set_geometry(material)
-  end)
-  if ok_set_geometry and result_set_geometry ~= false and result_set_geometry ~= nil then
-    error("renderable_set_geometry should reject MaterialAsset userdata deterministically")
-  end
-
-  if not node:renderable_set_geometry(geometry) then
-    error("renderable_set_geometry with GeometryAsset failed")
-  end
-
-  local ok_set_material, result_set_material = pcall(function()
-    return node:renderable_set_material_override(
-      node:renderable_get_surface_ids()[1], geometry)
-  end)
-  if ok_set_material and result_set_material ~= false and result_set_material ~= nil then
-    error("renderable_set_material_override should reject GeometryAsset userdata deterministically")
-  end
-end
-)lua" },
-    .chunk_name
-    = ScriptChunkName { "scene_renderable_userdata_kind_rejection" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  if (context.HasErrors()) {
-    const auto errors = context.GetErrors();
-    FAIL() << (errors.empty() ? std::string("unknown scripting error")
-                              : errors.front().message);
-  }
-}
-
-NOLINT_TEST_F(SceneBindingsTest,
   OnSceneMutationSceneQueryUserdataReturnsDeterministicDefaultsAfterSceneExpiry)
 {
   auto module = MakeModule();
@@ -764,7 +488,7 @@ function on_scene_mutation()
   local scene = oxygen.scene
   phase = phase + 1
   if phase == 1 then
-    scene:create("QNode", nil)
+    scene:create("QNode")
     q = scene:query("**")
     if q == nil then error("query userdata expected") end
     return
@@ -821,7 +545,7 @@ NOLINT_TEST_F(SceneBindingsTest,
 function on_scene_mutation()
   local scene = oxygen.scene
 
-  local script_node = scene:create("ScriptHostInvalidArgs", nil)
+  local script_node = scene:create("ScriptHostInvalidArgs")
   if script_node == nil then error("script node create failed") end
   if not script_node:attach_scripting() then error("attach_scripting failed") end
   if not script_node:scripting_add_slot("scripts/invalid_args_slot.luau") then
@@ -871,11 +595,11 @@ function on_scene_mutation()
     error("fog roundtrip failed")
   end
 
-  local world = scene:create("World", nil)
-  local player = scene:create("Player", world)
-  local enemy_a = scene:create("Enemy_A", world)
-  local enemy_b = scene:create("Enemy_B", world)
-  local light = scene:create("FillLight", world)
+  local world = scene:create("World")
+  local player = scene:create("Player", { parent = world })
+  local enemy_a = scene:create("Enemy_A", { parent = world })
+  local enemy_b = scene:create("Enemy_B", { parent = world })
+  local light = scene:create("FillLight", { parent = world })
   if world == nil or player == nil or enemy_a == nil or enemy_b == nil or light == nil then
     error("node create failed")
   end
@@ -888,12 +612,8 @@ function on_scene_mutation()
     error("light luminous flux mismatch")
   end
 
-  if not player:renderable_set_geometry("proc/cube") then
-    error("player set geometry failed")
-  end
-  if player:renderable_get_geometry() ~= "proc/cube" then
-    error("player geometry token mismatch")
-  end
+  player.geometry = "cube"
+  assert(player.geometry ~= nil)
 
   local all = scene:query("**"):all()
   local enemy_count = 0
@@ -941,7 +661,7 @@ NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationNodeCanBeTeleported)
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local vec3 = vector.create
-  local node = oxygen.scene:create("Lift", nil)
+  local node = oxygen.scene:create("Lift")
   local turned = oxygen.math.quat_from_euler_xyz(0.0, 0.0, 1.0)
 
   assert(node:teleport(vec3(1, 2, 3), turned))
@@ -985,16 +705,13 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene:create("MethodSurfaceNode", nil)
+  local node = scene:create("MethodSurfaceNode")
   if node == nil then error("node create failed") end
 
   local expected = {
     "attach_perspective_camera", "attach_orthographic_camera", "detach_camera",
     "attach_directional_light", "attach_point_light", "attach_spot_light", "detach_light",
-    "renderable_set_geometry", "renderable_get_geometry", "renderable_set_material_override",
-    "renderable_resolve_submesh_material", "renderable_get_surface_ids",
-    "renderable_set_visibility_override", "renderable_set_casts_shadows_override",
-    "renderable_set_lod_policy_override",
+    "surfaces",
     "attach_scripting", "detach_scripting", "has_scripting", "scripting_slots",
     "scripting_add_slot", "scripting_remove_slot", "scripting_set_param", "scripting_get_param"
   }
@@ -1035,9 +752,9 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local root = scene:create("ScopeRoot", nil)
-  local in_scope = scene:create("InScopeEnemy", root)
-  local out_scope = scene:create("OutScopeEnemy", nil)
+  local root = scene:create("ScopeRoot")
+  local in_scope = scene:create("InScopeEnemy", { parent = root })
+  local out_scope = scene:create("OutScopeEnemy")
   if root == nil or in_scope == nil or out_scope == nil then
     error("scope setup failed")
   end
@@ -1089,7 +806,7 @@ function on_scene_mutation()
   local scene = oxygen.scene
   phase = phase + 1
   if phase == 1 then
-    stale = scene:create("WillExpire", nil)
+    stale = scene:create("WillExpire")
     if stale == nil then error("failed to create stale candidate node") end
     return
   end
@@ -1221,7 +938,7 @@ local crate
 function on_scene_mutation()
   frame = frame + 1
   if frame == 1 then
-    crate = oxygen.scene:create("Crate", nil)
+    crate = oxygen.scene:create("Crate")
     crate.local_position = vector.create(1, 0, 0)
     assert(crate.world_position == nil, "made in this frame")
     assert(crate.world_rotation == nil and crate.world_scale == nil)
@@ -1238,13 +955,38 @@ end
   RunFrame();
 }
 
+//! The room of a thing holds all that hangs below it, in the world.
+NOLINT_TEST_F(SceneScriptTest, BoundsHoldTheWholeThing)
+{
+  Load(R"lua(
+local frame = 0
+local ship
+function on_scene_mutation()
+  frame = frame + 1
+  if frame == 1 then
+    ship = oxygen.scene:create("Ship", { geometry = "cube", local_position = vector.create(10, 0, 0) })
+    oxygen.scene:create("Mast", { parent = ship, geometry = "cube", local_position = vector.create(0, 0, 4) })
+    oxygen.scene:create("Hold", { parent = ship })
+    assert(ship.world_bounds == nil, "no update has seen it")
+  else
+    local bounds = ship.world_bounds
+    assert(bounds.min == vector.create(9.5, -0.5, -0.5), tostring(bounds.min))
+    assert(bounds.max == vector.create(10.5, 0.5, 4.5), tostring(bounds.max))
+    assert(bounds.center == vector.create(10, 0, 2), tostring(bounds.center))
+  end
+end
+)lua");
+  RunFrame();
+  RunFrame();
+}
+
 NOLINT_TEST_F(SceneScriptTest, NewParentKeepsThePlaceOfThisFrame)
 {
   Load(R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local ship = scene:create("Ship", nil)
-  local crate = scene:create("Crate", nil)
+  local ship = scene:create("Ship")
+  local crate = scene:create("Crate")
   ship.local_position = vector.create(10, 0, 0)
   crate.local_position = vector.create(12, 0, 0)
   assert(crate:set_parent(ship))
@@ -1259,11 +1001,11 @@ NOLINT_TEST_F(SceneScriptTest, QueryFindsNothingBelowAPlaceThatIsGone)
   Load(R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local quay = scene:create("Quay", nil)
-  local ship = scene:create("Ship", nil)
-  scene:create("Crate", quay)
-  scene:create("Crate", ship)
-  scene:create("Crate", ship)
+  local quay = scene:create("Quay")
+  local ship = scene:create("Ship")
+  scene:create("Crate", { parent = quay })
+  scene:create("Crate", { parent = ship })
+  scene:create("Crate", { parent = ship })
 
   local on_ship = scene:query("**/Crate"):scope(ship)
   local on_both = scene:query("**/Crate"):scope(quay):scope(ship)

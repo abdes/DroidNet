@@ -13,7 +13,6 @@ namespace oxygen::scripting::bindings {
 auto RegisterSceneNodeComponentMethods(
   lua_State* state, const int metatable_index) -> void
 {
-  RegisterSceneNodeRenderableMethods(state, metatable_index);
   RegisterSceneNodeScriptingMethods(state, metatable_index);
 }
 

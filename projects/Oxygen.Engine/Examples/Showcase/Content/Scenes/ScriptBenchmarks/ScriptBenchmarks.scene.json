@@ -46,6 +46,13 @@
       "flags": {
         "visible": "shown"
       }
+    },
+    {
+      "id": "013cfde5-56e2-51cf-a43a-1f009b98f6be",
+      "name": "Input",
+      "flags": {
+        "visible": "shown"
+      }
     }
   ],
   "cameras": {
@@ -70,6 +77,11 @@
     ]
   },
   "references": {
-    "scripts": ["measure.oscript", "Core.oscript", "Scene.oscript"]
+    "scripts": [
+      "measure.oscript",
+      "Core.oscript",
+      "Scene.oscript",
+      "Input.oscript"
+    ]
   }
 }

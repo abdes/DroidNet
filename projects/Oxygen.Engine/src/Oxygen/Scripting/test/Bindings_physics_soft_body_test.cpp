@@ -165,8 +165,8 @@ NOLINT_TEST_F(PhysicsSoftBodyBindingsIntegrationTest,
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  _G.soft_body_node = oxygen.scene:create("LookupSoftBodyRoot", nil)
-  _G.soft_body_child = oxygen.scene:create("LookupSoftBodyChild", _G.soft_body_node)
+  _G.soft_body_node = oxygen.scene:create("LookupSoftBodyRoot")
+  _G.soft_body_child = oxygen.scene:create("LookupSoftBodyChild", { parent = _G.soft_body_node })
 end
 )lua" },
     .chunk_name = ScriptChunkName { "soft_body_lookup_scene_setup" },

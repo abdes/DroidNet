@@ -57,6 +57,14 @@ namespace detail {
       Conversion<AnswerOf<kNames>>::Describe(types, Origin::kEngine));
   }
 
+  //! What a script can set a property to.
+  template <const auto& kSetter>
+  auto WrittenTypeOf(TypeDefinitions& types) -> std::string
+  {
+    using Given = std::tuple_element_t<1, GivenTo<kSetter>>;
+    return Conversion<Given>::Describe(types, Origin::kScript);
+  }
+
   // One function for each kind of thing that a header offers.
 
   template <const auto& kNames>
@@ -142,8 +150,25 @@ namespace detail {
       .comment = kGetter.comment,
       .read = kReturning<PropertyRead<kGetter>>,
     };
-    ((row.write = kAssigning<PropertyWrite<kSetter>>), ...);
+    ((row.write = kAssigning<PropertyWrite<kSetter>>,
+       row.written_type
+       = builder.Keep(WrittenTypeOf<kSetter>(builder.Types()))),
+      ...);
     builder.AddProperty(ClassOf<SelfOf<kGetter>>(), row);
+  }
+
+  template <const auto& kSetter>
+  auto Add(DescriptionBuilder& builder,
+    api::WriteOnlyProperty<kSetter> /*property*/) -> void
+  {
+    const auto type = builder.Keep(WrittenTypeOf<kSetter>(builder.Types()));
+    builder.AddProperty(ClassOf<SelfOf<kSetter>>(),
+      {
+        .name = kSetter.name,
+        .type = type,
+        .comment = kSetter.comment,
+        .write = kAssigning<PropertyWrite<kSetter>>,
+      });
   }
 
   template <const auto& kGetter, const auto& kSetter>

@@ -31,6 +31,7 @@
 #include <Oxygen/Scripting/Bindings/Bridge/TypeDefinitions.h>
 #include <Oxygen/Scripting/Bindings/DefinitionComment.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Changes.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/MayLeaveOut.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Names.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Refusal.h>
@@ -349,6 +350,35 @@ template <typename T> struct Conversion<api::WhileThere<T>> {
   }
 };
 
+template <typename T> struct Conversion<api::MayLeaveOut<T>> {
+  static auto Read(const StackValue& value) -> ReadResult<api::MayLeaveOut<T>>
+    requires Readable<T>
+  {
+    if (value.IsLeftOut()) {
+      return Ok(api::MayLeaveOut<T> {});
+    }
+    if (value.IsNil()) {
+      return Err(api::Mistake {
+        .subject = {},
+        .message = "is nil. Give a value, or leave it out",
+      });
+    }
+    auto read = Conversion<T>::Read(value);
+    if (!read) {
+      return Err(std::move(read).error());
+    }
+    return Ok(api::MayLeaveOut<T> { *std::move(read) });
+  }
+
+  //! Luau has no type for it, so the definitions cannot tell it from `nil`.
+  static auto Describe(TypeDefinitions& types, const Origin origin)
+    -> std::string
+    requires Described<T>
+  {
+    return Conversion<std::optional<T>>::Describe(types, origin);
+  }
+};
+
 //! What a function gives back that can be refused: its value, or `nil` and the
 //! reason. Without a value it is `true`, or `false` and the reason.
 template <typename T> struct Conversion<Result<T, api::Refusal>> {
@@ -510,6 +540,29 @@ struct Conversion<std::array<T, kSize>> {
 //! A list of any length. What a script gets cannot be changed, for the same
 //! reason.
 template <typename T> struct Conversion<std::vector<T>> {
+  static auto Read(const StackValue& value) -> ReadResult<std::vector<T>>
+    requires Readable<T>
+  {
+    if (!value.Is(LUA_TTABLE)) {
+      return Err(WrongType(value, "a list"));
+    }
+    auto* const state = value.State();
+    const auto length = lua_objlen(state, value.Index());
+    auto items = std::vector<T> {};
+    items.reserve(static_cast<std::size_t>(length));
+    for (auto position = 1; position <= length; ++position) {
+      lua_rawgeti(state, value.Index(), position);
+      auto read = Conversion<T>::Read(StackValue { state, -1 });
+      lua_pop(state, 1);
+      if (!read) {
+        return Err(
+          Within(fmt::format("[{}]", position), std::move(read).error()));
+      }
+      items.push_back(*std::move(read));
+    }
+    return Ok(std::move(items));
+  }
+
   static auto Write(lua_State* state, const std::vector<T>& value) -> void
     requires Writable<T>
   {

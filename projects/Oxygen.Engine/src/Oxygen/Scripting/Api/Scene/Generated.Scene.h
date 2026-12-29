@@ -17,6 +17,37 @@
 
 namespace oxygen::scripting::api {
 
+template <> struct Fields<oxygen::scripting::api::scene::NodeSettings> {
+  using Settings = oxygen::scripting::api::scene::NodeSettings;
+  static constexpr const char* kName = "NodeSettings";
+  static constexpr auto kAll = std::tuple {
+    Field<&Settings::parent> { "parent",
+      "The node that it hangs on." },
+    Field<&Settings::local_position> { "local_position",
+      "The position, seen from the parent." },
+    Field<&Settings::local_rotation> { "local_rotation",
+      "The rotation, seen from the parent." },
+    Field<&Settings::local_scale> { "local_scale",
+      "The scale, seen from the parent." },
+    Field<&Settings::geometry> { "geometry",
+      "What it shows: a simple form such as \"sphere\", or a geometry that is loaded." },
+    Field<&Settings::material> { "material",
+      "What all its surfaces wear." },
+    Field<&Settings::visible> { "visible",
+      "Whether it is drawn." },
+  };
+};
+
+template <> struct Fields<oxygen::scripting::api::scene::CopySettings> {
+  using Settings = oxygen::scripting::api::scene::CopySettings;
+  static constexpr const char* kName = "CopySettings";
+  static constexpr auto kAll = std::tuple {
+    Field<&Settings::name> { "name",
+      "The name of the copy." },
+    Field<&Settings::node> { "node", "" },
+  };
+};
+
 inline constexpr auto kOxygenScene
   = ConstantNames<&oxygen::scripting::api::kScene> {
       .name = "scene",
@@ -27,8 +58,16 @@ inline constexpr auto kSceneCreate
   = FunctionNames<For<const oxygen::scripting::api::Scene &>(&oxygen::scripting::api::Create)> {
       .name = "create",
       .full_name = "Scene:create",
-      .parameters = { "self", "name", "parent" },
-      .comment = "Makes a node with nothing on it, below `parent`, or as a root when there is none. Nil when the parent is gone.",
+      .parameters = { "self", "name", "settings" },
+      .comment = "Makes a node, with all that `settings` names. Without a parent it is a root of the scene. Nil when the parent is gone, and then nothing is made.",
+    };
+
+inline constexpr auto kSceneCopy
+  = FunctionNames<For<const oxygen::scripting::api::Scene &>(&oxygen::scripting::api::Copy)> {
+      .name = "copy",
+      .full_name = "Scene:copy",
+      .parameters = { "self", "node", "settings" },
+      .comment = "Makes another one of a node, with all below it: what they show, their lights, cameras and scripts, which start anew. It hangs beside the original, at the same place, unless `settings` says otherwise. A material is for all its surfaces. Nil when the node or the parent is gone.",
     };
 
 inline constexpr auto kSceneDestroy
@@ -77,6 +116,7 @@ struct SceneScene {
   static constexpr auto kMembers = std::tuple {
     Constant<kOxygenScene> {},
     Function<kSceneCreate> {},
+    Function<kSceneCopy> {},
     Function<kSceneDestroy> {},
     Function<kSceneQuery> {},
     Property<kSceneGetActiveCamera> {},

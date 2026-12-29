@@ -6,6 +6,8 @@
 
 #include "ScriptApiTest.h"
 
+#include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::scripting::test {
@@ -84,6 +86,106 @@ function on_scene_mutation()
 end
 )lua",
       RunIn::kSceneMutation);
+  }
+
+  //! What a click means in the scene. The picture is not at the corner of the
+  //! window, and the script does not notice.
+  NOLINT_TEST_F(SceneCameraBindingsTest, FindsThePlaceUnderTheMouse)
+  {
+    ShowPicture(ViewPort {
+      .top_left_x = 10.0F,
+      .top_left_y = 20.0F,
+      .width = 200.0F,
+      .height = 100.0F,
+    });
+    PlaceMouse({ .position = SubPixelPosition { .x = 110.0F, .y = 119.0F } });
+    RunScript(R"lua(
+function on_gameplay()
+  local near = function(a, b) return vector.magnitude(a - b) < 0.05 end
+  local camera = oxygen.scene:query("Lantern"):first():attach_perspective_camera({ fov_y = math.pi / 2 })
+  assert(oxygen.input.mouse.position == vector.create(100, 99, 0))
+  assert(oxygen.input.mouse.is_over_ui == false)
+
+  local ray = camera:screen_point_to_ray(oxygen.input.mouse.position)
+  local ground = ray:hit_plane(vector.create(0, 0, -2), vector.create(0, 0, 1))
+  assert(near(ground, vector.create(0, -2.04, -2)))
+  assert(near(camera:world_to_screen(ground), vector.create(100, 99, 2.04)))
+  assert(ray:hit_plane(vector.create(0, 0, 2), vector.create(0, 0, 1)) == nil, "it goes down")
+
+  local ahead = camera:screen_point_to_ray(vector.create(100, 50, 0))
+  assert(near(ahead.direction, vector.create(0, -1, 0)))
+  assert(near(ahead.origin, vector.create(0, -camera.near_plane, 0)))
+  assert(ahead:hit_plane(vector.zero, vector.create(0, 0, 1)) == nil, "it runs beside it")
+  assert(camera:world_to_screen(vector.create(0, 5, 0)) == nil, "it is behind")
+  assert(camera:world_to_screen(vector.create(-9, -1, 0)).x > 200, "it is beside the picture")
+end
+)lua",
+      RunIn::kGameplay);
+  }
+
+  //! The rays of an orthographic camera all go the same way.
+  NOLINT_TEST_F(SceneCameraBindingsTest, SeesAPlanWithParallelRays)
+  {
+    ShowPicture(ViewPort { .width = 200.0F, .height = 100.0F });
+    RunScript(R"lua(
+function on_gameplay()
+  local near = function(a, b) return vector.magnitude(a - b) < 0.001 end
+  local camera = oxygen.scene:query("Lantern"):first():attach_orthographic_camera({
+    left = -4, right = 4, bottom = -2, top = 2, near_plane = 1, far_plane = 10, aspect_mode = "fixed" })
+  local ray = camera:screen_point_to_ray(vector.create(200, 0, 0))
+  assert(near(ray.origin, vector.create(-4, -1, 2)))
+  assert(near(ray.direction, vector.create(0, -1, 0)))
+  assert(near(camera:world_to_screen(vector.create(-4, -5, 2)), vector.create(200, 0, 5)))
+end
+)lua",
+      RunIn::kGameplay);
+  }
+
+  NOLINT_TEST_F(SceneCameraBindingsTest, HasNoPlaceOutsideThePicture)
+  {
+    ShowPicture(ViewPort {
+      .top_left_x = 10.0F,
+      .top_left_y = 20.0F,
+      .width = 200.0F,
+      .height = 100.0F,
+    });
+    PlaceMouse({ .position = SubPixelPosition { .x = 5.0F, .y = 50.0F } });
+    RunScript(R"lua(
+function on_gameplay()
+  assert(oxygen.input.mouse.position == nil)
+end
+)lua",
+      RunIn::kGameplay);
+  }
+
+  //! A chair in the hand goes on following the mouse behind a panel.
+  NOLINT_TEST_F(SceneCameraBindingsTest, FollowsTheMouseOverAUi)
+  {
+    ShowPicture(ViewPort { .width = 200.0F, .height = 100.0F });
+    PlaceMouse({
+      .position = SubPixelPosition { .x = 30.0F, .y = 40.0F },
+      .is_over_ui = true,
+    });
+    RunScript(R"lua(
+function on_gameplay()
+  assert(oxygen.input.mouse.position == vector.create(30, 40, 0))
+  assert(oxygen.input.mouse.is_over_ui == true)
+end
+)lua",
+      RunIn::kGameplay);
+  }
+
+  NOLINT_TEST_F(SceneCameraBindingsTest, AnswersNilWithoutAPicture)
+  {
+    RunScript(R"lua(
+function on_gameplay()
+  local camera = oxygen.scene:query("Lantern"):first():attach_perspective_camera()
+  assert(oxygen.input.mouse.position == nil)
+  assert(camera:screen_point_to_ray(vector.zero) == nil)
+  assert(camera:world_to_screen(vector.create(0, -1, 0)) == nil)
+end
+)lua",
+      RunIn::kGameplay);
   }
 
   //! Nobody has to ask before each line whether the camera is still there.

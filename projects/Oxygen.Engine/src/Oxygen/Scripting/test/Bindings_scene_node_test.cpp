@@ -90,8 +90,8 @@ NOLINT_TEST_F(SceneNodeBindingsTest, DestroysANodeWithAllBelowIt)
 function on_scene_mutation()
   local function create(...) return oxygen.scene:create(...) end
   local ship = create("Ship")
-  local crate, barrel = create("Crate", ship), create("Barrel", ship)
-  local label = create("Label", crate)
+  local crate, barrel = create("Crate", { parent = ship }), create("Barrel", { parent = ship })
+  local label = create("Label", { parent = crate })
 
   assert(barrel:set_parent(nil))
   assert(oxygen.scene:destroy(ship))
@@ -201,7 +201,7 @@ NOLINT_TEST_F(SceneNodeBindingsTest, NodesAreKeysOfTables)
 function on_scene_mutation()
   local scene = oxygen.scene
   local crate = scene:create("Crate")
-  local lid = scene:create("Lid", crate)
+  local lid = scene:create("Lid", { parent = crate })
   crate:attach_point_light()
   crate:attach_perspective_camera()
   local known = { [crate] = "crate", [crate.light] = "light", [crate.camera] = "camera" }
@@ -253,7 +253,7 @@ function on_scene_mutation()
   end
   assert(kept ~= crate)
   assert(oxygen.scene:destroy(kept) == false)
-  assert(oxygen.scene:create("Lid", kept) == nil)
+  assert(oxygen.scene:create("Lid", { parent = kept }) == nil)
   assert(kept:set_parent(nil) == false and crate:set_parent(kept) == false)
   assert(oxygen.scene:set_active_camera(kept) == false)
   assert(question:count() == 0 and question:first() == nil)

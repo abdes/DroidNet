@@ -225,6 +225,10 @@ started in a hook counts from the next frame. In several fixed steps of one
 frame the value is the same, so a movement of the mouse is read in
 `on_gameplay`, where it is seen once.
 
+Where the mouse is needs no action: `oxygen.input.mouse.position`. What a script
+makes of it is in
+[scripts and the scene](scene-scripting-api.md#between-the-picture-and-the-scene).
+
 ### Contact
 
 How a script is told that its node touches another one is in

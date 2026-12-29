@@ -341,7 +341,7 @@ function on_scene_mutation()
   if root == nil then
     return
   end
-  local child = oxygen.scene:create("TourChild", root)
+  local child = oxygen.scene:create("TourChild", { parent = root })
   check(child ~= nil and child.parent == root, "create child")
   root.local_position = vector.create(0, 1, 0)
   root.local_scale = vector.one
@@ -364,8 +364,23 @@ function on_scene_mutation()
       lamp.shadow = { bias = 0.25 }
       check(lamp.kind == "point" and lamp:set({ shadow = { normal_bias = 0.5 } }), "light settings")
     end
-    check(child:renderable_set_geometry("cube"), "geometry")
-    check(child:renderable_get_effective_lod_count() >= 1, "lods")
+    child.geometry = "cube"
+    child.visible = false
+    child.visible = nil
+    check(child.geometry ~= nil and child.lod_count >= 1, "geometry")
+    child.lod_policy = { kind = "fixed", index = 1 }
+    local paint = oxygen.assets.create_debug_material()
+    local surfaces = child:surfaces()
+    if paint ~= nil then
+      surfaces.material = paint
+      child:surfaces(paint).casts_shadows = false
+    end
+    surfaces.material = nil
+    for _, surface in surfaces:all() do
+      check(surface.node == child and surface.visible and #surface.id == 36, "surface")
+    end
+    local twin = oxygen.scene:copy(child, { name = "TourTwin", local_position = vector.zero })
+    check(twin ~= nil and twin.parent == root and twin.world_bounds == nil, "copy")
   end
   local found = oxygen.scene:query("TourRoot/TourChild"):first()
   check(found ~= nil, "first")

@@ -227,6 +227,18 @@ def test_get_and_set_are_properties_of_a_handle(project: Project) -> None:
         assert f'.full_name = "{full_name}"' in names
 
 
+def test_what_has_nothing_to_read_is_only_set(project: Project) -> None:
+    project.declare(
+        "//! Paints all of it.\n//! \\write_only\n"
+        "auto SetPaint(const Asking& now, Node& self, int paint) -> bool;\n"
+    )
+    project.generate()
+    names = project.text("Generated.Lamp.h")
+    assert "WriteOnlyProperty<kSceneNodeSetPaint> {}," in names
+    assert '.full_name = "Node.paint"' in names
+    assert '.comment = "Paints all of it."' in names
+
+
 def test_what_can_be_refused_is_a_method_beside_the_property(
     project: Project,
 ) -> None:
@@ -487,6 +499,16 @@ def test_removes_the_files_of_a_header_that_is_gone(project: Project) -> None:
         (
             "//! A.\nauto SetX(const Asking& now, Node& self, int x) -> bool;",
             "has no 'GetX'",
+        ),
+        (
+            "//! A.\nauto GetX(const Asking& now, const Node& self) -> int;\n"
+            "//! B.\n//! \\write_only\n"
+            "auto SetX(const Asking& now, Node& self, int x) -> bool;",
+            "has no getter",
+        ),
+        (
+            "//! A.\n//! \\write_only\nauto F(const Asking& now) -> bool;",
+            "is for a setter",
         ),
         (
             "//! A.\nauto GetSettings(const Asking& now, const Node& self) -> bool;",

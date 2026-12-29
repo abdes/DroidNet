@@ -211,9 +211,9 @@ NOLINT_TEST_F(PhysicsVehicleBindingsIntegrationTest,
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  _G.chassis_node = oxygen.scene:create("VehicleChassis", nil)
-  _G.wheel_a_node = oxygen.scene:create("VehicleWheelA", nil)
-  _G.wheel_b_node = oxygen.scene:create("VehicleWheelB", nil)
+  _G.chassis_node = oxygen.scene:create("VehicleChassis")
+  _G.wheel_a_node = oxygen.scene:create("VehicleWheelA")
+  _G.wheel_b_node = oxygen.scene:create("VehicleWheelB")
 end
 
 function on_gameplay()
@@ -310,8 +310,8 @@ NOLINT_TEST_F(PhysicsVehicleBindingsIntegrationTest,
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  _G.chassis_node = oxygen.scene:create("LookupVehicleChassis", nil)
-  _G.child_node = oxygen.scene:create("LookupVehicleChild", _G.chassis_node)
+  _G.chassis_node = oxygen.scene:create("LookupVehicleChassis")
+  _G.child_node = oxygen.scene:create("LookupVehicleChild", { parent = _G.chassis_node })
 end
 )lua" },
     .chunk_name = ScriptChunkName { "vehicle_lookup_scene_setup" },

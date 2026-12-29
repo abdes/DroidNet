@@ -36,7 +36,7 @@ struct BindingFunction {
 //! a property a userdata resolves through `__index`.
 /*!
  `read` and `write` are only for a property that the bridge resolves. Without
- `write`, scripts can only read it.
+ `write`, scripts can only read it, and without `read` they can only set it.
 */
 struct BindingField {
   std::string_view name;

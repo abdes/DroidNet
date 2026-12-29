@@ -46,6 +46,7 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
 | [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
+| [VX-MATERIAL-03]   | ⬜  | Later            | One object has values of its own for its material: a tint, a glow, an opacity. An enemy flashes when it is hit, and the others do not         | [In full][VX-MATERIAL-03]                 |
 
 1. The editor waits for it to hide objects in a viewport.
 2. It needs only the new format of materials, so it can start before CP-01 is
@@ -175,6 +176,7 @@ Lua scripts: their API, their life and their errors.
 | [SR-03]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]                                                                       |
 | [SR-04]   | ⬜  | Later            | Answers that come later, for scripts: one way for all that takes time, such as loading a material                                                                                                                                                                 | [In full][SR-04]                                                                          |
 | [SR-05]   | ⬜  | Later            | Working with the scripts of a running game: Luau in the console, breakpoints, what happens when a script fails, and logs of their own                                                                                                                             | [In full][SR-05]                                                                          |
+| [SR-06]   | ⬜  | Later            | Changes over time, for scripts: one way for a fade, a door and a light that pulses                                                                                                                                                                                | [In full][SR-06]                                                                          |
 
 SR-02 comes before every other open milestone of the engine.
 
@@ -228,7 +230,6 @@ link named "Design" leads to it.
 | Item               |     | Kind         | What it is                                      |
 | ------------------ | --- | ------------ | ----------------------------------------------- |
 | [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
-| [VX-MATERIAL-03]   | 💤  | Put&nbsp;off | Independent material edits                      |
 | [VX-OCC-05]        | 💤  | Put&nbsp;off | Cluster culling                                 |
 | [VX-OCC-06]        | 💤  | Put&nbsp;off | Mesh-shader raster path                         |
 | [VX-TRANS-01]      | 💤  | Put&nbsp;off | Extended translucency                           |
@@ -599,6 +600,25 @@ belong together:
 
 Belongs to: Scripting + Runtime
 
+### SR-06
+
+**Changes over time.** A thing fades out in half a second, a door opens, a light
+pulses. Each script does this by hand today: it keeps the time that has passed,
+computes a value in each frame, and has to stop in the right moment.
+
+**What the design has to settle:**
+
+- what can change like this: fields of nodes, lights and cameras, and the values
+  of materials ([VX-MATERIAL-03]);
+- how it runs: straight, or softly at its begin and end;
+- what happens when the thing goes, the script ends, or a second change of the
+  same field begins;
+- whether a script can wait for the end, which is the same question as in
+  [SR-04];
+- what it does in a pause, and with the time scale.
+
+Belongs to: Scripting · [Hooks](design/scripting/script-instances.md#hooks)
+
 ### PH-01
 
 **A scene has its physics in every program that plays it:**
@@ -645,26 +665,25 @@ to know what is there. Almost every game needs this, and every tool:
   `FindPublishedRuntimeViewOutline`).
 - **Physics finds what a ray hits**, at once, for scripts too. It knows bodies
   only.
+- **The way from the picture into the scene and back**, for both kinds of
+  cameras (`ScreenPointToRay`, `WorldToScreen`), for scripts too. The frame
+  knows where the picture of the main view is in the window.
+- **Where the mouse is**, for scripts, in the picture of the main view. The
+  [design](design/scripting/scene-scripting-api.md#between-the-picture-and-the-scene)
+  says how they use it.
 
 **What is missing:**
 
-- **A ray from a place in the picture.** `ScreenToWorld` and `WorldToScreen` of
-  the cameras leave out the height, so they are of no use in a scene, and only a
-  test calls them. A tool that needs a ray computes its own.
-- **The size of the picture**, for whoever has only a camera. A camera whose
-  aspect follows the picture needs it. The view knows it.
+- **One way for tools.** A tool that needs a ray still computes its own.
 - **Which view the mouse is over**, and where in it: a picture can have several,
   some are smaller than the window, and a user interface can lie on top.
-- **The place of the mouse for scripts.** They get how far it has moved.
 - **Picking and outlines in the player**, and for scripts.
 
 **What it brings:**
 
-1. One place in the engine that goes from the picture to the scene and back, for
-   both kinds of cameras, with the size and the shape of the view. The two
-   functions of the cameras go, and tools use this one.
-2. For scripts: the ray, the place in the picture, where the mouse is, what is
-   under it, and an outline.
+1. Tools use the way between the picture and the scene that the cameras have,
+   for each of their views.
+2. For scripts: what is seen under the mouse, and an outline.
 3. For the player: the node under the mouse gets an outline when a developer
    asks for it, a click takes it, and a command does the same for programs.
 4. For editors: the same functions, for each of their views. Nothing that they
@@ -678,10 +697,7 @@ to know what is there. Almost every game needs this, and every tool:
 - how a script gets an answer that comes later, and what it is worth when the
   thing under the mouse has moved in the meantime;
 - what it costs to ask in each frame, for what follows the mouse;
-- whether a place is given in pixels, or as a part of the picture. The window
-  can be scaled, and the renderer can draw smaller than it shows;
-- what cannot be seen, such as lamps, sounds and empty nodes;
-- who has the mouse when a user interface is over the scene.
+- what cannot be seen, such as lamps, sounds and empty nodes.
 
 **It is done when** each row of the first table works, in a view that fills the
 window and in one that does not, with a perspective camera and one without.
@@ -753,8 +769,44 @@ Belongs to: Scene preparation ·
 
 ### VX-MATERIAL-03
 
-**Independent material edits.** Add per-object/per-instance material overrides;
-preserve asset identity and independent edits.
+**One object has values of its own for its material.** The identity of the
+material stays, and all others that wear it stay as they are.
+
+**What is there:** a node can put any material on any surface of its mesh,
+without touching the mesh or the other nodes that show it. The surface keeps it
+in every level of detail, and when the model is imported again.
+
+**What is missing:** to change one value for one object. A material cannot
+change while a game runs, so a red flash takes another whole material for each
+material that the enemy wears, and a fade takes one for each step.
+
+| Who        | Wants                                                     | With                                           |
+| ---------- | --------------------------------------------------------- | ---------------------------------------------- |
+| A game     | An enemy flashes when it is hit                           | A tint, or a glow, for a tenth of a second     |
+| A game     | Two teams with one model                                  | A tint for each object                         |
+| A game     | A ghost shows where a crane will stand; a thing fades out | An opacity                                     |
+| A game     | A lamp glows as strong as it shines                       | A glow that follows a value                    |
+| A designer | The same wall, more worn in one place                     | Roughness and colour of one surface in a scene |
+
+**What it brings:** these values on a surface of a node, set by a scene, an
+editor or a script, and taken back to those of the material. For scripts, they
+are fields of the selection that sets materials already:
+`enemy:surfaces().tint = red`, and `nil` takes it back
+([S1](plan/script-api-migration.md#s1)). It is designed right after S1.
+
+**What the design has to settle:**
+
+- which values there are, and whether they replace those of the material or are
+  multiplied with them;
+- what an opacity does to a material that is opaque, since it is drawn in
+  another pass, and what happens to its shadow;
+- how thousands of objects with values of their own stay cheap, and what a value
+  costs that changes in each frame;
+- what stays when the object gets another material;
+- how a scene stores them, beside the overrides that a surface has now.
+
+**It is done when** each row of the table works from a script, with a thousand
+other objects that wear the same material and do not change.
 
 Belongs to: Materials / authoring ·
 [Boundary](src/Oxygen/Vortex/Resources/MaterialResidency.h)
@@ -1673,6 +1725,7 @@ original text is in Git:
 [SR-03]: https://github.com/abdes/DroidNet/issues/102
 [SR-04]: #sr-04
 [SR-05]: #sr-05
+[SR-06]: #sr-06
 [VX-VIS-01]: plan/VX-VIS-01-visibility.md
 [#18]: https://github.com/abdes/DroidNet/issues/18
 [#20]: https://github.com/abdes/DroidNet/issues/20

@@ -144,6 +144,11 @@ template <const auto& kGetter, const auto&... kSetter> struct Property {
   static_assert(sizeof...(kSetter) <= 1);
 };
 
+//! A property that `SetName` sets, and that has nothing to read. Its comment
+//! has
+//! `\\write_only`.
+template <const auto& kSetter> struct WriteOnlyProperty { };
+
 //! A property for each setting that `GetSettings` returns, and the method `set`
 //! for several at once, which is `SetSettings`.
 template <const auto& kGetter, const auto& kSetter>

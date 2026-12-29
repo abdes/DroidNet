@@ -39,7 +39,6 @@ auto DescribeSceneBindings() -> std::span<const BindingNamespaceDescription>
   static const auto descriptions = [] {
     auto all = std::vector<BindingNamespaceDescription> {};
     for (const auto part : {
-           DescribeSceneNodeRenderableBindings(),
            DescribeSceneNodeScriptingBindings(),
            DescribeSceneEnvironmentBindings(),
          }) {

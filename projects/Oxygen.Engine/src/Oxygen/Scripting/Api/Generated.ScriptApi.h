@@ -37,6 +37,10 @@ auto DescribeCoreTime()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeCoreUuid()
   -> std::span<const BindingNamespaceDescription>;
+auto DescribeInputMouse()
+  -> std::span<const BindingNamespaceDescription>;
+auto DescribeSceneAppearance()
+  -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneCameras()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneLights()
@@ -45,7 +49,11 @@ auto DescribeSceneNodes()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneQueries()
   -> std::span<const BindingNamespaceDescription>;
+auto DescribeSceneRays()
+  -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneScene()
+  -> std::span<const BindingNamespaceDescription>;
+auto DescribeSceneSurfaces()
   -> std::span<const BindingNamespaceDescription>;
 
 //! What scripts get from the headers in the folder `Core`.
@@ -62,13 +70,21 @@ inline constexpr auto kCoreAreas = std::to_array<BindingNamespace>({
   { "uuid", bridge::RegisterArea<DescribeCoreUuid>, DescribeCoreUuid },
 });
 
+//! What scripts get from the headers in the folder `Input`.
+inline constexpr auto kInputAreas = std::to_array<BindingNamespace>({
+  { "mouse", bridge::RegisterArea<DescribeInputMouse>, DescribeInputMouse },
+});
+
 //! What scripts get from the headers in the folder `Scene`.
 inline constexpr auto kSceneAreas = std::to_array<BindingNamespace>({
+  { "appearance", bridge::RegisterArea<DescribeSceneAppearance>, DescribeSceneAppearance },
   { "cameras", bridge::RegisterArea<DescribeSceneCameras>, DescribeSceneCameras },
   { "lights", bridge::RegisterArea<DescribeSceneLights>, DescribeSceneLights },
   { "nodes", bridge::RegisterArea<DescribeSceneNodes>, DescribeSceneNodes },
   { "queries", bridge::RegisterArea<DescribeSceneQueries>, DescribeSceneQueries },
+  { "rays", bridge::RegisterArea<DescribeSceneRays>, DescribeSceneRays },
   { "scene", bridge::RegisterArea<DescribeSceneScene>, DescribeSceneScene },
+  { "surfaces", bridge::RegisterArea<DescribeSceneSurfaces>, DescribeSceneSurfaces },
 });
 
 } // namespace oxygen::scripting::bindings

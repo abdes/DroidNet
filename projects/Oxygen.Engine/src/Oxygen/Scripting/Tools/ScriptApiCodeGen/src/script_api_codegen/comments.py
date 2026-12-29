@@ -48,7 +48,7 @@ class Documentation:
 
 
 #: `\\luau (...any) -> ()`. It goes on until the next tag, or an empty line.
-_TAG = re.compile(r"^\\(luau|operator)\s+(.*)$")
+_TAG = re.compile(r"^\\(luau|operator|write_only)\b\s*(.*)$")
 
 
 def documentation(raw: str | None) -> Documentation:

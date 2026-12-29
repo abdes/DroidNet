@@ -462,8 +462,14 @@ public:
   {
   }
 
-  //! Gets a copy of all the flags.
+  //! Gets a copy of all the flags. Their effective values are those of the
+  //! last update.
   OXGN_SCN_NDAPI auto Get() const noexcept -> std::optional<Flags>;
+
+  //! The value that a flag has with all edits so far, also those of its
+  //! parents. The next update makes it effective.
+  OXGN_SCN_NDAPI auto GetCurrentValue(SceneNodeFlags flag) const noexcept
+    -> std::optional<bool>;
 
   //! Gives the node its own value, whatever the parent has.
   OXGN_SCN_API auto SetLocalValue(SceneNodeFlags flag, bool value) noexcept

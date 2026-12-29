@@ -14,14 +14,40 @@
 
 namespace oxygen::scripting::bindings {
 
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::parent)>,
+  "NodeSettings::parent is a std::optional<oxygen::scene::SceneNode>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::local_position)>,
+  "NodeSettings::local_position is a std::optional<Vec3>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::local_rotation)>,
+  "NodeSettings::local_rotation is a std::optional<Quat>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::local_scale)>,
+  "NodeSettings::local_scale is a std::optional<Vec3>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::geometry)>,
+  "NodeSettings::geometry is a std::optional<GeometryChoice>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::material)>,
+  "NodeSettings::material is a std::optional<MaterialChoice>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::NodeSettings::visible)>,
+  "NodeSettings::visible is a std::optional<bool>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::CopySettings::name)>,
+  "CopySettings::name is a std::optional<std::string>, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
+static_assert(bridge::IsSetting<decltype(oxygen::scripting::api::scene::CopySettings::node)>,
+  "CopySettings::node is a NodeSettings, which scripts cannot have. Use a type that has a conversion, write one, or hide the field in a ScriptView");
 static_assert(bridge::IsParameter<api::kSceneCreate, 0>,
   "'self' of Create is a Scene, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneCreate, 1>,
   "'name' of Create is a std::string, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneCreate, 2>,
-  "'parent' of Create is a std::optional<SceneNode>, which scripts cannot give. Use a type that has a conversion, or write one");
+  "'settings' of Create is a std::optional<scene::NodeSettings>, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneCreate>,
-  "Create returns a std::optional<SceneNode>, which scripts cannot get. Use a type that has a conversion, or write one");
+  "Create returns a Result<std::optional<SceneNode>, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCopy, 0>,
+  "'self' of Copy is a Scene, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCopy, 1>,
+  "'node' of Copy is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCopy, 2>,
+  "'settings' of Copy is a std::optional<scene::CopySettings>, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneCopy>,
+  "Copy returns a Result<std::optional<SceneNode>, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneDestroy, 0>,
   "'self' of Destroy is a Scene, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneDestroy, 1>,

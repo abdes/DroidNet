@@ -1,12 +1,12 @@
 {
   "about": "What the script API was generated from. Do not edit.",
-  "generator": "fcd4203e5c18ad54120595632d374bd09871713c2e293948d01481a42deb165c",
+  "generator": "dfde2477d89d360f55a43c97e8a88128822a76c4e68c5fbf4bab61238224f6c5",
   "sources": {
     "Oxygen/Core/Types/CameraAspectMode.h": "23a69848b05799c0f9dc58188de6f083226becc20af58fd30aa50f1f4e9dcb2f",
     "Oxygen/Core/Types/ViewPort.h": "d9fd28edf260fbad65e311f5e295c97a6e8c81d93c4f0fc0a8e248d0688ee6fb",
     "Oxygen/Scene/Camera/CameraExposure.h": "f6f360bcb020751af9290524828fc9d07628d5917c027b0948f583efde50b653",
-    "Oxygen/Scene/Camera/Orthographic.h": "59bb8a4a1d9a4df222f8e5df67a2ebd2aae0155cbbb1684e0599ea6fb7f92047",
-    "Oxygen/Scene/Camera/Perspective.h": "1d956a55338b5cee2dff7071c8ccdfa9e5a12110a8dcaf2609793e2b5ec6f9f6",
+    "Oxygen/Scene/Camera/Orthographic.h": "529625215b251dc1234cb5ebeaf7c4a8eaf81ba0c6b6eb35d0914acec7c8f756",
+    "Oxygen/Scene/Camera/Perspective.h": "32e8f28a3050b6d4084e8238c95208dd42393cb0525de0155e6bf03fe364ac06",
     "Oxygen/Scene/Light/DirectionalLight.h": "30e2507211382eb2c6ca51bd9b999139ddf0a7ddad7899f68a9fc65850bbcac7",
     "Oxygen/Scene/Light/LightCommon.h": "6581cae901fcf62d6a461ada868bd92b318ed881c3e1b23eb6aa605c2293ca84",
     "Oxygen/Scene/Light/PointLight.h": "93a37ec89889c90373dca4d1f95e5d887729e057516cf514f82738b65515b17f",
@@ -21,11 +21,15 @@
     "Oxygen/Scripting/Api/Core/Script.h": "892d56c04c946add6c24495db93f4c545147f90fcfdd727a4be0089a7b82a83d",
     "Oxygen/Scripting/Api/Core/Time.h": "a7e2e6edb7700a76706dae676ec111ee8f7a00e30cf512c5622ac92c48072372",
     "Oxygen/Scripting/Api/Core/Uuid.h": "1f9d49540c522a91fdd5865e6600e6a8c3fb84ccefdfe163e94b9d16ad59b4d3",
-    "Oxygen/Scripting/Api/Scene/Cameras.h": "9ad471ca5d78b0b1934073c9a81d66abceed534f9013de13d99da705f7838f8b",
+    "Oxygen/Scripting/Api/Input/Mouse.h": "551674220fd2e5c5bef47c8a2bcba2cae4c8f5cdc552a63c9a146f177473b530",
+    "Oxygen/Scripting/Api/Scene/Appearance.h": "357a07346ac5b98f26c8f6a16071608c17720f8fea3dc5f3894c0099729013f0",
+    "Oxygen/Scripting/Api/Scene/Cameras.h": "4fe1d618542ef33aa8c2d040ea2553adf27875855d0fbedec7b86419551759ef",
     "Oxygen/Scripting/Api/Scene/Lights.h": "9cca30980e95621c6ba3d3c223db0c110980560843597cd11dc30f5b303cbe3a",
     "Oxygen/Scripting/Api/Scene/Nodes.h": "eea31ee6c016367d13dbde8fae2cc96d999de6839f15f9aafb7126b1143e9b36",
     "Oxygen/Scripting/Api/Scene/Queries.h": "1f63d4d9ccb419e00ca7f942a4e6c445a9240f7a2edb2b8016e9ea026007869b",
-    "Oxygen/Scripting/Api/Scene/Scene.h": "a33a8068e35e4489c5defb2a5f9a1c6867db5a613bca86bfbca5d1e0c42e1910"
+    "Oxygen/Scripting/Api/Scene/Rays.h": "3538b123dc3ccedc8e0621c7f731baddbe767bdd5deaa100edde4eb86527991f",
+    "Oxygen/Scripting/Api/Scene/Scene.h": "f6c6aadb6c9d9061447a7255b68384d4fd3659117e858a2479b5be54d44e9bff",
+    "Oxygen/Scripting/Api/Scene/Surfaces.h": "db292339bf4e48a0a23fb028a6b8945a140f4d07de1a950501c09c61af833e96"
   },
   "outputs": {
     "Oxygen/Scripting/Api/Core/Generated.App.cpp": "801ef06c2dae083713b4a4d37772a5b1fd6c613d60c79285126dfbba0dd0d537",
@@ -48,16 +52,24 @@
     "Oxygen/Scripting/Api/Core/Generated.Time.h": "a0f2adf3ef4a4961e057b0878a518fe2e096f8e727a95191b0bb2306f120b57d",
     "Oxygen/Scripting/Api/Core/Generated.Uuid.cpp": "198678f55482b3e52ef47005755bfe5f3e845607ca0190c1fccc65d41ef1c881",
     "Oxygen/Scripting/Api/Core/Generated.Uuid.h": "8d836bbb236403b67f83dc0224c7369d7fc8199bf3c728bd32470d704f6d3569",
-    "Oxygen/Scripting/Api/Generated.ScriptApi.h": "e095d99ac7086a83bf7b19bdd6ea956b06b19f4a8e1df884f887492218765864",
-    "Oxygen/Scripting/Api/Scene/Generated.Cameras.cpp": "7429f7b00974b35411dacfca4efaf62af3c037922ff67462dc36571dd5a56b94",
-    "Oxygen/Scripting/Api/Scene/Generated.Cameras.h": "d12e088278a8ed34c250e73e3bff0a699b984bd6e0e5d4614d3fbd290c97ece3",
+    "Oxygen/Scripting/Api/Generated.ScriptApi.h": "4254f3d5b7cfff9916ff13eb037356c863e88883daf3ac293e7d9cb03e55a837",
+    "Oxygen/Scripting/Api/Input/Generated.Mouse.cpp": "07c30b1bb6e38b5970b555482e80268faf137986903a5129927e211a078c7bd2",
+    "Oxygen/Scripting/Api/Input/Generated.Mouse.h": "90511077d0c44ca71fad17bc670030d2eee6755ca9a4c42eb468d0bc524270e2",
+    "Oxygen/Scripting/Api/Scene/Generated.Appearance.cpp": "bcd63a1dce7a7d4ad9e3e8e3fef4c7fbe99061cde858cb475b583c3649b8665d",
+    "Oxygen/Scripting/Api/Scene/Generated.Appearance.h": "cad276c0e6186f68c1382c07bdc900b4f50522d6ffe2c906c00c26cbc01d737e",
+    "Oxygen/Scripting/Api/Scene/Generated.Cameras.cpp": "0926a478657ff2bb7c55b4e994ef4f18cfe2d8c2cc5d7fa2ced1f9004e8795ed",
+    "Oxygen/Scripting/Api/Scene/Generated.Cameras.h": "2bd3b8745fba883fde6ae6b71d497e8ddc6e4563f044e5dc1bfc1192f91497cd",
     "Oxygen/Scripting/Api/Scene/Generated.Lights.cpp": "d27df4706c4085cf448521b478500d3d45a56917111a0452289cc1d939df9cd5",
     "Oxygen/Scripting/Api/Scene/Generated.Lights.h": "bfbbb14bf712744e4e81fc1f7305d9a40600269bfd87298f9e4443db321665b5",
     "Oxygen/Scripting/Api/Scene/Generated.Nodes.cpp": "0876994357b9d76a8847690d037681fd342886737046226c4d4d58a953ee7827",
     "Oxygen/Scripting/Api/Scene/Generated.Nodes.h": "950b4eb545dcafcf808d2f9f92e7d096395b1ac14307d4186ee5e35b3882c584",
     "Oxygen/Scripting/Api/Scene/Generated.Queries.cpp": "e2dca55f0def648ee71fc0eae49f5c488bdbcdadfd4c5266a584c4d385ea7dd1",
     "Oxygen/Scripting/Api/Scene/Generated.Queries.h": "ca3fd44b16d8e204cd40c82f90ee43ac9779f79193b297c8d08bef7421023181",
-    "Oxygen/Scripting/Api/Scene/Generated.Scene.cpp": "15c14066c83a3b96f45f60e49206a18630c8e75df63b789f2d768ed2a69eb614",
-    "Oxygen/Scripting/Api/Scene/Generated.Scene.h": "999061641aa8c63bf9cde335857ffd494367f897e644839862f7c531ea851519"
+    "Oxygen/Scripting/Api/Scene/Generated.Rays.cpp": "837b5d75394c33aace96005afbd0aba3b8614a72ca81867beed9711de3c0b362",
+    "Oxygen/Scripting/Api/Scene/Generated.Rays.h": "12dd25f298e25610310a858376c918575333b3aa59fa44b506e1dcb90cf980c1",
+    "Oxygen/Scripting/Api/Scene/Generated.Scene.cpp": "1b354c3d476e3f6c757ef6c28fcbc3ff39bf5cf4fa699e761d5ba2f73a77704e",
+    "Oxygen/Scripting/Api/Scene/Generated.Scene.h": "dbacc1a072c780aa4143fce179fa76412273bb6f8a7cfcedd684902c08c565bf",
+    "Oxygen/Scripting/Api/Scene/Generated.Surfaces.cpp": "77ba66e6d012cac93853d8841732fc46b8869e0d42660f17e658343d2a3430e4",
+    "Oxygen/Scripting/Api/Scene/Generated.Surfaces.h": "50a62c942d1e3339e819992f772a85501ebe2eab88d8edc9b51aec53441e26d6"
   }
 }

@@ -206,6 +206,8 @@ def _member(member: model.Member) -> str:
         case model.Property(getter=getter, setter=setter):
             functions = [getter] if setter is None else [getter, setter]
             return f"Property<{', '.join(_constant(f) for f in functions)}> {{}}"
+        case model.WriteOnlyProperty(setter=setter):
+            return f"WriteOnlyProperty<{_constant(setter)}> {{}}"
         case model.SettingProperties(getter=getter, setter=setter):
             names = f"{_constant(getter)}, {_constant(setter)}"
             return f"SettingProperties<{names}> {{}}"

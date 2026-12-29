@@ -165,6 +165,22 @@ inline constexpr auto kSceneCameraSetSettings
       .comment = "Changes several settings together, and leaves the others as they are. Both planes are changed this way: the far one is always beyond the near one.",
     };
 
+inline constexpr auto kSceneCameraScreenPointToRay
+  = FunctionNames<For<const oxygen::scripting::api::scene::Camera &>(&oxygen::scripting::api::scene::ScreenPointToRay)> {
+      .name = "screen_point_to_ray",
+      .full_name = "Camera:screen_point_to_ray",
+      .parameters = { "self", "point" },
+      .comment = "The ray from the camera through a point of the picture, such as `oxygen.input.mouse.position`: pixels from the top left, and `z` does not count. The camera is where the last picture was taken from. Nil when there is no picture.",
+    };
+
+inline constexpr auto kSceneCameraWorldToScreen
+  = FunctionNames<For<const oxygen::scripting::api::scene::Camera &>(&oxygen::scripting::api::scene::WorldToScreen)> {
+      .name = "world_to_screen",
+      .full_name = "Camera:world_to_screen",
+      .parameters = { "self", "position" },
+      .comment = "Where a position of the world is in the picture: `x` and `y` in pixels from the top left, and in `z` how far ahead of the camera it is. It can be beside the picture. Nil when it is behind the camera, and when there is no picture.",
+    };
+
 //! What `Cameras.h` declares.
 struct SceneCameras {
   static constexpr const char* kPath = "scene";
@@ -175,6 +191,8 @@ struct SceneCameras {
     Function<kSceneSceneNodeDetachCamera> {},
     Property<kSceneCameraGetKind> {},
     SettingProperties<kSceneCameraGetSettings, kSceneCameraSetSettings> {},
+    Function<kSceneCameraScreenPointToRay> {},
+    Function<kSceneCameraWorldToScreen> {},
   };
 };
 

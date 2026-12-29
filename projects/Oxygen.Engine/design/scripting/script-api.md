@@ -349,16 +349,16 @@ with a sentence that names `on_scene_mutation` (A3).
 The code departs from this design in these places:
 
 - **In some areas, a mistake is mostly an answer**, and a refusal says nothing
-  more: what a node shows, its script slots, the environment, content and input.
-  They say `false` or `nil` to a wrong value, a wrong phase and an unknown name.
-  Physics does the same for the phase only
+  more: the script slots of a node, the environment, content and input. They say
+  `false` or `nil` to a wrong value, a wrong phase and an unknown name. Physics
+  does the same for the phase only
   ([#263](https://github.com/abdes/DroidNet/issues/263)). It goes when the area
   [is declared like the others](script-api-generation.md#what-is-not-so-yet).
 - **No function gives a reason** when the scene refuses, since the scene does
   not say it. The second value is `NOT IMPLEMENTED YET #282`
   ([#282](https://github.com/abdes/DroidNet/issues/282)).
-- **Forms and the environment can be changed in `frame_start` and `frame_end`**,
-  where the engine loop
+- **The environment can be changed in `frame_start` and `frame_end`**, where the
+  engine loop
   [allows no change of the game](../../src/Oxygen/Core/PhaseRegistry.h)
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **Physics takes fewer orders than the table says**: no push in the fixed step,

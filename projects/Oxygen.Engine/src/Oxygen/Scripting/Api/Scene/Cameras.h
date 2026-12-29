@@ -13,10 +13,12 @@
 #include <variant>
 
 #include <Oxygen/Base/Result.h>
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scripting/Api/Scene/Rays.h>
 #include <Oxygen/Scripting/Api/Scene/SameNode.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Changes.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Names.h>
@@ -94,6 +96,22 @@ auto GetSettings(const Asking& now, const Camera& self)
 //! planes are changed this way: the far one is always beyond the near one.
 auto SetSettings(const Changing& now, Camera& self,
   const Changes<CameraSettings>& changes) -> Result<void, Failure>;
+
+//=== Between the picture and the scene ===--------------------------------//
+
+//! The ray from the camera through a point of the picture, such as
+//! `oxygen.input.mouse.position`: pixels from the top left, and `z` does not
+//! count. The camera is where the last picture was taken from. Nil when there
+//! is no picture.
+auto ScreenPointToRay(const Asking& now, const Camera& self, const Vec3& point)
+  -> std::optional<Ray>;
+
+//! Where a position of the world is in the picture: `x` and `y` in pixels from
+//! the top left, and in `z` how far ahead of the camera it is. It can be
+//! beside the picture. Nil when it is behind the camera, and when there is no
+//! picture.
+auto WorldToScreen(const Asking& now, const Camera& self, const Vec3& position)
+  -> std::optional<Vec3>;
 
 } // namespace oxygen::scripting::api::scene
 

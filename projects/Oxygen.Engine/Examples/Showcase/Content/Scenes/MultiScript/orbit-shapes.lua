@@ -46,13 +46,6 @@ local function node_tag(node)
   return string.format("%s[sid=%d idx=%d]", node.name, id.scene_id, id.node_index)
 end
 
--- Binds `material` to the only surface of `node`'s procedural geometry.
-local function set_surface_material(node, material)
-  local surfaces = node:renderable_get_surface_ids()
-  return surfaces ~= nil
-    and node:renderable_set_material_override(surfaces[1], material)
-end
-
 local function apply_shape(self)
   local shape = shapes[self.shape_index]
   local geometry = assets.create_procedural_geometry(shape)
@@ -60,9 +53,7 @@ local function apply_shape(self)
     log.error("showcase: failed to create geometry for " .. shape)
     return
   end
-  if not self.node:renderable_set_geometry(geometry) then
-    log.error("showcase: renderable_set_geometry failed for " .. shape)
-  end
+  self.node.geometry = geometry
 end
 
 -- Applies `material` to `node` now, or once it has loaded.
@@ -72,7 +63,7 @@ local function apply_material(self, node, material)
   end
   local loaded = assets.get_material(material)
   if loaded ~= nil then
-    set_surface_material(node, loaded)
+    node:surfaces().material = loaded
     return
   end
   if assets.has_material(material) or self.pending_materials[material] then
@@ -84,7 +75,7 @@ local function apply_material(self, node, material)
     if mat == nil then
       log.debug("showcase: material load miss/fail " .. material)
     elseif valid(node) then
-      set_surface_material(node, mat)
+      node:surfaces().material = mat
     end
   end)
 end
@@ -97,24 +88,20 @@ local function toggle_orb(self)
     return
   end
 
-  self.orb = scene:create("CompanionOrb", self.node)
+  self.orb = scene:create("CompanionOrb", {
+    parent = self.node,
+    local_position = vector.create(2.0, 0.5, 0.0),
+    geometry = assets.create_procedural_geometry("sphere", {
+      latitude_segments = 12,
+      longitude_segments = 16,
+    }),
+    material = assets.create_debug_material(),
+  })
   if not valid(self.orb) then
     log.error("showcase: failed to create companion orb")
     return
   end
 
-  self.orb.local_position = vector.create(2.0, 0.5, 0.0)
-  local orb_geo = assets.create_procedural_geometry("sphere", {
-    latitude_segments = 12,
-    longitude_segments = 16,
-  })
-  if orb_geo ~= nil then
-    self.orb:renderable_set_geometry(orb_geo)
-  end
-  local orb_mat = assets.create_debug_material()
-  if orb_mat ~= nil then
-    set_surface_material(self.orb, orb_mat)
-  end
   apply_material(self, self.orb, self.params.orb_material)
   log.info("showcase: companion orb spawned orb=" .. node_tag(self.orb)
     .. " main=" .. node_tag(self.node))
@@ -186,7 +173,7 @@ function script.on_start(self)
   log.info("showcase: host node -> " .. node_tag(self.node)
     .. " assets.available=" .. tostring(assets.available())
     .. " assets.enabled=" .. tostring(assets.enabled()))
-  if not self.node:has_renderable() then
+  if self.node.geometry == nil then
     apply_shape(self)
   end
   apply_material(self, self.node, self.params.host_material)

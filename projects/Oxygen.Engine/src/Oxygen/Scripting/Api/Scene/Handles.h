@@ -7,21 +7,33 @@
 #pragma once
 
 #include <bit>
+#include <memory>
 #include <string>
+#include <utility>
 
 #include <fmt/format.h>
 #include <lua.h>
 
+#include <Oxygen/Base/Result.h>
+#include <Oxygen/Data/GeometryAsset.h>
+#include <Oxygen/Data/MaterialAsset.h>
+#include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scripting/Api/Content/ContentBindingsCommon.h>
 #include <Oxygen/Scripting/Api/Core/Handles.h> // IWYU pragma: keep
+#include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
 #include <Oxygen/Scripting/Api/Scene/Cameras.h>
 #include <Oxygen/Scripting/Api/Scene/Lights.h>
 #include <Oxygen/Scripting/Api/Scene/Queries.h>
+#include <Oxygen/Scripting/Api/Scene/Rays.h>
 #include <Oxygen/Scripting/Api/Scene/SameNode.h>
 #include <Oxygen/Scripting/Api/Scene/Scene.h>
 #include <Oxygen/Scripting/Api/Scene/SceneEnvironmentBindings.h>
 #include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
+#include <Oxygen/Scripting/Api/Scene/Surfaces.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Handle.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
+#include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 
 namespace oxygen::scripting::bindings::bridge {
@@ -104,6 +116,109 @@ template <> struct Conversion<api::SceneEnvironment> {
   }
 };
 
+//! An asset that a script holds. Its functions are still written by hand, in
+//! `ContentUserdataBindings.cpp`.
+template <typename Asset, AssetUserdataKind kKind, auto kMember, auto kPush>
+struct AssetConversion {
+  using Pointer = std::shared_ptr<const Asset>;
+
+  static auto Matches(const StackValue& value) -> bool
+  {
+    const auto held = Find(value);
+    return held != nullptr;
+  }
+
+  static auto Read(const StackValue& value) -> ReadResult<Pointer>
+  {
+    auto held = Find(value);
+    if (held == nullptr) {
+      return Err(WrongType(value, "an asset of the right kind"));
+    }
+    return Ok(std::move(held));
+  }
+
+  static auto Write(lua_State* state, const Pointer& asset) -> void
+  {
+    kPush(state, asset);
+  }
+
+private:
+  static auto Find(const StackValue& value) -> Pointer
+  {
+    const auto* const held = static_cast<const AssetUserdata*>(
+      lua_touserdatatagged(value.State(), value.Index(), kTagAsset));
+    const bool is_of_kind = held != nullptr && held->kind == kKind;
+    return is_of_kind ? held->*kMember : nullptr;
+  }
+};
+
+template <>
+struct Conversion<api::scene::MaterialPtr>
+  : AssetConversion<data::MaterialAsset, AssetUserdataKind::kMaterial,
+      &AssetUserdata::material, PushMaterialAsset> {
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "MaterialAsset";
+  }
+};
+
+template <>
+struct Conversion<api::scene::GeometryPtr>
+  : AssetConversion<data::GeometryAsset, AssetUserdataKind::kGeometry,
+      &AssetUserdata::geometry, PushGeometryAsset> {
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "GeometryAsset";
+  }
+};
+
+template <>
+struct Handle<api::scene::SurfaceSelection>
+  : OwnedHandle<api::scene::SurfaceSelection, kTagSceneSurfaceSelection> {
+  static constexpr const char* kName = "SurfaceSelection";
+  static constexpr const char* kMetatable = "oxygen.scene.surface_selection";
+
+  static auto ToText(const api::scene::SurfaceSelection& selection)
+    -> std::string
+  {
+    return fmt::format("Surfaces({})", selection.Thing().GetName());
+  }
+};
+
+template <>
+struct Handle<api::scene::Surface>
+  : OwnedHandle<api::scene::Surface, kTagSceneSurface> {
+  static constexpr const char* kName = "Surface";
+  static constexpr const char* kMetatable = "oxygen.scene.surface";
+
+  //! The node, and its surface.
+  static auto PushIdentity(lua_State* state, const api::scene::Surface& surface)
+    -> void
+  {
+    const auto text = fmt::format("{}/{}", surface.Node().GetHandle().Handle(),
+      data::to_string(surface.Id()));
+    lua_pushlstring(state, text.data(), text.size());
+  }
+  //! A new scene can give the number of a scene that is gone, and so the
+  //! handles of its nodes.
+  static auto IsThere(const api::scene::Surface& surface) -> bool
+  {
+    return surface.Node().IsAlive();
+  }
+
+  static auto ToText(const api::scene::Surface& surface) -> std::string
+  {
+    return surface.IsThere()
+      ? fmt::format("Surface({} of {})", data::to_string(surface.Id()),
+          surface.Node().GetName())
+      : "Surface, gone";
+  }
+};
+
 template <>
 struct Handle<api::scene::Camera>
   : OwnedHandle<api::scene::Camera, kTagSceneCamera> {
@@ -127,6 +242,19 @@ struct Handle<api::scene::Camera>
     return camera.Node().HasCamera()
       ? fmt::format("Camera({})", camera.Node().GetName())
       : "Camera, gone";
+  }
+};
+
+template <>
+struct Handle<api::scene::Ray> : OwnedHandle<api::scene::Ray, kTagRay> {
+  static constexpr const char* kName = "Ray";
+  static constexpr const char* kMetatable = "oxygen.ray";
+
+  static auto ToText(const api::scene::Ray& ray) -> std::string
+  {
+    return fmt::format("Ray(from {:f}, {:f}, {:f} to {:f}, {:f}, {:f})",
+      ray.Line().origin.x, ray.Line().origin.y, ray.Line().origin.z,
+      ray.Line().direction.x, ray.Line().direction.y, ray.Line().direction.z);
   }
 };
 

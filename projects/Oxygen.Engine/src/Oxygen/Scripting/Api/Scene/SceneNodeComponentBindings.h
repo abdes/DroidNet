@@ -8,16 +8,12 @@
 
 namespace oxygen::scripting::bindings {
 
-auto RegisterSceneNodeRenderableMethods(lua_State* state, int metatable_index)
-  -> void;
 auto RegisterSceneNodeScriptingMethods(lua_State* state, int metatable_index)
   -> void;
 
 auto RegisterSceneNodeComponentMethods(lua_State* state, int metatable_index)
   -> void;
 
-auto DescribeSceneNodeRenderableBindings()
-  -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneNodeScriptingBindings()
   -> std::span<const BindingNamespaceDescription>;
 

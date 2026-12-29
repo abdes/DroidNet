@@ -178,6 +178,18 @@ namespace {
     return false;
   }
 
+  //! Pushes why the member that the key names cannot be read.
+  auto RefuseReading(lua_State* state) -> bool
+  {
+    const auto handle = std::string(StackValue { state, kHandle }.TypeName());
+    PushMistake(state, handle,
+      api::Mistake {
+        .subject = std::string(StackValue { state, kKey }.Text()),
+        .message = "can only be set",
+      });
+    return false;
+  }
+
   auto Assign(lua_State* state, const BindingField& property) -> void
   {
     if (property.write == nullptr) {
@@ -197,7 +209,8 @@ namespace {
   auto IndexMember(lua_State* state) -> int
   {
     if (const auto property = FindPropertyIn(state, kProperties)) {
-      return property->read(state);
+      return property->read != nullptr ? property->read(state)
+                                       : Raising<RefuseReading, 1>(state);
     }
     return Raising<PushMethodOrRefuse, 1>(state);
   }

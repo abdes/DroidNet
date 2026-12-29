@@ -94,6 +94,18 @@ static_assert(bridge::IsParameter<api::kSceneCameraSetSettings, 1>,
   "'changes' of SetSettings is a Changes<CameraSettings>, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneCameraSetSettings>,
   "SetSettings returns a Result<void, Failure>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCameraScreenPointToRay, 0>,
+  "'self' of ScreenPointToRay is a Camera, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCameraScreenPointToRay, 1>,
+  "'point' of ScreenPointToRay is a Vec3, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneCameraScreenPointToRay>,
+  "ScreenPointToRay returns a std::optional<Ray>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCameraWorldToScreen, 0>,
+  "'self' of WorldToScreen is a Camera, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneCameraWorldToScreen, 1>,
+  "'position' of WorldToScreen is a Vec3, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneCameraWorldToScreen>,
+  "WorldToScreen returns a std::optional<Vec3>, which scripts cannot get. Use a type that has a conversion, or write one");
 
 auto DescribeSceneCameras()
   -> std::span<const BindingNamespaceDescription>

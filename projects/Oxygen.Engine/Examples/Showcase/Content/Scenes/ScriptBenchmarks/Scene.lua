@@ -1,7 +1,7 @@
 local script = oxygen.script {}
 
 local benchmarks = {}
-local lamp, dark, light, other, search, camera
+local lamp, dark, light, other, search, camera, box, paint, everything
 local place, turn, step, one, still
 
 -- Adds `run(count)`, which does something `count` times.
@@ -15,6 +15,10 @@ function script.on_start(_self)
   light = lamp.light
   camera = lamp:attach_perspective_camera()
   search = oxygen.scene:query("Dark")
+  box = dark
+  box.geometry = "cube"
+  paint = oxygen.assets.create_debug_material()
+  everything = box:surfaces()
   other = oxygen.scene:query("Lamp"):first()
   place = vector.create(1, 2, 3)
   turn = oxygen.math.quat_from_euler_xyz(0, 0, 0.1)
@@ -147,6 +151,46 @@ bench("SceneNode:look_at(v)", function(count)
     dark:look_at(place)
   end
 end)
+bench("SceneNode.geometry", function(count)
+  for _ = 1, count do
+    local _ = box.geometry
+  end
+end)
+bench("SceneNode.geometry = form", function(count)
+  for _ = 1, count do
+    box.geometry = "cube"
+  end
+end)
+bench("SceneNode.visible", function(count)
+  for _ = 1, count do
+    local _ = box.visible
+  end
+end)
+bench("SceneNode.visible = b", function(count)
+  for _ = 1, count do
+    box.visible = true
+  end
+end)
+bench("SceneNode.world_bounds", function(count)
+  for _ = 1, count do
+    local _ = box.world_bounds
+  end
+end)
+bench("SceneNode:surfaces()", function(count)
+  for _ = 1, count do
+    local _ = box:surfaces()
+  end
+end)
+bench("SurfaceSelection:all()", function(count)
+  for _ = 1, count do
+    local _ = everything:all()
+  end
+end)
+bench("SurfaceSelection.material = m", function(count)
+  for _ = 1, count do
+    everything.material = paint
+  end
+end)
 bench("SceneNode.camera", function(count)
   for _ = 1, count do
     local _ = lamp.camera
@@ -160,6 +204,23 @@ end)
 bench("Camera.fov_y = n", function(count)
   for _ = 1, count do
     camera.fov_y = 0.8
+  end
+end)
+bench("Camera:screen_point_to_ray(v)", function(count)
+  for _ = 1, count do
+    local _ = camera:screen_point_to_ray(place)
+  end
+end)
+bench("Camera:world_to_screen(v)", function(count)
+  for _ = 1, count do
+    local _ = camera:world_to_screen(place)
+  end
+end)
+bench("Ray:hit_plane(v, v)", function(count)
+  local ray = camera:screen_point_to_ray(place)
+  assert(ray, "there is a picture")
+  for _ = 1, count do
+    local _ = ray:hit_plane(place, one)
   end
 end)
 bench("Camera:set({ two })", function(count)

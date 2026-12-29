@@ -192,6 +192,7 @@ class _Reader:
                 for p in parameters[1:]
             ),
             result_type=_written_type(cursor.result_type),
+            is_write_only="write_only" in documentation.tags,
             comment=documentation.text,
             position=position,
         )
@@ -317,6 +318,8 @@ class _Reader:
                     case model.Method(function=function):
                         pass
                     case model.Property(getter=function):
+                        pass
+                    case model.WriteOnlyProperty(setter=function):
                         pass
                     case model.SettingProperties(setter=function):
                         pass

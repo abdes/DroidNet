@@ -1,9 +1,14 @@
 # Script API migration
 
-- **Purpose:** Move every area of `oxygen` that is written by hand to
-  [declarations](../design/scripting/script-api-generation.md).
-- **Status:** Active on the branch `feature/script-api`. S1 is next.
+- **Purpose:** Give each area of `oxygen` that is still written by hand an API
+  that is made for games, and
+  [declare](../design/scripting/script-api-generation.md) it.
+- **Status:** Active on the branch `feature/script-api`. S2 is next.
 - **Reviewed:** 2026-12-29
+
+**An area is not carried over.** It starts from what somebody who makes a game
+wants to do, then from what the engine can do. The functions of today are looked
+at last, to see that nothing useful is lost.
 
 At the end, all of `oxygen` is declared in the headers of
 [`Scripting/Api`](../src/Oxygen/Scripting/Api/README.md). A mistake in a script
@@ -21,8 +26,13 @@ by hand is gone. `Core`, nodes, queries, lights and cameras are there already.
   `NOT IMPLEMENTED YET #282`.
 - The design of answers that come later: [SR-04](../ROADMAP.md#sr-04). S7 waits
   for it.
-- The way from the picture into the scene and back:
-  [RT-08](../ROADMAP.md#rt-08).
+- What is seen under the mouse, and an outline around it:
+  [RT-08](../ROADMAP.md#rt-08). The position of the mouse, the ray and the way
+  back are a part of S1, because its example cannot be played without them.
+- Values of a material for one object, such as a tint:
+  [VX-MATERIAL-03](../ROADMAP.md#vx-material-03). The renderer has to carry them
+  first. S1 leaves the place for them, and their design comes right after S1.
+- Changes over time, such as a fade or a door: [SR-06](../ROADMAP.md#sr-06).
 - Console, debugger, failures and logs: [SR-05](../ROADMAP.md#sr-05).
 - What the editor does with the new definitions:
   [#283](https://github.com/abdes/DroidNet/issues/283). It has to be there when
@@ -34,8 +44,8 @@ One slice is one area, because the maintainer judges what scripts write before
 it is built, and the answer for one area changes the next. They come in the
 order in which somebody who makes a game needs them:
 
-- what a node shows comes first. Every game changes it, and one node has two
-  styles until then: `node.camera.fov_y` beside `renderable_get_geometry()`;
+- what one sees comes first. Every game makes, paints, hides and removes things
+  all the time;
 - then what makes a game out of a scene: keys, crates that come with their
   scripts, and physics;
 - the environment is mostly made in a scene, and changed less often by a script;
@@ -46,34 +56,38 @@ Physics is two slices. The second one waits for a decision about `move`, which
 the [proposal for characters](../design/proposals/player-character/README.md)
 replaces.
 
-| Slice             | Result                                                    | Needs | Size                     | State       | Proof |
-| ----------------- | --------------------------------------------------------- | ----- | ------------------------ | ----------- | ----- |
-| S1                | What a node shows: geometry, surfaces, levels of detail   | -     | Not sized, 1,020 lines   | Not started | -     |
-| S2                | Input                                                     | -     | Not sized, 500 lines     | Not started | -     |
-| S3                | The script slots of a node                                | -     | Not sized, 560 lines     | Not started | -     |
-| S4                | Physics: bodies, shapes, questions, contacts              | -     | Not sized, half of 5,400 | Not started | -     |
-| S5                | Physics: characters, joints, and things of several bodies | S4    | Not sized, half of 5,400 | Not started | -     |
-| S6                | The environment: sky, fog, clouds, exposure               | -     | Not sized, 1,500 lines   | Not started | -     |
-| S7                | Content: assets, loading, made forms                      | SR-04 | Not sized, 2,500 lines   | Not started | -     |
-| S8                | What only served the areas by hand is gone                | S1–S7 | Not sized                | Not started | -     |
-| Full verification | Once, for the whole migration                             | S8    | -                        | Not started | -     |
+| Slice             | Result                                                                                                                 | Needs | Size                     | State       | Proof        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------ | ----------- | ------------ |
+| S1                | Things that one sees: made in one step, copied, painted, hidden and measured as a whole; and pointed at with the mouse | -     | 1 session                | Done        | [Below](#s1) |
+| S2                | Input                                                                                                                  | -     | Not sized, 500 lines     | Not started | -            |
+| S3                | The script slots of a node                                                                                             | -     | Not sized, 560 lines     | Not started | -            |
+| S4                | Physics: bodies, shapes, questions, contacts                                                                           | -     | Not sized, half of 5,400 | Not started | -            |
+| S5                | Physics: characters, joints, and things of several bodies                                                              | S4    | Not sized, half of 5,400 | Not started | -            |
+| S6                | The environment: sky, fog, clouds, exposure                                                                            | -     | Not sized, 1,500 lines   | Not started | -            |
+| S7                | Content: assets, loading, made forms                                                                                   | SR-04 | Not sized, 2,500 lines   | Not started | -            |
+| S8                | What only served the areas by hand is gone                                                                             | S1–S7 | Not sized                | Not started | -            |
+| Full verification | Once, for the whole migration                                                                                          | S8    | -                        | Not started | -            |
 
 ## What every slice does
 
-1. **What scripts write is agreed first**: each function, field and choice, and
+1. **What a game needs is written down first**: what its author wants to do,
+   what it takes them today, and what the engine can do. A need that the engine
+   cannot meet is not left out in silence: it goes into the slice, or into the
+   roadmap.
+2. **What scripts write is agreed next**: each function, field and choice, and
    what is left out, with the reason. The
    [rules for all areas](../design/scripting/script-api.md#how-the-api-is-made)
    are not asked again.
-2. The area is declared in its header, with a comment for each function. The
+3. The area is declared in its header, with a comment for each function. The
    files `…Bindings.cpp` of the area go in the same slice, and nothing of the
    old names stays.
-3. The scripts of the examples use the new names.
-4. Tests: that it works, each mistake that the area can make, a phase that is
-   wrong, and a thing that is gone.
-5. The functions are measured in
+4. The scripts of the examples use the new names.
+5. Tests: that it works, for each need of the first step, each mistake that the
+   area can make, a phase that is wrong, and a thing that is gone.
+6. The functions are measured in
    [`ScriptBenchmarks`](../Examples/Showcase/Content/Scenes/ScriptBenchmarks),
    against those by hand, and `baseline.json` is saved again.
-6. The design of the area loses what is not so any more, and so do
+7. The design of the area loses what is not so any more, and so do
    [the script API](../design/scripting/script-api.md#what-is-not-so-yet) and
    [this design](../design/scripting/script-api-generation.md#what-is-not-so-yet).
 
@@ -85,10 +99,41 @@ function is slower than the one by hand.
 
 ### S1
 
-[What a node shows](../design/scripting/scene-scripting-api.md#what-a-node-shows).
-It settles whether a form is an object of its own, as a light is. Closes
+**A script works with things, and not with nodes.** An imported ship can have
+many nodes, and its author still says "the ship". From the
+[scene API](../design/scripting/scene-scripting-api.md#what-a-node-shows):
+
+| Its author wants to                               | With                                                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Make a crate                                      | `scene:create` with its parent, place, form and material, so that it is never half made              |
+| Have one more of the same                         | `scene:copy`, with all that hangs below it                                                           |
+| Paint a ship, one of its paints, or a ghost of it | A selection of surfaces in the ship and below: all of them, or those that came with a given material |
+| Take it back                                      | `nil`, which gives back what the model has                                                           |
+| Hide a ship                                       | `visible` of a node, which reaches what hangs below                                                  |
+| Put a bar over an enemy                           | The bounds of the whole thing                                                                        |
+| Say with the mouse where a tower shall stand      | The position of the mouse, the ray through it, and where the ray meets the ground                    |
+
+Levels of detail stay, for the few who need them. Closes
 [#264](https://github.com/abdes/DroidNet/issues/264), a text that is taken for
-any material.
+any material, and a part of
+[#271](https://github.com/abdes/DroidNet/issues/271).
+
+**The importer, the cooked files and the names of surfaces do not change.** The
+name of a surface comes from the source file, where it can be missing or stand
+twice. So a script selects by the material, which is an asset, and only reads
+the name.
+
+A test shows that the scripts of a copy start, each with a `self` of its own.
+
+**Proof**, on a Release build of 2026-12-29:
+
+- The tests of scripts, scene, input, platform, host, physics, content, engine,
+  player and examples pass.
+- [Tower defence](../Examples/Showcase/Content/Scenes/TowerDefence/README.md) is
+  a game that uses all of it. It was played by itself through all its waves, and
+  by hand.
+- `baseline.json` is saved again. Making, painting and pointing cost from 50 to
+  520 ns for each call.
 
 ### S2
 

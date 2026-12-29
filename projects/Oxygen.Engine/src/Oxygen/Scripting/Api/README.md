@@ -22,21 +22,23 @@ Read them before you declare something.
 
 ## Change something
 
-| You want to                          | Do this                                                                                              |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Offer a setting of the engine        | Nothing. A new field of a settings struct is there after the next build                              |
-| Keep a setting from scripts          | Name it in the `kHidden` of its `ScriptView`                                                         |
-| Have a setting that can be refused   | Name it in the `kRefusable` of its `ScriptView`. It has no assignment then                           |
-| Add a function, a method, a property | Declare it in the header with a comment, and define it in the source                                 |
-| Offer something else than a setting  | Hide it, and declare a `Get…` and a `Set…` of your own                                               |
-| Offer a constant                     | `inline constexpr auto kWorld = …` in the header, with a comment                                     |
-| Take values that only Luau has       | Declare `auto Info(lua_State* state) -> int`, with its type as `\luau (...any) -> ()` in the comment |
-| Offer an operator                    | Add `\operator Quat.__mul` to the comment of its function                                            |
-| Hold a new type                      | Give it a `Handle` in `Handles.h`                                                                    |
-| Have one handle for each thing       | Give the `Handle` a `PushIdentity`. Then it can be the key of a table                                |
-| Return what is there with the thing  | `WhileThere<T>`. It is `T` in the definitions, and `nil` when the thing is gone                      |
-| Return what a thing can lack         | `std::optional<T>`. It is `T?` in the definitions                                                    |
-| Add an area                          | Add a header to the folder, and build. The table has the name of its namespace                       |
+| You want to                                             | Do this                                                                                              |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Offer a setting of the engine                           | Nothing. A new field of a settings struct is there after the next build                              |
+| Keep a setting from scripts                             | Name it in the `kHidden` of its `ScriptView`                                                         |
+| Have a setting that can be refused                      | Name it in the `kRefusable` of its `ScriptView`. It has no assignment then                           |
+| Add a function, a method, a property                    | Declare it in the header with a comment, and define it in the source                                 |
+| Offer something else than a setting                     | Hide it, and declare a `Get…` and a `Set…` of your own                                               |
+| Offer a constant                                        | `inline constexpr auto kWorld = …` in the header, with a comment                                     |
+| Take values that only Luau has                          | Declare `auto Info(lua_State* state) -> int`, with its type as `\luau (...any) -> ()` in the comment |
+| Offer an operator                                       | Add `\operator Quat.__mul` to the comment of its function                                            |
+| Have a property that is only set                        | Add `\write_only` to the comment of its `Set…`                                                       |
+| Hold a new type                                         | Give it a `Handle` in `Handles.h`                                                                    |
+| Have one handle for each thing                          | Give the `Handle` a `PushIdentity`. Then it can be the key of a table                                |
+| Return what is there with the thing                     | `WhileThere<T>`. It is `T` in the definitions, and `nil` when the thing is gone                      |
+| Return what a thing can lack                            | `std::optional<T>`. It is `T?` in the definitions                                                    |
+| Take an argument that may be left out, but not be `nil` | `MayLeaveOut<T>`                                                                                     |
+| Add an area                                             | Add a header to the folder, and build. The table has the name of its namespace                       |
 
 A function that takes `lua_State*` is the only one that checks its arguments and
 the phase itself. For all others, the bridge does it before they run.
