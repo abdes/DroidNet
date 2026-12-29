@@ -81,7 +81,6 @@ set(
   ${Python3_EXECUTABLE}
   -m
   bindless_codegen._copy_helper
-  --verbose
 )
 
 # ------------------------------------------------------------------------------
@@ -100,44 +99,60 @@ set(
 # Stamp file that represents completion of generation; lives in the build tree
 set(_gen_stamp "${CMAKE_CURRENT_BINARY_DIR}/bindless_gen.stamp")
 
-add_custom_command(
-  OUTPUT
-    ${_gen_stamp}
+include(BuildSteps)
+oxygen_write_step_script(
+  _gen_script
+  NAME bindless_gen
   COMMAND
-    ${CMAKE_COMMAND} -E echo
-    "[BindlessCodeGen] Generating bindless headers and JSON (source tree)"
-  COMMAND
-    ${Python3_EXECUTABLE} -m bindless_codegen.cli --input ${_bindless_spec_file}
-    --out-base "${_gen_temp_dir}/${_gen_prefix}" --schema
+    ${Python3_EXECUTABLE}
+    -m
+    bindless_codegen.cli
+    --quiet
+    --input
+    ${_bindless_spec_file}
+    --out-base
+    "${_gen_temp_dir}/${_gen_prefix}"
+    --schema
     ${_bindless_schema_file}
   # After generation, move generated files to the appropriate source locations.
   COMMAND
-    ${CMAKE_COMMAND} -E echo "Copying generated files to the source tree..."
-  COMMAND
-    ${CMAKE_COMMAND} -E make_directory "${_bindless_meta_dir}"
+    ${CMAKE_COMMAND}
+    -E
+    make_directory
+    "${_bindless_meta_dir}"
   # First, move JSON sidecars (meta files) from the temporary output into
   # the Meta folder so they become the authoritative, versioned copies.
   # Use a helper to copy JSON sidecars (meta files). The helper will avoid
   # overwriting files when the only difference is a single-line timestamp.
   COMMAND
-    ${_copy_helper} "${_gen_all_json}"
+    ${_copy_helper}
+    "${_gen_all_json}"
     "${_bindless_meta_dir}/Generated.All.json"
   COMMAND
-    ${_copy_helper} "${_gen_d3d12_strategy_json}"
+    ${_copy_helper}
+    "${_gen_d3d12_strategy_json}"
     "${_bindless_meta_dir}/Generated.Strategy.D3D12.json"
   COMMAND
-    ${_copy_helper} "${_gen_vulkan_strategy_json}"
+    ${_copy_helper}
+    "${_gen_vulkan_strategy_json}"
     "${_bindless_meta_dir}/Generated.Strategy.Vulkan.json"
   # Remove the meta JSON files from the temporary output so they are not
   # included when we copy the remaining generated files into the source tree.
   COMMAND
-    ${CMAKE_COMMAND} -E remove -f "${_gen_temp_dir}Generated.All.json"
+    ${CMAKE_COMMAND}
+    -E
+    remove
+    -f
+    "${_gen_temp_dir}Generated.All.json"
     "${_gen_temp_dir}Generated.Strategy.D3D12.json"
     "${_gen_temp_dir}Generated.Strategy.Vulkan.json"
   # Delete obsolete generated artifact names from the source tree so the checked-in
   # contract stays aligned with the current generator output set.
   COMMAND
-    ${CMAKE_COMMAND} -E remove -f
+    ${CMAKE_COMMAND}
+    -E
+    remove
+    -f
     "${CMAKE_CURRENT_SOURCE_DIR}/Generated.Constants.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/Generated.BindlessLayout.hlsl"
     "${CMAKE_CURRENT_SOURCE_DIR}/Generated.Heaps.D3D12.h"
@@ -147,17 +162,33 @@ add_custom_command(
   # the same helper so we avoid spurious commits caused by timestamp-only
   # differences. We iterate files in the temp dir and copy them individually.
   COMMAND
-    ${_copy_helper} "${_gen_temp_dir}" "${CMAKE_CURRENT_SOURCE_DIR}"
+    ${_copy_helper}
+    "${_gen_temp_dir}"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
   # Remove the temporary generation directory
   COMMAND
-    ${CMAKE_COMMAND} -E remove_directory "${_gen_temp_dir}"
+    ${CMAKE_COMMAND}
+    -E
+    remove_directory
+    "${_gen_temp_dir}"
   COMMAND
-    ${CMAKE_COMMAND} -E touch ${_gen_stamp}
+    ${CMAKE_COMMAND}
+    -E
+    touch
+    ${_gen_stamp}
+)
+add_custom_command(
+  OUTPUT
+    ${_gen_stamp}
+  COMMAND
+    ${CMAKE_COMMAND} -P "${_gen_script}"
   DEPENDS
+    "${_gen_script}"
     ${_bindless_spec_file}
     ${_bindless_schema_file}
     ${_gentool_sensitive_files}
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  COMMENT "[BindlessCodeGen] Generating bindless headers and JSON (source tree)"
   VERBATIM
 )
 

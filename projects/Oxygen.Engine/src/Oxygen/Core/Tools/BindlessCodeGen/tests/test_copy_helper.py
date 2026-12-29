@@ -1,8 +1,8 @@
-import unittest
-import tempfile
-from pathlib import Path
-from importlib import reload
 import shutil
+import tempfile
+import unittest
+from importlib import reload
+from pathlib import Path
 
 # Import the module under test
 import bindless_codegen._copy_helper as ch
@@ -30,8 +30,8 @@ class TestCopyHelper(unittest.TestCase):
             self.write_file(
                 dst_dir / "a.h", b"/* Generated: 2025-08-28 09:33:44 */int x;\n"
             )
-            from io import StringIO
             from contextlib import redirect_stdout
+            from io import StringIO
 
             buf = StringIO()
             with redirect_stdout(buf):
@@ -50,8 +50,8 @@ class TestCopyHelper(unittest.TestCase):
             dst_text = "/* Generated: 2025-08-28 09:33:44 */\nint café;\n"
             src.write_text(src_text, encoding="latin-1")
             dst.write_text(dst_text, encoding="latin-1")
-            from io import StringIO
             from contextlib import redirect_stdout
+            from io import StringIO
 
             buf = StringIO()
             with redirect_stdout(buf):
@@ -71,8 +71,8 @@ class TestCopyHelper(unittest.TestCase):
             dst_header = "/* Generated: 2025-08-28 09:33:44 */\n"
             src.write_text(header + body, encoding="utf-8")
             dst.write_text(dst_header + body, encoding="utf-8")
-            from io import StringIO
             from contextlib import redirect_stdout
+            from io import StringIO
 
             buf = StringIO()
             with redirect_stdout(buf):
@@ -91,8 +91,8 @@ class TestCopyHelper(unittest.TestCase):
             src.write_text(content, encoding="utf-8")
             dst.write_text(content, encoding="utf-8")
             # capture verbose output to ensure reporting is accurate
-            from io import StringIO
             from contextlib import redirect_stdout
+            from io import StringIO
 
             buf = StringIO()
             with redirect_stdout(buf):
@@ -110,8 +110,8 @@ class TestCopyHelper(unittest.TestCase):
             tmp = Path(tmp)
             src = tmp / "nope.h"
             dst = tmp / "out.h"
-            from io import StringIO
             from contextlib import redirect_stdout
+            from io import StringIO
 
             buf = StringIO()
             with redirect_stdout(buf):
@@ -122,7 +122,7 @@ class TestCopyHelper(unittest.TestCase):
             self.assertIn("missing source", out.lower())
 
     def test_copy_failure_propagates(self):
-        # Simulate shutil.copy2 raising an exception and ensure copy_single returns error
+        # When shutil.copy2 raises, copy_single returns an error
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             src = tmp / "to_copy.h"
@@ -134,22 +134,42 @@ class TestCopyHelper(unittest.TestCase):
             try:
 
                 def fail_copy(a, b, **kwargs):
-                    raise IOError("simulated copy failure")
+                    raise OSError("simulated copy failure")
 
                 shutil.copy2 = fail_copy
-                from io import StringIO
                 from contextlib import redirect_stdout
+                from io import StringIO
 
                 buf = StringIO()
                 with redirect_stdout(buf):
                     rc = ch.copy_single(src, dst, verbose=True)
                 out = buf.getvalue()
                 self.assertNotEqual(rc, 0)
-                # verbose output should indicate Failed and include the simulated message
+                # the output says Failed and includes the simulated message
                 self.assertIn("Failed", out)
                 self.assertIn("simulated copy failure", out)
             finally:
                 shutil.copy2 = original_copy2
+
+    def test_quiet_run_names_only_written_files_and_failures(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            src = tmp / "a.h"
+            dst = tmp / "out.h"
+            self.write_file(src, b"int x;\n")
+            for expected in ("[BindlessCodeGen] Wrote out.h\n", ""):
+                buf = StringIO()
+                with redirect_stdout(buf):
+                    self.assertEqual(ch.copy_single(src, dst, verbose=False), 0)
+                self.assertEqual(buf.getvalue(), expected)
+            buf = StringIO()
+            with redirect_stdout(buf):
+                rc = ch.copy_single(tmp / "nope.h", dst, verbose=False)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("missing source: nope.h", buf.getvalue())
 
 
 if __name__ == "__main__":

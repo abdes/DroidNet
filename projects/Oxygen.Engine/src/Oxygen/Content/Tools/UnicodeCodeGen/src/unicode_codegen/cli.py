@@ -40,12 +40,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     data = ucd.load(ucd_dir)
     source = f"Unicode {data.version} data"
-    changed = write_if_changed(cpp_out, cpp.render(data, source))
-    print(
-        f"[UnicodeCodeGen] {'Wrote' if changed else 'Unchanged'} {cpp_out.name}: "
-        f"{len(data.assigned)} assigned ranges, "
-        f"{len(data.simple_case_folding)} case foldings"
-    )
+    if write_if_changed(cpp_out, cpp.render(data, source)):
+        print(
+            f"[UnicodeCodeGen] Wrote {cpp_out.name}: "
+            f"{len(data.assigned)} assigned ranges, "
+            f"{len(data.simple_case_folding)} case foldings"
+        )
     return 0
 
 

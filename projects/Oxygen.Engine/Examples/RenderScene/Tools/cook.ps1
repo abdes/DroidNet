@@ -37,8 +37,12 @@ sources it names, and reports what the import rules refuse, as a cook would.
 Disables the ImportTool text interface (for CI or plain logs).
 
 .PARAMETER Quiet
-Prints only failures and the cook's result, not each job's progress (for
-builds).
+Prints only warnings and errors, one line each as a compiler does (for
+builds). ImportTool's full report is in .build/cook.report.json.
+
+.PARAMETER SourceProject
+With -Quiet, the examples project the messages name files in, when this one is
+a staged copy of it.
 
 .PARAMETER EnginePak
 Engine content pak that resolves /Engine references. Defaults to the installed
@@ -70,6 +74,7 @@ param(
 
     [switch]$NoTUI,
     [switch]$Quiet,
+    [string]$SourceProject,
     [string]$Preset,
     [string]$BuildTree,
     [string]$Config,
@@ -145,10 +150,12 @@ if ($Check) {
 }
 
 $examples = @(Select-Examples -Name $Name -Tag $Tag -All:$All)
-$tools = Select-ExamplesTools -Targets 'oxygen-cooker-importtool' -Prerequisites 'oxygen-engine-content' -Overrides @{ 'oxygen-cooker-importtool' = $ToolPath } -BuildTree $BuildTree -Config $Config -Preset $Preset
+$tools = Select-ExamplesTools -Targets 'oxygen-cooker-importtool' -Prerequisites 'oxygen-engine-content' -Overrides @{ 'oxygen-cooker-importtool' = $ToolPath } -BuildTree $BuildTree -Config $Config -Preset $Preset -Quiet:$Quiet
 $EnginePak = Get-OxygenEngineContentPak -SourceRoot $ExamplesEngineRoot -Selection $tools.Selection -Path $EnginePak
-Write-Host "Engine content pak: $EnginePak"
-Write-Host "Cooking: $(($examples | ForEach-Object name) -join ', ')"
+if (-not $Quiet) {
+    Write-Host "Engine content pak: $EnginePak"
+    Write-Host "Cooking: $(($examples | ForEach-Object name) -join ', ')"
+}
 
 # Global ImportTool options precede the batch subcommand.
 $arguments = @()
@@ -157,8 +164,15 @@ if ($Quiet) { $arguments += '--quiet' }
 # The cooked root replaces every job's own: the manifests name none.
 $arguments += @('--cooked-root', $ExamplesCookedRoot, 'batch')
 foreach ($example in $examples) { $arguments += @('--manifest', (Get-ExampleManifestPath $example.name)) }
+$arguments += @('--cooked-context-root', $EnginePak)
+if ($Quiet) {
+    if (-not $SourceProject) { $SourceProject = $ExamplesRoot }
+    $arguments += @('--report', $ExamplesCookReport)
+    Invoke-ExamplesBuildTool -Context $tools -Target 'oxygen-cooker-importtool' -Arguments $arguments -ReportPath $ExamplesCookReport -SourceProject $SourceProject -Activity 'cooking'
+    exit $LASTEXITCODE
+}
 $reportPath = [IO.Path]::GetTempFileName()
-$arguments += @('--cooked-context-root', $EnginePak, '--report', $reportPath)
+$arguments += @('--report', $reportPath)
 try {
     Invoke-OxygenTool -Context $tools -Target 'oxygen-cooker-importtool' -Arguments $arguments
     $exitCode = $LASTEXITCODE

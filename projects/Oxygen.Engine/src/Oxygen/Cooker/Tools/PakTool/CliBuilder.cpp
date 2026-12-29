@@ -102,7 +102,7 @@ patches read the catalog inside the pak.)";
     auto group = std::make_shared<Options>("Tool Options");
 
     group->Add(Option::WithKey("quiet")
-        .About("Print errors only")
+        .About("Print only warnings and errors")
         .Short("q")
         .Long("quiet")
         .WithValue<bool>()

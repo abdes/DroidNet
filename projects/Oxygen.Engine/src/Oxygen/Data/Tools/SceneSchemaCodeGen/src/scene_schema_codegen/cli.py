@@ -65,12 +65,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[SceneSchemaCodeGen] {schema_path}: {error}", file=sys.stderr)
         return 1
     for path, text in outputs:
-        changed = write_if_changed(path, text)
-        print(
-            f"[SceneSchemaCodeGen] {'Wrote' if changed else 'Unchanged'} "
-            f"{path.name}: {len(schema.components)} components, "
-            f"{len(schema.overrides())} changeable properties"
-        )
+        if write_if_changed(path, text):
+            print(
+                f"[SceneSchemaCodeGen] Wrote {path.name}: "
+                f"{len(schema.components)} components, "
+                f"{len(schema.overrides())} changeable properties"
+            )
     return 0
 
 

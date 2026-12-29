@@ -11,7 +11,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from unicode_codegen import cli, cpp, ucd
 
 _DATABASE = Path(__file__).resolve().parents[3] / "Unicode" / "15.1.0"
@@ -54,13 +53,17 @@ def test_mismatched_folder_is_refused(tmp_path: Path) -> None:
         ucd.load(folder)
 
 
-def test_header_is_written_only_when_it_changes(tmp_path: Path) -> None:
+def test_header_is_written_only_when_it_changes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     out = tmp_path / "Generated.UnicodeTables.h"
     args = ["--ucd", str(_DATABASE), "--cpp-out", str(out)]
     assert cli.main(args) == 0
     first = out.read_bytes()
     stamp = out.stat().st_mtime_ns
+    assert "Wrote Generated.UnicodeTables.h" in capsys.readouterr().out
     assert cli.main(args) == 0
+    assert capsys.readouterr().out == ""
     assert out.read_bytes() == first
     assert out.stat().st_mtime_ns == stamp
     assert b"\r\n" not in first

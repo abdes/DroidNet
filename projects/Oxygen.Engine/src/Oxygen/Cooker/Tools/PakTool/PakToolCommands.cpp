@@ -92,9 +92,7 @@ namespace {
     auto Warning(const std::string_view code, const std::string& message)
       -> void
     {
-      if (!style_.quiet) {
-        WriteLine(*streams_.err, kWarningLevel, code, message);
-      }
+      WriteLine(*streams_.err, kWarningLevel, code, message);
     }
 
     auto Error(const std::string_view code, const std::string& message) -> void

@@ -17,6 +17,8 @@
 #include <Oxygen/Cooker/Tools/PakTool/CommandExecution.h>
 #include <Oxygen/Cooker/Tools/PakTool/PakToolCommands.h>
 #include <Oxygen/Cooker/test/Support/FileIo.h>
+#include <Oxygen/Cooker/testing/Materialize.h>
+#include <Oxygen/Cooker/testing/Seeds.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/TempDirTest.h>
 
@@ -25,10 +27,13 @@ namespace {
 using oxygen::content::cooked::RealCookerStorage;
 using oxygen::content::pak::tool::PakToolExitCode;
 using oxygen::content::pak::tool::RunPakToolApp;
+using oxygen::content::pak::tool::test::MakeGameRoot;
 using oxygen::content::pak::tool::test::WriteGamePak;
 using oxygen::content::pak::tool::test::WriteLooseGameRoot;
 using oxygen::cooker::test::ReadText;
 using oxygen::cooker::test::WriteText;
+using oxygen::cooker::testing::Materialize;
+using oxygen::cooker::testing::SeedBytes;
 
 constexpr auto kSourceKey = "01234567-89ab-7def-8123-456789abcdef";
 
@@ -207,7 +212,7 @@ NOLINT_TEST_F(PakToolAppTest, CurrentPakInputSucceedsWithFailOnWarnings)
   EXPECT_THAT(out.str(), ::testing::HasSubstr("paktool.publication"));
 }
 
-NOLINT_TEST_F(PakToolAppTest, QuietSuppressesNonErrorOutput)
+NOLINT_TEST_F(PakToolAppTest, QuietPrintsNothingWhenAllIsWell)
 {
   auto argv = MakeArgv({
     "Oxygen.Cooker.PakTool",
@@ -234,6 +239,42 @@ NOLINT_TEST_F(PakToolAppTest, QuietSuppressesNonErrorOutput)
   EXPECT_EQ(exit_code, static_cast<int>(PakToolExitCode::kSuccess));
   EXPECT_TRUE(out.str().empty());
   EXPECT_TRUE(err.str().empty());
+}
+
+//! A build that runs PakTool quietly still learns of what the pak lost.
+NOLINT_TEST_F(PakToolAppTest, QuietKeepsWarnings)
+{
+  // No geometry binds the buffer, so the pak drops it although its sidecar
+  // still names it.
+  auto root = MakeGameRoot("Loose");
+  root.DescribeBuffer("Buffers/Orphan.obuf", root.AddBuffer(SeedBytes(1U, 4U)));
+  Materialize(root.Files(), TempDir() / "orphan");
+  auto argv = MakeArgv({
+    "Oxygen.Cooker.PakTool",
+    "build",
+    "--out",
+    (TempDir() / "release" / "quiet_warning.pak").string(),
+    "--catalog-out",
+    (TempDir() / "release" / "quiet_warning.pakcatalog.json").string(),
+    "--content-version",
+    "42",
+    "--source-key",
+    kSourceKey,
+    "--loose-source",
+    (TempDir() / "orphan").string(),
+    "--quiet",
+  });
+
+  auto& storage = RealCookerStorage();
+  auto out = std::ostringstream {};
+  auto err = std::ostringstream {};
+
+  const auto exit_code = RunPakToolApp(argv, out, err, storage);
+
+  EXPECT_EQ(exit_code, static_cast<int>(PakToolExitCode::kSuccess));
+  EXPECT_TRUE(out.str().empty());
+  EXPECT_THAT(
+    err.str(), ::testing::HasSubstr("pak.plan.sidecar_buffer_dropped"));
 }
 
 NOLINT_TEST_F(PakToolAppTest, NoColorRemovesAnsiSequencesFromConsoleOutput)

@@ -27,6 +27,10 @@ if ($ExamplesInstalledSdk) {
 $ExamplesCookedRoot = Join-Path $RenderSceneRoot '.cooked/Showcase'
 # Where Tools/pak packages it.
 $ExamplesPakDirectory = Join-Path $RenderSceneRoot '.build/pak'
+# The tools' own reports of the last quiet cook and pak: every job, output and
+# timing, which a build does not print. No SDK installs a *.report.json.
+$ExamplesCookReport = Join-Path $RenderSceneRoot '.build/cook.report.json'
+$ExamplesPakReport = Join-Path $ExamplesPakDirectory 'examples.pak.report.json'
 
 # Project.oxy: the project's identity and its committed mounts.
 $ExamplesProject = Get-Content -LiteralPath (Join-Path $ExamplesRoot 'Project.oxy') -Raw | ConvertFrom-Json
@@ -60,7 +64,8 @@ function Select-ExamplesTools {
         [string]$BuildTree,
         [string]$Config,
         [string]$Preset,
-        [switch]$NoBuild
+        [switch]$NoBuild,
+        [switch]$Quiet
     )
     $explicit = @($Overrides.Values | Where-Object { $_ }).Count -gt 0
     if ($explicit -or $ExamplesInstalledSdk -or $NoBuild) {
@@ -68,7 +73,7 @@ function Select-ExamplesTools {
     } else {
         $tools = Build-OxygenExecutables -SourceRoot $ExamplesEngineRoot -Targets $Targets -Prerequisites $Prerequisites -BuildTree $BuildTree -Config $Config -Preset $Preset
     }
-    Write-OxygenExecutableSelection $tools
+    if (-not $Quiet) { Write-OxygenExecutableSelection $tools }
     return $tools
 }
 
@@ -128,4 +133,108 @@ function Write-ImportReportDiagnostics([Parameter(Mandatory)][string]$ReportPath
             }
         }
     }
+}
+
+# The warnings and errors in a content tool's report. ImportTool keeps them by
+# job and for the whole batch; PakTool in its diagnostics, its publication
+# issues and its error. A skipped job only repeats the failure it waited for.
+function Get-ReportDiagnostics([Parameter(Mandatory)][string]$ReportPath) {
+    if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf)) { return }
+    $report = Get-Content -LiteralPath $ReportPath -Raw | ConvertFrom-Json -AsHashtable
+    if (-not $report) { return }
+
+    $found = @(
+        foreach ($entry in $report['diagnostics']) { @{ Entry = $entry; Severity = $entry['severity'] } }
+        foreach ($entry in $report['publication_issues']) { @{ Entry = $entry; Severity = 'warning' } }
+        if ($report['error']) { @{ Entry = $report['error']; Severity = 'error' } }
+        foreach ($job in $report['jobs']) {
+            foreach ($entry in $job['diagnostics']) {
+                @{ Entry = $entry; Severity = $entry['severity']; Skipped = $job['status'] -eq 'skipped' }
+            }
+        }
+    )
+    foreach ($item in $found | Where-Object { $_.Severity -ne 'info' }) {
+        $entry = $item.Entry
+        [pscustomobject]@{
+            Severity = $item.Severity
+            Code     = $entry['code']
+            Message  = "$($entry['message'])".Trim()
+            File     = $entry['source_path'] ?? $entry['path']
+            Object   = $entry['object_path']
+            Skipped  = [bool]$item['Skipped']
+        }
+    }
+}
+
+# A count with its noun, plural unless it is one: 1 error, 2 errors.
+function Format-Count([int]$Count, [string]$Noun) {
+    return "$Count $Noun$($Count -eq 1 ? '' : 's')"
+}
+
+# A file as a build names it: the authored file, not its staged copy, and
+# relative to the working directory when it is below it.
+function Get-BuildDisplayPath([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$SourceProject) {
+    # A mount path (/Showcase/...) is already how the project names the file.
+    if (-not [IO.Path]::IsPathFullyQualified($Path)) { return $Path.Replace('\', '/') }
+    $full = [IO.Path]::GetFullPath($Path)
+    $inProject = [IO.Path]::GetRelativePath($ExamplesRoot, $full)
+    if (-not [IO.Path]::IsPathRooted($inProject) -and $inProject -notmatch '^\.\.([\\/]|$)') {
+        $full = [IO.Path]::GetFullPath((Join-Path $SourceProject $inProject))
+    }
+    $relative = [IO.Path]::GetRelativePath($PWD.ProviderPath, $full)
+    $shown = $relative -match '^\.\.([\\/]|$)' ? $full : $relative
+    return $shown.Replace('\', '/')
+}
+
+# Runs a content tool for a build. What went wrong is printed once, one line
+# each, in the form compilers use, so both are found the same way:
+#   <file>: error <code>: <message>
+# The tool's own lines are printed only when its report does not hold them, as
+# when it stops before it writes one. The caller reads $LASTEXITCODE.
+function Invoke-ExamplesBuildTool {
+    param(
+        [Parameter(Mandatory)]$Context,
+        [Parameter(Mandatory)][string]$Target,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [Parameter(Mandatory)][string]$ReportPath,
+        [Parameter(Mandatory)][string]$SourceProject,
+        # What the tool does, for the line that says it failed (cooking).
+        [Parameter(Mandatory)][string]$Activity
+    )
+    $SourceProject = Get-OxygenAbsolutePath $SourceProject
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $ReportPath) -Force
+    # An earlier run's report must not explain this one.
+    Remove-Item -LiteralPath $ReportPath -Force -ErrorAction SilentlyContinue
+    $printed = @(Invoke-OxygenTool -Context $Context -Target $Target -Arguments $Arguments 2>&1 | ForEach-Object { "$_" })
+    $exitCode = $LASTEXITCODE
+
+    $diagnostics = @(Get-ReportDiagnostics $ReportPath)
+    $reported = @($diagnostics | ForEach-Object { $_.Message -split '\r?\n' } | Where-Object { $_.Trim() })
+    foreach ($line in $printed | Where-Object { $_.Trim() }) {
+        if (-not ($reported | Where-Object { $line.Contains($_.Trim()) })) { Write-Host $line }
+    }
+    foreach ($diagnostic in $diagnostics | Where-Object { -not $_.Skipped }) {
+        $message = $diagnostic.Message
+        $origin = $Target
+        if ($diagnostic.File) {
+            $origin = Get-BuildDisplayPath $diagnostic.File $SourceProject
+            # The line starts with the file; the message need not repeat it.
+            $message = $message.Replace("$($diagnostic.File): ", '')
+        }
+        if ($diagnostic.Object) { $message += " ($($diagnostic.Object))" }
+        $message = $message -replace '\s*\r?\n\s*', ' '
+        $color = $diagnostic.Severity -eq 'error' ? 'Red' : 'Yellow'
+        Write-Host "${origin}: $($diagnostic.Severity) $($diagnostic.Code): $message" -ForegroundColor $color
+    }
+
+    if ($exitCode -ne 0) {
+        $errors = @($diagnostics | Where-Object { $_.Severity -eq 'error' -and -not $_.Skipped }).Count
+        $skipped = @($diagnostics | Where-Object Skipped).Count
+        $counts = @()
+        if ($errors) { $counts += Format-Count $errors 'error' }
+        if ($skipped) { $counts += "$(Format-Count $skipped 'dependent job') skipped" }
+        if (-not $counts) { $counts += "exit code $exitCode" }
+        Write-Host "[Showcase] FAILED while ${Activity}: $($counts -join ', ')" -ForegroundColor Red
+    }
+    $global:LASTEXITCODE = $exitCode
 }

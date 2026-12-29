@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 ENGINE = Path(__file__).resolve().parents[3]
 PWSH = shutil.which("pwsh") or "pwsh"
@@ -34,7 +35,7 @@ class BuildSelectionTests(unittest.TestCase):
             "oxyrun.ps1",
         ):
             shutil.copyfile(ENGINE / "tools/cli" / name, folder / name)
-        self.data = {
+        self.data: dict[str, Any] = {
             "version": 9,
             "configurePresets": [],
             "buildPresets": [],
@@ -626,7 +627,7 @@ exit $LASTEXITCODE
                 {
                     "Id": self.PROJECT_ID,
                     "Name": "Fixture",
-                    "SchemaVersion": 2,
+                    "SchemaVersion": 3,
                     "Mounts": [
                         {"Name": "Showcase", "Kind": "Source", "Path": "Content"}
                     ],
@@ -637,7 +638,7 @@ exit $LASTEXITCODE
         (folder / "Examples.json").write_text(
             json.dumps(
                 {
-                    "version": 1,
+                    "schema_version": 2,
                     "examples": [
                         {
                             "name": "Fixture",
@@ -947,11 +948,220 @@ function global:cmake { throw 'Nothing cooked must not build' }
         )
         self.assertNotIn("Nothing cooked must not build", output)
 
+    def reporting_tool(self, name, report=None, exit_code=0, printed=""):
+        """A tool that prints `printed` and writes `report`, as JSON, to the
+        path its last-but-one option (`--report` or `--diagnostics-file`)
+        names."""
+        path = self.root / "reporting" / (name + ".cmd")
+        path.parent.mkdir(exist_ok=True)
+        lines = ["@echo off"]
+        lines += [f"echo {line}" for line in printed.splitlines()]
+        if report is not None:
+            source = path.with_suffix(".json")
+            source.write_text(json.dumps(report), encoding="utf-8")
+            lines += [
+                ":next",
+                'if "%~1"=="--report" goto write',
+                'if "%~1"=="--diagnostics-file" goto write',
+                "shift",
+                "goto next",
+                ":write",
+                f'copy /y "{source}" "%~2" >nul',
+            ]
+        lines.append(f"exit /b {exit_code}")
+        path.write_bytes(("\r\n".join(lines) + "\r\n").encode())
+        return path
+
+    @staticmethod
+    def cook_report(*jobs, diagnostics=()):
+        return {
+            "diagnostics": list(diagnostics),
+            "jobs": [
+                {"index": index + 1, "status": status, "diagnostics": found}
+                for index, (status, found) in enumerate(jobs)
+            ],
+        }
+
+    def quiet_cook(self, tool, expect=0):
+        """Cooks quietly from the project's authored copy; returns the lines."""
+        self.project("cook.ps1")
+        pak = self.root / "engine.pak"
+        pak.write_bytes(b"")
+        output = self.command(
+            f"""
+Set-Location '{self.root}'
+& ./Examples/RenderScene/Tools/cook.ps1 -All -NoTUI -Quiet -ToolPath '{tool}' `
+    -EnginePak '{pak}' -SourceProject './Authored'
+exit $LASTEXITCODE
+""",
+            expect,
+        )
+        return output.splitlines()
+
+    def test_quiet_cook_prints_nothing_when_all_is_well(self):
+        note = {"severity": "info", "code": "a.note", "message": "Nothing to do"}
+        tool = self.reporting_tool("Cook", self.cook_report(("succeeded", [note])))
+        self.assertEqual(self.quiet_cook(tool), [])
+
+    def test_quiet_cook_prints_each_problem_once_as_a_compiler_does(self):
+        staged = self.root / SHOWCASE / "Content/Scenes/Red.omat.json"
+        failed = {
+            "severity": "error",
+            "code": "import.document.read_failed",
+            "message": f"failed to open material: {staged}: file not found",
+            "source_path": str(staged),
+        }
+        warned = {
+            "severity": "warning",
+            "code": "model.texture_missing",
+            "message": "uses the\nerror texture",
+            "source_path": "/Showcase/Scenes/Lantern.gltf",
+            "object_path": "/Showcase/Lantern",
+        }
+        skipped = {
+            "severity": "warning",
+            "code": "import.skipped_predecessor_failed",
+            "message": "Skipped because predecessor Red failed",
+            "source_path": str(staged.with_name("Main.scene.json")),
+        }
+        tool = self.reporting_tool(
+            "Cook",
+            self.cook_report(
+                ("failed", [failed]), ("succeeded", [warned]), ("skipped", [skipped])
+            ),
+            exit_code=1,
+            # The importer prints what its report holds as well.
+            printed=f"x ERROR [{failed['code']}]: {failed['message']}\n"
+            f"! {skipped['code']}: {skipped['message']}",
+        )
+        self.assertEqual(
+            self.quiet_cook(tool, expect=1),
+            [
+                "Authored/Content/Scenes/Red.omat.json: error "
+                "import.document.read_failed: failed to open material: file not found",
+                "/Showcase/Scenes/Lantern.gltf: warning "
+                "model.texture_missing: uses the error texture (/Showcase/Lantern)",
+                "[Showcase] FAILED while cooking: 1 error, 1 dependent job skipped",
+            ],
+        )
+
+    def test_quiet_cook_prints_a_problem_of_the_whole_batch(self):
+        cycle = {
+            "severity": "error",
+            "code": "import.manifest.dependency_cycle",
+            "message": "the jobs form a cycle",
+        }
+        report = self.cook_report(diagnostics=[cycle])
+        tool = self.reporting_tool("Cook", report, exit_code=1)
+        self.assertEqual(
+            self.quiet_cook(tool, expect=1),
+            [
+                "oxygen-cooker-importtool: error import.manifest.dependency_cycle: "
+                "the jobs form a cycle",
+                "[Showcase] FAILED while cooking: 1 error",
+            ],
+        )
+
+    def test_quiet_cook_shows_the_tool_lines_its_report_does_not_hold(self):
+        # An earlier cook's report must not stand in for the missing one.
+        stale = self.rs / ".build/cook.report.json"
+        stale.parent.mkdir(parents=True)
+        old = {"severity": "error", "code": "old", "message": "An old failure"}
+        stale.write_text(
+            json.dumps(self.cook_report(("failed", [old]))), encoding="utf-8"
+        )
+        tool = self.reporting_tool("Cook", exit_code=5, printed="Unknown option --x")
+        self.assertEqual(
+            self.quiet_cook(tool, expect=5),
+            ["Unknown option --x", "[Showcase] FAILED while cooking: exit code 5"],
+        )
+
+    def showcase_step(self, cook_report, pak_report, expect=0, inspector_exit=0):
+        """Runs the build's showcase step on a stage; returns the lines."""
+        self.project("cook.ps1", "pak.ps1")
+        self.cooked(self.root / SHOWCASE)
+        pak = self.root / "engine.pak"
+        pak.write_bytes(b"")
+        step = ENGINE / TOOLS / "internal/cook_showcase.ps1"
+        cook_exit = 0 if cook_report else 3
+        pak_exit = 1 if pak_report.get("error") else 0
+        output = self.command(
+            f"""
+Set-Location '{self.root}'
+& '{step}' -Stage './Examples' -SourceProject './Authored' -EnginePak '{pak}' `
+    -ImportTool '{self.reporting_tool("Cook", cook_report, cook_exit)}' `
+    -PakTool '{self.reporting_tool("Pack", pak_report, pak_exit)}' `
+    -Inspector '{self.reporting_tool("Inspect", exit_code=inspector_exit)}'
+exit $LASTEXITCODE
+""",
+            expect,
+        )
+        return output.splitlines()
+
+    @staticmethod
+    def pak_report(diagnostics=(), issues=(), error=None):
+        return {
+            "summary": {"assets_processed": 176, "resources_processed": 52},
+            "diagnostics": list(diagnostics),
+            "publication_issues": list(issues),
+            "error": error,
+        }
+
+    def test_showcase_step_prints_one_line_when_all_is_well(self):
+        self.assertEqual(
+            self.showcase_step(self.cook_report(), self.pak_report()),
+            ["[Showcase] 1 example, 176 assets, 52 resources -> examples.pak"],
+        )
+
+    def test_showcase_step_prints_pak_warnings_and_counts_them(self):
+        warning = {
+            "severity": "warning",
+            "code": "pak.plan.unused",
+            "message": "An unused table",
+        }
+        issue = {"code": "paktool.publish.cleanup", "message": "A backup is left"}
+        self.assertEqual(
+            self.showcase_step(self.cook_report(), self.pak_report([warning], [issue])),
+            [
+                "oxygen-cooker-paktool: warning pak.plan.unused: An unused table",
+                "oxygen-cooker-paktool: warning paktool.publish.cleanup: "
+                "A backup is left",
+                "[Showcase] 1 example, 176 assets, 52 resources -> examples.pak "
+                "(2 warnings)",
+            ],
+        )
+
+    def test_showcase_step_stops_at_the_first_failure(self):
+        for name, cook, error, inspector, expect, last in (
+            ("cook", None, None, 0, 3, "while cooking: exit code 3"),
+            (
+                "pak",
+                self.cook_report(),
+                {"code": "paktool.bad", "message": "Bad source", "path": None},
+                0,
+                1,
+                "while packing: 1 error",
+            ),
+            (
+                "validate",
+                self.cook_report(),
+                None,
+                2,
+                2,
+                "while validating: exit code 2",
+            ),
+        ):
+            with self.subTest(step=name):
+                lines = self.showcase_step(
+                    cook, self.pak_report(error=error), expect, inspector
+                )
+                self.assertEqual(lines[-1], f"[Showcase] FAILED {last}")
+
     def play_fixture(self, exit_code=0, cooked=True):
         folder = self.project("play.ps1")
         self.fake_tool(self.root / "player", "Oxygen.Player", exit_code)
         if cooked:
-            scene = self.cooked(folder) / "Scenes/Fixture/Main.oscene"
+            scene = self.cooked(folder) / "Scenes/Fixture/Main.0123456789abcdef.oscene"
             scene.parent.mkdir(parents=True)
             scene.write_bytes(b"")
         return folder
@@ -1077,9 +1287,10 @@ function global:cmake { throw 'List must not query presets' }
             else:
                 for flag in ("--help", "-h"):
                     with self.subTest(script=source.name, flag=flag):
-                        # Help must work without importing optional third-party modules.
+                        # Help must work without importing optional third-party modules:
+                        # -S leaves out site-packages, not the script's neighbors.
                         result = subprocess.run(
-                            [sys.executable, "-I", str(source), flag],
+                            [sys.executable, "-S", str(source), flag],
                             cwd=self.root,
                             capture_output=True,
                             text=True,

@@ -28,6 +28,15 @@ Writes PakTool's diagnostics report to this file.
 .PARAMETER NoManifest
 Skips the pak manifest.
 
+.PARAMETER Quiet
+Prints only warnings and errors, one line each as a compiler does (for
+builds). PakTool's full report is in .build/pak/examples.pak.report.json, or in
+DiagnosticsFile.
+
+.PARAMETER SourceProject
+With -Quiet, the examples project the messages name files in, when this one is
+a staged copy of it.
+
 .EXAMPLE
 Tools/pak
 #>
@@ -39,6 +48,8 @@ param(
     [string]$EnginePak,
     [string]$DiagnosticsFile,
     [switch]$NoManifest,
+    [switch]$Quiet,
+    [string]$SourceProject,
     [string]$BuildTree,
     [string]$Config,
     [string]$Preset,
@@ -57,7 +68,7 @@ $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath (Join-Path $ExamplesCookedRoot 'container.index.bin') -PathType Leaf)) {
     throw "Nothing is cooked in $ExamplesCookedRoot; run Tools/cook first."
 }
-$tools = Select-ExamplesTools -Targets 'oxygen-cooker-paktool' -Prerequisites 'oxygen-engine-content' -Overrides @{ 'oxygen-cooker-paktool' = $ToolPath } -BuildTree $BuildTree -Config $Config -Preset $Preset
+$tools = Select-ExamplesTools -Targets 'oxygen-cooker-paktool' -Prerequisites 'oxygen-engine-content' -Overrides @{ 'oxygen-cooker-paktool' = $ToolPath } -BuildTree $BuildTree -Config $Config -Preset $Preset -Quiet:$Quiet
 $EnginePak = Get-OxygenEngineContentPak -SourceRoot $ExamplesEngineRoot -Selection $tools.Selection -Path $EnginePak
 
 $outputDir = $ExamplesPakDirectory
@@ -76,12 +87,26 @@ $arguments = @(
     '--source-key', $ExamplesProject.Id
 )
 if (-not $NoManifest) { $arguments += @('--manifest-out', $manifestPath) }
-if ($DiagnosticsFile) { $arguments += @('--diagnostics-file', [IO.Path]::GetFullPath($DiagnosticsFile)) }
+if ($Quiet) {
+    $arguments += '--quiet'
+    if (-not $DiagnosticsFile) { $DiagnosticsFile = $ExamplesPakReport }
+}
+if ($DiagnosticsFile) {
+    $DiagnosticsFile = [IO.Path]::GetFullPath($DiagnosticsFile)
+    $arguments += @('--diagnostics-file', $DiagnosticsFile)
+}
 
-Write-Host "Cooked root : $ExamplesCookedRoot" -ForegroundColor DarkGray
-Write-Host "Depends on  : $EnginePak" -ForegroundColor DarkGray
+if (-not $Quiet) {
+    Write-Host "Cooked root : $ExamplesCookedRoot" -ForegroundColor DarkGray
+    Write-Host "Depends on  : $EnginePak" -ForegroundColor DarkGray
+}
 if ($PSCmdlet.ShouldProcess($pakPath, 'Build the examples pak')) {
     $null = New-Item -ItemType Directory -Path $outputDir -Force
+    if ($Quiet) {
+        if (-not $SourceProject) { $SourceProject = $ExamplesRoot }
+        Invoke-ExamplesBuildTool -Context $tools -Target 'oxygen-cooker-paktool' -Arguments $arguments -ReportPath $DiagnosticsFile -SourceProject $SourceProject -Activity 'packing'
+        exit $LASTEXITCODE
+    }
     Invoke-OxygenTool -Context $tools -Target 'oxygen-cooker-paktool' -Arguments $arguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Host "Published: $pakPath" -ForegroundColor Green

@@ -602,6 +602,36 @@ normal download/cache behavior. It is intentionally unpinned; a fresh cache
 needs network access, and separate downloads may contain different upstream
 revisions.
 
+## Build step output
+
+A step that went well prints nothing, or one line that says what it made: a
+generator names the files it wrote, not those it left as they are. The showcase
+step prints warnings and errors one line each, in the form compilers use
+(`<file>: error <code>: <message>`).
+
+Ninja prints the whole command line of a step that fails. For a step of several
+commands, or one behind a runtime launcher, use `cmake/BuildSteps.cmake`, which
+writes the commands to a script:
+
+```cmake
+include(BuildSteps)
+
+oxygen_write_step_script(
+  script
+  NAME <name>
+  COMMAND <command> [<argument>...]
+  COMMAND <command> [<argument>...]
+)
+add_custom_command(
+  OUTPUT <stamp>
+  COMMAND "${CMAKE_COMMAND}" -P "${script}"
+  DEPENDS "${script}" <the targets and files the commands use>
+)
+```
+
+The step ends at the first command that fails, with its exit code. Depend on the
+script, so that a changed command runs the step again.
+
 ## Embedded JSON Schemas
 
 Use `cmake/JsonSchemaHelpers.cmake` to embed JSON schema files into generated

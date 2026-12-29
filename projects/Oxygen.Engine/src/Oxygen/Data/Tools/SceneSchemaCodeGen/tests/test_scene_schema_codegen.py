@@ -413,7 +413,9 @@ def test_duplicate_key_in_a_part_is_refused() -> None:
     assert "duplicate key in Geometry.Surface: /material" in _error_of(document)
 
 
-def test_cli_writes_once_and_refuses_an_invalid_schema(tmp_path: Path) -> None:
+def test_cli_writes_once_and_refuses_an_invalid_schema(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     out = tmp_path / "Generated.h"
     arguments = [
         "--json-schema",
@@ -425,7 +427,9 @@ def test_cli_writes_once_and_refuses_an_invalid_schema(tmp_path: Path) -> None:
     ]
     assert cli.main(["--schema", str(_SCHEMA), *arguments]) == 0
     written = out.stat().st_mtime_ns
+    assert "Wrote Generated.h" in capsys.readouterr().out
     assert cli.main(["--schema", str(_SCHEMA), *arguments]) == 0
+    assert capsys.readouterr().out == ""
     assert out.stat().st_mtime_ns == written
 
     invalid = _minimal()

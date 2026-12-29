@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""
+r"""
 Unified copy helper for Bindless generation.
 
 Features: - Copy a single generated file into the source tree with intelligent
 behavior
     (skip when only timestamp differs).
 - Batch mode: process all files under a generated temp dir.
-- Clear, machine-friendly log lines are printed so CMake logs show what
-    happened per-file: COPIED_NEW, COPIED, SKIPPED_TIMESTAMP, UNCHANGED, FAILED.
+- Prints the files written and the failures, so a build says only what it
+    changed. With --verbose, also the files left as they are, and why.
 
 Usage:
-    python -m bindless_codegen._copy_helper <src_or_generated_dir> <dst_or_dest_root> [--verbose]
+    python -m bindless_codegen._copy_helper \
+    <src_or_generated_dir> <dst_or_dest_root> [--verbose]
 
 Behavior:
     - If the first positional argument is a file, the script treats
@@ -28,18 +29,20 @@ Exit codes: 0 success, non-zero on error or if any individual copy failed.
 from __future__ import annotations
 
 import argparse
-import sys
-from pathlib import Path
-import shutil
-import re
-from typing import Iterable, List
 import difflib
-
+import re
+import shutil
+import sys
+from collections.abc import Iterable
+from pathlib import Path
 
 TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}")
 
 
-def read_lines(path: Path) -> List[str]:
+TAG = "[BindlessCodeGen]"
+
+
+def read_lines(path: Path) -> list[str]:
     try:
         return path.read_bytes().decode("utf-8").splitlines(keepends=True)
     except Exception:
@@ -55,20 +58,20 @@ def copy_single(src: Path, dst: Path, verbose: bool) -> int:
     """Copy a single file with timestamp-only-diff handling.
 
     Returns 0 on success, non-zero on error.
-    Prints a single log line describing the result.
+    Prints a written file or a failure; with `verbose`, any result.
     """
     if not src.exists():
-        vprint(f"Failed: missing source: {src.name}", verbose)
+        print(f"{TAG} Failed: missing source: {src.name}")
         return 3
 
     if not dst.exists():
         dst.parent.mkdir(parents=True, exist_ok=True)
         try:
             shutil.copy2(src, dst)
-            vprint(f"Copied (new): {dst.name}", verbose)
+            print(f"{TAG} Wrote {dst.name}")
             return 0
         except Exception as e:
-            vprint(f"Failed: {dst.name} ({e})", verbose)
+            print(f"{TAG} Failed: {dst.name} ({e})")
             return 4
 
     # Perform a single-pass difflib.SequenceMatcher on raw lines and inspect
@@ -83,7 +86,7 @@ def copy_single(src: Path, dst: Path, verbose: bool) -> int:
 
     # No diffs
     if sm.ratio() == 1.0:
-        vprint(f"Unchanged: {dst.name}", verbose)
+        vprint(f"{TAG} Unchanged: {dst.name}", verbose)
         return 0
 
     # Check opcodes: ensure all non-equal slices match after stripping timestamps
@@ -100,17 +103,17 @@ def copy_single(src: Path, dst: Path, verbose: bool) -> int:
             break
 
     if timestamp_only:
-        vprint(f"Skipping (timestamp diff only): {dst.name}", verbose)
+        vprint(f"{TAG} Skipping (timestamp diff only): {dst.name}", verbose)
         return 0
 
     # Real change; copy
     try:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-        vprint(f"Copied: {dst.name}", verbose)
+        print(f"{TAG} Wrote {dst.name}")
         return 0
     except Exception as e:
-        vprint(f"Failed: {dst.name} ({e})", verbose)
+        print(f"{TAG} Failed: {dst.name} ({e})")
         return 4
 
 
@@ -123,17 +126,14 @@ def iter_generated_files(generated_dir: Path) -> Iterable[Path]:
 def run_batch(generated_dir: Path, dest_root: Path, verbose: bool) -> int:
     # Ensure dest_root is a directory (or create it).
     if dest_root.exists() and dest_root.is_file():
-        vprint(
-            f"Failed: destination for batch must be a directory: {dest_root}",
-            verbose,
-        )
+        print(f"{TAG} Failed: destination for batch must be a directory: {dest_root}")
         return 3
     dest_root.mkdir(parents=True, exist_ok=True)
 
-    files: List[Path] = list(iter_generated_files(generated_dir))
+    files: list[Path] = list(iter_generated_files(generated_dir))
 
     if not files:
-        vprint("No files: nothing to do", verbose)
+        vprint(f"{TAG} No files: nothing to do", verbose)
         return 0
 
     any_failed = False
@@ -150,7 +150,7 @@ def run_batch(generated_dir: Path, dest_root: Path, verbose: bool) -> int:
     return 1 if any_failed else 0
 
 
-def main(argv: List[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
     parser = argparse.ArgumentParser(prog="bindless_copy_helper")
@@ -173,20 +173,16 @@ def main(argv: List[str] | None = None) -> int:
 
     # Auto-detect mode: file -> single copy, directory -> batch
     if src.is_file():
-        # dst may be a directory or a file path. If it's a directory, copy into it with the
-        # same basename as src.
-        if dst.exists() and dst.is_dir():
-            dst_file = dst / src.name
-        else:
-            dst_file = dst
+        # dst may be a directory or a file path. Into a directory, copy with the
+        # basename of src.
+        dst_file = dst / src.name if dst.is_dir() else dst
         return copy_single(src, dst_file, args.verbose)
-    else:
-        # treat src as generated dir for batch mode
-        if dst.exists() and dst.is_file():
-            print(f"FAILED: destination for batch must be a directory: {dst}")
-            return 3
-        dst.mkdir(parents=True, exist_ok=True)
-        return run_batch(src, dst, args.verbose)
+    # treat src as generated dir for batch mode
+    if dst.exists() and dst.is_file():
+        print(f"{TAG} Failed: destination for batch must be a directory: {dst}")
+        return 3
+    dst.mkdir(parents=True, exist_ok=True)
+    return run_batch(src, dst, args.verbose)
 
 
 if __name__ == "__main__":
