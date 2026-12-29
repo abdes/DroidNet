@@ -179,6 +179,8 @@ protected:
     co::Run(loop, module_.OnGameplay(observer_ptr { &frame }));
     frame.SetCurrentPhase(core::PhaseId::kSceneMutation, Tag::Get());
     co::Run(loop, module_.OnSceneMutation(observer_ptr { &frame }));
+    frame.SetCurrentPhase(core::PhaseId::kFrameEnd, Tag::Get());
+    module_.OnFrameEnd(observer_ptr { &frame });
     EXPECT_FALSE(frame.HasErrors())
       << (frame.HasErrors() ? frame.GetErrors().front().message : "");
   }
@@ -242,6 +244,25 @@ end
   RunFrame();
   Check("assert(jump == false and throttle == 0.5)\n"
         "assert(steer == vector.create(-1, 0.25, 0) and sum == 0.5)");
+}
+
+//! Somebody plays for an hour and moves the mouse all the time.
+NOLINT_TEST_F(InputBindingsTest, InputNeverFillsTheStack)
+{
+  Start(R"lua(
+function script.on_gameplay(self)
+  _G.frames = (_G.frames or 0) + 1
+end
+)lua");
+  const auto steer
+    = std::make_shared<Action>("Steer", ActionValueType::kAxis2D, kSteer);
+  constexpr auto kFrames = 9000; // more than the stack has room for
+  for (auto i = 0; i < kFrames; ++i) {
+    NextFrame({ steer });
+    Set(*steer, kHeld, ActionValue { Axis2D { .x = 1.0F, .y = 0.0F } });
+    RunFrame();
+  }
+  Check("assert(frames == 9000)");
 }
 
 //! A mooring line is thrown further, the longer the key was held. In the frame

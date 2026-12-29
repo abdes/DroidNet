@@ -19,7 +19,6 @@
 #include <lua.h>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/AssetType.h>
@@ -32,39 +31,11 @@
 #include <Oxygen/Scripting/Bindings/BindingTable.h>
 #include <Oxygen/Scripting/Bindings/Contracts/BindingDescription.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
+#include <Oxygen/Scripting/Bindings/StackGuard.h>
 
 namespace oxygen::scripting::bindings {
 
 namespace {
-  class ScopedLuaStackTop final {
-  public:
-    OXYGEN_MAKE_NON_COPYABLE(ScopedLuaStackTop)
-    OXYGEN_MAKE_NON_MOVABLE(ScopedLuaStackTop)
-
-    explicit ScopedLuaStackTop(
-      lua_State* state, const char* scope_name) noexcept
-      : state_(state)
-      , top_(state != nullptr ? lua_gettop(state) : 0)
-      , scope_name_(scope_name)
-    {
-    }
-
-    ~ScopedLuaStackTop()
-    {
-      if (state_ != nullptr) {
-        const int current_top = lua_gettop(state_);
-        CHECK_F(current_top == top_,
-          "lua stack imbalance in {}: entry_top={} exit_top={}", scope_name_,
-          top_, current_top);
-      }
-    }
-
-  private:
-    lua_State* state_ { nullptr };
-    int top_ { 0 };
-    const char* scope_name_ { "unknown_scope" };
-  };
-
   constexpr const char* kSlotRefIndexKey = "index";
   constexpr const char* kSlotRefPtrKey = "__slot_ptr";
 
@@ -86,7 +57,7 @@ namespace {
     lua_State* state, const int index, scene::SceneNode::Scripting& scripting)
     -> observer_ptr<const scene::ScriptingComponent::Slot>
   {
-    const ScopedLuaStackTop stack_guard(state, "ParseSlotRef");
+    const auto stack_guard = StackGuard { state, "ParseSlotRef" };
     if (lua_type(state, index) != LUA_TTABLE) {
       return nullptr;
     }
@@ -122,7 +93,7 @@ namespace {
   auto ParseScriptParam(
     lua_State* state, const int index, data::ScriptParam& out) -> bool
   {
-    const ScopedLuaStackTop stack_guard(state, "ParseScriptParam");
+    const auto stack_guard = StackGuard { state, "ParseScriptParam" };
     const int value_type = lua_type(state, index);
     if (value_type == LUA_TBOOLEAN) {
       out = lua_toboolean(state, index) != 0;

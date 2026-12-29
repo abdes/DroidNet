@@ -59,6 +59,7 @@
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 #include <Oxygen/Scripting/Bindings/LuauDefinitions.h>
 #include <Oxygen/Scripting/Bindings/ScriptTables.h>
+#include <Oxygen/Scripting/Bindings/StackGuard.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
 #include <Oxygen/Scripting/Module/InstanceParams.h>
@@ -112,35 +113,6 @@ namespace {
   private:
     lua_State* state_ { nullptr };
     observer_ptr<engine::FrameContext> previous_;
-  };
-
-  class ScopedLuaStackTop final {
-  public:
-    explicit ScopedLuaStackTop(
-      lua_State* state, const char* scope_name) noexcept
-      : state_(state)
-      , top_(state != nullptr ? lua_gettop(state) : 0)
-      , scope_name_(scope_name)
-    {
-    }
-
-    ~ScopedLuaStackTop()
-    {
-      if (state_ != nullptr) {
-        const int current_top = lua_gettop(state_);
-        CHECK_F(current_top == top_,
-          "lua stack imbalance in {}: entry_top={} exit_top={}", scope_name_,
-          top_, current_top);
-      }
-    }
-
-    OXYGEN_MAKE_NON_COPYABLE(ScopedLuaStackTop)
-    OXYGEN_DEFAULT_MOVABLE(ScopedLuaStackTop)
-
-  private:
-    lua_State* state_ { nullptr };
-    int top_ { 0 };
-    const char* scope_name_ { "unknown_scope" };
   };
 
   auto LuaToString(lua_State* state, int index) -> std::string
@@ -231,6 +203,33 @@ namespace {
     -> base::Sha256Digest
   {
     return base::ComputeSha256(std::as_bytes(executable.BytecodeView()));
+  }
+
+  //! Replaces the script table on the top with what it has for the name.
+  /*!
+   A script can inherit its hooks from another table. Then its metatable can
+   have a function that finds them, so looking for a hook runs code of the
+   script, and needs the same protection as calling one. Returns false when that
+   code has failed, with the error on the top.
+  */
+  auto LookUpHook(lua_State* state, const std::string_view hook_name,
+    const int handler_index) -> bool
+  {
+    const auto name = std::string(hook_name);
+    const auto type = lua_rawgetfield(state, kLuaStackTop, name.c_str());
+    if (type != LUA_TNIL || lua_getmetatable(state, kLuaStackSecondTop) == 0) {
+      lua_remove(state, kLuaStackSecondTop); // the script table
+      return true;
+    }
+    lua_pop(state, 2); // the metatable and nil
+    const auto look_up = [](lua_State* called) -> int {
+      lua_gettable(called, 1);
+      return 1;
+    };
+    lua_pushcfunction(state, look_up, "inherited hook");
+    lua_insert(state, kLuaStackSecondTop); // below the script table
+    lua_pushlstring(state, name.data(), name.size());
+    return lua_pcall(state, 2, 1, handler_index) == LUA_OK;
   }
 
   auto TryGetHookFunction(lua_State* state, std::string_view hook_name) -> bool
@@ -681,6 +680,9 @@ auto ScriptingModule::OnFrameEnd(observer_ptr<engine::FrameContext> context)
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     DispatchEvents(context, "frame_end");
+    CHECK_F(lua_gettop(lua_state_) == 0,
+      "{} values are left on the Luau stack after a frame",
+      lua_gettop(lua_state_));
   }
   AdvanceMeasurement();
 }
@@ -692,7 +694,8 @@ auto ScriptingModule::ExecuteScript(const ScriptExecutionRequest& request)
     return ErrorResult(
       "runtime", "cannot execute script: luau module is not attached");
   }
-  const ScopedLuaStackTop stack_guard(lua_state_, "ExecuteScript(request)");
+  const auto stack_guard
+    = bindings::StackGuard { lua_state_, "ExecuteScript(request)" };
 
   const Luau::CompileOptions options {
     .optimizationLevel = 1,
@@ -865,7 +868,8 @@ auto ScriptingModule::DeliverLoads(
 auto ScriptingModule::CallLoadFunction(const SlotRuntimeState& state,
   const ScriptLoadCallback& load) -> std::optional<ScriptDiagnostic>
 {
-  const ScopedLuaStackTop stack_guard(lua_state_, "CallLoadFunction");
+  const auto stack_guard
+    = bindings::StackGuard { lua_state_, "CallLoadFunction" };
   const bindings::ScopedEventListenerOwner owner_scope(lua_state_, load.owner);
   const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() },
     { .owner = load.owner, .memory_category = state.memory_category });
@@ -917,7 +921,8 @@ auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
   if (lua_state_ == nullptr) {
     return ErrorResult("runtime", "lua state is null");
   }
-  const ScopedLuaStackTop stack_guard(lua_state_, "InvokePhaseHook");
+  const auto stack_guard
+    = bindings::StackGuard { lua_state_, "InvokePhaseHook" };
   const int hook_entry_top = lua_gettop(lua_state_);
 
   const bool found_env_hook
@@ -1293,7 +1298,8 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   const scene::ScriptingComponent::Slot& slot)
   -> std::optional<ScriptDiagnostic>
 {
-  const ScopedLuaStackTop stack_guard(lua_state_, "CreateInstance");
+  const auto stack_guard
+    = bindings::StackGuard { lua_state_, "CreateInstance" };
 
   state.executable = slot.Executable();
   state.last_known_fingerprint = ExecutableFingerprint(*state.executable);
@@ -1420,7 +1426,8 @@ auto ScriptingModule::CallInstanceHook(SlotRuntimeState& state,
   const std::string_view hook_name, const std::optional<float> dt_seconds)
   -> std::optional<ScriptDiagnostic>
 {
-  const ScopedLuaStackTop stack_guard(lua_state_, "CallInstanceHook");
+  const auto stack_guard
+    = bindings::StackGuard { lua_state_, "CallInstanceHook" };
   if (!IsValidLuaRef(state.script_ref) || !IsValidLuaRef(state.self_ref)) {
     return SlotDiagnostic(
       DiagnosticCode::kLoadFailed, "the script instance is not loaded");
@@ -1430,19 +1437,22 @@ auto ScriptingModule::CallInstanceHook(SlotRuntimeState& state,
     lua_state_, state.event_owner_id);
   detail::PushErrorFrameCollector(lua_state_, &error_frames_);
   const auto handler_index = lua_gettop(lua_state_);
-  lua_getref(lua_state_, state.script_ref);
-  lua_getfield(lua_state_, kLuaStackTop, std::string(hook_name).c_str());
-  lua_remove(lua_state_, kLuaStackSecondTop); // keep the hook
-  if (!lua_isfunction(lua_state_, kLuaStackTop)) {
-    lua_pop(lua_state_, 2); // non-function and handler
-    return std::nullopt; // hooks are optional
-  }
-
   const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() },
     {
       .owner = state.event_owner_id,
       .memory_category = state.memory_category,
     });
+  lua_getref(lua_state_, state.script_ref);
+  if (!LookUpHook(lua_state_, hook_name, handler_index)) {
+    auto diagnostic = RuntimeDiagnostic(state, hook_name);
+    lua_pop(lua_state_, 2); // error object and handler
+    return diagnostic;
+  }
+  if (!lua_isfunction(lua_state_, kLuaStackTop)) {
+    lua_pop(lua_state_, 2); // non-function and handler
+    return std::nullopt; // hooks are optional
+  }
+
   lua_getref(lua_state_, state.self_ref);
   int arg_count = 1;
   if (dt_seconds.has_value()) {

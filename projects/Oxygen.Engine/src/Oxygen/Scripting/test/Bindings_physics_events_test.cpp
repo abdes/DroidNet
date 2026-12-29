@@ -4,14 +4,22 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <memory>
+#include <utility>
+
 #include "ScriptingModule_test_fixture.h"
 #include <gtest/gtest.h>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
+#include <Oxygen/Physics/Events/PhysicsEvents.h>
+#include <Oxygen/PhysicsModule/PhysicsModule.h>
+#include <Oxygen/PhysicsModule/test/Fakes/FakePhysicsSystem.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 
 namespace oxygen::scripting::test {
@@ -138,6 +146,50 @@ end
   engine::FrameContext context;
   module.OnFrameStart(observer_ptr<engine::FrameContext> { &context });
   EXPECT_FALSE(context.HasErrors());
+}
+
+//! Each entry of the list is an event, in the order in which they happened.
+NOLINT_TEST_F(PhysicsEventsBindingsTest, DrainReturnsAllEventsInOrder)
+{
+  using physics::events::PhysicsEvent;
+  using physics::events::PhysicsEventType;
+  auto system = std::make_unique<physics::test::detail::FakePhysicsSystem>();
+  auto& state = system->State();
+  state.world_created = true;
+  state.world_id = physics::WorldId { 1 };
+  auto physics = physics::PhysicsModule { engine::kPhysicsModulePriority,
+    std::move(system) };
+  FakeEngine().AddModule(physics);
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto loaded = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+function on_scene_mutation()
+  local drained = oxygen.physics.events.drain()
+  assert(#drained == 2, "there are " .. #drained)
+  assert(drained[1].type == "ContactBegin", drained[1].type)
+  assert(drained[2].type == "ContactEnd", drained[2].type)
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "drain" },
+  });
+  ASSERT_TRUE(loaded.ok) << loaded.message;
+
+  const auto scene = std::make_shared<scene::Scene>("harbour");
+  auto context = engine::FrameContext {};
+  context.SetScene(observer_ptr { scene.get() });
+  context.SetCurrentPhase(PhaseId::kFrameStart, Tag::Get());
+  physics.OnFrameStart(observer_ptr { &context });
+  state.pending_events = {
+    PhysicsEvent { .type = PhysicsEventType::kContactBegin },
+    PhysicsEvent { .type = PhysicsEventType::kContactEnd },
+  };
+  context.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
+  auto loop = TestEventLoop {};
+  co::Run(loop, physics.OnSceneMutation(observer_ptr { &context }));
+  RunSceneMutationPhase(module, observer_ptr { &context });
+  EXPECT_FALSE(context.HasErrors())
+    << (context.HasErrors() ? context.GetErrors().front().message : "");
 }
 
 } // namespace oxygen::scripting::test

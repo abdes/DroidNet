@@ -241,6 +241,55 @@ NOLINT_TEST_F(ScriptDiagnosticsTest, ChunkErrorIsRuntimeDiagnosticOfLoad)
   EXPECT_EQ(diagnostic.slot, SlotOf("load"));
 }
 
+//! A script inherits a hook from another table.
+NOLINT_TEST_F(ScriptDiagnosticsTest, HooksCanBeInherited)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(Attach(module));
+  const auto scene = MakeScene(R"lua(
+local base = {}
+function base.on_gameplay(self)
+  error("from the base")
+end
+return setmetatable(oxygen.script {}, { __index = base })
+)lua",
+    SlotTestHash(0x494E484552495401ULL));
+  ASSERT_NE(scene, nullptr);
+  auto frame = engine::FrameContext {};
+  frame.SetScene(observer_ptr { scene.get() });
+  RunSlotHooks(module, frame);
+
+  ASSERT_EQ(Diagnostics().size(), 1U);
+  EXPECT_EQ(Diagnostics().front().message, "from the base");
+  EXPECT_EQ(Diagnostics().front().slot, SlotOf("on_gameplay"));
+}
+
+//! Looking for a hook can run code of the script. An error in it stops this
+//! script, as any other does, and not the engine.
+NOLINT_TEST_F(ScriptDiagnosticsTest, ErrorWhileLookingForAHookStopsTheScript)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(Attach(module));
+  const auto scene = MakeScene(R"lua(
+return setmetatable(oxygen.script {}, {
+  __index = function(_, name)
+    error("no member " .. name)
+  end,
+})
+)lua",
+    SlotTestHash(0x494E484552495402ULL));
+  ASSERT_NE(scene, nullptr);
+  auto frame = engine::FrameContext {};
+  frame.SetScene(observer_ptr { scene.get() });
+  RunSlotHooks(module, frame);
+  RunSlotHooks(module, frame);
+
+  ASSERT_EQ(Diagnostics().size(), 1U);
+  EXPECT_EQ(Diagnostics().front().code, DiagnosticCode::kRuntimeError);
+  EXPECT_EQ(Diagnostics().front().message, "no member on_start");
+  EXPECT_EQ(Diagnostics().front().slot, SlotOf("on_start"));
+}
+
 //! A removed handler receives nothing.
 NOLINT_TEST_F(ScriptDiagnosticsTest, RemovedHandlerIsNotCalled)
 {

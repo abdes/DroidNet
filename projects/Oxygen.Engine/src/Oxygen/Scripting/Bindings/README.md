@@ -436,8 +436,11 @@ function must be pushed below the callable so that its stack index remains
 stable after the call frame is created.
 
 For internal call paths that invoke Lua from C++ (phase hooks, listeners, slot
-runtime rebuild), stack invariants are mandatory. Use explicit stack-top guards
-(`CHECK_F` on entry/exit top equality) to fail fast on imbalance.
+runtime rebuild), stack invariants are mandatory. A [`StackGuard`](StackGuard.h)
+fails at once when its scope leaves something behind. After each frame, the
+module checks that the stack is empty.
+
+`lua_ref` leaves the value on the stack, unlike `luaL_ref` of Lua.
 
 #### Calls into Luau are protected
 

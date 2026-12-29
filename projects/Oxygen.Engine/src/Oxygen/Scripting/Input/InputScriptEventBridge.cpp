@@ -23,6 +23,7 @@
 #include <Oxygen/Scripting/Api/Input/Generated.Actions.h>
 #include <Oxygen/Scripting/Api/Input/Handles.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
+#include <Oxygen/Scripting/Bindings/StackGuard.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Names.h>
 #include <Oxygen/Scripting/Input/ActionEdges.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
@@ -81,6 +82,8 @@ auto InputScriptEventBridge::QueueActionEdgeEvents(lua_State* state,
   if (logging_enabled) {
     LogActionInventoryOnce(action_keys, log_verbosity);
   }
+  const auto stack_guard
+    = bindings::StackGuard { state, "QueueActionEdgeEvents" };
   const auto log = EdgeEventLog {
     .enabled = logging_enabled,
     .verbosity = log_verbosity,

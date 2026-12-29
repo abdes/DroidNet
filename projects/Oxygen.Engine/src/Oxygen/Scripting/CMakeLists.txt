@@ -170,6 +170,7 @@ set(
   "Bindings/DefinitionComment.h"
   "Bindings/EventRuntime.h"
   "Bindings/ScriptTables.h"
+  "Bindings/StackGuard.h"
   "Bindings/Vocabulary/Changes.h"
   "Bindings/Vocabulary/LuauType.h"
   "Bindings/Vocabulary/MayLeaveOut.h"

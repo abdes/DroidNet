@@ -22,13 +22,13 @@
 #include <lualib.h>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 #include <Oxygen/Scripting/Bindings/ScriptPhase.h>
+#include <Oxygen/Scripting/Bindings/StackGuard.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Monitor/ScriptCallMonitor.h>
@@ -87,33 +87,6 @@ namespace {
 
     std::vector<QueuedEvent> queue;
     std::unordered_map<std::string, EventStats> stats_by_event;
-  };
-
-  class ScopedLuaStackTop final {
-  public:
-    OXYGEN_MAKE_NON_COPYABLE(ScopedLuaStackTop)
-    OXYGEN_MAKE_NON_MOVABLE(ScopedLuaStackTop)
-
-    explicit ScopedLuaStackTop(lua_State* state) noexcept
-      : state_(state)
-      , top_(state != nullptr ? lua_gettop(state) : 0)
-    {
-    }
-
-    ~ScopedLuaStackTop()
-    {
-      if (state_ != nullptr) {
-        const int current_top = lua_gettop(state_);
-        CHECK_F(current_top == top_,
-          "lua stack imbalance in Events.InvokeListener: entry_top={} "
-          "exit_top={}",
-          top_, current_top);
-      }
-    }
-
-  private:
-    lua_State* state_ { nullptr };
-    int top_ { 0 };
   };
 
   auto IsValidLuaRef(const int ref) noexcept -> bool { return ref >= 0; }
@@ -236,7 +209,7 @@ namespace {
   auto InvokeListener(lua_State* state, const EventListener& listener,
     const QueuedEvent& event) -> std::optional<EventListenerFailure>
   {
-    const ScopedLuaStackTop stack_guard(state);
+    const auto stack_guard = StackGuard { state, "InvokeListener" };
     const ScopedEventListenerOwner owner_scope(state, listener.owner);
     const ScriptCallMonitor::Call call(GetCallMonitor(state),
       { .owner = listener.owner, .memory_category = listener.memory_category });
@@ -464,9 +437,7 @@ auto QueueEngineEventWithPayload(lua_State* state,
 
   int payload_ref = kLuaNoRef;
   if (payload_index != 0) {
-    const int abs_payload_index = lua_absindex(state, payload_index);
-    lua_pushvalue(state, abs_payload_index);
-    payload_ref = lua_ref(state, -1);
+    payload_ref = lua_ref(state, payload_index); // leaves it on the stack
   }
 
   runtime->queue.push_back(QueuedEvent {
