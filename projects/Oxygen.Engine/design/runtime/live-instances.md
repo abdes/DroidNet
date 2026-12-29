@@ -36,18 +36,19 @@ engine, and one day they differ.
 
 ## What happens
 
-| #   | Situation                                                                 | What happens                                                                                                 |
-| --- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| L1  | A ship is placed below a node at the quay                                 | It appears there when it is loaded, with its scripts. The node is now an instance root                       |
-| L2  | Its lantern is made red                                                   | The lantern is red. The rest of the ship goes on as it was                                                   |
-| L3  | The change is taken back                                                  | The lantern has the colour that the next one gives it: a scene further in, or the ship                       |
-| L4  | The ship is changed, but the town around it speaks about the same lantern | Nothing to see. The town has the last word. The change is there when the town's is taken back                |
-| L5  | The change names a hatch that the ship does not have                      | Nothing changes, and the caller is told                                                                      |
-| L6  | A crane on the ship is to lift a crate of the harbour                     | The caller names the live crate, and the script of the crane gets it                                         |
-| L7  | The ship is taken away                                                    | Its nodes are gone, and its scripts have ended. The node at the quay stays, with what others have hung on it |
-| L8  | The node at the quay is destroyed while the ship is loaded                | The ship is not made, and the caller is told                                                                 |
-| L9  | Two callers place a ship below the same node                              | The first one gets it. The other is told that the place is taken                                             |
-| L10 | A ship is placed on a ship that is the same scene                         | It is refused, since this would never end                                                                    |
+| #   | Situation                                                                 | What happens                                                                                                  |
+| --- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| L1  | A ship is placed below a node at the quay                                 | It appears there when it is loaded, with its scripts. The node is now an instance root                        |
+| L2  | Its lantern is made red                                                   | The lantern is red. The rest of the ship goes on as it was                                                    |
+| L3  | The change is taken back                                                  | The lantern has the colour that the next one gives it: a scene further in, or the ship                        |
+| L4  | The ship is changed, but the town around it speaks about the same lantern | Nothing to see. The town has the last word. The change is there when the town's is taken back                 |
+| L5  | The change names a hatch that the ship does not have                      | Nothing changes, and the caller is told                                                                       |
+| L6  | A crane on the ship is to lift a crate of the harbour                     | The caller names the live crate, and the script of the crane gets it                                          |
+| L7  | The ship is taken away                                                    | Its nodes are gone, and its scripts have ended. The node at the quay stays, with what others have hung on it  |
+| L8  | The node at the quay is destroyed while the ship is loaded                | The ship is not made, and the caller is told                                                                  |
+| L9  | Two callers place a ship below the same node                              | The first one gets it. The other is told that the place is taken                                              |
+| L10 | A ship is placed on a ship that is the same scene                         | It is refused, since this would never end                                                                     |
+| L11 | A script copies the ship                                                  | The copy is an instance too, with all changes so far. It knows its own nodes, and not those of the first ship |
 
 ## The idea
 

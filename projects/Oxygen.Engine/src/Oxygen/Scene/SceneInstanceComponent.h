@@ -72,7 +72,11 @@ public:
 
   ~SceneInstanceComponent() override = default;
 
-  OXYGEN_MAKE_NON_COPYABLE(SceneInstanceComponent)
+  //! The copy still names the nodes of the original: see `FollowClones`.
+  SceneInstanceComponent(const SceneInstanceComponent&) = default;
+  // To assign would change it without the scene knowing.
+  auto operator=(const SceneInstanceComponent&)
+    -> SceneInstanceComponent& = delete;
   SceneInstanceComponent(SceneInstanceComponent&&) noexcept = default;
   auto operator=(SceneInstanceComponent&&) -> SceneInstanceComponent& = delete;
 
@@ -126,6 +130,32 @@ public:
   {
     instance_.host_lod_policies = std::move(policies);
     return detail::WriteResult<Change>::Changed();
+  }
+
+  //! Makes the root of a copied hierarchy know the copied nodes, by those of
+  //! the original. A node of the source that was not copied is not there.
+  auto FollowClones(detail::WriteKey /*key*/,
+    const std::unordered_map<NodeHandle, NodeHandle>& clones)
+    -> detail::WriteResult<Change>
+  {
+    std::erase_if(instance_.nodes, [&clones](auto& node) -> bool {
+      const auto clone = clones.find(node.second);
+      if (clone == clones.end()) {
+        return true;
+      }
+      node.second = clone->second;
+      return false;
+    });
+    return detail::WriteResult<Change>::Changed();
+  }
+
+  [[nodiscard]] auto IsCloneable() const noexcept -> bool override
+  {
+    return true;
+  }
+  [[nodiscard]] auto Clone() const -> std::unique_ptr<Component> override
+  {
+    return std::make_unique<SceneInstanceComponent>(*this);
   }
 
   //! The changes below the root.

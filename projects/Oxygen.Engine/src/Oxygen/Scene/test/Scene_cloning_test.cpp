@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -14,6 +15,7 @@
 
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
@@ -24,6 +26,8 @@
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
+// It completes the type that `Attach` takes.
+#include <Oxygen/Scene/SceneInstanceComponent.h> // IWYU pragma: keep
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/Flags.h>
@@ -31,6 +35,7 @@
 #include <Oxygen/Scene/test/Helpers/Misuse.h>
 #include <Oxygen/Testing/GTest.h>
 
+using oxygen::data::NodeId;
 using oxygen::scene::AtmosphereLightSlot;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
@@ -561,6 +566,49 @@ NOLINT_TEST_F(SceneCloningComponentTest, CamerasAreCloned)
 }
 
 //! A hierarchy that contains a lamp and a fog volume is cloned whole.
+//! An imported ship is an instance of its model. A copy is one too, and finds
+//! its own parts.
+NOLINT_TEST_F(SceneCloningComponentTest, CopyOfAnInstanceHasPartsOfItsOwn)
+{
+  // Arrange
+  const auto mast_id = NodeId::Generate();
+  auto ship = source_scene_->CreateNode("Ship");
+  auto mast = source_scene_->CreateChildNode(ship, "Mast");
+  ASSERT_HAS_VALUE(mast);
+  auto crate = source_scene_->CreateNode("Crate");
+  ASSERT_TRUE(ship.GetInstance().Attach({
+    .source = nullptr,
+    .requester = nullptr,
+    .requester_nodes = nullptr,
+    .changes = {},
+    .nodes = { { mast_id, mast->GetHandle() } },
+    .host_nodes = { *mast, crate },
+    .host_lod_policies = {},
+  }));
+  auto quay = source_scene_->CreateNode("Quay");
+
+  // Act
+  const auto on_top = source_scene_->CreateHierarchyFrom(ship, "Ship2");
+  const auto below
+    = source_scene_->CreateChildHierarchyFrom(quay, ship, "Ship3");
+
+  // Assert
+  ASSERT_HAS_VALUE(below);
+  const auto path = std::array { mast_id };
+  for (auto copy : { on_top, *below }) {
+    SCOPED_TRACE(copy.GetName());
+    ASSERT_TRUE(copy.GetInstance().IsInstanceRoot());
+    const auto found = copy.GetInstance().Find(path);
+    ASSERT_HAS_VALUE(found);
+    const auto mast_of_copy = copy.GetFirstChild();
+    ASSERT_HAS_VALUE(mast_of_copy);
+    EXPECT_EQ(found->GetHandle(), mast_of_copy->GetHandle());
+  }
+  const auto original = ship.GetInstance().Find(path);
+  ASSERT_HAS_VALUE(original);
+  EXPECT_EQ(original->GetHandle(), mast->GetHandle());
+}
+
 NOLINT_TEST_F(SceneCloningComponentTest, HierarchyWithLampAndFogIsCloned)
 {
   auto post = source_scene_->CreateNode("post");

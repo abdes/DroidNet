@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneInstanceComponent.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/SceneTraversal.h> // IWYU pragma: keep
@@ -503,6 +505,21 @@ auto Scene::ConnectClone(const NodeHandle& clone,
     }
   }
 
+  if (cloned_impl.HasComponent<SceneInstanceComponent>()) {
+    auto& instance = cloned_impl.GetComponent<SceneInstanceComponent>();
+    std::ignore = instance.FollowClones(detail::WriteKey {}, clones);
+    // A host can have named a node inside the hierarchy.
+    auto host_nodes = std::vector<SceneNode> {};
+    for (const auto& node : instance.HostNodes()) {
+      const auto copy = clones.find(node.GetHandle());
+      host_nodes.push_back(copy == clones.end()
+          ? node
+          : SceneNode { shared_from_this(), copy->second });
+    }
+    std::ignore
+      = instance.SetHostNodes(detail::WriteKey {}, std::move(host_nodes));
+  }
+
   if (cloned_impl.HasComponent<DirectionalLight>()) {
     auto& light = cloned_impl.GetComponent<DirectionalLight>();
     const auto slot = light.GetAtmosphereLightSlot();
@@ -749,10 +766,9 @@ auto Scene::CloneHierarchy(const SceneNode& starting_node)
     TraversalOrder::kPreOrder); // Pre-order guarantees parent visited
                                 // before children
 
-  LOG_SCOPE_F(INFO, "Traversal result");
-  LOG_F(INFO, "traversal completed: {}", traversal_result.completed);
-  LOG_F(INFO, "visited nodes: {}", traversal_result.nodes_visited);
-  LOG_F(INFO, "filtered nodes: {}", traversal_result.nodes_filtered);
+  DLOG_F(2, "Traversal result - completed: {}, visited: {}, filtered: {}",
+    traversal_result.completed, traversal_result.nodes_visited,
+    traversal_result.nodes_filtered);
 
   if (!traversal_result.completed || cloned_nodes.empty()) {
     DLOG_F(WARNING, "Hierarchy cloning failed or incomplete");
