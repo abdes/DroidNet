@@ -55,11 +55,12 @@ public sealed class NativeImportTests
         var result = await pipeline.ImportSourceAsync(new(session.Context, sourcePath, "Crate", AssetPath.Parse("/Content/Models")), this.TestContext.CancellationToken).ConfigureAwait(false);
         _ = result.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, result.Diagnostics.Select(static issue => issue.Message)));
         await provider.RefreshAsync(this.TestContext.CancellationToken).ConfigureAwait(false);
-        _ = rows.Single(row => row.Identity == source).CookStatus!.Freshness.Should().Be(AssetCookFreshness.Current);
+        var model = AssetPath.Parse("/Content/Models/Crate.gltf");
+        _ = rows.Single(row => row.Identity == model).CookStatus!.Freshness.Should().Be(AssetCookFreshness.Current);
         foreach (var output in result.CookedAssets)
         {
             var row = rows.Should().ContainSingle(row => row.Identity == output.CookedAssetUri).Subject;
-            _ = row.ImportSource.Should().Be(source);
+            _ = row.ImportSource.Should().Be(model, "the import files the model under the name it is given");
             _ = row.CookedMetadata.Should().NotBeNull("the production index, not a guessed file path, must supply the output representation");
             _ = row.Kind.ToString().Should().Be(output.Kind.ToString());
             _ = row.CookStatus!.Freshness.Should().Be(AssetCookFreshness.Current);
@@ -67,6 +68,6 @@ public sealed class NativeImportTests
         }
 
         _ = choices.Where(static choice => choice.Origin == AssetOrigin.Content).Select(static choice => choice.Identity).Should().BeEquivalentTo(result.CookedAssets.Where(static output => output.Kind == ContentCookAssetKind.Material).Select(static output => output.CookedAssetUri));
-        _ = rows.Count(row => row.Identity == source).Should().Be(1);
+        _ = rows.Single(row => row.Identity == source).PrimaryBadge.Should().Be("Not imported", "the file it was made from can be imported again");
     }
 }

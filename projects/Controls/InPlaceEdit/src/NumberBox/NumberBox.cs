@@ -313,8 +313,7 @@ public partial class NumberBox : Control
         return point < 0 ? 0 : Math.Min(MaxRoundingDecimals, text.Length - point - 1);
     }
 
-    // A step's decimal places, read through decimal's 15 significant digits so that the Shift step 0.1 × 0.1 counts
-    // as 0.01, not as 0.010000000000000002.
+    // The decimal places of a step as it is shown: the Shift step 0.1 × 0.1 has two.
     private static int StepDecimals(double step)
     {
         if (!double.IsFinite(step) || Math.Abs(step) >= (double)decimal.MaxValue)
@@ -323,7 +322,7 @@ public partial class NumberBox : Control
         }
 
         // Dividing by 1 with 33 zero decimals drops the trailing zeros the conversion leaves.
-        var normalized = (decimal)step / 1.000000000000000000000000000000000m;
+        var normalized = ShownDecimal.Of(step) / 1.000000000000000000000000000000000m;
         return Math.Min(MaxRoundingDecimals, (decimal.GetBits(normalized)[3] >> 16) & 0xFF);
     }
 

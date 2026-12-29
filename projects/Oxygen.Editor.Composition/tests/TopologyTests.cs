@@ -32,6 +32,7 @@ using Oxygen.Editor.Documents;
 using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.Problems;
+using Oxygen.Editor.ProjectExplorer.Templates;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.SceneEditor;
@@ -110,6 +111,7 @@ public sealed class TopologyTests
         (nameof(IEngineContentPipelineApi), null),
         (ScopeTopology.NameOf(typeof(IDbContextFactory<PersistentState>)), null),
         (nameof(PersistentState), null),
+        (nameof(ITemplatesSource), null),
     ];
 
     // The reviewed delegate registrations of a project session's scope.

@@ -131,10 +131,9 @@ public partial class MaskParser
     }
 
     // Rounds the decimal value people read, half away from zero: 1.2345 shows as 1.235 although the nearest double
-    // lies just below the midpoint. Decimal keeps the 15 significant digits a double holds; larger values round as
-    // doubles.
+    // lies just below the midpoint. Larger values, whose digits a double does not all hold, round as doubles.
     private static double RoundForDisplay(double value, int decimals)
         => Math.Abs(value) < 1e15
-            ? (double)Math.Round((decimal)value, decimals, MidpointRounding.AwayFromZero)
+            ? (double)Math.Round(ShownDecimal.Of(value), decimals, MidpointRounding.AwayFromZero)
             : Math.Round(value, decimals, MidpointRounding.AwayFromZero);
 }

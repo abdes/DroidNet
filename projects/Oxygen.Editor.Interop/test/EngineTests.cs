@@ -62,27 +62,25 @@ public sealed class EngineTests
         _ = ctx.IsValid.Should().BeTrue("EngineContext should report IsValid = true");
     }
 
+    /// <summary>The engine takes a new limit at the start of its next frame: 0 is none, and more than its maximum is the maximum.</summary>
+    /// <returns>The asynchronous test.</returns>
     [TestMethod]
-    public void SetTargetFps_InteropAppliesAndClamps()
+    public async Task SetTargetFps_OfARunningEngine_IsTakenAndClamped()
     {
-        var cfg = new EngineConfig();
-        var ctx = this.CreateEngineUnderTest(cfg);
+        var ctx = this.CreateEngineUnderTest(CreateHeadlessRunnableEngineConfig());
+        var runTask = this.runner.RunEngineAsync(ctx);
+        try
+        {
+            await this.SetTargetFpsAsync(ctx, 120u, taken: 120u).ConfigureAwait(false);
+            await this.SetTargetFpsAsync(ctx, 10000u, taken: EngineConfig.MaxTargetFps).ConfigureAwait(false);
+            await this.SetTargetFpsAsync(ctx, 0u, taken: 0u).ConfigureAwait(false);
+        }
+        finally
+        {
+            this.runner.StopEngine(ctx);
+        }
 
-        // Apply reasonable fps
-        this.runner.SetTargetFps(ctx, 120u);
-        var readCfg = this.runner.GetEngineConfig(ctx);
-        _ = readCfg.Should().NotBeNull();
-        _ = readCfg.TargetFps.Should().Be(120u);
-
-        // Values above allowed maximum are clamped to 240
-        this.runner.SetTargetFps(ctx, 10000u);
-        readCfg = this.runner.GetEngineConfig(ctx);
-        _ = readCfg.TargetFps.Should().Be(240u);
-
-        // 0 means uncapped
-        this.runner.SetTargetFps(ctx, 0u);
-        readCfg = this.runner.GetEngineConfig(ctx);
-        _ = readCfg.TargetFps.Should().Be(0u);
+        await runTask.WaitAsync(TimeSpan.FromSeconds(2), this.TestContext.CancellationToken).ConfigureAwait(false);
     }
 
     [TestMethod]
@@ -380,6 +378,18 @@ public sealed class EngineTests
     {
         var contextToRestore = (SynchronizationContext?)this.uiContext ?? this.originalContext;
         SynchronizationContext.SetSynchronizationContext(contextToRestore);
+    }
+
+    // Nothing tells when a frame has started, so the engine is asked until it has the limit.
+    private async Task SetTargetFpsAsync(EngineContext context, uint fps, uint taken)
+    {
+        this.runner.SetTargetFps(context, fps);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(this.TestContext.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(2));
+        while (this.runner.GetEngineConfig(context).TargetFps != taken)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), limit.Token).ConfigureAwait(false);
+        }
     }
 
     private EngineContext CreateEngineUnderTest(EngineConfig? config = null)
