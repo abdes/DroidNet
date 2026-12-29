@@ -146,7 +146,7 @@ uint4 MakeCommand(ListCompactionPassConstants c, uint draw_index)
 {
     DrawRow draw;
     TryLoadDrawRow(c.draw_rows_srv, draw_index, draw);
-    return uint4(draw.is_indexed != 0u ? draw.index_count : draw.vertex_count,
+    return uint4(draw.index_count != 0u ? draw.index_count : draw.vertex_count,
         1u, 0u, draw_index);
 }
 

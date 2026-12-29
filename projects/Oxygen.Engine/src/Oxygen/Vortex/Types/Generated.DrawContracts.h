@@ -18,6 +18,7 @@
 
 #include <Oxygen/Core/Bindless/Types.h>
 #include <Oxygen/Vortex/Types/BindlessSlots.h>
+#include <Oxygen/Vortex/Types/EffectIndex.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
@@ -41,9 +42,10 @@ struct alignas(16) DrawFrameBindings {
   //! What moves the vertices of each draw of draw_rows_slot. Invalid when no
   //! material of the scene does.
   BindlessVelocityDrawMetadataSlot draw_motion_slot {};
+  //! The EffectRow of each draw that names one. Invalid when none ever did.
+  BindlessEffectRowsSlot effect_rows_slot {};
   std::uint32_t _pad0 { 0U };
   std::uint32_t _pad1 { 0U };
-  std::uint32_t _pad2 { 0U };
 };
 
 static_assert(std::is_standard_layout_v<DrawFrameBindings>);
@@ -63,9 +65,9 @@ static_assert(
   offsetof(DrawFrameBindings, previous_motion_vector_status_slot) == 24U);
 static_assert(offsetof(DrawFrameBindings, draw_rows_slot) == 28U);
 static_assert(offsetof(DrawFrameBindings, draw_motion_slot) == 32U);
-static_assert(offsetof(DrawFrameBindings, _pad0) == 36U);
-static_assert(offsetof(DrawFrameBindings, _pad1) == 40U);
-static_assert(offsetof(DrawFrameBindings, _pad2) == 44U);
+static_assert(offsetof(DrawFrameBindings, effect_rows_slot) == 36U);
+static_assert(offsetof(DrawFrameBindings, _pad0) == 40U);
+static_assert(offsetof(DrawFrameBindings, _pad1) == 44U);
 
 //! Where a shape is. Its scene has one row for it, which all views share
 //! and which is only written when something of it changes.
@@ -103,9 +105,9 @@ struct DrawRow {
   ShaderVisibleIndex index_buffer_index { kInvalidShaderVisibleIndex };
   std::uint32_t first_index { 0U };
   std::int32_t base_vertex { 0 };
-  //! 0 = non-indexed, 1 = indexed.
-  std::uint32_t is_indexed { 0U };
-  //! Number of indices of an indexed draw.
+  //! The EffectRow of what lies over its material, or kNoEffect.
+  EffectIndex effect_index { kNoEffect };
+  //! Number of indices of an indexed draw. Zero for others.
   std::uint32_t index_count { 0U };
   //! Number of vertices of a non-indexed draw.
   std::uint32_t vertex_count { 0U };
@@ -136,7 +138,7 @@ static_assert(offsetof(DrawRow, vertex_buffer_index) == 0U);
 static_assert(offsetof(DrawRow, index_buffer_index) == 4U);
 static_assert(offsetof(DrawRow, first_index) == 8U);
 static_assert(offsetof(DrawRow, base_vertex) == 12U);
-static_assert(offsetof(DrawRow, is_indexed) == 16U);
+static_assert(offsetof(DrawRow, effect_index) == 16U);
 static_assert(offsetof(DrawRow, index_count) == 20U);
 static_assert(offsetof(DrawRow, vertex_count) == 24U);
 static_assert(offsetof(DrawRow, material_index) == 28U);
@@ -148,5 +150,25 @@ static_assert(offsetof(DrawRow, box_center) == 48U);
 static_assert(offsetof(DrawRow, primitive_flags) == 60U);
 static_assert(offsetof(DrawRow, box_extent) == 64U);
 static_assert(offsetof(DrawRow, always_visible) == 76U);
+
+//! What makes one surface stand out from others with the same material. It
+//! lies on top of the material, whatever this is.
+struct EffectRow {
+  //! The color is multiplied with it.
+  glm::vec3 tint { 1.0F };
+  //! How much of it is there.
+  float opacity { 1.0F };
+  //! Is added to the emission.
+  glm::vec3 glow { 0.0F };
+  std::uint32_t _pad0 { 0U };
+};
+
+static_assert(std::is_standard_layout_v<EffectRow>);
+static_assert(std::is_trivially_copyable_v<EffectRow>);
+static_assert(sizeof(EffectRow) == 32U);
+static_assert(offsetof(EffectRow, tint) == 0U);
+static_assert(offsetof(EffectRow, opacity) == 12U);
+static_assert(offsetof(EffectRow, glow) == 16U);
+static_assert(offsetof(EffectRow, _pad0) == 28U);
 
 } // namespace oxygen::vortex

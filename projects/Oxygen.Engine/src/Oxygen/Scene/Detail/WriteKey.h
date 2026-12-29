@@ -54,6 +54,7 @@ struct FlagsChange { };
 struct PlaceChange { };
 struct TeleportChange { };
 struct LookChange { };
+struct EffectChange { };
 struct LightChange {
   TypeId light;
 };

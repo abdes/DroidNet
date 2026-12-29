@@ -112,13 +112,6 @@
       "depends_on": ["/Showcase/Scenes/TowerDefence/Fade.otex"]
     },
     {
-      "id": "/Showcase/Scenes/TowerDefence/Flash.omat",
-      "type": "material-descriptor",
-      "source": "/Showcase/Scenes/TowerDefence/Flash.omat.json",
-      "virtual_path": "/Showcase/Scenes/TowerDefence/Flash.omat",
-      "name": "Flash"
-    },
-    {
       "id": "/Showcase/Scenes/TowerDefence/Flame.omat",
       "type": "material-descriptor",
       "source": "/Showcase/Scenes/TowerDefence/Flame.omat.json",
@@ -235,7 +228,6 @@
         "/Showcase/Scenes/TowerDefence/Ring.omat",
         "/Showcase/Scenes/TowerDefence/BeamWhite.omat",
         "/Showcase/Scenes/TowerDefence/BeamRed.omat",
-        "/Showcase/Scenes/TowerDefence/Flash.omat",
         "/Showcase/Scenes/TowerDefence/Flame.omat",
         "/Showcase/Scenes/TowerDefence/Alarm.omat",
         "/Showcase/Scenes/TowerDefence/Spark.omat",
@@ -310,11 +302,6 @@
               "key": "shell",
               "type": "asset",
               "value": "../../Models/TowerDefence/Bot.glb/Shell.omat"
-            },
-            {
-              "key": "flash",
-              "type": "asset",
-              "value": "Flash.omat"
             },
             {
               "key": "bar_good",

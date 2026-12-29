@@ -127,13 +127,14 @@ a shape, before and after the change. For each of them, the sphere is tested
 against the sides: against the four planes of each side of a cube, or the cone
 of a spot. This gives a mask of six bits.
 
-| What changed                                                      | Still map                  | Full map                                        |
-| ----------------------------------------------------------------- | -------------------------- | ----------------------------------------------- |
-| A moving caster moved, came, went, or looks different             | Stays                      | The sides that it touched before or touches now |
-| A still caster moved for the first time                           | The sides that it touched  | The sides that it touched before or touches now |
-| A still caster came, went, or looks different                     | The sides that it touches  | The same sides                                  |
-| The light moved, or its range, its cone or its bias changed       | All sides                  | All sides                                       |
-| A view wants another resolution, or shows a caster at another LOD | [Can wait](#what-can-wait) | [Can wait](#what-can-wait)                      |
+| What changed                                                                                            | Still map                  | Full map                                        |
+| ------------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------- |
+| A moving caster moved, came, went, or looks different                                                   | Stays                      | The sides that it touched before or touches now |
+| A still caster moved for the first time                                                                 | The sides that it touched  | The sides that it touched before or touches now |
+| A still caster came, went, or looks different                                                           | The sides that it touches  | The same sides                                  |
+| A caster that dissolves reaches the next of its [nine steps](../object-effects/README.md#in-the-shadow) | As when it looks different | The sides that it touches                       |
+| The light moved, or its range, its cone or its bias changed                                             | All sides                  | All sides                                       |
+| A view wants another resolution, or shows a caster at another LOD                                       | [Can wait](#what-can-wait) | [Can wait](#what-can-wait)                      |
 
 A map that no view reads now is only marked. It is brought up to date when a
 view reads it again.

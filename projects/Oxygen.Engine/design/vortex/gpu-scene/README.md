@@ -456,7 +456,7 @@ flowchart LR
   base["BasePassModule"]
   translucency["TranslucencyModule"]
   shadows["ShadowService"]
-  outline["SelectionOutlinePass"]
+  outline["HighlightPass"]
   pick["ViewPickPass"]
   frame --> occlusion
   occlusion --> depth
@@ -627,7 +627,7 @@ What holds for all of them:
   | Data                                                           | Its writer                                                                                                                                                    |
   | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `ShapeRows`, of the scene                                      | `TransformResolveStage`                                                                                                                                       |
-  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`                                                           |
+  | `DrawRows`, of the scene                                       | `EmitPerVisibleSubmesh`, and `UpdateEffects` for the effects. Two others only let rows go: `ReleaseGoneDraws` and `ReleaseOutdatedDraws`                      |
   | `DrawBins`, of the scene                                       | The same, and `DrawsPreFilter`, which takes hidden shapes out                                                                                                 |
   | `PreparedShapes`, of the scene                                 | `TransformResolveStage` for the shape and its place, and the writers of `DrawRows` and `DrawBins` for its draws                                               |
   | `LightRows`, `ActiveLights` and `PreparedLights`, of the scene | `LightResolveStage`                                                                                                                                           |
@@ -1283,12 +1283,13 @@ chosen for a view has no rows, and its mesh is not sent. The draws of a LOD stay
 until the shape changes its look or is gone, so a view that goes back and forth
 makes nothing again.
 
-| What the stages find                                     | It writes                                                                                                                                                                                        |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A LOD that is shown and has no draws                     | New rows                                                                                                                                                                                         |
-| The shape became its own mirror image, or stops being it | The rows of its draws, which go to another bin: they need another pipeline. Any other new place of the shape writes nothing here                                                                 |
-| Another look of the shape                                | The rows of the parts that it still has, at the indices that they have. A draw that needs another pipeline goes to another bin. New rows for new parts. It releases those of parts that are gone |
-| Draws whose shape is gone                                | Nothing in the rows. It releases them                                                                                                                                                            |
+| What the stages find                                                                     | It writes                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A LOD that is shown and has no draws                                                     | New rows                                                                                                                                                                                         |
+| The shape became its own mirror image, or stops being it                                 | The rows of its draws, which go to another bin: they need another pipeline. Any other new place of the shape writes nothing here                                                                 |
+| Another look of the shape                                                                | The rows of the parts that it still has, at the indices that they have. A draw that needs another pipeline goes to another bin. New rows for new parts. It releases those of parts that are gone |
+| Another [effect](../object-effects/README.md#one-record-for-each) on one of its surfaces | Mostly not the row, but the record of the effect that it names                                                                                                                                   |
+| Draws whose shape is gone                                                                | Nothing in the rows. It releases them                                                                                                                                                            |
 
 - **After the last view, each draw is right.** When a shape looks different, the
   LODs that a view shows are made again. Those that no view shows are let go,

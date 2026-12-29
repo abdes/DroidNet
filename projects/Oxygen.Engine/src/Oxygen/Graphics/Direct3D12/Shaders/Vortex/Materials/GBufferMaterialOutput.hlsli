@@ -18,7 +18,7 @@
 #include "Vortex/Services/Shadows/ShadowSurfaceNormal.hlsli"
 
 // The draw's material, loaded once per pixel, with its masked alpha test
-// already applied (clip) under ALPHA_TEST.
+// already applied (clip) under ALPHA_TEST, and without what is dissolved of it.
 struct BasePassMaterial
 {
     bool has_material;
@@ -28,7 +28,7 @@ struct BasePassMaterial
 };
 
 static inline BasePassMaterial LoadClippedBasePassMaterial(
-    float4 uvs, uint draw_index)
+    float4 uvs, uint draw_index, float4 position)
 {
     BasePassMaterial material = (BasePassMaterial)0;
     const DrawFrameBindings draw_bindings = LoadResolvedDrawFrameBindings();
@@ -43,9 +43,9 @@ static inline BasePassMaterial LoadClippedBasePassMaterial(
         discard;
     }
 #if defined(ALPHA_TEST)
-    material.alpha_test = EvaluateMaskedAlphaTestForMaterial(
-        uvs, material.draw_material.constants);
-    ApplyMaskedAlphaClip(material.alpha_test);
+    material.alpha_test
+        = EvaluateMaskedAlphaTestForMaterial(uvs, material.draw_material);
+    ClipInPicture(material.alpha_test, position);
 #endif
     return material;
 }
@@ -114,9 +114,10 @@ static inline GBufferOutput PackGBufferOutput(MaterialSurface surface,
 
 static inline GBufferOutput EvaluateGBufferMaterialOutput(float3 world_pos,
     float3 world_normal, float3 world_tangent, float3 world_bitangent, float4 uvs,
-    uint draw_index, bool is_front_face)
+    uint draw_index, float4 position, bool is_front_face)
 {
-    const BasePassMaterial material = LoadClippedBasePassMaterial(uvs, draw_index);
+    const BasePassMaterial material
+        = LoadClippedBasePassMaterial(uvs, draw_index, position);
     const MaterialSurface surface = EvaluateBasePassSurface(material, world_pos,
         world_normal, world_tangent, world_bitangent, uvs, is_front_face);
     const float3 geometric_normal = ComputeShadowSurfaceNormal(

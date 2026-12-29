@@ -36,6 +36,7 @@ namespace oxygen::vortex {
 
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessViewFrameBindingsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessDrawRowsSlot);
+OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessEffectRowsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessShapeRowsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessMaterialShadingConstantsSlot);
 OXYGEN_DEFINE_BINDLESS_SLOT_TYPE(BindlessProceduralGridMaterialConstantsSlot);

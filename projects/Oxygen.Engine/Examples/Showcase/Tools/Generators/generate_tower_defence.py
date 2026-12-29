@@ -96,12 +96,6 @@ MATERIALS: dict[str, Json] = {
         "emissive_color": [1.0, 0.07, 0.03],
         "emissive_intensity": 3.6,
     },
-    "Flash": {
-        "base_color": [1.0, 0.9, 0.8, 1.0],
-        "roughness": 0.8,
-        "emissive_color": [1.0, 0.45, 0.25],
-        "emissive_intensity": 9.0,
-    },
     "Flame": {
         "base_color": [1.0, 0.7, 0.3, 1.0],
         "roughness": 0.5,
@@ -510,7 +504,6 @@ def build() -> tuple[Scene, Json]:
         bot,
         "bot",
         shell=of_model("Bot", "Shell"),
-        flash=own("Flash"),
         bar_good=own("BarGood"),
         bar_bad=own("BarBad"),
     )

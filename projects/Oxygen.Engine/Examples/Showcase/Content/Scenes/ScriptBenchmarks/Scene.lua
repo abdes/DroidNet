@@ -191,6 +191,16 @@ bench("SurfaceSelection.material = m", function(count)
     everything.material = paint
   end
 end)
+bench("SurfaceSelection.glow = v", function(count)
+  for i = 1, count do
+    everything.glow = one * (i % 2)
+  end
+end)
+bench("SceneNode.outline = v", function(count)
+  for i = 1, count do
+    box.outline = if i % 2 == 0 then one else nil
+  end
+end)
 bench("SceneNode.camera", function(count)
   for _ = 1, count do
     local _ = lamp.camera

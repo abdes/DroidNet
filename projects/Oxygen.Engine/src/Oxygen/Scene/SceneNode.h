@@ -34,12 +34,14 @@
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
+#include <Oxygen/Scene/HighlightComponent.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/SettingsInterface.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -128,6 +130,9 @@ public:
   //! Forward declaration for LocalFog interface.
   //! @see SceneNode::LocalFog for full documentation.
   class LocalFog;
+  //! Forward declaration for Highlight interface.
+  //! @see SceneNode::Highlight for full documentation.
+  class Highlight;
   //! Forward declaration for Instance interface.
   //! @see SceneNode::Instance for full documentation.
   class Instance;
@@ -342,6 +347,16 @@ public:
   //! A LocalFog refers to its node, so it cannot come from a temporary.
   [[nodiscard]] auto GetLocalFog() && -> LocalFog = delete;
   [[nodiscard]] auto GetLocalFog() const&& -> LocalFog = delete;
+
+  //=== Highlight ===--------------------------------------------------------//
+
+  //! Gets the interface that draws a line around the node, or shows it through
+  //! what hides it.
+  OXGN_SCN_NDAPI auto GetHighlight() & noexcept -> Highlight;
+  OXGN_SCN_NDAPI auto GetHighlight() const& noexcept -> Highlight;
+  //! A Highlight refers to its node, so it cannot come from a temporary.
+  [[nodiscard]] auto GetHighlight() && -> Highlight = delete;
+  [[nodiscard]] auto GetHighlight() const&& -> Highlight = delete;
 
   //=== Name Access ===-------------------------------------------------------//
 
@@ -733,6 +748,16 @@ public:
   OXGN_SCN_NDAPI auto ClearCastsShadowsOverride(
     data::SurfaceId surface) noexcept -> bool;
 
+  //! Lays an effect over the material of the surface, whatever that is.
+  // The change may be all that the caller wants.
+  // NOLINTNEXTLINE(modernize-use-nodiscard)
+  OXGN_SCN_API auto SetEffect(data::SurfaceId surface,
+    const SurfaceEffect& effect, EditError* error = nullptr) noexcept -> bool;
+  //! The effect of the surface, which is the same at all LODs. Empty when the
+  //! geometry has no such surface.
+  OXGN_SCN_NDAPI auto GetEffect(data::SurfaceId surface) const noexcept
+    -> std::optional<SurfaceEffect>;
+
   OXGN_SCN_NDAPI auto IsSubmeshVisible(
     data::LodIndex lod, data::SubmeshIndex submesh) const noexcept -> bool;
   OXGN_SCN_NDAPI auto SubmeshCastsShadows(
@@ -1082,6 +1107,30 @@ public:
       },
       error);
   }
+};
+
+//==============================================================================
+// SceneNode::Highlight Declaration
+//==============================================================================
+
+//! The line around a node with all below it, and its silhouette.
+class SceneNode::Highlight : public SettingsInterface<SceneNode::Highlight,
+                               SceneNode, HighlightComponent> {
+public:
+  explicit Highlight(SceneNode& node) noexcept
+    : SettingsInterface(node)
+  {
+  }
+
+  //! Draws a line around it. None takes it away.
+  OXGN_SCN_API auto SetOutline(const std::optional<Vec3>& color,
+    EditError* error = nullptr) noexcept -> bool;
+  //! Shows it through what hides it. None takes this away.
+  OXGN_SCN_API auto SetSilhouette(const std::optional<Vec3>& color,
+    EditError* error = nullptr) noexcept -> bool;
+
+private:
+  auto Put(const Settings& settings, EditError* error) noexcept -> bool;
 };
 
 //==============================================================================

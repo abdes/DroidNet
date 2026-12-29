@@ -181,6 +181,7 @@ private:
   //! The numbers that the scene has for all of its shapes together.
   struct SceneRevisions {
     scene::LookRevision looks;
+    scene::EffectRevision effects;
     scene::PlaceRevision places;
     scene::StartRevision starts;
 

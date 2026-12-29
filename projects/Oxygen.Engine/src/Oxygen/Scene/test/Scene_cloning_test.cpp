@@ -9,12 +9,18 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "./SceneTest.h"
 #include <glm/ext/vector_float3.hpp>
 
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/GeometryAsset.h>
+#include <Oxygen/Data/PakFormat_geometry.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/ProceduralMeshes.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
@@ -32,6 +38,7 @@
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Scene/test/Helpers/Misuse.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -626,6 +633,31 @@ NOLINT_TEST_F(SceneCloningComponentTest, HierarchyWithLampAndFogIsCloned)
   auto cloned_lamp = clone.GetFirstChild();
   ASSERT_HAS_VALUE(cloned_lamp);
   EXPECT_TRUE(cloned_lamp->HasLight());
+}
+
+//! A frozen bot with a silhouette is copied as it is.
+NOLINT_TEST_F(SceneCloningComponentTest, EffectsAndHighlightsAreCloned)
+{
+  auto lods = std::vector<std::shared_ptr<oxygen::data::Mesh>> {
+    oxygen::data::GenerateMesh("Cube/bot", {}),
+  };
+  auto desc = oxygen::data::pak::geometry::GeometryAssetDesc {};
+  desc.lod_count = 1U;
+  const auto geometry = std::make_shared<const oxygen::data::GeometryAsset>(
+    oxygen::data::AssetKey {}, desc, std::move(lods));
+  const auto surface = geometry->Surfaces().surfaces.front().surface_id;
+  constexpr auto kFrozen
+    = oxygen::scene::SurfaceEffect { .tint = { 0.3F, 0.5F, 1.0F } };
+  auto bot = source_scene_->CreateNode("bot");
+  bot.GetRenderable().SetGeometry(geometry);
+  ASSERT_TRUE(bot.GetRenderable().SetEffect(surface, kFrozen));
+  ASSERT_TRUE(
+    bot.GetHighlight().SetSilhouette(oxygen::Vec3 { 1.0F, 0.0F, 0.0F }));
+
+  const auto clone = target_scene_->CreateHierarchyFrom(bot, "bot clone");
+  EXPECT_EQ(clone.GetRenderable().GetEffect(surface), kFrozen);
+  EXPECT_EQ(
+    clone.GetHighlight().GetSettings(), bot.GetHighlight().GetSettings());
 }
 
 //! One light owns an atmosphere slot: a clone keeps it only where it is free.

@@ -351,23 +351,39 @@ end
 return Shipyard
 ```
 
-| Field of a selection | It says                    |
-| -------------------- | -------------------------- |
-| `material`           | What the surfaces wear     |
-| `visible`            | Whether they are drawn     |
-| `casts_shadows`      | Whether they throw shadows |
+| Field of a selection | It says                                                                  |
+| -------------------- | ------------------------------------------------------------------------ |
+| `material`           | What the surfaces wear                                                   |
+| `visible`            | Whether they are drawn                                                   |
+| `casts_shadows`      | Whether they throw shadows                                               |
+| `tint`               | What their colour is multiplied with, from 0 to 1. White changes nothing |
+| `glow`               | Light that they give off in addition. Black changes nothing              |
+| `opacity`            | How much of them is there, from 0 to 1                                   |
 
 **What is set is what it is.** The first value is that of the author: the
 material that the scene has put on the surface, or that of the model where the
 scene has said nothing. A script that paints something for a while reads what it
 wears before, and sets that again. It does this once, when it starts, and not
 each time: an enemy that is hit twice is white at the second hit. `nil` is a
-mistake for all three, since a surface always wears something. So the look of an
-imported model never comes back by accident, when an author has replaced it.
+mistake for `material`, since a surface always wears something. So the look of
+an imported model never comes back by accident, when an author has replaced it.
 
-A flash, a tint or a ghost that fades needs no other material. These are
-[values of one object](../../ROADMAP.md#vx-material-03), and lie on what it
-wears.
+**A flash, a tint or a ghost that fades needs no other material.** `tint`,
+`glow` and `opacity` lie on what the thing wears, whatever that is. Each has a
+value that changes nothing, so nobody has to remember what was there before:
+
+```lua
+function Bot:on_gameplay(dt)
+  self.flash = math.max(0, self.flash - dt / 0.15)
+  self.node:surfaces().glow = vector.one * 5 * self.flash
+end
+```
+
+**A line around a thing, and its shape behind a wall,** are of the whole thing
+and not of a surface. They are fields of the node: `tower.outline = green`, and
+`giant.silhouette = red`. Both are `nil` for none, and go for all below the node
+that has none of its own.
+[Effects of one object](../vortex/object-effects/README.md) has all five.
 
 **A script selects by the material** that the surfaces wear now (O17). Who wants
 to find them again after painting them keeps them: `:all()` gives a list. A
@@ -380,8 +396,8 @@ there twice.
 it is used, so it can be kept, and still holds after the ship has got a new
 mast. It can only be set: ten surfaces can wear ten materials, and there would
 be no true answer to read. `ship:surfaces():all()` gives the surfaces one by
-one, to look at them or to treat one differently. Each has the same three
-fields, to read too, and `node`, `name` and `id`.
+one, to look at them or to treat one differently. Each has the same fields, to
+read too, and `node`, `name` and `id`.
 
 **What hangs on a thing is a part of it.** An enemy is painted with the weapon
 in its hand. Crates on a ship become ghosts with the ship. Who does not want
@@ -530,11 +546,6 @@ for the next ship.
 
 The code departs from this design in these places:
 
-- **A material has no values for one object.** To let one enemy flash red takes
-  another whole material. A tint, a glow and an opacity will be fields of a
-  selection, and an outline and a silhouette those of a node
-  ([VX-MATERIAL-03](../../ROADMAP.md#vx-material-03),
-  [design](../proposals/object-effects/README.md)).
 - **A script cannot place an instance** (O12)
   ([#271](https://github.com/abdes/DroidNet/issues/271)).
 - **A script that is added never runs**

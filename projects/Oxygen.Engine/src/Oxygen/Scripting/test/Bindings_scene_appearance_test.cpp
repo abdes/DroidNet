@@ -58,6 +58,84 @@ end
       RunIn::kSceneMutation);
   }
 
+  //! A bot is hit, frozen and beaten, while it wears what its author gave it.
+  NOLINT_TEST_F(SceneAppearanceTest, EffectsLieOnTopOfWhatItWears)
+  {
+    RunScript(R"lua(
+function on_scene_mutation()
+  local scene = oxygen.scene
+  local paint = oxygen.assets.create_debug_material()
+  local bot = scene:create("Bot", { geometry = "cube", material = paint })
+  local head = scene:create("Head", { parent = bot, geometry = "sphere" })
+  local shell = bot:surfaces(paint):all()[1]
+  local face = head:surfaces():all()[1]
+  assert(shell.tint == vector.one and shell.glow == vector.zero and shell.opacity == 1)
+
+  bot:surfaces().tint = vector.create(0.25, 0.5, 1)
+  bot:surfaces(paint).glow = vector.create(2, 2, 2)
+  assert(shell.tint == vector.create(0.25, 0.5, 1) and face.tint == shell.tint)
+  assert(shell.glow == vector.create(2, 2, 2) and face.glow == vector.zero)
+  assert(shell.material:guid() == paint:guid(), "nothing is taken away")
+
+  shell.material = oxygen.assets.create_default_material()
+  shell.opacity = 0.5
+  assert(shell.tint == vector.create(0.25, 0.5, 1) and shell.opacity == 0.5)
+  assert(face.opacity == 1)
+
+  refuses("Surface.tint: each part must be from 0 to 1",
+    function() shell.tint = vector.create(2, 0, 0) end)
+  refuses("Surface.glow: each part must be 0 or more",
+    function() shell.glow = vector.create(-1, 0, 0) end)
+  refuses("Surface.opacity: must be from 0 to 1",
+    function() shell.opacity = 1.01 end)
+  refuses("opacity: must be from 0 to 1",
+    function() bot:surfaces().opacity = -0.01 end)
+  refuses("Surface.tint: must be", function() shell.tint = nil end)
+  refuses("tint", function() return bot:surfaces().tint end)
+  assert(shell.opacity == 0.5, "a mistake changes nothing")
+
+  scene:destroy(bot)
+  assert(shell.tint == nil and shell.opacity == nil)
+  shell.opacity = 1 -- it is gone, and nothing happens
+end
+)lua",
+      RunIn::kSceneMutation);
+  }
+
+  //! A tower is pointed at, and a giant is seen through it.
+  NOLINT_TEST_F(SceneAppearanceTest, OutlineAndSilhouetteAreOfTheNode)
+  {
+    RunScript(R"lua(
+function on_scene_mutation()
+  local scene = oxygen.scene
+  local green, red = vector.create(0, 1, 0), vector.create(1, 0, 0)
+  local tower = scene:create("Tower", { geometry = "cylinder" })
+  local roof = scene:create("Roof", { parent = tower, geometry = "cone" })
+  assert(tower.outline == nil and tower.silhouette == nil)
+
+  tower.outline = green
+  tower.silhouette = red
+  assert(tower.outline == green and tower.silhouette == red)
+  assert(roof.outline == nil, "it has nothing set itself")
+  local copy = scene:copy(tower)
+  assert(copy.outline == green and copy.silhouette == red)
+
+  tower.outline = nil
+  assert(tower.outline == nil and tower.silhouette == red)
+
+  refuses("SceneNode.outline: each part must be from 0 to 1",
+    function() tower.outline = vector.create(0, 2, 0) end)
+  refuses("SceneNode.silhouette: must be", function() tower.silhouette = "red" end)
+  assert(tower.silhouette == red)
+
+  scene:destroy(tower)
+  assert(tower.silhouette == nil)
+  tower.outline = green -- it is gone, and nothing happens
+end
+)lua",
+      RunIn::kSceneMutation);
+  }
+
   //! Everything is there from the beginning, or nothing is made.
   NOLINT_TEST_F(SceneAppearanceTest, CreatesACompleteNode)
   {

@@ -195,8 +195,8 @@ void VortexShadowDepthMaskedPS(ShadowDepthVSOutput input
     }
     const DrawFrameBindings draw_bindings
         = LoadDrawFrameBindings(draw_frame_slot);
-    ApplyMaskedAlphaClip(EvaluateMaskedAlphaTestForDraw(
-        input.uv, draw_bindings, input.draw_index));
+    ClipInShadowMap(EvaluateMaskedAlphaTestForDraw(
+        input.uv, draw_bindings, input.draw_index), input.position);
 #endif
 #if !defined(CUBE_SHADOW)
     out_depth = saturate(input.biased_depth);

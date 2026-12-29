@@ -66,6 +66,7 @@ set(
   "ScenePrettyPrinter.h"
   "EditError.h"
   "ExposureSettings.h"
+  "HighlightComponent.h"
   "Scripting/ScriptingComponent.h"
   "SceneQuery.h"
   "SceneTraversal.h"
@@ -113,6 +114,7 @@ set(
   "Types/Revisions.h"
   "Types/RuntimeScriptSlotId.h"
   "Types/SceneFlagEnum.h"
+  "Types/SurfaceEffect.h"
   "Types/Traversal.h"
   "Types/WorldPlace.h"
 )
@@ -121,6 +123,8 @@ set(
   OXYGEN_SCENE_PRIVATE_SOURCES
   "Scene.cpp"
   "Scene_node_factory.cpp"
+  "HighlightComponent.cpp"
+  "Types/SurfaceEffect.cpp"
   "Scene_reparent.cpp"
   "Scene_update.cpp"
   "SceneFlags.cpp"

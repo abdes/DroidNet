@@ -66,6 +66,7 @@ public:
     //! The scene has it on its list.
     bool waits { false };
     bool look { false };
+    bool effect { false };
     bool teleport { false };
     bool light { false };
   };

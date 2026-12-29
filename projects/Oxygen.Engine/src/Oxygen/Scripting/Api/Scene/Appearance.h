@@ -105,6 +105,28 @@ auto GetReceivesShadows(const Asking& now, const SceneNode& self)
 auto SetReceivesShadows(const Changing& now, SceneNode& self,
   const std::optional<bool>& receives_shadows) -> bool;
 
+//=== What is drawn over the picture ===----------------------------------//
+
+//! The color of a line around the node and all below it, or `nil` for none.
+//! Each part is from 0 to 1. The line is dimmed where something else is in
+//! front. One that has nothing set itself belongs to the line of the node above
+//! it, so one line goes around the whole thing.
+auto GetOutline(const Asking& now, const SceneNode& self)
+  -> std::optional<Vec3>;
+//! Draws a line around the node, or takes it away with `nil`.
+auto SetOutline(const Changing& now, SceneNode& self,
+  const std::optional<Vec3>& color) -> Result<bool, Mistake>;
+
+//! The color in which the node and all below it are seen through what hides
+//! them, or `nil` for not at all. Each part is from 0 to 1. In the open,
+//! nothing is seen of it. One that has nothing set itself belongs to the
+//! silhouette of the node above it.
+auto GetSilhouette(const Asking& now, const SceneNode& self)
+  -> std::optional<Vec3>;
+//! Shows the node through what hides it, or no longer with `nil`.
+auto SetSilhouette(const Changing& now, SceneNode& self,
+  const std::optional<Vec3>& color) -> Result<bool, Mistake>;
+
 //=== How fine it is drawn ===---------------------------------------------//
 
 //! How many levels of detail the geometry has. Zero when there is none.

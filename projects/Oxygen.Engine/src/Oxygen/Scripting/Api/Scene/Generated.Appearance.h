@@ -131,6 +131,38 @@ inline constexpr auto kSceneSceneNodeSetReceivesShadows
       .comment = "Lets shadows fall on the node, or not, or has it follow its parent.",
     };
 
+inline constexpr auto kSceneSceneNodeGetOutline
+  = FunctionNames<For<const oxygen::scene::SceneNode &>(&oxygen::scripting::api::scene::GetOutline)> {
+      .name = "outline",
+      .full_name = "SceneNode.outline",
+      .parameters = { "self" },
+      .comment = "The color of a line around the node and all below it, or `nil` for none. Each part is from 0 to 1. The line is dimmed where something else is in front. One that has nothing set itself belongs to the line of the node above it, so one line goes around the whole thing.",
+    };
+
+inline constexpr auto kSceneSceneNodeSetOutline
+  = FunctionNames<For<oxygen::scene::SceneNode &>(&oxygen::scripting::api::scene::SetOutline)> {
+      .name = "outline",
+      .full_name = "SceneNode.outline",
+      .parameters = { "self", "color" },
+      .comment = "Draws a line around the node, or takes it away with `nil`.",
+    };
+
+inline constexpr auto kSceneSceneNodeGetSilhouette
+  = FunctionNames<For<const oxygen::scene::SceneNode &>(&oxygen::scripting::api::scene::GetSilhouette)> {
+      .name = "silhouette",
+      .full_name = "SceneNode.silhouette",
+      .parameters = { "self" },
+      .comment = "The color in which the node and all below it are seen through what hides them, or `nil` for not at all. Each part is from 0 to 1. In the open, nothing is seen of it. One that has nothing set itself belongs to the silhouette of the node above it.",
+    };
+
+inline constexpr auto kSceneSceneNodeSetSilhouette
+  = FunctionNames<For<oxygen::scene::SceneNode &>(&oxygen::scripting::api::scene::SetSilhouette)> {
+      .name = "silhouette",
+      .full_name = "SceneNode.silhouette",
+      .parameters = { "self", "color" },
+      .comment = "Shows the node through what hides it, or no longer with `nil`.",
+    };
+
 inline constexpr auto kSceneSceneNodeGetLodCount
   = FunctionNames<For<const oxygen::scene::SceneNode &>(&oxygen::scripting::api::scene::GetLodCount)> {
       .name = "lod_count",
@@ -164,6 +196,8 @@ struct SceneAppearance {
     Property<kSceneSceneNodeGetVisible, kSceneSceneNodeSetVisible> {},
     Property<kSceneSceneNodeGetCastsShadows, kSceneSceneNodeSetCastsShadows> {},
     Property<kSceneSceneNodeGetReceivesShadows, kSceneSceneNodeSetReceivesShadows> {},
+    Property<kSceneSceneNodeGetOutline, kSceneSceneNodeSetOutline> {},
+    Property<kSceneSceneNodeGetSilhouette, kSceneSceneNodeSetSilhouette> {},
     Property<kSceneSceneNodeGetLodCount> {},
     Property<kSceneSceneNodeGetLodPolicy, kSceneSceneNodeSetLodPolicy> {},
   };

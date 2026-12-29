@@ -133,6 +133,7 @@ GBufferOutput BasePassGBufferPS(
     material_input.world_bitangent = input.world_bitangent;
     material_input.uvs = input.uv;
     material_input.draw_index = input.draw_index;
+    material_input.position = input.position;
     material_input.is_front_face = is_front_face ? 1u : 0u;
     GBufferOutput output = EvaluateBasePassMaterialOutput(material_input);
 #if defined(HAS_VELOCITY)
@@ -152,7 +153,8 @@ void BasePassValidateRadiancePS(
     BasePassGBufferVSOutput input, bool is_front_face : SV_IsFrontFace)
 {
     const BasePassMaterial material
-        = LoadClippedBasePassMaterial(input.uv, input.draw_index);
+        = LoadClippedBasePassMaterial(
+            input.uv, input.draw_index, input.position);
     const MaterialSurface surface = EvaluateBasePassSurface(material,
         input.world_pos, input.world_normal, input.world_tangent,
         input.world_bitangent, input.uv, is_front_face);

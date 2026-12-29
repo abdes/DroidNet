@@ -42,6 +42,7 @@
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -300,6 +301,32 @@ NOLINT_TEST_F(SceneRevisionsTest, ParentIsNotDifferentWhenAChildComesOrGoes)
   ASSERT_TRUE(scene_->DestroyNode(crate));
   scene_->Update();
   EXPECT_EQ(numbers(), before);
+}
+
+//! A bot glows a little less in each frame. Whoever draws its shadow does not
+//! have to know.
+NOLINT_TEST_F(SceneRevisionsTest, AnEffectIsNoOtherLook)
+{
+  constexpr auto kGlowing = SurfaceEffect { .glow = { 1.0F, 1.0F, 1.0F } };
+  auto crate = AddFurnished("crate");
+  const auto other = AddFurnished("other");
+  scene_->Update();
+  const auto before = NodeRevisions::Of(crate);
+  const auto effect = ShapeOf(crate).GetEffectRevision();
+  const auto of_other = ShapeOf(other).GetEffectRevision();
+  const auto surface = geometry_->Surfaces().surfaces.front().surface_id;
+
+  ASSERT_TRUE(crate.GetRenderable().SetEffect(surface, kGlowing));
+  scene_->Update();
+  EXPECT_EQ(NodeRevisions::Of(crate), before);
+  EXPECT_NE(ShapeOf(crate).GetEffectRevision(), effect);
+  EXPECT_EQ(ShapeOf(crate).GetEffectRevision(), scene_->GetEffectRevision());
+  EXPECT_EQ(ShapeOf(other).GetEffectRevision(), of_other);
+
+  const auto same = scene_->GetEffectRevision();
+  ASSERT_TRUE(crate.GetRenderable().SetEffect(surface, kGlowing));
+  scene_->Update();
+  EXPECT_EQ(scene_->GetEffectRevision(), same) << "it had this already";
 }
 
 //! Each scene counts for itself, so a copy gets the numbers of its own scene.

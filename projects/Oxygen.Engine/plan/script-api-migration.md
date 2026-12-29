@@ -29,9 +29,6 @@ by hand is gone. `Core`, nodes, queries, lights and cameras are there already.
 - What is seen under the mouse: [RT-08](../ROADMAP.md#rt-08). The position of
   the mouse, the ray and the way back are a part of S1, because its example
   cannot be played without them.
-- What makes one object stand out, such as a tint or an outline:
-  [VX-MATERIAL-03](../ROADMAP.md#vx-material-03). The renderer has to carry them
-  first. S1 leaves the place for them, and their design comes right after S1.
 - Changes over time, such as a fade or a door: [SR-06](../ROADMAP.md#sr-06).
 - Console, debugger, failures and logs: [SR-05](../ROADMAP.md#sr-05).
 - What the editor does with the new definitions:

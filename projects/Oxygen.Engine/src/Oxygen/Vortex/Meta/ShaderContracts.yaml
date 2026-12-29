@@ -415,6 +415,7 @@ files:
     namespace: oxygen::vortex
     cpp_includes:
       - <Oxygen/Vortex/Types/BindlessSlots.h>
+      - <Oxygen/Vortex/Types/EffectIndex.h>
       - <Oxygen/Vortex/Types/PassMask.h>
       - <Oxygen/Vortex/Types/ShapeIndex.h>
     structs:
@@ -482,9 +483,15 @@ files:
               cpp: BindlessVelocityDrawMetadataSlot,
               doc: "What moves the vertices of each draw of draw_rows_slot. Invalid when no material of the scene does.",
             }
+          - {
+              name: effect_rows_slot,
+              type: uint,
+              slot: srv_global,
+              cpp: BindlessEffectRowsSlot,
+              doc: "The EffectRow of each draw that names one. Invalid when none ever did.",
+            }
           - { name: _pad0, type: uint }
           - { name: _pad1, type: uint }
-          - { name: _pad2, type: uint }
 
       - name: ShapeRow
         doc: |-
@@ -533,14 +540,16 @@ files:
           - { name: first_index, type: uint }
           - { name: base_vertex, type: int }
           - {
-              name: is_indexed,
+              name: effect_index,
               type: uint,
-              doc: "0 = non-indexed, 1 = indexed.",
+              cpp: EffectIndex,
+              default: kNoEffect,
+              doc: "The EffectRow of what lies over its material, or kNoEffect.",
             }
           - {
               name: index_count,
               type: uint,
-              doc: "Number of indices of an indexed draw.",
+              doc: "Number of indices of an indexed draw. Zero for others.",
             }
           - {
               name: vertex_count,
@@ -585,6 +594,34 @@ files:
               type: uint,
               doc: "1 when it has no usable box, so it is never culled.",
             }
+
+      - name: EffectRow
+        doc: |-
+          What makes one surface stand out from others with the same material. It
+          lies on top of the material, whatever this is.
+        layout: structured
+        size: 32
+        loader: { domain: srv_global, array: true }
+        fields:
+          - {
+              name: tint,
+              type: float3,
+              default: "1.0F",
+              doc: "The color is multiplied with it.",
+            }
+          - {
+              name: opacity,
+              type: float,
+              default: "1.0F",
+              doc: "How much of it is there.",
+            }
+          - {
+              name: glow,
+              type: float3,
+              default: "0.0F",
+              doc: "Is added to the emission.",
+            }
+          - { name: _pad0, type: uint }
 
   # --- Scene textures ---------------------------------------------------------
   - id: scene

@@ -12,6 +12,7 @@
 
 #include "Core/Bindless/Generated.BindlessAbi.hlsl"
 #include "Vortex/Contracts/Definitions/MaterialFlags.hlsli"
+#include "Vortex/Contracts/Draw/DrawEffects.hlsli"
 #include "Vortex/Contracts/Draw/DrawFlags.hlsli"
 #include "Vortex/Contracts/Draw/MaterialShadingConstants.hlsli"
 
@@ -20,6 +21,8 @@ struct MaskedAlphaTestResult {
   bool alpha_test_enabled;
   float alpha;
   float cutoff;
+  // Of the effect that lies over the material.
+  float opacity;
 };
 
 // A draw's material, with what else material evaluation needs of the draw.
@@ -27,6 +30,7 @@ struct DrawMaterial {
   MaterialShadingConstants constants;
   uint material_handle;
   uint primitive_flags;
+  EffectRow effect;
 };
 
 static inline bool TryLoadMaterial(uint material_shading_constants_slot,
@@ -59,6 +63,8 @@ static inline bool TryLoadDrawMaterial(
   }
   material.material_handle = draw.material_index;
   material.primitive_flags = draw.primitive_flags;
+  material.effect
+    = LoadDrawEffect(bindings.effect_rows_slot, draw.effect_index);
   return TryLoadMaterial(bindings.material_shading_constants_slot,
     draw.material_index, material.constants);
 }
@@ -81,9 +87,11 @@ static inline float SampleMaskedMaterialAlpha(
 }
 
 static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestForMaterial(
-  float4 uvs, MaterialShadingConstants material)
+  float4 uvs, DrawMaterial draw_material)
 {
+  const MaterialShadingConstants material = draw_material.constants;
   MaskedAlphaTestResult result = (MaskedAlphaTestResult)0;
+  result.opacity = draw_material.effect.opacity;
   result.has_material_data = true;
   result.alpha_test_enabled = (material.flags & MATERIAL_FLAG_ALPHA_TEST) != 0u;
   if (!result.alpha_test_enabled) {
@@ -102,9 +110,11 @@ static inline MaskedAlphaTestResult EvaluateMaskedAlphaTestForDraw(
   if (!TryLoadDrawMaterial(bindings, draw_index, material)) {
     return (MaskedAlphaTestResult)0;
   }
-  return EvaluateMaskedAlphaTestForMaterial(uvs, material.constants);
+  return EvaluateMaskedAlphaTestForMaterial(uvs, material);
 }
 
+// Leaves out the holes of the material, and nothing of what dissolves. The
+// outline of a thing and whether it can be picked go by its whole shape.
 // Masked pixels without material data are discarded, never kept unclipped.
 static inline void ApplyMaskedAlphaClip(MaskedAlphaTestResult result)
 {
@@ -113,6 +123,26 @@ static inline void ApplyMaskedAlphaClip(MaskedAlphaTestResult result)
   }
   if (result.alpha_test_enabled) {
     clip(result.alpha - result.cutoff);
+  }
+}
+
+// Leaves out the holes of the material, and what is dissolved of it in a
+// picture. `position` is SV_Position.
+static inline void ClipInPicture(MaskedAlphaTestResult result, float4 position)
+{
+  ApplyMaskedAlphaClip(result);
+  if (result.opacity <= DissolveThresholdOfPicture((uint2)position.xy)) {
+    discard;
+  }
+}
+
+// The same in a shadow map.
+static inline void ClipInShadowMap(
+  MaskedAlphaTestResult result, float4 position)
+{
+  ApplyMaskedAlphaClip(result);
+  if (result.opacity <= DissolveThresholdOfShadow((uint2)position.xy)) {
+    discard;
   }
 }
 

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Result.h>
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/SceneNode.h>
@@ -108,6 +109,29 @@ auto SetVisible(const Changing& now, SurfaceSelection& self, bool visible)
 auto SetCastsShadows(
   const Changing& now, SurfaceSelection& self, bool casts_shadows) -> bool;
 
+//! Colors the surfaces: what their materials show is multiplied with this. Each
+//! part is from 0 to 1. White, `vector.one`, changes nothing, and nothing gets
+//! brighter than it was: for that there is `glow`. It lies on top of the
+//! material, and stays when this is another one.
+//! \write_only
+auto SetTint(const Changing& now, SurfaceSelection& self, const Vec3& tint)
+  -> Result<bool, Mistake>;
+
+//! Lets the surfaces give off light in addition to their materials. Each part
+//! is 0 or more, in the unit of the emission of a material: 1 is bright, and 5
+//! dazzles. Black, `vector.zero`, changes nothing. It lights nothing else.
+//! \write_only
+auto SetGlow(const Changing& now, SurfaceSelection& self, const Vec3& glow)
+  -> Result<bool, Mistake>;
+
+//! How much of the surfaces is there, from 0 to 1. At 1 nothing changes. Below,
+//! they dissolve in a fine pattern, and their shadow with them. What is
+//! transparent already gets clearer. At 0 nothing is seen, and all of it still
+//! moves, collides and runs its scripts.
+//! \write_only
+auto SetOpacity(const Changing& now, SurfaceSelection& self, float opacity)
+  -> Result<bool, Mistake>;
+
 //=== One surface ===------------------------------------------------------//
 
 //! The node that shows it.
@@ -142,5 +166,25 @@ auto GetCastsShadows(const Asking& now, const Surface& self)
 //! Lets it throw shadows, or not.
 auto SetCastsShadows(const Changing& now, Surface& self, bool casts_shadows)
   -> bool;
+
+//! What the color of its material is multiplied with. It begins white, which
+//! changes nothing.
+auto GetTint(const Asking& now, const Surface& self) -> WhileThere<Vec3>;
+//! Colors it. Each part is from 0 to 1.
+auto SetTint(const Changing& now, Surface& self, const Vec3& tint)
+  -> Result<bool, Mistake>;
+
+//! The light that it gives off in addition to its material. It begins black,
+//! which changes nothing.
+auto GetGlow(const Asking& now, const Surface& self) -> WhileThere<Vec3>;
+//! Lets it glow. Each part is 0 or more.
+auto SetGlow(const Changing& now, Surface& self, const Vec3& glow)
+  -> Result<bool, Mistake>;
+
+//! How much of it is there. It begins at 1, which is all of it.
+auto GetOpacity(const Asking& now, const Surface& self) -> WhileThere<float>;
+//! Dissolves it, or brings it back, from 0 to 1.
+auto SetOpacity(const Changing& now, Surface& self, float opacity)
+  -> Result<bool, Mistake>;
 
 } // namespace oxygen::scripting::api::scene

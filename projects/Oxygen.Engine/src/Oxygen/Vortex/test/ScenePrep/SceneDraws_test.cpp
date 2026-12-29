@@ -268,6 +268,136 @@ namespace {
       ElementsAre(Field(&ChangedShape::index, ShapeOf(leaf))));
   }
 
+  //! A bot is hit, and glows a little less in each frame. The others wear the
+  //! same material. Its shadow is as before.
+  NOLINT_TEST_F(SceneDrawsTest, AGlowThatChangesWritesOnlyItself)
+  {
+    const auto geometry
+      = MakeGeometry("bot", { MakeMaterial("shell"), MakeMaterial("joints") });
+    const auto bot = AddCrate(geometry, kHere);
+    AddCrate(geometry, kHere);
+    const auto shell = SurfaceOf(geometry, 0U);
+    DrawUntilReady({ { .view = kPane } });
+    const auto draws = DrawsOf(bot);
+    const auto glow = [&](const float strength) -> void {
+      ASSERT_TRUE(bot.GetRenderable().SetEffect(
+        shell, { .glow = { strength, strength, strength } }));
+      ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    };
+
+    glow(2.0F);
+    EXPECT_EQ(WrittenEffects(), 1U);
+    EXPECT_GT(WrittenRows(), 0U) << "it names an effect now";
+    for (const auto strength : { 1.5F, 1.0F, 0.5F }) {
+      glow(strength);
+      EXPECT_EQ(WrittenEffects(), 1U);
+      EXPECT_EQ(WrittenRows(), 0U);
+      EXPECT_THAT(Prepared().Changed().All(), IsEmpty());
+    }
+    glow(0.0F);
+    EXPECT_EQ(WrittenEffects(), 0U);
+    EXPECT_GT(WrittenRows(), 0U) << "it names none any more";
+    EXPECT_EQ(DrawsOf(bot), draws);
+
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_EQ(CommandListCount(), 0U);
+  }
+
+  //! It goes to the pipeline that can leave out pixels, and its shadow is drawn
+  //! again only when it gets lighter.
+  NOLINT_TEST_F(SceneDrawsTest, WhatDissolvesHasAnotherShadowInNineSteps)
+  {
+    const auto geometry = MakeGeometry("bot", { MakeMaterial("shell") });
+    const auto bot = AddCrate(geometry, kHere);
+    const auto shell = SurfaceOf(geometry, 0U);
+    DrawUntilReady({ { .view = kPane } });
+    const auto dissolve = [&](const float opacity) -> void {
+      ASSERT_TRUE(bot.GetRenderable().SetEffect(shell, { .opacity = opacity }));
+      ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    };
+    const auto is_masked = [&]() -> bool {
+      return RowOf(*DrawsOf(bot).begin()).passes.IsSet(PassMaskBit::kMasked);
+    };
+    EXPECT_FALSE(is_masked());
+
+    dissolve(0.99F);
+    EXPECT_TRUE(is_masked());
+    EXPECT_THAT(Prepared().Changed().All(), SizeIs(1U));
+
+    constexpr auto kFrames = 90U;
+    auto shadows = 0U;
+    for (auto i = 1U; i <= kFrames; ++i) {
+      dissolve(0.99F * static_cast<float>(kFrames - i) / kFrames);
+      EXPECT_EQ(WrittenRows(), 0U);
+      shadows += Prepared().Changed().All().empty() ? 0U : 1U;
+    }
+    EXPECT_EQ(shadows, 9U);
+
+    dissolve(1.0F);
+    EXPECT_FALSE(is_masked());
+  }
+
+  //! Glass is transparent already, and throws no shadow.
+  NOLINT_TEST_F(SceneDrawsTest, WhatIsTransparentStaysInItsPass)
+  {
+    const auto geometry = MakeGeometry(
+      "window", { MakeMaterial("glass", MaterialDomain::kAlphaBlended) });
+    const auto window = AddCrate(geometry, kHere);
+    DrawUntilReady({ { .view = kPane } });
+
+    for (const auto opacity : { 0.9F, 0.5F, 0.1F }) {
+      ASSERT_TRUE(window.GetRenderable().SetEffect(
+        SurfaceOf(geometry, 0U), { .opacity = opacity }));
+      ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+      const auto passes = RowOf(*DrawsOf(window).begin()).passes;
+      EXPECT_TRUE(passes.IsSet(PassMaskBit::kTransparent));
+      EXPECT_FALSE(passes.IsSet(PassMaskBit::kMasked));
+    }
+    EXPECT_THAT(Prepared().Changed().All(), IsEmpty());
+  }
+
+  //! A bot changes its look, its place and its effect in one frame, and one is
+  //! made in two effects at once. The fixture looks if all of it is there.
+  NOLINT_TEST_F(SceneDrawsTest, EffectsComeTogetherWithOtherChanges)
+  {
+    const auto geometry = MakeGeometry(
+      "bot", { MakeMaterial("shell"), MakeMaterial("joints") }, 2U);
+    auto bot = AddCrate(geometry, kHere);
+    const auto shell = SurfaceOf(geometry, 0U);
+    DrawUntilReady({ { .view = kPane } });
+
+    ASSERT_TRUE(bot.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
+    ASSERT_TRUE(
+      bot.GetRenderable().SetMaterialOverride(shell, MakeMaterial("gold")));
+    ASSERT_TRUE(bot.GetRenderable().SetEffect(
+      shell, { .tint = { 0.5F, 0.5F, 1.0F }, .opacity = 0.5F }));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_EQ(WrittenEffects(), 1U);
+
+    // Farther away, it is shown at another LOD, with the same effect.
+    for (auto i = 0U; i < 3U; ++i) {
+      ASSERT_TRUE(
+        DrawNextFrame({ { .view = kPane, .camera = { -60.0F, 0.0F, 0.0F } } }));
+    }
+
+    // It changes while nobody sees it.
+    ASSERT_TRUE(
+      bot.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, false));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    ASSERT_TRUE(bot.GetRenderable().SetEffect(shell, {}));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    ASSERT_TRUE(
+      bot.GetFlags().SetLocalValue(scene::SceneNodeFlags::kVisible, true));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    EXPECT_THAT(DrawsOf(bot), ::testing::Not(IsEmpty()));
+
+    // Its effect goes with it.
+    ASSERT_TRUE(bot.GetRenderable().SetEffect(shell, { .opacity = 0.5F }));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+    ASSERT_TRUE(Scene().DestroyNode(bot));
+    ASSERT_TRUE(DrawNextFrame({ { .view = kPane } }));
+  }
+
   NOLINT_TEST_F(SceneDrawsTest, TransparentDrawsGoFromFarToNear)
   {
     const auto glass = MakeGeometry(

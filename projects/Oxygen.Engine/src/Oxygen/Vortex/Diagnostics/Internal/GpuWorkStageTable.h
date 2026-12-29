@@ -68,8 +68,7 @@ inline constexpr std::string_view kPostRenderCleanupLabel
   = "Vortex.PostRenderCleanup";
 inline constexpr std::string_view kGroundGridLabel
   = "Vortex.Stage20.GroundGrid";
-inline constexpr std::string_view kSelectionOutlineLabel
-  = "Vortex.Stage20.SelectionOutline";
+inline constexpr std::string_view kHighlightLabel = "Vortex.Stage20.Highlight";
 inline constexpr std::string_view kViewOverlayLabel
   = "Vortex.Stage20.ViewOverlay";
 inline constexpr std::string_view kWireframeOverlayLabel

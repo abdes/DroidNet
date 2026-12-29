@@ -76,6 +76,26 @@ static_assert(bridge::IsParameter<api::kSceneSceneNodeSetReceivesShadows, 1>,
   "'receives_shadows' of SetReceivesShadows is a std::optional<bool>, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSceneNodeSetReceivesShadows>,
   "SetReceivesShadows returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneNodeGetOutline, 0>,
+  "'self' of GetOutline is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSceneNodeGetOutline>,
+  "GetOutline returns a std::optional<Vec3>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneNodeSetOutline, 0>,
+  "'self' of SetOutline is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneNodeSetOutline, 1>,
+  "'color' of SetOutline is a std::optional<Vec3>, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSceneNodeSetOutline>,
+  "SetOutline returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneNodeGetSilhouette, 0>,
+  "'self' of GetSilhouette is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSceneNodeGetSilhouette>,
+  "GetSilhouette returns a std::optional<Vec3>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneNodeSetSilhouette, 0>,
+  "'self' of SetSilhouette is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneNodeSetSilhouette, 1>,
+  "'color' of SetSilhouette is a std::optional<Vec3>, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSceneNodeSetSilhouette>,
+  "SetSilhouette returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSceneNodeGetLodCount, 0>,
   "'self' of GetLodCount is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSceneNodeGetLodCount>,

@@ -17,10 +17,13 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/SceneNode_safecall_impl.h> // IWYU pragma: keep
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 
 using oxygen::scene::SceneNode;
+using oxygen::scene::SurfaceEffect;
 using oxygen::scene::detail::RenderableComponent;
 
 // =============================================================================
@@ -183,6 +186,22 @@ auto SceneNode::Renderable::ClearCastsShadowsOverride(
 {
   return Write(owner_->MustHave<RenderableComponent>(),
     &RenderableComponent::ClearCastsShadowsOverride, surface);
+}
+
+auto SceneNode::Renderable::SetEffect(const data::SurfaceId surface,
+  const SurfaceEffect& effect, EditError* const error) noexcept -> bool
+{
+  return TryWrite(owner_->MustHave<RenderableComponent>(), error,
+    &RenderableComponent::SetEffect, surface, effect);
+}
+
+auto SceneNode::Renderable::GetEffect(
+  const data::SurfaceId surface) const noexcept -> std::optional<SurfaceEffect>
+{
+  return owner_->Read<RenderableComponent>().and_then(
+    [&](const auto& shape) -> std::optional<SurfaceEffect> {
+      return shape.get().GetEffect(surface);
+    });
 }
 
 auto SceneNode::Renderable::IsSubmeshVisible(const data::LodIndex lod,

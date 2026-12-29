@@ -2,14 +2,13 @@
 
 - **Purpose:** How a script makes one thing stand out from others that are made
   of the same materials.
-- **Status:** Proposed. It is
-  [VX-MATERIAL-03](../../../ROADMAP.md#vx-material-03)
+- **Status:** Built.
 - **Reviewed:** Not yet
 
 [Why](#why) · [What happens](#what-happens) · [Today](#today) ·
 [The idea](#the-idea) · [Terms](#terms) · [Design](#design) ·
 [Decisions](#decisions) · [Limits](#limits) · [Proof](#proof) ·
-[Impact](#impact) · [Reference](#reference)
+[Reference](#reference)
 
 A game shows with five effects that one thing is meant and not the others: a
 tint, a glow, an opacity, an outline and a silhouette. A script sets them on a
@@ -27,11 +26,10 @@ One that is beaten fades away. And when the player moves the mouse over a tower,
 it gets a line around it, so that they know what a click will do. When a giant
 comes, they have to know where he is, also while he walks behind the lighthouse.
 
-Today, a script can put another material on a bot. So a flash takes away all
-three materials and puts them back afterwards. Its author has to make a white
-material for it, and a bluish one of each of the three. A fade would need one
-material for each step. And a line around a tower cannot be had at all, although
-the renderer can draw it.
+With another material for the bot, this is not to be had. A flash would take
+away all three materials and put them back afterwards. Its author would have to
+make a white material for it, and a bluish one of each of the three. A fade
+would need one material for each step.
 
 This is about what a script does while the game runs. Not in scope are:
 
@@ -70,6 +68,8 @@ browser, and try the buttons under "In a game".
 
 ## Today
 
+What the effects stand on:
+
 - **A surface of a node can wear another material,** be hidden, or throw no
   shadow
   ([`RenderableComponent`](../../../src/Oxygen/Scene/Detail/RenderableComponent.h)).
@@ -77,7 +77,7 @@ browser, and try the buttons under "In a game".
   [`surfaces()`](../../../src/Oxygen/Scripting/Api/Scene/Surfaces.h).
 - **The renderer writes again only what changed.** Each shape has a number that
   goes up when its look changes. Then
-  [all rows of its draws](../../vortex/gpu-scene/handling-changes.md#finding-what-changed)
+  [all rows of its draws](../gpu-scene/handling-changes.md#finding-what-changed)
   are made anew, and its shadow is drawn again. This is right for another
   material, and too much for a glow that changes in each frame.
 - **One place in the shaders makes the colour and the glow of a surface** out of
@@ -88,10 +88,8 @@ browser, and try the buttons under "In a game".
   depth, colour, shadow, outline and picking
   ([`MaskedAlphaTest`](../../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Shared/MaskedAlphaTest.hlsli)).
   Its draws have a pipeline of their own.
-- **The renderer draws an outline** around the nodes that a view names
-  ([`SelectionOutlinePass`](../../../src/Oxygen/Vortex/Passes/SelectionOutlinePass.h)).
-  It has two colours, is dimmed where something is in front, and is at most
-  three pixels wide. Only the program that makes the view can name nodes.
+- **A tool names nodes to be outlined** in a view, with colours of its own
+  ([`ViewOutline`](../../../src/Oxygen/Vortex/Types/ViewOutline.h)).
 
 ## The idea
 
@@ -133,14 +131,16 @@ flowchart LR
 
 ### Parts
 
-| Part                                 | Module      | It decides                                                    | It refuses to                       |
-| ------------------------------------ | ----------- | ------------------------------------------------------------- | ----------------------------------- |
-| Effects of a surface                 | `Scene`     | Which effect each surface of a shape has, and when it changed | Know what is drawn with it          |
-| Outline and silhouette of a node     | `Scene`     | Which nodes have one, and what belongs to it                  | Know views                          |
-| [Script API](#for-scripts)           | `Scripting` | How a script says it                                          | Remember what was there before      |
-| [`EffectRows`](#one-record-for-each) | `Vortex`    | Where the effect of a draw is on the GPU                      | Change what a draw or a material is |
-| [Shaders](#on-the-surface)           | `Graphics`  | What an effect does to a pixel                                | Ask which material it is            |
-| [Outline pass](#around-the-whole)    | `Vortex`    | Which line is seen at a pixel, when several could be          | Choose nodes                        |
+| Part                                                                                               | Module      | It decides                                                    | It refuses to                         |
+| -------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------- | ------------------------------------- |
+| [Effect of a surface](../../../src/Oxygen/Scene/Types/SurfaceEffect.h)                             | `Scene`     | Which values make sense, and which change nothing             | Know what is drawn with it            |
+| [Shape](../../../src/Oxygen/Scene/Detail/RenderableComponent.h)                                    | `Scene`     | Which effect each surface has, and when it changed            | Mix it with the material              |
+| [Highlight](../../../src/Oxygen/Scene/HighlightComponent.h) of a node                              | `Scene`     | Which nodes have an outline or a silhouette                   | Know views, or what is below the node |
+| [Script API](#for-scripts)                                                                         | `Scripting` | How a script says it                                          | Remember what was there before        |
+| [`DrawRows`](../../../src/Oxygen/Vortex/ScenePrep/DrawRows.h)                                      | `Vortex`    | Where the effect of a draw is on the GPU                      | Change what a draw or a material is   |
+| [Shaders](../../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Contracts/Draw/DrawEffects.hlsli) | `Graphics`  | What an effect does to a pixel                                | Ask which material it is              |
+| [`CollectHighlights`](../../../src/Oxygen/Vortex/Internal/Highlights.h)                            | `Vortex`    | What belongs to a node with a highlight, and who wins         | Draw                                  |
+| [`HighlightPass`](../../../src/Oxygen/Vortex/Passes/HighlightPass.h)                               | `Vortex`    | Which line or shape is seen at a pixel, when several could be | Choose nodes                          |
 
 What they promise:
 
@@ -202,15 +202,15 @@ end
 The scene keeps the effects of each surface beside its other overrides, and
 counts their changes with a number of its own, not with the one of the look.
 Scene preparation compares it as
-[all others](../../vortex/gpu-scene/handling-changes.md#the-idea), and writes
-one record for each draw whose surface has an effect that is not neutral. The
-row of a draw names its record, or none.
+[all others](../gpu-scene/handling-changes.md#the-idea), and writes one record
+for each draw whose surface has an effect that is not neutral. The row of a draw
+names its record, or none.
 
 | What changed                           | What is written                                                                    | Shadow                                                               |
 | -------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | A tint or a glow                       | The record                                                                         | Stays                                                                |
 | An opacity                             | The record                                                                         | Drawn again when it reaches the next of [nine steps](#in-the-shadow) |
-| The first effect, or the last one gone | The row of the draw too, since it names a record now, or none                      | As above                                                             |
+| The first effect, or the last one gone | The row of the draw too, since it names a record now, or none                      | Drawn again, once                                                    |
 | The opacity leaves 1, or comes back    | The row of the draw, which goes to the pipeline that can leave out pixels, or back | Drawn again                                                          |
 
 So a bot that glows a little less in each frame costs 32 bytes for each of its
@@ -221,9 +221,8 @@ draws, and nothing else.
 1. The shader makes the surface out of the material, as today.
 2. **Tint:** its colour is multiplied.
 3. **Glow:** it is added to the light that the material gives off. It is in the
-   units of a material's own glow, so
-   [bloom](../../vortex/post-process-service.md) takes it as well. It does not
-   shine on other things.
+   units of a material's own glow, so [bloom](../post-process-service.md) takes
+   it as well. It does not shine on other things.
 4. **Opacity**, of what is transparent already: its alpha is multiplied.
 5. **Opacity**, of what is not: it dissolves.
 
@@ -239,7 +238,7 @@ shadow, and nothing has to be sorted.
 - **The outline and picking leave out only the holes of the material**, and not
   the pattern. Otherwise each hole of it would get a line around it.
 - **What is hidden by something that dissolves** is drawn, since a depth with
-  holes [hides nothing behind them](../../vortex/occlusion.md).
+  holes [hides nothing behind them](../occlusion.md).
 
 ### In the shadow
 
@@ -279,23 +278,27 @@ shadow:
 
 Before a view is drawn, the nodes of its scene that have an outline or a
 silhouette are collected, with all below them. A node belongs to the nearest one
-above it that has one, itself included. Then the lines that the program of the
-view names are put over them: what a person does with a tool wins (E13).
+above it that has one, itself included, for each of the two by itself. The lines
+that the program of the view names win over them: what a person does with a tool
+comes first (E13).
 
-The pass has two steps, as today:
+The pass has two steps:
 
-1. It draws the shapes into a mask. For each pixel, it says _which one_, as a
-   number from 1 to 255, and whether the shape is seen there or hidden. The
-   nearest shape wins.
-2. It goes over the finished picture. A pixel beside a shape takes the line of
-   the nearest pixel in the mask, dimmed when the shape is hidden there. A pixel
-   in a hidden shape takes its silhouette, through which the obstacle is still
-   seen.
+1. It draws the shapes into a mask. For each pixel it says, for outlines and for
+   silhouettes by itself, _which one_ is there, as a number from 1 to 255, and
+   whether the shape is hidden. The nearest shape wins, among those of its kind.
+2. It goes over the finished picture. A pixel beside an outlined shape takes the
+   line of the nearest pixel in the mask, dimmed when the shape is hidden there.
+   Otherwise a pixel in a hidden shape takes its silhouette, through which the
+   obstacle is still seen.
 
-The number stands for both colours, that of the line and that of the silhouette.
-Things with the same two colours have the same number, so one line goes around
-both when they touch (E12). A picture with more than 255 different ones leaves
-out those that were set last, and the log says so once (E15).
+Outlines and silhouettes do not disturb each other in the mask. So a giant is
+seen through a tower that has a line, as through any other.
+
+A number stands for a colour, and for how wide and how dim the line is. Things
+with the same one get one line around both when they touch (E12). A picture with
+more than 255 different ones leaves out the rest, and the log says so once
+(E15).
 
 ### Walk through: a bot is hit and beaten
 
@@ -341,12 +344,15 @@ forgot.
 | D10 | A silhouette is an effect of its own                                 | A giant looks as always in the open, and is seen when he is hidden. A line would mark him all the time | An option of the outline for what is hidden of it. Two things in one, and a word that has to be explained                                                 |
 | D11 | The pattern of a shadow map is as large as the filter that reads it  | The shadow of the sun and of spot lights is even, and does not swim. It is drawn again only nine times | The pattern of the picture. It has 64 steps, and is seen in the shadow. A wider filter for it: all shadows would get softer and cost more                 |
 | D12 | A shadow follows the opacity, and `casts_shadows` turns it off       | Fading and hiding are different. Other engines leave it to the author as well                          | Never a shadow for what is not whole: it would vanish at once when a fade begins. An effect of its own for the shadow: there is a field for it            |
+| D13 | A record of a draw, and not of a surface                             | A draw is what a shader knows. The row of a draw finds it with one number, for which it has room       | One for each surface. Shaders would need one more step to find it, for a few bytes less                                                                   |
+| D14 | The highlights of a scene and those of a view are two things         | A scene is what the game wants, and all views show it. A view is what one person looks at              | One list for both. Each program that shows views would have to collect what is in the scene                                                               |
 
 ## Limits
 
 - **The pattern can be seen** at 1080p when something stays half dissolved
   (E10). In a fade it is hardly noticed. It goes when the renderer blends
-  several frames ([temporal resolve](../temporal-resolve/README.md)), which then
+  several frames
+  ([temporal resolve](../../proposals/temporal-resolve/README.md)), which then
   moves the pattern in each frame. A ghost that stays can have a transparent
   material until then.
 - **A thousand things that change in each frame** write 32 KB for each thousand
@@ -356,10 +362,11 @@ forgot.
   in each frame anyway.
 - **The shadow of a point light stays grainy** while something is half
   dissolved. With the 29 samples of the high settings, this is slight. With the
-  [one or five](../../vortex/shadow-service.md) of the lower ones, it is clearly
-  seen.
+  [one or five](../shadow-service.md) of the lower ones, it is clearly seen.
 - **A line is at most three pixels wide**, and the same for all. Around a wider
   one, the pass would have to look at far more pixels.
+- **A giant behind another giant** is not seen through him: the nearest one
+  counts, and he is in the open.
 - **A glow lights nothing.** A lamp needs a light too.
 - **Only what has a geometry has effects.** Decals, fog and lights do not.
 
@@ -370,11 +377,11 @@ forgot.
 | E1       | Two cubes with one material. One gets a glow. Its pixels are brighter by the glow, and those of the other are as before                                                                                                                       | GPU test                   |
 | E2       | A white and a grey surface with a blue tint. Their colours are the product                                                                                                                                                                    | GPU test                   |
 | E3       | A cube in front of a wall, at 0.25, 0.5 and 0.75. This part of its pixels is left, within 1/64. At 0, none is, and there is no shadow                                                                                                         | GPU test                   |
-| E4, E5   | An outlined node with two below it. The mask has one number for all three, and marks what is hidden                                                                                                                                           | GPU test                   |
+| E4, E5   | An outlined tower with a roof and a flag of its own colour. Each belongs to the right one. A line is dimmed behind a wall                                                                                                                     | Unit test, and GPU test    |
 | E3       | The shadow of a cube at each of the nine steps, under the sun and a spot light. Inside, it has one grey, which is the step                                                                                                                    | GPU test                   |
 | E3       | An opacity changes within a step, and then to the next. The shadow is drawn again only for the second                                                                                                                                         | Unit test                  |
-| E6       | A cube with a silhouette, half behind a wall. Only the hidden half has its colour, and there is no line                                                                                                                                       | GPU test                   |
-| E12      | Two outlined cubes that touch, with one colour and with two. One line, and two                                                                                                                                                                | GPU test                   |
+| E6       | A bot with both, in the open and behind a wall. Only behind the wall its shape is filled. And one behind a tower with a line                                                                                                                  | GPU test                   |
+| E12      | Three outlined nodes with one colour. They have one number                                                                                                                                                                                    | Unit test                  |
 | E7, E8   | A tint, then a glow, then another material. The scene has all three                                                                                                                                                                           | Unit test of the scene     |
 | E9       | A script sets the glow of one material's surfaces. Only those have it                                                                                                                                                                         | Test of the script API     |
 | E10, E11 | A ghost at 40%, and a window that fades out                                                                                                                                                                                                   | By hand, in RenderScene    |
@@ -385,23 +392,6 @@ forgot.
 | E17      | A cube at 0.2 throws a faint shadow, and none without `casts_shadows`                                                                                                                                                                         | GPU test                   |
 | Limits   | A thousand cubes. One glow changes: one record is written, no draw and no shadow. All change: the time of a frame, before and after                                                                                                           | Unit test, and a benchmark |
 | All      | [Tower defence](../../../Examples/Showcase/Content/Scenes/TowerDefence/README.md): bots flash, dissolve and are frozen, the tower under the mouse has a line instead of an arrow, and giants are seen behind the lighthouse, trees and towers | Played                     |
-
-## Impact
-
-- **Tower defence** loses its material `Flash`, the list of what each bot wears,
-  and the arrow over a tower. Its giants, the young one too, get a silhouette.
-  The small bots stay hidden behind what is in front of them, so that a giant is
-  something special.
-- **[Scripts and the scene](../../scripting/scene-scripting-api.md)** gets the
-  five fields.
-  **[Handling changes](../../vortex/gpu-scene/handling-changes.md)** gets one
-  more number and one more kind of row.
-  **[Shadow maps](../../vortex/gpu-scene/shadow-maps.md#which-sides-are-outdated)**
-  gets one more reason why a side is outdated: a caster reaches the next step of
-  its opacity.
-- **`ViewOutline`** gives an outline and a silhouette for each node, instead of
-  two lists and two colours. Who uses it today names two colours, as before.
-- **No file format, no cook and no scene changes.**
 
 ## Reference
 

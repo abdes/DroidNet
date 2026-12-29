@@ -4,23 +4,26 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-// Selection outline mask: rasterizes the outlined draws with the depth
-// prepass vertex shader. R holds the outline level (0.5 outlined, 1.0 active)
-// and G whether the surface is the nearest one at that pixel. Both channels
-// are combined with MAX blending.
+// Highlight mask: where the shapes are that have an outline or a silhouette.
+// They are drawn with the depth prepass vertex shader and a depth test of their
+// own, so the nearest one counts. Two passes write it, each some channels:
+//
+//   R  the style of the outline, from 1 on; 0 is none
+//   G  whether that shape is seen there, or something else is in front
+//   B  the style of the silhouette, where that shape is hidden; 0 elsewhere
 
 #include "Vortex/Stages/DepthPrepass/DepthPrepass.hlsl"
 
-struct SelectionOutlineMaskConstants
+struct HighlightMaskConstants
 {
     uint scene_depth_srv;
-    float level;
+    uint style;
     uint test_occlusion;
     uint _pad0;
 };
 
 [shader("pixel")]
-float2 VortexSelectionOutlineMaskPS(DepthPrepassVSOutput input) : SV_Target0
+float4 VortexHighlightMaskPS(DepthPrepassVSOutput input) : SV_Target0
 {
 #if defined(ALPHA_TEST)
     ApplyMaskedAlphaClip(
@@ -28,11 +31,11 @@ float2 VortexSelectionOutlineMaskPS(DepthPrepassVSOutput input) : SV_Target0
 #endif
 
     if (!BX_IsValidSlot(g_PassConstantsIndex)) {
-        return float2(0.0f, 0.0f);
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
-    StructuredBuffer<SelectionOutlineMaskConstants> constants
+    StructuredBuffer<HighlightMaskConstants> constants
         = ResourceDescriptorHeap[g_PassConstantsIndex];
-    const SelectionOutlineMaskConstants pc = constants[0];
+    const HighlightMaskConstants pc = constants[0];
 
     float visible = 1.0f;
     if (pc.test_occlusion != 0u && BX_IsValidSlot(pc.scene_depth_srv)) {
@@ -46,5 +49,6 @@ float2 VortexSelectionOutlineMaskPS(DepthPrepassVSOutput input) : SV_Target0
             ? (input.position.z >= scene_z - tolerance ? 1.0f : 0.0f)
             : (input.position.z <= scene_z + tolerance ? 1.0f : 0.0f);
     }
-    return float2(pc.level, visible);
+    const float style = (float)pc.style / 255.0f;
+    return float4(style, visible, visible > 0.0f ? 0.0f : style, 0.0f);
 }

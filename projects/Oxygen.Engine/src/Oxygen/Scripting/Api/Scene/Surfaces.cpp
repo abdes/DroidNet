@@ -11,12 +11,15 @@
 #include <vector>
 
 #include <Oxygen/Base/Result.h>
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/StableId.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/SurfaceInventory.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
 #include <Oxygen/Scripting/Api/Scene/ShownNodes.h>
 #include <Oxygen/Scripting/Api/Scene/Surfaces.h>
@@ -26,6 +29,9 @@
 #include <Oxygen/Scripting/Bindings/Vocabulary/WhileThere.h>
 
 namespace oxygen::scripting::api::scene {
+
+using oxygen::scene::SurfaceEffect;
+using oxygen::scene::ValidateEffect;
 
 namespace {
 
@@ -89,6 +95,70 @@ namespace {
     return surface.IsThere()
       && surface.Node().GetRenderable().SetCastsShadowsOverride(
         surface.Id(), casts_shadows);
+  }
+
+  //! A value that makes no sense is a mistake, whether there is a surface or
+  //! not.
+  auto FindMistake(const SurfaceEffect& effect) -> std::optional<Mistake>
+  {
+    return ValidateEffect(effect).transform(
+      [](const oxygen::scene::EditError& why) -> Mistake {
+        return { .message = why.message };
+      });
+  }
+
+  //! Gives one of the values of an effect to a surface.
+  template <typename Value>
+  auto Lay(Surface& surface, Value SurfaceEffect::* const which,
+    const Value& value) -> bool
+  {
+    const auto renderable = surface.Node().GetRenderable();
+    auto effect = renderable.GetEffect(surface.Id());
+    if (!effect) {
+      return false;
+    }
+    (*effect).*which = value;
+    return surface.Node().GetRenderable().SetEffect(surface.Id(), *effect);
+  }
+
+  //! The effect that has only this value. It tells if the value makes sense.
+  template <typename Value>
+  auto EffectWith(Value SurfaceEffect::* const which, const Value& value)
+    -> SurfaceEffect
+  {
+    auto effect = SurfaceEffect {};
+    effect.*which = value;
+    return effect;
+  }
+
+  template <typename Value>
+  auto LayOnOne(Surface& surface, Value SurfaceEffect::* const which,
+    const Value& value) -> Result<bool, Mistake>
+  {
+    if (auto mistake = FindMistake(EffectWith(which, value))) {
+      return Err(*std::move(mistake));
+    }
+    return Ok(Lay(surface, which, value));
+  }
+
+  template <typename Value>
+  auto LayOnAll(const EngineAccess& engine, const SurfaceSelection& selection,
+    Value SurfaceEffect::* const which, const Value& value)
+    -> Result<bool, Mistake>
+  {
+    if (auto mistake = FindMistake(EffectWith(which, value))) {
+      return Err(*std::move(mistake));
+    }
+    return Ok(ChangeAll(engine, selection,
+      [&](Surface& surface) -> void { Lay(surface, which, value); }));
+  }
+
+  template <typename Value>
+  auto ReadEffect(const Surface& surface, Value SurfaceEffect::* const which)
+    -> WhileThere<Value>
+  {
+    const auto effect = surface.Node().GetRenderable().GetEffect(surface.Id());
+    return effect ? std::optional { (*effect).*which } : std::nullopt;
   }
 
   //! Calls \p read with the node's renderable and a place where the surface is
@@ -161,6 +231,24 @@ auto SetCastsShadows(
 {
   return ChangeAll(now, self,
     [&](Surface& surface) -> void { CastShadows(surface, casts_shadows); });
+}
+
+auto SetTint(const Changing& now, SurfaceSelection& self, const Vec3& tint)
+  -> Result<bool, Mistake>
+{
+  return LayOnAll(now, self, &SurfaceEffect::tint, tint);
+}
+
+auto SetGlow(const Changing& now, SurfaceSelection& self, const Vec3& glow)
+  -> Result<bool, Mistake>
+{
+  return LayOnAll(now, self, &SurfaceEffect::glow, glow);
+}
+
+auto SetOpacity(const Changing& now, SurfaceSelection& self,
+  const float opacity) -> Result<bool, Mistake>
+{
+  return LayOnAll(now, self, &SurfaceEffect::opacity, opacity);
 }
 
 //=== One surface ===------------------------------------------------------//
@@ -236,6 +324,39 @@ auto SetCastsShadows(
   const Changing& /*now*/, Surface& self, const bool casts_shadows) -> bool
 {
   return CastShadows(self, casts_shadows);
+}
+
+auto GetTint(const Asking& /*now*/, const Surface& self) -> WhileThere<Vec3>
+{
+  return ReadEffect(self, &SurfaceEffect::tint);
+}
+
+auto SetTint(const Changing& /*now*/, Surface& self, const Vec3& tint)
+  -> Result<bool, Mistake>
+{
+  return LayOnOne(self, &SurfaceEffect::tint, tint);
+}
+
+auto GetGlow(const Asking& /*now*/, const Surface& self) -> WhileThere<Vec3>
+{
+  return ReadEffect(self, &SurfaceEffect::glow);
+}
+
+auto SetGlow(const Changing& /*now*/, Surface& self, const Vec3& glow)
+  -> Result<bool, Mistake>
+{
+  return LayOnOne(self, &SurfaceEffect::glow, glow);
+}
+
+auto GetOpacity(const Asking& /*now*/, const Surface& self) -> WhileThere<float>
+{
+  return ReadEffect(self, &SurfaceEffect::opacity);
+}
+
+auto SetOpacity(const Changing& /*now*/, Surface& self, const float opacity)
+  -> Result<bool, Mistake>
+{
+  return LayOnOne(self, &SurfaceEffect::opacity, opacity);
 }
 
 } // namespace oxygen::scripting::api::scene

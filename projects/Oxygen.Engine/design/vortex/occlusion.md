@@ -338,10 +338,10 @@ produce bit-identical positions for the same draw, so `DepthPrepass.hlsl` and
 | Picking                           | `kInFrustum`                               | Has a depth buffer of its own.                                          |
 | Shadow depth phase 1 / phase 2    | caster and the shadow view's phase bit     | Shadow-view culling only (§6.4).                                        |
 
-The selection outline draws the draws of the selected nodes directly, at the
-LODs that the view shows. No consumer reads visibility on the CPU. A pass never
-draws a draw the depth prepass skipped, and the prepass never draws one the base
-pass skips.
+[Outlines and silhouettes](object-effects/README.md#around-the-whole) draw the
+draws of their nodes directly, at the LODs that the view shows. No consumer
+reads visibility on the CPU. A pass never draws a draw the depth prepass
+skipped, and the prepass never draws one the base pass skips.
 
 Translucent draws are tested by phase 2 like every other draw. Phase 1 depth is
 a subset of complete depth, so a draw it occludes is occluded by complete depth

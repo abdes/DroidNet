@@ -53,6 +53,7 @@ struct PreparedShape {
   scene::NodeHandle node;
   ShapeHandle row;
   scene::LookRevision look;
+  scene::EffectRevision effects;
   //! None when the row could not be written, and has to be made again.
   std::optional<scene::PlaceRevision> place;
   scene::StartRevision start;

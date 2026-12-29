@@ -376,16 +376,16 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
     .permutations=std::array<std::string_view, 1> { "OXYGEN_HDR_OUTPUT" },
   },
   ShaderFileSpec {
-    .path="Vortex/Services/Editor/SelectionOutline.hlsl",
+    .path="Vortex/Services/Editor/HighlightMask.hlsl",
     .entries=std::array {
-      EntryPoint { .type=kPixel, .name="VortexSelectionOutlineMaskPS", .view_binding=kCamera }, },
+      EntryPoint { .type=kPixel, .name="VortexHighlightMaskPS", .view_binding=kCamera }, },
     .permutations=std::array<std::string_view, 1> { "ALPHA_TEST" },
   },
   ShaderFileSpec {
-    .path="Vortex/Services/Editor/SelectionOutlineComposite.hlsl",
+    .path="Vortex/Services/Editor/HighlightComposite.hlsl",
     .entries=std::array {
-      EntryPoint { .type=kPixel, .name="VortexSelectionOutlineCompositePS" },
-      EntryPoint { .type=kVertex, .name="VortexSelectionOutlineCompositeVS" }, },
+      EntryPoint { .type=kPixel, .name="VortexHighlightCompositePS" },
+      EntryPoint { .type=kVertex, .name="VortexHighlightCompositeVS" }, },
   },
   ShaderFileSpec {
     .path="Vortex/Services/Editor/ViewOverlay.hlsl",
@@ -497,7 +497,7 @@ inline constexpr auto kEngineShaders = GenerateCatalog(
 // - VortexEnvironmentAtmosphere/Fog/LocalFog/Probe refresh families: 12 entries
 // - VortexPostProcessTonemap: 2 entries
 // - VortexPostProcessGroundGrid: 4 entries
-// - VortexSelectionOutline: 4 (mask PS x ALPHA_TEST, composite VS + PS)
+// - VortexHighlight: 4 (mask PS x ALPHA_TEST, composite VS + PS)
 // - VortexViewPick: 2 (PS x ALPHA_TEST)
 // - VortexViewOverlay: 3 (PS, triangle VS, line VS)
 // - VortexGpuDebug: 3 (clear CS, line draw VS + PS)

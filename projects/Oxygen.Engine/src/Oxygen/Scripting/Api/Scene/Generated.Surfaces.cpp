@@ -42,6 +42,24 @@ static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetCastsShadows, 1>
   "'casts_shadows' of SetCastsShadows is a bool, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetCastsShadows>,
   "SetCastsShadows returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetTint, 0>,
+  "'self' of SetTint is a SurfaceSelection, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetTint, 1>,
+  "'tint' of SetTint is a Vec3, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetTint>,
+  "SetTint returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetGlow, 0>,
+  "'self' of SetGlow is a SurfaceSelection, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetGlow, 1>,
+  "'glow' of SetGlow is a Vec3, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetGlow>,
+  "SetGlow returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetOpacity, 0>,
+  "'self' of SetOpacity is a SurfaceSelection, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSelectionSetOpacity, 1>,
+  "'opacity' of SetOpacity is a float, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceSelectionSetOpacity>,
+  "SetOpacity returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSurfaceGetNode, 0>,
   "'self' of GetNode is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceGetNode>,
@@ -84,6 +102,36 @@ static_assert(bridge::IsParameter<api::kSceneSurfaceSetCastsShadows, 1>,
   "'casts_shadows' of SetCastsShadows is a bool, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSurfaceSetCastsShadows>,
   "SetCastsShadows returns a bool, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceGetTint, 0>,
+  "'self' of GetTint is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceGetTint>,
+  "GetTint returns a WhileThere<Vec3>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSetTint, 0>,
+  "'self' of SetTint is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSetTint, 1>,
+  "'tint' of SetTint is a Vec3, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceSetTint>,
+  "SetTint returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceGetGlow, 0>,
+  "'self' of GetGlow is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceGetGlow>,
+  "GetGlow returns a WhileThere<Vec3>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSetGlow, 0>,
+  "'self' of SetGlow is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSetGlow, 1>,
+  "'glow' of SetGlow is a Vec3, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceSetGlow>,
+  "SetGlow returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceGetOpacity, 0>,
+  "'self' of GetOpacity is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceGetOpacity>,
+  "GetOpacity returns a WhileThere<float>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSetOpacity, 0>,
+  "'self' of SetOpacity is a Surface, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSurfaceSetOpacity, 1>,
+  "'opacity' of SetOpacity is a float, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSurfaceSetOpacity>,
+  "SetOpacity returns a Result<bool, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 
 auto DescribeSceneSurfaces()
   -> std::span<const BindingNamespaceDescription>

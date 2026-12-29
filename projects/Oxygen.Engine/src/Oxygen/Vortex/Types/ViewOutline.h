@@ -18,6 +18,9 @@ namespace oxygen::vortex {
 /*!
  Only each listed node's own geometry is outlined; a caller that outlines a
  hierarchy lists its descendants. Occluded parts of the band are dimmed.
+
+ This is for the program that shows the view, and wins over the outlines that
+ nodes have themselves, as `scene::HighlightComponent`.
 */
 struct ViewOutline {
   std::vector<scene::NodeHandle> nodes;

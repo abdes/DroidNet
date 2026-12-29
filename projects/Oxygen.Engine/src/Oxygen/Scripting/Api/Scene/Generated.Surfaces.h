@@ -57,6 +57,30 @@ inline constexpr auto kSceneSurfaceSelectionSetCastsShadows
       .comment = "Lets the surfaces throw shadows, or not, with `true` or `false`.",
     };
 
+inline constexpr auto kSceneSurfaceSelectionSetTint
+  = FunctionNames<For<oxygen::scripting::api::scene::SurfaceSelection &>(&oxygen::scripting::api::scene::SetTint)> {
+      .name = "tint",
+      .full_name = "SurfaceSelection.tint",
+      .parameters = { "self", "tint" },
+      .comment = "Colors the surfaces: what their materials show is multiplied with this. Each part is from 0 to 1. White, `vector.one`, changes nothing, and nothing gets brighter than it was: for that there is `glow`. It lies on top of the material, and stays when this is another one.",
+    };
+
+inline constexpr auto kSceneSurfaceSelectionSetGlow
+  = FunctionNames<For<oxygen::scripting::api::scene::SurfaceSelection &>(&oxygen::scripting::api::scene::SetGlow)> {
+      .name = "glow",
+      .full_name = "SurfaceSelection.glow",
+      .parameters = { "self", "glow" },
+      .comment = "Lets the surfaces give off light in addition to their materials. Each part is 0 or more, in the unit of the emission of a material: 1 is bright, and 5 dazzles. Black, `vector.zero`, changes nothing. It lights nothing else.",
+    };
+
+inline constexpr auto kSceneSurfaceSelectionSetOpacity
+  = FunctionNames<For<oxygen::scripting::api::scene::SurfaceSelection &>(&oxygen::scripting::api::scene::SetOpacity)> {
+      .name = "opacity",
+      .full_name = "SurfaceSelection.opacity",
+      .parameters = { "self", "opacity" },
+      .comment = "How much of the surfaces is there, from 0 to 1. At 1 nothing changes. Below, they dissolve in a fine pattern, and their shadow with them. What is transparent already gets clearer. At 0 nothing is seen, and all of it still moves, collides and runs its scripts.",
+    };
+
 inline constexpr auto kSceneSurfaceGetNode
   = FunctionNames<For<const oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::GetNode)> {
       .name = "node",
@@ -129,6 +153,54 @@ inline constexpr auto kSceneSurfaceSetCastsShadows
       .comment = "Lets it throw shadows, or not.",
     };
 
+inline constexpr auto kSceneSurfaceGetTint
+  = FunctionNames<For<const oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::GetTint)> {
+      .name = "tint",
+      .full_name = "Surface.tint",
+      .parameters = { "self" },
+      .comment = "What the color of its material is multiplied with. It begins white, which changes nothing.",
+    };
+
+inline constexpr auto kSceneSurfaceSetTint
+  = FunctionNames<For<oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::SetTint)> {
+      .name = "tint",
+      .full_name = "Surface.tint",
+      .parameters = { "self", "tint" },
+      .comment = "Colors it. Each part is from 0 to 1.",
+    };
+
+inline constexpr auto kSceneSurfaceGetGlow
+  = FunctionNames<For<const oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::GetGlow)> {
+      .name = "glow",
+      .full_name = "Surface.glow",
+      .parameters = { "self" },
+      .comment = "The light that it gives off in addition to its material. It begins black, which changes nothing.",
+    };
+
+inline constexpr auto kSceneSurfaceSetGlow
+  = FunctionNames<For<oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::SetGlow)> {
+      .name = "glow",
+      .full_name = "Surface.glow",
+      .parameters = { "self", "glow" },
+      .comment = "Lets it glow. Each part is 0 or more.",
+    };
+
+inline constexpr auto kSceneSurfaceGetOpacity
+  = FunctionNames<For<const oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::GetOpacity)> {
+      .name = "opacity",
+      .full_name = "Surface.opacity",
+      .parameters = { "self" },
+      .comment = "How much of it is there. It begins at 1, which is all of it.",
+    };
+
+inline constexpr auto kSceneSurfaceSetOpacity
+  = FunctionNames<For<oxygen::scripting::api::scene::Surface &>(&oxygen::scripting::api::scene::SetOpacity)> {
+      .name = "opacity",
+      .full_name = "Surface.opacity",
+      .parameters = { "self", "opacity" },
+      .comment = "Dissolves it, or brings it back, from 0 to 1.",
+    };
+
 //! What `Surfaces.h` declares.
 struct SceneSurfaces {
   static constexpr const char* kPath = "scene";
@@ -138,12 +210,18 @@ struct SceneSurfaces {
     WriteOnlyProperty<kSceneSurfaceSelectionSetMaterial> {},
     WriteOnlyProperty<kSceneSurfaceSelectionSetVisible> {},
     WriteOnlyProperty<kSceneSurfaceSelectionSetCastsShadows> {},
+    WriteOnlyProperty<kSceneSurfaceSelectionSetTint> {},
+    WriteOnlyProperty<kSceneSurfaceSelectionSetGlow> {},
+    WriteOnlyProperty<kSceneSurfaceSelectionSetOpacity> {},
     Property<kSceneSurfaceGetNode> {},
     Property<kSceneSurfaceGetId> {},
     Property<kSceneSurfaceGetName> {},
     Property<kSceneSurfaceGetMaterial, kSceneSurfaceSetMaterial> {},
     Property<kSceneSurfaceGetVisible, kSceneSurfaceSetVisible> {},
     Property<kSceneSurfaceGetCastsShadows, kSceneSurfaceSetCastsShadows> {},
+    Property<kSceneSurfaceGetTint, kSceneSurfaceSetTint> {},
+    Property<kSceneSurfaceGetGlow, kSceneSurfaceSetGlow> {},
+    Property<kSceneSurfaceGetOpacity, kSceneSurfaceSetOpacity> {},
   };
 };
 

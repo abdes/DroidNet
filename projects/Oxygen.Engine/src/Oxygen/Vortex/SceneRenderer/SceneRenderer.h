@@ -76,7 +76,7 @@ class ShadowService;
 class PostProcessService;
 struct ExposureSourceLoss;
 class GroundGridPass;
-class SelectionOutlinePass;
+class HighlightPass;
 class ViewOverlayPass;
 class GpuDebugPrimitivePass;
 class ViewPickPass;
@@ -377,7 +377,7 @@ private:
   std::unique_ptr<EnvironmentLightingService> environment_;
   std::unique_ptr<IndirectLightingService> indirect_;
   std::unique_ptr<GroundGridPass> ground_grid_pass_;
-  std::unique_ptr<SelectionOutlinePass> selection_outline_pass_;
+  std::unique_ptr<HighlightPass> highlight_pass_;
   std::unique_ptr<ViewOverlayPass> view_overlay_pass_;
   std::unique_ptr<GpuDebugPrimitivePass> gpu_debug_primitive_pass_;
   std::unique_ptr<ViewPickPass> view_pick_pass_;

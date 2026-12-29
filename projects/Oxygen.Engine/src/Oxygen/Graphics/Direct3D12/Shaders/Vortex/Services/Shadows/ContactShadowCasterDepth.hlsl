@@ -82,7 +82,7 @@ void VortexContactShadowCasterDepthPS(ContactShadowCasterDepthVSOutput input)
     }
     const DrawFrameBindings draw_bindings
         = LoadDrawFrameBindings(pass_constants.draw_frame_slot);
-    ApplyMaskedAlphaClip(EvaluateMaskedAlphaTestForDraw(
-        input.uv, draw_bindings, input.draw_index));
+    ClipInPicture(EvaluateMaskedAlphaTestForDraw(
+        input.uv, draw_bindings, input.draw_index), input.position);
 #endif
 }

@@ -1813,6 +1813,9 @@ namespace {
       .draw_motion_slot = BindlessVelocityDrawMetadataSlot {
         prepared_frame.bindless_draw_motion_slot,
       },
+      .effect_rows_slot = BindlessEffectRowsSlot {
+        prepared_frame.bindless_effect_rows_slot,
+      },
     };
   }
 } // namespace

@@ -17,6 +17,8 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/GeometryIndices.h>
+#include <Oxygen/Scene/EditError.h>
+#include <Oxygen/Scene/HighlightComponent.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
@@ -149,6 +151,61 @@ auto SetReceivesShadows(const Changing& /*now*/, SceneNode& self,
   const std::optional<bool>& receives_shadows) -> bool
 {
   return SetFlag(self, SceneNodeFlags::kReceivesShadows, receives_shadows);
+}
+
+//=== What is drawn over the picture ===----------------------------------//
+
+namespace {
+
+  using oxygen::scene::HighlightSettings;
+
+  auto ReadHighlight(const SceneNode& node,
+    std::optional<Vec3> HighlightSettings::* const which) -> std::optional<Vec3>
+  {
+    const auto settings = node.GetHighlight().GetSettings();
+    return settings ? (*settings).*which : std::nullopt;
+  }
+
+  //! A color that makes no sense is a mistake, whether the node is there or
+  //! not.
+  auto FindMistake(const HighlightSettings& settings) -> std::optional<Mistake>
+  {
+    return ValidateSettings(settings).transform(
+      [](const oxygen::scene::EditError& why) -> Mistake {
+        return { .message = why.message };
+      });
+  }
+
+} // namespace
+
+auto GetOutline(const Asking& /*now*/, const SceneNode& self)
+  -> std::optional<Vec3>
+{
+  return ReadHighlight(self, &HighlightSettings::outline);
+}
+
+auto SetOutline(const Changing& /*now*/, SceneNode& self,
+  const std::optional<Vec3>& color) -> Result<bool, Mistake>
+{
+  if (auto mistake = FindMistake({ .outline = color })) {
+    return Err(*std::move(mistake));
+  }
+  return Ok(self.GetHighlight().SetOutline(color));
+}
+
+auto GetSilhouette(const Asking& /*now*/, const SceneNode& self)
+  -> std::optional<Vec3>
+{
+  return ReadHighlight(self, &HighlightSettings::silhouette);
+}
+
+auto SetSilhouette(const Changing& /*now*/, SceneNode& self,
+  const std::optional<Vec3>& color) -> Result<bool, Mistake>
+{
+  if (auto mistake = FindMistake({ .silhouette = color })) {
+    return Err(*std::move(mistake));
+  }
+  return Ok(self.GetHighlight().SetSilhouette(color));
 }
 
 //=== How fine it is drawn ===---------------------------------------------//

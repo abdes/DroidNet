@@ -26,9 +26,10 @@ struct DrawFrameBindings
     uint draw_rows_slot;
     // What moves the vertices of each draw of draw_rows_slot. Invalid when no material of the scene does.
     uint draw_motion_slot;
+    // The EffectRow of each draw that names one. Invalid when none ever did.
+    uint effect_rows_slot;
     uint _pad0;
     uint _pad1;
-    uint _pad2;
 };
 
 // A DrawFrameBindings whose bindless slots are all invalid.
@@ -44,6 +45,7 @@ static DrawFrameBindings MakeInvalidDrawFrameBindings()
     value.previous_motion_vector_status_slot = K_INVALID_BINDLESS_INDEX;
     value.draw_rows_slot = K_INVALID_BINDLESS_INDEX;
     value.draw_motion_slot = K_INVALID_BINDLESS_INDEX;
+    value.effect_rows_slot = K_INVALID_BINDLESS_INDEX;
     return value;
 }
 
@@ -105,9 +107,9 @@ struct DrawRow
     uint index_buffer_index;
     uint first_index;
     int base_vertex;
-    // 0 = non-indexed, 1 = indexed.
-    uint is_indexed;
-    // Number of indices of an indexed draw.
+    // The EffectRow of what lies over its material, or kNoEffect.
+    uint effect_index;
+    // Number of indices of an indexed draw. Zero for others.
     uint index_count;
     // Number of vertices of a non-indexed draw.
     uint vertex_count;
@@ -149,6 +151,38 @@ static bool TryLoadDrawRow(uint slot, uint index, out DrawRow value)
         return false;
     }
     StructuredBuffer<DrawRow> buffer = ResourceDescriptorHeap[slot];
+    uint count;
+    uint stride;
+    buffer.GetDimensions(count, stride);
+    if (index >= count) {
+        return false;
+    }
+    value = buffer[index];
+    return true;
+}
+
+// What makes one surface stand out from others with the same material. It
+// lies on top of the material, whatever this is.
+struct EffectRow
+{
+    // The color is multiplied with it.
+    float3 tint;
+    // How much of it is there.
+    float opacity;
+    // Is added to the emission.
+    float3 glow;
+    uint _pad0;
+};
+
+// Loads element `index` of `slot`; false, with `value` invalid, when `slot` is
+// outside the srv_global domain or `index` is out of range.
+static bool TryLoadEffectRow(uint slot, uint index, out EffectRow value)
+{
+    value = (EffectRow)0;
+    if (!BX_IN_GLOBAL_SRV(slot)) {
+        return false;
+    }
+    StructuredBuffer<EffectRow> buffer = ResourceDescriptorHeap[slot];
     uint count;
     uint stride;
     buffer.GetDimensions(count, stride);

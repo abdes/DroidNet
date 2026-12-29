@@ -9,8 +9,6 @@ local Bot = oxygen.script {
   params = {
     shell = oxygen.param.asset { kind = "material",
       description = "What its body wears. A sneaky one hides all that came with it" },
-    flash = oxygen.param.asset { kind = "material",
-      description = "What all of it wears for a moment when it is hit" },
     bar_good = oxygen.param.asset { kind = "material",
       description = "Its bar, while it is well" },
     bar_bad = oxygen.param.asset { kind = "material",
@@ -23,9 +21,11 @@ local turned = oxygen.math.quat_from_euler_xyz
 
 local STRIDE = 7.5 -- how fast the legs swing, for each metre in a second
 local SWING = 0.65
-local FLASH_SECONDS = 0.07
-local FALL_SECONDS = 0.12
+local FLASH_SECONDS = 0.14
+local FLASH = vector.create(9.0, 4.0, 2.2)
+local FALL_SECONDS = 0.45
 local PUNCH = 0.28 -- how much it swells when it is hit
+local HIDDEN = 0.12 -- how much is seen of a sneaky one
 local BAR = { width = 0.9, height = 0.09, above = 0.28 }
 
 function Bot:on_start()
@@ -45,14 +45,6 @@ function Bot:on_start()
   self.phase = math.random() * math.pi * 2.0
   self.flash_left, self.fall_left = 0.0, 0.0
   self.size = self.node.local_scale.x
-  -- What it wears, to put it back after a flash, and what a sneaky one hides.
-  self.wears, self.skin = {}, {}
-  for _, surface in self.node:surfaces():all() do
-    self.wears[surface] = surface.material
-  end
-  for _, material in self:record().body_materials do
-    table.insert(self.skin, self.node:surfaces(material):all())
-  end
   self.lantern:attach_point_light({
     color_rgb = vector.create(1.0, 0.62, 0.26),
     luminous_flux_lm = 420.0 * self.size,
@@ -90,33 +82,41 @@ function Bot:walk(record, dt)
   end
 end
 
--- All of it lights up, however many parts it has, and gets back what it wore.
+-- All of it lights up, however many parts it has, and less in each frame. What it
+-- wears stays as it is.
 function Bot:flash(record, dt)
   if record.is_hit then
     record.is_hit = false
     self.flash_left = FLASH_SECONDS
-    self.node:surfaces().material = self.params.flash
   elseif self.flash_left > 0.0 then
-    self.flash_left -= dt
-    if self.flash_left <= 0.0 then
-      for surface, material in self.wears do
-        surface.material = material
-      end
-    end
+    self.flash_left = math.max(0.0, self.flash_left - dt)
+  else
+    return
   end
+  self.node:surfaces().glow = FLASH * (self.flash_left / FLASH_SECONDS)
 end
 
--- Only the lantern gives a sneaky one away, until it is hit.
+-- Until it is hit, a sneaky one is hardly seen, and its shadow does not give it away
+-- either. Its lantern does.
 function Bot:sneak(record)
   local is_hidden = record.is_sneaky and record.health == record.full_health
   if is_hidden ~= self.is_hidden then
     self.is_hidden = is_hidden
-    for _, surfaces in self.skin do
-      for _, surface in surfaces do
-        surface.visible = not is_hidden
-      end
+    for _, material in record.body_materials do
+      local skin = self.node:surfaces(material)
+      skin.opacity = if is_hidden then HIDDEN else 1.0
+      skin.casts_shadows = not is_hidden
     end
   end
+end
+
+-- It swells, burns out and dissolves, with its shadow.
+function Bot:fall(dt)
+  self.fall_left = math.min(FALL_SECONDS, self.fall_left + dt)
+  local left = 1.0 - self.fall_left / FALL_SECONDS
+  local all = self.node:surfaces()
+  all.glow, all.opacity = FLASH * left, left
+  self.node.local_scale = vector.one * (self.size * (1.5 - 0.5 * left))
 end
 
 function Bot:on_gameplay(dt)
@@ -124,20 +124,15 @@ function Bot:on_gameplay(dt)
   if not record then
     return
   end
-  if record.health > 0.0 then
-    self:walk(record, dt)
-    self:sneak(record)
-  else
-    -- It swells, all white, and bursts.
-    self.fall_left += dt
-    record.is_hit = true
-    self.node.local_scale = vector.one * (self.size * (1.0 + 4.0 * self.fall_left))
+  if record.health <= 0.0 then
+    self:fall(dt)
+    return
   end
+  self:walk(record, dt)
+  self:sneak(record)
   self:flash(record, dt)
-  if record.health > 0.0 then
-    local punch = PUNCH * math.max(0.0, self.flash_left) / FLASH_SECONDS
-    self.node.local_scale = vector.one * (self.size * (1.0 + punch))
-  end
+  local punch = PUNCH * self.flash_left / FLASH_SECONDS
+  self.node.local_scale = vector.one * (self.size * (1.0 + punch))
 end
 
 -- The bar floats over what the bot really takes up, so it is right for the giant.
@@ -168,15 +163,20 @@ function Bot:on_scene_mutation()
   if not record then
     return
   end
-  self:show_bar(record)
-  if record.has_arrived or self.fall_left >= FALL_SECONDS then
-    _G.td.bots[self.node] = nil
-    oxygen.events.emit(record.has_arrived and "td.arrived" or "td.fallen",
+  local has_fallen = record.health <= 0.0
+  if (has_fallen or record.has_arrived) and not self.is_over then
+    self.is_over = true
+    oxygen.events.emit(has_fallen and "td.fallen" or "td.arrived",
       { worth = record.worth, harm = record.harm, size = self.size,
         place = self.node.local_position })
     if self.bar then
       scene:destroy(self.bar)
     end
+  end
+  if not self.is_over then
+    self:show_bar(record)
+  elseif not has_fallen or self.fall_left >= FALL_SECONDS then
+    _G.td.bots[self.node] = nil
     scene:destroy(self.node)
   end
 end

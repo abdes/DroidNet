@@ -7,7 +7,7 @@
 --   scene:copy(bot, { … })                 one more of them, alive
 --   ghost:surfaces().material = green      all of it
 --   tower:surfaces(stone).material = gold  only what came in stone
---   surface.material                       what one of them wears, to put it back
+--   tower.outline = green                  a line around it, and nil for none
 --   use.was_triggered                      the player has clicked, in this frame
 --   building:activate()                    other keys count from now on
 
@@ -88,9 +88,13 @@ local KINDS = {
   bot = { health = 5.0, speed = 1.7, worth = 12, harm = 1, size = 1.0 },
   runner = { health = 3.0, speed = 3.0, worth = 12, harm = 1, size = 0.75 },
   sneak = { health = 6.0, speed = 1.9, worth = 20, harm = 1, size = 1.0, is_sneaky = true },
-  young_giant = { health = 130.0, speed = 1.5, worth = 80, harm = 3, size = 1.9 },
-  giant = { health = 150.0, speed = 0.95, worth = 150, harm = 5, size = 2.7 },
+  young_giant = { health = 130.0, speed = 1.5, worth = 80, harm = 3, size = 1.9, is_giant = true },
+  giant = { health = 150.0, speed = 0.95, worth = 150, harm = 5, size = 2.7, is_giant = true },
 }
+-- In this color, a giant is seen behind the lighthouse, trees and towers.
+local GIANT = vec3(1.0, 0.22, 0.08)
+-- The line around the tower under the mouse, by what a click does.
+local BETTER, TOO_POOR, DONE = vec3(0.2, 1.0, 0.35), vec3(1.0, 0.15, 0.1), vec3(1.0, 0.75, 0.15)
 local WAVES = {
   { { "bot", 9, 0.8 } },
   { { "bot", 14, 0.5 }, { "runner", 8, 0.4 } },
@@ -278,23 +282,23 @@ function Game:enter(ray, bounds)
   return if first <= last then first else nil
 end
 
--- An arrow over the tower under the mouse, on top of all it takes up. It is green when
--- a click makes the tower better, red when the gold is missing, and golden when it is
--- the best already. While the key for selling is held, it is red and sinks into the tower.
-function Game:point_at(tower, dt)
-  self.arrow.visible = tower ~= nil
-  if tower then
-    local params, cost = self.params, self:cost_of_better(tower)
-    self.arrow:surfaces().material = if self:selling_part() > 0.0 then params.ghost_bad
-      elseif not cost then params.gold
-      elseif self.gold < cost then params.ghost_bad
-      else params.ghost_good
+-- A line goes around the tower under the mouse. It is green when a click makes the tower
+-- better, red when the gold is missing, and golden when it is the best already. While the
+-- key for selling is held, the line is red and the tower dissolves.
+function Game:point_at(tower)
+  local pointed = self.pointed
+  if pointed and pointed ~= tower then
+    pointed.outline = nil
+    pointed:surfaces().opacity = 1.0
   end
-  local bounds = tower and tower.world_bounds
-  if bounds then
-    self.time += dt
-    self.arrow.local_position = vec3(bounds.center.x, bounds.center.y,
-      bounds.max.z + 1.35 * (1.0 - self:selling_part()) + 0.15 * math.sin(4.0 * self.time))
+  self.pointed = tower
+  if tower then
+    local cost, selling = self:cost_of_better(tower), self:selling_part()
+    tower.outline = if selling > 0.0 then TOO_POOR
+      elseif not cost then DONE
+      elseif self.gold < cost then TOO_POOR
+      else BETTER
+    tower:surfaces().opacity = 1.0 - 0.8 * selling
   end
 end
 
@@ -344,6 +348,7 @@ function Game:send(kind_name)
   local bot = scene:copy(self.params.bot, { parent = self.params.field, name = kind_name,
     local_position = place, local_scale = vector.one * kind.size, visible = true })
   if bot then
+    bot.silhouette = if kind.is_giant then GIANT else nil
     -- Each wave is harder than the one before, and each round much more.
     local health = kind.health * HARDER.wave ^ (self.wave - 1) * HARDER.round ^ self.round
     _G.td.bots[bot] = {
@@ -474,7 +479,7 @@ function Game:play(dt)
     tower = nil
   end
   self:show_ghost(cell, self.kind)
-  self:point_at(tower, dt)
+  self:point_at(tower)
   if cell and params.place.was_triggered then
     if self:build(cell, self.kind) and not params.more.is_ongoing then
       self:hold(nil)
@@ -482,7 +487,7 @@ function Game:play(dt)
   elseif tower and params.use.was_triggered then
     self:make_better(tower)
   elseif tower and params.sell.was_triggered then
-    self:point_at(nil, dt)
+    self:point_at(nil)
     self:sell(tower)
   end
 end
@@ -557,7 +562,7 @@ function Game:on_start()
     self.trees[index] = tree.local_position
   end
   self.stripes = self.params.house:surfaces(self.params.stripes):all()
-  self.time, self.lost_left = 0.0, 0.0
+  self.lost_left = 0.0
   self.is_watching, self.is_building, self.kind = true, false, "spark"
   self.is_ready = false
   local params = self.params
@@ -579,9 +584,6 @@ function Game:on_scene_mutation(dt)
     for _, ghost in self.ghosts do
       ghost.casts_shadows = false
     end
-    self.arrow = scene:create("Arrow", { parent = self.node, geometry = "arrow_gizmo",
-      material = self.params.ghost_good, visible = false,
-      local_rotation = oxygen.math.quat_from_euler_xyz(math.pi, 0.0, 0.0) })
     self:make_counters()
     self:begin()
   end
@@ -596,7 +598,7 @@ function Game:on_scene_mutation(dt)
   end
   self:run_waves(dt)
   if self.is_watching then
-    self.arrow.visible = false
+    self:point_at(nil)
     self:watch(dt)
   else
     self:play(dt)

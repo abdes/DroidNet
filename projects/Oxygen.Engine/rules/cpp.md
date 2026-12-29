@@ -50,6 +50,8 @@ What follows is what the tools cannot tell you.
   of a class end with an underscore, those of a struct do not. A local that
   holds the value of a `NamedType` starts with `u_`.
 - Put a comma after the last element of a list on several lines.
+- Write the skills of a `NamedType` one on each line, between `clang-format off`
+  and `on`, as `EventNumber` in [EventLog.h](../src/Oxygen/Control/EventLog.h).
 - Protect an order of includes that matters with `clang-format off` and `on`,
   and one that looks unused with `IWYU pragma: keep`. Say why.
 - The license header is the one of the project: BSD-3-Clause for the engine.

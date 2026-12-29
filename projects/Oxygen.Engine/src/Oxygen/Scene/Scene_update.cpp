@@ -24,6 +24,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 
+using oxygen::scene::EffectRevision;
 using oxygen::scene::LightRevision;
 using oxygen::scene::LookRevision;
 using oxygen::scene::PlaceRevision;
@@ -33,6 +34,7 @@ using oxygen::scene::ScriptingComponent;
 using oxygen::scene::StartRevision;
 using oxygen::scene::detail::CreatedChange;
 using oxygen::scene::detail::DestroyedChange;
+using oxygen::scene::detail::EffectChange;
 using oxygen::scene::detail::EnvironmentChange;
 using oxygen::scene::detail::FlagsChange;
 using oxygen::scene::detail::GraphData;
@@ -182,6 +184,13 @@ auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     return;
   }
   impl.GetComponent<GraphData>().Noted().look = true;
+  WaitForUpdate(handle, impl);
+}
+
+auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+  const EffectChange /*change*/) -> void
+{
+  impl.GetComponent<GraphData>().Noted().effect = true;
   WaitForUpdate(handle, impl);
 }
 
@@ -413,6 +422,9 @@ auto Scene::CountNoted(const LiveNode& node) -> void
     if (noted.look || shape.GetLookRevision() == LookRevision {}) {
       CountLook(impl);
     }
+    if (noted.effect || shape.GetEffectRevision() == EffectRevision {}) {
+      CountEffect(impl);
+    }
     if (shape.GetPlaceRevision() == PlaceRevision {}) {
       CountPlace(impl);
     }
@@ -436,6 +448,14 @@ auto Scene::CountLook(SceneNodeImpl& node) -> void
   if (node.HasComponent<RenderableComponent>()) {
     node.GetComponent<RenderableComponent>().SetLookRevision(
       detail::WriteKey {}, looks_.Next());
+  }
+}
+
+auto Scene::CountEffect(SceneNodeImpl& node) -> void
+{
+  if (node.HasComponent<RenderableComponent>()) {
+    node.GetComponent<RenderableComponent>().SetEffectRevision(
+      detail::WriteKey {}, effects_.Next());
   }
 }
 

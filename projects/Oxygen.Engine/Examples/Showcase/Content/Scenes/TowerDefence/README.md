@@ -20,7 +20,11 @@ Examples/RenderScene/Tools/play TowerDefence
 | The ghost is green, or red                                       | `ghost:surfaces().material = green`                                     |
 | The stone of a better tower turns to gold, then its roof to fire | `tower:surfaces(stone).material = gold`                                 |
 | So do the stripes of the lighthouse, after the last wave         | `surface.material = gold` for each of `house:surfaces(stripes):all()`   |
-| A bot that was hit is white for a moment                         | It remembers `surface.material` at its start, and sets it again         |
+| A bot that was hit lights up for a moment                        | `bot:surfaces().glow = light`, less in each frame                       |
+| One that has fallen dissolves, with its shadow                   | `bot:surfaces().opacity`, from 1 to 0                                   |
+| A sneaky one is hardly seen, and throws no shadow                | `skin.opacity = 0.12`, and `skin.casts_shadows = false`                 |
+| A giant is seen behind the lighthouse, trees and towers          | `giant.silhouette = red`, once                                          |
+| A line goes around the tower under the mouse                     | `tower.outline = green`, and `nil` when it is not any more              |
 | A health bar floats over a bot of any size                       | `node.world_bounds`                                                     |
 | A light goes out, a coin is spent                                | `node.visible = false`                                                  |
 | Coins, sparks and fireworks                                      | `scene:create(name, { … })`, and `scene:destroy`                        |
@@ -28,7 +32,7 @@ Examples/RenderScene/Tools/play TowerDefence
 | A click builds in the frame in which it is made                  | `place.was_triggered`, asked in `on_scene_mutation`                     |
 | A click places a tower, or makes one better                      | `building:activate()`: while building, other keys count                 |
 | A tower is sold when the key was held long enough                | `sell.was_triggered`. How long that is, says the input file             |
-| The arrow sinks meanwhile                                        | `sell.elapsed_seconds`                                                  |
+| It dissolves meanwhile                                           | `sell.elapsed_seconds`                                                  |
 
 ## Keys
 
@@ -50,7 +54,7 @@ Examples/RenderScene/Tools/play TowerDefence
 | P                         | Lets the game play by itself again                         |
 
 The ghost is green where a tower can stand, red where it cannot, and golden when
-only the gold is missing. The arrow over a tower says what a click does: green
+only the gold is missing. The line around a tower says what a click does: green
 makes it better, red lacks the gold, and golden is the best already.
 
 | Tower  | Costs | Better | Best | What it does                                  |
