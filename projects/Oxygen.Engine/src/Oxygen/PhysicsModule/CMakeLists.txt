@@ -59,8 +59,6 @@ set(
   OXYGEN_PHYSICS_MODULE_PRIVATE_SOURCES
   "CookedScenePhysics.cpp"
   "CookedShape.cpp"
-  "Internal/NodePlace.cpp"
-  "Internal/NodePlace.h"
   "Internal/SceneCreation.cpp"
   "Internal/SceneCreation.h"
   "PhysicsModule.cpp"

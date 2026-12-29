@@ -406,9 +406,9 @@ It goes over what waits, nodes near a root first:
   it stands keeps its revision. One that keeps its place when it gets another
   parent is computed from other numbers. When the last bits come out
   differently, it counts as different.
-- **Only the update computes places in the world.** If somebody else did it
+- **Only the update writes places in the world.** If somebody else did it
   before, the update would find the new place there already, and nothing
-  different.
+  different. Who cannot wait computes one for themselves, and it is not kept.
 - **To keep its place at another parent** (S19), a node needs a new place
   relative to it. The scene works this out at once, from the relative places of
   the node and of all above it, old and new, as they are at this moment. It does
@@ -431,6 +431,32 @@ It goes over what waits, nodes near a root first:
 - **Each scene has its own counters.** One thread at a time changes a scene, the
   main thread or the loader that fills it, so there is no lock. A copy counts as
   created, and gets numbers of the scene in which it is now (S9).
+
+### Places in the world
+
+A place in the world has three parts, which are computed together from those of
+the parent:
+
+| Part     | How                                                                           | For                               |
+| -------- | ----------------------------------------------------------------------------- | --------------------------------- |
+| Matrix   | That of the parent, times that of the node                                    | Drawing, and the position         |
+| Rotation | The two rotations multiplied. Behind a mirror, the second turns the other way | Cameras, lights, physics, scripts |
+| Scale    | The two scales multiplied                                                     | Fog, tools, scripts               |
+
+**Rotation and scale are never taken out of the matrix.** That takes time at
+each read, and it gives no answer for something flat or very small, such as a
+model in millimetres.
+
+**One node cannot be said this way.** Below a parent that is wider than high, a
+crate that is turned becomes askew. The matrix is right, and the picture too.
+Rotation and scale are then what was given to the nodes. Who needs an exact
+direction takes it from the matrix.
+
+**To read computes nothing**, for whoever reads after the update. Who needs the
+place before it asks a node for `ComputeWorldPlace`. This goes up through all
+parents, with the same mathematics, and gives the place with all edits so far.
+Physics does this for a body that starts at its node, and the scene when a node
+gets another parent.
 
 ### SyncObservers
 
@@ -616,6 +642,7 @@ sequenceDiagram
 | D16 | A script reads its values from the slot                                                    | One place has the value, so nobody has to be told of a new one                                                                          | An event for each value, by which the scripting module corrects its copy: one more change, for something that can simply be read                                                                                                                                                                                    |
 | D17 | What changes a component asks for a key, which only the base class of the interfaces makes | To forget the scene does not compile, also not in the code of the scene module. The component keeps its own logic                       | To give out components only to read: a function of an interface can still forget to note. That the base class writes single values: the overrides of a shape are a list, with more beside it that has to follow. To copy values out and back in: who kept one for a while overwrites what others have changed since |
 | D18 | Also what is not noted is edited through an interface                                      | There is one way for everything. When a component has to be noted later, nobody who edits it has to change                              | To write into cameras and fog volumes directly, since nobody has to be told: two ways to learn, and all that use the second one have to change on the day on which somebody has to know                                                                                                                             |
+| D19 | Rotation and scale in the world are kept beside the matrix                                 | To read them is free, all who read get the same, and they are right for what is flat, mirrored or very small                            | To take the matrix apart when somebody asks: slow, and without an answer for a small scale. To keep them alone and make the matrix from them: a node that is askew could not be drawn. To compute at each change: a crane that is moved ten times in a frame would move its hook ten times                          |
 
 ## Limits
 

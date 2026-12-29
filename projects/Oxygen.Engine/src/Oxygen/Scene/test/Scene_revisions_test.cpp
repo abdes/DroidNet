@@ -715,7 +715,9 @@ namespace {
       std::tuple<const data::GeometryAsset*, bool, bool, bool, bool>>
       look;
     std::optional<std::tuple<float, bool, bool>> lamp;
-    std::array<std::uint32_t, 16> place {};
+    std::optional<std::tuple<std::array<std::uint32_t, 16>,
+      std::array<std::uint32_t, 4>, std::array<std::uint32_t, 3>>>
+      place;
     LookRevision look_revision;
     PlaceRevision place_revision;
     LightRevision lamp_revision;
@@ -727,8 +729,15 @@ namespace {
       const auto& flags = impl.GetFlags();
       const auto shown = flags.GetEffectiveValue(SceneNodeFlags::kVisible);
       const auto casts = flags.GetEffectiveValue(SceneNodeFlags::kCastsShadows);
-      seen.place = std::bit_cast<decltype(seen.place)>(
-        Present(node.GetTransform().GetWorldMatrix()));
+      const auto transform = node.GetTransform();
+      seen.place = std::tuple {
+        std::bit_cast<std::array<std::uint32_t, 16>>(
+          Present(transform.GetWorldMatrix())),
+        std::bit_cast<std::array<std::uint32_t, 4>>(
+          Present(transform.GetWorldRotation())),
+        std::bit_cast<std::array<std::uint32_t, 3>>(
+          Present(transform.GetWorldScale())),
+      };
       if (impl.HasComponent<RenderableComponent>()) {
         const auto& shape = ShapeOf(node);
         seen.look = std::tuple { shape.GetGeometry().get(), shown, casts,

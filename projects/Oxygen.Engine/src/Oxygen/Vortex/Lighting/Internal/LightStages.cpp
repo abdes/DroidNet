@@ -8,7 +8,6 @@
 #include <ranges>
 #include <vector>
 
-#include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -21,7 +20,6 @@
 #include <Oxygen/Scene/Light/SpotLight.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Vortex/Lighting/Internal/ActiveLights.h>
@@ -41,26 +39,10 @@ namespace {
   using scene::SpotLight;
   using scene::detail::TransformComponent;
 
-  auto WorldRotationOf(
-    const scene::Scene& scene, const scene::SceneNodeImpl& node) -> glm::quat
+  auto WorldDirectionOf(const scene::SceneNodeImpl& node) -> glm::vec3
   {
-    const auto& transform = node.GetComponent<TransformComponent>();
-    const auto ignores_parent = node.GetFlags().GetEffectiveValue(
-      scene::SceneNodeFlags::kIgnoreParentTransform);
-    const auto rotation = transform.GetLocalRotation();
-    const auto parent = node.AsGraphNode().GetParent();
-    return parent.IsValid() && !ignores_parent
-      ? WorldRotationOf(scene, scene.GetNodeImplRef(parent)) * rotation
-      : rotation;
-  }
-
-  auto WorldDirectionOf(
-    const scene::Scene& scene, const scene::SceneNodeImpl& node) -> glm::vec3
-  {
-    const auto direction = WorldRotationOf(scene, node) * space::node::Forward;
-    return glm::dot(direction, direction) > math::EpsilonDirection
-      ? glm::normalize(direction)
-      : space::node::Forward;
+    return node.GetComponent<TransformComponent>().GetWorldRotation()
+      * space::node::Forward;
   }
 
   //! What both kinds of light have.
@@ -94,15 +76,14 @@ namespace {
     return light;
   }
 
-  auto ReadSpot(const scene::Scene& scene, const OutdatedLight& outdated)
-    -> LocalLight
+  auto ReadSpot(const OutdatedLight& outdated) -> LocalLight
   {
     const auto& spot = outdated.node->GetComponent<SpotLight>();
     auto light = ReadCommon(outdated, spot.Common());
     light.range = spot.GetRange();
     light.luminous_flux_lm = spot.GetLuminousFluxLm();
     light.source_radius = spot.GetSourceRadius();
-    light.direction = WorldDirectionOf(scene, *outdated.node);
+    light.direction = WorldDirectionOf(*outdated.node);
     light.inner_cone_half_angle_radians = spot.GetInnerConeAngleRadians();
     light.outer_cone_half_angle_radians = spot.GetOuterConeAngleRadians();
     return light;
@@ -164,9 +145,8 @@ auto LightPreFilter(const scene::Scene& scene, const PreparedLights& prepared)
   return outdated;
 }
 
-auto LightResolveStage(const scene::Scene& scene,
-  const OutdatedLights& outdated, PreparedLights& prepared, LightRows& rows,
-  ActiveLights& active) -> void
+auto LightResolveStage(const OutdatedLights& outdated, PreparedLights& prepared,
+  LightRows& rows, ActiveLights& active) -> void
 {
   // A new node can be where one was that is gone.
   for (const auto& gone : outdated.gone) {
@@ -178,9 +158,8 @@ auto LightResolveStage(const scene::Scene& scene,
   for (const auto& now : outdated.different) {
     const auto* const known = prepared.Find(now.handle);
     const auto row = known != nullptr ? known->row : rows.Add();
-    const auto light = now.kind == LocalLightKind::kPoint
-      ? ReadPoint(now)
-      : ReadSpot(scene, now);
+    const auto light
+      = now.kind == LocalLightKind::kPoint ? ReadPoint(now) : ReadSpot(now);
     const auto record = ResolveLocalLightRecord(light, row.index);
     rows.Write(
       row.index, light, record ? std::optional { *record } : std::nullopt);

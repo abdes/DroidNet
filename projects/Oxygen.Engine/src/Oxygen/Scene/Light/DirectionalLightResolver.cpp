@@ -9,9 +9,8 @@
 #include <optional>
 #include <vector>
 
-#include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
@@ -19,39 +18,16 @@
 #include <Oxygen/Scene/Light/DirectionalLightResolver.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 
 namespace oxygen::scene {
 
 namespace {
 
-  auto ResolveWorldRotation(const Scene& scene_ref, const SceneNodeImpl& node)
-    -> glm::quat
+  auto EmittedRayDirectionOf(const detail::TransformComponent& transform)
+    -> glm::vec3
   {
-    const auto& transform = node.GetComponent<detail::TransformComponent>();
-    const auto ignore_parent = node.GetFlags().GetEffectiveValue(
-      SceneNodeFlags::kIgnoreParentTransform);
-    auto rotation = transform.GetLocalRotation();
-    if (const auto parent = node.AsGraphNode().GetParent();
-      parent.IsValid() && !ignore_parent) {
-      rotation
-        = ResolveWorldRotation(scene_ref, scene_ref.GetNodeImplRef(parent))
-        * rotation;
-    }
-    return rotation;
-  }
-
-  auto ComputeEmittedRayDirectionWs(
-    const Scene& scene_ref, const SceneNodeImpl& node) -> glm::vec3
-  {
-    const auto direction
-      = ResolveWorldRotation(scene_ref, node) * space::node::Forward;
-    const auto length_sq = glm::dot(direction, direction);
-    if (length_sq <= math::EpsilonDirection) {
-      return space::node::Forward;
-    }
-    return glm::normalize(direction);
+    return transform.GetWorldRotation() * space::node::Forward;
   }
 
 } // namespace
@@ -113,11 +89,14 @@ auto DirectionalLightResolver::KnownLights() const
       // needs explicit destination semantics; affects_world remains the
       // master gate. Scope:
       // ROADMAP.md#ev01-light-sky-only
-      if (node.IsVisible() && light.Common().affects_world) {
+      const auto& transform = node.GetComponent<detail::TransformComponent>();
+      // A light that no update has seen yet has no place in the world.
+      if (transform.HasWorldTransform() && node.IsVisible()
+        && light.Common().affects_world) {
         known_lights_.push_back(KnownLight {
           .node = handle,
           .slot = light.GetAtmosphereLightSlot(),
-          .emitted_ray_direction_ws = ComputeEmittedRayDirectionWs(scene, node),
+          .emitted_ray_direction_ws = EmittedRayDirectionOf(transform),
         });
       }
     });

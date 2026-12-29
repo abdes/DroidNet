@@ -8,33 +8,23 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
-#include <optional>
 
+#include "DemoShell/UI/OrbitCameraController.h"
 #include <glm/common.hpp>
-#include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/quaternion_geometric.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <glm/matrix.hpp>
-
-#include <Oxygen/Core/Time/Types.h>
-#include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/Scene/Types/Flags.h>
-
-#define GLM_ENABLE_EXPERIMENTAL
-#include "DemoShell/UI/OrbitCameraController.h"
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/Transforms/Decompose.h>
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
-#include <Oxygen/Scene/Detail/TransformComponent.h>
-#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
 namespace oxygen::examples::ui {
 
@@ -45,85 +35,14 @@ namespace {
   constexpr float kPanSensitivityScale = 0.001F;
   constexpr float kTurntablePitchLimitEpsilon = 0.01F;
 
-  auto LiveWorldMatrix(scene::SceneNode node) -> std::optional<glm::mat4>
-  {
-    auto world = glm::mat4(1.0F);
-    for (;;) {
-      const auto impl = node.GetImpl();
-      if (!impl) {
-        return std::nullopt;
-      }
-      const auto& transform
-        = impl->get().GetComponent<scene::detail::TransformComponent>();
-      world = transform.GetLocalMatrix() * world;
-      if (impl->get().GetFlags().GetEffectiveValue(
-            scene::SceneNodeFlags::kIgnoreParentTransform)) {
-        return world;
-      }
-      const auto parent = node.GetParent();
-      if (!parent) {
-        return world;
-      }
-      node = *parent;
-    }
-  }
-
-  auto ParentWorldMatrix(scene::SceneNode& node) -> std::optional<glm::mat4>
-  {
-    const auto flags = node.GetFlags().Get();
-    if (!flags) {
-      return std::nullopt;
-    }
-    if (flags->GetEffectiveValue(
-          scene::SceneNodeFlags::kIgnoreParentTransform)) {
-      return glm::mat4(1.0F);
-    }
-    const auto parent = node.GetParent();
-    return parent ? LiveWorldMatrix(*parent)
-                  : std::optional { glm::mat4(1.0F) };
-  }
-
   auto SetWorldPose(scene::SceneNode& node, const glm::vec3& position,
     const glm::quat& rotation) -> bool
   {
-    if (!node.HasParent()) {
-      // SceneCameraViewResolver reads root position/rotation directly, without
-      // decomposing the local scale into a different camera orientation.
-      const auto scale = node.GetTransform().GetLocalScale();
-      return scale
-        && node.GetTransform().SetLocalTransform(position, rotation, *scale);
-    }
-    const auto parent = ParentWorldMatrix(node);
-    const auto world = LiveWorldMatrix(node);
-    const auto local_scale = node.GetTransform().GetLocalScale();
-    if (!parent || !world || !local_scale) {
-      return false;
-    }
-    glm::vec3 current_position;
-    glm::quat current_rotation;
-    glm::vec3 world_scale;
-    if (!transforms::TryDecomposeTransform(
-          *world, current_position, current_rotation, world_scale)) {
-      return false;
-    }
-
-    // Use the same world rotation decomposition as the scene camera resolver.
-    // Full matrices preserve nonuniform parent scaling. Supplying the original
-    // local scale signs selects a compatible local rotation without changing
-    // the authored scale (including mirrored camera transforms).
-    const auto desired_world = glm::translate(glm::mat4(1.0F), position)
-      * glm::mat4_cast(rotation) * glm::scale(glm::mat4(1.0F), world_scale);
-    const auto local = glm::inverse(*parent) * desired_world
-      * glm::scale(glm::mat4(1.0F), glm::sign(*local_scale));
-    glm::vec3 local_position;
-    glm::quat local_rotation;
-    glm::vec3 unused_scale;
-    if (!transforms::TryDecomposeTransform(
-          local, local_position, local_rotation, unused_scale)) {
-      return false;
-    }
-    return node.GetTransform().SetLocalTransform(
-      local_position, local_rotation, *local_scale);
+    auto transform = node.GetTransform();
+    const auto place = transform.ComputeLocalPlace(position, rotation);
+    return place
+      && transform.SetLocalTransform(
+        place->position, place->rotation, place->scale);
   }
 } // namespace
 
@@ -214,26 +133,12 @@ void OrbitCameraController::Update(
 void OrbitCameraController::SyncFromTransform(scene::SceneNode& node)
 {
   // Input/binding can run before the scene's world-transform cache refresh.
-  // Resolve the live local chain without forcing a scene-wide update.
-  glm::vec3 pos;
-  glm::quat rot;
-  if (!node.HasParent()) {
-    const auto local_position = node.GetTransform().GetLocalPosition();
-    const auto local_rotation = node.GetTransform().GetLocalRotation();
-    if (!local_position || !local_rotation) {
-      return;
-    }
-    pos = *local_position;
-    rot = *local_rotation;
-  } else {
-    const auto world = LiveWorldMatrix(node);
-    glm::vec3 scale;
-    if (!world || !transforms::TryDecomposeTransform(*world, pos, rot, scale)) {
-      LOG_F(ERROR, "Orbit camera '{}' has no resolvable world pose",
-        node.GetName());
-      return;
-    }
+  const auto place = node.GetTransform().ComputeWorldPlace();
+  if (!place) {
+    return;
   }
+  const auto pos = place->Position();
+  const auto rot = place->rotation;
 
   const glm::vec3 forward = rot * space::node::Forward;
   distance_ = std::max(min_distance_, glm::distance(pos, target_));

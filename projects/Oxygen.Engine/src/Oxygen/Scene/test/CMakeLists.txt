@@ -135,6 +135,7 @@ m_gtest_program(
     "Scene_revisions_test.cpp"
     "Scene_traversal_basic_test.cpp"
     "Scene_update_test.cpp"
+    "Scene_world_place_test.cpp"
 )
 add_test_scene_factory_dependencies(${META_MODULE_NAME}.SceneBasic.Tests)
 

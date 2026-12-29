@@ -45,10 +45,9 @@
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
-#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Types/SkyLightRuntimeState.h>
 
@@ -135,60 +134,15 @@ namespace {
     return rotation;
   }
 
-  auto WorldRotationFromLocalTransforms(scene::SceneNode& node)
-    -> std::optional<glm::quat>
-  {
-    const auto local_rotation = node.GetTransform().GetLocalRotation();
-    if (!local_rotation.has_value()) {
-      return std::nullopt;
-    }
-    if (const auto flags = node.GetFlags().Get(); flags.has_value()
-      && flags->GetEffectiveValue(
-        scene::SceneNodeFlags::kIgnoreParentTransform)) {
-      return local_rotation;
-    }
-    auto parent = node.GetParent();
-    if (!parent.has_value()) {
-      return local_rotation;
-    }
-    const auto parent_rotation = WorldRotationFromLocalTransforms(*parent);
-    if (!parent_rotation.has_value()) {
-      return std::nullopt;
-    }
-    return *parent_rotation * *local_rotation;
-  }
-
-  auto ComputeLocalRotationForWorldDirection(
-    scene::SceneNode& node, const glm::vec3& direction_ws) -> glm::quat
-  {
-    const glm::quat desired_world_rotation
-      = RotationFromDirection(direction_ws);
-    if (const auto flags = node.GetFlags().Get(); flags.has_value()
-      && flags->GetEffectiveValue(
-        scene::SceneNodeFlags::kIgnoreParentTransform)) {
-      return desired_world_rotation;
-    }
-    auto parent_opt = node.GetParent();
-    if (!parent_opt.has_value()) {
-      return desired_world_rotation;
-    }
-
-    const auto parent_world_rotation
-      = WorldRotationFromLocalTransforms(*parent_opt);
-    if (!parent_world_rotation.has_value()) {
-      return desired_world_rotation;
-    }
-
-    return glm::normalize(
-      glm::inverse(*parent_world_rotation) * desired_world_rotation);
-  }
-
   auto ApplyLightDirectionWorldSpace(
     scene::SceneNode& node, const glm::vec3& direction_ws) -> void
   {
     auto transform = node.GetTransform();
-    transform.SetLocalRotation(
-      ComputeLocalRotationForWorldDirection(node, direction_ws));
+    // Only the rotation counts.
+    if (const auto place = transform.ComputeLocalPlace(
+          Vec3 { 0.0F }, RotationFromDirection(direction_ws))) {
+      transform.SetLocalRotation(place->rotation);
+    }
   }
 
   //! The light that has the role of the sun, also when it is off.
@@ -4372,10 +4326,10 @@ auto EnvironmentSettingsService::BindSceneSun(const bool adopt_scene_values)
       sun_illuminance_lx_ = light->get().GetIntensityLux();
       sun_source_angle_deg_ = light->get().GetAngularSizeRadians() * kRadToDeg;
       sun_use_temperature_ = false;
-      if (const auto world_rotation
-        = WorldRotationFromLocalTransforms(sun_light_node_)) {
+      if (const auto place
+        = sun_light_node_.GetTransform().ComputeWorldPlace()) {
         const auto direction_to_light
-          = glm::normalize(-(*world_rotation * space::node::Forward));
+          = glm::normalize(-(place->rotation * space::node::Forward));
         sun_azimuth_deg_
           = std::atan2(direction_to_light.y, direction_to_light.x) * kRadToDeg;
         if (sun_azimuth_deg_ < 0.0F) {

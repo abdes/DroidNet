@@ -40,6 +40,7 @@
 #include <Oxygen/Scene/SettingsInterface.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::data {
@@ -602,17 +603,28 @@ public:
   //! Gets the world transformation matrix.
   OXGN_SCN_NDAPI auto GetWorldMatrix() const noexcept -> std::optional<Mat4>;
 
-  //! Extracts the world-space position from the cached world transformation
-  //! matrix.
+  //! Gets the position in the world.
   OXGN_SCN_NDAPI auto GetWorldPosition() const noexcept -> std::optional<Vec3>;
 
-  //! Extracts the world-space rotation from the cached world transformation
-  //! matrix.
+  //! Gets the rotation in the world. See WorldPlace for a node that is askew.
   OXGN_SCN_NDAPI auto GetWorldRotation() const noexcept -> std::optional<Quat>;
 
-  //! Extracts the world-space scale from the cached world transformation
-  //! matrix.
+  //! Gets the scale in the world. See WorldPlace for a node that is askew.
   OXGN_SCN_NDAPI auto GetWorldScale() const noexcept -> std::optional<Vec3>;
+
+  //=== World Transform Right Now ===----------------------------------------//
+
+  // For who cannot wait for the update of the scene. They work with all edits
+  // made so far, and go up through all parents each time.
+
+  //! Computes where the node is in the world. Nothing when it is gone.
+  OXGN_SCN_NDAPI auto ComputeWorldPlace() const noexcept
+    -> std::optional<WorldPlace>;
+
+  //! Computes how the node has to stand below its parent, to be at a position
+  //! in the world with a rotation. It keeps its scale. Nothing when it is gone.
+  OXGN_SCN_NDAPI auto ComputeLocalPlace(const Vec3& world_position,
+    const Quat& world_rotation) const noexcept -> std::optional<LocalPlace>;
 
   //=== Scene-Aware Transform Operations ===----------------------------------//
 

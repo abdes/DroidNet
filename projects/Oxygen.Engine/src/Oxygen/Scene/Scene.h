@@ -31,6 +31,7 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/Revisions.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen {
@@ -766,12 +767,17 @@ private:
   auto CountLight(SceneNodeImpl& node) -> void;
 
   //! Where a node stands in the world, with all edits made so far.
-  struct WorldPlace;
   [[nodiscard]] auto ComputeWorldPlace(const SceneNodeImpl& node) const
     -> WorldPlace;
-  //! Gives a node the local transform with which it stands at a place in the
-  //! world, below the parent that it has now.
-  auto StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void;
+  //! The same for what the node hangs on.
+  [[nodiscard]] auto ComputeParentPlace(const SceneNodeImpl& node) const
+    -> WorldPlace;
+  //! How a node has to stand below the parent that it has now, to be at a place
+  //! in the world.
+  [[nodiscard]] auto ComputeLocalPlace(
+    const SceneNodeImpl& node, const WorldPlace& world) const -> LocalPlace;
+  //! Puts a node at a place in the world, below the parent that it has now.
+  auto StandAt(SceneNodeImpl& node, const WorldPlace& world) const -> void;
 
   //! The node, for the scene itself to edit; null when it is gone, and then
   //! \p node is invalidated. An invalid node is a caller bug.

@@ -14,11 +14,11 @@
 #include <Oxygen/Physics/Handles.h>
 #include <Oxygen/Physics/PhysicsError.h>
 #include <Oxygen/Physics/Query/Raycast.h>
-#include <Oxygen/PhysicsModule/Internal/NodePlace.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
 namespace oxygen::physics {
 
@@ -37,8 +37,9 @@ namespace {
   auto StartAtNode(const scene::SceneNode& node, const Settings& settings)
     -> Desc
   {
-    const auto place = internal::ComputeWorldPlace(node);
-    return Desc { settings, place.position, place.rotation };
+    const auto place
+      = node.GetTransform().ComputeWorldPlace().value_or(scene::WorldPlace {});
+    return Desc { settings, place.Position(), place.rotation };
   }
 
 } // namespace

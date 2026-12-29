@@ -39,12 +39,12 @@
 #include <Oxygen/Physics/System/IVehicleApi.h>
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/CookedScenePhysics.h>
-#include <Oxygen/PhysicsModule/Internal/NodePlace.h>
 #include <Oxygen/PhysicsModule/Internal/SceneCreation.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
 namespace oxygen::physics::internal {
 
@@ -83,6 +83,13 @@ namespace {
   {
     return Refused(binding,
       fmt::format("is refused by the simulation: {}", to_string(error)));
+  }
+
+  //! Where a node is, with all that was written since the last update.
+  auto WorldPlaceOf(const scene::SceneNode& node) -> scene::WorldPlace
+  {
+    return node.GetTransform().ComputeWorldPlace().value_or(
+      scene::WorldPlace {});
   }
 
   //! Refuses `settings` when the simulation would, and names the reason.
@@ -425,7 +432,7 @@ namespace {
       }
 
       auto node = NodeAt(record.node_index);
-      const auto place = ComputeWorldPlace(node);
+      const auto place = WorldPlaceOf(node);
       auto desc = softbody::SoftBodyDesc {
         .material_params = {
           .damping = record.global_damping,
@@ -438,7 +445,7 @@ namespace {
           .tether_max_distance_multiplier
           = record.tether_max_distance_multiplier,
         },
-        .initial_position = place.position,
+        .initial_position = place.Position(),
         .initial_rotation = place.rotation,
         .settings_blob = *settings,
         .collision_layer = CollisionLayer { record.collision_layer },
@@ -645,7 +652,7 @@ namespace {
     {
       auto wheels = std::vector<vehicle::VehicleWheelDesc> {};
       auto places = std::vector {
-        ComputeWorldPlace(NodeAt(vehicle.node_index)).position,
+        WorldPlaceOf(NodeAt(vehicle.node_index)).Position(),
       };
       // The reader has checked that the slice lies in the table.
       for (const auto& record :
@@ -669,7 +676,7 @@ namespace {
           return Refused(binding,
             fmt::format("has the wheel node {} on an unknown side", index));
         }
-        const auto place = ComputeWorldPlace(NodeAt(index)).position;
+        const auto place = WorldPlaceOf(NodeAt(index)).Position();
         if (std::ranges::any_of(places, [&place](const Vec3& other) -> bool {
               return glm::distance(place, other) <= kSamePlace;
             })) {

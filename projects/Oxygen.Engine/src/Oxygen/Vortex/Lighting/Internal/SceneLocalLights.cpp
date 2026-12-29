@@ -58,7 +58,7 @@ auto SceneLocalLights::Prepare() -> void
     return;
   }
   const auto outdated = LightPreFilter(*scene, prepared_);
-  LightResolveStage(*scene, outdated, prepared_, rows_, active_);
+  LightResolveStage(outdated, prepared_, rows_, active_);
   // Those that wait are looked at again, whatever the scene says then.
   seen_ = outdated.some_wait ? std::nullopt : std::optional { now };
 }

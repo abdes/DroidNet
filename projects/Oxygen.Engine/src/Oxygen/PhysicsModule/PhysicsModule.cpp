@@ -60,7 +60,6 @@
 #include <Oxygen/Physics/System/IWorldApi.h>
 #include <Oxygen/Physics/World/WorldDesc.h>
 #include <Oxygen/PhysicsModule/CookedScenePhysics.h>
-#include <Oxygen/PhysicsModule/Internal/NodePlace.h>
 #include <Oxygen/PhysicsModule/Internal/SceneCreation.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scene/Scene.h>
@@ -460,11 +459,12 @@ auto PhysicsModule::ApplyWorldPoseToNode(const scene::NodeHandle& node_handle,
     expected_character_transform_updates_.insert(node_handle);
   }
 
-  const auto [local_position, local_rotation]
-    = internal::ToLocalPose(*node, world_position, world_rotation);
-  const auto pos_ok = node->GetTransform().SetLocalPosition(local_position);
-  const auto rot_ok = node->GetTransform().SetLocalRotation(local_rotation);
-  return pos_ok && rot_ok;
+  auto transform = node->GetTransform();
+  const auto place
+    = transform.ComputeLocalPlace(world_position, world_rotation);
+  return place
+    && transform.SetLocalTransform(
+      place->position, place->rotation, place->scale);
 }
 
 auto PhysicsModule::ConsumeSceneEvents() -> std::vector<ScenePhysicsEvent>
@@ -687,10 +687,14 @@ auto PhysicsModule::ResolveKinematicTarget(scene::Scene& scene,
   // The world transforms are those of the last update, and the node may have
   // been written since. The local transforms are always up to date, which is
   // also what the pull of dynamic bodies works with.
-  const auto place = internal::ComputeWorldPlace(*node);
+  const auto place = node->GetTransform().ComputeWorldPlace();
+  if (!place) {
+    diagnostics_.kinematic_push_skipped_missing_node += 1;
+    return std::nullopt;
+  }
   auto target = KinematicTarget { .body_id = binding->body_id };
-  target.position = place.position;
-  target.rotation = place.rotation;
+  target.position = place->Position();
+  target.rotation = place->rotation;
   return target;
 }
 
@@ -869,11 +873,13 @@ auto PhysicsModule::PullRigidBodies(scene::Scene& scene) -> void
       expected_character_transform_updates_.insert(*node_handle);
     }
 
-    const auto [local_position, local_rotation]
-      = internal::ToLocalPose(*node, transform.position, transform.rotation);
-    const auto pos_ok = node->GetTransform().SetLocalPosition(local_position);
-    const auto rot_ok = node->GetTransform().SetLocalRotation(local_rotation);
-    if (!(pos_ok && rot_ok)) {
+    auto node_transform = node->GetTransform();
+    const auto place = node_transform.ComputeLocalPlace(
+      transform.position, transform.rotation);
+    const auto is_done = place
+      && node_transform.SetLocalTransform(
+        place->position, place->rotation, place->scale);
+    if (!is_done) {
       diagnostics_.scene_pull_skipped_missing_node += 1;
       continue;
     }
@@ -913,13 +919,12 @@ auto PhysicsModule::PullSoftBodies(scene::Scene& scene) -> void
       continue;
     }
 
-    // It gives no rotation, so the node keeps the one that it has now.
-    const auto world_rotation = internal::ComputeWorldPlace(*node).rotation;
-    const auto [local_position, local_rotation] = internal::ToLocalPose(
-      *node, soft_state_result.value().center_of_mass, world_rotation);
-    const auto pos_ok = node->GetTransform().SetLocalPosition(local_position);
-    const auto rot_ok = node->GetTransform().SetLocalRotation(local_rotation);
-    if (!(pos_ok && rot_ok)) {
+    // It gives no rotation, so the node keeps the one that it has.
+    auto node_transform = node->GetTransform();
+    const auto place = node_transform.ComputeLocalPlace(
+      soft_state_result.value().center_of_mass,
+      Quat { 1.0F, 0.0F, 0.0F, 0.0F });
+    if (!place || !node_transform.SetLocalPosition(place->position)) {
       diagnostics_.scene_pull_skipped_missing_node += 1;
       continue;
     }

@@ -56,8 +56,7 @@ OXGN_VRTX_NDAPI auto LightPreFilter(
   const scene::Scene& scene, const PreparedLights& prepared) -> OutdatedLights;
 
 //! Makes the rows of these lights, and puts those that shine into the list.
-OXGN_VRTX_API auto LightResolveStage(const scene::Scene& scene,
-  const OutdatedLights& outdated, PreparedLights& prepared, LightRows& rows,
-  ActiveLights& active) -> void;
+OXGN_VRTX_API auto LightResolveStage(const OutdatedLights& outdated,
+  PreparedLights& prepared, LightRows& rows, ActiveLights& active) -> void;
 
 } // namespace oxygen::vortex::lighting::internal

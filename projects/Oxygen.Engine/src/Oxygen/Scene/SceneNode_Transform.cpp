@@ -11,9 +11,14 @@
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Scene/Detail/SceneNode_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/TransformComponent.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
+using oxygen::scene::LocalPlace;
 using oxygen::scene::SceneNode;
+using oxygen::scene::WorldPlace;
 using oxygen::scene::detail::TransformComponent;
 
 namespace {
@@ -207,6 +212,32 @@ auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
 {
   return ReadWorld<Vec3>(
     owner_->Read<TransformComponent>(), &TransformComponent::GetWorldScale);
+}
+
+auto SceneNode::Transform::ComputeWorldPlace() const noexcept
+  -> std::optional<WorldPlace>
+{
+  const auto scene = owner_->scene_weak_.lock();
+  const auto node = owner_->GetImpl();
+  if (scene == nullptr || !node) {
+    return std::nullopt;
+  }
+  return scene->ComputeWorldPlace(*node);
+}
+
+auto SceneNode::Transform::ComputeLocalPlace(const Vec3& world_position,
+  const Quat& world_rotation) const noexcept -> std::optional<LocalPlace>
+{
+  const auto scene = owner_->scene_weak_.lock();
+  const auto node = owner_->GetImpl();
+  if (scene == nullptr || !node) {
+    return std::nullopt;
+  }
+  auto wanted = WorldPlace { .rotation = world_rotation };
+  wanted.matrix[3] = { world_position, 1.0F };
+  auto place = scene->ComputeLocalPlace(*node, wanted);
+  place.scale = node->get().GetComponent<TransformComponent>().GetLocalScale();
+  return place;
 }
 
 /*!

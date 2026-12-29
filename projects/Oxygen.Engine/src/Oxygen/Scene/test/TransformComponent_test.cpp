@@ -15,11 +15,13 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::TypeId;
 using oxygen::scene::SceneNode;
+using oxygen::scene::WorldPlace;
 using oxygen::scene::detail::TransformComponent;
 using oxygen::scene::testing::OpenScene;
 
@@ -67,13 +69,13 @@ public:
     EXPECT_TRUE(node_.GetTransform().Scale(factor));
   }
 
-  auto UpdateWorldTransform(const Mat4& parent) -> void
+  auto UpdateWorldTransform(const WorldPlace& parent) -> void
   {
     Component().UpdateWorldTransform(parent);
   }
   auto UpdateWorldTransformAsRoot() -> void
   {
-    Component().UpdateWorldTransformAsRoot();
+    Component().UpdateWorldTransform();
   }
 
   [[nodiscard]] auto GetLocalPosition() -> Vec3
@@ -506,8 +508,10 @@ NOLINT_TEST_F(TransformComponentTest,
   UpdateWorldTransformWithParent_ComputesCorrectWorldMatrix)
 {
   // Arrange: Set up parent transform and local transform
-  constexpr auto parent_transform = glm::translate(
-    TransformComponent::Mat4 { 1.0F }, MakeVec3(10.0F, 20.0F, 30.0F));
+  const auto parent_transform = WorldPlace {
+    .matrix = glm::translate(
+      TransformComponent::Mat4 { 1.0F }, MakeVec3(10.0F, 20.0F, 30.0F)),
+  };
   constexpr auto position = MakeVec3(1.0F, 2.0F, 3.0F);
   component_->SetLocalPosition(position);
 
@@ -520,7 +524,7 @@ NOLINT_TEST_F(TransformComponentTest,
   // Assert: World matrix should be parent * local
   const auto world_matrix = component_->GetWorldMatrix();
   const auto local_matrix = component_->GetLocalMatrix();
-  const auto expected_world_matrix = parent_transform * local_matrix;
+  const auto expected_world_matrix = parent_transform.matrix * local_matrix;
   ExpectMat4Near(world_matrix, expected_world_matrix);
 }
 
@@ -549,8 +553,10 @@ NOLINT_TEST_F(
   // Arrange: Set up parent and local positions
   constexpr auto parent_position = MakeVec3(10.0F, 20.0F, 30.0F);
   constexpr auto local_position = MakeVec3(1.0F, 2.0F, 3.0F);
-  constexpr auto parent_transform
-    = glm::translate(TransformComponent::Mat4 { 1.0F }, parent_position);
+  const auto parent_transform = WorldPlace {
+    .matrix
+    = glm::translate(TransformComponent::Mat4 { 1.0F }, parent_position),
+  };
 
   component_->SetLocalPosition(local_position);
   component_->UpdateWorldTransform(parent_transform);
@@ -597,8 +603,10 @@ NOLINT_TEST_F(TransformComponentTest, GetWorldScale_IncorporatesParentScale)
   // Arrange: Set up parent and local scales
   constexpr auto parent_scale = MakeVec3(2.0F, 2.0F, 2.0F);
   constexpr auto local_scale = MakeVec3(0.5F, 3.0F, 1.0F);
-  const auto parent_transform
-    = glm::scale(TransformComponent::Mat4 { 1.0F }, parent_scale);
+  const auto parent_transform = WorldPlace {
+    .matrix = glm::scale(TransformComponent::Mat4 { 1.0F }, parent_scale),
+    .scale = parent_scale,
+  };
 
   component_->SetLocalScale(local_scale);
   component_->UpdateWorldTransform(parent_transform);
@@ -608,8 +616,7 @@ NOLINT_TEST_F(TransformComponentTest, GetWorldScale_IncorporatesParentScale)
 
   // Assert: World scale should combine parent and local scales
   constexpr auto expected_world_scale = parent_scale * local_scale;
-  ExpectVec3Near(world_scale, expected_world_scale,
-    1e-4F); // Slightly higher tolerance for matrix decomposition
+  ExpectVec3Near(world_scale, expected_world_scale);
 }
 
 //------------------------------------------------------------------------------
@@ -630,20 +637,6 @@ NOLINT_TEST_F(TransformComponentTest, GetWorldData_RequiresUpdateCall)
   EXPECT_DEATH(
     { [[maybe_unused]] auto ws = component_->GetWorldScale(); },
     "UpdateWorldTransform.*never been called");
-}
-
-NOLINT_TEST_F(TransformComponentTest,
-  MatrixDecomposition_HandlesDecompositionIssuesGracefully)
-{
-  // Arrange: Set up problematic matrix (zero scale on one axis)
-  component_->SetLocalScale(MakeVec3(0.0F, 1.0F, 1.0F));
-  component_->UpdateWorldTransformAsRoot();
-
-  // Act & Assert: Should not crash and return reasonable fallback values
-  EXPECT_NO_FATAL_FAILURE({
-    [[maybe_unused]] auto world_rotation = component_->GetWorldRotation();
-    [[maybe_unused]] auto world_scale = component_->GetWorldScale();
-  });
 }
 
 NOLINT_TEST_F(
@@ -692,7 +685,11 @@ NOLINT_TEST_F(TransformComponentTest,
   component_->SetLocalTransform(local_position, local_rotation, local_scale);
 
   // Act: Update with parent transform
-  component_->UpdateWorldTransform(parent_matrix);
+  component_->UpdateWorldTransform({
+    .matrix = parent_matrix,
+    .rotation = parent_rotation,
+    .scale = parent_scale,
+  });
 
   // Assert: World matrix should be correctly computed
   auto world_matrix = component_->GetWorldMatrix();

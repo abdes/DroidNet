@@ -4,19 +4,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <cmath>
 #include <cstdint>
 #include <span>
 #include <tuple>
 #include <vector>
 
 #include "Scene.h"
-#include <glm/ext/quaternion_common.hpp>
-#include <glm/ext/quaternion_geometric.hpp>
-#include <glm/matrix.hpp>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Core/Constants.h>
+#include <Oxygen/Scene/Detail/Places.h>
 #include <Oxygen/Scene/Detail/Scene_safecall_impl.h> // IWYU pragma: keep
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
@@ -25,11 +21,14 @@
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
+using oxygen::scene::LocalPlace;
 using oxygen::scene::Scene;
+using oxygen::scene::WorldPlace;
+using oxygen::scene::detail::ToLocal;
+using oxygen::scene::detail::ToWorld;
 using oxygen::scene::detail::TransformComponent;
-using Vec3 = TransformComponent::Vec3;
-using Quat = TransformComponent::Quat;
 
 //------------------------------------------------------------------------------
 // Scene Node Reparenting Implementation
@@ -81,14 +80,6 @@ auto Scene::WouldCreateCycle(
   return false;
 }
 
-//! Position, rotation and scale in the world. The matrix is exact. Rotation and
-//! scale are exact as long as no node above is scaled unevenly and turned.
-struct Scene::WorldPlace {
-  TransformComponent::Mat4 matrix { 1.0F };
-  Quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
-  Vec3 scale { 1.0F };
-};
-
 namespace {
 
 //! Whether a node ignores its parent once the pending edits have taken effect.
@@ -100,68 +91,45 @@ auto WillIgnoreParent(const oxygen::scene::SceneNodeImpl& node) -> bool
                               : flags.GetEffectiveValue(kFlag);
 }
 
-//! A scale of zero cannot be undone, and is left out.
-auto UndoScale(const Vec3& scale) -> Vec3
-{
-  const auto undo = [](const float value) -> float {
-    return value != 0.0F ? 1.0F / value : 1.0F;
-  };
-  return { undo(scale.x), undo(scale.y), undo(scale.z) };
-}
-
 } // namespace
 
+//! The world itself, for a root and for a node that ignores its parent.
+auto Scene::ComputeParentPlace(const SceneNodeImpl& node) const -> WorldPlace
+{
+  const auto& parent = node.AsGraphNode().GetParent();
+  return parent.IsValid() && !WillIgnoreParent(node)
+    ? ComputeWorldPlace(GetNodeImplRef(parent))
+    : WorldPlace {};
+}
+
 /*!
- Multiplies the local transforms of the node and of all above it. The cached
- world transforms cannot be used: they are those of the last `Update()`, and the
- node or one above it may have been moved since.
+ Puts the local places of the node and of all above it together. The places of
+ the last `Update()` cannot be used: the node or one above it may have been
+ moved since.
 */
 auto Scene::ComputeWorldPlace(const SceneNodeImpl& node) const -> WorldPlace
 {
-  auto place = WorldPlace {};
-  const auto* current = &node;
-  while (current != nullptr) {
-    const auto& transform = current->GetComponent<TransformComponent>();
-    place.matrix = transform.GetLocalMatrix() * place.matrix;
-    place.rotation = transform.GetLocalRotation() * place.rotation;
-    place.scale = transform.GetLocalScale() * place.scale;
-
-    const auto& parent = current->AsGraphNode().GetParent();
-    const auto has_parent = parent.IsValid() && !WillIgnoreParent(*current);
-    current = has_parent ? &GetNodeImplRef(parent) : nullptr;
-  }
-  return place;
+  return ToWorld(ComputeParentPlace(node),
+    node.GetComponent<TransformComponent>().GetLocalPlace());
 }
 
 /*!
- Works with the parent as it is edited now. Below a parent that is scaled
- unevenly and turned against the node, no local transform gives the same shape:
- the position is right, rotation and scale are close.
+ Below a parent that is scaled unevenly and turned against the node, no local
+ transform gives the same shape: the position is right, rotation and scale are
+ close.
 */
-auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void
+auto Scene::ComputeLocalPlace(
+  const SceneNodeImpl& node, const WorldPlace& world) const -> LocalPlace
 {
-  auto parent_place = WorldPlace {};
-  if (const auto& parent = node.AsGraphNode().GetParent();
-    parent.IsValid() && !WillIgnoreParent(node)) {
-    parent_place = ComputeWorldPlace(GetNodeImplRef(parent));
-  }
+  return ToLocal(ComputeParentPlace(node), world);
+}
 
-  const auto undo_rotation = glm::inverse(parent_place.rotation);
-  const auto undo_scale = UndoScale(parent_place.scale);
-  const auto world_position = Vec3 { place.matrix[3] };
-
-  const auto can_be_inverted
-    = std::isnormal(glm::determinant(parent_place.matrix));
-  const auto local_position = can_be_inverted
-    ? Vec3 { glm::inverse(parent_place.matrix)
-        * glm::vec4 { world_position, 1.0F } }
-    : undo_scale
-      * (undo_rotation * (world_position - Vec3 { parent_place.matrix[3] }));
-
-  // Whoever calls this notes the new parent.
+auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& world) const -> void
+{
+  const auto place = ComputeLocalPlace(node, world);
+  // Whoever calls this notes the new parent, and the place with it.
   std::ignore = node.GetComponent<TransformComponent>().SetLocalTransform(
-    detail::WriteKey {}, local_position,
-    glm::normalize(undo_rotation * place.rotation), undo_scale * place.scale);
+    detail::WriteKey {}, place.position, place.rotation, place.scale);
 }
 
 /*!
@@ -201,7 +169,7 @@ auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& place) const -> void
 
  @see ReparentNode() for moving nodes to specific parents
  @see UnlinkNode() for the underlying hierarchy unlinking operation
- @see StandAt() for the transform preservation implementation
+ @see ComputeLocalPlace() for how the transform is preserved
 */
 auto Scene::MakeNodeRoot(
   SceneNode& node, bool preserve_world_transform) noexcept -> bool
@@ -319,7 +287,7 @@ auto Scene::MakeNodesRoot(std::span<SceneNode> nodes,
 
  @see MakeNodeRoot() for moving nodes to become root nodes
  @see LinkChild() for the underlying hierarchy linking operation
- @see StandAt() for the transform preservation implementation
+ @see ComputeLocalPlace() for how the transform is preserved
 */
 auto Scene::ReparentNode(SceneNode& node, SceneNode& new_parent,
   bool preserve_world_transform) noexcept -> bool

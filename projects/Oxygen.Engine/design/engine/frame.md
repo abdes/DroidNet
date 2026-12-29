@@ -160,8 +160,9 @@ together. The renderer does this, as its turn in this phase.
   its crane ends up asks for something that the next script may change again.
   And with forty scripts asking, the places would be computed forty times.
 
-Who needs a place earlier works it out for this one node, from the local places
-of its parents.
+Who needs a place earlier asks this one node to work it out, from the local
+places of its parents. The scene uses the same mathematics for this as in the
+[update](../runtime/scene-changes.md#places-in-the-world).
 [Physics does this](../physics/scene-and-simulation.md#beginning-and-end) when a
 new body has to stand where its node stands.
 

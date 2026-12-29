@@ -98,6 +98,7 @@ set(
   "Detail/NodeData.h"
   "Detail/PathMatcher.h"
   "Detail/PathParser.h"
+  "Detail/Places.h"
   "Detail/RenderableComponent.h"
   "Detail/RevisionCounter.h"
   "Detail/SceneNode_safecall_impl.h"
@@ -112,6 +113,7 @@ set(
   "Types/RuntimeScriptSlotId.h"
   "Types/SceneFlagEnum.h"
   "Types/Traversal.h"
+  "Types/WorldPlace.h"
 )
 
 set(
@@ -137,6 +139,7 @@ set(
   "Light/LightValidation.cpp"
   "Light/DirectionalLightResolver.cpp"
   "Detail/PathParser.cpp"
+  "Detail/Places.cpp"
   "Detail/RenderableComponent.cpp"
   "Detail/RenderablePolicies.cpp"
   "Detail/Scene_safecall_impl.cpp"

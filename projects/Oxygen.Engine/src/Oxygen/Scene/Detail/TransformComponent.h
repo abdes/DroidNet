@@ -12,6 +12,7 @@
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::scene::detail {
@@ -26,17 +27,16 @@ OXYGEN_DIAGNOSTIC_DISABLE_CLANG("-Wpadded")
 //! performance optimization.
 /*!
  The TransformComponent stores transformation data using the standard TRS
- (Translation-Rotation-Scale) decomposition and provides efficient
- local-to-world space conversion through dirty tracking and lazy matrix
- evaluation. Supports parent-child hierarchical relationships for scene graph
- operations.
+ (Translation-Rotation-Scale) decomposition, and the place in the world that the
+ last update of the scene has computed from it. To read a place in the world
+ computes nothing.
 
  __Key features__
 
  - Stores position (translation), rotation (quaternion), and scale as separate
    components.
- - Lazy world matrix computation with dirty tracking for performance.
- - Hierarchical transform inheritance via UpdateWorldTransform().
+ - Matrix, rotation and scale in the world are computed together, once in an
+   update, from those of the parent. See WorldPlace.
  - SIMD-optimized GLM operations with 16-byte aligned data members.
  - Whoever has the component can read it. What changes it asks for a `WriteKey`,
    which comes only from `SceneNode::Transform` and from the scene.
@@ -142,27 +142,47 @@ public:
     return has_world_transform_;
   }
 
-  //! Gets the world transformation matrix of the last update. What was written
-  //! since is not in it.
-  OXGN_SCN_NDAPI auto GetWorldMatrix() const -> const Mat4&;
+  //! Gets the place in the world of the last update. What was written since is
+  //! not in it.
+  OXGN_SCN_NDAPI auto GetWorldPlace() const -> const WorldPlace&;
 
-  //! Updates world transform from parent's world matrix (used by scene
-  //! graph). True when it came out differently.
-  OXGN_SCN_API auto UpdateWorldTransform(const Mat4& parent_world_matrix)
-    -> bool;
+  //! The matrix of this place.
+  [[nodiscard]] auto GetWorldMatrix() const -> const Mat4&
+  {
+    return GetWorldPlace().matrix;
+  }
 
-  //! Updates world transform for root nodes (no parent). True when it came out
-  //! differently.
-  OXGN_SCN_API auto UpdateWorldTransformAsRoot() -> bool;
+  //! The position of this place.
+  [[nodiscard]] auto GetWorldPosition() const -> Vec3
+  {
+    return GetWorldPlace().Position();
+  }
 
-  //! Extracts the world-space position from the world transformation matrix.
-  OXGN_SCN_NDAPI auto GetWorldPosition() const -> Vec3;
+  //! The rotation of this place.
+  [[nodiscard]] auto GetWorldRotation() const -> const Quat&
+  {
+    return GetWorldPlace().rotation;
+  }
 
-  //! Extracts the world-space rotation from the world transformation matrix.
-  OXGN_SCN_NDAPI auto GetWorldRotation() const -> Quat;
+  //! The scale of this place. Negative along an axis that is mirrored.
+  [[nodiscard]] auto GetWorldScale() const -> const Vec3&
+  {
+    return GetWorldPlace().scale;
+  }
 
-  //! Extracts the world-space scale from the world transformation matrix.
-  OXGN_SCN_NDAPI auto GetWorldScale() const -> Vec3;
+  //! Computes the place in the world below a parent, or as a root (used by
+  //! scene graph). True when it came out differently.
+  OXGN_SCN_API auto UpdateWorldTransform(const WorldPlace& parent = {}) -> bool;
+
+  //! Position, rotation and scale, as seen from the parent.
+  [[nodiscard]] auto GetLocalPlace() const -> LocalPlace
+  {
+    return {
+      .position = local_position_,
+      .rotation = local_rotation_,
+      .scale = local_scale_,
+    };
+  }
 
   //! Computes the local transformation matrix from TRS components.
   OXGN_SCN_NDAPI auto GetLocalMatrix() const -> Mat4;
@@ -212,7 +232,6 @@ private:
   template <typename NotedChange>
   auto Take(const Vec3& position, const Quat& rotation,
     const Vec3& scale) noexcept -> WriteResult<NotedChange>;
-  auto TakeWorldMatrix(const Mat4& world_matrix) -> bool;
 
   //! Local position (translation) component in local coordinate space.
   alignas(16) Vec3 local_position_ { 0.0F, 0.0F, 0.0F };
@@ -223,9 +242,8 @@ private:
   //! Local scale component (multiplicative scale factors per axis).
   alignas(16) Vec3 local_scale_ { 1.0F, 1.0F, 1.0F };
 
-  //! Cached world transformation matrix (lazy-computed, mutable for const
-  //! access).
-  alignas(16) mutable Mat4 world_matrix_ { 1.0F };
+  //! What the last update has computed.
+  alignas(16) WorldPlace world_place_ {};
 
   ObjectMetadata* meta_data_ { nullptr };
 

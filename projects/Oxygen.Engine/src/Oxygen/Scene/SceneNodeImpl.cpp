@@ -238,9 +238,9 @@ auto SceneNodeImpl::UpdateTransforms(const Scene& scene) -> bool
     const auto& parent_transform
       = parent_impl.GetComponent<TransformComponent>();
     is_different
-      = transform.UpdateWorldTransform(parent_transform.GetWorldMatrix());
+      = transform.UpdateWorldTransform(parent_transform.GetWorldPlace());
   } else {
-    is_different = transform.UpdateWorldTransformAsRoot();
+    is_different = transform.UpdateWorldTransform();
   }
 
   // Update the Renderable component

@@ -8,18 +8,28 @@
 #include <bit>
 #include <cstdint>
 
-#include <glm/ext/matrix_transform.hpp>
-#include <glm/fwd.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vector_relational.hpp>
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/matrix_decompose.hpp>
 
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Scene/Detail/Places.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
+using oxygen::scene::WorldPlace;
 using oxygen::scene::detail::TransformComponent;
+
+namespace {
+
+//! Compares bit by bit, so that the slowest movement counts.
+template <typename T> auto AreSameBits(const T& left, const T& right) -> bool
+{
+  using Bits = std::array<std::uint32_t, sizeof(T) / sizeof(std::uint32_t)>;
+  return std::bit_cast<Bits>(left) == std::bit_cast<Bits>(right);
+}
+
+} // namespace
 
 /*!
  Updates position, rotation, and scale simultaneously. This is more efficient
@@ -171,13 +181,7 @@ auto TransformComponent::Take(const Vec3& position, const Quat& rotation,
  */
 auto TransformComponent::GetLocalMatrix() const -> Mat4
 {
-  // Compose TRS matrix: T * R * S
-  const Mat4 translation_matrix
-    = glm::translate(Mat4 { 1.0F }, local_position_);
-  const Mat4 rotation_matrix = glm::mat4_cast(local_rotation_);
-  const Mat4 scale_matrix = glm::scale(Mat4 { 1.0F }, local_scale_);
-
-  return translation_matrix * rotation_matrix * scale_matrix;
+  return ToWorld({}, GetLocalPlace()).matrix;
 }
 
 /*!
@@ -185,111 +189,34 @@ auto TransformComponent::GetLocalMatrix() const -> Mat4
  frame. This is what the last time has given, also when the node was written
  since: then all places that are read in a frame are of one moment.
 
- @return Const reference to the 4x4 world transformation matrix.
+ @return Const reference to matrix, rotation and scale in the world.
  @note Aborts when no update has seen the component, see HasWorldTransform().
 */
-auto TransformComponent::GetWorldMatrix() const -> const Mat4&
+auto TransformComponent::GetWorldPlace() const -> const WorldPlace&
 {
   CHECK_F(has_world_transform_,
     "no place in the world for node `{}`: UpdateWorldTransform() has never "
     "been called",
     meta_data_ ? meta_data_->GetName() : "unknown");
 
-  return world_matrix_;
+  return world_place_;
 }
 
 /*!
- Computes and caches the world matrix by concatenating the parent's world matrix
- with this object's local matrix. Called by scene management systems during
- hierarchical transform updates.
+ Called by the update of the scene, parents first. A root has no parent, and
+ stands in the world as it is.
 
- @param parent_world_matrix The parent object's world transformation matrix.
+ @param parent The place of the parent in the world.
  @note Clears the dirty flag after computation.
  */
-auto TransformComponent::UpdateWorldTransform(const Mat4& parent_world_matrix)
-  -> bool
+auto TransformComponent::UpdateWorldTransform(const WorldPlace& parent) -> bool
 {
-  return TakeWorldMatrix(parent_world_matrix * GetLocalMatrix());
-}
-
-/*!
- For root nodes that have no parent, the world matrix equals the local matrix.
- This is a convenience method that calls UpdateWorldTransform() with identity
- matrix.
-
- @note This should only be called for root nodes in the scene hierarchy.
- */
-auto TransformComponent::UpdateWorldTransformAsRoot() -> bool
-{
-  // For root nodes, world matrix equals local matrix (identity parent)
-  return TakeWorldMatrix(GetLocalMatrix());
-}
-
-/*!
- The matrices are compared bit by bit, so that the slowest movement counts.
-*/
-auto TransformComponent::TakeWorldMatrix(const Mat4& world_matrix) -> bool
-{
-  using Bits = std::array<std::uint32_t, sizeof(Mat4) / sizeof(std::uint32_t)>;
-  const bool is_different
-    = std::bit_cast<Bits>(world_matrix) != std::bit_cast<Bits>(world_matrix_);
-  world_matrix_ = world_matrix;
+  const auto place = ToWorld(parent, GetLocalPlace());
+  const bool is_different = !AreSameBits(place.matrix, world_place_.matrix)
+    || !AreSameBits(place.rotation, world_place_.rotation)
+    || !AreSameBits(place.scale, world_place_.scale);
+  world_place_ = place;
   is_dirty_ = false;
   has_world_transform_ = true;
   return is_different;
-}
-
-/*!
- @return World-space position vector (translation component of world matrix).
- */
-auto TransformComponent::GetWorldPosition() const -> Vec3
-{
-  const Mat4& world = GetWorldMatrix();
-  return Vec3 { world[3] };
-}
-
-/*!
- @return World-space rotation quaternion (rotation component of world matrix).
- @note Returns identity quaternion (1,0,0,0) if matrix decomposition fails.
- */
-auto TransformComponent::GetWorldRotation() const -> Quat
-{
-  const Mat4& world = GetWorldMatrix();
-
-  // Extract rotation from world matrix
-  Vec3 scale;
-  Quat rotation;
-  Vec3 translation;
-  Vec3 skew;
-  glm::vec4 perspective;
-
-  if (glm::decompose(world, scale, rotation, translation, skew, perspective)) {
-    return rotation;
-  }
-
-  // Fallback to identity if decomposition fails
-  return Quat { 1.0F, 0.0F, 0.0F, 0.0F };
-}
-
-/*!
- @return World-space scale vector (scale component of world matrix).
- @note Returns unit scale (1,1,1) if matrix decomposition fails.
- */
-auto TransformComponent::GetWorldScale() const -> Vec3
-{
-  const Mat4& world = GetWorldMatrix();
-
-  // Extract scale from world matrix
-  Vec3 scale;
-  Quat rotation;
-  Vec3 translation;
-  Vec3 skew;
-  glm::vec4 perspective;
-
-  if (glm::decompose(world, scale, rotation, translation, skew, perspective)) {
-    return scale;
-  }
-
-  // Fallback to unit scale if decomposition fails
-  return Vec3 { 1.0F, 1.0F, 1.0F };
 }
