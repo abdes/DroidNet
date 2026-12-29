@@ -10,7 +10,8 @@ using Oxygen.Editor.Projects.Mounts;
 
 namespace Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 
-/// <summary>Edits source precedence with the highest-priority source displayed first.</summary>
+/// <summary>Edits the order of the project's output and its libraries, the highest first. A library can use only what is below
+/// it; none replaces an asset of another.</summary>
 public sealed partial class ContentPriorityViewModel : ObservableObject
 {
     private readonly Dictionary<string, HashSet<string>> needs;

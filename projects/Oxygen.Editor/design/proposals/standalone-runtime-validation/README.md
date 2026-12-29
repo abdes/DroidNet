@@ -231,11 +231,10 @@ authored nodes.
 
 ### 6.2 Project and library roots
 
-Use the same saved low-to-high mount order as the preview: last mounted wins. A
-new library's default priority remains below project output and above older
-libraries; deliberate overrides retain their saved order. Validation must not
-sort roots alphabetically, rediscover all directories or invent another
-priority.
+Use the same saved low-to-high mount order as the preview. A new library's
+default priority is below project output and above older libraries, and it never
+replaces their assets. Validation must not sort roots alphabetically, rediscover
+all directories or invent another priority.
 
 Protect all root index, descriptor and shared resource files through existing
 output readers/file-handle leases. A project registration marker alone does not
@@ -249,11 +248,8 @@ kind requires its supported native loader and proof before admission.
 Reuse native Inspector plus the verified-hash derived cache for library
 dependency metadata. Project-authored values are compared to saved source. A
 source-less library has a distinct, explicitly labelled cooked baseline: verify
-dependency keys, winning root/content hash and loaded semantics against native
-inspection. Do not claim reconstruction of unavailable original authoring. An
-intentional library override is reported as such and uses that winning baseline;
-it does not silently count as preservation of the overridden project material's
-values.
+dependency keys, root/content hash and loaded semantics against native
+inspection. Do not claim reconstruction of unavailable original authoring.
 
 ### 6.3 Coordination and lock order
 
@@ -1089,8 +1085,7 @@ added.
       content, restored state, name matching or synthetic content.
 - [ ] Request/build/schema/root/file mismatches fail before affected native use.
 - [ ] Per-product expected state stays correct after partial/no-op cook and
-      deliberate library priority changes; unavailable source is labelled
-      honestly.
+      changes of the library order; unavailable source is labelled honestly.
 - [ ] The final V0.1 scope is covered; every required field passes
       saved/embedded/standalone semantic comparison.
 - [ ] Controlled static and Auto/field image cases pass unchanged tolerances,

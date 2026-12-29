@@ -172,10 +172,9 @@ availability; they provide records and changes.
 ### 7.4 Catalog Identity Limits
 
 `AssetRecord.Uri` selects a source descriptor, cooked asset, engine recipe or
-mounted source file. Optional `Generated`, `Cooked` and
-`OverriddenCookedSources` metadata describe the producer or indexed
-representation. Cooked metadata comes from native index records, not filename
-guesses.
+mounted source file. Optional `Generated` and `Cooked` metadata describe the
+producer or indexed representation. Cooked metadata comes from native index
+records, not filename guesses.
 
 Catalog records do not carry browser badges, dirty state, operation progress or
 runtime mount state. Editor adapters combine those facts with `ProjectContext`

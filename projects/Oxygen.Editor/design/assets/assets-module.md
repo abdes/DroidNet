@@ -390,11 +390,10 @@ the catalog reports a change to it
   display name and path, kind, primary and derived state, runtime availability,
   the source, descriptor and cooked files it has, its GUID, diagnostic codes and
   whether a picker may select it. Its properties add the import source of an
-  imported product, the cooked metadata it shows and the copies it overrides or
-  that override it, cook status and activity, and what the surfaces derive from
-  them: origin (`Engine`, `Package`, `Content`), `PrimaryBadge` and its tooltip,
-  `TypeDisplayName`, `CanCook`, `CanReimport` and `Information` (see 4 for the
-  badges).
+  imported product, the cooked metadata it shows, cook status and activity, and
+  what the surfaces derive from them: origin (`Engine`, `Package`, `Content`),
+  `PrimaryBadge` and its tooltip, `TypeDisplayName`, `CanCook`, `CanReimport`
+  and `Information` (see 4 for the badges).
 - `AssetKind`: `Folder`, `Material`, `Geometry`, `Scene`, `Texture`, `Image`,
   `ImportSettings`, `Model` (a model's source file, the model itself),
   `CookedData`, `CookedTable`, `Script`, `InputAction`, `InputMappingContext`,

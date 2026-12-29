@@ -21,7 +21,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock
                 VerticalAlignment="Center"
-                Text="Higher entries override lower entries."
+                Text="A library can use only what is below it."
                 TextWrapping="Wrap" />
             <dnc:ToolBar
                 Grid.Column="1"

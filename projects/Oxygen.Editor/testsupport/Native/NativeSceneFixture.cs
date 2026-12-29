@@ -33,7 +33,6 @@ using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.MaterialEditor;
 using Oxygen.Editor.Materials.Documents;
 using Oxygen.Editor.Projects;
-using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.SceneEditor;
@@ -77,7 +76,6 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     private readonly IOperationResultPublisher previewResults;
     private readonly ContentCookCoordinator materialCookCoordinator;
     private readonly Oxygen.Editor.ContentPipeline.Testing.NativeContentPipelineFixture materialPipeline;
-    private readonly Dictionary<FileSystemPath, (TestSession Session, ContentCookCoordinator Coordinator, Oxygen.Editor.ContentPipeline.Testing.NativeContentPipelineFixture Pipeline)> foreignMaterialPipelines = [];
     private readonly TestDocumentArea area = new();
     private readonly MaterialValidation materialValidation = new();
     private readonly MaterialDocumentKind materialKind;
@@ -89,7 +87,6 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     private readonly SceneStructureStore structures = new();
     private IScenePreview? preview;
     private RuntimeSceneTarget? target;
-    private PreviewSession? contentSession;
 
     /// <summary>Initializes a new instance of the <see cref="NativeSceneFixture"/> class.</summary>
     /// <param name="automatic">Whether the scene uses automatic exposure.</param>
@@ -238,10 +235,9 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         await this.AdoptContentAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
-    public async Task<(AssetPath Asset, string Key)> CookTestMaterialAsync(string name, CancellationToken cancellationToken, System.Numerics.Vector4? baseColor = null, FileSystemPath? projectRoot = null)
+    public async Task<(AssetPath Asset, string Key)> CookTestMaterialAsync(string name, CancellationToken cancellationToken, System.Numerics.Vector4? baseColor = null)
     {
-        var root = projectRoot ?? this.ProjectRoot;
-        var path = root.Combine("Content").Combine("Materials").Combine($"{name}.omat.json");
+        var path = this.ProjectRoot.Combine("Content").Combine("Materials").Combine($"{name}.omat.json");
         _ = Disk.Directory.CreateDirectory(path.Parent!.FullPath);
         var color = baseColor ?? System.Numerics.Vector4.One;
         var factor = System.Text.Json.JsonSerializer.Serialize(new[] { color.X, color.Y, color.Z, color.W });
@@ -250,41 +246,19 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
                   "parameters": { "base_color": {{factor}}, "metalness": 0, "roughness": 0.5 } }
                 """;
         await Disk.File.WriteAllTextAsync(path.FullPath, source, cancellationToken).ConfigureAwait(true);
-        var native = this.MaterialPipelineFor(root);
         var asset = AssetPath.Parse($"/Content/Materials/{name}.omat");
-        var result = await native.Pipeline.CookAssetAsync(asset, cancellationToken).ConfigureAwait(true);
+        var result = await this.materialPipeline.Pipeline.CookAssetAsync(asset, cancellationToken).ConfigureAwait(true);
         _ = result.IsPublished.Should().BeTrue(string.Join(Environment.NewLine, result.Diagnostics.Select(static issue => issue.TechnicalMessage ?? issue.Message)));
-        var cookedRoot = await this.GetCookedRootAsync(root, cancellationToken).ConfigureAwait(true);
+        var cookedRoot = await this.GetCookedRootAsync(cancellationToken).ConfigureAwait(true);
         var indexStream = Disk.File.OpenRead(cookedRoot.Combine("container.index.bin").FullPath);
         await using var indexLifetime = indexStream.ConfigureAwait(true);
         var cooked = LooseCookedIndex.Read(indexStream).Assets.Single(value => string.Equals(value.VirtualPath, asset.VirtualPath, StringComparison.Ordinal));
-        if (projectRoot is null)
-        {
-            var row = new Oxygen.Editor.Assets.AssetEntry(asset, name, Oxygen.Editor.Assets.AssetKind.Material, AssetState.Descriptor, AssetState.Cooked, AssetRuntimeAvailability.Mounted, asset.VirtualPath, SourcePath: null, path, cookedRoot.Combine("Materials").Combine($"{name}.omat"), AssetGuid: null, [], IsSelectable: true);
-            this.feedAssets.OnNext([.. this.feedAssets.Value, row]);
-        }
+        var row = new Oxygen.Editor.Assets.AssetEntry(asset, name, Oxygen.Editor.Assets.AssetKind.Material, AssetState.Descriptor, AssetState.Cooked, AssetRuntimeAvailability.Mounted, asset.VirtualPath, SourcePath: null, path, cookedRoot.Combine("Materials").Combine($"{name}.omat"), AssetGuid: null, [], IsSelectable: true);
+        this.feedAssets.OnNext([.. this.feedAssets.Value, row]);
 
         var keyBytes = new byte[16];
         cooked.AssetKey.WriteBytes(keyBytes);
         return (asset, new Guid(keyBytes, bigEndian: true).ToString());
-    }
-
-    /// <summary>Changes the project's content mounts through the project's preview session, as the workspace does.</summary>
-    /// <param name="project">The project with the mounts and order to apply.</param>
-    /// <param name="cancellationToken">Cancels the change.</param>
-    /// <returns>The task that completes once the change is saved, mounted and active.</returns>
-    public async Task ApplyContentPriorityAsync(ProjectContext project, CancellationToken cancellationToken)
-    {
-        var desired = TestProject.InfoOf(project);
-        if (this.contentSession is null)
-        {
-            var catalog = new Mock<IAssetPublicationTarget>();
-            _ = catalog.Setup(value => value.UsePublicationAsync(It.IsAny<ICookPublicationReadLease>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            this.contentSession = this.CreatePreviewSession(this.materialPipeline.Publication, this.materialCookCoordinator, this.Session, catalog.Object);
-            _ = (await this.contentSession.StartAsync(cancellationToken).ConfigureAwait(true)).Should().BeTrue("{0}", this.contentSession.Failure);
-        }
-
-        _ = (await this.contentSession.ChangeMountsAsync(this.Session.Context, desired, MountBindings.None, cancellationToken).ConfigureAwait(true)).Should().BeTrue();
     }
 
     public DocumentAreaViewModel CreateDocumentTransitionHost(CatalogWorkloadServices services, WindowId windowId)
@@ -346,13 +320,6 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         _ = inventory.Should().NotBeNull("the native fixture geometry must have a current surface inventory");
         var surface = inventory!.Surfaces.Should().ContainSingle().Which;
         return new(uri, surface.SurfaceId, inventory.LayoutRevision);
-    }
-
-    public async Task<FileSystemPath> GetCookedRootAsync(FileSystemPath projectRoot, CancellationToken token)
-    {
-        var info = await this.manager.LoadProjectInfoAsync(projectRoot.FullPath).ConfigureAwait(true) ?? throw new InvalidOperationException("The native fixture project has not been saved.");
-        using var publication = await this.MaterialPipelineFor(projectRoot).Publication.AcquireReadAsync(TestProject.Open(info, Disk).Context, token).ConfigureAwait(true);
-        return publication.FindProjectRoot("Content") ?? throw new InvalidOperationException("The fixture has not cooked its Content mount.");
     }
 
     public async Task RefreshCookedRootsAsync(bool mountPublished = true)
@@ -455,11 +422,6 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (this.contentSession is not null)
-        {
-            await this.contentSession.DisposeAsync().ConfigureAwait(true);
-        }
-
         this.UnsavedDocuments.Dispose();
         this.OpenDocuments.Dispose();
         (this.preview as IDisposable)?.Dispose();
@@ -480,12 +442,6 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         {
             this.materialCookCoordinator.Dispose();
             this.Sessions.Dispose();
-            foreach (var (session, coordinator, _) in this.foreignMaterialPipelines.Values)
-            {
-                coordinator.Dispose();
-                session.Dispose();
-            }
-
             this.compatibility?.Dispose();
             this.directory.Delete(recursive: true);
         }
@@ -525,24 +481,11 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
             NullLoggerFactory.Instance);
     }
 
-    private Oxygen.Editor.ContentPipeline.Testing.NativeContentPipelineFixture MaterialPipelineFor(FileSystemPath root)
+    private async Task<FileSystemPath> GetCookedRootAsync(CancellationToken cancellationToken)
     {
-        if (root == this.ProjectRoot)
-        {
-            return this.materialPipeline;
-        }
-
-        if (!this.foreignMaterialPipelines.TryGetValue(root, out var value))
-        {
-            var project = TestProject.Create(Disk, root.FullPath).Context with { Name = "Foreign material fixture" };
-            _ = TestProject.SaveProjectFile(project);
-            var session = new TestSession(project);
-            var coordinator = new ContentCookCoordinator(session, NullLogger<ContentCookCoordinator>.Instance);
-            value = (session, coordinator, new(session, coordinator));
-            this.foreignMaterialPipelines.Add(root, value);
-        }
-
-        return value.Pipeline;
+        var info = await this.manager.LoadProjectInfoAsync(this.ProjectRoot.FullPath).ConfigureAwait(true) ?? throw new InvalidOperationException("The native fixture project has not been saved.");
+        using var publication = await this.materialPipeline.Publication.AcquireReadAsync(TestProject.Open(info, Disk).Context, cancellationToken).ConfigureAwait(true);
+        return publication.FindProjectRoot("Content") ?? throw new InvalidOperationException("The fixture has not cooked its Content mount.");
     }
 
     // Waits until the engine shows the current document's scene in an activation other than the stale one.

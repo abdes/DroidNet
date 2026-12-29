@@ -177,7 +177,6 @@ public partial class ContentFoldersViewModel
         {
             candidate.CookedContentOrder = [.. CookedContentOrdering.Resolve(candidate)];
             CookedContentOrdering.DeclareInOrder(candidate);
-            CookedContentOrdering.DeclareInOrder(candidate);
             if (!await mountChanges.ChangeMountsAsync(expected, candidate, bindings, session.Lifetime).ConfigureAwait(true))
             {
                 throw new InvalidOperationException("Another project became active before this content mount change could be shown.");
