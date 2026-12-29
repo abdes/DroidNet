@@ -169,6 +169,10 @@ same for the player.
 saves them when it ends. Until then nobody else writes there. The system opens
 the lock again when the program ends, even if it is killed.
 
+A program that does not have the lock saves nothing, also not when somebody asks
+for it: `ngin.cvars.save` and `ngin.console.history.save` refuse, and say why.
+Loading works, since it changes no file.
+
 The lock is for the files, and not for the values. A variable of a running
 program is changed in its console, or with a command through
 [remote control](remote-control.md). It counts at once, and the program saves
@@ -282,6 +286,7 @@ between those of the person, who can delete them.
 | W7, W12  | A program is run twice, and has the value again. While it runs, the settings are locked. Another copy has the value too, and saves none      | Test of whole programs, Host                     |
 | W9       | A variable that is set at the start counts for this run, also if its module comes later. The next run has the saved one                      | Unit test, Console; test of whole programs, Host |
 | W9       | `-r 0 -s false` and the two `--cvar` give the same. Without any of them nothing is set. The launch file refuses variables                    | Unit test, Host, Player                          |
+| W12      | A program that may not save is told to, by both commands. They refuse and say why, and the files are as before                               | Test of the engine loop, Engine                  |
 | W10      | A run in another workspace starts with the usual values, and the usual workspace is as before                                                | Test of whole programs, Host                     |
 | W11      | The file that says where a game listens has the path                                                                                         | Unit test, Control                               |
 | W13, W14 | The workspace is deleted, and the next run has the usual values. It cannot be written: the program runs, and a save fails with an error      | Unit test, Console; test of whole programs, Host |

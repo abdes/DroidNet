@@ -952,10 +952,24 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
   const auto add = [this](commands::CommandDefinition definition) -> void {
     static_cast<void>(commands_.Register(std::move(definition)));
   };
+  // Who may not save when it ends, may not do it in between either: the files
+  // belong to another program.
+  const auto can_save
+    = [this](const commands::CommandContext&) -> commands::CommandAvailability {
+    if (config_.save_console_state) {
+      return {};
+    }
+    return {
+      .enabled = false,
+      .reason = "this program does not save its settings, for example because "
+                "another copy of it is running",
+    };
+  };
   add(commands::CommandDefinition {
     .name = "ngin.cvars.save",
     .label = "Save Variables",
     .help = "Save archived console variables to the archive path",
+    .availability = can_save,
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
       return console_.SaveArchiveCVars(ArchiveSaveMode::kExplicit);
@@ -978,6 +992,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     .name = "ngin.console.history.save",
     .label = "Save Console History",
     .help = "Save the console history",
+    .availability = can_save,
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
       return console_.SaveHistory();

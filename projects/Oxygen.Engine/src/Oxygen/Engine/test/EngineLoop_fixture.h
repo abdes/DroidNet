@@ -15,6 +15,7 @@
 
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/GraphicsConfig.h>
+#include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Engine/AsyncEngine.h>
@@ -97,12 +98,13 @@ protected:
 
   //! Runs the engine until it has done `config.frame_count` frames. No console
   //! state of an earlier run is loaded, and none is left behind.
-  auto Run(EngineConfig config) -> void
+  auto Run(EngineConfig config,
+    PathFinder path_finder = oxygen::testing::MakeTestPathFinder()) -> void
   {
     config.load_console_state = false;
     config.save_console_state = false;
     engine_ = std::make_shared<AsyncEngine>(
-      loop_.platform, gfx_, oxygen::testing::MakeTestPathFinder(), config);
+      loop_.platform, gfx_, std::move(path_finder), config);
     ASSERT_EQ(co::Run(loop_, Main()), EXIT_SUCCESS);
   }
 

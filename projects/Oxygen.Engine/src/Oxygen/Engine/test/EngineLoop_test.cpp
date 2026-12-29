@@ -7,7 +7,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -36,6 +39,8 @@
 #include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Testing/GTest.h>
+#include <Oxygen/Testing/ScopedTempDir.h>
+#include <Oxygen/Testing/TestPathFinder.h>
 
 namespace {
 
@@ -344,6 +349,45 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, RemovedModuleTakesItsCommands)
   // Assert
   EXPECT_TRUE(known_before);
   EXPECT_FALSE(known_after);
+}
+
+//! A game runs twice. The files belong to the first one, and the second one
+//! says why it cannot save.
+NOLINT_TEST_F(EngineLoopBehaviorTest, WhoMayNotSaveRefusesTheCommandsToo)
+{
+  const auto folder = oxygen::testing::ScopedTempDir {};
+  const auto paths = oxygen::testing::MakeTestPathFinder(folder.Path());
+  const auto variables = paths.CVarsArchivePath();
+  constexpr auto kOfTheFirst = std::string_view { "of the first one" };
+  std::filesystem::create_directories(variables.parent_path());
+  std::ofstream(variables) << kOfTheFirst;
+
+  auto results = std::vector<oxygen::commands::CommandResult> {};
+  AddAction({
+    .name = "person",
+    .on_gameplay = [&](const FrameContext& context) -> void {
+      if (FrameOf(context) == 1U) {
+        for (const auto* const line :
+          { "ngin.cvars.save", "ngin.console.history.save" }) {
+          results.push_back(Engine().GetConsole().Execute(line));
+        }
+      }
+    },
+  });
+  // It may not save.
+  Run(EngineConfig { .frame_count = 2U }, paths);
+
+  ASSERT_EQ(results.size(), 2U);
+  for (const auto& result : results) {
+    EXPECT_EQ(result.status, oxygen::commands::ExecutionStatus::kDisabled);
+    EXPECT_THAT(result.error, ::testing::HasSubstr("another copy"));
+  }
+  auto text = std::string {};
+  std::getline(std::ifstream(variables), text);
+  EXPECT_EQ(text, kOfTheFirst);
+  const auto files
+    = std::filesystem::directory_iterator(variables.parent_path());
+  EXPECT_EQ(std::ranges::distance(files), 1) << "there is no history either";
 }
 
 //! When an exception ends the loop, the engine is destroyed without an ordered
