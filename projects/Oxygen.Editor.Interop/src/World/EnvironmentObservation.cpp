@@ -57,7 +57,7 @@ public:
     result.SkyLightUnavailableReason
       = static_cast<int>(value.sky_light.unavailable_reason);
     result.SkyLightSceneLifetime = value.sky_light.scene_lifetime;
-    result.SkyLightFrameSequence = value.sky_light.frame_sequence;
+    result.SkyLightFrameSequence = value.sky_light.frame_sequence.get();
     result.SkyLightPublishedRevision = value.sky_light.published_revision;
     result.SkyLightPublishedSourceRevision = value.sky_light.published_source_revision;
     result.SkyLightDesiredSourceRevision = value.sky_light.desired_source_revision;
