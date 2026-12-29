@@ -252,6 +252,12 @@ if(OXYGEN_BUILD_FULL_ENGINE)
   add_subdirectory("Examples")
 endif()
 
+# Everything is built after Oxygen.Base, so a build of any one target selects
+# what the editor shows, too. This orders the two and recompiles nothing.
+if(TARGET oxygen-clangd-selection AND TARGET oxygen-base)
+  add_dependencies(oxygen-base oxygen-clangd-selection)
+endif()
+
 # ------------------------------------------------------------------------------
 # Apply compiler policy to Oxygen-owned targets
 #

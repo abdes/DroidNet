@@ -4,8 +4,6 @@ import os
 import tempfile
 from pathlib import Path
 
-from .common import ToolError
-
 
 def atomic_write(
     path: Path, content: bytes, mode: int, *, expected: bytes | None = None
@@ -19,7 +17,11 @@ def atomic_write(
             os.fsync(stream.fileno())
         temporary.chmod(mode)
         if expected is not None and path.read_bytes() != expected:
+            # Not at the top: `common` needs installed packages, and the engine build
+            # writes files without them.
+            from .common import ToolError
+
             raise ToolError(f"Contents changed before replacement: {path}")
-        os.replace(temporary, path)
+        temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

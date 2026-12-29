@@ -2,15 +2,14 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[3]
-PWSH = shutil.which("pwsh")
+PWSH = shutil.which("pwsh") or ""
 
 
 @unittest.skipUnless(PWSH, "PowerShell 7 required")
@@ -22,7 +21,6 @@ class BuildTreeTests(unittest.TestCase):
         for relative in (
             "tools/build-tree.ps1",
             "tools/cli/BuildSelection.ps1",
-            ".vscode/prepare_clangd.py",
         ):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -80,13 +78,19 @@ $global:Calls = Join-Path $PSScriptRoot 'calls.jsonl'
 function global:conan { throw 'Configure must not invoke Conan' }
 function global:Remove-Item { throw 'Configure must not clean output' }
 function global:cmake {
-    @{tool='cmake'; args=@($args); cwd=$PWD.Path} | ConvertTo-Json -Compress | Add-Content $global:Calls
-    $export = if ($args -contains '-DCMAKE_EXPORT_COMPILE_COMMANDS=OFF') { 'OFF' } else { 'ON' }
-    Set-Content 'out/build-ninja/CMakeCache.txt' "CMAKE_GENERATOR:INTERNAL=$global:Generator`nCMAKE_EXPORT_COMPILE_COMMANDS:BOOL=$export"
+    @{tool='cmake'; args=@($args); cwd=$PWD.Path} |
+        ConvertTo-Json -Compress | Add-Content $global:Calls
+    $disabled = $args -contains '-DCMAKE_EXPORT_COMPILE_COMMANDS=OFF'
+    $export = if ($disabled) { 'OFF' } else { 'ON' }
+    Set-Content 'out/build-ninja/CMakeCache.txt' @(
+        "CMAKE_GENERATOR:INTERNAL=$global:Generator"
+        "CMAKE_EXPORT_COMPILE_COMMANDS:BOOL=$export"
+    )
     $global:LASTEXITCODE = if ($global:FailTool -eq 'cmake') { 37 } else { 0 }
 }
 function global:python {
-    @{tool='python'; args=@($args); cwd=$PWD.Path} | ConvertTo-Json -Compress | Add-Content $global:Calls
+    @{tool='python'; args=@($args); cwd=$PWD.Path} |
+        ConvertTo-Json -Compress | Add-Content $global:Calls
     $global:LASTEXITCODE = if ($global:FailTool -eq 'python') { 38 } else { 0 }
 }
 function global:python3 { python @args }
@@ -108,7 +112,8 @@ function global:python3 { python @args }
         self.run_script(
             self.mock_tools()
             + """
-& "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default -Define 'OXYGEN_BUILD_TESTS=OFF','CUSTOM:STRING=a b;c'
+& "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default `
+    -Define 'OXYGEN_BUILD_TESTS=OFF','CUSTOM:STRING=a b;c'
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default
 exit $LASTEXITCODE
@@ -178,7 +183,8 @@ exit $LASTEXITCODE
         self.run_script(
             self.mock_tools()
             + """
-& "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default -Define 'CMAKE_CXX_COMPILER:FILEPATH=C:/VS/bin/Hostx64/x64/cl.exe'
+& "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default `
+    -Define 'CMAKE_CXX_COMPILER:FILEPATH=C:/VS/bin/Hostx64/x64/cl.exe'
 exit $LASTEXITCODE
 """
         )
@@ -209,7 +215,8 @@ exit $LASTEXITCODE
         result = self.run_script(
             self.mock_tools()
             + """
-& "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default -Define 'CMAKE_EXPORT_COMPILE_COMMANDS=OFF'
+& "$PSScriptRoot/tools/build-tree.ps1" configure oxygen-ninja-default `
+    -Define 'CMAKE_EXPORT_COMPILE_COMMANDS=OFF'
 exit $LASTEXITCODE
 """
         )
@@ -233,7 +240,8 @@ exit $LASTEXITCODE
             with self.subTest(arguments=arguments):
                 result = self.run_script(
                     self.mock_tools()
-                    + f'& "$PSScriptRoot/tools/build-tree.ps1" {arguments}\nexit $LASTEXITCODE\n',
+                    + f'& "$PSScriptRoot/tools/build-tree.ps1" {arguments}\n'
+                    + "exit $LASTEXITCODE\n",
                     expected=1,
                 )
                 self.assertNotIn("=== Success ===", result.stdout)
@@ -245,11 +253,15 @@ exit $LASTEXITCODE
             self.mock_tools()
             + """
 function global:conan {
-    @{tool='conan'; args=@($args); cwd=$PWD.Path} | ConvertTo-Json -Compress | Add-Content $global:Calls
+    @{tool='conan'; args=@($args); cwd=$PWD.Path} |
+        ConvertTo-Json -Compress | Add-Content $global:Calls
     $global:LASTEXITCODE = 0
-    if ($args[0] -eq 'profile') { '{"host":{"conf":{"user.oxygen:sanitizer":"none"}}}' }
+    if ($args[0] -eq 'profile') {
+        '{"host":{"conf":{"user.oxygen:sanitizer":"none"}}}'
+    }
 }
-& "$PSScriptRoot/tools/build-tree.ps1" generate named-profile -Generator Ninja -DependencyBuild never
+& "$PSScriptRoot/tools/build-tree.ps1" generate named-profile `
+    -Generator Ninja -DependencyBuild never
 exit $LASTEXITCODE
 """
         )

@@ -5,14 +5,21 @@
       "label": "Oxygen: prepare clangd databases",
       "type": "process",
       "command": "${workspaceFolder}/../../.venv/bin/python",
-      "windows": { "command": "${workspaceFolder}/../../.venv/Scripts/python.exe" },
+      "windows": {
+        "command": "${workspaceFolder}/../../.venv/Scripts/python.exe"
+      },
       "args": [
-        "${workspaceFolder}/.vscode/prepare_clangd.py",
+        "-m",
+        "oxytools.clangd_databases",
         "--build-dir",
         "${command:cmake.buildDirectory}"
       ],
       "problemMatcher": [],
-      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true }
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "clear": true
+      }
     }
   ]
 }

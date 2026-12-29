@@ -80,7 +80,6 @@ try {
 
     $engineRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
     . (Join-Path $PSScriptRoot 'cli/BuildSelection.ps1')
-    $prepareClangd = Join-Path $engineRoot '.vscode/prepare_clangd.py'
     $null = Get-Command cmake -ErrorAction Stop
 
     function Invoke-TreeConfigure([string]$Preset, [string]$BuildRoot, [string[]]$Definitions = @()) {
@@ -103,7 +102,7 @@ try {
         $cache = Get-OxygenCacheValues $BuildRoot
         if ($cache['CMAKE_GENERATOR'] -in @('Ninja', 'Ninja Multi-Config')) {
             if ($cache['CMAKE_EXPORT_COMPILE_COMMANDS'] -match '^(ON|TRUE|YES|1)$') {
-                & $python $prepareClangd --build-dir $BuildRoot
+                & $python -m oxytools.clangd_databases --build-dir $BuildRoot
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             } else {
                 Write-Host 'Compile-command export is disabled; clangd databases were not refreshed.'
@@ -127,9 +126,6 @@ try {
             Assert-OxygenWindowsBuildTools
             $null = Get-Command conan -ErrorAction Stop
             $null = Get-Command uv -ErrorAction Stop
-            if ($Generator -ne 'VisualStudio') {
-                if (-not (Test-Path -LiteralPath $prepareClangd -PathType Leaf)) { throw "Missing clangd helper: $prepareClangd" }
-            }
             # Preserve Conan profile names; resolve file paths against the engine.
             $conanProfile = $Selection
             $candidate = if ([IO.Path]::IsPathRooted($conanProfile)) { $conanProfile } else { Join-Path $engineRoot $conanProfile }

@@ -24,6 +24,7 @@ See the repository's `tooling/PYTHON.md` for the complete setup workflow.
 - [Oxytidy reference](docs/oxytidy.md)
 - [Codemod usage](docs/codemod.md) and [design](docs/codemod-internals.md)
 - [Oxyformat usage](docs/oxyformat.md)
+- [Compile databases for clangd](docs/clangd-databases.md)
 - [Shared repository ownership policy](../README.md#repository-ownership-policy)
 
 Console entry points and the corresponding `python -m` commands share the same

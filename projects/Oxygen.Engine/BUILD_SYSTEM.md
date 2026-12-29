@@ -197,13 +197,18 @@ clangd must follow the selected build configuration. Ninja Multi-Config's
 combined compilation database is split into per-configuration databases without
 rewriting compiler commands. `build-tree` prepares these after configuration; VS
 Code uses its CMake Tools post-configure task. Restart clangd after changing the
-selected tree/configuration. Keep the source `.clangd` stable and use the native
-editor integration rather than another extension or a copied source-root
-database.
+selected tree/configuration. An editor that cannot ask CMake Tools for the
+selection follows the most recent Ninja build instead: each build publishes the
+database of its tree and configuration in `out/clangd`, before it compiles and
+also when only one target is built. A failure there is a warning, never a failed
+build. Keep the source `.clangd` stable and use the native editor integration
+rather than another extension or a copied source-root database.
 
 See
 [module and IDE helpers](cmake/README.md#module-declarations-diagnostics-and-ide-headers).
-Editor operations are described in the [VS Code workflow](.vscode/README.md).
+[Compile databases for clangd](tools/oxytools/docs/clangd-databases.md)
+describes the databases, and the [VS Code workflow](.vscode/README.md) that
+editor.
 
 ## 7. Model identity before reusing a tree or package
 

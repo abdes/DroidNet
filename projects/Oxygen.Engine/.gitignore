@@ -18,7 +18,6 @@ CMakeUserPresets.json
 # stays ignored.
 !.vscode/.gitignore
 !.vscode/README.md
-!.vscode/prepare_clangd.py
 
 # Doxygen-generated module configuration (one rule covers all modules)
 Doxyfile

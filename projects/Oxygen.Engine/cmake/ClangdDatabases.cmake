@@ -17,9 +17,17 @@ if(NOT CMAKE_GENERATOR MATCHES "^Ninja")
   return()
 endif()
 
+# From source: a build of a Conan package does not install the tools.
+set(_oxygen_tools_source "${OXYGEN_PROJECT_SOURCE_DIR}/tools/oxytools/src")
 set(
-  _oxygen_clangd_script
-  "${OXYGEN_PROJECT_SOURCE_DIR}/.vscode/prepare_clangd.py"
+  _oxygen_clangd_command
+  "${CMAKE_COMMAND}"
+  -E
+  env
+  "PYTHONPATH=${_oxygen_tools_source}"
+  "${Python3_EXECUTABLE}"
+  -m
+  oxytools.clangd_databases
 )
 set(_oxygen_clangd_stamp "${CMAKE_BINARY_DIR}/clangd/$<CONFIG>/.prepared")
 
@@ -27,14 +35,28 @@ add_custom_command(
   OUTPUT
     "${_oxygen_clangd_stamp}"
   COMMAND
-    "${Python3_EXECUTABLE}" "${_oxygen_clangd_script}" --build-dir
-    "${CMAKE_BINARY_DIR}"
+    ${_oxygen_clangd_command} --build-dir "${CMAKE_BINARY_DIR}"
   COMMAND
     "${CMAKE_COMMAND}" -E touch "${_oxygen_clangd_stamp}"
   DEPENDS
     "${CMAKE_BINARY_DIR}/compile_commands.json"
-    "${_oxygen_clangd_script}"
+    "${_oxygen_tools_source}/oxytools/clangd_databases.py"
   COMMENT "Refreshing clangd compilation databases"
   VERBATIM
 )
 add_custom_target(oxygen-clangd-databases ALL DEPENDS "${_oxygen_clangd_stamp}")
+
+# The most recent build decides what an editor shows: it publishes the database
+# of its configuration in out/clangd. It has no output, so every build runs it.
+if(PROJECT_IS_TOP_LEVEL)
+  add_custom_target(
+    oxygen-clangd-selection
+    ALL
+    COMMAND
+      ${_oxygen_clangd_command} --build-dir "${CMAKE_BINARY_DIR}" --select
+      "$<CONFIG>"
+    COMMENT "Selecting the clangd database of $<CONFIG>"
+    VERBATIM
+  )
+  add_dependencies(oxygen-clangd-selection oxygen-clangd-databases)
+endif()

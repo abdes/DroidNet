@@ -2,23 +2,26 @@
 """Verify configuration selection preserves CMake's compiler commands verbatim."""
 
 import json
+import os
+import sys
 import unittest
 from pathlib import Path
+
+from oxytools import clangd_databases as helper
 
 from cmake_testing import (
     CLANGD,
     CMAKE,
     ENGINE,
     NINJA_MULTI,
+    Argument,
     CommandTestCase,
+    Result,
     cmake_project,
-    load_module,
     mtimes,
     read,
     write,
 )
-
-helper = load_module("prepare_clangd", ENGINE / ".vscode/prepare_clangd.py")
 
 CONFIGURATIONS = ["Debug", "Release"]
 
@@ -107,6 +110,61 @@ class ClangdDatabaseTests(CommandTestCase):
         write(root / "CMakeCache.txt", "CMAKE_GENERATOR:INTERNAL=Visual Studio 18 2026\n")
         with self.assertRaisesRegex(ValueError, "Ninja build tree"):
             helper.prepare(root)
+
+    def worktree(self, name: str, *trees: str) -> list[Path]:
+        """Prepared build trees in the `out` folder of a worktree."""
+        commands = [entry("Debug"), entry("Release")]
+        builds = [
+            self.build_tree(self.multi_config_cache("Debug;Release"), commands, f"{name}/out/{tree}") for tree in trees
+        ]
+        for build in builds:
+            helper.prepare(build)
+        return builds
+
+    def assert_selected(self, build: Path, config: str) -> None:
+        selected = build.parent / "clangd/compile_commands.json"
+        self.assertEqual(selected.read_bytes(), (build / "clangd" / config / "compile_commands.json").read_bytes())
+        self.assertIn(f"SELECTED_{config}", read(selected))
+
+    def test_the_most_recent_build_is_selected(self) -> None:
+        ordinary, tracy = self.worktree("engine", "build-ninja", "build-tracy-ninja")
+        out = ordinary.parent
+        for build, config in ((ordinary, "Release"), (ordinary, "Debug"), (tracy, "Release")):
+            with self.subTest(build=build.name, config=config):
+                self.assertTrue(helper.select(build, config))
+                self.assert_selected(build, config)
+                # The same build again leaves the file, so clangd reloads nothing.
+                before = mtimes([out / "clangd/compile_commands.json"])
+                self.assertFalse(helper.select(build, config))
+                self.assertEqual(mtimes(before), before)
+
+    def test_worktrees_select_on_their_own(self) -> None:
+        (first,), (second,) = self.worktree("first", "build-ninja"), self.worktree("second", "build-ninja")
+        helper.select(first, "Debug")
+        helper.select(second, "Release")
+        self.assert_selected(first, "Debug")
+        self.assert_selected(second, "Release")
+
+    def test_a_tree_outside_out_selects_nothing(self) -> None:
+        # Such as the build folder of a Conan package.
+        build = self.build_tree(self.multi_config_cache("Debug"), [entry("Debug")], "package/build")
+        helper.prepare(build)
+        self.assertFalse(helper.select(build, "Debug"))
+        self.assertEqual([path.name for path in build.parent.iterdir()], ["build"])
+
+    def test_a_failed_selection_does_not_fail_the_build(self) -> None:
+        result = self.run_module("--build-dir", self.root / "out/build-ninja", "--select", "Debug")
+        self.assertIn("[clangd] warning:", result.stderr)
+
+    def test_the_build_runs_it_without_installed_packages(self) -> None:
+        (build,) = self.worktree("package", "build-ninja")
+        self.run_module("--build-dir", build)
+        self.assert_selected(build, "Debug")
+
+    def run_module(self, *arguments: Argument) -> Result:
+        """Runs it as the build does; -S leaves out every installed package."""
+        environment = {**os.environ, "PYTHONPATH": str(ENGINE / "tools/oxytools/src")}
+        return self.run_command([sys.executable, "-S", "-m", "oxytools.clangd_databases", *arguments], env=environment)
 
     @unittest.skipUnless(CLANGD and CMAKE, "clangd and CMake are required")
     def test_clangd_reads_selected_native_ninja_configuration(self) -> None:

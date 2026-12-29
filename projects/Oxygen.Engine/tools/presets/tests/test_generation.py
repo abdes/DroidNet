@@ -2,18 +2,17 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[3]
-CONAN = shutil.which("conan")
-CMAKE = shutil.which("cmake")
-POWERSHELL = shutil.which("pwsh")
+CONAN = shutil.which("conan") or ""
+CMAKE = shutil.which("cmake") or ""
+POWERSHELL = shutil.which("pwsh") or ""
 
 
 @unittest.skipUnless(CONAN and CMAKE, "Conan and CMake are required")
@@ -22,7 +21,6 @@ class PresetGenerationTests(unittest.TestCase):
         for relative in (
             "tools/build-tree.ps1",
             "tools/cli/BuildSelection.ps1",
-            ".vscode/prepare_clangd.py",
         ):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -38,8 +36,10 @@ class PresetGenerationTests(unittest.TestCase):
         recipe = ENGINE / "conanfile.py"
         (root / "conanfile.py").write_text(
             "import importlib.util\n"
-            f"spec = importlib.util.spec_from_file_location('oxygen_recipe', {str(recipe)!r})\n"
-            "module = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n"
+            f"spec = importlib.util.spec_from_file_location('oxygen_recipe', "
+            f"{str(recipe)!r})\n"
+            "module = "
+            "importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n"
             "class Fixture(module.OxygenConan):\n"
             "    def requirements(self): pass\n"
             "    def build_requirements(self): pass\n"
@@ -76,7 +76,7 @@ class PresetGenerationTests(unittest.TestCase):
             ):
                 root = Path(directory)
                 self.make_fixture(root)
-                common = ["-o", "modules=Base"] + initial
+                common = ["-o", "modules=Base", *initial]
                 self.install(root, generator, False, False, "Release", common)
                 self.install(root, generator, False, False, "Debug", common)
                 before = {
@@ -327,8 +327,10 @@ class PresetGenerationTests(unittest.TestCase):
             recipe = ENGINE / "conanfile.py"
             (root / "conanfile.py").write_text(
                 "import importlib.util\n"
-                f"spec = importlib.util.spec_from_file_location('oxygen_recipe', {str(recipe)!r})\n"
-                "module = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n"
+                f"spec = importlib.util.spec_from_file_location('oxygen_recipe', "
+                f"{str(recipe)!r})\n"
+                "module = "
+                "importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n"
                 "class PolicyFixture(module.OxygenConan):\n"
                 "    def requirements(self):\n        pass\n"
                 "    def build_requirements(self): pass\n"
@@ -341,18 +343,19 @@ class PresetGenerationTests(unittest.TestCase):
                 "cmake_minimum_required(VERSION 4.2)\nproject(Policy NONE)\n"
                 "set(OXYGEN_BUILD_FULL_ENGINE TRUE)\n"
                 f'include("{ENGINE.as_posix()}/cmake/ProjectOptions.cmake")\n'
-                'file(WRITE "${CMAKE_BINARY_DIR}/policy.txt" "${OXYGEN_BUILD_TESTS}")\n',
+                'file(WRITE "${CMAKE_BINARY_DIR}/policy.txt" '
+                '"${OXYGEN_BUILD_TESTS}")\n',
                 encoding="utf-8",
             )
             self.install(root, "Ninja Multi-Config", False, False, "Release")
             configure = [CMAKE, "--preset", "oxygen-ninja-default"]
-            self.run_command(configure + ["-DOXYGEN_BUILD_TESTS=OFF"], root)
+            self.run_command([*configure, "-DOXYGEN_BUILD_TESTS=OFF"], root)
             state = root / "out/build-ninja/policy.txt"
             self.assertEqual(state.read_text(), "OFF")
             self.run_command(configure, root)
             self.assertEqual(state.read_text(), "ON")
             result = subprocess.run(
-                configure + ["-DBUILD_SHARED_LIBS=OFF"],
+                [*configure, "-DBUILD_SHARED_LIBS=OFF"],
                 cwd=root,
                 capture_output=True,
                 text=True,
@@ -381,7 +384,7 @@ class PresetGenerationTests(unittest.TestCase):
             self.run_command(configure, root)
             self.assertEqual(state.read_text(), "OFF")
             result = subprocess.run(
-                configure + ["-DOXYGEN_BUILD_TESTS=ON"],
+                [*configure, "-DOXYGEN_BUILD_TESTS=ON"],
                 cwd=root,
                 capture_output=True,
                 text=True,
@@ -393,7 +396,7 @@ class PresetGenerationTests(unittest.TestCase):
     def test_project_file_api_repairs_codemodel_only_trees(self):
         source = (ENGINE / "CMakeLists.txt").read_text(encoding="utf-8")
         query = re.search(r"(?ms)^cmake_file_api\(\s*QUERY\b.*?^\)", source)
-        self.assertIsNotNone(query, "The project must own its File API requests")
+        assert query, "The project must own its File API requests"
         with tempfile.TemporaryDirectory(prefix="oxygen-file-api-") as directory:
             root = Path(directory)
             build = root / "build"
@@ -417,13 +420,14 @@ class PresetGenerationTests(unittest.TestCase):
             helper = ENGINE / "tools/cli/BuildSelection.ps1"
             check = root / "check.ps1"
             check.write_text(
-                f". '{helper}'\nif (Test-OxygenFileApiReply '{build}') {{ throw 'Accepted partial reply' }}\n",
+                f". '{helper}'\nif (Test-OxygenFileApiReply '{build}') {{ throw "
+                f"'Accepted partial reply' }}\n",
                 encoding="utf-8",
             )
             self.run_command([POWERSHELL, "-NoProfile", "-File", str(check)], root)
 
             (root / "CMakeLists.txt").write_text(
-                project + query.group() + "\n", encoding="utf-8"
+                project + query[0] + "\n", encoding="utf-8"
             )
             repaired = configure()
             self.assertEqual(
@@ -438,7 +442,8 @@ class PresetGenerationTests(unittest.TestCase):
             )
             self.assertEqual(list(legacy_query.parent.iterdir()), [legacy_query])
             check.write_text(
-                f". '{helper}'\nif (-not (Test-OxygenFileApiReply '{build}')) {{ throw 'Rejected complete reply' }}\n",
+                f". '{helper}'\nif (-not (Test-OxygenFileApiReply '{build}')) {{ "
+                f"throw 'Rejected complete reply' }}\n",
                 encoding="utf-8",
             )
             self.run_command([POWERSHELL, "-NoProfile", "-File", str(check)], root)
@@ -542,24 +547,36 @@ class PresetGenerationTests(unittest.TestCase):
                     "$global:CallLog = Join-Path $PSScriptRoot 'calls.jsonl'\n"
                     f"$global:FailTool = '{failing_tool or ''}'\n"
                     "function global:conan {\n"
-                    "  @{ tool='conan'; cwd=$PWD.Path; arguments=@($args) } | ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
-                    "  $global:LASTEXITCODE = if ($global:FailTool -eq 'conan') { 37 } else { 0 }\n"
-                    f'  if ($args[0] -eq \'profile\') {{ \'{{"host":{{"conf":{{"user.oxygen:sanitizer":"{"asan" if asan else "none"}"}}}}}}\' }}\n'
+                    "  @{ tool='conan'; cwd=$PWD.Path; arguments=@($args) } | "
+                    "ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
+                    "  $global:LASTEXITCODE = if ($global:FailTool -eq 'conan') { 37 "
+                    "} else { 0 }\n"
+                    f"  if ($args[0] -eq 'profile') {{ "
+                    f'\'{{"host":{{"conf":{{"user.oxygen:sanitizer":'
+                    f'"{"asan" if asan else "none"}"}}}}}}\' }}\n'
                     "}\n"
                     "function global:cmake {\n"
-                    "  @{ tool='cmake'; cwd=$PWD.Path; arguments=@($args) } | ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
-                    "  $folder = Join-Path $PWD ('out/' + $args[1].Replace('oxygen-', 'build-').Replace('-default', ''))\n"
+                    "  @{ tool='cmake'; cwd=$PWD.Path; arguments=@($args) } | "
+                    "ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
+                    "  $folder = Join-Path $PWD ('out/' + $args[1].Replace('oxygen-', "
+                    "'build-').Replace('-default', ''))\n"
                     "  New-Item -ItemType Directory -Path $folder -Force | Out-Null\n"
-                    "  $generator = if ($args[1] -match '-vs-') { 'Visual Studio 18 2026' } else { 'Ninja Multi-Config' }\n"
-                    "  Set-Content (Join-Path $folder 'CMakeCache.txt') \"CMAKE_GENERATOR:INTERNAL=$generator`nCMAKE_EXPORT_COMPILE_COMMANDS:BOOL=ON\"\n"
-                    "  $global:LASTEXITCODE = if ($global:FailTool -and $args[1] -match ($global:FailTool + '-default$')) { 37 } else { 0 }\n"
+                    "  $generator = if ($args[1] -match '-vs-') { 'Visual Studio 18 "
+                    "2026' } else { 'Ninja Multi-Config' }\n"
+                    "  Set-Content (Join-Path $folder 'CMakeCache.txt') "
+                    '"CMAKE_GENERATOR:INTERNAL=$generator`nCMAKE_EXPORT_COMPILE_COMMANDS:BOOL=ON"\n'
+                    "  $global:LASTEXITCODE = if ($global:FailTool -and $args[1] "
+                    "-match ($global:FailTool + '-default$')) { 37 } else { 0 }\n"
                     "}\n"
                     "function global:python {\n"
-                    "  @{ tool='python'; cwd=$PWD.Path; arguments=@($args) } | ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
-                    "  $global:LASTEXITCODE = if ($global:FailTool -eq 'python') { 37 } else { 0 }\n"
+                    "  @{ tool='python'; cwd=$PWD.Path; arguments=@($args) } | "
+                    "ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
+                    "  $global:LASTEXITCODE = if ($global:FailTool -eq 'python') { 37 "
+                    "} else { 0 }\n"
                     "}\n"
                     "function global:python3 { python @args }\n"
-                    "& (Join-Path $PSScriptRoot 'tools/build-tree.ps1') generate profile.ini "
+                    "& (Join-Path $PSScriptRoot 'tools/build-tree.ps1') generate "
+                    "profile.ini "
                     + f"-Generator {generator} "
                     + ("-Clean " if clean else "")
                     + ("-WithTracy " if tracy else "")
@@ -621,7 +638,8 @@ class PresetGenerationTests(unittest.TestCase):
                     self.assertEqual(
                         preparations[0]["arguments"],
                         [
-                            str(root / ".vscode/prepare_clangd.py"),
+                            "-m",
+                            "oxytools.clangd_databases",
                             "--build-dir",
                             str(root / f"out/build-{variant}"),
                         ],
@@ -720,16 +738,22 @@ class PresetGenerationTests(unittest.TestCase):
                 "$global:CallLog = Join-Path $PSScriptRoot 'calls.jsonl'\n"
                 "function global:conan {\n"
                 f"  if ($args[0] -eq 'profile') {{ & '{CONAN}' @args; return }}\n"
-                "  @{ tool='conan'; arguments=@($args) } | ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
+                "  @{ tool='conan'; arguments=@($args) } | ConvertTo-Json -Compress | "
+                "Add-Content $global:CallLog\n"
                 "  $global:LASTEXITCODE = 0\n}\n"
                 "function global:cmake {\n"
-                "  @{ tool='cmake'; arguments=@($args) } | ConvertTo-Json -Compress | Add-Content $global:CallLog\n"
-                "  New-Item -ItemType Directory -Path 'out/build-asan-ninja' -Force | Out-Null\n"
-                "  Set-Content 'out/build-asan-ninja/CMakeCache.txt' \"CMAKE_GENERATOR:INTERNAL=Ninja Multi-Config`nCMAKE_EXPORT_COMPILE_COMMANDS:BOOL=ON\"\n"
+                "  @{ tool='cmake'; arguments=@($args) } | ConvertTo-Json -Compress | "
+                "Add-Content $global:CallLog\n"
+                "  New-Item -ItemType Directory -Path 'out/build-asan-ninja' -Force | "
+                "Out-Null\n"
+                "  Set-Content 'out/build-asan-ninja/CMakeCache.txt' "
+                '"CMAKE_GENERATOR:INTERNAL=Ninja '
+                'Multi-Config`nCMAKE_EXPORT_COMPILE_COMMANDS:BOOL=ON"\n'
                 "  $global:LASTEXITCODE = 0\n}\n"
                 "function global:python { $global:LASTEXITCODE = 0 }\n"
                 "function global:python3 { python @args }\n"
-                "& (Join-Path $PSScriptRoot 'tools/build-tree.ps1') generate profile.ini -Generator Ninja\n"
+                "& (Join-Path $PSScriptRoot 'tools/build-tree.ps1') generate "
+                "profile.ini -Generator Ninja\n"
                 "exit $LASTEXITCODE\n",
                 encoding="utf-8",
             )
@@ -777,7 +801,8 @@ class PresetGenerationTests(unittest.TestCase):
             "&:tests=True",
             "-c",
             f"tools.cmake.cmaketoolchain:generator={generator}",
-        ] + list(extra)
+            *list(extra),
+        ]
         if succeeds:
             return self.run_command(command, root)
         result = subprocess.run(
