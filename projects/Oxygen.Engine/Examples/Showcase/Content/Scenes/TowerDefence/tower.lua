@@ -1,6 +1,7 @@
 -- A tower looks for the bot that is furthest along, and shoots at it. The game copies
 -- it from one of two: the tower of sparks, which never misses, and the cannon, whose
--- balls hit all that stand together.
+-- balls hit all that stand together. The tower of frost is one of sparks in ice, and puts
+-- the script `frozen` on what it hits.
 --
 -- The game keeps the kind and the level of each tower in `_G.td.towers`, by its node.
 
@@ -10,6 +11,10 @@ local Tower = oxygen.script {
       description = "What a spark wears" },
     ball = oxygen.param.asset { kind = "material",
       description = "What the ball of a cannon wears" },
+    snow = oxygen.param.asset { kind = "material",
+      description = "What a ball of frost wears" },
+    frozen = oxygen.param.asset { kind = "script",
+      description = "What a ball of frost puts on a bot" },
   },
 }
 
@@ -17,7 +22,8 @@ local scene = oxygen.scene
 local turned = oxygen.math.quat_from_euler_xyz
 local vec3 = vector.create
 
--- What a tower can do at each level. `blast` is how far around the ball bots are hit.
+-- What a tower can do at each level. `blast` is how far around the ball bots are hit,
+-- `seconds` how long one stays frozen, and `pace` how much of its speed it has left.
 local ABILITIES = {
   spark = {
     { reach = 8.0, pause = 0.42, harm = 1.6, shots = 1, light = 90.0 },
@@ -29,10 +35,16 @@ local ABILITIES = {
     { reach = 10.5, pause = 1.35, harm = 14.0, blast = 3.0, light = 60.0 },
     { reach = 12.5, pause = 1.00, harm = 28.0, blast = 3.8, light = 120.0 },
   },
+  frost = {
+    { reach = 7.5, pause = 0.80, harm = 0.3, shots = 1, seconds = 2.0, pace = 0.5, light = 90.0 },
+    { reach = 9.0, pause = 0.60, harm = 0.6, shots = 2, seconds = 2.6, pace = 0.4, light = 200.0 },
+    { reach = 11.0, pause = 0.45, harm = 1.2, shots = 4, seconds = 3.2, pace = 0.28, light = 380.0 },
+  },
 }
 local LOOKS = {
   spark = { color = vec3(0.35, 0.78, 1.0), top = 3.05 },
   cannon = { color = vec3(1.0, 0.55, 0.2), top = 1.75 },
+  frost = { color = vec3(0.7, 0.9, 1.0), top = 3.05 },
 }
 local SIZES = { 1.0, 1.12, 1.28 }
 local SNEAKY_REACH = 0.6 -- a hidden bot is seen from closer
@@ -54,8 +66,9 @@ function Tower:record()
   return self.is_playing and _G.td and _G.td.towers[self.node]
 end
 
--- The bots that it can reach, the one that is furthest along first.
-function Tower:find_targets(reach, most)
+-- The bots that it can reach, the one that is furthest along first. Frost takes those
+-- first that are not frozen yet.
+function Tower:find_targets(kind, reach, most)
   local here = self.node.local_position
   local found = {}
   for node, bot in _G.td.bots do
@@ -66,7 +79,12 @@ function Tower:find_targets(reach, most)
       table.insert(found, { node = node, bot = bot })
     end
   end
-  table.sort(found, function(a, b) return a.bot.along > b.bot.along end)
+  table.sort(found, function(a, b)
+    if kind == "frost" and a.bot.pace ~= b.bot.pace then
+      return a.bot.pace > b.bot.pace
+    end
+    return a.bot.along > b.bot.along
+  end)
   return found, math.min(most, #found)
 end
 
@@ -97,7 +115,7 @@ function Tower:on_gameplay(dt)
 
   local since_shot = can.pause - self.pause
   local kick = math.clamp(1.0 - since_shot / KICK_SECONDS, 0.0, 1.0)
-  if record.kind == "spark" then
+  if record.kind ~= "cannon" then
     self.spin += dt * (if self.pause > 0.0 then 6.0 else 1.2)
     self.head.local_rotation = turned(0.0, 0.0, self.spin)
     self.head.local_scale = vector.one * (1.0 + 0.7 * kick)
@@ -114,7 +132,7 @@ function Tower:on_gameplay(dt)
 
   for _, shot in self.shots do
     shot.age += dt
-    if shot.kind == "spark" then
+    if shot.kind ~= "cannon" then
       self:fly(shot, dt)
     else
       self:fall(shot)
@@ -139,6 +157,21 @@ function Tower:fly(spark, dt)
   local bot = _G.td.bots[spark.target]
   if bot then
     hurt(bot, spark.harm)
+    if spark.kind == "frost" then
+      self:freeze(spark.target, spark.can)
+    end
+  end
+end
+
+-- One script is enough for a bot. If it is frozen already, that script gets more time.
+function Tower:freeze(bot, can)
+  local frozen = bot:scripts(self.params.frozen)[1]
+  if frozen then
+    frozen.params.seconds = math.min(2.0 * can.seconds, frozen.params.seconds + 0.5 * can.seconds)
+    frozen.params.pace = math.min(can.pace, frozen.params.pace)
+  else
+    bot:add_script(self.params.frozen,
+      { params = { seconds = can.seconds, pace = can.pace } })
   end
 end
 
@@ -166,7 +199,7 @@ end
 function Tower:shoot(record, can, target)
   local kind, size = record.kind, SIZES[record.level]
   local from = self.node.local_position + vec3(0.0, 0.0, LOOKS[kind].top * size)
-  local shot = { kind = kind, age = 0.0, harm = can.harm, blast = can.blast,
+  local shot = { kind = kind, age = 0.0, harm = can.harm, blast = can.blast, can = can,
     target = target.node, from = from, goal = from }
   if kind == "cannon" then
     -- To where the bot is when the ball lands.
@@ -180,7 +213,9 @@ function Tower:shoot(record, can, target)
     local_position = from,
     local_scale = vector.one * (if kind == "cannon" then 0.42 else 0.26) * size,
     geometry = "icosphere",
-    material = if kind == "cannon" then self.params.ball else self.params.spark,
+    material = if kind == "cannon" then self.params.ball
+      elseif kind == "frost" then self.params.snow
+      else self.params.spark,
   })
   shot.node.casts_shadows = false
   shot.node:attach_point_light({ color_rgb = LOOKS[kind].color,
@@ -205,7 +240,7 @@ function Tower:on_scene_mutation()
   end
   if self.pause <= 0.0 and self.age > RISE_SECONDS then
     local can = ABILITIES[record.kind][record.level]
-    local targets, count = self:find_targets(can.reach, can.shots or 1)
+    local targets, count = self:find_targets(record.kind, can.reach, can.shots or 1)
     for index = 1, count do
       self:shoot(record, can, targets[index])
     end

@@ -276,6 +276,11 @@ public:
   OXGN_SCRP_NDAPI auto UnregisterBindingPack(std::string_view pack_name)
     -> bool;
 
+  //! Gives a slot that was added while the scene runs its code, as the slots
+  //! of a scene get it. When there is none, the slot fails with a diagnostic.
+  OXGN_SCRP_API auto ProvideCode(scene::SceneNode& node,
+    const scene::ScriptingComponent::Slot& slot) -> void;
+
   //! Hands a finished load to the script that asked for it, in the gameplay
   //! phase after the hooks. Safe from any thread.
   /*!
@@ -396,6 +401,8 @@ private:
     -> commands::CommandResult;
   auto RunText(const std::string& text) -> commands::CommandResult;
   auto RestartInstances(std::string_view text) -> commands::CommandResult;
+  //! Whether the slot is there, and not switched off.
+  [[nodiscard]] auto IsEnabled(const SlotRuntimeKey& key) const -> bool;
   //! Ends the measuring of so many frames, and tells what each script took.
   [[nodiscard]] auto ListInstances(int64_t frames) -> commands::CommandResult;
   [[nodiscard]] auto InstanceText(const SlotRuntimeState& state) -> std::string;

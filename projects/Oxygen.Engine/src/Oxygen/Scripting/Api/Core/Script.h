@@ -20,6 +20,7 @@ inline constexpr LuauType kOxygenScript {
   .name = "OxygenScript<P>",
   .definition = R"({
   node: SceneNode,
+  script: NodeScript,
   params: P,
   on_start: (self: OxygenScript<P>) -> (),
   on_fixed_simulation: (self: OxygenScript<P>, dt: number) -> (),

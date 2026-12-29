@@ -319,6 +319,7 @@ function script.on_start(self)
     "asset override is not its key")
   assert(not pcall(function() self.params.speed = 2 end),
     "self.params is writable")
+  assert(self.script.node == self.node and self.script.params.speed == 1.5)
   self.started = true
 end
 function script.on_gameplay(self, _dt)
@@ -383,8 +384,7 @@ return script
   const auto potion_code = CompileSlotExecutable(R"lua(
 local script = oxygen.script {}
 function script.on_scene_mutation(_self, _dt)
-  local slot = _G.__runner:scripting_slots()[1]
-  assert(_G.__runner:scripting_set_param(slot, "speed", 3), "not set")
+  _G.__runner:scripts()[1].params.speed = 3
 end
 return script
 )lua",

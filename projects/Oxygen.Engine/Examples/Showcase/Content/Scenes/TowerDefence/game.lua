@@ -8,6 +8,7 @@
 --   ghost:surfaces().material = green      all of it
 --   tower:surfaces(stone).material = gold  only what came in stone
 --   tower.outline = green                  a line around it, and nil for none
+--   bot:add_script(entrance, { … })        it can do one more thing, for a while
 --   use.was_triggered                      the player has clicked, in this frame
 --   building:activate()                    other keys count from now on
 
@@ -39,12 +40,18 @@ local Game = oxygen.script {
     shell = oxygen.param.asset { kind = "material", description = "Shell of a bot" },
     joint = oxygen.param.asset { kind = "material", description = "Joints of a bot" },
     eye = oxygen.param.asset { kind = "material", description = "Eyes of a bot" },
+    ice = oxygen.param.asset { kind = "material", description = "Walls of a tower of frost" },
+    snow = oxygen.param.asset { kind = "material", description = "Roof of the best one" },
+    entrance = oxygen.param.asset { kind = "script",
+      description = "What the first giant of a game does when he comes" },
     toggle_build = oxygen.param.asset { kind = "input_action",
       description = "Takes a new tower in the hand, or puts it back: B" },
     take_spark = oxygen.param.asset { kind = "input_action",
       description = "Takes a tower of sparks in the hand: 1" },
     take_cannon = oxygen.param.asset { kind = "input_action",
       description = "Takes a cannon in the hand: 2" },
+    take_frost = oxygen.param.asset { kind = "input_action",
+      description = "Takes a tower of frost in the hand: 3" },
     building = oxygen.param.asset { kind = "input_mapping_context",
       description = "The keys that count while there is a tower in the hand" },
     place = oxygen.param.asset { kind = "input_action",
@@ -75,6 +82,7 @@ local ISLAND = { x = 27.0, y = 21.0 }
 local COSTS = {
   spark = { 50, 80, 220 },
   cannon = { 90, 130, 340 },
+  frost = { 70, 100, 260 },
 }
 local BEST = 3
 local GOLD = { start = 300, per_coin = 15, coins = 60, wave = 40, each_wave = 20 }
@@ -113,6 +121,7 @@ local PLAN = {
   vec3(14.0, -2.0, 0.0), vec3(-2.0, -10.0, 0.0), vec3(-10.0, 0.0, 0.0),
   vec3(4.0, 4.0, 0.0),
 }
+local PLAN_KINDS = { "spark", "frost", "cannon", "spark" }
 local THINKING_SECONDS = 1.1
 
 -- The path ---------------------------------------------------------------------
@@ -215,6 +224,9 @@ function Game:build(cell, kind)
   if tower then
     self.gold -= cost
     _G.td.towers[tower] = { kind = kind, level = 1, worth = cost }
+    if kind == "frost" then
+      tower:surfaces(self.params.stone).material = self.params.ice
+    end
     oxygen.events.emit("td.built", { place = cell })
   end
   return tower ~= nil
@@ -235,11 +247,11 @@ function Game:make_better(tower)
   end
   self.gold -= cost
   record.level, record.worth = record.level + 1, record.worth + cost
-  local params, is_cannon = self.params, record.kind == "cannon"
+  local coat = self.coats[record.kind]
   if record.level < BEST then
-    tower:surfaces(if is_cannon then params.cannon_stone else params.stone).material = params.gold
+    tower:surfaces(coat.walls).material = self.params.gold
   else
-    tower:surfaces(if is_cannon then params.barrel else params.roof).material = params.flame
+    tower:surfaces(coat.top).material = coat.best
   end
   oxygen.events.emit("td.better", { place = tower.local_position })
   return true
@@ -354,9 +366,16 @@ function Game:send(kind_name)
     _G.td.bots[bot] = {
       along = 0.0, speed = kind.speed * (0.92 + 0.16 * math.random()),
       health = health, full_health = health, worth = kind.worth, harm = kind.harm,
-      is_sneaky = kind.is_sneaky,
+      is_sneaky = kind.is_sneaky, pace = 1.0,
       body_materials = { self.params.shell, self.params.joint, self.params.eye },
     }
+    if kind.is_giant and not _G.td.has_met_giant then
+      _G.td.has_met_giant = true
+      bot:add_script(self.params.entrance, { params = {
+        camera = self.params.camera, field = self.params.field, game = self.node,
+        fire = self.params.flame,
+      } })
+    end
   end
 end
 
@@ -421,7 +440,7 @@ end
 function Game:watch(dt)
   self.thinking -= dt
   local goal = PLAN[self.next_in_plan]
-  local kind = if self.next_in_plan % 3 == 0 then "cannon" else "spark"
+  local kind = PLAN_KINDS[(self.next_in_plan - 1) % #PLAN_KINDS + 1]
   -- After the first few, it also makes one better now and then.
   if goal and self.next_in_plan > 4 and self.next_in_plan ~= self.last_better and self.thinking <= 0.0 then
     for tower in _G.td.towers do
@@ -500,6 +519,7 @@ function Game:begin()
     scene:destroy(node)
   end
   td.towers, td.bots, td.is_lost, td.is_golden = {}, {}, false, false
+  td.has_met_giant = false
   self.gold, self.lives = GOLD.start, LIGHTS
   self.wave, self.round, self.queue, self.pause = 0, 0, {}, 3.0
   self.next_in_plan, self.thinking, self.last_better = 1, 1.5, 0
@@ -527,6 +547,8 @@ function Game:hear()
     self:hold("spark")
   elseif params.take_cannon.was_triggered then
     self:hold("cannon")
+  elseif params.take_frost.was_triggered then
+    self:hold("frost")
   elseif params.cancel.was_triggered then
     self:hold(nil)
   elseif params.next_wave.was_triggered then
@@ -566,8 +588,14 @@ function Game:on_start()
   self.is_watching, self.is_building, self.kind = true, false, "spark"
   self.is_ready = false
   local params = self.params
-  self.keys = { params.toggle_build, params.take_spark, params.take_cannon, params.use,
-    params.sell, params.next_wave }
+  self.keys = { params.toggle_build, params.take_spark, params.take_cannon,
+    params.take_frost, params.use, params.sell, params.next_wave }
+  -- What gets another material when a tower becomes better.
+  self.coats = {
+    spark = { walls = params.stone, top = params.roof, best = params.flame },
+    cannon = { walls = params.cannon_stone, top = params.barrel, best = params.flame },
+    frost = { walls = params.ice, top = params.roof, best = params.snow },
+  }
   self:listen()
 end
 
@@ -580,6 +608,7 @@ function Game:on_scene_mutation(dt)
     self.ghosts = {
       spark = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
       cannon = scene:copy(self.params.cannon, { name = "Ghost", parent = self.node, visible = false }),
+      frost = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
     }
     for _, ghost in self.ghosts do
       ghost.casts_shadows = false

@@ -511,6 +511,13 @@ auto SceneNode::Scripting::RemoveSlot(const Slot& slot) noexcept -> bool
     &ScriptingComponent::RemoveSlot, slot);
 }
 
+auto SceneNode::Scripting::SetSlotEnabled(
+  const Slot& slot, const bool enabled) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::SetSlotEnabled, slot, enabled);
+}
+
 auto SceneNode::Scripting::Slots() const noexcept -> std::span<const Slot>
 {
   const auto scripts = owner_->Read<ScriptingComponent>();

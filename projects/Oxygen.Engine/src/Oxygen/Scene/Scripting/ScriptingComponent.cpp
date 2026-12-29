@@ -97,6 +97,20 @@ auto ScriptingComponent::RemoveSlot(detail::WriteKey /*key*/, const Slot& slot)
                     : WriteResult<SlotChange>::Same();
 }
 
+auto ScriptingComponent::SetSlotEnabled(detail::WriteKey /*key*/,
+  const Slot& slot, const bool enabled) -> WriteResult<NotNoted>
+{
+  const auto slot_it = FindSlotById(slot.slot_id_);
+  if (slot_it == slots_.end()) {
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
+  }
+  if (slot_it->enabled_ == enabled) {
+    return WriteResult<NotNoted>::Same();
+  }
+  slot_it->enabled_ = enabled;
+  return WriteResult<NotNoted>::Changed();
+}
+
 auto ScriptingComponent::TryGetSlot(
   const RuntimeScriptSlotId slot_id) const noexcept -> observer_ptr<const Slot>
 {

@@ -63,6 +63,11 @@
       "consumes_input": true
     },
     {
+      "name": "TakeFrost",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
       "name": "Place",
       "type": "bool",
       "consumes_input": true
@@ -307,6 +312,11 @@
         {
           "action": "TakeCannon",
           "slot": "2",
+          "trigger": "pressed"
+        },
+        {
+          "action": "TakeFrost",
+          "slot": "3",
           "trigger": "pressed"
         },
         {

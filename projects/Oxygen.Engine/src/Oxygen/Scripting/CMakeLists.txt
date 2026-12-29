@@ -50,6 +50,7 @@ set(
   "api_export.h"
   "Attachment/SceneScriptAttachment.h"
   "Attachment/ScriptOverrideCheck.h"
+  "Attachment/SlotCodeProvider.h"
   "Bindings/BindingRegistry.h"
   "Bindings/BindingTable.h"
   "Bindings/Contracts/BindingDescription.h"
@@ -80,7 +81,6 @@ set(
   "Api/Scene/BindingPack.h"
   "Api/Scene/SceneBindings.h"
   "Api/Scene/SceneEnvironmentBindings.h"
-  "Api/Scene/SceneNodeComponentBindings.h"
   "Api/Scene/SceneNodeBindings.h"
   "Bindings/ScriptPhase.h"
   "Compilers/LuauScriptCompiler.h"
@@ -90,7 +90,6 @@ set(
   "Input/ActionEdges.h"
   "Input/InputScriptEventBridge.h"
   "IScriptSourceResolver.h"
-  "Module/InstanceParams.h"
   "Module/RuntimeDiagnostics.h"
   "Module/ScriptSourceReload.h"
   "Module/ScriptingModule.h"
@@ -111,7 +110,7 @@ list(
   FILTER _script_api_headers
   EXCLUDE
   REGEX
-    "/(Generated\\.[^/]*|Handles|SameNode|ShownNodes|AssetChoices|ComponentSettings|[^/]*Bindings(Common)?|BindingPack)\\.h$"
+    "/(Generated\\.[^/]*|Handles|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|[^/]*Bindings(Common)?|BindingPack)\\.h$"
 )
 set(OXYGEN_SCRIPT_API_HEADERS "Api/Generated.ScriptApi.h")
 set(OXYGEN_SCRIPT_API_SOURCES "")
@@ -152,6 +151,8 @@ set(
   "Api/Scene/ComponentSettings.h"
   "Api/Scene/Handles.h"
   "Api/Scene/SameNode.h"
+  "Api/Scene/ScriptParamsBindings.h"
+  "Api/Scene/ScriptValues.h"
   "Api/Scene/ShownNodes.h"
   "Attachment/ScriptName.h"
   "Bindings/ApiSearch.h"
@@ -198,6 +199,7 @@ set(
   "Attachment/SceneScriptAttachment.cpp"
   "Attachment/ScriptName.cpp"
   "Attachment/ScriptOverrideCheck.cpp"
+  "Attachment/SlotCodeProvider.cpp"
   "Bindings/ApiSearch.cpp"
   "Bindings/BindingRegistry.cpp"
   "Bindings/BindingTable.cpp"
@@ -236,9 +238,9 @@ set(
   "Api/Scene/BindingPack.cpp"
   "Api/Scene/SceneBindings.cpp"
   "Api/Scene/SceneEnvironmentBindings.cpp"
-  "Api/Scene/SceneNodeComponentBindings.cpp"
   "Api/Scene/SceneNodeBindings.cpp"
-  "Api/Scene/SceneNodeScriptingBindings.cpp"
+  "Api/Scene/ScriptParamsBindings.cpp"
+  "Api/Scene/ScriptValues.cpp"
   "Api/Scene/ShownNodes.cpp"
   "Bindings/ScriptPhase.cpp"
   "Bindings/ScriptTables.cpp"
@@ -247,7 +249,6 @@ set(
   "Compilers/ScriptCompileKey.cpp"
   "Input/ActionEdges.cpp"
   "Input/InputScriptEventBridge.cpp"
-  "Module/InstanceParams.cpp"
   "Module/RuntimeDiagnostics.cpp"
   "Module/ScriptSourceReload.cpp"
   "Module/ScriptingModule.cpp"

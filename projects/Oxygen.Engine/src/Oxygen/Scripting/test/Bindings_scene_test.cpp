@@ -363,116 +363,6 @@ end
   }
 }
 
-NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationSceneNodeScriptingBindingsWork)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local scene = oxygen.scene
-  local node = scene:create("ScriptHost")
-  if node == nil then error("node create failed") end
-  if not node:attach_scripting() then error("attach_scripting failed") end
-  if not node:has_scripting() then error("has_scripting false") end
-
-  if node:scripting_slots_count() ~= 0 then error("slots initial mismatch") end
-  if not node:scripting_add_slot("scripts/test_runtime_slot.luau") then
-    error("scripting_add_slot failed")
-  end
-  if node:scripting_slots_count() ~= 1 then error("slots add mismatch") end
-
-  local slots = node:scripting_slots()
-  if #slots ~= 1 then error("slots view mismatch") end
-  local slot = slots[1]
-  if slot == nil then error("slot ref missing") end
-
-  if not node:scripting_set_param(slot, "speed", 12.5) then
-    error("set_param speed failed")
-  end
-  if not node:scripting_set_param(slot, "enabled", true) then
-    error("set_param enabled failed")
-  end
-  local speed = node:scripting_get_param(slot, "speed")
-  if type(speed) ~= "number" then error("speed type mismatch") end
-  if math.abs(speed - 12.5) > 0.0001 then error("speed value mismatch") end
-  local enabled = node:scripting_get_param(slot, "enabled")
-  if enabled ~= true then error("enabled value mismatch") end
-
-  if not node:scripting_remove_slot(slot) then error("remove slot failed") end
-  if node:scripting_slots_count() ~= 0 then error("slots remove mismatch") end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_node_scripting_roundtrip" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  const auto errors = context.GetErrors();
-  EXPECT_FALSE(context.HasErrors())
-    << (errors.empty() ? std::string("unknown scripting error")
-                       : errors.front().message);
-}
-
-NOLINT_TEST_F(SceneBindingsTest,
-  OnSceneMutationSceneNodeScriptingRejectsTamperedSlotReference)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local scene = oxygen.scene
-  local node = scene:create("ScriptHostStale")
-  if node == nil then error("node create failed") end
-  if not node:attach_scripting() then error("attach_scripting failed") end
-
-  if not node:scripting_add_slot("scripts/slot_a.luau") then
-    error("add slot a failed")
-  end
-  local slots_a = node:scripting_slots()
-  local slot = slots_a[1]
-  if slot == nil then error("missing slot") end
-
-  local tampered = { index = slot.index, __slot_ptr = nil }
-  if node:scripting_set_param(tampered, "x", 1.0) then
-    error("tampered slot unexpectedly accepted")
-  end
-  if node:scripting_get_param(tampered, "x") ~= nil then
-    error("tampered slot get should return nil")
-  end
-  local params = node:scripting_params(tampered)
-  if type(params) ~= "table" or #params ~= 0 then
-    error("tampered slot params should be empty table")
-  end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_node_scripting_tampered_slot" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  if (context.HasErrors()) {
-    const auto errors = context.GetErrors();
-    FAIL() << (errors.empty() ? std::string("unknown scripting error")
-                              : errors.front().message);
-  }
-}
-
 NOLINT_TEST_F(SceneBindingsTest,
   OnSceneMutationSceneQueryUserdataReturnsDeterministicDefaultsAfterSceneExpiry)
 {
@@ -529,49 +419,6 @@ end
   module.OnFrameStart(observer_ptr<engine::FrameContext> { &frame_b });
   if (frame_b.HasErrors()) {
     const auto errors = frame_b.GetErrors();
-    FAIL() << (errors.empty() ? std::string("unknown scripting error")
-                              : errors.front().message);
-  }
-}
-
-NOLINT_TEST_F(SceneBindingsTest,
-  OnSceneMutationSceneComponentBindingsRejectInvalidArgumentShapes)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_scene_mutation()
-  local scene = oxygen.scene
-
-  local script_node = scene:create("ScriptHostInvalidArgs")
-  if script_node == nil then error("script node create failed") end
-  if not script_node:attach_scripting() then error("attach_scripting failed") end
-  if not script_node:scripting_add_slot("scripts/invalid_args_slot.luau") then
-    error("add slot failed")
-  end
-  local slot = script_node:scripting_slots()[1]
-  if slot == nil then error("slot ref missing") end
-
-  if script_node:scripting_set_param(slot, "unsupported", { 1, 2, 3, 4, 5 }) ~= false then
-    error("scripting_set_param should reject unsupported table shape")
-  end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_component_invalid_args" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  auto scene = std::make_shared<scene::Scene>("scene_binding_test");
-  engine::FrameContext context;
-  context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
-  context.SetScene(observer_ptr<scene::Scene> { scene.get() });
-
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  if (context.HasErrors()) {
-    const auto errors = context.GetErrors();
     FAIL() << (errors.empty() ? std::string("unknown scripting error")
                               : errors.front().message);
   }
@@ -712,8 +559,7 @@ function on_scene_mutation()
     "attach_perspective_camera", "attach_orthographic_camera", "detach_camera",
     "attach_directional_light", "attach_point_light", "attach_spot_light", "detach_light",
     "surfaces",
-    "attach_scripting", "detach_scripting", "has_scripting", "scripting_slots",
-    "scripting_add_slot", "scripting_remove_slot", "scripting_set_param", "scripting_get_param"
+    "scripts", "add_script"
   }
 
   for i = 1, #expected do

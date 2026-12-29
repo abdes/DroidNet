@@ -1,15 +1,21 @@
-local script = oxygen.script {}
+local script = oxygen.script {
+  params = {
+    count = oxygen.param.float { default = 1, description = "Only to be read and set" },
+  },
+}
 
 local benchmarks = {}
 local lamp, dark, light, other, search, camera, box, paint, everything
 local place, turn, step, one, still
+local me
 
 -- Adds `run(count)`, which does something `count` times.
 local function bench(name, run)
   table.insert(benchmarks, { name = name, run = run })
 end
 
-function script.on_start(_self)
+function script.on_start(self)
+  me = self.script
   lamp = oxygen.scene:query("Lamp"):first()
   dark = oxygen.scene:query("Dark"):first()
   light = lamp.light
@@ -199,6 +205,36 @@ end)
 bench("SceneNode.outline = v", function(count)
   for i = 1, count do
     box.outline = if i % 2 == 0 then one else nil
+  end
+end)
+bench("SceneNode:scripts()", function(count)
+  for _ = 1, count do
+    local _ = me.node:scripts()
+  end
+end)
+bench("NodeScript.enabled", function(count)
+  for _ = 1, count do
+    local _ = me.enabled
+  end
+end)
+bench("NodeScript.enabled = b", function(count)
+  for _ = 1, count do
+    me.enabled = true
+  end
+end)
+bench("NodeScript.params.n", function(count)
+  for _ = 1, count do
+    local _ = me.params.count
+  end
+end)
+bench("NodeScript.params.n = n", function(count)
+  for i = 1, count do
+    me.params.count = i
+  end
+end)
+bench("add_script(), remove()", function(count)
+  for _ = 1, count do
+    dark:add_script(me.asset, { enabled = false }):remove()
   end
 end)
 bench("SceneNode.camera", function(count)

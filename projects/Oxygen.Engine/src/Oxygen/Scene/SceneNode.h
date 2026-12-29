@@ -807,6 +807,10 @@ public:
   //! Invalidates previously obtained slot references and spans.
   OXGN_SCN_API auto RemoveSlot(const Slot& slot) noexcept -> bool;
 
+  //! Switches a slot on or off; see ScriptingComponent::SetSlotEnabled().
+  OXGN_SCN_API auto SetSlotEnabled(const Slot& slot, bool enabled) noexcept
+    -> bool;
+
   //! Returns a read-only span of all active script slots.
   //! Returns an empty span if the node is invalid or has no scripting.
   OXGN_SCN_NDAPI auto Slots() const noexcept -> std::span<const Slot>;

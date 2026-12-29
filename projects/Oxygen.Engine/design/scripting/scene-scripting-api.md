@@ -32,27 +32,30 @@ before the ship moved, it would grip beside it.
 
 ## What happens
 
-| #   | Situation                                                                      | What the script does and gets                                                                        |
-| --- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| O1  | It wants the lamp that belongs to it                                           | It has a [parameter](script-parameters.md) for a node, and the scene names the lamp                  |
-| O2  | It wants all crates of the ship that is at the quay                            | It asks for a name pattern, below this ship, and gets a list                                         |
-| O3  | The ship leaves, and the script asks again                                     | An empty list, and not the crates of the whole harbour                                               |
-| O4  | It asks where the hook and the crate are, while others move the ship           | Both places are from the last picture, so they fit together                                          |
-| O5  | It takes a crate off the ship                                                  | It gives it another parent. The crate stays where it is                                              |
-| O6  | It lets the crate fall into the water, where it is nobody's                    | It gives it no parent. The crate is a root of the scene                                              |
-| O7  | It makes a new crate                                                           | It is there with its place, its form and its material, or it is not made                             |
-| O8  | It removes a ship on which others have put crates                              | The crates go with the ship, unless it has hung them elsewhere before                                |
-| O9  | It removes its own node                                                        | The rest of its hook still runs, with a node that is gone. Then the script is told that it has ended |
-| O10 | It hides the hook                                                              | The hook and all below it are not drawn, and are still there                                         |
-| O11 | It switches to the camera in the driver's cabin                                | The next picture is taken from there                                                                 |
-| O12 | It wants a whole crane, and not one node                                       | It asks for an instance of the crane's scene, with its scripts                                       |
-| O13 | It makes it evening                                                            | It changes the sun, which is a lamp like others, and the sky                                         |
-| O14 | It wants one more of the same enemy                                            | A copy with all that hangs below it. Its scripts start, and know nothing of the first one            |
-| O15 | It paints a ship that has forty nodes                                          | It says it once, for the ship                                                                        |
-| O16 | It shows where a crane will stand, as a ghost                                  | All of the crane gets one material                                                                   |
-| O17 | It changes only what was painted red                                           | It names the material, and not the parts                                                             |
-| O18 | The player points at the quay with the mouse, to say where a crane shall stand | It asks for the ray under the mouse, and where the ray meets the ground                              |
-| O19 | It writes a name over a sailor                                                 | It asks where the head of the sailor is in the picture                                               |
+| #   | Situation                                                                      | What the script does and gets                                                                           |
+| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| O1  | It wants the lamp that belongs to it                                           | It has a [parameter](script-parameters.md) for a node, and the scene names the lamp                     |
+| O2  | It wants all crates of the ship that is at the quay                            | It asks for a name pattern, below this ship, and gets a list                                            |
+| O3  | The ship leaves, and the script asks again                                     | An empty list, and not the crates of the whole harbour                                                  |
+| O4  | It asks where the hook and the crate are, while others move the ship           | Both places are from the last picture, so they fit together                                             |
+| O5  | It takes a crate off the ship                                                  | It gives it another parent. The crate stays where it is                                                 |
+| O6  | It lets the crate fall into the water, where it is nobody's                    | It gives it no parent. The crate is a root of the scene                                                 |
+| O7  | It makes a new crate                                                           | It is there with its place, its form and its material, or it is not made                                |
+| O8  | It removes a ship on which others have put crates                              | The crates go with the ship, unless it has hung them elsewhere before                                   |
+| O9  | It removes its own node                                                        | The rest of its hook still runs, with a node that is gone. Then the script is told that it has ended    |
+| O10 | It hides the hook                                                              | The hook and all below it are not drawn, and are still there                                            |
+| O11 | It switches to the camera in the driver's cabin                                | The next picture is taken from there                                                                    |
+| O12 | It wants a whole crane, and not one node                                       | It asks for an instance of the crane's scene, with its scripts                                          |
+| O13 | It makes it evening                                                            | It changes the sun, which is a lamp like others, and the sky                                            |
+| O14 | It wants one more of the same enemy                                            | A copy with all that hangs below it. Its scripts start, and know nothing of the first one               |
+| O15 | It paints a ship that has forty nodes                                          | It says it once, for the ship                                                                           |
+| O16 | It shows where a crane will stand, as a ghost                                  | All of the crane gets one material                                                                      |
+| O17 | It changes only what was painted red                                           | It names the material, and not the parts                                                                |
+| O18 | The player points at the quay with the mouse, to say where a crane shall stand | It asks for the ray under the mouse, and where the ray meets the ground                                 |
+| O19 | It freezes a crane for three seconds                                           | It puts the script `frozen` on it. This one stops the crane, and takes itself off when the time is over |
+| O20 | It wants to know whether the crane is frozen already                           | It asks for the scripts on the node that run `frozen`, and gets an empty list                           |
+| O21 | A cutscene begins, and nobody may move                                         | It switches their scripts off, and on again later. All go on where they were                            |
+| O19 | It writes a name over a sailor                                                 | It asks where the head of the sailor is in the picture                                                  |
 
 ## The idea
 
@@ -504,11 +507,76 @@ Except for the fog, each has `get`, which gives all settings as a table, and
 
 ### Scripts on nodes
 
-A script can look at the slots of a node, and add and remove them. A slot is
-given a script asset, in the way in which [a scene](starting-scripts.md) gives
-it, with values that are [checked](script-parameters.md#which-value-counts) in
-the same way. A slot is named by a reference that is good as long as the slot is
-there.
+A thing can learn something while the game runs. A crane that is hit by frost
+stands still and is blue, and after three seconds it is as before. Nobody writes
+this into the script of the crane. It is a script of its own, which is put on
+the crane, and takes itself off:
+
+```lua
+-- frozen.lua
+local Frozen = oxygen.script {
+  params = { seconds = oxygen.param.float { default = 3, unit = "s" } },
+}
+
+function Frozen:on_start()
+  self.left = self.params.seconds
+  self.node:surfaces().tint = vector.create(0.5, 0.8, 1.0)
+end
+
+function Frozen:on_gameplay(dt)
+  self.left -= dt
+  if self.left <= 0 then
+    self.script:remove()
+  end
+end
+
+function Frozen:on_destroy()
+  self.node:surfaces().tint = vector.one
+end
+
+return Frozen
+```
+
+Whoever freezes the crane has this script as a
+[parameter](script-parameters.md#the-declaration). So it is loaded with the
+scene, and a tool can show it:
+
+```lua
+if #crane:scripts(self.params.frozen) == 0 then
+  crane:add_script(self.params.frozen, { params = { seconds = 5 } })
+end
+```
+
+- **`node:scripts()` lists the scripts on this node**, and not those below it: a
+  script belongs to one node. With an asset, only those that run this one.
+- **`node:add_script(asset, settings)`** gives what it has added, or `nil` and
+  why not. The script gets its code in the way in which
+  [a scene](starting-scripts.md) gives it, and starts in the next frame, or as
+  soon as the code is there.
+- **`script:remove()`** lets a hook that runs come to its end. Then the script
+  is told with `on_destroy`.
+
+What a script holds of another one is a [handle](script-api.md#handles) like all
+others:
+
+```lua
+local walk = crane:scripts(self.params.walk)[1]
+if walk then
+  walk.params.speed = 4      -- it reads the new value the next time
+  walk.params.speed = nil    -- the usual value counts again
+  walk.enabled = false       -- it stands still
+end
+```
+
+**The values are checked** as those of
+[a scene](script-parameters.md#which-value-counts) are. Here a script gives
+them, so a name that is not declared and a value of the wrong kind are mistakes,
+and then nothing is added.
+
+**Who is switched off keeps all that it knows.** None of its hooks is called,
+and it hears no event. When it is switched on, it goes on where it was. What
+happened in between it has missed. That is what a cutscene needs, or a bot that
+is stunned: with `remove` and `add_script`, everybody would begin anew.
 
 ### Walk through: from the ship to the quay
 
@@ -548,9 +616,6 @@ The code departs from this design in these places:
 
 - **A script cannot place an instance** (O12)
   ([#271](https://github.com/abdes/DroidNet/issues/271)).
-- **A script that is added never runs**
-  ([#240](https://github.com/abdes/DroidNet/issues/240)). It is given as a path
-  of a file, and not as an asset. A value that is set is not checked.
 - **Clouds are offered and not drawn.** `ensure_clouds` works, and nothing is
   seen. Drawing them is [put off](../../ROADMAP.md).
 
@@ -580,9 +645,19 @@ Errors and settings that are taken in part are listed in the
 | D17 | What has no place in the picture is `nil`                                                            | A name of somebody behind the player cannot appear by mistake, and the checker reports who forgets it                                                                                                              | A number that means nothing, with a second answer that says so                                                                                                                                            |
 | D18 | Where the mouse is and who has it are two questions                                                  | A chair in the hand goes on following the mouse when a panel is in the way                                                                                                                                         | No position over a panel. The chair would vanish each time, and a game has many panels                                                                                                                    |
 | D19 | No way back to the look of the model                                                                 | An author replaces a look on purpose, and a script paints on that. `material = nil` reads as "no material"                                                                                                         | `nil` gives back what the model has. It showed what the author had replaced, and said it with the word for nothing; a second layer for the game, of which each script would have to know whose turn it is |
+| D20 | A script is put on a node as an asset                                                                | It is known before the game runs: it is loaded, checked, and a tool can show it                                                                                                                                    | A path, or a text. Nobody would know of it before it fails                                                                                                                                                |
+| D21 | Switching off is for each script, and it forgets nothing                                             | A cutscene stops the feet and not the lantern, and all go on in mid-step                                                                                                                                           | A flag in each script, which each author would have to remember. Or to switch off the node, with what is drawn                                                                                            |
+| D22 | A script finds itself as `self.script`                                                               | It is the same handle that others have, and one more name in `self` is enough                                                                                                                                      | `self:remove()`. It would take a name in the table that belongs to the author                                                                                                                             |
 
 ## Limits
 
+- **The order of a script is set when it is added**, and stays.
+- **No script is made from a text** while the game runs. It is always an asset,
+  so it is checked and cooked like all others.
+- **What a script has asked to be loaded still comes while it is switched off**,
+  since it would be lost otherwise.
+- **A scene cannot switch a script off** from the beginning. Another script
+  does.
 - **A copy has no body.** Physics is not a part of the node. A script gives the
   copy [a body of its own](physics-scripting-api.md#bodies).
 - **A copy is ready when its original is.** While a script is still compiled

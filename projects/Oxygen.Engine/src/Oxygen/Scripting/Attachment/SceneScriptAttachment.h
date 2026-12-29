@@ -8,7 +8,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -19,6 +18,7 @@
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
+#include <Oxygen/Scripting/Attachment/SlotCodeProvider.h>
 #include <Oxygen/Scripting/api_export.h>
 
 namespace oxygen::content {
@@ -58,11 +58,6 @@ struct SceneScriptSlotOutcome {
 struct SceneScriptAttachmentResult {
   std::vector<SceneScriptSlotOutcome> slots;
 };
-
-//! Receives the diagnostics of a slot whose compilation fails after
-//! `Attach()` returned. Called on the thread that completes compilations.
-using LateScriptDiagnosticHandler
-  = std::function<void(const ScriptDiagnostic&)>;
 
 //! Attaches the scripts of a composed scene to the nodes created for it.
 /*!
@@ -115,9 +110,7 @@ public:
 
 private:
   observer_ptr<content::IAssetLoader> loader_;
-  observer_ptr<const IScriptSourceResolver> resolver_;
-  observer_ptr<IScriptCompilationService> compiler_;
-  LateScriptDiagnosticHandler on_late_diagnostic_;
+  SlotCodeProvider code_;
 };
 
 } // namespace oxygen::scripting

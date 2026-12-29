@@ -3,7 +3,7 @@
 - **Purpose:** Give each area of `oxygen` that is still written by hand an API
   that is made for games, and
   [declare](../design/scripting/script-api-generation.md) it.
-- **Status:** Active on the branch `feature/script-api`. S3 is next.
+- **Status:** Active on the branch `feature/script-api`. S3 is being built.
 - **Reviewed:** 2026-12-29
 
 **An area is not carried over.** It starts from what somebody who makes a game
@@ -57,7 +57,7 @@ replaces.
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------ | ----------- | ------------ |
 | S1                | Things that one sees: made in one step, copied, painted, hidden and measured as a whole; and pointed at with the mouse | -     | 1 session                | Done        | [Below](#s1) |
 | S2                | Input                                                                                                                  | -     | 1 session                | Done        | [Below](#s2) |
-| S3                | The script slots of a node                                                                                             | -     | Not sized, 560 lines     | Not started | -            |
+| S3                | The scripts of a node                                                                                                  | -     | 1 session                | In progress | [Below](#s3) |
 | S4                | Physics: bodies, shapes, questions, contacts                                                                           | -     | Not sized, half of 5,400 | Not started | -            |
 | S5                | Physics: characters, joints, and things of several bodies                                                              | S4    | Not sized, half of 5,400 | Not started | -            |
 | S6                | The environment: sky, fog, clouds, exposure                                                                            | -     | Not sized, 1,500 lines   | Not started | -            |
@@ -164,12 +164,22 @@ and letting go too early keeps it.
 ### S3
 
 [Scripts on nodes](../design/scripting/scene-scripting-api.md#scripts-on-nodes).
-A slot takes an asset and not a path
-([#240](https://github.com/abdes/DroidNet/issues/240)), so a script that is
-added also runs.
+A script is put on a node as an asset and not as a path
+([#240](https://github.com/abdes/DroidNet/issues/240)), so it also runs. It can
+be switched off for a while, which is new in the engine. Scripts say "script":
+the word "slot" is only in the engine.
 
-**In Tower defence:** a tower gets a new ability while the game runs, such as
-frost.
+**In Tower defence:** a tower of frost puts a script on bots. When the first
+giant comes, a script on him lets all others stand still, and shows him.
+
+**Proof so far**, on a Release build of 2026-12-30:
+
+- The tests of scripts, scene, physics, input, content, data, engine, host,
+  player and console pass, and all example scripts pass the type checker.
+- Tower defence was played with both. While the giant has his entrance, all
+  other bots stand still, and go on after it.
+
+**Left:** to measure the functions, and to save `baseline.json` again.
 
 ### S4
 

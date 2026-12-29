@@ -60,7 +60,7 @@ end
 
 function Bot:walk(record, dt)
   local td = _G.td
-  record.along += record.speed * dt
+  record.along += record.speed * record.pace * dt
   local place, ahead = td.on_path(record.along)
   local step = record.along * STRIDE / self.size + self.phase
   local swing = math.sin(step) * SWING

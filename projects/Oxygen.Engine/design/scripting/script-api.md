@@ -347,9 +347,8 @@ with a sentence that names `on_scene_mutation` (A3).
 The code departs from this design in these places:
 
 - **In some areas, a mistake is mostly an answer**, and a refusal says nothing
-  more: the script slots of a node, the environment and content. They say
-  `false` or `nil` to a wrong value, a wrong phase and an unknown name. Physics
-  does the same for the phase only
+  more: the environment and content. They say `false` or `nil` to a wrong value,
+  a wrong phase and an unknown name. Physics does the same for the phase only
   ([#263](https://github.com/abdes/DroidNet/issues/263)). It goes when the area
   [is declared like the others](script-api-generation.md#what-is-not-so-yet).
 - **No function gives a reason** when the scene refuses, since the scene does

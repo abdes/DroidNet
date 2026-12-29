@@ -23,25 +23,20 @@
 #include <Oxygen/Base/Span.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/Types/AssetKey.h>
-#include <Oxygen/Data/AssetReferences.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/PakFormat_world.h>
 #include <Oxygen/Data/SceneAsset.h>
 #include <Oxygen/Data/SceneComposition.h>
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/ScriptAsset.h>
-#include <Oxygen/Data/ScriptResource.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
-#include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
-#include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Attachment/SceneScriptAttachment.h>
 #include <Oxygen/Scripting/Attachment/ScriptName.h>
 #include <Oxygen/Scripting/Attachment/ScriptOverrideCheck.h>
-#include <Oxygen/Scripting/Compilers/ScriptCompileKey.h>
-#include <Oxygen/Scripting/Execution/CompiledScriptExecutable.h>
+#include <Oxygen/Scripting/Attachment/SlotCodeProvider.h>
 #include <Oxygen/Scripting/IScriptSourceResolver.h>
 
 namespace oxygen::scripting {
@@ -54,17 +49,13 @@ namespace {
   class NodeAttachment {
   public:
     NodeAttachment(const observer_ptr<content::IAssetLoader> loader,
-      const observer_ptr<const IScriptSourceResolver> resolver,
-      const observer_ptr<IScriptCompilationService> compiler,
-      const observer_ptr<const LateScriptDiagnosticHandler> on_late_diagnostic,
+      const observer_ptr<const SlotCodeProvider> code,
       const data::ComposedScene& composed, const std::size_t occurrence,
       std::span<const std::vector<scene::SceneNode>> nodes,
       std::span<const scene::SceneNode> requester_nodes,
       const uint32_t node_index)
       : loader_(loader)
-      , resolver_(resolver)
-      , compiler_(compiler)
-      , on_late_diagnostic_(on_late_diagnostic)
+      , code_(code)
       , composed_(&composed)
       , asset_(composed.occurrences.at(occurrence).scene.get())
       , nodes_(nodes)
@@ -103,7 +94,7 @@ namespace {
             "script asset {} is not loaded", data::to_string(record.script)));
       } else {
         ApplyOverrides(outcome, slot, *script, record.parameters);
-        Resolve(outcome, slot, script);
+        GiveCode(outcome, slot, script);
       }
       result.slots.push_back(std::move(outcome));
     }
@@ -291,140 +282,22 @@ namespace {
       return node.GetInstance().Find(path);
     }
 
-    //! Installs embedded bytecode, or submits source for compilation.
-    auto Resolve(SceneScriptSlotOutcome& outcome, const Slot& slot,
+    //! Gives the slot its code, or marks it as failed.
+    auto GiveCode(SceneScriptSlotOutcome& outcome, const Slot& slot,
       const std::shared_ptr<const data::ScriptAsset>& script) -> void
     {
-      const auto read_resource
-        = [this, script](const data::ResourceReferenceIndex index)
-        -> std::shared_ptr<const data::ScriptResource> {
-        return ReadScriptResource(*script, index);
-      };
-      const auto map_origin
-        = [this, script](const data::ResourceReferenceIndex index)
-        -> std::optional<ScriptBlobOrigin> {
-        if (ReadScriptResource(*script, index) != nullptr) {
-          return ScriptBlobOrigin::kEmbeddedResource;
-        }
-        return std::nullopt;
-      };
-      auto resolved = resolver_->Resolve(IScriptSourceResolver::ResolveRequest {
-        .asset = *script,
-        .load_script_resource = read_resource,
-        .map_resource_origin = map_origin,
-      });
-      if (!resolved.ok || !resolved.blob.has_value()) {
-        const auto external = script->TryGetExternalSourcePath();
-        Fail(outcome, &slot,
-          fmt::format("the script source could not be resolved: {}{}",
-            resolved.error_message,
-            external.has_value()
-              ? fmt::format(" (external source '{}')", *external)
-              : std::string {}));
+      const auto provided = code_->Provide(node_, slot, script);
+      if (!provided) {
+        Fail(outcome, &slot, provided.error());
         return;
       }
-
-      auto blob = std::move(*resolved.blob);
-      if (auto* bytecode = std::get_if<ScriptBytecodeBlob>(&blob)) {
-        if (bytecode->Size() == 0) {
-          Fail(outcome, &slot, "the script bytecode is empty");
-          return;
-        }
-        (void)node_.GetScripting().MarkSlotReady(slot,
-          std::make_shared<const CompiledScriptExecutable>(
-            std::make_shared<const ScriptBytecodeBlob>(std::move(*bytecode))));
-        outcome.state = State::kReady;
-        return;
-      }
-
-      auto source = std::get<ScriptSourceBlob>(std::move(blob));
-      if (source.Size() == 0) {
-        Fail(outcome, &slot, "the script source is empty");
-        return;
-      }
-      if (compiler_ == nullptr) {
-        Fail(outcome, &slot, "no script compilation service is available");
-        return;
-      }
-      Compile(
-        slot, outcome.slot_index, script->GetAssetKey(), std::move(source));
-      outcome.state = State::kCompiling;
-    }
-
-    //! The service calls back on completion; the callbacks share one copy of
-    //! the slot and touch the node only while it lives.
-    auto Compile(const Slot& slot, const uint32_t slot_index,
-      const data::AssetKey& script_key, ScriptSourceBlob source) const -> void
-    {
-      const auto compile_key
-        = ComputeScriptCompileKey(script_key, source, compiler_->CompileMode());
-      const auto shared_slot = std::make_shared<const Slot>(slot);
-      (void)compiler_->AcquireForSlot(
-        IScriptCompilationService::Request {
-          .compile_key = compile_key,
-          .source = std::move(source),
-          .compile_mode = compiler_->CompileMode(),
-        },
-        IScriptCompilationService::SlotAcquireCallbacks {
-          .on_ready
-          = [node = node_, slot = shared_slot](
-              std::shared_ptr<const ScriptBytecodeBlob> bytecode) mutable
-            -> void {
-            if (node.IsAlive()) {
-              (void)node.GetScripting().MarkSlotReady(*slot,
-                std::make_shared<const CompiledScriptExecutable>(
-                  std::move(bytecode)));
-            }
-          },
-          .on_failed
-          = [node = node_, slot = shared_slot, slot_index,
-              on_late_diagnostic = *on_late_diagnostic_](
-              const std::vector<ScriptDiagnostic>& diagnostics) mutable
-            -> void {
-            if (!node.IsAlive()) {
-              return;
-            }
-            if (on_late_diagnostic) {
-              for (auto diagnostic : diagnostics) {
-                if (!diagnostic.slot.has_value()) {
-                  diagnostic.slot = SlotContext {
-                    .node = std::string(node.GetName()),
-                    .slot_index = slot_index,
-                    .hook = "compile",
-                  };
-                }
-                on_late_diagnostic(diagnostic);
-              }
-            }
-            auto summary = std::string {};
-            for (const auto& diagnostic : diagnostics) {
-              if (!summary.empty()) {
-                summary += '\n';
-              }
-              summary += FormatSummary(diagnostic);
-            }
-            (void)node.GetScripting().MarkSlotCompilationFailed(
-              *slot, std::move(summary));
-          },
-        });
-    }
-
-    //! The script's resource, resident while the loaded script asset is held.
-    [[nodiscard]] auto ReadScriptResource(const data::ScriptAsset& script,
-      const data::ResourceReferenceIndex index) const
-      -> std::shared_ptr<const data::ScriptResource>
-    {
-      const auto key = loader_->MakeScriptResourceKeyForAsset(script, index);
-      if (!key.has_value()) {
-        return nullptr;
-      }
-      return loader_->GetScriptResource(*key);
+      outcome.state = *provided == SlotCodeProvider::Provided::kReady
+        ? State::kReady
+        : State::kCompiling;
     }
 
     observer_ptr<content::IAssetLoader> loader_;
-    observer_ptr<const IScriptSourceResolver> resolver_;
-    observer_ptr<IScriptCompilationService> compiler_;
-    observer_ptr<const LateScriptDiagnosticHandler> on_late_diagnostic_;
+    observer_ptr<const SlotCodeProvider> code_;
     observer_ptr<const data::ComposedScene> composed_;
     observer_ptr<const data::SceneAsset> asset_;
     std::span<const std::vector<scene::SceneNode>> nodes_;
@@ -439,9 +312,7 @@ SceneScriptAttachment::SceneScriptAttachment(content::IAssetLoader& loader,
   const observer_ptr<IScriptCompilationService> compiler,
   LateScriptDiagnosticHandler on_late_diagnostic)
   : loader_(&loader)
-  , resolver_(&resolver)
-  , compiler_(compiler)
-  , on_late_diagnostic_(std::move(on_late_diagnostic))
+  , code_(loader, resolver, compiler, std::move(on_late_diagnostic))
 {
 }
 
@@ -468,9 +339,8 @@ auto SceneScriptAttachment::Attach(const data::ComposedScene& composed,
       LOG_F(ERROR, "node \"{}\" cannot have scripts", node.GetName());
       continue;
     }
-    auto attachment = NodeAttachment(loader_, resolver_, compiler_,
-      observer_ptr { &on_late_diagnostic_ }, composed, occurrence, nodes,
-      requester_nodes, node_index);
+    auto attachment = NodeAttachment(loader_, observer_ptr { &code_ }, composed,
+      occurrence, nodes, requester_nodes, node_index);
     attachment.AttachSlot(slot, result);
   }
   return result;
@@ -497,9 +367,8 @@ auto SceneScriptAttachment::ApplyParameter(const data::ComposedScene& composed,
       continue;
     }
     if (slot.slot_id == slot_id) {
-      auto attachment = NodeAttachment(loader_, resolver_, compiler_,
-        observer_ptr { &on_late_diagnostic_ }, composed, occurrence, nodes,
-        requester_nodes, node_index);
+      auto attachment = NodeAttachment(loader_, observer_ptr { &code_ },
+        composed, occurrence, nodes, requester_nodes, node_index);
       attachment.ApplyParameter(slot, slot_index, key, result);
       return result;
     }

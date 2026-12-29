@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -44,6 +45,7 @@
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Scene/Scene.h>
+#include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -51,8 +53,13 @@
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Analysis/ScriptGlobals.h>
+#include <Oxygen/Scripting/Api/Scene/Handles.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
+#include <Oxygen/Scripting/Api/Scene/ScriptParamsBindings.h>
+#include <Oxygen/Scripting/Api/Scene/Scripts.h>
 #include <Oxygen/Scripting/Attachment/ScriptName.h>
+#include <Oxygen/Scripting/Attachment/SlotCodeProvider.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Handle.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Members.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
@@ -62,16 +69,18 @@
 #include <Oxygen/Scripting/Bindings/StackGuard.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
-#include <Oxygen/Scripting/Module/InstanceParams.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Scripting/Monitor/ApiCallWatcher.h>
 #include <Oxygen/Scripting/Monitor/ScriptCallMonitor.h>
+#include <Oxygen/Scripting/Resolver/ScriptSourceResolver.h>
 
 namespace oxygen::scripting {
 
 namespace {
+  using bindings::EventOwnerState;
+
   constexpr int kLuaNoArgs = 0;
   constexpr int kLuaNoResults = 0;
   constexpr int kLuaStackTop = -1;
@@ -847,6 +856,37 @@ auto ScriptingModule::GetSessionId() const -> ScriptingSessionId
   return load_queue_.GetSessionId();
 }
 
+auto ScriptingModule::ProvideCode(
+  scene::SceneNode& node, const scene::ScriptingComponent::Slot& slot) -> void
+{
+  auto why = std::string("there is no content to take it from");
+  if (const auto loader = engine_->GetAssetLoader()) {
+    const auto resolver = ScriptSourceResolver(engine_->GetPathFinder());
+    const auto code = SlotCodeProvider(*loader, resolver,
+      observer_ptr { &engine_->GetScriptCompilationService() },
+      [this](
+        const ScriptDiagnostic& diagnostic) -> void { Announce(diagnostic); });
+    const auto provided = code.Provide(node, slot, slot.Asset());
+    if (provided) {
+      return;
+    }
+    why = provided.error();
+  }
+  auto scripting = node.GetScripting();
+  const auto slots = scripting.Slots();
+  auto diagnostic = SlotDiagnostic(DiagnosticCode::kAttachFailed,
+    std::move(why), { fmt::format("script: {}", SlotSourceName(slot)) });
+  diagnostic.slot = SlotContext {
+    .node = std::string(node.GetName()),
+    .slot_index = static_cast<uint32_t>(std::distance(slots.begin(),
+      std::ranges::find(
+        slots, slot.Id(), &scene::ScriptingComponent::Slot::Id))),
+    .hook = "attach",
+  };
+  scripting.MarkSlotCompilationFailed(slot, diagnostic.message);
+  Announce(diagnostic);
+}
+
 auto ScriptingModule::DeliverLoads(
   const observer_ptr<engine::FrameContext> context) -> void
 {
@@ -1071,7 +1111,7 @@ auto ScriptingModule::EnsureSceneObservation(
       if (node.HasScripting()) {
         const auto scripting = node.GetScripting();
         for (const auto& slot : scripting.Slots()) {
-          if (slot.Executable() == nullptr || slot.IsDisabled()) {
+          if (!slot.IsActive()) {
             continue;
           }
 
@@ -1271,7 +1311,7 @@ auto ScriptingModule::PrepareInstance(
     return nullptr;
   }
   const auto& slot = *slot_it;
-  if (slot.IsDisabled() || slot.Executable() == nullptr) {
+  if (!slot.IsActive() || !slot.IsEnabled()) {
     return nullptr;
   }
 
@@ -1320,29 +1360,33 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   state.event_owner_id = bindings::CreateEventListenerOwner(lua_state_,
     [scene = observed_scene_, key, incarnation,
       executable = std::weak_ptr<const ScriptExecutable>(state.executable),
-      fingerprint = state.last_known_fingerprint] -> bool {
+      fingerprint = state.last_known_fingerprint] -> EventOwnerState {
       const auto owner_scene = scene.lock();
       const auto expected_executable = executable.lock();
       if (!owner_scene || !expected_executable) {
-        return false;
+        return EventOwnerState::kGone;
       }
       auto owner = owner_scene->GetNode(key.node_handle);
       if (!owner || !owner->HasScripting()) {
-        return false;
+        return EventOwnerState::kGone;
       }
       const auto impl = owner->GetImpl();
       if (!impl) {
-        return false;
+        return EventOwnerState::kGone;
       }
       const auto& component
         = impl->get().GetComponent<scene::ScriptingComponent>();
-      if (component.IncarnationId() != incarnation) {
-        return false;
-      }
-      const auto current = component.TryGetSlot(key.slot_id);
-      return current != nullptr && !current->IsDisabled()
+      const auto current = component.IncarnationId() == incarnation
+        ? component.TryGetSlot(key.slot_id)
+        : nullptr;
+      const auto runs_the_same = current != nullptr && !current->HasFailed()
         && current->Executable() == expected_executable
         && ExecutableFingerprint(*current->Executable()) == fingerprint;
+      if (!runs_the_same) {
+        return EventOwnerState::kGone;
+      }
+      return current->IsEnabled() ? EventOwnerState::kListening
+                                  : EventOwnerState::kSilent;
     });
   const bindings::ScopedEventListenerOwner owner_scope(
     lua_state_, state.event_owner_id);
@@ -1411,7 +1455,10 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   lua_newtable(lua_state_); // self
   bindings::PushSceneNode(lua_state_, node);
   lua_setfield(lua_state_, kLuaStackSecondTop, "node");
-  detail::PushInstanceParams(lua_state_, slot, observed_scene_);
+  using ScriptHandle = bindings::bridge::Conversion<api::scene::NodeScript>;
+  ScriptHandle::Write(lua_state_, api::scene::NodeScript { node, slot });
+  lua_setfield(lua_state_, kLuaStackSecondTop, "script");
+  bindings::PushOwnParams(lua_state_, slot, observed_scene_);
   lua_setfield(lua_state_, kLuaStackSecondTop, "params");
   lua_newtable(lua_state_); // metatable: methods resolve on the script
   lua_getref(lua_state_, state.script_ref);

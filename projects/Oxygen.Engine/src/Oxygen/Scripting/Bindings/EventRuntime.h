@@ -41,12 +41,20 @@ struct EventListenerFailure {
   std::vector<detail::ScriptFrame> frames;
 };
 
+//! What an owner does with an event.
+enum class EventOwnerState : std::uint8_t {
+  kListening,
+  //! Its listeners stay, and hear nothing until it listens again.
+  kSilent,
+  //! It has ended, and its listeners with it.
+  kGone,
+};
+
 //! Allocates a unique listener owner for one script-runtime incarnation.
 //! Throws if owner identity space is exhausted; identities are never reused.
-//! The liveness predicate must not retain the scene or references into slot
-//! storage.
-auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
-  -> EventOwnerId;
+//! `find_state` must not retain the scene or references into slot storage.
+auto CreateEventListenerOwner(lua_State* state,
+  std::function<EventOwnerState()> find_state) -> EventOwnerId;
 
 //! Retires a non-global owner, releasing listeners and rejecting new
 //! registrations.

@@ -133,6 +133,20 @@
       "name": "Spark"
     },
     {
+      "id": "/Showcase/Scenes/TowerDefence/Snow.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Snow.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Snow.omat",
+      "name": "Snow"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Ice.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Ice.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Ice.omat",
+      "name": "Ice"
+    },
+    {
       "id": "/Showcase/Scenes/TowerDefence/BarGood.omat",
       "type": "material-descriptor",
       "source": "/Showcase/Scenes/TowerDefence/BarGood.omat.json",
@@ -201,6 +215,24 @@
       "script_storage": "external"
     },
     {
+      "id": "/Showcase/Scenes/TowerDefence/frozen.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/frozen.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/frozen.oscript",
+      "name": "tower_defence_frozen",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/entrance.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/entrance.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/entrance.oscript",
+      "name": "tower_defence_entrance",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
       "id": "/Showcase/Scenes/TowerDefence/tower_defence.input",
       "type": "input",
       "source": "/Showcase/Scenes/TowerDefence/tower_defence.input.json",
@@ -231,6 +263,8 @@
         "/Showcase/Scenes/TowerDefence/Flame.omat",
         "/Showcase/Scenes/TowerDefence/Alarm.omat",
         "/Showcase/Scenes/TowerDefence/Spark.omat",
+        "/Showcase/Scenes/TowerDefence/Snow.omat",
+        "/Showcase/Scenes/TowerDefence/Ice.omat",
         "/Showcase/Scenes/TowerDefence/BarGood.omat",
         "/Showcase/Scenes/TowerDefence/BarBad.omat",
         "/Showcase/Scenes/TowerDefence/tower_defence.input"
@@ -330,6 +364,16 @@
               "key": "ball",
               "type": "asset",
               "value": "Flame.omat"
+            },
+            {
+              "key": "snow",
+              "type": "asset",
+              "value": "Snow.omat"
+            },
+            {
+              "key": "frozen",
+              "type": "asset",
+              "value": "frozen.oscript"
             }
           ]
         },
@@ -348,6 +392,16 @@
               "key": "ball",
               "type": "asset",
               "value": "Flame.omat"
+            },
+            {
+              "key": "snow",
+              "type": "asset",
+              "value": "Snow.omat"
+            },
+            {
+              "key": "frozen",
+              "type": "asset",
+              "value": "frozen.oscript"
             }
           ]
         },
@@ -549,6 +603,21 @@
               "value": "../../Models/TowerDefence/Bot.glb/Eye.omat"
             },
             {
+              "key": "ice",
+              "type": "asset",
+              "value": "Ice.omat"
+            },
+            {
+              "key": "snow",
+              "type": "asset",
+              "value": "Snow.omat"
+            },
+            {
+              "key": "entrance",
+              "type": "asset",
+              "value": "entrance.oscript"
+            },
+            {
               "key": "toggle_build",
               "type": "asset",
               "value": "tower_defence.input/ToggleBuild.oiact"
@@ -562,6 +631,11 @@
               "key": "take_cannon",
               "type": "asset",
               "value": "tower_defence.input/TakeCannon.oiact"
+            },
+            {
+              "key": "take_frost",
+              "type": "asset",
+              "value": "tower_defence.input/TakeFrost.oiact"
             },
             {
               "key": "building",
@@ -614,6 +688,8 @@
         "/Showcase/Scenes/TowerDefence/lighthouse.oscript",
         "/Showcase/Scenes/TowerDefence/game.oscript",
         "/Showcase/Scenes/TowerDefence/effects.oscript",
+        "/Showcase/Scenes/TowerDefence/frozen.oscript",
+        "/Showcase/Scenes/TowerDefence/entrance.oscript",
         "/Showcase/Scenes/TowerDefence/tower_defence.input"
       ]
     }

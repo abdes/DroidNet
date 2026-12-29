@@ -14,25 +14,28 @@ Examples/RenderScene/Tools/play TowerDefence
 
 ## What a script writes
 
-| In the game                                                      | In the script                                                           |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A bot leaves the cave, a tower is built                          | `scene:copy(node, { … })`; its script runs too                          |
-| The ghost is green, or red                                       | `ghost:surfaces().material = green`                                     |
-| The stone of a better tower turns to gold, then its roof to fire | `tower:surfaces(stone).material = gold`                                 |
-| So do the stripes of the lighthouse, after the last wave         | `surface.material = gold` for each of `house:surfaces(stripes):all()`   |
-| A bot that was hit lights up for a moment                        | `bot:surfaces().glow = light`, less in each frame                       |
-| One that has fallen dissolves, with its shadow                   | `bot:surfaces().opacity`, from 1 to 0                                   |
-| A sneaky one is hardly seen, and throws no shadow                | `skin.opacity = 0.12`, and `skin.casts_shadows = false`                 |
-| A giant is seen behind the lighthouse, trees and towers          | `giant.silhouette = red`, once                                          |
-| A line goes around the tower under the mouse                     | `tower.outline = green`, and `nil` when it is not any more              |
-| A health bar floats over a bot of any size                       | `node.world_bounds`                                                     |
-| A light goes out, a coin is spent                                | `node.visible = false`                                                  |
-| Coins, sparks and fireworks                                      | `scene:create(name, { … })`, and `scene:destroy`                        |
-| The ghost is under the mouse                                     | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane` |
-| A click builds in the frame in which it is made                  | `place.was_triggered`, asked in `on_scene_mutation`                     |
-| A click places a tower, or makes one better                      | `building:activate()`: while building, other keys count                 |
-| A tower is sold when the key was held long enough                | `sell.was_triggered`. How long that is, says the input file             |
-| It dissolves meanwhile                                           | `sell.elapsed_seconds`                                                  |
+| In the game                                                       | In the script                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| A bot leaves the cave, a tower is built                           | `scene:copy(node, { … })`; its script runs too                           |
+| The ghost is green, or red                                        | `ghost:surfaces().material = green`                                      |
+| The stone of a better tower turns to gold, then its roof to fire  | `tower:surfaces(stone).material = gold`                                  |
+| So do the stripes of the lighthouse, after the last wave          | `surface.material = gold` for each of `house:surfaces(stripes):all()`    |
+| A bot that was hit lights up for a moment                         | `bot:surfaces().glow = light`, less in each frame                        |
+| One that has fallen dissolves, with its shadow                    | `bot:surfaces().opacity`, from 1 to 0                                    |
+| A sneaky one is hardly seen, and throws no shadow                 | `skin.opacity = 0.12`, and `skin.casts_shadows = false`                  |
+| A giant is seen behind the lighthouse, trees and towers           | `giant.silhouette = red`, once                                           |
+| A bot is frozen for a while                                       | `bot:add_script(frozen, { params = { … } })`, and `self.script:remove()` |
+| It is hit again meanwhile                                         | `bot:scripts(frozen)[1].params.seconds`, which gets larger               |
+| All stand still while the first giant has his entrance, and go on | `script.enabled = false`, and `true`                                     |
+| A line goes around the tower under the mouse                      | `tower.outline = green`, and `nil` when it is not any more               |
+| A health bar floats over a bot of any size                        | `node.world_bounds`                                                      |
+| A light goes out, a coin is spent                                 | `node.visible = false`                                                   |
+| Coins, sparks and fireworks                                       | `scene:create(name, { … })`, and `scene:destroy`                         |
+| The ghost is under the mouse                                      | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane`  |
+| A click builds in the frame in which it is made                   | `place.was_triggered`, asked in `on_scene_mutation`                      |
+| A click places a tower, or makes one better                       | `building:activate()`: while building, other keys count                  |
+| A tower is sold when the key was held long enough                 | `sell.was_triggered`. How long that is, says the input file              |
+| It dissolves meanwhile                                            | `sell.elapsed_seconds`                                                   |
 
 ## Keys
 
@@ -45,7 +48,7 @@ Examples/RenderScene/Tools/play TowerDefence
 | Wheel                     | Comes closer, or goes away                                 |
 | Left Shift                | Moves faster. While building, it keeps a tower in the hand |
 | Home                      | Goes back to where the camera began                        |
-| 1, or 2                   | Takes a tower of sparks in the hand, or a cannon           |
+| 1, 2 or 3                 | Takes a tower of sparks in the hand, a cannon, or frost    |
 | B                         | Takes the same as last time, or puts it back               |
 | Escape                    | Puts it back                                               |
 | Left button               | Places the tower, or makes the one under the mouse better  |
@@ -61,6 +64,7 @@ makes it better, red lacks the gold, and golden is the best already.
 | ------ | ----- | ------ | ---- | --------------------------------------------- |
 | Sparks | 50    | 80     | 220  | Never misses. Two and then three bots at once |
 | Cannon | 90    | 130    | 340  | Slow, and hits all bots that stand together   |
+| Frost  | 70    | 100    | 260  | Hurts little, and makes bots slow             |
 
 Bots that fall one right after the other pay more. A wave that is over pays too,
 and brings a light back. After six waves the lighthouse turns to gold, its beam

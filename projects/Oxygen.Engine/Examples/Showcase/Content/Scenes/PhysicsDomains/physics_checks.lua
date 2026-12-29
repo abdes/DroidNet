@@ -199,9 +199,9 @@ local function remove_script(self)
   if twins.removed_at ~= nil then
     return
   end
-  local slots = self.params.twins:scripting_slots()
-  twins.before = #slots
-  self.params.twins:scripting_remove_slot(slots[1])
+  local scripts = self.params.twins:scripts()
+  twins.before = #scripts
+  scripts[1]:remove()
   twins.removed_at = time
 end
 

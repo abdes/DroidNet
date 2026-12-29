@@ -333,12 +333,26 @@ auto ScriptingModule::NoInstance(const std::string_view text) const
   return Failure(fmt::format("'{}' {}", mistake.subject, mistake.message));
 }
 
+auto ScriptingModule::IsEnabled(const SlotRuntimeKey& key) const -> bool
+{
+  const auto scene = observed_scene_.lock();
+  const auto node = scene ? scene->GetNode(key.node_handle) : std::nullopt;
+  if (!node || !node->HasScripting()) {
+    return false;
+  }
+  const auto slots = node->GetScripting().Slots();
+  const auto slot = std::ranges::find(
+    slots, key.slot_id, &scene::ScriptingComponent::Slot::Id);
+  return slot != slots.end() && slot->IsEnabled();
+}
+
 auto ScriptingModule::ListInstances(const int64_t frames) -> CommandResult
 {
   const auto costs = monitor_->StopMeasuring();
   struct Row {
     const SlotRuntimeState* state { nullptr };
     double milliseconds { 0.0 };
+    bool is_enabled { true };
   };
   auto rows = std::vector<Row> {};
   auto total = 0.0;
@@ -347,7 +361,11 @@ auto ScriptingModule::ListInstances(const int64_t frames) -> CommandResult
     const auto time = cost == costs.end()
       ? 0.0
       : Milliseconds(cost->second.time) / static_cast<double>(frames);
-    rows.push_back({ .state = &state, .milliseconds = time });
+    rows.push_back({
+      .state = &state,
+      .milliseconds = time,
+      .is_enabled = IsEnabled(key),
+    });
     total += time;
   }
   // Equal ones have an order too, so that two lists can be compared.
@@ -365,6 +383,8 @@ auto ScriptingModule::ListInstances(const int64_t frames) -> CommandResult
     const auto* state = row.state->started ? "running" : "not started";
     if (row.state->faulted) {
       state = "stopped by an error";
+    } else if (!row.is_enabled) {
+      state = "switched off";
     }
     text += fmt::format("{:>9.3f} ms  {}  {}  {}\n", row.milliseconds,
       FormatSlot(row.state->node_name, row.state->slot_index),
@@ -461,8 +481,10 @@ auto ScriptingModule::RunText(const std::string& text) -> CommandResult
 {
   auto* const state = lua_state_;
   if (console_owner_id_ == 0) {
-    console_owner_id_
-      = bindings::CreateEventListenerOwner(state, [] -> bool { return true; });
+    console_owner_id_ = bindings::CreateEventListenerOwner(
+      state, [] -> bindings::EventOwnerState {
+        return bindings::EventOwnerState::kListening;
+      });
   }
   const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() },
     {

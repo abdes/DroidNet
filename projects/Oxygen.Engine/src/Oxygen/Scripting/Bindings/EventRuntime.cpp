@@ -72,7 +72,8 @@ namespace {
     std::uint64_t next_sequence { 1 };
     EventOwnerId next_owner_id { 1 };
     EventOwnerId active_owner { 0 };
-    std::unordered_map<EventOwnerId, std::function<bool()>> live_owners;
+    std::unordered_map<EventOwnerId, std::function<EventOwnerState()>>
+      live_owners;
     std::string current_phase { kDefaultPhaseName };
     //! The same, for whoever compares it often.
     core::PhaseId current_phase_id { core::PhaseId::kGameplay };
@@ -144,21 +145,21 @@ namespace {
     runtime.current_phase_id = *phase;
   }
 
-  auto IsEventOwnerLive(lua_State* state, const EventRuntime& runtime,
-    const EventOwnerId owner) -> bool
+  auto StateOf(lua_State* state, const EventRuntime& runtime,
+    const EventOwnerId owner) -> EventOwnerState
   {
     if (owner == 0) {
-      return true;
+      return EventOwnerState::kListening;
     }
     const auto found = runtime.live_owners.find(owner);
     if (found == runtime.live_owners.end()) {
-      return false;
+      return EventOwnerState::kGone;
     }
-    if (!found->second()) {
+    const auto owner_state = found->second();
+    if (owner_state == EventOwnerState::kGone) {
       RetireEventListenerOwner(state, owner);
-      return false;
     }
-    return true;
+    return owner_state;
   }
 
   auto UnbindListenerById(
@@ -243,8 +244,8 @@ namespace {
 
 } // namespace
 
-auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
-  -> EventOwnerId
+auto CreateEventListenerOwner(
+  lua_State* state, std::function<EventOwnerState()> find_state) -> EventOwnerId
 {
   const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr) {
@@ -255,12 +256,11 @@ auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
     throw std::overflow_error(
       "Script event owner identity space is exhausted.");
   }
-  if (!is_live) {
-    throw std::invalid_argument(
-      "An event owner requires a liveness predicate.");
+  if (!find_state) {
+    throw std::invalid_argument("An event owner has to say what it does.");
   }
   const auto owner = runtime->next_owner_id;
-  runtime->live_owners.emplace(owner, std::move(is_live));
+  runtime->live_owners.emplace(owner, std::move(find_state));
   ++runtime->next_owner_id;
   return owner;
 }
@@ -318,7 +318,8 @@ auto AddEventListener(lua_State* state, const std::string_view event_name,
 {
   const auto runtime = EnsureRuntime(state);
   if (runtime == nullptr
-    || !IsEventOwnerLive(state, *runtime, runtime->active_owner)) {
+    || StateOf(state, *runtime, runtime->active_owner)
+      == EventOwnerState::kGone) {
     return std::nullopt;
   }
   const auto listener = EventListener {
@@ -537,7 +538,8 @@ auto DispatchEventsForPhase(lua_State* state, const std::string_view phase_name)
       }
       // Registration can reorder/reallocate this bucket inside the callback.
       const auto listener = *found;
-      if (!IsEventOwnerLive(state, *runtime, listener.owner)) {
+      if (StateOf(state, *runtime, listener.owner)
+        != EventOwnerState::kListening) {
         continue;
       }
 

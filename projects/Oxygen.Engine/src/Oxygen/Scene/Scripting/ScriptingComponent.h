@@ -239,10 +239,15 @@ public:
       return slot_id_;
     }
 
-    [[nodiscard]] auto IsDisabled() const noexcept -> bool
+    //! Whether it has no code to run, and `Diagnostics` says why.
+    [[nodiscard]] auto HasFailed() const noexcept -> bool
     {
       return compile_state_ == CompileState::kCompilationFailed;
     }
+
+    //! Whether its instance gets hooks and events. One that is switched off
+    //! keeps all that it knows, and goes on when it is switched on.
+    [[nodiscard]] auto IsEnabled() const noexcept -> bool { return enabled_; }
 
     [[nodiscard]] auto Executable() const noexcept
       -> const std::shared_ptr<const scripting::ScriptExecutable>&
@@ -325,6 +330,7 @@ public:
 
     RuntimeScriptSlotId slot_id_ { 0 };
     int32_t execution_order_ { 0 };
+    bool enabled_ { true };
     std::shared_ptr<const data::ScriptAsset> asset_;
     std::shared_ptr<Values> values_ { std::make_shared<Values>() };
     CompileState compile_state_ { CompileState::kPendingCompilation };
@@ -367,6 +373,10 @@ public:
   //! Invalidates previously obtained slot references and spans.
   OXGN_SCN_API auto RemoveSlot(detail::WriteKey key, const Slot& slot)
     -> detail::WriteResult<detail::SlotChange>;
+
+  //! Switches a slot on or off. Its instance stays, also while it is off.
+  OXGN_SCN_API auto SetSlotEnabled(detail::WriteKey key, const Slot& slot,
+    bool enabled) -> detail::WriteResult<detail::NotNoted>;
 
   //! Returns the slot with this id, or null when it has been removed. Valid
   //! until a slot is added or removed.

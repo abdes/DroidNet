@@ -388,13 +388,6 @@ first thing in `RegisterXBindings`, before the module table is pushed. A type
 whose methods live in an `__index` table (the asset userdata) registers the rows
 into that table instead.
 
-#### Methods on a declared handle
-
-The handle of a node belongs to the bridge, which makes its metatable. The areas
-that are still written by hand, such as its script slots, add their methods to
-it with `RegisterSceneNodeComponentMethods`. They reach a node with
-`TryCheckSceneNode`, and give one to a script with `PushSceneNode`.
-
 ### Errors and the stack
 
 #### What is an error

@@ -57,6 +57,8 @@ auto DescribeSceneRays()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneScene()
   -> std::span<const BindingNamespaceDescription>;
+auto DescribeSceneScripts()
+  -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneSurfaces()
   -> std::span<const BindingNamespaceDescription>;
 
@@ -90,6 +92,7 @@ inline constexpr auto kSceneAreas = std::to_array<BindingNamespace>({
   { "queries", bridge::RegisterArea<DescribeSceneQueries>, DescribeSceneQueries },
   { "rays", bridge::RegisterArea<DescribeSceneRays>, DescribeSceneRays },
   { "scene", bridge::RegisterArea<DescribeSceneScene>, DescribeSceneScene },
+  { "scripts", bridge::RegisterArea<DescribeSceneScripts>, DescribeSceneScripts },
   { "surfaces", bridge::RegisterArea<DescribeSceneSurfaces>, DescribeSceneSurfaces },
 });
 

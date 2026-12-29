@@ -101,13 +101,13 @@ are the messages above and the definitions, which are shown
 the row and the engine. Before the first area moved, these were 18,027 lines
 with 393 functions that Luau calls.
 
-| What is repeated                         | Where it shows                                                                                                                                                                                                                    |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The name of each setting                 | `source_radius` stands in seven places of [one file](https://github.com/abdes/DroidNet/blob/3e4fb9b0c4f3257b2e83c063d0eda9442dc34dd2/projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeLightBindings.cpp) |
-| The check of the phase                   | `RejectFixedSimulationWithNil` is written nine times, in [nine files of physics](../../src/Oxygen/Scripting/Api/Physics)                                                                                                          |
-| What happens when a thing is gone        | Each function for [the scripts of a node](../../src/Oxygen/Scripting/Api/Scene/SceneNodeScriptingBindings.cpp) begins with it                                                                                                     |
-| Each word of a choice, once for each way | `MobilityToString` and `TryParseMobility`, in the same file                                                                                                                                                                       |
-| The type of each function, as a text     | 336 texts. None is compared with what the C++ function takes                                                                                                                                                                      |
+| What is repeated                         | Where it shows                                                                                                                                                                                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The name of each setting                 | `source_radius` stands in seven places of [one file](https://github.com/abdes/DroidNet/blob/3e4fb9b0c4f3257b2e83c063d0eda9442dc34dd2/projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeLightBindings.cpp)         |
+| The check of the phase                   | `RejectFixedSimulationWithNil` is written nine times, in [nine files of physics](../../src/Oxygen/Scripting/Api/Physics)                                                                                                                  |
+| What happens when a thing is gone        | Each function for [the scripts of a node](https://github.com/abdes/DroidNet/blob/3e4fb9b0c4f3257b2e83c063d0eda9442dc34dd2/projects/Oxygen.Engine/src/Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeScriptingBindings.cpp) begins with it |
+| Each word of a choice, once for each way | `MobilityToString` and `TryParseMobility`, in the same file                                                                                                                                                                               |
+| The type of each function, as a text     | 336 texts. None is compared with what the C++ function takes                                                                                                                                                                              |
 
 **What is missing there:**
 

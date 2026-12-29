@@ -540,6 +540,11 @@ struct Conversion<std::array<T, kSize>> {
 //! A list of any length. What a script gets cannot be changed, for the same
 //! reason.
 template <typename T> struct Conversion<std::vector<T>> {
+  static auto Matches(const StackValue& value) -> bool
+  {
+    return value.Is(LUA_TTABLE);
+  }
+
   static auto Read(const StackValue& value) -> ReadResult<std::vector<T>>
     requires Readable<T>
   {

@@ -114,6 +114,18 @@ MATERIALS: dict[str, Json] = {
         "emissive_color": [0.3, 0.75, 1.0],
         "emissive_intensity": 16.0,
     },
+    "Snow": {
+        "base_color": [0.9, 0.97, 1.0, 1.0],
+        "roughness": 0.6,
+        "emissive_color": [0.7, 0.9, 1.0],
+        "emissive_intensity": 9.0,
+    },
+    "Ice": {
+        "base_color": [0.55, 0.82, 1.0, 1.0],
+        "roughness": 0.12,
+        "emissive_color": [0.2, 0.55, 1.0],
+        "emissive_intensity": 0.25,
+    },
     "BarGood": {
         "base_color": [0.2, 0.9, 0.3, 1.0],
         "roughness": 0.9,
@@ -239,6 +251,7 @@ def input_document() -> Json:
             action("ToggleBuild"),
             action("TakeSpark"),
             action("TakeCannon"),
+            action("TakeFrost"),
             action("Place"),
             action("Cancel"),
             action("Use"),
@@ -277,6 +290,7 @@ def input_document() -> Json:
                     press("ToggleBuild", "B"),
                     press("TakeSpark", "1"),
                     press("TakeCannon", "2"),
+                    press("TakeFrost", "3"),
                     press("Use", "LeftMouseButton"),
                     # Not by accident: whoever lets go too early keeps the tower.
                     {
@@ -508,7 +522,14 @@ def build() -> tuple[Scene, Json]:
         bar_bad=own("BarBad"),
     )
     for each in (tower, cannon):
-        scene.bind(each, "tower", spark=own("Spark"), ball=own("Flame"))
+        scene.bind(
+            each,
+            "tower",
+            spark=own("Spark"),
+            ball=own("Flame"),
+            snow=own("Snow"),
+            frozen=("asset", "frozen.oscript"),
+        )
     scene.bind(
         effects,
         "effects",
@@ -551,9 +572,13 @@ def build() -> tuple[Scene, Json]:
         shell=of_model("Bot", "Shell"),
         joint=of_model("Bot", "Joint"),
         eye=of_model("Bot", "Eye"),
+        ice=own("Ice"),
+        snow=own("Snow"),
+        entrance=("asset", "entrance.oscript"),
         toggle_build=key("ToggleBuild"),
         take_spark=key("TakeSpark"),
         take_cannon=key("TakeCannon"),
+        take_frost=key("TakeFrost"),
         building=("asset", f"{INPUT}/Building.oimap"),
         place=key("Place"),
         cancel=key("Cancel"),
@@ -707,7 +732,17 @@ def scene_document(scene: Scene, on: Json) -> Json:
 # -- What is cooked ---------------------------------------------------------------------
 
 MODEL_NAMES = ("Island", "Tree", "Bot", "Tower", "Cannon", "Lighthouse", "Shaft")
-SCRIPTS = ("camera", "bot", "tower", "lighthouse", "game", "effects")
+SCRIPTS = (
+    "camera",
+    "bot",
+    "tower",
+    "lighthouse",
+    "game",
+    "effects",
+    # The others put these on a bot while they play.
+    "frozen",
+    "entrance",
+)
 
 
 def manifest_document(scene: Scene) -> Json:

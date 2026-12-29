@@ -464,8 +464,6 @@ Lua scripts: their API, their life and their errors.
 | Item   |     | Kind | What it is                                                                        |
 | ------ | --- | ---- | --------------------------------------------------------------------------------- |
 | [#236] | 🐞  | Bug  | An external script starts with the parameters of its last cook                    |
-| [#237] | 🐞  | Bug  | Removing a script from a node stops another one                                   |
-| [#240] | 🐞  | Bug  | A script that a script adds to a node never runs                                  |
 | [#241] | 🐞  | Bug  | A script cannot load a second file                                                |
 | [#242] | 🐞  | Bug  | The bytecode of every script is hashed several times in each frame                |
 | [#244] | 🐞  | Bug  | A script file that is created is noticed at its second save                       |
@@ -1779,8 +1777,6 @@ original text is in Git:
 [#234]: https://github.com/abdes/DroidNet/issues/234
 [#235]: https://github.com/abdes/DroidNet/issues/235
 [#236]: https://github.com/abdes/DroidNet/issues/236
-[#237]: https://github.com/abdes/DroidNet/issues/237
-[#240]: https://github.com/abdes/DroidNet/issues/240
 [#241]: https://github.com/abdes/DroidNet/issues/241
 [#242]: https://github.com/abdes/DroidNet/issues/242
 [#243]: https://github.com/abdes/DroidNet/issues/243

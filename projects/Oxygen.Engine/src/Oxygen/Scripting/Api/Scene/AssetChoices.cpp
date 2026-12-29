@@ -98,6 +98,25 @@ namespace {
     return geometry;
   }
 
+  template <typename AssetPtr>
+  auto KeyOfAsset(const std::variant<std::string, AssetPtr>& choice,
+    const std::string_view kind) -> Result<data::AssetKey, Mistake>
+  {
+    if (const auto* const asset = std::get_if<AssetPtr>(&choice)) {
+      return Ok((*asset)->GetAssetKey());
+    }
+    const auto& text = std::get<std::string>(choice);
+    const auto key = bindings::TryParseAssetGuid(text);
+    if (!key) {
+      return Err(Mistake {
+        .subject = {},
+        .message = fmt::format(
+          "must be {} or its reference, and not \"{}\"", kind, text),
+      });
+    }
+    return Ok(*key);
+  }
+
   auto NotLoaded(const std::string_view kind) -> Mistake
   {
     return {
@@ -141,19 +160,23 @@ auto FindGeometry(const EngineAccess& engine, const GeometryChoice& choice)
 
 auto KeyOf(const MaterialChoice& choice) -> Result<data::AssetKey, Mistake>
 {
-  if (const auto* const material = std::get_if<MaterialPtr>(&choice)) {
-    return Ok((*material)->GetAssetKey());
+  return KeyOfAsset(choice, "a material");
+}
+
+auto KeyOf(const ScriptChoice& choice) -> Result<data::AssetKey, Mistake>
+{
+  return KeyOfAsset(choice, "a script");
+}
+
+auto FindScript(const EngineAccess& engine, const ScriptChoice& choice)
+  -> ScriptPtr
+{
+  if (const auto* const script = std::get_if<ScriptPtr>(&choice)) {
+    return *script;
   }
-  const auto& text = std::get<std::string>(choice);
-  const auto key = bindings::TryParseAssetGuid(text);
-  if (!key) {
-    return Err(Mistake {
-      .subject = {},
-      .message = fmt::format(
-        "must be a material or its reference, and not \"{}\"", text),
-    });
-  }
-  return Ok(*key);
+  const auto key = KeyOf(choice);
+  const auto loader = engine.Engine().GetAssetLoader();
+  return key && loader ? loader->GetScriptAsset(*key) : nullptr;
 }
 
 auto FindMaterial(const EngineAccess& engine, const MaterialChoice& choice)

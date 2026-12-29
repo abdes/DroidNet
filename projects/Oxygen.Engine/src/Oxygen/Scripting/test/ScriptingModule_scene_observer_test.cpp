@@ -554,8 +554,8 @@ assert(oxygen.events.listener_count("frame.start") == 1, "detached listener refs
   EXPECT_TRUE(result.ok) << result.message;
 }
 
-NOLINT_TEST_F(ScriptingModuleTest,
-  SelfDetachOrDestroyRejectsListenerRegistrationBeforeObserverSync)
+NOLINT_TEST_F(
+  ScriptingModuleTest, SelfRemovalRejectsListenerRegistrationBeforeObserverSync)
 {
   const auto kSelfRemovalHash = SlotTestHash(81);
   for (const auto destroy_node : { false, true }) {
@@ -573,7 +573,7 @@ end, { phase = "frame_start" })
     ASSERT_TRUE(result.ok) << result.message;
     const auto* const removal = destroy_node
       ? "assert(oxygen.scene:destroy(node))"
-      : "assert(node:detach_scripting(), 'self detach failed')";
+      : "assert(self.script:remove())";
     const auto source = std::string(R"lua(
 local script = oxygen.script {}
 local registered = false

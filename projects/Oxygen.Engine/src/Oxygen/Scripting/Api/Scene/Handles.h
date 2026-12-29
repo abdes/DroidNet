@@ -8,6 +8,7 @@
 
 #include <bit>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -17,10 +18,12 @@
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Data/GeometryAsset.h>
 #include <Oxygen/Data/MaterialAsset.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Api/Content/ContentBindingsCommon.h>
 #include <Oxygen/Scripting/Api/Core/Handles.h> // IWYU pragma: keep
+#include <Oxygen/Scripting/Api/Input/Handles.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
 #include <Oxygen/Scripting/Api/Scene/Cameras.h>
 #include <Oxygen/Scripting/Api/Scene/Lights.h>
@@ -30,7 +33,12 @@
 #include <Oxygen/Scripting/Api/Scene/Scene.h>
 #include <Oxygen/Scripting/Api/Scene/SceneEnvironmentBindings.h>
 #include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
+#include <Oxygen/Scripting/Api/Scene/ScriptParamsBindings.h>
+#include <Oxygen/Scripting/Api/Scene/ScriptValues.h>
+#include <Oxygen/Scripting/Api/Scene/Scripts.h>
 #include <Oxygen/Scripting/Api/Scene/Surfaces.h>
+#include <Oxygen/Scripting/Attachment/ScriptName.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Conversion.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Handle.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>
@@ -173,6 +181,124 @@ struct Conversion<api::scene::GeometryPtr>
     -> std::string
   {
     return "GeometryAsset";
+  }
+};
+
+template <>
+struct Conversion<api::scene::ScriptPtr>
+  : AssetConversion<data::ScriptAsset, AssetUserdataKind::kScript,
+      &AssetUserdata::script, PushScriptAsset> {
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "ScriptAsset";
+  }
+};
+
+template <>
+struct Handle<api::scene::NodeScript>
+  : OwnedHandle<api::scene::NodeScript, kTagNodeScript> {
+  static constexpr const char* kName = "NodeScript";
+  static constexpr const char* kMetatable = "oxygen.scene.node_script";
+
+  //! The node, and its slot.
+  static auto PushIdentity(
+    lua_State* state, const api::scene::NodeScript& script) -> void
+  {
+    const auto text = fmt::format(
+      "{}/{}", script.Node().GetHandle().Handle(), script.SlotId().get());
+    lua_pushlstring(state, text.data(), text.size());
+  }
+  static auto IsThere(const api::scene::NodeScript& script) -> bool
+  {
+    return script.Find() != nullptr;
+  }
+
+  static auto ToText(const api::scene::NodeScript& script) -> std::string
+  {
+    const auto slot = script.Find();
+    return slot != nullptr && slot->Asset() != nullptr
+      ? fmt::format("NodeScript({} on {})", ScriptName(*slot->Asset()),
+          script.Node().GetName())
+      : "NodeScript, gone";
+  }
+};
+
+//! Which kinds of values there are, only the script says that has declared
+//! them.
+template <> struct Conversion<api::scene::NodeScriptParams> {
+  static auto Write(
+    lua_State* state, const api::scene::NodeScriptParams& params) -> void
+  {
+    PushParamsOf(state, params.Script());
+  }
+
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "{ [string]: any }";
+  }
+};
+
+template <> struct Conversion<api::scene::GivenParams> {
+  using Params = api::scene::GivenParams;
+
+  static auto Read(const StackValue& value) -> ReadResult<Params>
+  {
+    if (!value.Is(LUA_TTABLE)) {
+      return Err(WrongType(value, "a table"));
+    }
+    auto* const state = value.State();
+    auto params = Params {};
+    lua_pushnil(state);
+    while (lua_next(state, value.Index()) != 0) {
+      auto mistake
+        = ReadEntry(StackValue { state, -2 }, StackValue { state, -1 }, params);
+      lua_pop(state, 1); // value
+      if (mistake) {
+        lua_pop(state, 1); // key
+        return Err(*std::move(mistake));
+      }
+    }
+    return Ok(std::move(params));
+  }
+
+  static auto Write(lua_State* state, const Params& params) -> void
+  {
+    lua_createtable(state, 0, static_cast<int>(params.Entries().size()));
+    for (const auto& [name, value] : params.Entries()) {
+      Conversion<api::scene::GivenValue>::Write(state, value);
+      lua_setfield(state, -2, name.c_str());
+    }
+  }
+
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "{ [string]: any }";
+  }
+
+private:
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as in Luau.
+  static auto ReadEntry(const StackValue& key, const StackValue& value,
+    Params& params) -> std::optional<api::Mistake>
+  {
+    if (!key.Is(LUA_TSTRING)) {
+      return api::Mistake {
+        .subject = {},
+        .message = "must name each parameter",
+      };
+    }
+    auto name = std::string(key.Text());
+    auto given = Conversion<api::scene::GivenValue>::Read(value);
+    if (!given) {
+      return Within(name, std::move(given).error());
+    }
+    params.Add(std::move(name), *std::move(given));
+    return std::nullopt;
   }
 };
 

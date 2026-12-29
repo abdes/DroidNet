@@ -81,7 +81,7 @@ NOLINT_TEST_F(
   EXPECT_EQ(slots.front().State(),
     ScriptingComponent::Slot::CompileState::kPendingCompilation);
   EXPECT_TRUE(slots.front().Diagnostics().empty());
-  EXPECT_FALSE(slots.front().IsDisabled());
+  EXPECT_FALSE(slots.front().HasFailed());
   EXPECT_NO_THROW(slots.front().Run());
 }
 
@@ -159,7 +159,7 @@ NOLINT_TEST_F(ScriptingComponentTest, MarkSlotReady_InstallsExecutableAndRuns)
   EXPECT_TRUE(scripting_.MarkSlotReady(scripting_.Slots().front(), executable));
   EXPECT_EQ(scripting_.Slots().front().State(),
     ScriptingComponent::Slot::CompileState::kReady);
-  EXPECT_FALSE(scripting_.Slots().front().IsDisabled());
+  EXPECT_FALSE(scripting_.Slots().front().HasFailed());
 
   scripting_.Slots().front().Run();
   EXPECT_EQ(run_count.load(std::memory_order_relaxed), 1U);
@@ -175,7 +175,7 @@ NOLINT_TEST_F(
     scripting_.Slots().front(), "syntax error"));
   EXPECT_EQ(scripting_.Slots().front().State(),
     ScriptingComponent::Slot::CompileState::kCompilationFailed);
-  EXPECT_TRUE(scripting_.Slots().front().IsDisabled());
+  EXPECT_TRUE(scripting_.Slots().front().HasFailed());
   ASSERT_EQ(scripting_.Slots().front().Diagnostics().size(), 1U);
   EXPECT_EQ(
     scripting_.Slots().front().Diagnostics().front().message, "syntax error");
@@ -186,6 +186,24 @@ NOLINT_TEST_F(
   EXPECT_EQ(
     scripting_.Slots().front().Diagnostics().front().message, "syntax error");
   EXPECT_NO_THROW(scripting_.Slots().front().Run());
+}
+
+//! A bot that is stunned is copied. The copy is stunned as well, and each wakes
+//! up by itself.
+NOLINT_TEST_F(ScriptingComponentTest, SlotCanBeSwitchedOff)
+{
+  ASSERT_TRUE(scripting_.AddSlot(MakeScriptAsset()));
+  EXPECT_TRUE(scripting_.Slots().front().IsEnabled());
+
+  EXPECT_TRUE(scripting_.SetSlotEnabled(scripting_.Slots().front(), false));
+  EXPECT_FALSE(scripting_.Slots().front().IsEnabled());
+  auto copy = scene_->CreateNodeFrom(node_, "copy");
+  ASSERT_HAS_VALUE(copy);
+  EXPECT_FALSE(copy->GetScripting().Slots().front().IsEnabled());
+
+  EXPECT_TRUE(scripting_.SetSlotEnabled(scripting_.Slots().front(), true));
+  EXPECT_TRUE(scripting_.Slots().front().IsEnabled());
+  EXPECT_FALSE(copy->GetScripting().Slots().front().IsEnabled());
 }
 
 NOLINT_TEST_F(ScriptingComponentTest, MarkSlotReady_RejectsNullExecutable)
