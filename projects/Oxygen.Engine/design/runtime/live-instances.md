@@ -233,8 +233,9 @@ The code departs from this design in these places:
 - **An instance follows its own copy of the source.** If the ship is cooked
   again while the harbour runs, the ship at the quay stays the old one. A host
   removes it and places it again.
-- **The sky, the start and the keys** of a scene that is placed do not count, as
-  for every [instance](scene-composition.md#what-an-instance-does-not-bring).
+- **The sky and its sun, the start and the keys** of a scene that is placed do
+  not count, as for every
+  [instance](scene-composition.md#what-an-instance-does-not-bring).
 - **Nodes and levels of detail that a host gave** are kept until the instance
   ends, also when the change is gone.
 

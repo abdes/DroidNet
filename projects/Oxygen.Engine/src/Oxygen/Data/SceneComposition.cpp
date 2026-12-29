@@ -256,6 +256,31 @@ namespace {
     return slots;
   }
 
+  //! Makes the directional light of a node of an instance an ordinary one,
+  //! unless the outermost scene says which light of the sky it is.
+  auto DiscardSkyAssignment(ComposedNode& node, const std::size_t occurrence,
+    const std::span<const ComposedOccurrence> occurrences) -> void
+  {
+    const auto is_outermost
+      = [occurrences](const ChangeSupplier supplier) -> bool {
+      return supplier == kRequester || occurrences[supplier].level == 0U;
+    };
+    if (!node.directional_light.has_value() || is_outermost(occurrence)) {
+      return;
+    }
+    const auto change = std::ranges::find(node.changes,
+      schema::OverrideId::kDirectionalLightAtmosphereSlot,
+      &AppliedChange::override_id);
+    if (change != node.changes.end()) {
+      if (is_outermost(change->supplier)) {
+        return;
+      }
+      node.changes.erase(change);
+    }
+    node.directional_light->atmosphere_light_slot
+      = std::to_underlying(schema::AtmosphereLightSlot::kNone);
+  }
+
   //! The reaching changes that apply to one node, deepest supplier first.
   auto ChangesOf(const ComposedOccurrence& occurrence, const NodeId& node_id)
     -> std::vector<const ReachingChange*>
@@ -427,6 +452,9 @@ namespace {
           Issue(CompositionIssueCode::kChangeInvalid, self, index);
         }
       }
+      for (auto& node : nodes) {
+        DiscardSkyAssignment(node, self, result_.occurrences);
+      }
       {
         auto& occurrence = result_.occurrences.at(self);
         occurrence.nodes = std::move(nodes);
@@ -571,6 +599,7 @@ auto ComposeNode(const ComposedScene& scene, const std::size_t occurrence,
       (void)ApplyProperty(node, *property, reaching->supplier);
     }
   }
+  DiscardSkyAssignment(node, occurrence, scene.occurrences);
   return node;
 }
 

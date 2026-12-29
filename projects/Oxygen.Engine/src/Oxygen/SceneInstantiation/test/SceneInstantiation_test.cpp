@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -318,6 +319,18 @@ namespace {
     bool scripted_ = false;
   };
 
+  //! Adds a node whose light is the sun.
+  auto AddSun(SceneBuilder& builder, const std::string_view name)
+    -> cooker::testing::SceneNode
+  {
+    const auto sun = builder.Node(name);
+    auto light = SceneBuilder::DefaultDirectionalLight();
+    light.atmosphere_light_slot
+      = std::to_underlying(data::schema::AtmosphereLightSlot::kPrimary);
+    builder.DirectionalLight(sun, light);
+    return sun;
+  }
+
   auto FindIssue(const InstantiationResult& instance,
     const std::string_view code) -> observer_ptr<const SceneInstantiationIssue>
   {
@@ -578,7 +591,6 @@ NOLINT_TEST_F(SceneInstantiationTest, AppliesTheEnvironment)
   EXPECT_FLOAT_EQ(scene_fog->GetExtinctionSigmaTPerMeter(), kFogExtinction);
 }
 
-//! A scene that is loaded into one that had another environment has its own
 //! A level is streamed into a scene that has a sun already. Whoever made it is
 //! told whose the sky is.
 NOLINT_TEST_F(SceneInstantiationTest, SecondSunIsAnIssueThatNamesTheFirst)
@@ -588,11 +600,7 @@ NOLINT_TEST_F(SceneInstantiationTest, SecondSunIsAnIssueThatNamesTheFirst)
     .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
   }));
   auto builder = SceneBuilder { "NextLevel" };
-  const auto sun = builder.Node("NewSun");
-  auto light = SceneBuilder::DefaultDirectionalLight();
-  light.atmosphere_light_slot
-    = std::to_underlying(data::schema::AtmosphereLightSlot::kPrimary);
-  builder.DirectionalLight(sun, light);
+  const auto sun = AddSun(builder, "NewSun");
 
   const auto instance = Run(Built(builder));
 
@@ -602,6 +610,7 @@ NOLINT_TEST_F(SceneInstantiationTest, SecondSunIsAnIssueThatNamesTheFirst)
   EXPECT_NE(issue->message.find("OldSun"), std::string::npos);
 }
 
+//! A scene that is loaded into one that had another environment has its own
 //! afterwards, and nothing of the other one.
 NOLINT_TEST_F(SceneInstantiationTest, EnvironmentTakesThePlaceOfTheOldOne)
 {
@@ -1075,6 +1084,120 @@ NOLINT_TEST_F(SceneInstantiationTest, InstancingUnderItselfIsACycle)
   EXPECT_TRUE(HasIssue(nested, "scene.instance.cycle"));
   EXPECT_TRUE(nested.nodes.empty());
   EXPECT_FALSE(body.GetInstance().IsInstanceRoot());
+}
+
+namespace {
+  //! A ship with a sun.
+  struct ShipScene {
+    AssetKey key = Key("/test/Ship.oscene");
+    data::NodeId sun;
+  };
+
+  auto AddShip(TestLoader& loader) -> ShipScene
+  {
+    auto ship = ShipScene {};
+    auto builder = SceneBuilder { "Ship" };
+    ship.sun = builder.IdOf(AddSun(builder, "ShipSun"));
+    loader.AddScene(ship.key, builder.Build(ship.key));
+    return ship;
+  }
+
+  //! The slot of each directional light, by the name of its node.
+  auto DirectionalLights(const scene::Scene& scene)
+    -> std::multimap<std::string, scene::AtmosphereLightSlot>
+  {
+    auto lights = std::multimap<std::string, scene::AtmosphereLightSlot> {};
+    scene.ForEachNodeWith<scene::DirectionalLight>(
+      [&lights](const scene::NodeHandle& /*handle*/,
+        const scene::SceneNodeImpl& node,
+        const scene::DirectionalLight& light) -> void {
+        lights.emplace(node.GetName(), light.GetAtmosphereLightSlot());
+      });
+    return lights;
+  }
+
+  //! A change that makes the light of the node `path` names the sun.
+  auto AssignSun(std::vector<data::NodeId> path) -> InstanceChange
+  {
+    return InstanceChange {
+      .path = std::move(path),
+      .change = PropertyValue {
+        .override_id
+        = data::schema::OverrideId::kDirectionalLightAtmosphereSlot,
+        .value = static_cast<int32_t>(
+          data::schema::AtmosphereLightSlot::kPrimary),
+      },
+    };
+  }
+} // namespace
+
+//! Two ships with a sun each lie in a harbour. Their lights shine, and the sun
+//! of the harbour is the only sun. Nobody has made a mistake.
+NOLINT_TEST_F(SceneInstantiationTest, SunsOfInstancesAreOrdinaryLights)
+{
+  const auto ship = AddShip(Loader());
+  auto harbour = SceneBuilder { "Harbour" };
+  harbour.Instance(harbour.Node("Left"), ship.key);
+  harbour.Instance(harbour.Node("Right"), ship.key);
+  (void)AddSun(harbour, "HarbourSun");
+  const auto eye = harbour.Node("Eye");
+  harbour.PerspectiveCamera(eye);
+  harbour.StartingCamera(eye);
+
+  const auto instance = Run(Built(harbour));
+
+  EXPECT_TRUE(instance.issues.empty());
+  using Slot = scene::AtmosphereLightSlot;
+  EXPECT_THAT(DirectionalLights(Scene()),
+    ::testing::UnorderedElementsAre(
+      ::testing::Pair("HarbourSun", Slot::kPrimary),
+      ::testing::Pair("ShipSun", Slot::kNone),
+      ::testing::Pair("ShipSun", Slot::kNone)));
+}
+
+//! A ship is placed first, and the sun is made afterwards: its place is free.
+NOLINT_TEST_F(SceneInstantiationTest, SunCanBeMadeAfterAnInstance)
+{
+  const auto ship = AddShip(Loader());
+
+  const auto placed = Place(Scene().CreateNode("Berth"), ship.key);
+  auto own = Scene().CreateNode("OwnSun");
+  const auto is_sun = own.GetLight<scene::DirectionalLight>().Attach({
+    .atmosphere_light_slot = scene::AtmosphereLightSlot::kPrimary,
+  });
+
+  EXPECT_TRUE(placed.issues.empty());
+  EXPECT_TRUE(is_sun);
+  EXPECT_EQ(DirectionalLights(Scene()).size(), 2U);
+}
+
+//! Whoever places a ship can make its light the sun, and take that back.
+NOLINT_TEST_F(SceneInstantiationTest, LightOfAnInstanceIsAssignedAsTheSun)
+{
+  const auto ship = AddShip(Loader());
+  auto berth = Scene().CreateNode("Berth");
+  (void)Place(berth, ship.key);
+  const auto change = AssignSun({ ship.sun });
+
+  const auto assigned = SetChange(berth, change, Loader());
+  const auto with_sun = DirectionalLights(Scene());
+  const auto taken_back = ClearChange(berth,
+    {
+      .path = change.path,
+      .target = data::PropertyAddress {
+        .override_id
+        = data::schema::OverrideId::kDirectionalLightAtmosphereSlot,
+      },
+    },
+    Loader());
+
+  using Slot = scene::AtmosphereLightSlot;
+  EXPECT_TRUE(assigned.issues.empty());
+  EXPECT_THAT(with_sun,
+    ::testing::ElementsAre(::testing::Pair("ShipSun", Slot::kPrimary)));
+  EXPECT_TRUE(taken_back.issues.empty());
+  EXPECT_THAT(DirectionalLights(Scene()),
+    ::testing::ElementsAre(::testing::Pair("ShipSun", Slot::kNone)));
 }
 
 //! Setting then clearing a change restores the source value.

@@ -48,7 +48,7 @@ and keys for steering a ship. Which of them count in the first second?
 | N3  | No camera was chosen as the first one                                | The first camera of the scene is taken, and the list says which                                  |
 | N4  | The game is to begin on a ship, and that ship has no camera any more | The same                                                                                         |
 | N5  | There is no camera at all                                            | The scene is there, and has no picture. The host decides what it shows                           |
-| N6  | The harbour and a ship both have a sun                               | The harbour's own is the sun. The other lamp is left out, and the list says why                  |
+| N6  | The harbour and a ship both have a sun                               | The harbour's own is the sun. That of the ship is an ordinary light. The list says nothing       |
 | N7  | The walking keys are missing                                         | The steering keys work, if the scene starts them too. The list names the missing ones            |
 | N8  | A script makes the lighthouse camera the active one                  | The next picture is taken from there                                                             |
 | N9  | The active camera is destroyed                                       | The scene has no active camera, until a script or the host chooses one                           |
@@ -181,7 +181,7 @@ Each issue belongs to one place, and everything else goes on:
 | A change has [no target](scene-composition.md#what-does-not-fit)                            | That change                        | `scene.instance.change_unresolved`             |
 | A geometry is not in memory                                                                 | What this node shows               | `scene.renderable.geometry_missing`            |
 | The [surfaces of the geometry](../content/scene-asset.md#values-and-changes) are others now | That change                        | `scene.override.not_applied`                   |
-| A light, camera or fog is refused by its node (N6)                                          | That component. The node is there  | `scene.component.not_attached`                 |
+| A light, camera or fog is refused by its node                                               | That component. The node is there  | `scene.component.not_attached`                 |
 | The starting camera is gone (N4), or was never chosen (N3)                                  | Nothing. The first camera is taken | `scene.starting_camera.unresolved`, `.missing` |
 | No camera (N5)                                                                              | A picture                          | `scene.camera.none`                            |
 | An input context is missing (N7)                                                            | That context                       | `scene.input_context.invalid`                  |
@@ -191,9 +191,11 @@ was asked for, and why. "The light of `Lamp` is left out: the sky's first light
 is already `Sun`" sends the designer to the right lamp. The log has each issue
 too, as a warning.
 
-The sun needs this most, because nobody has made a mistake (N6). Two scenes with
-a sun each are good until one contains the other. The scene's own lamp is there
-first, so it stays the sun.
+Two suns are the usual reason for a refused light: the harbour has its own, and
+also
+[makes a light of a ship its sun](scene-composition.md#what-an-instance-does-not-bring),
+or is started in a scene that has one already. The first one stays the sun. That
+a ship has a sun of its own is no issue (N6).
 
 Problems of scripts are not issues. They have
 [a list of their own](../scripting/script-diagnostics.md), with a line in a
@@ -261,9 +263,7 @@ so empty.
 
 The code departs from this design in these places:
 
-- **An issue does not say why a component is refused.** For a second sun, the
-  list says "cannot attach the light". The reason is in the log only, in a line
-  that names no scene. Scenes are named by their keys, and not by their paths
+- **An issue names scenes by their keys**, and not by their paths
   ([#252](https://github.com/abdes/DroidNet/issues/252)).
 - **The scenes are loaded one after the other.** A harbour with thirty different
   ships waits for thirty files in a row

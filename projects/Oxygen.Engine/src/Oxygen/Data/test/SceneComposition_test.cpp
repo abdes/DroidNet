@@ -595,3 +595,142 @@ NOLINT_TEST_F(SceneCompositionTest, InstanceCompositionAppliesRequesterChanges)
   EXPECT_TRUE(cycle.occurrences.empty());
   EXPECT_NE(FindIssue(cycle, CompositionIssueCode::kCycle), nullptr);
 }
+
+//! A ship with a sun, a moon and a floodlight, all directional lights.
+class SceneCompositionSkyTest : public SceneCompositionTest {
+protected:
+  using AtmosphereLightSlot = data::schema::AtmosphereLightSlot;
+
+  struct Lamp {
+    NodeId id;
+    world::SceneNodeIndexT index = 0;
+  };
+
+  void SetUp() override
+  {
+    auto ship = SceneBuilder { "Ship" };
+    const auto add = [&ship](const std::string_view name,
+                       const AtmosphereLightSlot slot) -> Lamp {
+      const auto node = ship.Node(name);
+      auto light = SceneBuilder::DefaultDirectionalLight();
+      light.atmosphere_light_slot = std::to_underlying(slot);
+      ship.DirectionalLight(node, light);
+      return { .id = ship.IdOf(node), .index = node.Index() };
+    };
+    sun_ = add("Sun", AtmosphereLightSlot::kPrimary);
+    moon_ = add("Moon", AtmosphereLightSlot::kSecondary);
+    flood_ = add("Flood", AtmosphereLightSlot::kNone);
+    ship_ = Scenes().Add(ModelKey(), ship);
+  }
+
+  //! Which light of the sky the lamp is in the occurrence.
+  static auto SlotOf(const data::ComposedScene& composed,
+    const std::size_t occurrence, const Lamp& lamp)
+    -> std::optional<AtmosphereLightSlot>
+  {
+    const auto& light = composed.occurrences.at(occurrence)
+                          .nodes.at(lamp.index)
+                          .directional_light;
+    return light.has_value() ? std::optional { static_cast<AtmosphereLightSlot>(
+                                 light->atmosphere_light_slot) }
+                             : std::nullopt;
+  }
+
+  static auto SunValue() -> world::OverrideValue
+  {
+    auto result = world::OverrideValue {};
+    result.as_int32 = std::to_underlying(AtmosphereLightSlot::kPrimary);
+    return result;
+  }
+
+  [[nodiscard]] auto Ship() const -> std::shared_ptr<const data::SceneAsset>
+  {
+    return ship_;
+  }
+  [[nodiscard]] auto Sun() const -> const Lamp& { return sun_; }
+  [[nodiscard]] auto Moon() const -> const Lamp& { return moon_; }
+  [[nodiscard]] auto Flood() const -> const Lamp& { return flood_; }
+
+private:
+  std::shared_ptr<const data::SceneAsset> ship_;
+  Lamp sun_;
+  Lamp moon_;
+  Lamp flood_;
+};
+
+//! In a scene of its own, a light is the sun. In an instance it is an ordinary
+//! light, and it is there.
+NOLINT_TEST_F(SceneCompositionSkyTest, LightsOfAnInstanceAreNoLightsOfTheSky)
+{
+  const auto harbour = Instancing({
+    .scene = "Harbour",
+    .root = "Quay",
+    .holder = "Berth",
+    .source = ModelKey(),
+  });
+
+  const auto alone = data::ComposeScene(Ship(), Scenes().Resolver());
+  const auto composed = data::ComposeScene(
+    Scenes().Add(StreetKey(), harbour.scene), Scenes().Resolver());
+
+  EXPECT_EQ(SlotOf(alone, 0U, Sun()), AtmosphereLightSlot::kPrimary);
+  EXPECT_EQ(SlotOf(alone, 0U, Moon()), AtmosphereLightSlot::kSecondary);
+  EXPECT_EQ(SlotOf(composed, 1U, Sun()), AtmosphereLightSlot::kNone);
+  EXPECT_EQ(SlotOf(composed, 1U, Moon()), AtmosphereLightSlot::kNone);
+  EXPECT_EQ(SlotOf(composed, 1U, Flood()), AtmosphereLightSlot::kNone);
+}
+
+//! Only the outermost scene decides about the sky: it can assign a light of an
+//! instance, and what a scene in between has assigned does not count.
+NOLINT_TEST_F(SceneCompositionSkyTest, OutermostSceneAssignsTheSun)
+{
+  auto harbour = Instancing({
+    .scene = "Harbour",
+    .root = "Quay",
+    .holder = "Berth",
+    .source = ModelKey(),
+  });
+  harbour.scene.Change(harbour.holder, { Sun().id },
+    OverrideId::kDirectionalLightAtmosphereSlot, SunValue());
+  const auto town = Instancing({
+    .scene = "Town",
+    .root = "Square",
+    .holder = "Port",
+    .source = StreetKey(),
+  });
+
+  const auto as_harbour = data::ComposeScene(
+    Scenes().Add(StreetKey(), harbour.scene), Scenes().Resolver());
+  const auto as_town = data::ComposeScene(
+    Scenes().Add(CarKey(), town.scene), Scenes().Resolver());
+
+  EXPECT_EQ(SlotOf(as_harbour, 1U, Sun()), AtmosphereLightSlot::kPrimary);
+  EXPECT_EQ(SlotOf(as_town, 2U, Sun()), AtmosphereLightSlot::kNone);
+  // The change has no effect, so it is not one that was applied.
+  EXPECT_TRUE(as_town.occurrences.at(2U).nodes.at(Sun().index).changes.empty());
+}
+
+//! The same holds for one instance that a requester places.
+NOLINT_TEST_F(SceneCompositionSkyTest, RequesterAssignsTheSunOfItsInstance)
+{
+  const auto changes = std::vector {
+    data::SceneChange {
+      .path = { Sun().id },
+      .change = world::OverrideRecord {
+        .override_id = OverrideId::kDirectionalLightAtmosphereSlot,
+        .value = SunValue(),
+      },
+    },
+  };
+
+  const auto plain = data::ComposeInstance(
+    { .source = ModelKey(), .changes = {}, .ancestors = {} },
+    Scenes().Resolver());
+  const auto assigned = data::ComposeInstance(
+    { .source = ModelKey(), .changes = changes, .ancestors = {} },
+    Scenes().Resolver());
+
+  EXPECT_EQ(SlotOf(plain, 0U, Sun()), AtmosphereLightSlot::kNone);
+  EXPECT_EQ(SlotOf(assigned, 0U, Sun()), AtmosphereLightSlot::kPrimary);
+  EXPECT_EQ(SlotOf(assigned, 0U, Moon()), AtmosphereLightSlot::kNone);
+}

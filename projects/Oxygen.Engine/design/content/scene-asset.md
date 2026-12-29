@@ -471,5 +471,6 @@ restating its rotation.
   needs another model, or own nodes beside it.
 - **Lights of the sky:** the sky has a fixed number of places for a sun or a
   moon. In one scene each place has at most one light, or the scene is refused.
-  When two scenes that meet through an instance claim the same place, neither is
-  broken, so instantiation reports it.
+  A light of an instance
+  [has none of these places](../runtime/scene-composition.md#what-an-instance-does-not-bring),
+  so scenes with a sun each can contain each other.

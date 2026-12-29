@@ -50,7 +50,7 @@ nobody has touched the harbour or the town.
 | C6  | The harbour widens the inner cone of a lamp beyond the ship's outer    | The two do not fit together. The lamp shines as the ship says, and this is reported           |
 | C7  | The ship is missing                                                    | The harbour has two empty places, and this is reported                                        |
 | C8  | The ship contains the harbour                                          | The circle ends where the harbour would come again, and this is reported                      |
-| C9  | The ship has a sky, a starting camera or keys of its own               | They do not count. The outermost scene decides them                                           |
+| C9  | The ship has a sky with a sun, a starting camera or keys of its own    | They do not count. The outermost scene decides them                                           |
 | C10 | A script on the ship's crane is to lift a crate that is in the harbour | The harbour says so with a change. It means its own crate, although the script is on the ship |
 
 ## The idea
@@ -227,11 +227,18 @@ An instance is a thing at a place. What concerns the whole place is decided by
 the outermost scene alone (C9):
 
 - the environment, since there is one sky;
+- which light is the sun, and which the moon;
 - the starting camera and the input contexts, since the game starts once.
 
-A lamp can still be the sun, because that is a property of the lamp. If the
-harbour and a ship both have one, this is found when the scene is
-[built](scene-instantiation.md#what-is-applied-and-what-is-not).
+The lights themselves come with the instance, like all of its nodes. A light
+that is the sun of the ship is an ordinary directional light in the harbour.
+Nothing is reported, because nobody has made a mistake. Which lights shine is
+for the harbour to say: it turns off one that it does not want with a change of
+_affects world_. The engine does not guess.
+
+The harbour can also make a light of the ship its sun, with a change of the
+[atmosphere slot](../content/scene-asset.md#limits). Only the outermost scene
+can: when a town contains this harbour, the town decides again.
 
 ### Walk through: the lantern in the town
 
@@ -285,16 +292,17 @@ The code departs from this design in these places:
 
 ## Decisions
 
-| #    | Decision                                                 | Why                                                                                            | Rejected                                                                          |
-| ---- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| SC-1 | Instances are followed when the game runs                | A new ship appears without cooking a harbour, and the harbour's own nodes keep their positions | Copy the nodes at the cook. Faster to start, and out of date the next day         |
-| SC-2 | A node is named by a path of IDs                         | Names repeat, and positions shift                                                              | A path of names: a corrected name would open another hatch                        |
-| SC-4 | An instance brings nodes and scripts, no sky or start    | There is one sky, and one start                                                                | Mix them. Nobody could say which sky wins                                         |
-| SC-5 | A change without a target is reported, and has no effect | Models come with errors, and get better                                                        | An error. One missing hatch would stop a town                                     |
-| SC-6 | The outermost scene has the last word                    | Whoever uses a thing knows the place where it stands                                           | The innermost. Then nobody could change what a harbour has changed                |
-| SC-7 | One composition for cook, game and tools                 | They cannot disagree                                                                           | One for each. The first one was hidden in the game, and the cook could not use it |
-| SC-8 | Each property is changed alone                           | The rest still follows its owner                                                               | Replace the whole component. A red lantern would keep yesterday's brightness      |
-| SC-9 | Values that depend on each other are judged at the end   | The order in which changes are written must not matter                                         | Judge each one when it is applied. Two good changes could fail                    |
+| #     | Decision                                                 | Why                                                                                            | Rejected                                                                                                                                                                          |
+| ----- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SC-1  | Instances are followed when the game runs                | A new ship appears without cooking a harbour, and the harbour's own nodes keep their positions | Copy the nodes at the cook. Faster to start, and out of date the next day                                                                                                         |
+| SC-2  | A node is named by a path of IDs                         | Names repeat, and positions shift                                                              | A path of names: a corrected name would open another hatch                                                                                                                        |
+| SC-4  | An instance brings nodes and scripts, no sky or start    | There is one sky, and one start                                                                | Mix them. Nobody could say which sky wins                                                                                                                                         |
+| SC-5  | A change without a target is reported, and has no effect | Models come with errors, and get better                                                        | An error. One missing hatch would stop a town                                                                                                                                     |
+| SC-6  | The outermost scene has the last word                    | Whoever uses a thing knows the place where it stands                                           | The innermost. Then nobody could change what a harbour has changed                                                                                                                |
+| SC-7  | One composition for cook, game and tools                 | They cannot disagree                                                                           | One for each. The first one was hidden in the game, and the cook could not use it                                                                                                 |
+| SC-8  | Each property is changed alone                           | The rest still follows its owner                                                               | Replace the whole component. A red lantern would keep yesterday's brightness                                                                                                      |
+| SC-9  | Values that depend on each other are judged at the end   | The order in which changes are written must not matter                                         | Judge each one when it is applied. Two good changes could fail                                                                                                                    |
+| SC-10 | A light of an instance shines, and is no sun             | There is one sky. Which lights a place needs is known to its designer only                     | Report a second sun: it is no mistake, and the light was gone. Take the first sun that is found: the order would decide. Leave the light out: the engine would decide what is lit |
 
 Two other ways to use a model were considered. The import could have written
 scripts and a start into the scene of the model. Then an import result would be

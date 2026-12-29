@@ -239,6 +239,10 @@ struct ComposedScene {
  through a node that is not an instance root, or sets a property the node has
  no record for, is unresolved. The outermost scene's change wins. Builds no
  scene graph.
+
+ The sky belongs to the outermost scene. So a directional light of an instance
+ is an ordinary one, and no sun or moon, unless the outermost scene, or the
+ requester of an instance composition, assigns it with a change.
 */
 OXGN_DATA_NDAPI auto ComposeScene(std::shared_ptr<const SceneAsset> scene,
   const SceneResolver& resolve) -> ComposedScene;
