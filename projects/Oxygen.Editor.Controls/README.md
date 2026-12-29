@@ -23,9 +23,11 @@ here. Namespace `Oxygen.Editor.Controls`.
 
 `OverrideState`, `OverrideStates` and `PropertyLayout` are the rows' shared
 types. The fields never edit a model: they expose values and forward their
-editors' events with themselves as sender, so a field's `Tag` names it.
-`DiagnosticCard` shows its `FindingSeverity` with its background and `IssueRow`
-with its icon. A card's items show in place, never only in a tooltip.
+editors' events with themselves as sender, so a field's `Tag` names it. A
+`NumberField` whose property a schema describes takes its unit from it, as
+`PropertyUnit`; `Unit` is for a value that no schema describes. `DiagnosticCard`
+shows its `FindingSeverity` with its background and `IssueRow` with its icon. A
+card's items show in place, never only in a tooltip.
 
 `IssueRow` knows nothing of what its issue is about. Its owner gives it an
 element or data as `Actions` and `Details`, with a template selector when rows

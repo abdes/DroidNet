@@ -7,11 +7,13 @@ using AwesomeAssertions;
 using CommunityToolkit.WinUI;
 using DroidNet.Tests;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 using Oxygen.Editor.Controls.PropertyEditors;
+using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.Controls.Unit.UI.Tests.PropertyEditors;
 
@@ -51,6 +53,27 @@ internal sealed class NumberFieldTests : VisualUserInterfaceTests
             await WaitForRenderAsync().ConfigureAwait(true);
             _ = reset.Count.Should().Be(1);
         }
+    });
+
+    /// <summary>A unit is written once: what stands before the value is not repeated after it.</summary>
+    /// <param name="abbreviation">The unit's short form.</param>
+    /// <param name="prefix">What the field shows before the value.</param>
+    /// <param name="unit">What it shows after the value.</param>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    [DataRow("m", "", "m")]
+    [DataRow("1/m", "", "1/m")]
+    [DataRow("f/", "f/", "")]
+    [DataRow("1/s", "1/", "s")]
+    public Task AUnitOfTheSchemaIsShownShortAndNamedInFull(string abbreviation, string prefix, string unit) => EnqueueAsync(async () =>
+    {
+        var field = new NumberField { PropertyUnit = new PropertyUnit("unit", abbreviation, "the full name"), Prefix = prefix };
+        await LoadTestContentAsync(new Grid { Width = 400, Children = { field } }).ConfigureAwait(true);
+
+        var box = field.FindDescendant<DroidNet.Controls.NumberBox>()!;
+        _ = (box.Prefix, box.Unit).Should().Be((prefix, unit));
+        _ = ToolTipService.GetToolTip(box).Should().Be("the full name");
+        _ = AutomationProperties.GetHelpText(box).Should().Be("the full name");
     });
 
     [TestMethod]

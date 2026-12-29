@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:DroidNet.Controls"
     xmlns:editorcontrols="using:Oxygen.Editor.Controls"
-    xmlns:ui="using:CommunityToolkit.WinUI">
+    xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:world="using:Oxygen.Editor.World">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -46,9 +47,9 @@
                 NumberValue="{x:Bind ViewModel.FieldOfView.Number, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.FieldOfViewOverride}"
                 OverrideState="{x:Bind ViewModel.FieldOfViewOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Degree}"
                 ResetCommand="{x:Bind ViewModel.FieldOfViewOverride.ResetCommand}"
-                Tag="FieldOfView"
-                Unit="°" />
+                Tag="FieldOfView" />
             <editorcontrols:PropertyCard
                 OverrideActions="{x:Bind ViewModel.AspectModeOverride}"
                 OverrideState="{x:Bind ViewModel.AspectModeOverride.State, Mode=OneWay}"
@@ -82,9 +83,9 @@
                 NumberValue="{x:Bind ViewModel.NearPlane.Number, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.NearPlaneOverride}"
                 OverrideState="{x:Bind ViewModel.NearPlaneOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                 ResetCommand="{x:Bind ViewModel.NearPlaneOverride.ResetCommand}"
-                Tag="NearPlane"
-                Unit="m" />
+                Tag="NearPlane" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -95,9 +96,9 @@
                 NumberValue="{x:Bind ViewModel.FarPlane.Number, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.FarPlaneOverride}"
                 OverrideState="{x:Bind ViewModel.FarPlaneOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                 ResetCommand="{x:Bind ViewModel.FarPlaneOverride.ResetCommand}"
-                Tag="FarPlane"
-                Unit="m" />
+                Tag="FarPlane" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -108,9 +109,10 @@
                 NumberValue="{x:Bind ViewModel.ApertureF.Number, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.ApertureFOverride}"
                 OverrideState="{x:Bind ViewModel.ApertureFOverride.State, Mode=OneWay}"
+                Prefix="f/"
+                PropertyUnit="{x:Bind world:SceneUnits.FNumber}"
                 ResetCommand="{x:Bind ViewModel.ApertureFOverride.ResetCommand}"
-                Tag="ApertureF"
-                Unit="f" />
+                Tag="ApertureF" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -122,9 +124,9 @@
                 OverrideActions="{x:Bind ViewModel.ShutterRateOverride}"
                 OverrideState="{x:Bind ViewModel.ShutterRateOverride.State, Mode=OneWay}"
                 Prefix="1/"
+                PropertyUnit="{x:Bind world:SceneUnits.PerSecond}"
                 ResetCommand="{x:Bind ViewModel.ShutterRateOverride.ResetCommand}"
-                Tag="ShutterRate"
-                Unit="s" />
+                Tag="ShutterRate" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"

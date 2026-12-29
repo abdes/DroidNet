@@ -1058,7 +1058,7 @@ public static class SceneSchema
             public static global::Oxygen.Managed.Core.PropertyUnit IntensityLux => global::Oxygen.Editor.World.SceneUnits.Lux;
 
             /// <summary>The unit of <c>/angular_size_radians</c>.</summary>
-            public static global::Oxygen.Managed.Core.PropertyUnit AngularSizeRadians => global::Oxygen.Editor.World.SceneUnits.Radian;
+            public static global::Oxygen.Managed.Core.PropertyUnit AngularSizeRadians => global::Oxygen.Editor.World.SceneUnits.Degree;
 
             /// <summary>The unit of <c>/exposure_compensation</c>.</summary>
             public static global::Oxygen.Managed.Core.PropertyUnit ExposureCompensation => global::Oxygen.Editor.World.SceneUnits.ExposureValue;

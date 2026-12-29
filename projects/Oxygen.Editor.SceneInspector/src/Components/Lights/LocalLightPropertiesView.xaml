@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:editorcontrols="using:Oxygen.Editor.Controls"
     xmlns:local="using:Oxygen.Editor.SceneInspector"
-    xmlns:ui="using:CommunityToolkit.WinUI">
+    xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:world="using:Oxygen.Editor.World">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -40,9 +41,9 @@
             NumberValue="{x:Bind ViewModel.LuminousFluxLumens.Number, Mode=TwoWay}"
             OverrideActions="{x:Bind ViewModel.LuminousFluxLumensOverride}"
             OverrideState="{x:Bind ViewModel.LuminousFluxLumensOverride.State, Mode=OneWay}"
+            PropertyUnit="{x:Bind world:SceneUnits.Lumen}"
             ResetCommand="{x:Bind ViewModel.LuminousFluxLumensOverride.ResetCommand}"
-            Tag="LuminousFluxLumens"
-            Unit="lm" />
+            Tag="LuminousFluxLumens" />
         <editorcontrols:NumberField
             EditSessionCompleted="NumberEditCompleted"
             EditSessionStarted="NumberEditStarted"
@@ -53,9 +54,9 @@
             NumberValue="{x:Bind ViewModel.Range.Number, Mode=TwoWay}"
             OverrideActions="{x:Bind ViewModel.RangeOverride}"
             OverrideState="{x:Bind ViewModel.RangeOverride.State, Mode=OneWay}"
+            PropertyUnit="{x:Bind world:SceneUnits.Metre}"
             ResetCommand="{x:Bind ViewModel.RangeOverride.ResetCommand}"
-            Tag="Range"
-            Unit="m" />
+            Tag="Range" />
         <editorcontrols:NumberField
             EditSessionCompleted="NumberEditCompleted"
             EditSessionStarted="NumberEditStarted"
@@ -67,9 +68,9 @@
             NumberValue="{x:Bind ViewModel.SourceRadius.Number, Mode=TwoWay}"
             OverrideActions="{x:Bind ViewModel.SourceRadiusOverride}"
             OverrideState="{x:Bind ViewModel.SourceRadiusOverride.State, Mode=OneWay}"
+            PropertyUnit="{x:Bind world:SceneUnits.Metre}"
             ResetCommand="{x:Bind ViewModel.SourceRadiusOverride.ResetCommand}"
-            Tag="SourceRadius"
-            Unit="m" />
+            Tag="SourceRadius" />
         <editorcontrols:PropertyCard
             OverrideActions="{x:Bind ViewModel.AffectsWorldOverride}"
             OverrideState="{x:Bind ViewModel.AffectsWorldOverride.State, Mode=OneWay}"
@@ -87,9 +88,9 @@
             NumberValue="{x:Bind ViewModel.ExposureCompensation.Number, Mode=TwoWay}"
             OverrideActions="{x:Bind ViewModel.ExposureCompensationOverride}"
             OverrideState="{x:Bind ViewModel.ExposureCompensationOverride.State, Mode=OneWay}"
+            PropertyUnit="{x:Bind world:SceneUnits.ExposureValue}"
             ResetCommand="{x:Bind ViewModel.ExposureCompensationOverride.ResetCommand}"
-            Tag="ExposureCompensation"
-            Unit="EV" />
+            Tag="ExposureCompensation" />
         <TextBlock FontWeight="SemiBold" Text="Shadows" />
         <editorcontrols:PropertyCard
             OverrideActions="{x:Bind ViewModel.CastsShadowsOverride}"
@@ -140,6 +141,7 @@
             NumberValue="{x:Bind ViewModel.ShadowNormalBias.Number, Mode=TwoWay}"
             OverrideActions="{x:Bind ViewModel.ShadowNormalBiasOverride}"
             OverrideState="{x:Bind ViewModel.ShadowNormalBiasOverride.State, Mode=OneWay}"
+            PropertyUnit="{x:Bind world:SceneUnits.Metre}"
             ResetCommand="{x:Bind ViewModel.ShadowNormalBiasOverride.ResetCommand}"
             Tag="ShadowNormalBias" />
     </StackPanel>

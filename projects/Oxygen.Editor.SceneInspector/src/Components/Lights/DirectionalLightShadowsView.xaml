@@ -3,7 +3,8 @@
     x:Class="Oxygen.Editor.SceneInspector.Components.Lights.DirectionalLightShadowsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:editorcontrols="using:Oxygen.Editor.Controls">
+    xmlns:editorcontrols="using:Oxygen.Editor.Controls"
+    xmlns:world="using:Oxygen.Editor.World">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -60,6 +61,7 @@
                 NumberValue="{x:Bind ViewModel.ShadowNormalBias, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.ShadowNormalBiasOverride}"
                 OverrideState="{x:Bind ViewModel.ShadowNormalBiasOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                 ResetCommand="{x:Bind ViewModel.ShadowNormalBiasOverride.ResetCommand}"
                 Tag="ShadowNormalBias" />
         </StackPanel>
@@ -96,9 +98,9 @@
                     NumberValue="{x:Bind ViewModel.MaxShadowDistance, Mode=TwoWay}"
                     OverrideActions="{x:Bind ViewModel.MaxShadowDistanceOverride}"
                     OverrideState="{x:Bind ViewModel.MaxShadowDistanceOverride.State, Mode=OneWay}"
+                    PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                     ResetCommand="{x:Bind ViewModel.MaxShadowDistanceOverride.ResetCommand}"
-                    Tag="MaxShadowDistance"
-                    Unit="m" />
+                    Tag="MaxShadowDistance" />
                 <editorcontrols:NumberField
                     EditSessionCompleted="NumberEditCompleted"
                     EditSessionStarted="NumberEditStarted"
@@ -121,9 +123,9 @@
                     NumberValue="{x:Bind ViewModel.CascadeDistance1, Mode=TwoWay}"
                     OverrideActions="{x:Bind ViewModel.CascadeDistance1Override}"
                     OverrideState="{x:Bind ViewModel.CascadeDistance1Override.State, Mode=OneWay}"
+                    PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                     ResetCommand="{x:Bind ViewModel.CascadeDistance1Override.ResetCommand}"
-                    Tag="CascadeDistance1"
-                    Unit="m" />
+                    Tag="CascadeDistance1" />
                 <editorcontrols:NumberField
                     EditSessionCompleted="NumberEditCompleted"
                     EditSessionStarted="NumberEditStarted"
@@ -134,9 +136,9 @@
                     NumberValue="{x:Bind ViewModel.CascadeDistance2, Mode=TwoWay}"
                     OverrideActions="{x:Bind ViewModel.CascadeDistance2Override}"
                     OverrideState="{x:Bind ViewModel.CascadeDistance2Override.State, Mode=OneWay}"
+                    PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                     ResetCommand="{x:Bind ViewModel.CascadeDistance2Override.ResetCommand}"
-                    Tag="CascadeDistance2"
-                    Unit="m" />
+                    Tag="CascadeDistance2" />
                 <editorcontrols:NumberField
                     EditSessionCompleted="NumberEditCompleted"
                     EditSessionStarted="NumberEditStarted"
@@ -147,9 +149,9 @@
                     NumberValue="{x:Bind ViewModel.CascadeDistance3, Mode=TwoWay}"
                     OverrideActions="{x:Bind ViewModel.CascadeDistance3Override}"
                     OverrideState="{x:Bind ViewModel.CascadeDistance3Override.State, Mode=OneWay}"
+                    PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                     ResetCommand="{x:Bind ViewModel.CascadeDistance3Override.ResetCommand}"
-                    Tag="CascadeDistance3"
-                    Unit="m" />
+                    Tag="CascadeDistance3" />
                 <editorcontrols:NumberField
                     EditSessionCompleted="NumberEditCompleted"
                     EditSessionStarted="NumberEditStarted"
@@ -160,9 +162,9 @@
                     NumberValue="{x:Bind ViewModel.CascadeDistance4, Mode=TwoWay}"
                     OverrideActions="{x:Bind ViewModel.CascadeDistance4Override}"
                     OverrideState="{x:Bind ViewModel.CascadeDistance4Override.State, Mode=OneWay}"
+                    PropertyUnit="{x:Bind world:SceneUnits.Metre}"
                     ResetCommand="{x:Bind ViewModel.CascadeDistance4Override.ResetCommand}"
-                    Tag="CascadeDistance4"
-                    Unit="m" />
+                    Tag="CascadeDistance4" />
             </StackPanel>
         </Expander>
         <Expander Header="Cascade blending" Style="{StaticResource QuietDisclosure}">
