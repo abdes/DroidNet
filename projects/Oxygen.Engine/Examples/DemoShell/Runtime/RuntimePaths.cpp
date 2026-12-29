@@ -8,9 +8,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "RenderScene/RuntimePaths.h"
+#include "DemoShell/Runtime/RuntimePaths.h"
 
-namespace oxygen::examples::render_scene {
+namespace oxygen::examples {
 
 auto ResolveRuntimePaths() -> RuntimePaths
 {
@@ -19,7 +19,7 @@ auto ResolveRuntimePaths() -> RuntimePaths
     const auto length = GetModuleFileNameW(
       nullptr, executable.data(), static_cast<DWORD>(executable.size()));
     if (length == 0) {
-      throw std::runtime_error("Cannot locate the RenderScene executable");
+      throw std::runtime_error("Cannot locate the executable");
     }
     if (length < executable.size()) {
       executable.resize(length);
@@ -48,15 +48,17 @@ auto ResolveRuntimePaths() -> RuntimePaths
       .content = install_root / "share/oxygen/Showcase",
     });
   }
-  const auto demo_root
+  const auto examples
     = std::filesystem::path(std::source_location::current().file_name())
+        .parent_path()
+        .parent_path()
         .parent_path();
   return at({
     .installed = false,
-    .root = demo_root.parent_path().parent_path(),
-    .showcase = demo_root,
-    .content = demo_root.parent_path() / "Showcase",
+    .root = examples.parent_path(),
+    .showcase = examples / "RenderScene",
+    .content = examples / "Showcase",
   });
 }
 
-} // namespace oxygen::examples::render_scene
+} // namespace oxygen::examples

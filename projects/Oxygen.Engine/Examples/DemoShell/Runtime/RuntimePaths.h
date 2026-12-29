@@ -4,7 +4,7 @@
 
 #include <filesystem>
 
-namespace oxygen::examples::render_scene {
+namespace oxygen::examples {
 
 //! Locations for the source-tree demo or the installed, relocatable showcase.
 struct RuntimePaths {
@@ -27,4 +27,4 @@ struct RuntimePaths {
 
 [[nodiscard]] auto ResolveRuntimePaths() -> RuntimePaths;
 
-} // namespace oxygen::examples::render_scene
+} // namespace oxygen::examples

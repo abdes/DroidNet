@@ -17,6 +17,11 @@ an example turns panels on in `DemoShellPanelConfig` and binds the host hooks in
 | Diagnostics     | Renderer diagnostics and statistics                 | Most examples |
 | Ground Grid     | The ground grid                                     | On by default |
 
+- An example that plays cooked scenes builds on
+  [`SceneDemoModule`](Runtime/SceneDemoModule.h): it mounts the content that the
+  settings name, loads the scene of `--scene` or of the Content Loader, and
+  starts its physics and input. InputSystem has no Content Loader: its `--pak`
+  sets the content.
 - Every panel control runs a command, so the console, the command palette and
   the UI share one path: [console commands](Docs/console-commands.md).
 - Settings persist in `settings/demo_settings.json` of the demo's

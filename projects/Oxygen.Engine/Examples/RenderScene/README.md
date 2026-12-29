@@ -193,12 +193,12 @@ does not preserve the source radiance range.
 
 ## Startup selection and source precedence
 
-`--scene <token>` discards a restored active-scene load, then selects the first
-matching entry among the mounted scenes: the cooked sources of the saved mount
-list. Only when none of them holds the scene does it add the examples' cooked
-root from the SDK or source checkout to the mount list and look again. Matching
-is case-insensitive and accepts a virtual path, filename stem, asset key, or
-substring.
+`--scene <token>` discards a restored active-scene load, then looks among the
+mounted scenes: the cooked sources of the saved mount list. A scene with exactly
+this name, virtual path or key wins over one whose path only contains it. Only
+when none of them holds the scene does it add the examples' cooked root from the
+SDK or source checkout to the mount list and look again. Matching is
+case-insensitive.
 
 - Prefer a full virtual path or key; short substrings can match multiple scenes.
 - With `all.pak` mounted, `--scene` plays the scene from `all.pak` and mounts

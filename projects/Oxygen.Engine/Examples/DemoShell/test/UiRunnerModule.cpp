@@ -93,6 +93,7 @@ auto UiRunnerModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
     = [this](const ui::SceneEntry& scene) -> void {
     pending_scene_loads_.push_back(scene.key);
   };
+  shell_config.panel_config.cooked_content = true;
   shell_config.panel_config.content_loader = true;
   shell_config.panel_config.camera_controls = true;
   shell_config.panel_config.environment = true;

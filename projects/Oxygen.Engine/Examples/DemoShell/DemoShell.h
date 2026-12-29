@@ -57,6 +57,9 @@ namespace oxygen::examples {
 
 //! Standard panel enablement settings for the demo shell.
 struct DemoShellPanelConfig {
+  //! Mounts the cooked sources that the settings name, and finds their scenes.
+  bool cooked_content { false };
+  //! Shows and changes these sources. It needs `cooked_content`.
   bool content_loader { false };
   bool camera_controls { false };
   bool environment { false };

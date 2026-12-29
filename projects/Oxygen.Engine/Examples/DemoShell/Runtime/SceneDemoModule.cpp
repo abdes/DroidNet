@@ -20,19 +20,19 @@
 
 #include "DemoShell/DemoShell.h"
 #include "DemoShell/Runtime/ContentMountApplier.h"
+#include "DemoShell/Runtime/RuntimePaths.h"
+#include "DemoShell/Runtime/SceneDemoModule.h"
+#include "DemoShell/Services/ContentSettingsService.h"
 #include "DemoShell/Services/DefaultSceneLighting.h"
 #include "DemoShell/Services/SceneLoaderService.h"
 #include "DemoShell/Services/SkyboxService.h"
+#include "DemoShell/UI/ContentSceneCatalog.h"
 #include "DemoShell/UI/ContentVm.h"
-#include "RenderScene/MainModule.h"
-#include "RenderScene/RuntimePaths.h"
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/trigonometric.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Config/PathFinder.h>
-#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
@@ -55,7 +55,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Vortex/CompositionView.h>
 
-namespace oxygen::examples::render_scene {
+namespace oxygen::examples {
 
 namespace {
 
@@ -68,16 +68,26 @@ namespace {
     return value;
   }
 
-  auto SceneEntryMatchesStartupToken(
-    const ui::SceneEntry& entry, std::string_view token) -> bool
+  //! The scene with this name, virtual path or key. Without one, the first
+  //! whose path contains it. Null when there is none.
+  auto FindScene(const std::vector<ui::SceneGroup>& groups,
+    const std::string_view token) -> const ui::SceneEntry*
   {
     const auto desired = ToLowerAscii(std::string(token));
-    const auto virtual_path = ToLowerAscii(entry.virtual_path);
-    const auto scene_name = ToLowerAscii(entry.name);
-    const auto scene_key = ToLowerAscii(data::to_string(entry.key));
-
-    return scene_name == desired || virtual_path == desired
-      || scene_key == desired || virtual_path.contains(desired);
+    const auto* partial = static_cast<const ui::SceneEntry*>(nullptr);
+    for (const auto& group : groups) {
+      for (const auto& scene : group.scenes) {
+        const auto path = ToLowerAscii(scene.virtual_path);
+        if (path == desired || ToLowerAscii(scene.name) == desired
+          || ToLowerAscii(data::to_string(scene.key)) == desired) {
+          return &scene;
+        }
+        if (partial == nullptr && path.contains(desired)) {
+          partial = &scene;
+        }
+      }
+    }
+    return partial;
   }
 
   //! The fallback camera's pose when a scene brings none.
@@ -86,10 +96,11 @@ namespace {
 
 } // namespace
 
-MainModule::MainModule(const host::HostContext& host, StartupOptions options)
+SceneDemoModule::SceneDemoModule(
+  const host::HostContext& host, SceneDemoOptions options)
   : Base(host)
-  , last_viewport_({ .width = 0, .height = 0 })
   , startup_(std::move(options))
+  , last_viewport_({ .width = 0, .height = 0 })
 {
   if (!startup_.scene_name.empty()) {
     startup_scene_name_ = startup_.scene_name;
@@ -103,22 +114,22 @@ MainModule::MainModule(const host::HostContext& host, StartupOptions options)
       <= startup_.sky_light_lifecycle_disable_frame) {
     startup_.sky_light_lifecycle_proof_enabled = false;
     LOG_F(WARNING,
-      "RenderScene: disabled static SkyLight lifecycle proof because "
+      "SceneDemo: disabled static SkyLight lifecycle proof because "
       "enable_frame ({}) must be greater than disable_frame ({})",
       startup_.sky_light_lifecycle_enable_frame,
       startup_.sky_light_lifecycle_disable_frame);
   }
 }
 
-MainModule::~MainModule() = default;
+SceneDemoModule::~SceneDemoModule() = default;
 
-auto MainModule::BuildWindowProperties() const -> platform::window::Properties
+auto SceneDemoModule::BuildWindowProperties() const
+  -> platform::window::Properties
 {
   constexpr uint32_t kDefaultWidth = 2560;
   constexpr uint32_t kDefaultHeight = 1400;
 
   auto props = Base::BuildWindowProperties();
-  props.title = "Oxygen :: Examples :: RenderScene";
   props.extent = platform::window::ExtentT {
     .width = kDefaultWidth,
     .height = kDefaultHeight,
@@ -128,7 +139,7 @@ auto MainModule::BuildWindowProperties() const -> platform::window::Properties
 
 // Setup failures here are unrecoverable; the engine aborts on them.
 // NOLINTNEXTLINE(bugprone-exception-escape)
-auto MainModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
+auto SceneDemoModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
   -> std::unique_ptr<DemoShell>
 {
   if (!engine) {
@@ -144,7 +155,8 @@ auto MainModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
     .pak_directory = runtime_paths.paks,
     .scratch_root = runtime_paths.scratch,
   };
-  shell_config.panel_config.content_loader = true;
+  shell_config.panel_config.cooked_content = true;
+  shell_config.panel_config.content_loader = startup_.has_content_loader;
   shell_config.panel_config.camera_controls = true;
   shell_config.panel_config.environment = true;
   shell_config.panel_config.diagnostics = true;
@@ -183,8 +195,17 @@ auto MainModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
     pending_generations_.push_back(publication);
   };
 
+  if (!startup_.pak.empty()) {
+    ContentSettingsService {}.SetMountSources({
+      {
+        .kind = data::CookedSourceKind::kPak,
+        .path = std::filesystem::absolute(startup_.pak),
+      },
+    });
+  }
+
   if (!shell->Initialize(shell_config)) {
-    LOG_F(WARNING, "RenderScene: DemoShell initialization failed");
+    LOG_F(WARNING, "SceneDemo: DemoShell initialization failed");
     return nullptr;
   }
 
@@ -200,7 +221,9 @@ auto MainModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
 
     // The scene is looked for in the mounted sources first; the cooked
     // examples are added to the mount list only when none of them holds it.
-    startup_cooked_root_ = runtime_paths.cooked;
+    if (startup_.has_content_loader) {
+      startup_cooked_root_ = runtime_paths.cooked;
+    }
   }
 
   StageFallbackScene();
@@ -210,11 +233,11 @@ auto MainModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
     last_viewport_ = Window()->GetWindow()->Size();
   }
 
-  LOG_F(INFO, "RenderScene: DemoShell initialized");
+  LOG_F(INFO, "SceneDemo: DemoShell initialized");
   return shell;
 }
 
-void MainModule::OnShutdown() noexcept
+void SceneDemoModule::OnShutdown() noexcept
 {
   auto& shell = GetShell();
   shell.CancelContentImport();
@@ -223,7 +246,7 @@ void MainModule::OnShutdown() noexcept
   Base::OnShutdown();
 }
 
-auto MainModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
+auto SceneDemoModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
   -> void
 {
   DCHECK_NOTNULL_F(context);
@@ -233,7 +256,7 @@ auto MainModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
   // publishes a staged scene in the base frame start; retire the main view's
   // history before, so it cannot carry over to the new scene.
   if (pending_scene_clear_) {
-    LOG_F(INFO, "RenderScene: Applying deferred scene clear at frame start");
+    LOG_F(INFO, "SceneDemo: Applying deferred scene clear at frame start");
     ReplaceWithFallbackScene(context);
     pending_scene_clear_ = false;
   }
@@ -257,13 +280,13 @@ auto MainModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
   }
 }
 
-auto MainModule::OnScenePublished(engine::FrameContext& context) -> void
+auto SceneDemoModule::OnScenePublished(engine::FrameContext& context) -> void
 {
   Base::OnScenePublished(context);
   loaded_scene_active_ = current_scene_key_.has_value();
   active_scene_ = Stage().GetActiveScene();
   main_camera_ = Stage().TakePublishedMainCamera();
-  LOG_F(INFO, "RenderScene: Published staged scene at frame start");
+  LOG_F(INFO, "SceneDemo: Published staged scene at frame start");
 
   if (const auto load_key
     = std::exchange(active_scene_load_key_, std::nullopt)) {
@@ -275,8 +298,8 @@ auto MainModule::OnScenePublished(engine::FrameContext& context) -> void
   }
 }
 
-auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
-  -> co::Co<>
+auto SceneDemoModule::OnSceneMutation(
+  observer_ptr<engine::FrameContext> context) -> co::Co<>
 {
   DCHECK_NOTNULL_F(context);
   auto& shell = GetShell();
@@ -288,7 +311,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
   if (startup_scene_name_.has_value() && !startup_scene_load_requested_
     && pending_scene_load_) {
     LOG_F(INFO,
-      "RenderScene: Discarding restored scene load '{}' because startup "
+      "SceneDemo: Discarding restored scene load '{}' because startup "
       "scene override '{}' is active",
       pending_scene_load_->scene_name, *startup_scene_name_);
     if (const auto vm = shell.GetContentVm(); vm && vm->IsSceneLoading()) {
@@ -301,21 +324,12 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
   if (startup_scene_name_.has_value() && !startup_scene_load_requested_
     && !pending_scene_load_ && !scene_loader_) {
     const auto vm = shell.GetContentVm();
-    const auto* match = static_cast<const ui::SceneEntry*>(nullptr);
-    if (vm) {
-      for (const auto& group : vm->Scenes().Groups()) {
-        for (const auto& scene : group.scenes) {
-          if (match == nullptr
-            && SceneEntryMatchesStartupToken(scene, *startup_scene_name_)) {
-            match = &scene;
-          }
-        }
-      }
-    }
+    const auto* match
+      = vm ? FindScene(vm->Scenes().Groups(), *startup_scene_name_) : nullptr;
     if (match != nullptr) {
       startup_scene_load_requested_ = true;
       LOG_F(INFO,
-        "RenderScene: Resolved startup scene override '{}' to scene='{}' "
+        "SceneDemo: Resolved startup scene override '{}' to scene='{}' "
         "key={} source='{}'",
         *startup_scene_name_, match->virtual_path, data::to_string(match->key),
         match->source_path.string());
@@ -323,10 +337,10 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       vm->RequestSceneLoad(*match);
     } else if (vm && !vm->IsMounting() && !pending_mounts_) {
       // Sources still mounting may hold the scene.
-      if (!startup_cooked_root_added_) {
+      if (!startup_cooked_root_.empty() && !startup_cooked_root_added_) {
         startup_cooked_root_added_ = true;
         LOG_F(INFO,
-          "RenderScene: Startup scene override '{}' is in no mounted source; "
+          "SceneDemo: Startup scene override '{}' is in no mounted source; "
           "adding the cooked examples '{}'",
           *startup_scene_name_, startup_cooked_root_.string());
         vm->AddSource({
@@ -342,7 +356,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
 
   // 2. Process pending scene loads.
   if (scene_load_cancel_requested_) {
-    LOG_F(INFO, "RenderScene: Scene load cancellation requested");
+    LOG_F(INFO, "SceneDemo: Scene load cancellation requested");
     scene_load_cancel_requested_ = false;
     pending_scene_load_.reset();
     scene_loader_.reset();
@@ -367,7 +381,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
       active_scene_load_key_ = request.key;
       scene_loader_->StartLoad(request.key);
       LOG_F(INFO,
-        "RenderScene: Started async scene load (scene_key={} scene='{}')",
+        "SceneDemo: Started async scene load (scene_key={} scene='{}')",
         data::to_string(request.key), request.scene_name);
     } else {
       LOG_F(ERROR, "AssetLoader unavailable");
@@ -389,7 +403,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
     if (scene_loader_->IsReady()) {
       auto loader = scene_loader_;
       auto swap = loader->GetResult();
-      LOG_F(INFO, "RenderScene: Building staged scene (scene_key={})",
+      LOG_F(INFO, "SceneDemo: Building staged scene (scene_key={})",
         data::to_string(swap.scene_key));
 
       const bool same_scene_source = active_scene_asset_pin_ && swap.asset
@@ -414,7 +428,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         } catch (const std::exception& ex) {
           Stage().DiscardStagedScene();
           LOG_F(ERROR,
-            "RenderScene: Scene build/hydration failed (scene_key={} "
+            "SceneDemo: Scene build/hydration failed (scene_key={} "
             "error='{}')",
             data::to_string(swap.scene_key), ex.what());
           if (const auto vm = shell.GetContentVm()) {
@@ -429,7 +443,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         } catch (...) {
           Stage().DiscardStagedScene();
           LOG_F(ERROR,
-            "RenderScene: Scene build/hydration failed (scene_key={} "
+            "SceneDemo: Scene build/hydration failed (scene_key={} "
             "error='unknown')",
             data::to_string(swap.scene_key));
           if (const auto vm = shell.GetContentVm()) {
@@ -455,11 +469,11 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         active_scene_asset_pin_ = swap.asset;
         current_scene_key_ = swap.scene_key;
         LOG_F(INFO,
-          "RenderScene: Scene build staged successfully "
+          "SceneDemo: Scene build staged successfully "
           "(scene_key={} physics={})",
           data::to_string(swap.scene_key), staged_physics_.has_value());
       } else {
-        LOG_F(ERROR, "RenderScene: Scene build missing asset or loader");
+        LOG_F(ERROR, "SceneDemo: Scene build missing asset or loader");
         if (const auto vm = shell.GetContentVm()) {
           vm->NotifySceneLoadCompleted(
             swap.scene_key, false, "The scene asset did not load");
@@ -472,7 +486,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
         scene_loader_->MarkConsumed();
       }
     } else if (scene_loader_->IsFailed()) {
-      LOG_F(ERROR, "RenderScene: Scene loading failed");
+      LOG_F(ERROR, "SceneDemo: Scene loading failed");
       if (active_scene_load_key_.has_value()) {
         if (const auto vm = shell.GetContentVm()) {
           vm->NotifySceneLoadCompleted(*active_scene_load_key_, false,
@@ -495,7 +509,7 @@ auto MainModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
   co_return;
 }
 
-auto MainModule::ApplyPendingMounts() -> co::Co<>
+auto SceneDemoModule::ApplyPendingMounts() -> co::Co<>
 {
   // A load reads through the mounts; the list waits until it finishes.
   if (!pending_mounts_ || pending_scene_load_ || active_scene_load_key_) {
@@ -516,7 +530,7 @@ auto MainModule::ApplyPendingMounts() -> co::Co<>
   }
 }
 
-auto MainModule::MountPendingGenerations() -> void
+auto SceneDemoModule::MountPendingGenerations() -> void
 {
   auto asset_loader = Host().engine->GetAssetLoader();
   const auto vm = GetShell().GetContentVm();
@@ -548,19 +562,19 @@ auto MainModule::MountPendingGenerations() -> void
   }
 }
 
-auto MainModule::ReleaseCurrentSceneAsset(const char* reason) -> void
+auto SceneDemoModule::ReleaseCurrentSceneAsset(const char* reason) -> void
 {
   active_scene_asset_pin_.reset();
   if (!current_scene_key_) {
     return;
   }
-  LOG_F(INFO, "RenderScene: Releasing scene asset (reason={} key={})", reason,
+  LOG_F(INFO, "SceneDemo: Releasing scene asset (reason={} key={})", reason,
     data::to_string(*current_scene_key_));
   last_released_scene_key_ = current_scene_key_;
   current_scene_key_.reset();
 }
 
-auto MainModule::BuildViews(
+auto SceneDemoModule::BuildViews(
   engine::FrameContext& context, host::HostViews& views) -> void
 {
   auto& shell = GetShell();
@@ -577,9 +591,18 @@ auto MainModule::BuildViews(
     return;
   }
 
-  // An unset viewport covers the window.
+  auto view = View {};
+  if (const auto area = MainViewArea(); area.IsValid()) {
+    view.viewport = area;
+    view.scissor = {
+      .left = static_cast<std::int32_t>(area.top_left_x),
+      .top = static_cast<std::int32_t>(area.top_left_y),
+      .right = static_cast<std::int32_t>(area.top_left_x + area.width),
+      .bottom = static_cast<std::int32_t>(area.top_left_y + area.height),
+    };
+  }
   auto main_comp
-    = vortex::CompositionView::ForScene(main_view_id_, View {}, main_camera_);
+    = vortex::CompositionView::ForScene(main_view_id_, view, main_camera_);
   main_comp.view_state_handle = main_view_state_
                                   .For(context, ResolveRenderer(),
                                     main_view_id_, active_scene_, main_camera_)
@@ -591,13 +614,13 @@ auto MainModule::BuildViews(
   views.main = main_view_id_;
 }
 
-auto MainModule::ResetMainViewState(
+auto SceneDemoModule::ResetMainViewState(
   const observer_ptr<engine::FrameContext> context) -> void
 {
   main_view_state_.Reset(context, ResolveRenderer(), main_view_id_);
 }
 
-auto MainModule::ClearSceneRuntime(
+auto SceneDemoModule::ClearSceneRuntime(
   const observer_ptr<engine::FrameContext> context) -> void
 {
   loaded_scene_active_ = false;
@@ -610,7 +633,7 @@ auto MainModule::ClearSceneRuntime(
   Stage().Clear();
 }
 
-auto MainModule::ReplaceWithFallbackScene(
+auto SceneDemoModule::ReplaceWithFallbackScene(
   const observer_ptr<engine::FrameContext> context) -> void
 {
   ClearSceneRuntime(context);
@@ -619,7 +642,7 @@ auto MainModule::ReplaceWithFallbackScene(
 
 //! A scene whose physics does not start is not shown. The one before it has
 //! lost its physics by then, so it goes too.
-auto MainModule::StartStagedPhysics(
+auto SceneDemoModule::StartStagedPhysics(
   const observer_ptr<engine::FrameContext> context) -> void
 {
   const auto staged = std::exchange(staged_physics_, std::nullopt);
@@ -627,13 +650,14 @@ auto MainModule::StartStagedPhysics(
     return;
   }
   const auto module = Host().engine->GetModule<physics::PhysicsModule>();
-  CHECK_F(module.has_value(), "RenderScene runs with the physics module");
+  CHECK_F(module.has_value(),
+    "a demo that plays scenes runs with the physics module");
   const auto started = module->get().StartScenePhysics(
     *Stage().GetStagedScene(), staged->nodes, *staged->physics);
   if (!started.has_error()) {
     return;
   }
-  LOG_F(ERROR, "RenderScene: The physics of the scene does not start: {}",
+  LOG_F(ERROR, "SceneDemo: The physics of the scene does not start: {}",
     started.error().message);
   if (const auto vm = GetShell().GetContentVm();
     vm && active_scene_load_key_.has_value()) {
@@ -644,14 +668,14 @@ auto MainModule::StartStagedPhysics(
   ReplaceWithFallbackScene(context);
 }
 
-auto MainModule::StageFallbackScene() -> void
+auto SceneDemoModule::StageFallbackScene() -> void
 {
   if (Stage().HasStagedScene()) {
     return;
   }
 
-  LOG_F(INFO, "RenderScene: Staging fallback default scene");
-  Stage().Stage(std::make_shared<scene::Scene>("RenderScene"));
+  LOG_F(INFO, "SceneDemo: Staging fallback default scene");
+  Stage().Stage(std::make_shared<scene::Scene>("Empty scene"));
   auto staged_scene = Stage().GetStagedScene();
   auto camera_node = staged_scene->CreateNode("MainCamera");
   const bool attached
@@ -666,7 +690,7 @@ auto MainModule::StageFallbackScene() -> void
   Stage().SetStagedMainCamera(std::move(camera_node));
 }
 
-auto MainModule::ApplySkyLightLifecycleProofToggle(
+auto SceneDemoModule::ApplySkyLightLifecycleProofToggle(
   scene::Scene& scene, const frame::SequenceNumber frame) -> void
 {
   if (!startup_.sky_light_lifecycle_proof_enabled) {
@@ -677,7 +701,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
     = [&](const bool enabled, const char* action) -> void {
     if (!scene.GetSkyLight().SetEnabled(enabled)) {
       LOG_F(WARNING,
-        "RenderScene: Static SkyLight lifecycle proof could not {} SkyLight "
+        "SceneDemo: Static SkyLight lifecycle proof could not {} SkyLight "
         "at frame {} because the active scene has no SkyLight",
         action, frame);
       return;
@@ -685,7 +709,7 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
 
     scene.Update();
     LOG_F(INFO,
-      "RenderScene: Static SkyLight lifecycle proof {} SkyLight at frame {}",
+      "SceneDemo: Static SkyLight lifecycle proof {} SkyLight at frame {}",
       action, frame);
   };
 
@@ -705,4 +729,4 @@ auto MainModule::ApplySkyLightLifecycleProofToggle(
   }
 }
 
-} // namespace oxygen::examples::render_scene
+} // namespace oxygen::examples
