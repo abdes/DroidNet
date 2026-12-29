@@ -162,6 +162,26 @@ NOLINT_TEST_F(ConsoleCommandTest, VariableShorthandUsesCVarCommands)
   EXPECT_EQ(parsed->front().name, "cvar.set");
 }
 
+//! Who reads the answer has to see which variable it is about, and what it
+//! takes.
+NOLINT_TEST_F(ConsoleCommandTest, AWrongValueSaysWhatIsExpected)
+{
+  ASSERT_TRUE(console_
+      .RegisterCVar(CVarDefinition {
+        .name = "test.enable",
+        .help = "A switch",
+        .default_value = true,
+      })
+      .IsValid());
+
+  const auto wrong = console_.Execute("test.enable maybe");
+  EXPECT_EQ(wrong.status, ExecutionStatus::kInvalidArguments);
+  EXPECT_EQ(wrong.error, "test.enable: expected true or false, got 'maybe'");
+  const auto unknown = console_.Execute("cvar.set test.enabel false");
+  EXPECT_EQ(unknown.status, ExecutionStatus::kNotFound);
+  EXPECT_EQ(unknown.error, "there is no variable 'test.enabel'");
+}
+
 //! `cvar.get` tells the unit of a variable that has one.
 NOLINT_TEST_F(ConsoleCommandTest, AVariableTellsItsUnit)
 {

@@ -287,12 +287,37 @@ namespace {
   auto NotAllowedResult(const CVarDefinition& definition,
     const std::string_view text) -> CommandResult
   {
-    return {
-      .status = ExecutionStatus::kInvalidArguments,
-      .output = {},
-      .error = "value '" + std::string(text)
-        + "' is not one of: " + JoinAllowedValues(definition),
-    };
+    return Failure(ExecutionStatus::kInvalidArguments,
+      fmt::format("{}: '{}' is not one of: {}", definition.name, text,
+        JoinAllowedValues(definition)));
+  }
+
+  //! The text is no value of the type that the variable has.
+  auto WrongTypeResult(const CVarDefinition& definition,
+    const std::string_view text) -> CommandResult
+  {
+    const auto expected = [&] -> std::string_view {
+      switch (CVarTypeOf(definition.default_value)) {
+      case CVarType::kBool:
+        return "true or false";
+      case CVarType::kInt:
+        return "a whole number";
+      case CVarType::kFloat:
+        return "a number";
+      case CVarType::kString:
+        return "a text";
+      }
+      return "a value";
+    }();
+    return Failure(ExecutionStatus::kInvalidArguments,
+      fmt::format(
+        "{}: expected {}, got '{}'", definition.name, expected, text));
+  }
+
+  auto NoSuchVariable(const std::string_view name) -> CommandResult
+  {
+    return Failure(ExecutionStatus::kNotFound,
+      fmt::format("there is no variable '{}'", name));
   }
 
   auto HistoryPathFor(const oxygen::PathFinder& path_finder)
@@ -454,11 +479,7 @@ auto Registry::SetCVarFromText(const Console::SetCVarRequest& request,
 
     CVarValue parsed;
     if (!TryParseValue(snapshot.current_value, request.text, parsed)) {
-      return {
-        .status = ExecutionStatus::kInvalidArguments,
-        .output = {},
-        .error = "value parse failed",
-      };
+      return WrongTypeResult(snapshot.definition, request.text);
     }
     if (!IsAllowedValue(snapshot.definition, parsed)) {
       return NotAllowedResult(snapshot.definition, request.text);
@@ -474,11 +495,7 @@ auto Registry::SetCVarFromText(const Console::SetCVarRequest& request,
       .result;
   }
 
-  return {
-    .status = ExecutionStatus::kNotFound,
-    .output = {},
-    .error = "cvar not found",
-  };
+  return NoSuchVariable(request.name);
 }
 
 auto Registry::ApplyStartupPlan(const ConsoleStartupPlan& startup_plan) -> void
@@ -959,11 +976,7 @@ auto Registry::ApplyCommandLineOverrides(
 
     const auto cvar_it = cvars_.find(std::string(assign.name));
     if (cvar_it == cvars_.end()) {
-      return {
-        .status = ExecutionStatus::kNotFound,
-        .output = {},
-        .error = "cvar not found",
-      };
+      return NoSuchVariable(assign.name);
     }
 
     auto& cvar = cvar_it->second;
@@ -973,11 +986,7 @@ auto Registry::ApplyCommandLineOverrides(
 
     CVarValue parsed;
     if (!TryParseValue(cvar.snapshot.current_value, assign.value, parsed)) {
-      return {
-        .status = ExecutionStatus::kInvalidArguments,
-        .output = {},
-        .error = "value parse failed",
-      };
+      return WrongTypeResult(cvar.snapshot.definition, assign.value);
     }
     if (!IsAllowedValue(cvar.snapshot.definition, parsed)) {
       return NotAllowedResult(cvar.snapshot.definition, assign.value);
@@ -1386,7 +1395,8 @@ void Registry::RegisterBuiltinCommands()
             + cvar->definition.help,
           DescribeCVar(*cvar));
       }
-      return Failure(ExecutionStatus::kNotFound, "name not found");
+      return Failure(ExecutionStatus::kNotFound,
+        fmt::format("there is no command or variable '{}'", name));
     },
   });
 
@@ -1424,7 +1434,7 @@ void Registry::RegisterBuiltinCommands()
                  const CommandContext&) -> CommandResult {
       const auto cvar = FindCVar(args.GetString("name"));
       if (cvar == nullptr) {
-        return Failure(ExecutionStatus::kNotFound, "cvar not found");
+        return NoSuchVariable(args.GetString("name"));
       }
       return CommandResult::Success(
         cvar->definition.name + " = " + ValueToString(cvar->current_value),
