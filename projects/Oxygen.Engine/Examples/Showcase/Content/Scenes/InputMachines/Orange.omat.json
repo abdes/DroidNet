@@ -1,0 +1,11 @@
+{
+  "name": "Orange",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [0.8, 0.24, 0.045, 1.0],
+    "roughness": 0.55
+  }
+}

@@ -45,6 +45,12 @@
       "tags": ["showcase", "models"]
     },
     {
+      "name": "InputMachines",
+      "description": "Ten machines, one for each kind of input trigger, and a rover with a set of keys of its own.",
+      "scenes": ["InputMachines"],
+      "tags": ["showcase", "scripting", "input"]
+    },
+    {
       "name": "Instancing",
       "description": "Many instances of one geometry and material.",
       "scenes": ["InstancingTestScene"],

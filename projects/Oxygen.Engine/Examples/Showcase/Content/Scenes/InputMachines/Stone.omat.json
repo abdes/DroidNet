@@ -1,0 +1,11 @@
+{
+  "name": "Stone",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [0.3, 0.33, 0.38, 1.0],
+    "roughness": 0.55
+  }
+}

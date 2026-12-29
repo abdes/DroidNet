@@ -1,0 +1,11 @@
+{
+  "name": "Cream",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [0.74, 0.64, 0.44, 1.0],
+    "roughness": 0.55
+  }
+}

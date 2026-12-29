@@ -1,0 +1,484 @@
+{
+  "actions": [
+    {
+      "name": "Shift",
+      "type": "bool",
+      "consumes_input": false
+    },
+    {
+      "name": "Pressed",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Released",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Down",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Hold",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "HoldAndRelease",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Pulse",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Tap",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Chord",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Chain",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Combo",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "StepJ",
+      "type": "bool",
+      "consumes_input": false
+    },
+    {
+      "name": "StepK",
+      "type": "bool",
+      "consumes_input": false
+    },
+    {
+      "name": "StepL",
+      "type": "bool",
+      "consumes_input": false
+    },
+    {
+      "name": "Draw",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "GetIn",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "GetOut",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Move",
+      "type": "axis2d",
+      "consumes_input": false,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "MoveStrongest",
+      "type": "axis2d",
+      "consumes_input": false
+    },
+    {
+      "name": "Turn",
+      "type": "axis1d",
+      "consumes_input": true,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "Brake",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Lights",
+      "type": "bool",
+      "consumes_input": true
+    }
+  ],
+  "contexts": [
+    {
+      "name": "Modifiers",
+      "priority": 1000,
+      "mappings": [
+        {
+          "action": "Shift",
+          "slot": "LeftShift",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Shift",
+          "slot": "RightShift",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Driving",
+      "priority": 200,
+      "mappings": [
+        {
+          "action": "Brake",
+          "slot": "Space",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Move",
+          "slot": "W",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [0.0, 1.0]
+        },
+        {
+          "action": "Move",
+          "slot": "S",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [0.0, -1.0]
+        },
+        {
+          "action": "Move",
+          "slot": "A",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [-1.0, 0.0]
+        },
+        {
+          "action": "Move",
+          "slot": "D",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [1.0, 0.0]
+        },
+        {
+          "action": "MoveStrongest",
+          "slot": "W",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [0.0, 1.0]
+        },
+        {
+          "action": "MoveStrongest",
+          "slot": "S",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [0.0, -1.0]
+        },
+        {
+          "action": "MoveStrongest",
+          "slot": "A",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [-1.0, 0.0]
+        },
+        {
+          "action": "MoveStrongest",
+          "slot": "D",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "blocker",
+              "linked_action": "Brake"
+            }
+          ],
+          "scale": [1.0, 0.0]
+        },
+        {
+          "action": "Turn",
+          "slot": "Q",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [1.0, 1.0]
+        },
+        {
+          "action": "Turn",
+          "slot": "E",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [-1.0, -1.0]
+        },
+        {
+          "action": "Lights",
+          "slot": "1",
+          "trigger": "pressed"
+        },
+        {
+          "action": "GetOut",
+          "slot": "Tab",
+          "trigger": "pressed"
+        }
+      ]
+    },
+    {
+      "name": "Machines",
+      "priority": 100,
+      "mappings": [
+        {
+          "action": "Pressed",
+          "slot": "1",
+          "triggers": [
+            {
+              "type": "pressed",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Released",
+          "slot": "2",
+          "triggers": [
+            {
+              "type": "released",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Down",
+          "slot": "3",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Hold",
+          "slot": "4",
+          "triggers": [
+            {
+              "type": "hold",
+              "behavior": "explicit",
+              "hold_time": 1.0
+            }
+          ]
+        },
+        {
+          "action": "HoldAndRelease",
+          "slot": "5",
+          "triggers": [
+            {
+              "type": "hold_and_release",
+              "behavior": "explicit",
+              "hold_time": 0.4
+            }
+          ]
+        },
+        {
+          "action": "Pulse",
+          "slot": "6",
+          "triggers": [
+            {
+              "type": "pulse",
+              "behavior": "explicit",
+              "interval": 0.35
+            }
+          ]
+        },
+        {
+          "action": "Tap",
+          "slot": "7",
+          "triggers": [
+            {
+              "type": "tap",
+              "behavior": "explicit",
+              "hold_time": 0.25
+            }
+          ]
+        },
+        {
+          "action": "Chord",
+          "slot": "8",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            },
+            {
+              "type": "chord",
+              "behavior": "implicit",
+              "linked_action": "Shift"
+            }
+          ]
+        },
+        {
+          "action": "Draw",
+          "slot": "9",
+          "triggers": [
+            {
+              "type": "hold",
+              "behavior": "explicit",
+              "hold_time": 0.6
+            }
+          ]
+        },
+        {
+          "action": "Chain",
+          "slot": "0",
+          "triggers": [
+            {
+              "type": "action_chain",
+              "behavior": "explicit",
+              "linked_action": "Draw"
+            }
+          ]
+        },
+        {
+          "action": "StepJ",
+          "slot": "J",
+          "trigger": "pressed"
+        },
+        {
+          "action": "StepK",
+          "slot": "K",
+          "trigger": "pressed"
+        },
+        {
+          "action": "StepL",
+          "slot": "L",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Combo",
+          "slot": "L",
+          "triggers": [
+            {
+              "type": "combo",
+              "behavior": "explicit",
+              "combo_actions": [
+                {
+                  "action": "StepJ",
+                  "completion_states": 16,
+                  "time_to_complete": 0.6
+                },
+                {
+                  "action": "StepK",
+                  "completion_states": 16,
+                  "time_to_complete": 0.6
+                },
+                {
+                  "action": "StepL",
+                  "completion_states": 16,
+                  "time_to_complete": 0.6
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "action": "GetIn",
+          "slot": "Tab",
+          "trigger": "pressed"
+        }
+      ]
+    }
+  ]
+}
