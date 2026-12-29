@@ -6,7 +6,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <memory>
+#include <ranges>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -173,15 +175,20 @@ protected:
   {
     using Traits = ContainerTraits<Order>;
 
-    if (!children_buffer_.empty()) {
-      for (auto& child : children_buffer_) {
-        Traits::push(container,
-          TraversalEntry {
-            .visited_node = child,
-            .parent_filter_result = parent_filter_result,
-            .state = TraversalEntry::ProcessingState::kPending,
-          });
-      }
+    const auto queue = [&](const VisitedNode& child) -> void {
+      Traits::push(container,
+        TraversalEntry {
+          .visited_node = child,
+          .parent_filter_result = parent_filter_result,
+          .state = TraversalEntry::ProcessingState::kPending,
+        });
+    };
+    // The newest child is linked first, and the newest root last. A stack turns
+    // around what it is given. Children and roots are walked the same way.
+    if constexpr (Order == TraversalOrder::kBreadthFirst) {
+      std::ranges::for_each(children_buffer_ | std::views::reverse, queue);
+    } else {
+      std::ranges::for_each(children_buffer_, queue);
     }
     DLOG_F(2, "queued: {}", container.size());
   }
@@ -200,7 +207,7 @@ protected:
     }
 
     // Add root nodes to container
-    for (const auto& root : roots) {
+    const auto queue = [&](const VisitedNode& root) -> void {
       Traits::push(container,
         TraversalEntry {
           .visited_node = root,
@@ -210,6 +217,11 @@ protected:
           .parent_filter_result = FilterResult::kAccept,
           .state = TraversalEntry::ProcessingState::kPending,
         });
+    };
+    if constexpr (Order == TraversalOrder::kBreadthFirst) {
+      std::ranges::for_each(roots, queue);
+    } else {
+      std::ranges::for_each(roots | std::views::reverse, queue);
     }
   }
 

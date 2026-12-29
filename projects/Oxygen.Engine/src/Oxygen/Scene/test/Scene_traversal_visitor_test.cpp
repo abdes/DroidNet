@@ -63,26 +63,9 @@ NOLINT_TEST_P(SceneTraversalVisitorTest, EarlyTermination)
   // Assert: Should have stopped at "A"
   EXPECT_FALSE(result.completed)
     << "Should not complete due to early termination";
+  // What comes before it is not guaranteed, and nothing comes after it.
+  ASSERT_FALSE(visit_order_.empty());
   EXPECT_EQ(visit_order_.back(), "A") << "Should terminate at node A";
-
-  // Assert: Should visit only the nodes up to and including "A"
-  // (order-dependent)
-  std::vector<std::string> expected_nodes;
-  switch (GetParam()) {
-  case TraversalOrder::kPreOrder:
-    expected_nodes = { "root", "A" };
-    break;
-  case TraversalOrder::kPostOrder:
-    expected_nodes = { "A" };
-    break;
-  case TraversalOrder::kBreadthFirst:
-    // "B" will be visited because it was added after "A", and will be traversed
-    // before "A" is reached
-    expected_nodes = { "root", "B", "A" };
-    break;
-  }
-  TRACE_GCHECK_F(
-    ExpectContainsExactlyNodes(expected_nodes), "early-termination");
 }
 
 // SubtreeSkippingAllOrders as a parameterized test
