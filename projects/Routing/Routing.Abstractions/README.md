@@ -35,8 +35,8 @@ provides a clear contract for extensibility.
 
 - **Language**: C# 13 (with nullable reference types enabled)
 - **.NET Target Frameworks**:
-  - .NET 10.0
-  - .NET 10.0-Windows 10.0.26100.0 (Windows-specific APIs)
+  - .NET
+  - .NET for Windows (Windows-specific APIs)
 - **Platform**: WinUI 3 / Windows App SDK 1.8+
 - **Key Dependencies**:
   - `Destructurama.Attributed` (v5.1.0): Attribute-driven destructuring for

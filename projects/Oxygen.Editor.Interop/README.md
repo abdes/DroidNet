@@ -15,7 +15,7 @@ owners. See the [editor architecture](../Oxygen.Editor/ARCHITECTURE.md) and
 ## Technology and source layout
 
 [Oxygen.Editor.Interop.vcxproj](src/Oxygen.Editor.Interop.vcxproj) targets
-Windows x64, .NET 10, and MSVC v145 with C++20. Native command and rendering
+Windows x64, .NET, and MSVC v145 with C++20. Native command and rendering
 translation units are compiled without managed support; the facade and
 marshalling code use C++/CLI. Engine headers and libraries come from
 `projects/Oxygen.Engine/out/install/{Configuration}`.
@@ -192,7 +192,7 @@ severely degrade compile and link times or trigger CLR linker metadata errors.
   - _Why:_ Referenced .NET runtime assemblies are already imported via `/FU`.
     Manual forward declarations conflict with metadata when a generic BCL type
     shares a name with a non-generic type (e.g., `TaskCompletionSource` vs.
-    `TaskCompletionSource<TResult>` in .NET 10, causing `C2989`).
+    `TaskCompletionSource<TResult>` in .NET, causing `C2989`).
 - **DON'T** pass managed `^` handles directly to `std::make_shared<T>(...)` for
   native wrapper classes whose constructor accepts a managed handle.
   - _Why:_ `<memory>` is precompiled under `#pragma managed(push, off)`, so

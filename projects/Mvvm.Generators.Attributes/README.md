@@ -46,7 +46,7 @@ generator that boilerplate MVVM infrastructure should be generated.
 
 ### Prerequisites
 
-- .NET Standard 2.0+ supporting project or .NET 10+ SDK
+- .NET Standard 2.0+ supporting project or .NET SDK
 - Visual Studio 2026 or VS Code with C# extension
 
 ### Installation

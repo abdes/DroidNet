@@ -3,7 +3,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Assets</Title>
         <Description>The editor's live view of a project's assets: composed catalog, identity rules, asset states and material choices.</Description>
@@ -15,7 +15,6 @@
 
     <ItemGroup>
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="System.Reactive" />
     </ItemGroup>
 

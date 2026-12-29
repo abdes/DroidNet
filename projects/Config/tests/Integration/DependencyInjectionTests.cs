@@ -9,6 +9,7 @@ using AwesomeAssertions;
 using DroidNet.Config.Sources;
 using DroidNet.Config.Tests.Helpers;
 using DryIoc;
+using DryIoc.Microsoft.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Testably.Abstractions.Testing;
 
@@ -32,7 +33,9 @@ public class DependencyInjectionTests
     public DependencyInjectionTests()
     {
         this.FileSystem = new MockFileSystem();
-        this.Container = new Container();
+
+        // The rules of the applications, whose host builds the container. They treat keyed services differently.
+        this.Container = new Container(DryIocAdapter.MicrosoftDependencyInjectionRules);
         this.LoggerFactory = new LoggerFactory();
 
         // Register common services

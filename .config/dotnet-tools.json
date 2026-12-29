@@ -2,18 +2,13 @@
   "version": 1,
   "isRoot": true,
   "tools": {
-    "dotnet-format": {
-      "version": "5.1.250801",
-      "commands": ["dotnet-format"],
-      "rollForward": false
-    },
     "xamlstyler.console": {
       "version": "3.2501.8",
       "commands": ["xstyler"],
       "rollForward": false
     },
     "microsoft.visualstudio.slngen.tool": {
-      "version": "12.0.53",
+      "version": "13.0.4",
       "commands": ["slngen"],
       "rollForward": false
     },

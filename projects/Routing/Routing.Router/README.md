@@ -7,14 +7,14 @@ WinUI applications, inspired by Angular's routing architecture. It enables
 navigation between views using both URL-based routing and dynamic router state
 manipulation.
 
-The library is designed for .NET 10.0 and integrates seamlessly with WinUI
+The library is designed for .NET and integrates seamlessly with WinUI
 applications, providing a modern and flexible routing solution that maintains
 familiarity for developers coming from Angular while embracing .NET patterns and
 practices.
 
 ## Technology Stack
 
-- **Platform:** WinUI 3 / .NET 10.0 (Windows 10.0.26100.0+)
+- **Platform:** WinUI 3 / .NET (Windows 10.0.26100.0+)
 - **Language:** C# 13 (with nullable reference types enabled)
 - **DI Container:** DryIoc 6.0+
 - **Reactive Programming:** System.Reactive (Rx.NET)

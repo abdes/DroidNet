@@ -1,6 +1,6 @@
 # Aura
 
-[![Windows][windows-badge]][WinUI] [![.NET 10.0][dotnet-badge]][dotnet]
+[![Windows][windows-badge]][WinUI] [![.NET][dotnet-badge]][dotnet]
 [![License: MIT][license-badge]][license]
 
 > A comprehensive WinUI 3 shell framework providing window management, theming,
@@ -8,7 +8,7 @@
 
 [windows-badge]: https://img.shields.io/badge/OS-Windows-blue
 [WinUI]: https://learn.microsoft.com/en-us/windows/apps/winui/
-[dotnet-badge]: https://img.shields.io/badge/.NET-9.0-512BD4
+[dotnet-badge]: https://img.shields.io/badge/.NET-512BD4
 [dotnet]: https://dotnet.microsoft.com/download
 [license-badge]: https://img.shields.io/badge/License-MIT-yellow.svg
 [license]: https://opensource.org/licenses/MIT
@@ -29,20 +29,18 @@ and integrates deeply with WinUI 3's modern design principles.
 
 ### Core Technologies
 
-- **.NET 10.0** - Targeting `net10.0-windows10.0.26100.0`
-- **WinUI 3** - Windows App SDK 1.8
+- **.NET** - Targeting Windows
+- **WinUI 3** - Windows App SDK
 - **C# Preview Features** - Latest language features with strict mode enabled
 - **XAML** - Declarative UI design
 
 ### Key Dependencies
 
-- **Microsoft.WindowsAppSDK** (1.8.251003001) - Core WinUI 3 framework
-- **CommunityToolkit.Mvvm** (8.4.0) - MVVM infrastructure and source generators
-- **WinUIEx** (2.9.0) - Extended WinUI utilities
-- **Microsoft.Extensions.Logging.Abstractions** (9.0.10) - Logging
-  infrastructure
-- **DryIoc** (6.0.0) - Dependency injection container
-- **Serilog** (4.1.0) - Structured logging
+- **Microsoft.WindowsAppSDK** - Core WinUI 3 framework
+- **CommunityToolkit.Mvvm** - MVVM infrastructure and source generators
+- **Microsoft.Extensions.Logging.Abstractions** - Logging infrastructure
+- **DryIoc** - Dependency injection container
+- **Serilog** - Structured logging
 
 ### DroidNet Integration
 

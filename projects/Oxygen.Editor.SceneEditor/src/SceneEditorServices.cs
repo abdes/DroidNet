@@ -37,10 +37,10 @@ namespace Oxygen.Editor.SceneEditor;
 /// <param name="selection">The scene selection of each document.</param>
 /// <param name="interaction">The hide and lock state of the scene nodes.</param>
 /// <param name="views">The registry of the editors that frame and move cameras.</param>
+/// <param name="viewports">Creates the viewports, and outlines the selection in the engine's views.</param>
 /// <param name="previewSettings">The shared project preview preferences.</param>
 /// <param name="viewportStates">The stored viewport layouts and pane cameras.</param>
 /// <param name="transformTools">The gizmo preferences.</param>
-/// <param name="engineSettings">The engine startup settings, whose logging verbosity the editors edit.</param>
 /// <param name="loggerFactory">The logger factory.</param>
 /// <param name="play">The session's play sessions; without them, the editors have no Play controls.</param>
 /// <param name="assets">The project's assets; without them, Quick Add offers no model or scene to instance.</param>

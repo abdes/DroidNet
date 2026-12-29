@@ -20,7 +20,7 @@ The `samples/DemoApp` provides a recommended setup and example registrations.
 
 ## Technology Stack
 
-- **Framework:** .NET 10 (Windows target: `net10.0-windows10.0.26100.0`)
+- **Framework:** .NET for Windows
 - **UI Framework:** WinUI 3 (Microsoft.WindowsAppSDK 1.8+)
 - **Hosting / DI:** Microsoft.Extensions.Hosting /
   Microsoft.Extensions.DependencyInjection (DryIoc integration is commonly used

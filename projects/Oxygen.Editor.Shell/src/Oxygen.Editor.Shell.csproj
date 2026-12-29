@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Shell</Title>
         <Description>The editor's application frame: the services every editor part shares, such as documents and their areas, histories, layout, commands and desktop integration.</Description>
@@ -18,7 +18,6 @@
         <PackageReference Include="CommunityToolkit.Mvvm" />
         <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
         <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
         <PackageReference Include="System.Reactive" />

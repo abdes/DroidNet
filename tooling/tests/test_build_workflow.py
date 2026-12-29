@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -254,7 +255,7 @@ class TestFailurePropagation(unittest.TestCase):
             with (
                 patch(
                     "tooling.scripts.traversal.tasks.invoke_tests.discover_target_frameworks",
-                    return_value=["net10.0"],
+                    return_value=["net1.0"],
                 ),
                 patch(
                     "tooling.scripts.traversal.tasks.invoke_tests.query_msbuild_properties",
@@ -352,6 +353,8 @@ class BuildConfiguration(unittest.TestCase):
                 "TargetFramework",
                 "TargetFrameworks",
                 "ArtifactsPivots",
+                "NetTarget",
+                "NetWindowsTarget",
                 "PublishDir",
                 "EnableMsixTooling",
                 "WindowsPackageType",
@@ -415,14 +418,39 @@ class BuildConfiguration(unittest.TestCase):
 
     def test_frameworks_and_rids_have_distinct_output_directories(self):
         project = "projects/Collections/src/Collections.csproj"
-        first = self.evaluate(project, target_framework="net10.0")
-        windows = self.evaluate(project, target_framework="net10.0-windows10.0.26100.0")
+        frameworks = self.evaluate(project)
+        first = self.evaluate(project, target_framework=frameworks["NetTarget"])
+        windows = self.evaluate(
+            project, target_framework=frameworks["NetWindowsTarget"]
+        )
         rid = self.evaluate(
-            project, target_framework="net10.0", runtime_identifier="win-x64"
+            project,
+            target_framework=frameworks["NetTarget"],
+            runtime_identifier="win-x64",
         )
         self.assertEqual(
             len({first["OutputPath"], windows["OutputPath"], rid["OutputPath"]}), 3
         )
+
+    def test_no_project_names_a_version_of_net(self):
+        # tooling/msbuild/Frameworks.props is the one place that does.
+        listed = subprocess.run(
+            ["git", "ls-files", "*.csproj", "*.vcxproj", "*.props", "*.pubxml"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        named = [
+            path
+            for path in listed.stdout.splitlines()
+            if path != "tooling/msbuild/Frameworks.props"
+            and re.search(
+                r"<TargetFrameworks?\b[^>]*>[^<]*\bnet\d",
+                (ROOT / path).read_text(encoding="utf-8-sig"),
+            )
+        ]
+        self.assertEqual(named, [])
 
     def test_interop_uses_the_repository_artifact_root(self):
         values = self.evaluate(
@@ -430,7 +458,7 @@ class BuildConfiguration(unittest.TestCase):
         )
         self.assertEqual(
             Path(values["OutDir"]),
-            ROOT / "artifacts/bin/Oxygen.Editor.Interop/Debug_net10.0",
+            ROOT / f"artifacts/bin/Oxygen.Editor.Interop/Debug_{values['NetTarget']}",
         )
 
     def test_build_and_explicit_analysis_are_separate(self):
@@ -441,7 +469,7 @@ class BuildConfiguration(unittest.TestCase):
             project = folder / "BuildWorkflowProbe.csproj"
             project.write_text(
                 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
-                "<TargetFramework>net10.0</TargetFramework>"
+                "<TargetFramework>$(NetTarget)</TargetFramework>"
                 "<EnableDefaultCompileItems>false</EnableDefaultCompileItems>"
                 "</PropertyGroup><ItemGroup>"
                 '<Compile Include="Probe.cs" /></ItemGroup></Project>',
@@ -567,7 +595,7 @@ class SolutionGeneration(unittest.TestCase):
             folder = Path(directory)
             (folder / "Probe.csproj").write_text(
                 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
-                "<TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>",
+                "<TargetFramework>$(NetTarget)</TargetFramework></PropertyGroup></Project>",
                 encoding="utf-8",
             )
             subprocess.run(

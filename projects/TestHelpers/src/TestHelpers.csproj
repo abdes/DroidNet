@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <IsPackable>true</IsPackable>
-        <TargetFrameworks>net10.0;net10.0-windows10.0.26100.0</TargetFrameworks>
+        <TargetFrameworks>$(NetTarget);$(NetWindowsTarget)</TargetFrameworks>
 
         <RootNamespace>$(RootNamespace).TestHelpers</RootNamespace>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -24,7 +24,6 @@
         <PackageReference Include="DryIoc.dll" />
         <PackageReference Include="DryIoc.Microsoft.DependencyInjection" />
         <PackageReference Include="Microsoft.Extensions.Logging" />
-        <PackageReference Include="Microsoft.Extensions.Options" />
     </ItemGroup>
 
     <ItemGroup>

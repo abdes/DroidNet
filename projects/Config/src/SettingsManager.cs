@@ -95,7 +95,9 @@ public sealed partial class SettingsManager(
                 return;
             }
 
-            this.sources.AddRange(this.resolver.ResolveMany<ISettingsSource>());
+            // A source may be registered with its id as the key, and a plain collection leaves out what has a key. The
+            // pairs hold every source, in the order of registration, which decides whose settings win.
+            this.sources.AddRange(this.resolver.Resolve<KeyValuePair<object, ISettingsSource>[]>().Select(static entry => entry.Value));
             this.LogInitializing();
             foreach (var source in this.sources)
             {

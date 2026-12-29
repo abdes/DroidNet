@@ -1,6 +1,6 @@
 # Oxygen.Editor.Data
 
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-512BD4)](https://dotnet.microsoft.com/)
 [![EF Core](https://img.shields.io/badge/EF%20Core-10.0-512BD4)](https://learn.microsoft.com/ef/core/)
 [![SQLite](https://img.shields.io/badge/SQLite-3-003B57)](https://www.sqlite.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](../../LICENSE)
@@ -58,7 +58,7 @@ filesystem operations
 
 ### Core Technologies
 
-- **.NET 10.0** — Target framework (`net10.0-windows10.0.26100.0`)
+- **.NET** — Target framework, for Windows
 - **C# 13** — Language features including primary constructors and collection
   expressions
 - **Entity Framework Core 10.0** — ORM and database abstraction
@@ -68,11 +68,10 @@ filesystem operations
 
 | Package                                | Version | Purpose                              |
 | -------------------------------------- | ------- | ------------------------------------ |
-| `Microsoft.EntityFrameworkCore`        | 10.0.12 | Database context and change tracking |
-| `Microsoft.EntityFrameworkCore.Sqlite` | 10.0.12 | SQLite provider for EF Core          |
-| `Microsoft.EntityFrameworkCore.Design` | 10.0.12 | Design-time tools for migrations     |
-| `Microsoft.Extensions.Caching.Memory`  | 10.0.12 | In-memory caching layer              |
-| `SQLitePCLRaw.lib.e_sqlite3`           | 2.1.12  | Patched native SQLite library        |
+| `Microsoft.EntityFrameworkCore`        | 11.0.1  | Database context and change tracking |
+| `Microsoft.EntityFrameworkCore.Sqlite` | 11.0.1  | SQLite provider for EF Core          |
+| `Microsoft.EntityFrameworkCore.Design` | 11.0.1  | Design-time tools for migrations     |
+| `Microsoft.Extensions.Caching.Memory`  | 11.0.1  | In-memory caching layer              |
 | `Testably.Abstractions`                | Latest  | Filesystem abstraction for testing   |
 | `System.CommandLine`                   | Latest  | CLI parsing for design-time factory  |
 
@@ -194,9 +193,9 @@ The central EF Core context managing three DbSets:
 
 ### Prerequisites
 
-- .NET 10.0 SDK selected by the repository's `global.json`
+- .NET SDK selected by the repository's `global.json`
 - (Optional) EF Core CLI tools:
-  `dotnet tool install --global dotnet-ef --version 10.0.12`
+  `dotnet tool install --global dotnet-ef --version 11.0.1`
 
 ### Installation
 
@@ -517,7 +516,6 @@ comprehensive migration workflows, see
 dotnet ef migrations add <Name> `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --use-in-memory-db
 ```
 
@@ -527,7 +525,6 @@ dotnet ef migrations add <Name> `
 dotnet ef database update `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --mode=dev
 ```
 

@@ -14,16 +14,16 @@ with support for extensible project templates.
 
 ## Technology Stack
 
-| Technology                 | Version                            | Purpose                                                            |
-| -------------------------- | ---------------------------------- | ------------------------------------------------------------------ |
-| **C#**                     | 13 (preview)                       | Primary language with nullable reference types and implicit usings |
-| **WinUI 3**                | Microsoft.WindowsAppSDK 1.8+       | Windows UI framework for modern desktop applications               |
-| **.NET**                   | 10.0 (net10.0-windows10.0.26100.0) | Target framework                                                   |
-| **CommunityToolkit.Mvvm**  | Latest                             | MVVM pattern implementation and source generators                  |
-| **CommunityToolkit.WinUI** | Latest                             | WinUI extensions and utilities                                     |
-| **System.Reactive**        | Latest                             | Reactive programming support                                       |
-| **DryIoc**                 | 6.0+                               | Dependency injection container                                     |
-| **Testably.Abstractions**  | Latest                             | File system abstraction for testing                                |
+| Technology                 | Version                      | Purpose                                                            |
+| -------------------------- | ---------------------------- | ------------------------------------------------------------------ |
+| **C#**                     | 13 (preview)                 | Primary language with nullable reference types and implicit usings |
+| **WinUI 3**                | Microsoft.WindowsAppSDK 1.8+ | Windows UI framework for modern desktop applications               |
+| **.NET**                   | .NET for Windows             | Target framework                                                   |
+| **CommunityToolkit.Mvvm**  | Latest                       | MVVM pattern implementation and source generators                  |
+| **CommunityToolkit.WinUI** | Latest                       | WinUI extensions and utilities                                     |
+| **System.Reactive**        | Latest                       | Reactive programming support                                       |
+| **DryIoc**                 | 6.0+                         | Dependency injection container                                     |
+| **Testably.Abstractions**  | Latest                       | File system abstraction for testing                                |
 
 ## Project Architecture
 

@@ -269,6 +269,11 @@ public sealed partial class MainShellView : INotifyPropertyChanged
                 return; // Skip scheduling when the title bar has already been unloaded (window closing).
             }
 
+            if (this.ViewModel?.ShowCustomTitleBar != true)
+            {
+                return; // The window has no Aura title bar: nothing of it is in the visual tree.
+            }
+
             this.SetupCustomTitleBar();
             this.SetWindowMinWidth();
             this.UpdateSecondaryCommandsVisibilityWithHysteresis();

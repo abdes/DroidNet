@@ -24,9 +24,9 @@ namespace Oxygen.Editor.LivePreview.Scenes;
 /// <summary>Projects the open scene documents into the embedded engine.</summary>
 /// <remarks>
 /// The preview follows the open documents that show a scene, a model document's preview scene included: it shows the one
-/// opened last until <see cref="Show"/> names another, projects its changes in the order the scene raised them, takes its
-/// reloaded content and retires it when it closes. Whatever the engine does not take yet waits and is replayed once the
-/// engine runs.
+/// opened last until <see cref="IScenePreview.Show"/> names another, projects its changes in the order the scene raised
+/// them, takes its reloaded content and retires it when it closes. Whatever the engine does not take yet waits and is
+/// replayed once the engine runs.
 /// </remarks>
 internal sealed partial class ScenePreview : IScenePreview, IDisposable
 {

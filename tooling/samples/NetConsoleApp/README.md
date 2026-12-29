@@ -1,6 +1,8 @@
 # DroidNet.NetConsoleApp
 
-This is the .NET console application sample for DroidNet that uses the [DroidNet.NetClassLibrary](https://github.com/droidnet/dotnet/tree/main/tooling/samples/NetClassLibrary) as a dependency.
+This is the .NET console application sample for DroidNet that uses the
+[DroidNet.NetClassLibrary](https://github.com/droidnet/dotnet/tree/main/tooling/samples/NetClassLibrary)
+as a dependency.
 
 ## Table of Contents
 
@@ -11,43 +13,50 @@ This is the .NET console application sample for DroidNet that uses the [DroidNet
 
 ## Introduction
 
-This project demonstrates how to create a simple .NET console application with dependencies.
+This project demonstrates how to create a simple .NET console application with
+dependencies.
 
 ## Project Structure
 
 The project has the following structure:
 
-```
+```text
 - src/
   - NetConsoleApp.csproj
 ```
 
 ## Build Output
 
-After building the project, you'll find the output files in the repository's `artifacts/bin/NetConsoleApp/Debug_net10.0-windows10.0.26100.0/` folder:
+After building the project, you'll find the output files in the repository's
+`artifacts/bin/NetConsoleApp/Debug_<framework>/` folder:
 
-- **DroidNet.NetConsoleApp.exe**: The executable file containing the compiled code.
+- **DroidNet.NetConsoleApp.exe**: The executable file containing the compiled
+  code.
 
-Additionally, you'll find the following notable files in the repository's `artifacts/obj/NetConsoleApp/Debug_net10.0-windows10.0.26100.0/` folder:
+Additionally, you'll find the following notable files in the repository's
+`artifacts/obj/NetConsoleApp/Debug_<framework>/` folder:
 
 - **NetConsoleApp.AssemblyInfo.cs**: Generated AssemblyInfo.cs.
 - **DroidNet.NetConsoleApp.Version.cs**: Generated assembly version info.
 
 ## Customization
 
-To use this project template for a real console application, follow these steps to customize it:
+To use this project template for a real console application, follow these steps
+to customize it:
 
 1. **Change the .csproj file to use the real project name**:
-   - Rename the `src/NetConsoleApp.csproj` file to match your desired project name, e.g., `src/YourAppName.csproj`.
+   - Rename the `src/NetConsoleApp.csproj` file to match your desired project
+     name, e.g., `src/YourAppName.csproj`.
 
 2. **Change the RootNamespace**:
-   - Open the `src/NetConsoleApp.csproj` file (replace `NetConsoleApp` with your desired project name).
+   - Open the `src/NetConsoleApp.csproj` file (replace `NetConsoleApp` with your
+     desired project name).
    - Update the `<RootNamespace>` property with your desired namespace.
 
    ```xml
    <PropertyGroup>
      <OutputType>Exe</OutputType>
-     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+     <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
      <IsPackable>False</IsPackable>
 
@@ -56,7 +65,8 @@ To use this project template for a real console application, follow these steps 
    ```
 
 3. **Change the open.cmd script**:
-   - Update the `open.cmd` script located in the project root folder to use the real project name.
+   - Update the `open.cmd` script located in the project root folder to use the
+     real project name.
 
    ```bat
    REM See open.cmd for the shared solution-generation entry point.
@@ -64,14 +74,16 @@ To use this project template for a real console application, follow these steps 
 
 4. **Update references**:
    - Open the `src/YourAppName.csproj` file.
-   - Update the `<RootNamespace>` property with your desired namespace and replace `NetConsoleApp` with your real console app project name, and update the `<ProjectReference>` path to point to your actual library project.
+   - Update the `<RootNamespace>` property with your desired namespace and
+     replace `NetConsoleApp` with your real console app project name, and update
+     the `<ProjectReference>` path to point to your actual library project.
 
    ```xml
    <Project Sdk="Microsoft.NET.Sdk">
 
      <PropertyGroup>
        <OutputType>Exe</OutputType>
-       <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+       <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
        <IsPackable>False</IsPackable>
 
@@ -87,7 +99,9 @@ To use this project template for a real console application, follow these steps 
 
 5. **Update `Program.cs` file**:
    - Open the `src/Program.cs` file.
-   - Update the namespace declaration to match your real console app's namespace and update the using directive to import your actual library.
+   - Update the namespace declaration to match your real console app's namespace
+     and update the using directive to import your actual library.
+
    ```csharp
    namespace DroidNet.YourAppName;
 
@@ -102,4 +116,5 @@ To use this project template for a real console application, follow these steps 
    }
    ```
 
-After completing these customization steps, the project is ready for use as a real .NET console application that depends on your actual library.
+After completing these customization steps, the project is ready for use as a
+real .NET console application that depends on your actual library.

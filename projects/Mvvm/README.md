@@ -43,7 +43,7 @@ keeping Views and ViewModels loosely coupled and testable.
 
 ## 2. Technology Stack
 
-- C# / .NET 10 (target: `net10.0-windows10.0.26100.0`)
+- C# / .NET for Windows
 - WinUI 3 (Microsoft.WindowsAppSDK)
 - Dependency injection: DryIoc
 - Logging: Microsoft.Extensions.Logging

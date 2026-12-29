@@ -21,7 +21,7 @@ See the full specification in
 
 - Project type: Roslyn Analyzer/Source Generator
 - Target Framework: `netstandard2.0` for the generator; consumes and emits code
-  for `net10.0` projects
+  for .NET projects
 - Languages: C# 13
 - Roslyn SDK: `Microsoft.CodeAnalysis.CSharp` (analyzer/generator APIs)
 - Templates: `Handlebars.Net` (template rendering for generated code)

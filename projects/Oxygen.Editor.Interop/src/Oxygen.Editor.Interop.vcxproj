@@ -188,9 +188,6 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-  </ItemGroup>
-  <ItemGroup>
     <ClInclude Include="Commands\AttachCameraCommand.h" />
     <ClInclude Include="Commands\CreateSceneCommand.h" />
     <ClInclude Include="Commands\DestroySceneCommand.h" />
@@ -296,14 +293,15 @@
     <ClInclude Include="UiThreadDispatcher.h" />
     <ClInclude Include="World\OxygenWorld.h" />
   </ItemGroup>
+  <Import Project="../../../tooling/msbuild/Frameworks.props" />
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
     <EnableManagedPackageReferenceSupport>true</EnableManagedPackageReferenceSupport>
     <ProjectGuid>{FB1BE623-1DF5-4201-8DFB-F3648378DD21}</ProjectGuid>
     <Keyword>NetCoreCProj</Keyword>
     <RootNamespace>OxygenEditorInterop</RootNamespace>
-    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
-    <TargetFramework>net10.0</TargetFramework>
+    <WindowsTargetPlatformVersion>$(WindowsSdkTarget)</WindowsTargetPlatformVersion>
+    <TargetFramework>$(NetTarget)</TargetFramework>
     <!-- The production C++/CLI bridge is not a Test Explorer test container. -->
     <IsTestProject>false</IsTestProject>
     <ProjectName>Oxygen.Editor.Interop</ProjectName>

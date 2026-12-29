@@ -50,8 +50,7 @@ internal static class MenuConfiguration
                 var loggerFactory = resolver.Resolve<ILoggerFactory>();
                 return new MenuProvider(MainMenuId, () => BuildMainMenu(loggerFactory));
             },
-            Reuse.Singleton,
-            serviceKey: MainMenuId);
+            Reuse.Singleton);
 
         // Register window management menu for tool windows with ILoggerFactory injection
         container.RegisterDelegate<IMenuProvider>(
@@ -60,8 +59,7 @@ internal static class MenuConfiguration
                 var loggerFactory = resolver.Resolve<ILoggerFactory>();
                 return new MenuProvider(WindowMenuId, () => BuildWindowMenu(loggerFactory));
             },
-            Reuse.Singleton,
-            serviceKey: WindowMenuId);
+            Reuse.Singleton);
 
         return container;
     }

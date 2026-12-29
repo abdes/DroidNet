@@ -14,7 +14,7 @@ view resolution, and comprehensive error handling for development.
 
 ## Technology Stack
 
-- **Target Framework:** .NET 10.0 (Windows 10.0.26100.0)
+- **Target Framework:** .NET for Windows
 - **UI Framework:**
   [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/)
 - **Architecture:** MVVM (Model-View-ViewModel)

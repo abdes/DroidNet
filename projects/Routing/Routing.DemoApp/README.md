@@ -9,7 +9,7 @@ matrix parameters, nested routes, and dynamic page transitions.
 
 - **Language:** C# 13 (preview)
 - **UI Framework:** WinUI 3 with XAML
-- **Platform:** .NET 10 / Windows 10.0.26100.0
+- **Platform:** .NET / Windows 10.0.26100.0
 - **Architecture Pattern:** MVVM with source-generated View-ViewModel binding
 - **Routing:** DroidNet Routing framework with outlet-based navigation
 - **Dependency Injection:** DryIoc with Microsoft.Extensions.DependencyInjection
@@ -62,7 +62,7 @@ Routing.DemoApp/
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [.NET SDK](https://dotnet.microsoft.com/download)
 - Visual Studio 2026 with WinUI 3 support, or VS Code with C# extension
 - Windows 10/11 with Windows App SDK 1.8+
 

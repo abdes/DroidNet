@@ -89,7 +89,10 @@ comes from the repository MSBuild hierarchy:
 Project files must follow these rules:
 
 1. Use SDK-style projects: `<Project Sdk="Microsoft.NET.Sdk">`.
-2. Use `TargetFrameworks`, not `TargetFramework`, even for a single target.
+2. Take the target framework from
+   [Frameworks.props](../../tooling/msbuild/Frameworks.props): `$(NetTarget)`,
+   or `$(NetWindowsTarget)` for Windows and WinUI. Never write a version of
+   .NET.
 3. Use central package management. `PackageReference` entries do not specify
    versions; versions belong in `Directory.packages.props`.
 4. Use `$(ProjectsRoot)` for repository project references.

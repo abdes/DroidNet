@@ -2,7 +2,7 @@
 
 ![Bootstrap](https://img.shields.io/badge/module-Bootstrap-informational)
 ![C# 13](https://img.shields.io/badge/language-C%2313-green)
-![.NET 10+](https://img.shields.io/badge/.NET-10-blue)
+![.NET](https://img.shields.io/badge/.NET-blue)
 ![WinUI 3](https://img.shields.io/badge/platform-WinUI%203-orange)
 
 An opinionated, reusable bootstrapping module that manages the application
@@ -21,10 +21,10 @@ clean, predictable order.
 
 - **Language:** C# 13 (preview features enabled)
 - **Platform:** Windows (WinUI 3)
-- **Target Framework:** .NET 10.0
+- **Target Framework:** .NET
 - **Runtime Requirements:** Windows 10.0.26100.0 or later
-- **Dependency Injection:** DryIoc 6.0 (preview),
-  Microsoft.Extensions.DependencyInjection/Hosting 10.0
+- **Dependency Injection:** DryIoc,
+  Microsoft.Extensions.DependencyInjection/Hosting
 - **Logging:** Serilog with multiple sinks:
   - Console output
   - Debug output
