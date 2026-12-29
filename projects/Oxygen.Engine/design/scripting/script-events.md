@@ -72,8 +72,6 @@ flowchart LR
 - **Listener**: a function that is called when an event with a certain name is
   heard. It belongs to the script instance that made it.
 - **Phase**: a [part of the frame][phases].
-- **Edge**: the moment in which something about an input action changes, for
-  example when it triggers.
 
 ## Design
 
@@ -174,60 +172,13 @@ The others are reached through the functions of their area, below.
 
 ### Input
 
-An [input action](../content/input-assets.md) says what a key is for: sound the
-horn, steer the ship. A script gets the action as a
-[parameter](script-parameters.md), and listens to one of its edges:
-
-| Edge            | It means                                                       |
-| --------------- | -------------------------------------------------------------- |
-| `triggered`     | The condition of the action is met, such as a key that is down |
-| `completed`     | It was triggered, and is over                                  |
-| `canceled`      | It had begun, and was given up before it triggered             |
-| `released`      | It was held, and is let go                                     |
-| `value_updated` | The value has changed. The listener gets the new one           |
+What the player does reaches a script as an [action](input-scripting-api.md),
+which can be looked at, or listened to. The listeners of its edges are listeners
+like all others. What an edge is, and when to listen, is said there.
 
 The edges of a frame are heard in the gameplay phase of the same frame, after
 all `on_gameplay` (E9). While the game is paused, scripts have no gameplay, so a
 key that is pressed then is not told to them, also not later.
-
-For something that is held, such as a rudder, the script asks for the value in
-its own hook instead:
-
-```lua
-local Ship = oxygen.script {
-  params = {
-    steer = oxygen.param.asset { kind = "input_action" },
-    controls = oxygen.param.asset { kind = "input_mapping_context" },
-  },
-}
-
-function Ship:on_start()
-  if self.params.controls then
-    oxygen.input.activate_context(self.params.controls)
-  end
-end
-
-function Ship:on_gameplay(dt)
-  local rudder = self.params.steer and oxygen.input.value(self.params.steer)
-  if type(rudder) == "number" then
-    self.node:rotate(oxygen.math.quat_from_euler_xyz(0, 0, -rudder * dt))
-  end
-end
-
-return Ship
-```
-
-The value is `true` or `false`, a number, or a vector with two parts, as the
-action says. It is `nil` as long as no context that uses the action was ever
-started. Which context counts, and how one is started and stopped, is in
-[input assets](../content/input-assets.md#who-starts-a-context). One that is
-started in a hook counts from the next frame. In several fixed steps of one
-frame the value is the same, so a movement of the mouse is read in
-`on_gameplay`, where it is seen once.
-
-Where the mouse is needs no action: `oxygen.input.mouse.position`. What a script
-makes of it is in
-[scripts and the scene](scene-scripting-api.md#between-the-picture-and-the-scene).
 
 ### Contact
 
@@ -269,9 +220,6 @@ diagnostic that names the line. The gate is called as if nothing had happened.
 
 The code departs from this design in these places:
 
-- **`value_updated` brings no value**
-  ([#102](https://github.com/abdes/DroidNet/issues/102)). The listener can ask
-  for it.
 - **Contacts must be fetched by hand**, and only one script gets them
   ([#182](https://github.com/abdes/DroidNet/issues/182)).
 
@@ -300,5 +248,4 @@ The code departs from this design in these places:
 
 `oxygen.events` has `on`, `once` and `emit`, and for finding faults
 `listener_count(name)` and `stats(name)`, which tells how often listeners were
-called and how often they failed. `oxygen.input` has `on_action`, `once_action`,
-`value`, `activate_context`, `deactivate_context` and the table `edges`.
+called and how often they failed.

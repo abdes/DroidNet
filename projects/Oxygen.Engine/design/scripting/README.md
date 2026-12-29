@@ -65,7 +65,8 @@ is said elsewhere:
 | [Checking scripts](checking-scripts.md)           | How a mistake is found before the script runs                        |
 | [The script API](script-api.md)                   | What all functions of `oxygen` have in common, and what is in it     |
 | [Making the script API](script-api-generation.md) | How a C++ function becomes one that scripts can call                 |
-| [Events](script-events.md)                        | How scripts tell each other something, and how they hear the keys    |
+| [Events](script-events.md)                        | How scripts tell each other something                                |
 | [Scripts and the scene](scene-scripting-api.md)   | What a script can do with nodes, cameras, lights and the sky         |
+| [Scripts and input](input-scripting-api.md)       | How a script hears what the player wants, and which keys count       |
 | [Scripts and content](content-scripting-api.md)   | What a script can do with materials and geometry                     |
 | [Scripts and physics](physics-scripting-api.md)   | What a script can do with bodies, joints and shapes                  |

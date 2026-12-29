@@ -154,13 +154,13 @@ and refuses, so this happens only when the script was changed after the scene.
 
 `self.params` has one field for each parameter:
 
-| Kind                             | In the script                                                              |
-| -------------------------------- | -------------------------------------------------------------------------- |
-| `bool`, `int`, `float`, `string` | The value                                                                  |
-| `vec2`, `vec3`                   | A Luau `vector`. A `vec2` has 0 as its third number                        |
-| `vec4`                           | A list of four numbers                                                     |
-| `asset`                          | Its key as a text, which `oxygen.assets` and `oxygen.input.on_action` take |
-| `node`                           | The node, or `nil` if none was chosen                                      |
+| Kind                             | In the script                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `bool`, `int`, `float`, `string` | The value                                                                                                                      |
+| `vec2`, `vec3`                   | A Luau `vector`. A `vec2` has 0 as its third number                                                                            |
+| `vec4`                           | A list of four numbers                                                                                                         |
+| `asset`                          | Its key as a text, which `oxygen.assets` takes. An input action or a set of keys is [the thing itself](input-scripting-api.md) |
+| `node`                           | The node, or `nil` if none was chosen                                                                                          |
 
 A script reads the value that the slot has at that moment, so a value that is
 changed while the script runs is there the next time. When the slot is gone,

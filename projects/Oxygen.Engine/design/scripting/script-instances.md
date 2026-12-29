@@ -115,8 +115,7 @@ local Crane = oxygen.script {
 
 function Crane:on_start()
   self.angle = 0
-  oxygen.input.on_action(self.params.horn, oxygen.input.edges.triggered,
-    function() oxygen.log.info("Toot") end)
+  self.params.horn:on("triggered", function() oxygen.log.info("Toot") end)
 end
 
 function Crane:on_gameplay(dt)

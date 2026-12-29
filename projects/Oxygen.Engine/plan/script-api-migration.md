@@ -81,7 +81,10 @@ replaces.
 3. The area is declared in its header, with a comment for each function. The
    files `…Bindings.cpp` of the area go in the same slice, and nothing of the
    old names stays.
-4. The scripts of the examples use the new names.
+4. The scripts of the examples use the new names, and
+   [Tower defence](../Examples/Showcase/Content/Scenes/TowerDefence/README.md)
+   gets what the slice names for it. It is played, and not only tested: what is
+   awkward to write there is not finished.
 5. Tests: that it works, for each need of the first step, each mistake that the
    area can make, a phase that is wrong, and a thing that is gone.
 6. The functions are measured in
@@ -103,15 +106,15 @@ function is slower than the one by hand.
 many nodes, and its author still says "the ship". From the
 [scene API](../design/scripting/scene-scripting-api.md#what-a-node-shows):
 
-| Its author wants to                               | With                                                                                                 |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Make a crate                                      | `scene:create` with its parent, place, form and material, so that it is never half made              |
-| Have one more of the same                         | `scene:copy`, with all that hangs below it                                                           |
-| Paint a ship, one of its paints, or a ghost of it | A selection of surfaces in the ship and below: all of them, or those that came with a given material |
-| Take it back                                      | `nil`, which gives back what the model has                                                           |
-| Hide a ship                                       | `visible` of a node, which reaches what hangs below                                                  |
-| Put a bar over an enemy                           | The bounds of the whole thing                                                                        |
-| Say with the mouse where a tower shall stand      | The position of the mouse, the ray through it, and where the ray meets the ground                    |
+| Its author wants to                               | With                                                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Make a crate                                      | `scene:create` with its parent, place, form and material, so that it is never half made         |
+| Have one more of the same                         | `scene:copy`, with all that hangs below it                                                      |
+| Paint a ship, one of its paints, or a ghost of it | A selection of surfaces in the ship and below: all of them, or those that wear a given material |
+| Take it back                                      | The material that each surface wore, which a script can read                                    |
+| Hide a ship                                       | `visible` of a node, which reaches what hangs below                                             |
+| Put a bar over an enemy                           | The bounds of the whole thing                                                                   |
+| Say with the mouse where a tower shall stand      | The position of the mouse, the ray through it, and where the ray meets the ground               |
 
 Levels of detail stay, for the few who need them. Closes
 [#264](https://github.com/abdes/DroidNet/issues/264), a text that is taken for
@@ -137,8 +140,18 @@ A test shows that the scripts of a copy start, each with a `self` of its own.
 
 ### S2
 
-[Input](../design/scripting/script-events.md#input), with the value in the
-callback ([#102](https://github.com/abdes/DroidNet/issues/102)).
+[Scripts and input](../design/scripting/input-scripting-api.md): actions and
+sets of keys are things that a script has as parameters, with the value in the
+callback ([#102](https://github.com/abdes/DroidNet/issues/102)). The functions
+that load an action by itself go
+([#261](https://github.com/abdes/DroidNet/issues/261)). Gamepads and keys that
+the player changes are
+[not in the engine yet](../ROADMAP.md#what-input-cannot-do-yet), and not a part
+of this slice.
+
+**In Tower defence:** building is a situation of its own, with its own keys. A
+click acts in the frame in which it is made. A key that is held sells a tower,
+and letting go too early keeps it.
 
 ### S3
 
@@ -146,6 +159,9 @@ callback ([#102](https://github.com/abdes/DroidNet/issues/102)).
 A slot takes an asset and not a path
 ([#240](https://github.com/abdes/DroidNet/issues/240)), so a script that is
 added also runs.
+
+**In Tower defence:** a tower gets a new ability while the game runs, such as
+frost.
 
 ### S4
 
@@ -155,11 +171,16 @@ the fixed step ([#274](https://github.com/abdes/DroidNet/issues/274)) and these
 orders in scene mutation work after it. It starts to close
 [#270](https://github.com/abdes/DroidNet/issues/270).
 
+**In Tower defence:** a giant that falls topples over, and a cannonball knocks
+barrels around.
+
 ### S5
 
 The rest of the same design, with teleport
 ([#180](https://github.com/abdes/DroidNet/issues/180)). Before it starts, the
 maintainer decides whether `move` is declared or replaced.
+
+**In Tower defence:** a tower that is hit by a giant falls into blocks.
 
 ### S6
 
@@ -168,11 +189,16 @@ settings get the names of the engine: 25 of 49 differ today. The fog has one
 function for each setting, and the others `get` and `set`. Clouds are offered
 and not drawn: whether they stay is decided here.
 
+**In Tower defence:** a storm comes with the last wave, and the sun rises when
+it is over.
+
 ### S7
 
 [Scripts and content](../design/scripting/content-scripting-api.md), with the
 conversions for assets. The functions that change which content there is go
 ([#272](https://github.com/abdes/DroidNet/issues/272)).
+
+**In Tower defence:** a second island, loaded when the first one is won.
 
 ### S8
 

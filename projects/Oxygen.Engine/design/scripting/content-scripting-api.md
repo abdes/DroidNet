@@ -128,9 +128,11 @@ return Crate
 - It [belongs to the script](script-api.md#functions-that-are-called-later)
   (M5).
 
-This works for materials, geometry, collision shapes, scripts, input actions and
-input contexts. A scene is not loaded, but
-[placed](scene-scripting-api.md#hiding-and-instances).
+This works for materials, geometry, collision shapes and scripts. A scene is not
+loaded, but [placed](scene-scripting-api.md#hiding-and-instances). What the
+player does is not loaded either:
+[actions and sets of keys](input-scripting-api.md) are parameters, and come with
+the scene.
 
 ### How long it stays
 
@@ -221,9 +223,8 @@ asset is missing.
 
 The code departs from this design in these places:
 
-- **An input action is not loaded by itself.** Only one that is in memory
-  already is handed over, for example because a context that uses it is loaded.
-  Otherwise the function gets `nil`
+- **There are functions to load input actions and contexts.** They go with the
+  functions of `oxygen.input` that take texts
   ([#261](https://github.com/abdes/DroidNet/issues/261)).
 - **An unknown setting of a form is skipped**, and an unknown form is `nil`
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
