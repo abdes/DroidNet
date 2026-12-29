@@ -37,7 +37,7 @@ This is about what a script does while the game runs. Not in scope are:
 
 - effects that a scene has from the start. A thing that always looks different
   gets
-  [another material](../../scripting/scene-scripting-api.md#painting-a-thing);
+  [another material](../../scripting/scene-scripting-api.md#what-a-node-shows);
 - how they change over time. A script counts itself, until it has
   [SR-06](../../../ROADMAP.md#sr-06);
 - what is under the mouse: [RT-08](../../../ROADMAP.md#rt-08);
@@ -185,7 +185,7 @@ end
 
 - **They follow the rules that are there.** A selection only sets, and a single
   surface can also be read, as for
-  [`material`](../../scripting/scene-scripting-api.md#painting-a-thing). `nil`
+  [`material`](../../scripting/scene-scripting-api.md#what-a-node-shows). `nil`
   is a mistake for the effects of a surface, since each has a neutral value.
   They are allowed where a node may be changed.
 - **`outline` and `silhouette` are `nil` when nothing is set on this node.**
