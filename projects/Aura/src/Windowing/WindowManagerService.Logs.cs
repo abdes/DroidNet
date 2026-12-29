@@ -9,9 +9,9 @@ using Microsoft.UI.Windowing;
 
 namespace DroidNet.Aura.Windowing;
 
-/// <summary>
-///     Logging helpers for <see cref="WindowManagerService"/>.
-/// </summary>
+/// <content>
+///     What the window manager writes to the log.
+/// </content>
 public sealed partial class WindowManagerService
 {
     [LoggerMessage(

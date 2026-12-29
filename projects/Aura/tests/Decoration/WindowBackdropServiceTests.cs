@@ -11,6 +11,7 @@ using DroidNet.Aura.Windowing;
 using DroidNet.Tests;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Moq;
 
 namespace DroidNet.Aura.Tests.Decoration;
@@ -63,7 +64,7 @@ public partial class WindowBackdropServiceTests : VisualUserInterfaceTests, IDis
     });
 
     [TestMethod]
-    public Task ApplyBackdrop_WithNoneBackdrop_SkipsApplication_Async() => EnqueueAsync(async () =>
+    public Task ApplyBackdrop_WithNoneBackdrop_AppliesTheSolidColorOfTheTheme_Async() => EnqueueAsync(async () =>
     {
         // Arrange
         var window = MakeSmallWindow("Test Window");
@@ -82,7 +83,7 @@ public partial class WindowBackdropServiceTests : VisualUserInterfaceTests, IDis
             sut.ApplyBackdrop(context);
 
             // Assert
-            _ = window.SystemBackdrop.Should().BeNull("BackdropKind.None should result in null SystemBackdrop");
+            _ = window.SystemBackdrop.Should().BeOfType<SolidBackdrop>("a window without any backdrop is black");
         }
         finally
         {
@@ -208,36 +209,6 @@ public partial class WindowBackdropServiceTests : VisualUserInterfaceTests, IDis
     });
 
     [TestMethod]
-    public Task ApplyBackdrop_WithNullBackdropInDecoration_DoesNotApplyBackdrop_Async() => EnqueueAsync(async () =>
-    {
-        // Arrange
-        var window = MakeSmallWindow("Test Window");
-
-        // Test with default backdrop value (None)
-        var decoration = new WindowDecorationOptions
-        {
-            Category = new WindowCategory("Test"),
-        };
-        var context = CreateManagedWindow(window, decoration);
-
-        using var sut = new WindowBackdropService(this.mockWindowManager.Object, this.mockLoggerFactory.Object);
-
-        try
-        {
-            // Act
-            sut.ApplyBackdrop(context);
-
-            // Assert
-            _ = window.SystemBackdrop.Should().BeNull("Null backdrop value should not apply any backdrop");
-        }
-        finally
-        {
-            window.Close();
-            await Task.CompletedTask.ConfigureAwait(true);
-        }
-    });
-
-    [TestMethod]
     public Task ApplyBackdrop_ToAllWindows_AppliesBackdropToMatchingWindows_Async() => EnqueueAsync(async () =>
     {
         // Arrange
@@ -270,7 +241,7 @@ public partial class WindowBackdropServiceTests : VisualUserInterfaceTests, IDis
             _ = window1.SystemBackdrop.Should().BeOfType<Microsoft.UI.Xaml.Media.MicaBackdrop>();
             _ = window2.SystemBackdrop.Should().NotBeNull("Window 2 should have Acrylic backdrop");
             _ = window2.SystemBackdrop.Should().BeOfType<Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop>();
-            _ = window3.SystemBackdrop.Should().BeNull("Window 3 has default backdrop (None), should not apply any backdrop");
+            _ = window3.SystemBackdrop.Should().BeOfType<SolidBackdrop>("None is the solid color of the theme");
         }
         finally
         {
@@ -358,6 +329,28 @@ public partial class WindowBackdropServiceTests : VisualUserInterfaceTests, IDis
             window.Close();
             await Task.CompletedTask.ConfigureAwait(true);
         }
+    });
+
+    [TestMethod]
+    public Task Decorations_WhenTheBackdropChangesOnAnOpenWindow_ItIsApplied_Async() => EnqueueAsync(async () =>
+    {
+        await Task.Yield();
+        var window = MakeSmallWindow("Test Window");
+        var context = CreateManagedWindow(window, new WindowDecorationOptions { Category = new WindowCategory("Test"), Backdrop = BackdropKind.None });
+        using var sut = new WindowBackdropService(this.mockWindowManager.Object, this.mockLoggerFactory.Object);
+        this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Created, context));
+
+        context.Decorations = context.Decorations! with { Backdrop = BackdropKind.Acrylic };
+        _ = window.SystemBackdrop.Should().BeOfType<DesktopAcrylicBackdrop>();
+
+        var applied = window.SystemBackdrop;
+        context.Decorations = context.Decorations with { RoundedCorners = false };
+        _ = window.SystemBackdrop.Should().BeSameAs(applied, "the backdrop did not change");
+
+        this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Closed, context));
+        context.Decorations = context.Decorations with { Backdrop = BackdropKind.Mica };
+        _ = window.SystemBackdrop.Should().BeSameAs(applied, "a closed window is not followed");
+        window.Close();
     });
 
     [TestMethod]

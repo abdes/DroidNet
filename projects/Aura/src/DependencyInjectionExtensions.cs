@@ -139,6 +139,9 @@ public static class DependencyInjectionExtensions
         // Register window context factory and window manager service
         container.Register<IWindowManagerService, WindowManagerService>(Reuse.Singleton);
 
+        // Register the window for tools, which applications give their views
+        container.Register<ToolWindow>(Reuse.Transient);
+
         // Register dialog service (WinUI 3 only)
         container.Register<IDialogService, DialogService>(Reuse.Singleton);
     }

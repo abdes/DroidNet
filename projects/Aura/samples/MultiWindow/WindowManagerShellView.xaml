@@ -5,7 +5,6 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:decoration="using:DroidNet.Aura.Decoration"
     xmlns:local="using:DroidNet.Samples.Aura.MultiWindow"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     x:Name="RootPage"
@@ -110,15 +109,15 @@
                 <TextBlock
                     VerticalAlignment="Center"
                     FontWeight="SemiBold"
-                    Text="Backdrop:" />
+                    Text="Backdrop of every window:" />
                 <ComboBox
                     MinWidth="150"
                     VerticalAlignment="Center"
-                    ItemsSource="{x:Bind ViewModel.AvailableBackdrops, Mode=OneTime}"
-                    SelectedItem="{x:Bind ViewModel.SelectedBackdrop, Mode=TwoWay}">
+                    ItemsSource="{x:Bind local:DemoBackdrops.Available}"
+                    SelectedItem="{x:Bind ViewModel.Backdrops.Selected, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="decoration:BackdropKind">
-                            <TextBlock Text="{x:Bind}" />
+                        <DataTemplate x:DataType="local:BackdropChoice">
+                            <TextBlock Text="{x:Bind Name}" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
@@ -211,7 +210,7 @@
                                         Text="{x:Bind Title, Mode=OneWay}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                        <Run Text="{x:Bind Category, Mode=OneWay}" />
+                                        <Run Text="{x:Bind Category, Mode=OneWay}" /><Run Text="{x:Bind OwnerText, Mode=OneWay}" />
                                         <Run Text="•" />
                                         <Run Text="Backdrop:" />
                                         <Run FontWeight="SemiBold" Text="{x:Bind Backdrop, Mode=OneWay}" />

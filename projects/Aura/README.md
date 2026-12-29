@@ -308,12 +308,34 @@ Aura/
   restore and close windows using the manager API (`ActivateWindow`,
   `MinimizeWindowAsync`, `MaximizeWindowAsync`, `RestoreWindowAsync`,
   `CloseWindowAsync`).
+- **Tool windows** - A small window with a thin title bar that belongs to
+  another window: it can be moved anywhere, stays above its owner, is hidden,
+  restored and closed with it, and has no button in the taskbar. See
+  [Tool windows](#tool-windows).
 - **Metadata & Menu Providers** - Attach arbitrary metadata to windows using
   `SetMetadata` and integrate UI menus using `IMenuProvider` when decoration
   contains a menu provider ID.
 - **Router Integration** - The `WindowManagerService` integrates with the
   `IRouter` to automatically track windows created by route targets and attach
   route metadata.
+
+### Tool Windows
+
+`ToolWindow` is ready to use: give it a title and a view, and the window it
+belongs to.
+
+```csharp
+var window = await windowFactory.CreateOwnedWindow<ToolWindow>(WindowCategory.Tool, ownerId);
+window.Title = "Brushes";
+window.View = new BrushesView { ViewModel = brushes };
+window.Activate();
+```
+
+The close button and Esc raise `WindowClosing`, as the button of any other
+window does. Closing the owner asks its tool windows too, and all of them stay
+open when one refuses. What belonging to a window means is in
+[the design](docs/design.md#windows-that-belong-to-another-window), and holds
+for a window of any category that is created with an owner.
 
 ### 🎯 MVVM Architecture
 

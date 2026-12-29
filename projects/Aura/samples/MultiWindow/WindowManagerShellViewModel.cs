@@ -44,6 +44,7 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
     private readonly DispatcherQueue dispatcherQueue;
     private readonly DemoDocumentTabSource tabSource;
     private readonly DemoDocumentWindows documentWindows;
+    private readonly DemoToolWindows toolWindows;
     private readonly Dictionary<DocumentId, IDocumentMetadata> documents = [];
     private readonly Dictionary<WindowId, DocumentId> windowActiveDocument = [];
     private readonly IDisposable windowEventsSubscription;
@@ -60,13 +61,17 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
     /// <param name="windowManager">The window manager service.</param>
     /// <param name="tabSource">The sample's documents, whose tabs every window that shows documents binds.</param>
     /// <param name="documentWindows">Opens the sample's document windows.</param>
+    /// <param name="toolWindows">Opens the sample's tool windows.</param>
+    /// <param name="backdrops">The choice of a backdrop for every window.</param>
     public WindowManagerShellViewModel(
         IRouter router,
         HostingContext hostingContext,
         IWindowFactory windowFactory,
         IWindowManagerService windowManager,
         DemoDocumentTabSource tabSource,
-        DemoDocumentWindows documentWindows)
+        DemoDocumentWindows documentWindows,
+        DemoToolWindows toolWindows,
+        DemoBackdrops backdrops)
     {
         ArgumentNullException.ThrowIfNull(hostingContext.Dispatcher, nameof(hostingContext));
 
@@ -75,6 +80,8 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
         this.dispatcherQueue = hostingContext.Dispatcher;
         this.tabSource = tabSource;
         this.documentWindows = documentWindows;
+        this.toolWindows = toolWindows;
+        this.Backdrops = backdrops;
 
         this.Outlets.Add(OutletName.Primary, (nameof(this.ContentViewModel), null));
 
@@ -106,6 +113,9 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
         this.tabSource.DocumentActivated += this.OnDocActivated;
         this.tabSource.DocumentClosed += this.OnDocClosed;
         this.tabSource.WindowEmptied += this.OnWindowEmptied;
+
+        // The list tells the backdrop of each window.
+        this.Backdrops.PropertyChanged += this.OnBackdropChanged;
 
         // Initialize the window list
         this.UpdateWindowList();
@@ -157,21 +167,9 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
     public partial string? ActiveWindowInfo { get; set; }
 
     /// <summary>
-    ///     Gets or sets the selected backdrop for new windows.
+    ///     Gets the choice of a backdrop for every window.
     /// </summary>
-    [ObservableProperty]
-    public partial BackdropKind SelectedBackdrop { get; set; } = BackdropKind.Mica;
-
-    /// <summary>
-    ///     Gets the available backdrop options.
-    /// </summary>
-    public IReadOnlyList<BackdropKind> AvailableBackdrops { get; } =
-    [
-        BackdropKind.None,
-        BackdropKind.Mica,
-        BackdropKind.MicaAlt,
-        BackdropKind.Acrylic,
-    ];
+    public DemoBackdrops Backdrops { get; }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
@@ -184,6 +182,7 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
         if (disposing)
         {
             this.windowEventsSubscription.Dispose();
+            this.Backdrops.PropertyChanged -= this.OnBackdropChanged;
             this.tabSource.DocumentOpened -= this.OnDocOpened;
             this.tabSource.DocumentClosing -= this.OnDocClosing;
             this.tabSource.DocumentActivated -= this.OnDocActivated;
@@ -212,10 +211,10 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
     {
         try
         {
-            var window = await this.windowFactory.CreateDecoratedWindow<ToolWindow>(
-                category: WindowCategory.Tool).ConfigureAwait(true);
-            window.AppWindow.Title = string.Create(CultureInfo.InvariantCulture, $"Tool Window {window.AppWindow.Id.Value}");
-            window.Activate();
+            if (this.MainWindowId() is { } main)
+            {
+                await this.toolWindows.OpenAsync(main).ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
@@ -393,6 +392,8 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
     /// <summary>
     ///     Updates the list of open windows.
     /// </summary>
+    private void OnBackdropChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => this.UpdateWindowList();
+
     private void UpdateWindowList()
     {
         this.OpenWindows.Clear();
@@ -404,6 +405,7 @@ public sealed partial class WindowManagerShellViewModel : AbstractOutletContaine
                 Id = context.Id,
                 Title = context.Window.Title,
                 Category = context.Category,
+                OwnerTitle = context.Owner is { } owner ? this.windowManager.GetWindow(owner)?.Window.Title : null,
                 IsActive = context.IsActive,
                 CreatedAt = context.CreatedAt.ToLocalTime(),
                 Backdrop = context.Decorations?.Backdrop ?? BackdropKind.None,

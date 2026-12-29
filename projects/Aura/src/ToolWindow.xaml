@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Window
+    x:Class="DroidNet.Aura.ToolWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Root" KeyDown="OnKeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="24" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!--  Windows has no caption buttons this thin, so the close button is drawn here. It is not in the part that drags.  -->
+        <Grid x:Name="DragArea" Background="Transparent">
+            <TextBlock
+                x:Name="TitleText"
+                Margin="8,0"
+                VerticalAlignment="Center"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap" />
+        </Grid>
+        <Button
+            x:Name="CloseButton"
+            Grid.Column="1"
+            Width="32"
+            Padding="0"
+            VerticalAlignment="Stretch"
+            AutomationProperties.Name="Close"
+            Background="Transparent"
+            BorderThickness="0"
+            Click="OnCloseClick"
+            CornerRadius="0"
+            IsTabStop="False"
+            ToolTipService.ToolTip="Close">
+            <Button.Resources>
+                <!--  The colors of the close button of Windows.  -->
+                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#C42B1C" />
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#B3271C" />
+                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
+            </Button.Resources>
+            <FontIcon FontSize="8" Glyph="&#xE8BB;" />
+        </Button>
+
+        <ContentPresenter
+            x:Name="ViewPresenter"
+            Grid.Row="1"
+            Grid.ColumnSpan="2" />
+    </Grid>
+</Window>

@@ -120,118 +120,7 @@ public sealed partial class WindowManagerService : IWindowManagerService
         Window window,
         WindowCategory category,
         IReadOnlyDictionary<string, object>? metadata = null)
-    {
-        ArgumentNullException.ThrowIfNull(window);
-        ObjectDisposedException.ThrowIf(this.isDisposed, this);
-
-        if (this.windows.Values.Any(wc => ReferenceEquals(wc.Window, window)))
-        {
-            throw new InvalidOperationException("Window is already registered with the window manager");
-        }
-
-        ManagedWindow? context = null;
-
-        await this.dispatcherQueue.EnqueueAsync(() =>
-        {
-            try
-            {
-                var resolvedDecoration = this.ResolveDecoration(window.AppWindow.Id, category);
-                context = this.CreateManagedWindow(window, category, resolvedDecoration, metadata);
-
-                this.RegisterWindowEvents(context);
-
-                if (!this.windows.TryAdd(context.Id, context))
-                {
-                    throw new InvalidOperationException($"Failed to register window with ID {context.Id.Value}");
-                }
-
-                this.LogWindowRegistered(context.Id, category);
-                this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Created, context));
-
-                // Initialize RestoredBounds with current bounds
-                context.RestoredBounds = context.CurrentBounds;
-
-                if (resolvedDecoration?.ChromeEnabled == true)
-                {
-                    window.ExtendsContentIntoTitleBar = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                this.LogRegisterWindowFailed(ex, window.GetType().Name);
-                throw new InvalidOperationException($"Failed to register window of type {window.GetType().Name}", ex);
-            }
-        }).ConfigureAwait(true);
-
-        return context ?? throw new InvalidOperationException("Window registration failed");
-    }
-
-    /// <inheritdoc />
-    public async Task<bool> CloseWindowAsync(WindowId windowId)
-    {
-        ObjectDisposedException.ThrowIf(this.isDisposed, this);
-
-        if (!this.windows.TryGetValue(windowId, out var context))
-        {
-            this.LogCloseMissingWindow(windowId);
-            return false;
-        }
-
-        var closeOperation = CloseOperation.ManagerInitiated();
-        if (!this.pendingCloseOperations.TryAdd(windowId, closeOperation))
-        {
-            // Another close operation is already in progress
-            this.LogCloseAlreadyInProgress(windowId);
-            return false;
-        }
-
-        try
-        {
-            var wasCancelled = await this.InvokeWindowClosingAsync(windowId, closeOperation).ConfigureAwait(false);
-            if (wasCancelled)
-            {
-                this.LogCloseWindowCancelled(windowId);
-                _ = closeOperation.CompletionSource?.TrySetCanceled();
-                _ = this.pendingCloseOperations.TryRemove(windowId, out _);
-                return false;
-            }
-
-            closeOperation.AllowImmediateClose = true;
-
-            await this.dispatcherQueue.EnqueueAsync(context.Window.Close).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception ex)
-        {
-            _ = this.pendingCloseOperations.TryRemove(windowId, out _);
-            _ = closeOperation.CompletionSource?.TrySetException(ex);
-            throw;
-        }
-#pragma warning restore CA1031 // Do not catch general exception types
-
-        try
-        {
-            return await (closeOperation.CompletionSource ?? throw new InvalidOperationException("Missing completion source for managed close"))
-                .Task.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task CloseAllWindowsAsync()
-    {
-        ObjectDisposedException.ThrowIf(this.isDisposed, this);
-
-        var windowIds = this.windows.Keys.ToList();
-        this.LogClosingAllWindows(windowIds.Count);
-        foreach (var windowId in windowIds)
-        {
-            _ = await this.CloseWindowAsync(windowId).ConfigureAwait(false);
-        }
-    }
+        => await this.RegisterAsync(window, category, owner: null, metadata).ConfigureAwait(false);
 
     /// <inheritdoc />
     public void ActivateWindow(WindowId windowId)
@@ -431,9 +320,73 @@ public sealed partial class WindowManagerService : IWindowManagerService
         this.routerContextDestroyedSubscription?.Dispose();
     }
 
+    private async Task<IManagedWindow> RegisterAsync(
+        Window window,
+        WindowCategory category,
+        WindowId? owner,
+        IReadOnlyDictionary<string, object>? metadata)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ObjectDisposedException.ThrowIf(this.isDisposed, this);
+
+        if (this.windows.Values.Any(wc => ReferenceEquals(wc.Window, window)))
+        {
+            throw new InvalidOperationException("Window is already registered with the window manager");
+        }
+
+        ManagedWindow? ownerWindow = null;
+        if (owner is { } ownerId && !this.windows.TryGetValue(ownerId, out ownerWindow))
+        {
+            throw new InvalidOperationException($"The owner with ID {ownerId.Value} is not registered with the window manager");
+        }
+
+        ManagedWindow? context = null;
+
+        await this.dispatcherQueue.EnqueueAsync(() =>
+        {
+            try
+            {
+                var resolvedDecoration = this.ResolveDecoration(window.AppWindow.Id, category);
+                if (ownerWindow is not null)
+                {
+                    resolvedDecoration = WithoutMinimize(resolvedDecoration);
+                    AttachToOwner(window, ownerWindow);
+                }
+
+                context = this.CreateManagedWindow(window, category, owner, resolvedDecoration, metadata);
+
+                this.RegisterWindowEvents(context);
+
+                if (!this.windows.TryAdd(context.Id, context))
+                {
+                    throw new InvalidOperationException($"Failed to register window with ID {context.Id.Value}");
+                }
+
+                this.LogWindowRegistered(context.Id, category);
+                this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Created, context));
+
+                // Initialize RestoredBounds with current bounds
+                context.RestoredBounds = context.CurrentBounds;
+
+                if (resolvedDecoration?.ChromeEnabled == true)
+                {
+                    window.ExtendsContentIntoTitleBar = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                this.LogRegisterWindowFailed(ex, window.GetType().Name);
+                throw new InvalidOperationException($"Failed to register window of type {window.GetType().Name}", ex);
+            }
+        }).ConfigureAwait(true);
+
+        return context ?? throw new InvalidOperationException("Window registration failed");
+    }
+
     private ManagedWindow CreateManagedWindow(
         Window window,
         WindowCategory category,
+        WindowId? owner,
         WindowDecorationOptions? decoration = null,
         IReadOnlyDictionary<string, object>? metadata = null)
     {
@@ -443,6 +396,7 @@ public sealed partial class WindowManagerService : IWindowManagerService
             DispatcherQueue = this.dispatcherQueue,
             Window = window,
             Category = category,
+            Owner = owner,
             CreatedAt = DateTimeOffset.UtcNow,
             Decorations = decoration,
             Metadata = metadata,
@@ -479,7 +433,13 @@ public sealed partial class WindowManagerService : IWindowManagerService
         var window = context.Window;
         var windowId = context.Id;
 
-        window.Activated += (_, _) => this.OnWindowActivated(windowId);
+        window.Activated += (_, args) =>
+        {
+            if (args.WindowActivationState != WindowActivationState.Deactivated)
+            {
+                this.OnWindowActivated(windowId);
+            }
+        };
         window.Closed += (_, _) => this.OnWindowClosed(windowId);
         window.AppWindow.Closing += AppWindowClosingHandler;
         window.AppWindow.Changed += AppWindowChangedHandler;
@@ -503,56 +463,7 @@ public sealed partial class WindowManagerService : IWindowManagerService
             }
         }
 
-        // Hook the AppWindow.Closing event to surface close requests via our cancelable event and to coordinate
-        // with programmatic close operations.
-        async void AppWindowClosingHandler(AppWindow sender, AppWindowClosingEventArgs e)
-        {
-            this.LogClosingWindow(windowId);
-
-            var closeOperation = CloseOperation.UserInitiated();
-            if (!this.pendingCloseOperations.TryAdd(windowId, closeOperation))
-            {
-                // Repeated native close requests cannot outrun an asynchronous close decision.
-                e.Cancel = !this.pendingCloseOperations.TryGetValue(windowId, out var pending)
-                    || !pending.AllowImmediateClose;
-                return;
-            }
-
-            e.Cancel = true;
-
-            var wasCancelled = await this.InvokeWindowClosingAsync(windowId, closeOperation).ConfigureAwait(false);
-            if (wasCancelled)
-            {
-                this.LogCloseWindowCancelled(windowId);
-
-                if (!closeOperation.IsUserInitiated)
-                {
-                    _ = closeOperation.CompletionSource?.TrySetCanceled();
-                }
-
-                _ = this.pendingCloseOperations.TryRemove(windowId, out _);
-                return;
-            }
-
-            closeOperation.AllowImmediateClose = true;
-
-            try
-            {
-                await this.dispatcherQueue.EnqueueAsync(window.Close).ConfigureAwait(false);
-            }
-#pragma warning disable CA1031 // Do not catch general exception types
-            catch (Exception exception)
-            {
-                if (!closeOperation.IsUserInitiated)
-                {
-                    _ = closeOperation.CompletionSource?.TrySetException(exception);
-                }
-
-                _ = this.pendingCloseOperations.TryRemove(windowId, out _);
-                throw;
-            }
-#pragma warning restore CA1031 // Do not catch general exception types
-        }
+        void AppWindowClosingHandler(AppWindow sender, AppWindowClosingEventArgs args) => this.OnCloseRequested(context, args);
     }
 
     private void OnWindowActivated(WindowId windowId)
@@ -580,33 +491,6 @@ public sealed partial class WindowManagerService : IWindowManagerService
         this.activeWindow = updatedContext;
         this.LogWindowActivated(windowId);
         this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Activated, updatedContext));
-    }
-
-    private void OnWindowClosed(WindowId windowId)
-    {
-        if (!this.windows.TryRemove(windowId, out var context))
-        {
-            return;
-        }
-
-        this.LogWindowClosed(context.Id);
-
-        context.Cleanup?.Invoke();
-
-        this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Closed, context));
-
-        if (this.activeWindow?.Id == windowId)
-        {
-            this.activeWindow = null;
-        }
-
-        // Complete any pending close operation
-        if (this.pendingCloseOperations.TryRemove(windowId, out var closeOperation))
-        {
-            _ = closeOperation.CompletionSource?.TrySetResult(true);
-        }
-
-        _ = this.WindowClosed?.Invoke(this, new WindowClosedEventArgs { WindowId = windowId });
     }
 
     private void OnPresenterChanged(WindowId windowId)
@@ -709,64 +593,5 @@ public sealed partial class WindowManagerService : IWindowManagerService
         {
             this.LogRouterWindowDestroyed(evt.Context.NavigationTargetKey.Name);
         }
-    }
-
-    private async Task<bool> InvokeWindowClosingAsync(WindowId windowId, CloseOperation closeOperation)
-    {
-        if (closeOperation.HasRaisedClosingEvent)
-        {
-            return closeOperation.WasCancelled;
-        }
-
-        closeOperation.HasRaisedClosingEvent = true;
-
-        var closingArgs = new WindowClosingEventArgs { WindowId = windowId };
-        try
-        {
-            var wasCancelled = false;
-            if (this.WindowClosing is { } handlers)
-            {
-                foreach (var handler in handlers.GetInvocationList().Cast<AsyncEventHandler<WindowClosingEventArgs>>())
-                {
-                    await handler(this, closingArgs).ConfigureAwait(false);
-                    wasCancelled |= closingArgs.Cancel;
-                    closingArgs.Cancel = wasCancelled;
-                }
-            }
-        }
-        catch
-        {
-            await closingArgs.CompleteAsync(approved: false).ConfigureAwait(false);
-            throw;
-        }
-
-        await closingArgs.CompleteAsync(!closingArgs.Cancel).ConfigureAwait(false);
-        closeOperation.WasCancelled = closingArgs.Cancel;
-        return closeOperation.WasCancelled;
-    }
-
-    private sealed class CloseOperation
-    {
-        private CloseOperation(bool isUserInitiated, TaskCompletionSource<bool>? completionSource)
-        {
-            this.IsUserInitiated = isUserInitiated;
-            this.CompletionSource = completionSource;
-        }
-
-        public bool IsUserInitiated { get; }
-
-        public TaskCompletionSource<bool>? CompletionSource { get; }
-
-        public bool HasRaisedClosingEvent { get; set; }
-
-        public bool AllowImmediateClose { get; set; }
-
-        public bool WasCancelled { get; set; }
-
-        public static CloseOperation ManagerInitiated()
-            => new(isUserInitiated: false, completionSource: new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
-
-        public static CloseOperation UserInitiated()
-            => new(isUserInitiated: true, completionSource: null);
     }
 }

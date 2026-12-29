@@ -163,9 +163,14 @@ public static partial class Program
         container.Register<DemoDocumentWindows>(Reuse.Singleton);
         container.RegisterMapping<IDocumentWindowFactory, DemoDocumentWindows>();
 
+        // The tool windows, which belong to the window they are opened from.
+        container.Register<DemoToolWindows>(Reuse.Singleton);
+
+        // The backdrop that the user chooses for every window, on the page or in the menu.
+        container.Register<DemoBackdrops>(Reuse.Singleton);
+
         // Register secondary window types as transient (Main window is singleton)
         _ = container.AddWindow<Window>();
-        _ = container.AddWindow<ToolWindow>();
         _ = container.AddWindow<RoutedWindow>();
 
         /*

@@ -42,9 +42,12 @@ public sealed class WindowDecorationBuilder
         // Use Mica for primary surfaces
         [WindowCategory.Main] = BackdropKind.Mica,
 
-        // Use MicaAlt for contrast (secondary/utility)
+        // Use MicaAlt for contrast
         [WindowCategory.Secondary] = BackdropKind.MicaAlt,
-        [WindowCategory.Tool] = BackdropKind.MicaAlt,
+
+        // A tool is used together with its owner. A material would change each time the user goes from one to the other,
+        // and Mica would tint what is next to the user's work with the color of the wallpaper.
+        [WindowCategory.Tool] = BackdropKind.None,
 
         // Use Acrylic for transient/layered UI (e.g., floating inspectors)
         [WindowCategory.Transient] = BackdropKind.Acrylic,
@@ -133,18 +136,16 @@ public sealed class WindowDecorationBuilder
     /// </summary>
     /// <returns>A builder configured with tool window defaults.</returns>
     /// <remarks>
-    ///     Tool windows are lightweight auxiliary windows like palettes and toolboxes, configured with:
+    ///     Tool windows are small windows that are used beside another one, configured with:
     ///     <list type="bullet">
     ///     <item><description>Category: "Tool"</description></item>
-    ///     <item><description>Chrome: Disabled (uses custom compact title bar instead)</description></item>
-    ///     <item><description>Title bar height: 24px (compact for utility windows)</description></item>
-    ///     <item><description>No system buttons (custom close button in title bar)</description></item>
-    ///     <item><description>Backdrop: MicaAlt (uses application-wide default)</description></item>
+    ///     <item><description>Title bar height: 24px, without an icon</description></item>
+    ///     <item><description>Buttons: Close only, drawn by the window (<see cref="ToolWindow"/>)</description></item>
+    ///     <item><description>Backdrop: None, a solid color that stays the same when the user goes to its owner</description></item>
     ///     </list>
     ///     <para>
-    ///     Tool windows use a custom compact title bar with a small close button. The title bar
-    ///     is draggable and shows the window title in a compact font (10pt). Close functionality
-    ///     is typically accessed via keyboard shortcuts or menu commands.
+    ///     That a tool window stays above another window, and closes with it, comes from its owner
+    ///     (<see cref="Windowing.IWindowManagerService.RegisterOwnedWindowAsync"/>), not from its decoration.
     ///     </para>
     /// </remarks>
     /// <example>
@@ -158,8 +159,8 @@ public sealed class WindowDecorationBuilder
         => new()
         {
             category = WindowCategory.Tool,
-            chromeEnabled = false, // Disable system chrome for custom compact title bar
-            titleBar = TitleBarOptions.Default with { Height = 24.0, ShowIcon = false }, // Compact height
+            chromeEnabled = true,
+            titleBar = TitleBarOptions.Default with { Height = 24.0, ShowIcon = false },
             buttons = WindowButtonsOptions.Default with { ShowMinimize = false, ShowMaximize = false },
             backdrop = DefaultBackdrops[WindowCategory.Tool],
         };

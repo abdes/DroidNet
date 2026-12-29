@@ -31,14 +31,34 @@ for visual effects.
 - **WindowBackdropService** - Automatic backdrop application via event
   subscription
 - **Multiple Backdrop Types** - None, Mica, MicaAlt, and Acrylic materials
-- **Per-Window Configuration** - Select different backdrops for each window
+- **Live Changes** - Choose a backdrop on the page or in Window > Backdrop
+  Style: every open window has it at once, and every new one. "That of its
+  category" gives each window its own again: Mica, or a solid color for tools
 - **Visual Material System** - Leverage WinUI 3's SystemBackdrop APIs
 
 ### 📑 Different Window Types
 
 - **Main Windows** - Full-featured application windows
-- **Tool Windows** - Lightweight utility windows
+- **Tool Windows** - Small windows that belong to the window they are opened
+  from
 - **Document Windows** - Routed windows that show document tabs
+
+### Tool Windows
+
+**New Tool Window** (Ctrl+Shift+T) opens an Aura `ToolWindow` that belongs to
+the main window. `DemoToolWindows` opens them. To try:
+
+- **Move it** outside the main window, or to another display. It stays above the
+  main window, and other programs can cover it.
+- **Use both at once** - Its slider changes how opaque the main window is.
+- **Minimize the main window** - The tool goes with it, and comes back with it.
+  It has no button in the taskbar.
+- **Refuse to close** - While it is checked, neither the tool nor the main
+  window closes.
+- **New tool of this tool** opens one that belongs to the tool. Closing the
+  first closes both.
+- **Close a tool and open another** - It opens where the last one was closed, in
+  the same size.
 
 ### Documents Across Windows
 
@@ -132,7 +152,6 @@ serviceCollection.RegisterMenus();
 
 // Register window types
 serviceCollection.AddWindow<MainWindow>();
-serviceCollection.AddWindow<ToolWindow>();
 serviceCollection.AddWindow<RoutedWindow>();
 ```
 
@@ -223,16 +242,11 @@ var context = await windowManager.CreateWindowAsync<RoutedWindow>(
     title: "My Document",
     decoration: decoration);
 
-// Tool window with compact menu
-var toolDecoration = WindowDecorationBuilder.ForToolWindow()
-    .WithBackdrop(BackdropKind.None)
-    .WithMenu(MenuConfiguration.WindowMenuId, isCompact: true)
-    .Build();
-
-var toolContext = await windowManager.CreateWindowAsync<ToolWindow>(
-    category: WindowCategory.Tool,
-    title: "My Tool",
-    decoration: toolDecoration);
+// Tool window that belongs to another window
+var tool = await windowFactory.CreateOwnedWindow<ToolWindow>(WindowCategory.Tool, ownerId);
+tool.Title = "My Tool";
+tool.View = new MyToolView();
+tool.Activate();
 ```
 
 #### Menu Structure
@@ -275,15 +289,12 @@ backdropService.ApplyBackdrop(decoratedContext);
 ### Creating Windows
 
 ```csharp
-// Create a window with metadata
-var context = await windowManager.CreateWindowAsync<ToolWindow>(
-    windowType: "Tool",
-    title: "My Tool Window",
-    metadata: new Dictionary<string, object>
-    {
-        ["Feature"] = "Calculator",
-        ["Version"] = "1.0"
-    });
+// Create a window with the decoration of its category
+var window = await windowFactory.CreateDecoratedWindow<RoutedWindow>(WindowCategory.Secondary);
+
+// Give it a value that others can read, or follow with MetadataChanged
+windowManager.SetMetadata(window.AppWindow.Id, "Feature", "Calculator");
+window.Activate();
 ```
 
 ### Subscribing to Events

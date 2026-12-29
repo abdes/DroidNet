@@ -15,7 +15,7 @@ namespace DroidNet.Aura.Decoration;
 public enum BackdropKind
 {
     /// <summary>
-    ///     No backdrop effect is applied. The window uses a solid color background.
+    ///     No material. The window has the solid background color of its theme, whether it is in use or not.
     /// </summary>
     None,
 

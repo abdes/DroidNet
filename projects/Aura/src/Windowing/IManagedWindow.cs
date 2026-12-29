@@ -52,8 +52,20 @@ public interface IManagedWindow : INotifyPropertyChanged, INotifyPropertyChangin
     public WindowCategory? Category { get; }
 
     /// <summary>
+    ///     Gets the identifier of the window that this one belongs to, or <see langword="null"/> when it stands alone.
+    /// </summary>
+    /// <remarks>
+    ///     An owner is given when the window is registered, and stays for as long as the window is open. See
+    ///     <see cref="IWindowManagerService.RegisterOwnedWindowAsync"/> for what it means.
+    /// </remarks>
+    public WindowId? Owner { get; }
+
+    /// <summary>
     ///     Gets or sets the optional decoration options for the window.
     /// </summary>
+    /// <remarks>
+    ///     The window gets its decorations when it is created. Of what is set later, the backdrop is applied at once.
+    /// </remarks>
     public WindowDecorationOptions? Decorations { get; set; }
 
     /// <summary>
@@ -153,6 +165,9 @@ public interface IManagedWindow : INotifyPropertyChanged, INotifyPropertyChangin
     /// <summary>
     ///     Minimizes the window asynchronously.
     /// </summary>
+    /// <remarks>
+    ///     A window with an <see cref="Owner"/> is minimized with its owner and never alone: nothing happens.
+    /// </remarks>
     /// <returns>A task representing the asynchronous operation.</returns>
     public Task MinimizeAsync();
 

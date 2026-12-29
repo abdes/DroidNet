@@ -146,11 +146,12 @@ public sealed partial class WindowChromeService
 
         if (decoration?.TitleBar is { Height: { } titleBarHeight })
         {
-            // WinUI doesn't support arbitrary height, only predefined options
-            // Map height to closest standard option
+            // The caption buttons of Windows have two heights. A thinner title bar has none of them, and the window
+            // draws its own close button.
             window.AppWindow.TitleBar.PreferredHeightOption = titleBarHeight switch
             {
                 >= 40.0 => TitleBarHeightOption.Tall,
+                < 32.0 => TitleBarHeightOption.Collapsed,
                 _ => TitleBarHeightOption.Standard,
             };
         }

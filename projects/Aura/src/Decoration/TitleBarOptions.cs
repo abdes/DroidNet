@@ -41,6 +41,10 @@ public sealed record TitleBarOptions
     /// <value>
     ///     The title bar height. Default is 32.0 pixels. Must be greater than zero.
     /// </value>
+    /// <remarks>
+    ///     The caption buttons of Windows need at least 32 pixels. A thinner title bar, such as that of a tool window, has
+    ///     none of them, and the window draws its own close button.
+    /// </remarks>
     public double Height { get; set; } = 32.0;
 
     /// <summary>

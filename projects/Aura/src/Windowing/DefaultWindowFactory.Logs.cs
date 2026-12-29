@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DroidNet.Aura.Windowing;
 
-/// <summary>
-///     Logging helpers for <see cref="DefaultWindowFactory"/>.
-/// </summary>
+/// <content>
+///     What the window factory writes to the log.
+/// </content>
 public sealed partial class DefaultWindowFactory
 {
     [LoggerMessage(

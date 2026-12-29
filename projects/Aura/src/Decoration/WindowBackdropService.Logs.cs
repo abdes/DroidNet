@@ -9,9 +9,9 @@ namespace DroidNet.Aura.Decoration;
 
 #pragma warning disable SA1204 // Static elements should appear before instance elements
 
-/// <summary>
-/// Logging helpers for <see cref="WindowBackdropService"/>.
-/// </summary>
+/// <content>
+///     What the backdrop service writes to the log.
+/// </content>
 public sealed partial class WindowBackdropService
 {
     [LoggerMessage(
@@ -22,16 +22,6 @@ public sealed partial class WindowBackdropService
 
     private void LogApplyingBackdrop(BackdropKind backdrop)
         => LogApplyingBackdrop(this.logger, backdrop);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Debug,
-        Message = "Backdrop is None; skipping application.")]
-    private static partial void LogSkippingNoneBackdrop(ILogger logger);
-
-    [Conditional("DEBUG")]
-    private void LogSkippingNoneBackdrop()
-        => LogSkippingNoneBackdrop(this.logger);
 
     [LoggerMessage(
         SkipEnabledCheck = true,

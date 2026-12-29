@@ -34,6 +34,32 @@ consistent chrome and backdrops based on window category, and collaborates with
 routing and drag services to enable features like route-driven windows and tab
 tear-out into new windows.
 
+#### Windows that belong to another window
+
+A tool, such as a palette, is used beside the window it was opened from. It is a
+window of its own that can go anywhere, also to another display, but it belongs
+to that window: its **owner**. An owner is given when the window is registered
+(`RegisterOwnedWindowAsync`, `CreateOwnedWindow`) and never changes. From it
+follows:
+
+| What happens              | What the owned window does                                                       |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| The owner is used         | It stays above the owner, and not above other programs                           |
+| The owner is minimized    | It is hidden, and comes back with the owner. It is never minimized alone         |
+| Somebody looks for it     | It has no button in the taskbar and is not in Alt+Tab. The owner stands for both |
+| It opens                  | It is centered over the owner, until the application or the user moves it        |
+| The owner is to be closed | The owner is asked first, then it. When one refuses, both stay open              |
+| The owner closes          | It closes before the owner, and everybody who listens is told                    |
+
+Windows itself does the first two, once it knows the owner. It also destroys an
+owned window with its owner **without telling it**: no closing, no closed, and a
+manager that keeps a window that is gone. So the manager closes the owned
+windows itself, while the owner closes, also when an application closes the
+owner without the manager.
+
+Ownership is not a matter of the category. The category `Tool` is a look, and a
+window of any category can have an owner, a tool window too.
+
 Key public interfaces and types include:
 
 - **`IWindowManagerService`** (`IWindowManagerService.cs`) — High-level
@@ -46,6 +72,9 @@ Key public interfaces and types include:
 - **`IWindowContextFactory`** (`IWindowContextFactory.cs`) — Factory that
   creates `WindowContext` objects wrapping a `Window` and its
   decoration/metadata.
+- **`ToolWindow`** (`src/ToolWindow.xaml`) — The window for a tool: a thin title
+  bar with a title and a close button, and the view that the application gives
+  it.
 - **`WindowContext`** (`WindowContext.cs`) — Lightweight, observable container
   for window metadata and state (Id, Window instance, Category, Decorations,
   MenuSource, activation timestamps).
@@ -108,13 +137,22 @@ Key public interfaces and types include:
 
 Why it is built this way:
 
-- **A decoration is chosen when the window is created and does not change.** A
-  new title bar height needs a new layout, a new menu needs the old one disposed
-  of, and a backdrop can fail halfway. Changing one while the window lives would
-  need its own design.
+- **A decoration is chosen when the window is created, and only its backdrop can
+  change.** A new title bar height needs a new layout, and a new menu needs the
+  old one disposed of. Changing those while the window lives would need its own
+  design. A backdrop is one property of the window, so the service follows it.
+- **None is a solid color, and not nothing.** A window without any backdrop is
+  black where its content is transparent, in the light theme too.
+  `SolidBackdrop` paints the color that Mica falls back to.
+- **Tool windows have no material.** Mica and Acrylic turn into a solid color
+  while their window is not in use. A tool is used in turns with its owner, so
+  it would change with every click. Mica would also tint it with the wallpaper,
+  beside work in which color matters.
 - **The caption buttons are those of Windows.** They follow the theme, the scale
   and accessibility without our help. Rejected: our own buttons, which would
-  have to imitate all of that.
+  have to imitate all of that. The one exception is `ToolWindow`: the buttons of
+  Windows are at least 32 pixels high, and the title bar of a tool has 24. It
+  switches them all off and draws one close button.
 - **The options are saved as they are.** There is no second set of classes for
   storage, so nothing can differ between the two. Only the menu needs its own
   converter.

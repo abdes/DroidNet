@@ -34,6 +34,18 @@ public sealed partial class WindowInfo : ObservableObject
     public partial WindowCategory? Category { get; set; }
 
     /// <summary>
+    /// Gets or sets the title of the window it belongs to, if any.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OwnerText))]
+    public partial string? OwnerTitle { get; set; }
+
+    /// <summary>
+    /// Gets what the list says about the owner.
+    /// </summary>
+    public string OwnerText => this.OwnerTitle is { } title ? $" of {title}" : string.Empty;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the window is active.
     /// </summary>
     [ObservableProperty]

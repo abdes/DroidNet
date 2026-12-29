@@ -10,9 +10,10 @@ using Microsoft.UI.Windowing;
 
 namespace DroidNet.Aura.Windowing;
 
-/// <summary>
-///     Window placement persistence helpers for <see cref="WindowManagerService"/>.
-/// </summary>
+/// <content>
+///     Placement. This part describes where a window is as text that an application can keep, and puts a window back there,
+///     on a display that is still connected.
+/// </content>
 /// <remarks>
 ///     When Aura records your window layout, it looks at the window’s last “normal” size and
 ///     position (even if you currently have it minimized or maximized). It figures out which
