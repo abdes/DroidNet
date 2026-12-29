@@ -794,6 +794,7 @@ wear it stay as they are.
 | A game     | A ghost shows where a crane will stand; a thing fades out | An opacity                                     |
 | A game     | A lamp glows as strong as it shines                       | A glow that follows a value                    |
 | A game     | What the mouse is over can be used, also behind a wall    | An outline                                     |
+| A game     | A giant is seen where the lighthouse hides him            | A silhouette                                   |
 | A designer | The same wall, more worn in one place                     | Roughness and colour of one surface in a scene |
 
 **What it brings:** these values on a surface of a node, set by a scene, an
@@ -803,10 +804,10 @@ are fields of the selection that sets materials already:
 white for a tint, so nothing has to be taken back
 ([S1](plan/script-api-migration.md#s1)). An outline is a field of the node,
 because it goes around the whole thing: `enemy.outline = red`, and `nil` for
-none.
+none. So is a silhouette, the flat shape of what something else hides of it.
 
-**One design has all of them,** so that somebody who writes scripts learns one
-way for all effects.
+**[One design](design/proposals/object-effects/README.md) has all of them,** so
+that somebody who writes scripts learns one way for all effects.
 
 **What is settled:**
 

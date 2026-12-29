@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Object effects</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        background: #101116;
+        color: #dfe2e8;
+        font:
+          14px/1.5 "Segoe UI",
+          system-ui,
+          sans-serif;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 330px;
+        min-height: 100vh;
+      }
+      canvas {
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        display: block;
+        image-rendering: pixelated;
+      }
+      main {
+        padding: 16px;
+      }
+      aside {
+        background: #16181f;
+        padding: 16px 18px;
+        border-left: 1px solid #262a34;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #959cab;
+        margin: 18px 0 8px;
+      }
+      p {
+        margin: 0 0 10px;
+        color: #a9afbc;
+      }
+      label.row {
+        display: grid;
+        grid-template-columns: 96px 1fr 44px;
+        gap: 8px;
+        align-items: center;
+        margin: 7px 0;
+      }
+      .chips,
+      .stories {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      button {
+        background: #262a34;
+        color: #dfe2e8;
+        border: 1px solid #353b49;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #303646;
+      }
+      button[aria-pressed="true"] {
+        border-color: #5aa6ff;
+        background: #20344f;
+      }
+      button.colour {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+      }
+      pre {
+        background: #0c0d11;
+        border: 1px solid #262a34;
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin: 12px 0 0;
+        min-height: 112px;
+        font:
+          13px/1.55 "Cascadia Code",
+          Consolas,
+          monospace;
+        white-space: pre-wrap;
+      }
+      input[type="range"] {
+        width: 100%;
+      }
+      .none {
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="view"></canvas>
+      <pre id="code" aria-live="polite"></pre>
+    </main>
+    <aside>
+      <h1>One bot stands out</h1>
+      <p>
+        All three wear the same materials. Only the one in the middle changes.
+      </p>
+
+      <h2>In a game</h2>
+      <div class="stories" id="stories"></div>
+
+      <h2>Its surfaces</h2>
+      <label class="row"
+        ><span>tint</span><span class="chips" id="tint"></span><span></span
+      ></label>
+      <label class="row"
+        ><span>glow</span><span class="chips" id="glow"></span><span></span
+      ></label>
+      <label class="row"
+        ><span>its strength</span
+        ><input
+          id="strength"
+          type="range"
+          min="0"
+          max="4"
+          step="0.1"
+          value="1.5" /><output id="strength_out"></output
+      ></label>
+      <label class="row"
+        ><span>opacity</span
+        ><input
+          id="opacity"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="1" /><output id="opacity_out"></output
+      ></label>
+
+      <h2>The whole bot</h2>
+      <label class="row"
+        ><span>outline</span><span class="chips" id="outline"></span
+        ><span></span
+      ></label>
+      <label class="row"
+        ><span>silhouette</span><span class="chips" id="silhouette"></span
+        ><span></span
+      ></label>
+
+      <h2>What you look at</h2>
+      <div class="chips">
+        <button id="wall" aria-pressed="false">A wall in front</button>
+        <button id="smooth" aria-pressed="false">
+          With a temporal resolve
+        </button>
+      </div>
+      <p style="margin-top: 10px">
+        Without the temporal resolve, a bot that stays half dissolved shows its
+        pattern. With it, several frames are blended, and the pattern is gone.
+      </p>
+    </aside>
+
+    <script>
+      "use strict";
+      const canvas = document.getElementById("view");
+      const gl = canvas.getContext("webgl2", { antialias: false });
+      const byId = (id) => document.getElementById(id);
+
+      const WHITE = [1, 1, 1];
+      const BLACK = [0, 0, 0];
+      const COLOURS = {
+        red: [1.0, 0.16, 0.1],
+        green: [0.2, 0.95, 0.35],
+        blue: [0.25, 0.55, 1.0],
+        gold: [1.0, 0.72, 0.18],
+        white: WHITE,
+      };
+      const first = () => ({
+        tint: null,
+        glow: null,
+        strength: 1.5,
+        opacity: 1,
+        outline: null,
+        silhouette: null,
+        wall: false,
+        smooth: false,
+      });
+      let state = first();
+      let story = null;
+
+      // -- The picture ----------------------------------------------------------------
+      const VERTEX = `#version 300 es
+      const vec2 P[3] = vec2[](vec2(-1,-1), vec2(3,-1), vec2(-1,3));
+      void main() { gl_Position = vec4(P[gl_VertexID], 0, 1); }`;
+
+      const SCENE = `#version 300 es
+      precision highp float;
+      uniform vec2 size; uniform float time, opacity, wall, frames;
+      uniform vec3 tint, glow;
+      layout(location = 0) out vec4 colour;
+      layout(location = 1) out vec4 mask;
+
+      float box(vec3 p, vec3 b, float r) {
+        vec3 q = abs(p) - b + r;
+        return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+      }
+      float capsule(vec3 p, vec3 a, vec3 b, float r) {
+        vec3 pa = p - a, ba = b - a;
+        return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r;
+      }
+      vec2 nearer(vec2 a, vec2 b) { return a.x < b.x ? a : b; }
+
+      // A bot: 1 shell, 2 joints, 3 eyes.
+      vec2 bot(vec3 p) {
+        vec2 d = vec2(box(p - vec3(0, 1.05, 0), vec3(0.42, 0.40, 0.34), 0.16), 1.0);
+        d = nearer(d, vec2(box(p - vec3(0, 1.78, 0), vec3(0.34, 0.25, 0.30), 0.13), 1.0));
+        d = nearer(d, vec2(capsule(p, vec3(0, 1.4, 0), vec3(0, 1.6, 0), 0.12), 2.0));
+        vec3 q = vec3(abs(p.x), p.yz);
+        d = nearer(d, vec2(capsule(q, vec3(0.2, 0.7, 0), vec3(0.22, 0.16, 0), 0.10), 2.0));
+        d = nearer(d, vec2(box(q - vec3(0.22, 0.09, -0.06), vec3(0.14, 0.09, 0.2), 0.06), 1.0));
+        d = nearer(d, vec2(capsule(q, vec3(0.45, 1.25, 0), vec3(0.62, 0.8, -0.05), 0.09), 2.0));
+        d = nearer(d, vec2(length(q - vec3(0.14, 1.8, -0.3)) - 0.075, 3.0));
+        d = nearer(d, vec2(capsule(p, vec3(0.0, 2.0, 0), vec3(0.0, 2.24, 0), 0.025), 2.0));
+        return nearer(d, vec2(length(p - vec3(0, 2.27, 0)) - 0.06, 3.0));
+      }
+      vec3 middle(vec3 p) { return p - vec3(0, 0.04 * sin(time * 2.0) + 0.04, 0); }
+      vec2 others(vec3 p) {
+        vec2 d = vec2(p.y, 4.0);
+        d = nearer(d, bot(p - vec3(-2.0, 0, 0.9)));
+        d = nearer(d, bot(p - vec3(2.0, 0, 0.9)));
+        if (wall > 0.5) d = nearer(d, vec2(box(p - vec3(-0.55, 0.75, -1.5), vec3(0.85, 0.75, 0.12), 0.03), 5.0));
+        return d;
+      }
+      vec2 march(vec3 o, vec3 r, bool only) {
+        float t = 0.0;
+        for (int i = 0; i < 90; ++i) {
+          vec2 d = only ? bot(middle(o + r * t)) : others(o + r * t);
+          if (d.x < 0.0012 * t) return vec2(t, d.y);
+          t += d.x;
+          if (t > 24.0) break;
+        }
+        return vec2(1e9, 0);
+      }
+      vec3 normal(vec3 p, bool only) {
+        vec2 e = vec2(0.001, 0);
+        #define D(q) (only ? bot(middle(q)).x : others(q).x)
+        return normalize(vec3(D(p + e.xyy) - D(p - e.xyy), D(p + e.yxy) - D(p - e.yxy), D(p + e.yyx) - D(p - e.yyx)));
+      }
+      float lit(vec3 p, vec3 l, bool only) {
+        float t = 0.03, s = 1.0;
+        for (int i = 0; i < 40; ++i) {
+          float d = only ? bot(middle(p + l * t)).x : others(p + l * t).x;
+          s = min(s, 14.0 * d / t);
+          t += clamp(d, 0.02, 0.3);
+          if (s < 0.01 || t > 8.0) break;
+        }
+        return clamp(s, 0.0, 1.0);
+      }
+      vec3 shade(vec3 p, vec3 r, float m, bool only) {
+        vec3 n = normal(p, only), l = normalize(vec3(-0.55, 0.9, -0.65));
+        vec3 base = m < 1.5 ? vec3(0.10, 0.42, 0.46) : m < 2.5 ? vec3(0.09, 0.10, 0.13)
+          : m < 3.5 ? vec3(0.2, 0.16, 0.08) : m < 4.5 ? vec3(0.17, 0.19, 0.23) : vec3(0.34, 0.27, 0.22);
+        vec3 light = m > 2.5 && m < 3.5 ? vec3(1.0, 0.72, 0.28) * 0.9 : vec3(0);
+        if (m > 3.5 && m < 4.5) {
+          vec2 g = abs(fract(p.xz) - 0.5);
+          base *= max(g.x, g.y) > 0.485 ? 1.35 : 1.0;
+        }
+        if (only) { base *= tint; light += glow; }
+        // The shadow of what dissolves gets lighter with it.
+        float s = lit(p + n * 0.02, l, false) * mix(1.0, lit(p + n * 0.02, l, true), opacity);
+        float d = max(dot(n, l), 0.0) * s, h = pow(max(dot(n, normalize(l - r)), 0.0), 40.0) * s;
+        return base * (d * vec3(1.35, 1.2, 1.0) + mix(vec3(0.09, 0.10, 0.12), vec3(0.20, 0.25, 0.34), n.y * 0.5 + 0.5)) + h * 0.22 + light;
+      }
+      // Which pixels are left: a pattern of 8 x 8 steps, the same for all.
+      float pattern(ivec2 q) {
+        int v = 0;
+        for (int i = 0; i < 3; ++i) {
+          int x = (q.x >> i) & 1, y = (q.y >> i) & 1;
+          v += ((x ^ y) * 2 + y) << (2 * (2 - i));
+        }
+        return (float(v) + 0.5) / 64.0;
+      }
+      void main() {
+        vec2 u = (gl_FragCoord.xy * 2.0 - size) / size.y;
+        vec3 o = vec3(0.0, 2.15, -6.2), r = normalize(vec3(u.x * 0.42, u.y * 0.42 - 0.15, 1.0));
+        vec2 a = march(o, r, false), b = march(o, r, true);
+        vec3 back = a.x < 1e8 ? mix(shade(o + r * a.x, r, a.y, false), vec3(0.05, 0.065, 0.1), smoothstep(7.0, 17.0, a.x))
+                              : vec3(0.05, 0.065, 0.1);
+        bool seen = b.x < a.x;
+        vec3 c = back;
+        if (seen) {
+          vec3 front = shade(o + r * b.x, r, b.y, true);
+          float kept = frames > 1.5 ? opacity : (opacity > pattern(ivec2(gl_FragCoord.xy)) ? 1.0 : 0.0);
+          c = mix(back, front, kept);
+        }
+        c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);
+        colour = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1);
+        // The outline goes around the whole shape, also where it is dissolved.
+        mask = vec4(b.x < 1e8 ? 1.0 : 0.0, seen ? 1.0 : 0.0, 0, 1);
+      }`;
+
+      const OUTLINE = `#version 300 es
+      precision highp float;
+      uniform sampler2D picture, shape; uniform vec4 line, shape_colour; uniform float radius;
+      out vec4 result;
+      void main() {
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        vec4 c = texelFetch(picture, p, 0);
+        vec2 here = texelFetch(shape, p, 0).xy;
+        vec4 over = vec4(0);
+        if (here.x > 0.5) {
+          // Only what something else hides.
+          if (here.y < 0.5) over = vec4(shape_colour.rgb, shape_colour.a * 0.6);
+        } else {
+          float nearest = 1e9, visible = 0.0;
+          int reach = int(ceil(radius));
+          for (int y = -reach; y <= reach; ++y) for (int x = -reach; x <= reach; ++x) {
+            vec2 m = texelFetch(shape, p + ivec2(x, y), 0).xy;
+            if (m.x > 0.5) { nearest = min(nearest, length(vec2(x, y))); visible = max(visible, m.y); }
+          }
+          over = vec4(line.rgb, line.a * clamp(radius + 0.5 - nearest, 0.0, 1.0) * (visible < 0.5 ? 0.35 : 1.0));
+        }
+        result = vec4(mix(c.rgb, over.rgb, over.a), 1);
+      }`;
+
+      function program(fragment) {
+        const made = gl.createProgram();
+        for (const [type, text] of [
+          [gl.VERTEX_SHADER, VERTEX],
+          [gl.FRAGMENT_SHADER, fragment],
+        ]) {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, text);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            throw new Error(gl.getShaderInfoLog(shader));
+          }
+          gl.attachShader(made, shader);
+        }
+        gl.linkProgram(made);
+        return made;
+      }
+      const scene = program(SCENE);
+      const lines = program(OUTLINE);
+      const at = (of, name) => gl.getUniformLocation(of, name);
+      const target = gl.createFramebuffer();
+      const textures = [gl.createTexture(), gl.createTexture()];
+      gl.bindVertexArray(gl.createVertexArray());
+
+      function resize() {
+        const width = Math.min(
+          1280,
+          Math.round(canvas.clientWidth * devicePixelRatio),
+        );
+        const height = Math.round((width * 10) / 16);
+        if (canvas.width === width && canvas.height === height) {
+          return;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        textures.forEach((texture, index) => {
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA8,
+            width,
+            height,
+            0,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            null,
+          );
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.framebufferTexture2D(
+            gl.FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0 + index,
+            gl.TEXTURE_2D,
+            texture,
+            0,
+          );
+        });
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      }
+
+      function draw(now) {
+        const seconds = now / 1000;
+        if (story) {
+          story.began ??= seconds;
+          if (story.play(seconds - story.began) === false) {
+            story = null;
+          }
+          show();
+        }
+        resize();
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.useProgram(scene);
+        gl.uniform2f(at(scene, "size"), canvas.width, canvas.height);
+        gl.uniform1f(at(scene, "time"), seconds);
+        gl.uniform1f(at(scene, "opacity"), state.opacity);
+        gl.uniform1f(at(scene, "wall"), state.wall ? 1 : 0);
+        gl.uniform1f(at(scene, "frames"), state.smooth ? 8 : 1);
+        gl.uniform3fv(
+          at(scene, "tint"),
+          state.tint ? COLOURS[state.tint] : WHITE,
+        );
+        const glow = state.glow
+          ? COLOURS[state.glow].map((part) => part * state.strength)
+          : BLACK;
+        gl.uniform3fv(at(scene, "glow"), glow);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.useProgram(lines);
+        textures.forEach((texture, index) => {
+          gl.activeTexture(gl.TEXTURE0 + index);
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+        });
+        gl.uniform1i(at(lines, "picture"), 0);
+        gl.uniform1i(at(lines, "shape"), 1);
+        gl.uniform4f(
+          at(lines, "line"),
+          ...(state.outline ? COLOURS[state.outline] : BLACK),
+          state.outline ? 1 : 0,
+        );
+        gl.uniform4f(
+          at(lines, "shape_colour"),
+          ...(state.silhouette ? COLOURS[state.silhouette] : BLACK),
+          state.silhouette ? 1 : 0,
+        );
+        gl.uniform1f(at(lines, "radius"), 2.5);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.activeTexture(gl.TEXTURE0);
+        requestAnimationFrame(draw);
+      }
+
+      // -- What one can do -------------------------------------------------------------
+      const STORIES = {
+        "It is hit": (t) => {
+          state.glow = "white";
+          state.strength = Math.max(0, 2.2 * (1 - t / 0.18));
+          return (
+            t < 0.18 || ((state.glow = null), (state.strength = 1.5), false)
+          );
+        },
+        "It is frozen": () => (
+          (state.tint = "blue"),
+          (state.opacity = 1),
+          false
+        ),
+        "It charges": (t) => {
+          state.glow = "red";
+          state.strength = 1.2 * (0.5 - 0.5 * Math.cos(t * 6));
+          return t < 4 || ((state.glow = null), (state.strength = 1.5), false);
+        },
+        "It dies": (t) => {
+          state.opacity = Math.max(0, 1 - t / 1.1);
+          return t < 2.2 || ((state.opacity = 1), false);
+        },
+        "It can be used": () => ((state.outline = "green"), false),
+        "The boss hides": () => (
+          (state = first()),
+          (state.wall = true),
+          (state.silhouette = "red"),
+          false
+        ),
+        "As the author made it": () => ((state = first()), false),
+      };
+      const text = (name) => name.toUpperCase();
+      function show() {
+        const code = [];
+        const surfaces = "enemy:surfaces()";
+        if (state.tint) code.push(`${surfaces}.tint = ${text(state.tint)}`);
+        if (state.glow)
+          code.push(
+            `${surfaces}.glow = ${text(state.glow)} * ${state.strength.toFixed(1)}`,
+          );
+        if (state.opacity < 1)
+          code.push(`${surfaces}.opacity = ${state.opacity.toFixed(2)}`);
+        if (state.outline) code.push(`enemy.outline = ${text(state.outline)}`);
+        if (state.silhouette)
+          code.push(`enemy.silhouette = ${text(state.silhouette)}`);
+        byId("code").textContent = code.length
+          ? code.join("\n")
+          : "-- Nothing is set. It looks as its author made it.";
+        byId("strength").value = state.strength;
+        byId("strength_out").textContent = state.strength.toFixed(1);
+        byId("opacity").value = state.opacity;
+        byId("opacity_out").textContent = state.opacity.toFixed(2);
+        for (const button of document.querySelectorAll("button[data-field]")) {
+          const value = button.dataset.value || null;
+          button.setAttribute(
+            "aria-pressed",
+            String(state[button.dataset.field] === value),
+          );
+        }
+        byId("wall").setAttribute("aria-pressed", String(state.wall));
+        byId("smooth").setAttribute("aria-pressed", String(state.smooth));
+      }
+      function choice(host, field, value, label) {
+        const button = document.createElement("button");
+        button.dataset.field = field;
+        button.dataset.value = value ?? "";
+        if (COLOURS[value]) {
+          button.className = "colour";
+          button.style.background = `rgb(${COLOURS[value].map((part) => part * 255).join()})`;
+          button.title = value;
+          button.setAttribute("aria-label", value);
+        } else {
+          button.textContent = label ?? value;
+          button.classList.add("none");
+        }
+        button.onclick = () => ((story = null), (state[field] = value), show());
+        host.append(button);
+      }
+      const NOTHING = {
+        tint: "white",
+        glow: "black",
+        outline: "nil",
+        silhouette: "nil",
+      };
+      for (const field of ["tint", "glow", "outline", "silhouette"]) {
+        choice(byId(field), field, null, NOTHING[field]);
+        for (const name of Object.keys(COLOURS)) {
+          if (field !== "tint" || name !== "white")
+            choice(byId(field), field, name);
+        }
+      }
+      for (const [name, play] of Object.entries(STORIES)) {
+        const button = document.createElement("button");
+        button.textContent = name;
+        button.onclick = () => (story = { play });
+        byId("stories").append(button);
+      }
+      for (const field of ["strength", "opacity"]) {
+        byId(field).oninput = (event) => (
+          (story = null),
+          (state[field] = Number(event.target.value)),
+          show()
+        );
+      }
+      for (const field of ["wall", "smooth"]) {
+        byId(field).onclick = () => ((state[field] = !state[field]), show());
+      }
+      // For a picture of one state: #opacity=0.4&outline=green
+      for (const [field, value] of new URLSearchParams(
+        location.hash.slice(1),
+      )) {
+        state[field] =
+          field === "opacity" || field === "strength"
+            ? Number(value)
+            : value === "true"
+              ? true
+              : value;
+      }
+      show();
+      requestAnimationFrame(draw);
+    </script>
+  </body>
+</html>
