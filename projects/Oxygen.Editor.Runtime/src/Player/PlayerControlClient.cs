@@ -24,6 +24,9 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
 {
     private const string EventMethod = "rpc.event";
 
+    // The most the server gives at once; without a limit it gives far fewer, and the oldest.
+    private const int MaxEvents = 1000;
+
     private readonly TcpClient connection;
     private readonly NetworkStream stream;
     private readonly ILogger logger;
@@ -76,7 +79,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
             client.reading = Task.Run(client.ReadAsync, CancellationToken.None);
             var hello = await client.RequestAsync(
                 "rpc.hello",
-                new JsonObject { ["token"] = endpoint.Token, ["client"] = clientName, ["owner"] = owner },
+                new JsonObject { ["token"] = endpoint.Token, ["client"] = clientName, ["owner"] = owner, ["json"] = true },
                 cancellationToken).ConfigureAwait(false);
             if (owner && hello?["owner"]?.GetValue<bool>() != true)
             {
@@ -113,7 +116,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     /// <param name="method">The command name, such as <c>ngin.session.begin</c>.</param>
     /// <param name="parameters">The command's arguments, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Stops waiting; the command keeps running in the player.</param>
-    /// <returns>The command's result.</returns>
+    /// <returns>The values of the command's answer.</returns>
     /// <exception cref="PlayerCommandException">The command failed, or the connection closed first.</exception>
     public async Task<JsonNode?> RequestAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
     {
@@ -178,7 +181,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     {
         var result = await this.RequestAsync(
             "rpc.events",
-            new JsonObject { ["since"] = since, ["topics"] = new JsonArray([.. topics.Select(static topic => (JsonNode)topic)]) },
+            new JsonObject { ["since"] = since, ["limit"] = MaxEvents, ["topics"] = new JsonArray([.. topics.Select(static topic => (JsonNode)topic)]) },
             cancellationToken).ConfigureAwait(false);
         return result?["events"] is JsonArray events
             ? [.. events.OfType<JsonObject>().Select(ToEvent).OfType<PlayerEvent>()]

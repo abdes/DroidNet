@@ -139,9 +139,10 @@ written to scene documents, history or cooked output.
 with `SettingScope.Application`: player window width and height, VSync, and
 frame cap (off or frames per second). The Play split button's dropdown edits it
 ([script authoring](../asset-editors/script-authoring.md#play-control)); each
-edit is saved at once and restored when the editor starts. Values are written
-into the next player launch file only. A stored value outside its range restores
-its default. Nothing is written to scene documents, history or cooked output.
+edit is saved at once and restored when the editor starts. The next player
+starts with these values, and a running one follows them. A stored value outside
+its range restores its default. Nothing is written to scene documents, history
+or cooked output.
 
 ## 6.2 Project preview preferences
 

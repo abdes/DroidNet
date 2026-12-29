@@ -369,14 +369,15 @@ the aspect ratio.
 A running player follows every change at once: the display mode through
 `host.window.mode`, the window size through `host.window.size`, VSync through
 `gfx.vsync` and the frame rate limit through `ngin.target_fps`. A borderless
-window receives its size when it is framed again. A new player starts with the
-settings from its launch file, and receives them once more when it connects,
-which covers a change made while it started. A value that changes again while
-its request is in flight is sent once more with its latest value, so scrubbing a
-size sends what the player can follow. A setting the player refuses, such as a
-size while its window is minimized, is reported in Output. Play does not send
-the size again, so a player window the user resized keeps its size across
-Restart.
+window receives its size when it is framed again. A new player has the window of
+its launch file, and VSync and the frame rate limit from its command line
+(`--cvar`), as the launch file sets no variables. It receives every setting once
+more when it connects, which covers a change made while it started. A value that
+changes again while its request is in flight is sent once more with its latest
+value, so scrubbing a size sends what the player can follow. A setting the
+player refuses, such as a size while its window is minimized, is reported in
+Output. Play does not send the size again, so a player window the user resized
+keeps its size across Restart.
 
 The settings are per-user editor settings, persisted across restarts
 ([settings LLD](../application/editor-settings.md#55-play-session-preferences)).
@@ -393,7 +394,7 @@ They are not scene data and are never cooked.
    its result in the cooking panel.
 3. **Write the launch file** to the project's local (ignored) state folder:
    project cooked mounts in order, the scene, the project's source mounts by
-   name (`source_mounts`), the session settings and a `control` block with
+   name (`source_mounts`), the window and a `control` block with
    `exit_when_owner_leaves`. The editor holds the cooked roots it names until
    the player reads others.
 4. **Launch or reuse.** No player: start `Oxygen.Player.exe` from the installed
@@ -446,13 +447,12 @@ progress is cancelled, and a player that was starting ends.
 
 ## 9. Problems
 
-A dockable Problems panel lists script diagnostics from analysis and from the
-running session, grouped by file, with severity, code and message. Selecting an
-entry renders its full diagnostic (spans, labels, notes, help) in a monospace
-detail view using the engine's layout; the code links to its explanation.
-Double-click opens the code editor at the primary span. Runtime entries name the
-node and slot and select the node on request. Analysis entries clear when the
-file is fixed; session entries clear on the next Play.
+Script diagnostics from analysis and from the running session are rows of the
+[Problems panel](../application/problems-panel.md). A row says the message and
+the file with its line; expanded, it shows the lines as the engine marks them
+and the explanation. Open goes to the code editor at the primary span, and a
+runtime problem that names a node offers Show in scene. Analysis problems clear
+when the file is fixed; session problems clear on the next Play.
 
 Problems docks as a tab beside Output and Cooking. Its title carries the error
 and warning counts, and the script's tile and inspector card carry badges. A

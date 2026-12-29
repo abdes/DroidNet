@@ -57,14 +57,22 @@ public sealed partial class PlayerProcess : IAsyncDisposable
     /// <summary>Starts a player on a launch file and connects to it as its owner.</summary>
     /// <param name="executable">The SDK's <c>Oxygen.Player.exe</c>.</param>
     /// <param name="launchFile">The launch file.</param>
+    /// <param name="variables">The console variables the player has from its first frame, for this run, as names and
+    /// values.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">Cancels the start; a started process is ended.</param>
     /// <returns>The running, connected player.</returns>
     /// <exception cref="PlayerLaunchException">The player is missing, failed to start or refused the editor.</exception>
-    public static async Task<PlayerProcess> StartAsync(string executable, string launchFile, ILogger? logger, CancellationToken cancellationToken)
+    public static async Task<PlayerProcess> StartAsync(
+        string executable,
+        string launchFile,
+        IReadOnlyList<KeyValuePair<string, string>> variables,
+        ILogger? logger,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(executable);
         ArgumentException.ThrowIfNullOrEmpty(launchFile);
+        ArgumentNullException.ThrowIfNull(variables);
         if (!File.Exists(executable))
         {
             throw new PlayerLaunchException($"The installed SDK has no player at '{executable}'.");
@@ -80,6 +88,12 @@ public sealed partial class PlayerProcess : IAsyncDisposable
         };
         start.ArgumentList.Add("--launch");
         start.ArgumentList.Add(launchFile);
+        foreach (var (name, value) in variables)
+        {
+            start.ArgumentList.Add("--cvar");
+            start.ArgumentList.Add($"{name}={value}");
+        }
+
         var launched = new Process { StartInfo = start, EnableRaisingEvents = true };
         var player = new PlayerProcess(launched, logger ?? NullLogger.Instance);
         launched.OutputDataReceived += player.OnOutput;
@@ -94,7 +108,7 @@ public sealed partial class PlayerProcess : IAsyncDisposable
             player.started = true;
             launched.BeginOutputReadLine();
             launched.BeginErrorReadLine();
-            player.LogStarted(launched.Id, executable, launchFile);
+            player.LogStarted(launched.Id, executable, launchFile, variables);
             var endpoint = await PlayerControlEndpoint.WaitForAsync(launched, StartTimeout, cancellationToken).ConfigureAwait(false);
             player.client = await PlayerControlClient.ConnectAsync(endpoint, ClientName, owner: true, logger, cancellationToken).ConfigureAwait(false);
             player.LogConnected(launched.Id, endpoint.Port);

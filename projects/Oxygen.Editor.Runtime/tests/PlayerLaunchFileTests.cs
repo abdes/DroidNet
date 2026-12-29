@@ -4,6 +4,7 @@
 
 using System.Text.Json;
 using AwesomeAssertions;
+using Json.Schema;
 using Oxygen.Editor.Runtime.Player;
 
 namespace Oxygen.Editor.Runtime.Tests;
@@ -12,6 +13,8 @@ namespace Oxygen.Editor.Runtime.Tests;
 [TestClass]
 public sealed class PlayerLaunchFileTests
 {
+    private static readonly string PlayerSchemaPath = Path.Combine(AppContext.BaseDirectory, "Schemas", "oxygen.player-launch.schema.json");
+
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
@@ -25,12 +28,13 @@ public sealed class PlayerLaunchFileTests
                 [@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b"],
                 "/Content/Scenes/Level.oscene",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Content"] = @"C:\Project\Content" },
-                new PlayerLaunchWindow("Level - Oxygen Player", PlayerWindowMode.Borderless, 1600, 900, VSync: false, FrameCap: 60));
+                new PlayerLaunchWindow("Level - Oxygen Player", PlayerWindowMode.Borderless, 1600, 900));
 
             await launch.WriteAsync(path, this.TestContext.CancellationToken).ConfigureAwait(false);
 
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, this.TestContext.CancellationToken).ConfigureAwait(false));
             var root = document.RootElement;
+            _ = JsonSchema.FromText(await File.ReadAllTextAsync(PlayerSchemaPath, this.TestContext.CancellationToken).ConfigureAwait(false)).Evaluate(root).IsValid.Should().BeTrue("the installed player checks the file with this schema, and ends when it refuses it");
             _ = root.GetProperty("schema_version").GetInt32().Should().Be(PlayerLaunchFile.Version);
             _ = root.GetProperty("mounts").EnumerateArray().Select(static mount => mount.GetString()).Should()
                 .Equal(@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b");
@@ -42,8 +46,6 @@ public sealed class PlayerLaunchFileTests
             _ = window.GetProperty("mode").GetString().Should().Be("borderless");
             _ = window.GetProperty("width").GetInt32().Should().Be(1600);
             _ = window.GetProperty("height").GetInt32().Should().Be(900);
-            _ = window.GetProperty("vsync").GetBoolean().Should().BeFalse();
-            _ = window.GetProperty("frame_cap").GetInt32().Should().Be(60);
             _ = root.GetProperty("control").GetProperty("exit_when_owner_leaves").GetBoolean().Should().BeTrue();
             _ = File.Exists(path + ".tmp").Should().BeFalse();
         }
@@ -54,6 +56,17 @@ public sealed class PlayerLaunchFileTests
                 Directory.Delete(folder, recursive: true);
             }
         }
+    }
+
+    /// <summary>The player refuses any other version, so an engine that moves on fails here and not at Play.</summary>
+    [TestMethod]
+    public async Task Version_IsTheOneOfTheInstalledPlayer()
+    {
+        using var schema = JsonDocument.Parse(await File.ReadAllTextAsync(PlayerSchemaPath, this.TestContext.CancellationToken).ConfigureAwait(false));
+
+        var version = schema.RootElement.GetProperty("properties").GetProperty("schema_version").GetProperty("const").GetInt32();
+
+        _ = version.Should().Be(PlayerLaunchFile.Version);
     }
 
     [TestMethod]

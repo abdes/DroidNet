@@ -12,11 +12,16 @@ public sealed partial class PlayerProcess
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Information,
-        Message = "Started the player (process {ProcessId}): '{Executable}' --launch '{LaunchFile}'.")]
-    private static partial void LogStarted(ILogger logger, int processId, string executable, string launchFile);
+        Message = "Started the player (process {ProcessId}): '{Executable}' --launch '{LaunchFile}', with {Variables}.")]
+    private static partial void LogStarted(ILogger logger, int processId, string executable, string launchFile, string variables);
 
-    private void LogStarted(int processId, string executable, string launchFile)
-        => LogStarted(this.logger, processId, executable, launchFile);
+    private void LogStarted(int processId, string executable, string launchFile, IReadOnlyList<KeyValuePair<string, string>> variables)
+    {
+        if (this.logger.IsEnabled(LogLevel.Information))
+        {
+            LogStarted(this.logger, processId, executable, launchFile, string.Join(", ", variables.Select(static variable => $"{variable.Key}={variable.Value}")));
+        }
+    }
 
     [LoggerMessage(
         SkipEnabledCheck = true,

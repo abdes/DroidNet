@@ -78,7 +78,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
         PlayerProcess started;
         try
         {
-            started = await PlayerProcess.StartAsync(executable, launchFile, loggerFactory?.CreateLogger<PlayerProcess>(), cancellationToken).ConfigureAwait(true);
+            started = await PlayerProcess.StartAsync(executable, launchFile, PlayerSettingsSync.StartVariables(settings), loggerFactory?.CreateLogger<PlayerProcess>(), cancellationToken).ConfigureAwait(true);
         }
         catch
         {
@@ -92,7 +92,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
             await connection.ListenAsync(cancellationToken).ConfigureAwait(true);
             connection.settingsSync = new PlayerSettingsSync(settings, connection.RequestAsync, connection.OnSettingRefused, connection.loggerFactory);
 
-            // The launch file has the preferences of its writing; any later change is sent now.
+            // The player started with the preferences of that moment; any later change is sent now.
             connection.settingsSync.SendAll();
             return connection;
         }

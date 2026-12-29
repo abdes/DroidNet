@@ -35,6 +35,7 @@ public sealed class PlayerControlClientTests
         _ = hello["method"]!.GetValue<string>().Should().Be("rpc.hello");
         _ = hello["params"]!["token"]!.GetValue<string>().Should().Be(Token);
         _ = hello["params"]!["owner"]!.GetValue<bool>().Should().BeTrue();
+        _ = hello["params"]!["json"]!.GetValue<bool>().Should().BeTrue("the editor reads the values of an answer, and not its text");
         _ = client.IsClosed.Should().BeFalse();
     }
 

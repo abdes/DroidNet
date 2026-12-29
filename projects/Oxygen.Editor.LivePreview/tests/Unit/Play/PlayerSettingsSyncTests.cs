@@ -35,6 +35,19 @@ public sealed class PlayerSettingsSyncTests
             """cvar.set {"name":"ngin.target_fps","value":60}""");
     }
 
+    /// <summary>The launch file sets no variables, so a player has them from its first frame only when it starts with them.</summary>
+    [TestMethod]
+    public void StartVariables_AreTheVSyncAndFrameRateSettings()
+    {
+        this.settings.VSync = false;
+        this.settings.FrameRateLimited = true;
+        this.settings.FrameRateLimit = 144;
+
+        _ = PlayerSettingsSync.StartVariables(this.settings).Should().Equal(
+            new(PlayerSettingsSync.VSyncCVar, "false"),
+            new KeyValuePair<string, string>(PlayerSettingsSync.TargetFrameRateCVar, "144"));
+    }
+
     [TestMethod]
     public async Task ABorderlessWindowGetsItsSizeOnlyWhenItIsFramedAgain()
     {

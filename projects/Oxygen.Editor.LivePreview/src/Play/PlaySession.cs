@@ -270,9 +270,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
                 $"{request.Scene.Name} - Oxygen Player",
                 this.Settings.WindowMode,
                 this.Settings.Width,
-                this.Settings.Height,
-                this.Settings.VSync,
-                this.Settings.FrameCap);
+                this.Settings.Height);
             var launch = new PlayerLaunchFile(mounts.Roots, scenePath, SourceMounts(project), window);
             var path = LaunchFilePath(project);
             await launch.WriteAsync(path, cancellationToken).ConfigureAwait(true);
