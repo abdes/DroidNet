@@ -392,7 +392,7 @@ auto MakeRuntimeOptions(RuntimeCliState& state,
   }
   if (selection.headless) {
     options->Add(clap::Option::WithKey("headless")
-        .About("Run without creating a visible window")
+        .About("Run without a window and without a graphics card")
         .Short("d")
         .Long("headless")
         .WithValue<bool>()
@@ -742,6 +742,10 @@ auto ApplyRuntimeCli(const RuntimeCliState& state,
     ? ScriptCompileMode::kOptimized
     : ScriptCompileMode::kDebug;
   config.platform.headless = state.headless;
+  if (state.headless) {
+    // On the command line, headless means without a graphics card too.
+    config.backend = graphics::BackendType::kHeadless;
+  }
   config.window.fullscreen = state.fullscreen;
   if (!state.resolution.empty()) {
     config.window.resolution = ParseWindowResolution(state.resolution);

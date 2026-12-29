@@ -11,9 +11,12 @@
 #include <functional>
 #include <memory>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -22,9 +25,11 @@
 #include <Oxygen/Config/GraphicsConfig.h>
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Config/PathFinderConfig.h>
+#include <Oxygen/Config/Workspace.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Engine/AsyncEngine.h>
+#include <Oxygen/Graphics/Common/BackendModule.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/Internal/PersistenceLock.h>
 #include <Oxygen/Host/RunHost.h>
@@ -84,6 +89,36 @@ protected:
     HostConfig config;
   };
 
+  //! What the calls of `HostLifetime` have told, in their order.
+  class Diary {
+  public:
+    //! Follows the program from now on.
+    auto Follow(Program& program) -> void
+    {
+      auto& lifetime = program.config.lifetime;
+      lifetime.stop = stop_.get_token();
+      lifetime.on_started = [this] -> void { Write("started"); };
+      lifetime.on_stopping = [this] -> void { Write("stopping"); };
+      lifetime.on_failed = [this](const std::string_view reason) -> void {
+        Write("failed: " + std::string(reason));
+      };
+    }
+
+    auto Write(std::string entry) -> void
+    {
+      entries_.push_back(std::move(entry));
+    }
+    auto Stop() -> void { stop_.request_stop(); }
+    [[nodiscard]] auto Entries() const -> const std::vector<std::string>&
+    {
+      return entries_;
+    }
+
+  private:
+    std::stop_source stop_;
+    std::vector<std::string> entries_;
+  };
+
   [[nodiscard]] auto Harbour() const -> Program
   {
     return HarbourIn(PathFinderConfig::DefaultWorkspace("Harbour"));
@@ -94,6 +129,7 @@ protected:
   {
     auto config = HostConfig {};
     config.platform.headless = true;
+    config.backend = oxygen::graphics::BackendType::kHeadless;
     config.engine.application.name = "Harbour";
     config.engine.frame_count = 1U;
     return {
@@ -306,6 +342,95 @@ NOLINT_TEST_F(RunHostTest, ARequiredModuleThatDoesNotStartEndsTheProgram)
   }
 
   Run(Harbour(), [](const AsyncEngine&) -> void { });
+}
+
+//! Who runs a program on a thread of its own is told when it has started and
+//! when it ends, and ends it from another thread.
+NOLINT_TEST_F(RunHostTest, AnotherThreadEndsTheProgram)
+{
+  auto program = Harbour();
+  program.config.engine.frame_count = 0U;
+  auto diary = Diary {};
+  diary.Follow(program);
+  auto other = std::jthread {};
+  program.config.lifetime.on_started = [&] -> void {
+    diary.Write("started");
+    other = std::jthread([&diary] -> void { diary.Stop(); });
+  };
+
+  const auto exit_code = ExitCodeWith(std::move(program),
+    [&diary](AsyncEngine&, HostContext&) -> void { diary.Write("modules"); });
+
+  EXPECT_EQ(exit_code, EXIT_SUCCESS);
+  EXPECT_EQ(diary.Entries(),
+    (std::vector<std::string> { "modules", "started", "stopping" }));
+}
+
+//! A program that is stopped before its start is over has never started, and
+//! that is no failure.
+NOLINT_TEST_F(RunHostTest, AStopWhileItStartsIsNoFailure)
+{
+  auto early = Harbour();
+  auto before = Diary {};
+  before.Follow(early);
+  before.Stop();
+  EXPECT_EQ(ExitCodeWith(std::move(early),
+              [&before](AsyncEngine&, HostContext&) -> void {
+                before.Write("modules");
+              }),
+    EXIT_SUCCESS);
+  EXPECT_TRUE(before.Entries().empty());
+
+  auto late = Harbour();
+  late.config.engine.frame_count = 0U;
+  auto meanwhile = Diary {};
+  meanwhile.Follow(late);
+  EXPECT_EQ(
+    ExitCodeWith(std::move(late),
+      [&meanwhile](AsyncEngine&, HostContext&) -> void { meanwhile.Stop(); }),
+    EXIT_SUCCESS);
+  EXPECT_TRUE(meanwhile.Entries().empty());
+
+  Run(Harbour(), [](const AsyncEngine&) -> void { });
+}
+
+//! A failure tells its reason, when everything is released: another program can
+//! start right there.
+NOLINT_TEST_F(RunHostTest, AFailureTellsItsReason)
+{
+  auto program = Harbour();
+  auto diary = Diary {};
+  diary.Follow(program);
+  program.config.lifetime.on_failed
+    = [&](const std::string_view reason) -> void {
+    diary.Write(std::string(reason));
+    Run(Harbour(), [](const AsyncEngine&) -> void { });
+  };
+
+  {
+    const auto errors
+      = ScopedLogCapture { "AFailureTells", loguru::Verbosity_ERROR };
+    EXPECT_EQ(ExitCodeWith(std::move(program),
+                [](AsyncEngine&, HostContext&) -> void {
+                  throw std::runtime_error("no harbour");
+                }),
+      EXIT_FAILURE);
+  }
+
+  EXPECT_EQ(diary.Entries(), std::vector<std::string> { "no harbour" });
+}
+
+//! Nobody can come into a program that has not asked for remote control.
+NOLINT_TEST_F(RunHostTest, WithoutControlThereIsNoDoor)
+{
+  const auto exit_code = ExitCodeWith(
+    Harbour(), [](const AsyncEngine& engine, const HostContext& host) -> void {
+      EXPECT_EQ(host.control_server, nullptr);
+      EXPECT_FALSE(
+        std::filesystem::exists(engine.GetPathFinder().ControlFolder()));
+    });
+
+  EXPECT_EQ(exit_code, EXIT_SUCCESS);
 }
 
 //! A mistyped variable does not stop the program, and does not go unnoticed.

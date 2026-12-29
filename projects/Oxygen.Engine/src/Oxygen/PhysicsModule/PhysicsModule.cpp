@@ -38,6 +38,7 @@
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Data/PakFormat_physics.h>
+#include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/IAsyncEngine.h> // IWYU pragma: keep
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
@@ -514,6 +515,7 @@ auto PhysicsModule::RegisterConsoleBindings(
     .name = std::string { kCVarGravity },
     .help = "How strongly bodies are pulled down, in m/s^2. What is at rest "
             "notices a change when something touches it",
+    .unit = std::string(data::units::kMetrePerSecondSquared),
     .default_value = gravity_,
     .flags = console::CVarFlags::kNone,
     .min_value = -kStrongestGravity,

@@ -327,6 +327,9 @@ namespace {
       { "flags", to_string(cvar.definition.flags) },
       { "help", cvar.definition.help },
     };
+    if (!cvar.definition.unit.empty()) {
+      described["unit"] = cvar.definition.unit;
+    }
     if (cvar.definition.min_value) {
       described["minimum"] = *cvar.definition.min_value;
     }

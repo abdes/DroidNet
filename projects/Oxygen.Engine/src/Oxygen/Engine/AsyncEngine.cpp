@@ -31,7 +31,6 @@
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Config/PathFinder.h>
-#include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Console/StartupPlan.h>
@@ -41,6 +40,7 @@
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Core/Time/PhysicalClock.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/ModuleManager.h>
@@ -924,6 +924,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     .name = std::string(kCVarEngineScriptingHotReloadPollIntervalMs),
     .help
     = "Engine-owned scripting hot-reload polling interval in milliseconds",
+    .unit = std::string(data::units::kMillisecond),
     .default_value = int64_t { 100 },
     .flags = CVarFlags::kArchive,
     .min_value = 1.0,
@@ -938,6 +939,7 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
   (void)console_.RegisterCVar(CVarDefinition {
     .name = std::string(kCVarEngineTargetFps),
     .help = "Target frames per second (0 = uncapped)",
+    .unit = std::string(data::units::kFramePerSecond),
     .default_value = int64_t { 0 },
     .flags = CVarFlags::kArchive,
     .min_value = 0.0,

@@ -56,6 +56,9 @@ struct StampedCVarValue {
 struct CVarDefinition {
   std::string name;
   std::string help;
+  //! The id of the unit its value is in, from the list in the module that has
+  //! the units; empty for none. The console only passes it on.
+  std::string unit {}; // NOLINT(*-member-init)
   CVarValue default_value;
   CVarFlags flags { CVarFlags::kNone };
   std::optional<double> min_value {}; // NOLINT(*-member-init)

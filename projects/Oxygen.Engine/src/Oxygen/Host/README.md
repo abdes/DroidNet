@@ -68,6 +68,11 @@ return host::RunHost(path_finder, std::move(config),
 The program brings its own renderer, because it knows what it needs from it. A
 smaller example that runs is [VortexBasic](../../../Examples/VortexBasic).
 
+A program that shows the engine in windows of its own calls `RunHost` on a
+second thread, without a window of the host. `HostConfig::lifetime` tells it
+when the engine is there, and lets it end the engine:
+[a program inside another one](../../../design/runtime/host.md#a-program-inside-another-one).
+
 ## Showing a scene
 
 Build the scene while another one is shown, and put it on the stage. It is

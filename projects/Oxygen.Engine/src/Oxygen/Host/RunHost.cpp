@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -31,7 +32,6 @@
 #include <Oxygen/Control/ControlServer.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Engine/AsyncEngine.h>
-#include <Oxygen/Graphics/Common/BackendModule.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/Internal/PersistenceLock.h>
@@ -98,9 +98,26 @@ namespace {
     }
   }
 
-  auto AsyncMain(HostContext& host, const RegisterModules& register_modules,
-    const HostConfig& config) -> co::Co<int>
+  //! Registers everything that the program consists of.
+  auto RegisterModulesOf(HostContext& host, const HostConfig& config,
+    const RegisterModules& register_modules) -> void
   {
+    RegisterRequiredModule(*host.engine,
+      std::make_unique<control::CommandDispatchModule>(
+        observer_ptr { host.commands.get() }));
+    RegisterHostModules(host);
+    if (register_modules) {
+      register_modules(*host.engine, host);
+    }
+    ReportUnknownVariables(host.engine->GetConsole(), config.startup_cvars);
+  }
+
+  //! Runs the program until its engine stops. `started` becomes true when all
+  //! of it is there.
+  auto AsyncMain(HostContext& host, const RegisterModules& register_modules,
+    const HostConfig& config, bool& started) -> co::Co<int>
+  {
+    const auto& lifetime = config.lifetime;
     OXCO_WITH_NURSERY(n)
     {
       host.running.store(true, std::memory_order_relaxed);
@@ -123,17 +140,11 @@ namespace {
         observer_ptr { host.events.get() });
       co_await n.Start(
         &control::CommandDispatcher::ActivateAsync, std::ref(*host.commands));
-      RegisterRequiredModule(*host.engine,
-        std::make_unique<control::CommandDispatchModule>(
-          observer_ptr { host.commands.get() }));
-
-      RegisterHostModules(host);
-      if (register_modules) {
-        register_modules(*host.engine, host);
+      if (!lifetime.stop.stop_requested()) {
+        RegisterModulesOf(host, config, register_modules);
       }
-      ReportUnknownVariables(host.engine->GetConsole(), config.startup_cvars);
 
-      if (config.control) {
+      if (config.control && !lifetime.stop.stop_requested()) {
         host.control_server = std::make_unique<control::ControlServer>(
           observer_ptr<IAsyncEngine> { host.engine.get() },
           observer_ptr { host.commands.get() },
@@ -153,6 +164,17 @@ namespace {
           commands::CommandContext { .source = commands::CommandSource::kUi });
       });
 
+      if (!lifetime.stop.stop_requested()) {
+        started = true;
+        LOG_F(INFO, "{}: started", config.engine.application.name);
+        if (lifetime.on_started) {
+          lifetime.on_started();
+        }
+      }
+      // Stops at once when it was asked for already.
+      const auto stop = std::stop_callback(lifetime.stop,
+        [engine = host.engine.get()] -> void { engine->Stop(); });
+
       co_await host.engine->Completed();
       if (host.control_server) {
         // Clients receive the events of the shutdown before the connections
@@ -171,9 +193,6 @@ namespace {
     const bool headless = config.platform.headless;
     config.engine.graphics.headless = headless;
     config.engine.graphics.enable_imgui = !headless;
-    if (headless) {
-      config.backend = graphics::BackendType::kHeadless;
-    }
     if (const auto cores = std::thread::hardware_concurrency(); cores > 0U) {
       config.platform.thread_pool_size
         = (std::min)(config.platform.thread_pool_size, cores);
@@ -266,8 +285,11 @@ auto RunHost(PathFinder path_finder, HostConfig config,
   // The host is a library: the loader's first call does not come from the
   // executable, so it uses the relaxed singleton.
   const auto& loader = GraphicsBackendLoader::GetInstanceRelaxed();
+  const auto& lifetime = config.lifetime;
   bool backend_loaded = false;
+  bool started = false;
   int exit_code = EXIT_FAILURE;
+  auto failure = std::string {};
   try {
     Resolve(config);
     EnsureCaptureFile(config.engine.graphics.frame_capture, workspace);
@@ -300,14 +322,22 @@ auto RunHost(PathFinder path_finder, HostConfig config,
     host.engine = std::make_shared<AsyncEngine>(host.platform, host.gfx_weak,
       std::move(path_finder), config.engine, config.startup_cvars);
 
-    exit_code = co::Run(host, AsyncMain(host, register_modules, config));
+    exit_code
+      = co::Run(host, AsyncMain(host, register_modules, config, started));
   } catch (const std::exception& ex) {
-    LOG_F(ERROR, "{}: {}", application, ex.what());
+    failure = ex.what();
+    LOG_F(ERROR, "{}: {}", application, failure);
     exit_code = EXIT_FAILURE;
   }
 
+  if (started && lifetime.on_stopping) {
+    lifetime.on_stopping();
+  }
   TearDown(host, loader, backend_loaded);
   LOG_F(INFO, "{}: exit code {}", application, exit_code);
+  if (exit_code != EXIT_SUCCESS && lifetime.on_failed) {
+    lifetime.on_failed(failure);
+  }
   return exit_code;
 }
 

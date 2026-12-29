@@ -39,6 +39,7 @@
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
 #include <Oxygen/OxCo/Co.h>
@@ -518,6 +519,7 @@ auto ScriptingModule::RegisterConsoleBindings(
     .name = std::string(kCVarScriptingTimeLimit),
     .help = "How long one call into a script may take, in milliseconds, before "
             "it is stopped with an error. Zero is without a limit",
+    .unit = std::string(data::units::kMillisecond),
     .default_value = kDefaultTimeLimitMs,
     .flags = console::CVarFlags::kNone,
     .min_value = 0.0,

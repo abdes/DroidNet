@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Logging.h>
@@ -26,6 +27,7 @@
 #include <Oxygen/Config/PathFinderConfig.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
+#include <Oxygen/Graphics/Common/BackendModule.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RuntimeCli.h>
 #include <Oxygen/Testing/GTest.h>
@@ -116,13 +118,14 @@ protected:
   //! The paths after `ParseAndApply`.
   [[nodiscard]] auto Paths() const -> const PathFinder&
   {
-    return path_finder_.value();
+    CHECK_F(path_finder_.has_value(), "no command line was applied");
+    return *path_finder_;
   }
 
 private:
   RuntimeCliState state_ {};
   HostConfig config_ {};
-  PathFinderConfig paths_ {};
+  PathFinderConfig paths_;
   std::optional<PathFinder> path_finder_;
   std::unique_ptr<oxygen::clap::Cli> cli_;
   std::vector<const char*> argv_;
@@ -324,12 +327,13 @@ NOLINT_TEST_F(LogFileTest, AFileThatCannotBeWrittenIsAnError)
   EXPECT_FALSE(errors.Messages().empty());
 }
 
-//! `--headless` selects a headless platform.
-NOLINT_TEST_F(RuntimeCliTest, HeadlessSetsPlatformHeadless)
+//! `--headless` is a run without a window and without a graphics card.
+NOLINT_TEST_F(RuntimeCliTest, HeadlessNeedsNoWindowAndNoGraphicsCard)
 {
   ParseAndApply({ "--headless" });
 
   EXPECT_TRUE(Config().platform.headless);
+  EXPECT_EQ(Config().backend, oxygen::graphics::BackendType::kHeadless);
 }
 
 //! A window resolution has no meaning without a window.

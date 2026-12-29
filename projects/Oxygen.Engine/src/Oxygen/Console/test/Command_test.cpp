@@ -162,6 +162,29 @@ NOLINT_TEST_F(ConsoleCommandTest, VariableShorthandUsesCVarCommands)
   EXPECT_EQ(parsed->front().name, "cvar.set");
 }
 
+//! `cvar.get` tells the unit of a variable that has one.
+NOLINT_TEST_F(ConsoleCommandTest, AVariableTellsItsUnit)
+{
+  ASSERT_TRUE(console_
+      .RegisterCVar(CVarDefinition {
+        .name = "test.distance",
+        .help = "A distance",
+        .unit = "metre",
+        .default_value = 4.0,
+      })
+      .IsValid());
+  ASSERT_TRUE(console_
+      .RegisterCVar(CVarDefinition {
+        .name = "test.count",
+        .help = "A count",
+        .default_value = int64_t { 4 },
+      })
+      .IsValid());
+
+  EXPECT_EQ(console_.Execute("cvar.get test.distance").data["unit"], "metre");
+  EXPECT_FALSE(console_.Execute("cvar.get test.count").data.contains("unit"));
+}
+
 //! `cvar.list` is for finding a variable: names and what they are for, in
 //! order. All the rest is told by `cvar.get`, of one.
 NOLINT_TEST_F(ConsoleCommandTest, TheListOfVariablesHasOnlyNamesAndHelp)

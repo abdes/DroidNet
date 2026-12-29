@@ -52,6 +52,7 @@
 #include <Oxygen/Core/Types/ResolvedView.h>
 #include <Oxygen/Core/Types/Scissors.h>
 #include <Oxygen/Core/Types/View.h>
+#include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
 #include <Oxygen/Graphics/Common/AllocationBudget.h>
 #include <Oxygen/Graphics/Common/AllocationBudgetTag.h>
@@ -1352,6 +1353,7 @@ auto Renderer::RegisterConsoleBindings(
   (void)console->RegisterCVar(console::CVarDefinition {
     .name = std::string(kCVarVortexLocalFogTilePixelSize),
     .help = "Screen-space local fog tile size in pixels",
+    .unit = std::string(data::units::kPixel),
     .default_value = kLocalFogTilePixelSizeRange.fallback,
     .flags = console::CVarFlags::kArchive,
     .min_value = static_cast<double>(kLocalFogTilePixelSizeRange.min),
@@ -1388,6 +1390,7 @@ auto Renderer::RegisterConsoleBindings(
   (void)console->RegisterCVar(console::CVarDefinition {
     .name = std::string(kCVarVortexLocalFogGlobalStartDistance),
     .help = "Global local fog start distance in meters",
+    .unit = std::string(data::units::kMetre),
     .default_value = kLocalFogStartDistanceRange.fallback,
     .flags = console::CVarFlags::kArchive,
     .min_value = kLocalFogStartDistanceRange.min,
@@ -1470,6 +1473,7 @@ auto Renderer::RegisterConsoleBindings(
   (void)console->RegisterCVar(console::CVarDefinition {
     .name = std::string(kCVarVortexAerialPerspectiveLutDepthKm),
     .help = "Sky atmosphere aerial perspective LUT depth in kilometers",
+    .unit = std::string(data::units::kKilometre),
     .default_value = kAerialLutDepthKmRange.fallback,
     .flags = console::CVarFlags::kArchive,
     .min_value = kAerialLutDepthKmRange.min,
@@ -1508,6 +1512,7 @@ auto Renderer::RegisterConsoleBindings(
     .name = std::string(kCVarVortexLightingMemoryLimit),
     .help = "The most memory for lighting and shadows, in MiB. The host says "
             "with how much it starts",
+    .unit = std::string(data::units::kMebibyte),
     .default_value = memory_range.fallback,
     .flags = console::CVarFlags::kArchive,
     .min_value = static_cast<double>(memory_range.min),
@@ -1518,6 +1523,7 @@ auto Renderer::RegisterConsoleBindings(
     .name = std::string(kCVarVortexLocalShadowsMaxResolution),
     .help = "Pixels along the edge of the largest shadow map of a local "
             "light. The next lower power of two counts",
+    .unit = std::string(data::units::kPixel),
     .default_value = kLocalShadowResolutionRange.fallback,
     .flags = console::CVarFlags::kArchive,
     .min_value = static_cast<double>(kLocalShadowResolutionRange.min),

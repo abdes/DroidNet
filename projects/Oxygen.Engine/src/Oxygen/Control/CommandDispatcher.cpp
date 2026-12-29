@@ -20,6 +20,7 @@
 #include <Oxygen/Control/Internal/Job.h>
 #include <Oxygen/Control/Internal/JobCommands.h>
 #include <Oxygen/Control/Internal/JobRunner.h>
+#include <Oxygen/Control/Internal/LineCommand.h>
 #include <Oxygen/Control/Internal/RunStateCommands.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Engine/IAsyncEngine.h>
@@ -136,6 +137,7 @@ auto CommandDispatcher::RegisterCommands(commands::CommandRegistry& registry)
   impl_->run_state.Register(registry);
   const auto jobs = observer_ptr { &impl_->jobs };
   internal::RegisterFileCommand(registry, impl_->engine, jobs);
+  internal::RegisterLineCommand(registry, impl_->engine, jobs);
   internal::RegisterJobCommands(registry, jobs);
 }
 

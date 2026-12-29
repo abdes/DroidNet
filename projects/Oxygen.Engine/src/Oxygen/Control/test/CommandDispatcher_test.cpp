@@ -23,6 +23,7 @@
 #include <Oxygen/Commands/CommandRegistry.h>
 #include <Oxygen/Commands/Params.h>
 #include <Oxygen/Config/PathFinder.h>
+#include <Oxygen/Config/Workspace.h>
 #include <Oxygen/Control/CommandDispatcher.h>
 #include <Oxygen/Control/EventLog.h>
 #include <Oxygen/Core/Types/Frame.h>
@@ -483,7 +484,8 @@ NOLINT_TEST_F(CommandDispatcherTest, ASlowJobIsReportedOnce)
   });
 }
 
-//! Runs files with `exec`, from the scripts of a workspace of the test.
+//! Runs files with `exec`, from the scripts of a workspace of the test, and
+//! lines with `cmd.run`.
 class CommandFileTest : public CommandDispatcherTest {
 protected:
   auto Write(const std::filesystem::path& name,
@@ -500,13 +502,25 @@ protected:
   auto Exec(const std::string& path, const CommandContext& context = {})
     -> CommandResult
   {
+    return RunToEnd("exec", json { { "path", path } }, context);
+  }
+
+  //! Runs a line to its end, frame by frame.
+  auto RunLine(const std::string& line, const CommandContext& context = {})
+    -> CommandResult
+  {
+    return RunToEnd("cmd.run", json { { "line", line } }, context);
+  }
+
+  auto RunToEnd(const std::string& command, const json& args,
+    const CommandContext& context) -> CommandResult
+  {
     auto result = std::optional<CommandResult> {};
     RunActive([&]() -> Co<> {
       OXCO_WITH_NURSERY(n)
       {
         n.Start([&]() -> Co<> {
-          result = co_await dispatcher_.Run(
-            Bind("exec", json { { "path", path } }), context);
+          result = co_await dispatcher_.Run(Bind(command, args), context);
         });
         while (!result) {
           co_await Frame();
@@ -612,6 +626,82 @@ NOLINT_TEST_F(CommandFileTest, CancellingAFileCancelsItsLine)
     testing::UnorderedElementsAre(testing::Pair("test.forever", cancelled),
       testing::Pair("exec", cancelled)));
   EXPECT_FALSE(engine_.stopped);
+}
+
+//! A program can send a line as somebody types it. Each command waits for the
+//! one before, is an event of its own, and has its part in the answer.
+NOLINT_TEST_F(CommandFileTest, ALineRunsAsInTheConsole)
+{
+  const auto result = RunLine("ngin.step 2; cmd.jobs",
+    { .source = CommandSource::kRemote, .client = "agent" });
+
+  EXPECT_EQ(result.status, ExecutionStatus::kOk) << result.error;
+  const std::string ok = to_string(ExecutionStatus::kOk);
+  EXPECT_EQ(Outcomes(),
+    (std::vector<std::pair<std::string, std::string>> {
+      { "ngin.step", ok },
+      { "cmd.jobs", ok },
+      { "cmd.run", ok },
+    }));
+  for (const auto& job : Finished()) {
+    EXPECT_EQ(job["client"], "agent");
+  }
+  const auto& told = result.data["commands"];
+  ASSERT_EQ(told.size(), 2U);
+  EXPECT_EQ(told[0]["command"], "ngin.step");
+  EXPECT_EQ(told[0]["status"], ok);
+  EXPECT_EQ(told[0]["data"]["ran"], 2);
+  EXPECT_EQ(told[1]["command"], "cmd.jobs");
+  // As text, the answer is what the console would print.
+  EXPECT_EQ(result.output,
+    told[0]["output"].get<std::string>() + "\n"
+      + told[1]["output"].get<std::string>());
+}
+
+//! Nothing of a line runs when a name in it is wrong. When a command fails,
+//! what stood before it has run, and the answer has both.
+NOLINT_TEST_F(CommandFileTest, ALineEndsWithItsFirstFailure)
+{
+  const auto typo = RunLine("ngin.pause; ngin.pauze");
+  EXPECT_EQ(typo.status, ExecutionStatus::kNotFound);
+  EXPECT_FALSE(typo.error.empty());
+  EXPECT_FALSE(engine_.paused);
+
+  const auto failed = RunLine("ngin.pause; cmd.cancel 99; ngin.quit");
+  EXPECT_EQ(failed.status, ExecutionStatus::kNotFound);
+  EXPECT_FALSE(failed.error.empty());
+  EXPECT_TRUE(engine_.paused);
+  EXPECT_FALSE(engine_.stopped);
+  ASSERT_EQ(failed.data["commands"].size(), 2U);
+  EXPECT_EQ(failed.data["commands"][1]["error"], failed.error);
+}
+
+//! Who calls a line off calls off the command that is running.
+NOLINT_TEST_F(CommandFileTest, CancellingALineCancelsItsCommand)
+{
+  AddForever();
+  RunActive([&]() -> Co<> {
+    const auto job = dispatcher_.Post(
+      Bind("cmd.run", json { { "line", "test.forever; ngin.quit" } }), {});
+    co_await Frame();
+
+    EXPECT_TRUE(dispatcher_.Cancel(job));
+    co_await Frame();
+  });
+
+  const std::string cancelled = to_string(ExecutionStatus::kCancelled);
+  EXPECT_THAT(Outcomes(),
+    testing::UnorderedElementsAre(testing::Pair("test.forever", cancelled),
+      testing::Pair("cmd.run", cancelled)));
+  EXPECT_FALSE(engine_.stopped);
+}
+
+//! A file that runs itself through a line comes to an end as well.
+NOLINT_TEST_F(CommandFileTest, AFileInALineCountsAsAFile)
+{
+  Write("loop.txt", "cmd.run exec loop.txt\n");
+
+  EXPECT_EQ(Exec("loop.txt").status, ExecutionStatus::kDenied);
 }
 
 } // namespace

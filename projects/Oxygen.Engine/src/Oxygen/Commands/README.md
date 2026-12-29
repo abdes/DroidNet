@@ -66,8 +66,9 @@ typed.
 
 Both produce the same `CommandArgs` and the same errors, so text and JSON
 callers see one validation. `Describe` returns a command's label, help, flags,
-generated parameter JSON Schema (`additionalProperties: false`), result schema
-and current availability.
+generated parameter JSON Schema (`additionalProperties: false`), the names of
+its parameters in the order of a console line (`positional`), result schema and
+current availability.
 
 ## Running
 

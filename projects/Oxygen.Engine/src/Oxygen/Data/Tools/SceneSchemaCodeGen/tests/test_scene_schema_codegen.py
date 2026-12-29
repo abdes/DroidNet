@@ -17,13 +17,14 @@ from typing import Any
 
 import pytest
 import yaml
-from scene_schema_codegen import changes, cli, cpp, model
+from scene_schema_codegen import changes, cli, cpp, model, units
 
 _SCHEMA_DIR = Path(__file__).resolve().parents[3] / "Schema"
 _SCHEMA = _SCHEMA_DIR / "SceneComponents.yaml"
 _JSON_SCHEMA = _SCHEMA_DIR / "SceneComponents.schema.json"
 _HEADER = _SCHEMA_DIR / "Generated.SceneComponents.h"
 _CHANGES = _SCHEMA_DIR / "Generated.SceneChanges.h"
+_UNITS = _SCHEMA_DIR / "Generated.Units.h"
 
 
 def _rules() -> object:
@@ -120,6 +121,24 @@ def test_committed_changes_header_matches_the_schema() -> None:
     schema = model.load(_SCHEMA, _JSON_SCHEMA)
     expected = changes.render(schema, _SCHEMA.name)
     assert _CHANGES.read_bytes() == expected.encode("utf-8")
+
+
+def test_committed_units_header_matches_the_schema() -> None:
+    schema = model.load(_SCHEMA, _JSON_SCHEMA)
+    expected = units.render(schema, _SCHEMA.name)
+    assert _UNITS.read_bytes() == expected.encode("utf-8")
+
+
+def test_units_are_rendered_by_their_ids() -> None:
+    document = _minimal()
+    document["units"].append(
+        {"id": "per-metre", "abbreviation": "1/m", "name": "per metre"}
+    )
+
+    text = units.render(model.parse(document, _rules()), "test.yaml")
+
+    assert 'inline constexpr std::string_view kMetre = "metre";' in text
+    assert 'inline constexpr std::string_view kPerMetre = "per-metre";' in text
 
 
 def test_schema_keeps_the_published_component_ids() -> None:
@@ -424,6 +443,8 @@ def test_cli_writes_once_and_refuses_an_invalid_schema(
         str(out),
         "--changes-out",
         str(tmp_path / "Changes.h"),
+        "--units-out",
+        str(tmp_path / "Units.h"),
     ]
     assert cli.main(["--schema", str(_SCHEMA), *arguments]) == 0
     written = out.stat().st_mtime_ns

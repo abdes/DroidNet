@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -280,6 +281,21 @@ NOLINT_TEST(CommandRegistry, DescribeTellsWhatACommandTakes)
   EXPECT_EQ(result.data["params"]["required"], json::array({ "a", "b" }));
   EXPECT_EQ(result.data["enabled"], true);
   EXPECT_EQ(registry.Execute(unknown, {}).status, ExecutionStatus::kNotFound);
+}
+
+//! The order in which the console takes the parameters is told too.
+NOLINT_TEST(CommandRegistry, DescribeTellsTheOrderOfTheParameters)
+{
+  CommandRegistry registry;
+  auto resize = AddCommand();
+  std::ranges::reverse(resize.params);
+  static_cast<void>(registry.Register(std::move(resize)));
+  const auto describe
+    = registry.BindJson("cmd.describe", json { { "name", "test.add" } })
+        .value();
+
+  EXPECT_EQ(registry.Execute(describe, {}).data["positional"],
+    json::array({ "b", "a" }));
 }
 
 } // namespace

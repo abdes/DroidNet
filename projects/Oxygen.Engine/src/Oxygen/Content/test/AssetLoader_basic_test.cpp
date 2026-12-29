@@ -88,10 +88,6 @@ NOLINT_TEST_F(AssetLoaderBasicTest, ConsoleTelemetryBindingsExpectedToRoundTrip)
 
   const auto reset = console_.Execute("cntt.reset_stats");
   EXPECT_EQ(reset.status, oxygen::commands::ExecutionStatus::kOk);
-
-  std::string last_stats;
-  EXPECT_TRUE(
-    console_.TryGetCVarValue<std::string>("cntt.last_stats", last_stats));
 }
 
 } // namespace

@@ -1586,4 +1586,22 @@ public static class SceneUnits
 
     /// <summary>Gets the <c>multiplier</c> unit.</summary>
     public static global::Oxygen.Managed.Core.PropertyUnit Multiplier { get; } = new("multiplier", "x", "multiplier");
+
+    /// <summary>Gets the <c>kilometre</c> unit.</summary>
+    public static global::Oxygen.Managed.Core.PropertyUnit Kilometre { get; } = new("kilometre", "km", "kilometres");
+
+    /// <summary>Gets the <c>millisecond</c> unit.</summary>
+    public static global::Oxygen.Managed.Core.PropertyUnit Millisecond { get; } = new("millisecond", "ms", "milliseconds");
+
+    /// <summary>Gets the <c>mebibyte</c> unit.</summary>
+    public static global::Oxygen.Managed.Core.PropertyUnit Mebibyte { get; } = new("mebibyte", "MiB", "mebibytes");
+
+    /// <summary>Gets the <c>pixel</c> unit.</summary>
+    public static global::Oxygen.Managed.Core.PropertyUnit Pixel { get; } = new("pixel", "px", "pixels");
+
+    /// <summary>Gets the <c>frame-per-second</c> unit.</summary>
+    public static global::Oxygen.Managed.Core.PropertyUnit FramePerSecond { get; } = new("frame-per-second", "fps", "frames per second");
+
+    /// <summary>Gets the <c>metre-per-second-squared</c> unit.</summary>
+    public static global::Oxygen.Managed.Core.PropertyUnit MetrePerSecondSquared { get; } = new("metre-per-second-squared", "m/s²", "metres per second squared");
 }
