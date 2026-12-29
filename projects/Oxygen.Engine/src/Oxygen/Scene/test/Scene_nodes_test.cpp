@@ -17,6 +17,7 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/test/Helpers/Misuse.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::NodeHandle;
@@ -25,6 +26,7 @@ using oxygen::scene::SceneFlag;
 using oxygen::scene::SceneFlags;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneNodeFlags;
+using oxygen::scene::testing::ExpectMisuse;
 using oxygen::scene::testing::TestSceneFactory;
 
 namespace {
@@ -426,20 +428,22 @@ protected:
 // -----------------------------------------------------------------------------
 
 NOLINT_TEST_F(
-  SceneAsNodeFactoryDeathTest, CreateChildNode_WithForeignParent_Death)
+  SceneAsNodeFactoryDeathTest, CreateChildNode_WithForeignParent_IsMisuse)
 {
   // Arrange: Create a parent node in another scene.
   const auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_parent = other_scene->CreateNode("ForeignParent");
 
   // Act and Assert: Attempt to create a child node with a foreign parent
-  NOLINT_ASSERT_DEATH([[maybe_unused]] auto _
-    = scene_->CreateChildNode(foreign_parent, "BadChild"),
+  ExpectMisuse(
+    [&] -> bool {
+      return scene_->CreateChildNode(foreign_parent, "BadChild").has_value();
+    },
     ".*does not belong to scene.*");
 }
 
 NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
-  CreateChildNodeWithCustomFlags_WithForeignParent_Death)
+  CreateChildNodeWithCustomFlags_WithForeignParent_IsMisuse)
 {
   // Arrange: Create a parent node in another scene
   const auto other_scene = std::make_shared<Scene>("OtherScene");
@@ -450,8 +454,11 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
 
   // Act and Assert: Attempt to create a child node with custom flags using
   // foreign parent
-  NOLINT_ASSERT_DEATH([[maybe_unused]] auto _
-    = scene_->CreateChildNode(foreign_parent, "BadChild", custom_flags),
+  ExpectMisuse(
+    [&] -> bool {
+      return scene_->CreateChildNode(foreign_parent, "BadChild", custom_flags)
+        .has_value();
+    },
     ".*does not belong to scene.*");
 }
 
@@ -476,7 +483,8 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest, DestroyNode_WithChildren_Death)
 // Batch Operation Death Tests
 // -----------------------------------------------------------------------------
 
-NOLINT_TEST_F(SceneAsNodeFactoryDeathTest, DestroyNodes_WithForeignNode_Death)
+NOLINT_TEST_F(
+  SceneAsNodeFactoryDeathTest, DestroyNodes_WithForeignNode_IsMisuse)
 {
   // Arrange: Create nodes in different scenes
   auto local_node = scene_->CreateNode("LocalNode");
@@ -485,14 +493,15 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest, DestroyNodes_WithForeignNode_Death)
 
   std::vector<SceneNode> mixed_nodes = { local_node, foreign_node };
 
-  // Act and Assert: Should terminate when trying to destroy foreign node
-  NOLINT_ASSERT_DEATH(
-    [[maybe_unused]] auto _ = scene_->DestroyNodes(mixed_nodes),
+  // Act and Assert: The foreign node is refused
+  ExpectMisuse(
+    [&] -> bool { return scene_->DestroyNodes(mixed_nodes).at(1) != 0U; },
     ".*does not belong to scene.*");
+  EXPECT_TRUE(foreign_node.IsAlive());
 }
 
 NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
-  DestroyNodeHierarchies_WithForeignHierarchy_Death)
+  DestroyNodeHierarchies_WithForeignHierarchy_IsMisuse)
 {
   // Arrange: Create hierarchies in different scenes
   auto local_root = scene_->CreateNode("LocalRoot");
@@ -501,10 +510,13 @@ NOLINT_TEST_F(SceneAsNodeFactoryDeathTest,
 
   std::vector<SceneNode> mixed_roots = { local_root, foreign_root };
 
-  // Act and Assert: Should terminate when trying to destroy foreign hierarchy
-  NOLINT_ASSERT_DEATH(
-    [[maybe_unused]] auto _ = scene_->DestroyNodeHierarchies(mixed_roots),
+  // Act and Assert: The foreign hierarchy is refused
+  ExpectMisuse(
+    [&] -> bool {
+      return scene_->DestroyNodeHierarchies(mixed_roots).at(1) != 0U;
+    },
     ".*does not belong to scene.*");
+  EXPECT_TRUE(foreign_root.IsAlive());
 }
 
 // -----------------------------------------------------------------------------

@@ -93,6 +93,20 @@ protected:
 
   auto IsSceneExpired() const { return scene_weak_.expired(); }
 
+  //! Whether a traversal can start at a node. One that is not in this scene is
+  //! a mistake of the caller: it ends a debug build, and a release leaves it
+  //! out.
+  auto CanStartAt(const SceneNode& node) const -> bool
+  {
+    const bool is_in_scene = GetScene().Contains(node);
+    if (!is_in_scene) [[unlikely]] {
+      constexpr auto kWhy = "a traversal can only start at a node of its scene";
+      LOG_F(ERROR, "{}", kWhy);
+      DCHECK_F(is_in_scene, "{}", kWhy);
+    }
+    return is_in_scene;
+  }
+
   struct TraversalEntry {
     VisitedNode visited_node;
     FilterResult parent_filter_result { FilterResult::kAccept };

@@ -76,34 +76,41 @@ auto Scene::LeafNodeCanBeDestroyed(SceneNode& node) const
 
 /*!
  Validates scene existence. The scene must not be null for any validator
- operations to proceed. A null scene indicates a critical programming error.
+ operations to proceed. A null scene is a mistake of the caller: it ends a debug
+ build, and a release refuses the call.
 
- @return Always returns true (aborts on validation failure)
+ @return true if there is a scene, false if not (stores error message)
 */
 auto Scene::BaseNodeValidator::EnsureScene() -> bool
 {
   if (GetScene() == nullptr) [[unlikely]] {
-    // This is a programming logic error, and is fatal.
-    ABORT_F(
-      "scene for node({}) does not exit anymore", nostd::to_string(GetNode()));
+    result_ = fmt::format(
+      "scene for node({}) does not exist anymore", nostd::to_string(GetNode()));
+    LOG_F(ERROR, "{}", *result_);
+    DCHECK_F(false, "{}", *result_);
+    return false;
   }
   result_.reset();
   return true;
 }
 
 /*!
- Validates node ownership. The target scene must own the node being validated.
+ Validates node ownership. The target scene must own the node being validated. A
+ node of another scene is a mistake of the caller: it ends a debug build, and a
+ release refuses the call.
 
- @return Always returns true (aborts on validation failure)
+ @return true if the scene owns it, false if not (stores error message)
 */
 auto Scene::BaseNodeValidator::EnsureSceneOwnsNode() -> bool
 {
   DCHECK_F(GetScene() != nullptr, "call EnsureScene() before");
 
   if (!GetScene()->IsOwnerOf(GetNode())) [[unlikely]] {
-    // This is a programming logic error, and is fatal.
-    ABORT_F("node({}) does not belong to scene `{}`",
+    result_ = fmt::format("node({}) does not belong to scene `{}`",
       nostd::to_string(GetNode()), GetScene()->GetName());
+    LOG_F(ERROR, "{}", *result_);
+    DCHECK_F(false, "{}", *result_);
+    return false;
   }
   result_.reset();
   return true;

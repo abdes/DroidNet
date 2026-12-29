@@ -107,6 +107,7 @@ public:
 
 private:
   using Base::ApplyNodeFilter;
+  using Base::CanStartAt;
   using Base::CollectChildrenToBuffer;
   using Base::GetNodeImpl;
   using Base::GetScene;
@@ -183,8 +184,9 @@ auto SceneTraversal::TraverseHierarchy(const Node& starting_node,
     DLOG_F(WARNING, "TraverseHierarchy starting from an invalid node.");
     return TraversalResult {};
   }
-  CHECK_F(GetScene().Contains(starting_node),
-    "Starting node for traversal must be part of this scene");
+  if (!CanStartAt(starting_node)) {
+    return TraversalResult {};
+  }
   std::array root_impl_nodes {
     ConstVisitedNode {
       .handle = starting_node.GetHandle(),
@@ -214,16 +216,18 @@ auto SceneTraversal::TraverseHierarchies(std::span<const Node> starting_nodes,
 
   std::vector<VisitedNode> root_impl_nodes;
   root_impl_nodes.reserve(starting_nodes.size());
-  std::ranges::transform(starting_nodes, std::back_inserter(root_impl_nodes),
-    [this](const SceneNode& node) {
-      CHECK_F(GetScene().Contains(node),
-        "Starting nodes for traversal must be part of this scene");
-      return VisitedNode {
+  for (const SceneNode& node : starting_nodes) {
+    if (CanStartAt(node)) {
+      root_impl_nodes.push_back({
         .handle = node.GetHandle(),
         .node_impl = this->GetNodeImpl(node.GetHandle()),
         .depth = 0,
-      };
-    });
+      });
+    }
+  }
+  if (root_impl_nodes.empty()) {
+    return TraversalResult {};
+  }
 
   return TraverseDispatch(root_impl_nodes, std::forward<VisitorFunc>(visitor),
     order, std::forward<FilterFunc>(filter));

@@ -17,11 +17,13 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneQuery.h>
 #include <Oxygen/Scene/Types/Traversal.h>
+#include <Oxygen/Scene/test/Helpers/Misuse.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::ConstVisitedNode;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
+using oxygen::scene::testing::ExpectMisuse;
 using oxygen::scene::testing::SceneQueryTestBase;
 
 namespace {
@@ -86,9 +88,9 @@ struct ThrowingContainer {
     data.emplace_back(std::forward<Args>(args)...);
   }
 
-  auto size() const { return data.size(); }
-  auto begin() const { return data.begin(); }
-  auto end() const { return data.end(); }
+  [[nodiscard]] auto size() const { return data.size(); }
+  [[nodiscard]] auto begin() const { return data.begin(); }
+  [[nodiscard]] auto end() const { return data.end(); }
 };
 
 //! Test: Collect_WithThrowingContainer_HandlesException
@@ -266,10 +268,8 @@ NOLINT_TEST_F(
     std::runtime_error);
 }
 
-//! Ensures that queries with invalid node handles trigger a CHECK failure
-//! and terminate the process, as required by the implementation contract.
-NOLINT_TEST_F(
-  SceneQueryErrorTest, Query_WithInvalidNodeHandle_TriggersCheckFailure)
+//! A query below a node that is not in the scene is a mistake of the caller.
+NOLINT_TEST_F(SceneQueryErrorTest, Query_WithInvalidNodeHandle_IsMisuse)
 {
   // Arrange: Create valid scene and query
   CreateSimpleScene();
@@ -279,10 +279,12 @@ NOLINT_TEST_F(
   query.ResetTraversalScope().AddToTraversalScope(invalid_node);
   std::optional<SceneNode> result;
 
-  // Act & Assert: Query method with invalid node triggers CHECK failure
-  EXPECT_DEATH(
-    query.FindFirst(result, [](const ConstVisitedNode&) { return true; }),
-    ".*GetScene\\(\\)\\.Contains\\(node\\).*" // Regex for CHECK failure
-  );
+  ExpectMisuse(
+    [&] -> bool {
+      static_cast<void>(query.FindFirst(
+        result, [](const ConstVisitedNode&) -> bool { return true; }));
+      return result.has_value();
+    },
+    ".*can only start at a node of its scene.*");
 }
 } // namespace

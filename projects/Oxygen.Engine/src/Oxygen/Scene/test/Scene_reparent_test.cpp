@@ -18,12 +18,14 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/test/Helpers/Misuse.h>
 #include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::detail::TransformComponent;
+using oxygen::scene::testing::ExpectMisuse;
 using oxygen::scene::testing::Present;
 
 namespace {
@@ -567,20 +569,21 @@ NOLINT_TEST_F(
 
 class SceneReparentDeathTest : public SceneReparentTest { };
 
-NOLINT_TEST_F(SceneReparentDeathTest, MakeNodeRoot_NodeFromDifferentScene_Dies)
+NOLINT_TEST_F(
+  SceneReparentDeathTest, MakeNodeRoot_NodeFromDifferentScene_IsMisuse)
 {
   // Arrange: Create node from different scene
   auto other_scene = std::make_shared<Scene>("OtherScene");
   auto foreign_node = other_scene->CreateNode("ForeignNode");
   EXPECT_TRUE(foreign_node.IsValid());
 
-  // Act & Assert: Should terminate program
-  EXPECT_DEATH(
-    { [[maybe_unused]] auto _ = scene_->MakeNodeRoot(foreign_node, false); },
-    ".*"); // Death message will contain scene ownership check failure
+  ExpectMisuse(
+    [&] -> bool { return scene_->MakeNodeRoot(foreign_node, false); },
+    ".*does not belong to scene.*");
 }
 
-NOLINT_TEST_F(SceneReparentDeathTest, ReparentNode_NodeFromDifferentScene_Dies)
+NOLINT_TEST_F(
+  SceneReparentDeathTest, ReparentNode_NodeFromDifferentScene_IsMisuse)
 {
   // Arrange: Create node from different scene
   auto other_scene = std::make_shared<Scene>("OtherScene");
@@ -590,17 +593,15 @@ NOLINT_TEST_F(SceneReparentDeathTest, ReparentNode_NodeFromDifferentScene_Dies)
   EXPECT_TRUE(foreign_node.IsValid());
   EXPECT_TRUE(local_parent.IsValid());
 
-  // Act & Assert: Should terminate program
-  EXPECT_DEATH(
-    {
-      [[maybe_unused]] auto _
-        = scene_->ReparentNode(foreign_node, local_parent, false);
+  ExpectMisuse(
+    [&] -> bool {
+      return scene_->ReparentNode(foreign_node, local_parent, false);
     },
-    ".*"); // Death message will contain scene ownership check failure
+    ".*does not belong to scene.*");
 }
 
 NOLINT_TEST_F(
-  SceneReparentDeathTest, ReparentNode_ParentFromDifferentScene_Dies)
+  SceneReparentDeathTest, ReparentNode_ParentFromDifferentScene_IsMisuse)
 {
   // Arrange: Create parent from different scene
   auto other_scene = std::make_shared<Scene>("OtherScene");
@@ -610,13 +611,11 @@ NOLINT_TEST_F(
   EXPECT_TRUE(foreign_parent.IsValid());
   EXPECT_TRUE(local_node.IsValid());
 
-  // Act & Assert: Should terminate program
-  EXPECT_DEATH(
-    {
-      [[maybe_unused]] auto _
-        = scene_->ReparentNode(local_node, foreign_parent, false);
+  ExpectMisuse(
+    [&] -> bool {
+      return scene_->ReparentNode(local_node, foreign_parent, false);
     },
-    ".*"); // Death message will contain scene ownership check failure
+    ".*does not belong to scene.*");
 }
 
 // -----------------------------------------------------------------------------

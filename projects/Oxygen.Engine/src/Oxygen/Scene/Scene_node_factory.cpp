@@ -135,7 +135,7 @@ auto Scene::CreateNode(const std::string& name, SceneNode::Flags flags)
    scene.
  - If a component of the node cannot be made.
 
- @note This method will terminate the program if the \p parent does not belong
+ @note This method will terminate a debug build if the \p parent does not belong
  to this scene.
 
  @tparam Args Variadic template arguments forwarded to SceneNodeImpl
@@ -185,7 +185,7 @@ auto Scene::CreateChildNodeImpl(SceneNode& parent, Args&&... args) noexcept
    scene.
  - If a component of the node cannot be made.
 
- @note This method will terminate the program if the \p parent does not belong
+ @note This method will terminate a debug build if the \p parent does not belong
  to this scene.
 
  @param parent The parent node under which to create the new child node. Must be
@@ -224,7 +224,7 @@ auto Scene::CreateChildNode(SceneNode& parent, const std::string& name,
  - If the node handle is invalid (not pointing to a valid node)
  - If the node is no longer in the scene (was previously destroyed)
  - If the node has children (use `DestroyNodeHierarchy()` instead)
- - If the node does not belong to this scene (fatal error)
+ - If the node does not belong to this scene (ends a debug build)
 
  ### Post-conditions (on success)
 
@@ -329,7 +329,7 @@ auto Scene::DestroyNodes(std::span<SceneNode> nodes) noexcept
 
  - If the node handle is invalid (not pointing to a valid node)
  - If the node is no longer in the scene (was previously destroyed)
- - If the node does not belong to this scene (fatal error)
+ - If the node does not belong to this scene (ends a debug build)
 
  ### Post-conditions (on success)
 
@@ -625,7 +625,7 @@ auto Scene::CreateNodeFrom(SceneNode& original, const std::string& new_name)
  - If cloning the original node fails due to component issues or memory
    constraints.
 
- @note This method will terminate the program if the \p parent does not belong
+ @note This method will terminate a debug build if the \p parent does not belong
  to this scene.
 
  @param parent The parent node under which to create the cloned child (must be
@@ -865,7 +865,7 @@ auto Scene::CreateHierarchyFrom(
  - On failure: No changes made to this scene, parent remains unmodified
  - Original hierarchy remains unmodified in all cases
 
- @note This method will terminate the program if the \p parent does not belong
+ @note This method will terminate a debug build if the \p parent does not belong
  to this scene.
 
  @note **Cross-Scene Safety:** Original hierarchy can be from any scene and

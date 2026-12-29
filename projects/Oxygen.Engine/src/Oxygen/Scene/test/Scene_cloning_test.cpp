@@ -28,6 +28,7 @@
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
+#include <Oxygen/Scene/test/Helpers/Misuse.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::scene::AtmosphereLightSlot;
@@ -42,6 +43,7 @@ using oxygen::scene::SceneNodeFlags;
 using oxygen::scene::SpotLight;
 using oxygen::scene::detail::TransformComponent;
 using oxygen::scene::environment::LocalFogVolume;
+using oxygen::scene::testing::ExpectMisuse;
 
 namespace {
 
@@ -627,8 +629,8 @@ NOLINT_TEST_F(
   EXPECT_FALSE(clone.has_value());
 }
 
-NOLINT_TEST_F(SceneCloningErrorTest,
-  CreateChildNodeFrom_ParentFromDifferentScene_TriggersDeath)
+NOLINT_TEST_F(
+  SceneCloningErrorTest, CreateChildNodeFrom_ParentFromDifferentScene_IsMisuse)
 {
   // Arrange
   auto parent_in_source = source_scene_->CreateNode("Parent");
@@ -637,10 +639,11 @@ NOLINT_TEST_F(SceneCloningErrorTest,
   ASSERT_TRUE(original.IsValid());
 
   // Act & Assert
-  EXPECT_DEATH(
-    {
-      [[maybe_unused]] auto result = target_scene_->CreateChildNodeFrom(
-        parent_in_source, original, "ChildClone");
+  ExpectMisuse(
+    [&] -> bool {
+      return target_scene_
+        ->CreateChildNodeFrom(parent_in_source, original, "ChildClone")
+        .has_value();
     },
     ".*does not belong to scene.*");
 }
