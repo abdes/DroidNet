@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Oxygen.Editor.Problems.Rows.RetargetButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pickers="using:Oxygen.Editor.Pickers">
+    <Button
+        x:Name="PickButton"
+        Click="OnClick"
+        Content="Pick another…"
+        ToolTipService.ToolTip="Pick the asset to use instead">
+        <FlyoutBase.AttachedFlyout>
+            <Flyout x:Name="PickerFlyout" Closed="OnClosed">
+                <pickers:AssetPicker
+                    Width="476"
+                    ChoiceInvoked="OnChoiceInvoked"
+                    MaxListHeight="280"
+                    Model="{x:Bind Retarget.Choices, Mode=OneWay}" />
+            </Flyout>
+        </FlyoutBase.AttachedFlyout>
+    </Button>
+</UserControl>

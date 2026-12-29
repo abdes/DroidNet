@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using DryIoc;
+using Oxygen.Editor.Problems.Rows;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Windows;
@@ -36,6 +37,10 @@ public sealed class ProblemsModule : IFeatureModule
         ArgumentNullException.ThrowIfNull(scope);
         scope.Register<IRuntimeProblemNodes, RuntimeProblemNodes>(Reuse.Singleton);
         scope.Register<RetargetServices>(Reuse.Singleton);
+        scope.Register<ModelRepairs>(Reuse.Singleton);
+        scope.Register<ProblemOutcome>(Reuse.Singleton);
+        scope.Register<ProblemRowFactory>(Reuse.Singleton);
+        scope.Register<ProblemRows>(Reuse.Singleton);
         scope.Register<ProblemsViewModel>(Reuse.Singleton);
         scope.Register<ProblemsView>(Reuse.Transient);
         scope.Register<ProblemsPresenter>(Reuse.Singleton);

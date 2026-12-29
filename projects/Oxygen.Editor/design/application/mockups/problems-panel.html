@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Problems panel</title>
+    <style>
+      .ed {
+        background: #1f1f1f;
+        color: #fff;
+        font:
+          14px/20px "Segoe UI Variable Text",
+          "Segoe UI",
+          sans-serif;
+        border: 1px solid #3a3a3a;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .ed button {
+        font: inherit;
+        color: #fff;
+        background: #2d2d2d;
+        border: 1px solid #3d3d3d;
+        border-radius: 4px;
+        padding: 3px 11px;
+        height: 28px;
+        line-height: 20px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .ed button:hover {
+        background: #353535;
+      }
+      .ed button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 1px;
+      }
+      .ed button.act {
+        height: 32px;
+        width: 136px;
+        padding: 0;
+      }
+      .ed button.arrow {
+        height: 32px;
+        padding: 0;
+        width: 32px;
+      }
+      .ed button.sub {
+        background: transparent;
+        border-color: transparent;
+        padding: 3px 8px;
+      }
+      .ed button.sub:hover {
+        background: #2d2d2d;
+      }
+      .ed button[aria-pressed="true"] {
+        background: #333;
+      }
+      .tabs {
+        display: flex;
+        gap: 20px;
+        padding: 6px 12px 0;
+        background: #282828;
+        color: #c8c8c8;
+        font-size: 12px;
+      }
+      .tabs span {
+        padding-bottom: 5px;
+      }
+      .tabs .on {
+        color: #fff;
+        border-bottom: 2px solid #60cdff;
+      }
+      .bar {
+        display: flex;
+        gap: 4px;
+        padding: 4px 8px;
+      }
+      .r {
+        background: #252525;
+        border: 1px solid #1a1a1a;
+        border-radius: 4px;
+        margin: 0 8px 4px;
+        overflow: hidden;
+      }
+      .h {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr) auto 32px;
+        column-gap: 8px;
+        align-items: center;
+        min-height: 54px;
+        box-sizing: border-box;
+        padding: 8px 8px 8px 16px;
+        background: #2b2b2b;
+      }
+      .h > :nth-child(2) {
+        padding-left: 8px;
+      }
+      .h.can {
+        cursor: pointer;
+      }
+      .h.can:hover {
+        background: #323232;
+      }
+      .c {
+        color: #c5c5c5;
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .i {
+        font-size: 18px;
+      }
+      .err {
+        color: #ff99a4;
+      }
+      .warn {
+        color: #fce100;
+      }
+      .ok {
+        color: #6ccb5f;
+      }
+      .m {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-height: 48px;
+        box-sizing: border-box;
+        padding: 8px 8px 8px 48px;
+        border-top: 1px solid #353535;
+      }
+      .m .n {
+        flex: 1;
+        min-width: 0;
+      }
+      .src {
+        flex: 1;
+        font:
+          12px/18px "Cascadia Mono",
+          Consolas,
+          monospace;
+        margin: 0;
+        overflow-x: auto;
+      }
+      .p {
+        height: 3px;
+        background: #3a3a3a;
+        border-radius: 2px;
+        margin-top: 6px;
+      }
+      .p i {
+        display: block;
+        height: 3px;
+        background: #60cdff;
+        border-radius: 2px;
+        transition: width 0.5s;
+      }
+      .e {
+        text-align: center;
+        padding: 36px 12px;
+      }
+      .ti {
+        font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        font-style: normal;
+        font-size: 12px;
+      }
+      .ti.i {
+        font-size: 16px;
+      }
+      body {
+        background: #111;
+        margin: 24px;
+        max-width: 1000px;
+        color: #ddd;
+        font:
+          14px "Segoe UI",
+          sans-serif;
+      }
+      .sr-only {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+    </style>
+  </head>
+  <body>
+    <h2 class="sr-only">
+      Interactive mockup of the Problems panel: one card per cause, with the
+      action that fixes it on the card
+    </h2>
+    <div style="display: flex; gap: 8px; margin: 0 0 10px">
+      <button id="s0" aria-pressed="true">Your project now</button
+      ><button id="s1" aria-pressed="false">Every kind of problem</button>
+    </div>
+    <div class="ed">
+      <div class="tabs">
+        <span>Content Explorer</span><span>Output</span><span>Cooking</span
+        ><span class="on" id="tab"></span><span>Cooked Inspector</span>
+      </div>
+      <div class="bar" id="bar"></div>
+      <div id="list"></div>
+      <div
+        id="say"
+        aria-live="polite"
+        class="c"
+        style="padding: 6px 14px; min-height: 16px"
+      ></div>
+    </div>
+    <script>
+      (function () {
+        var scene = 0,
+          open = {},
+          hide = {},
+          run = null,
+          items,
+          timer;
+        function models(names, fail) {
+          return {
+            id: "m",
+            sev: "warn",
+            models: names.map(function (n) {
+              return { n: n[0], f: n[1] };
+            }),
+            fail: fail,
+          };
+        }
+        function reset() {
+          clearTimeout(timer);
+          run = null;
+          open = {};
+          hide = {};
+          items = [
+            models(
+              [
+                ["chair.fbx", "Content/chair"],
+                ["Lantern.glb", "Content/Models/Lantern"],
+                ["Vehicle.fbx", "Content/Models/Vehicle"],
+              ],
+              scene ? "Vehicle.fbx" : "",
+            ),
+          ];
+          if (scene)
+            items = [
+              {
+                id: "s",
+                sev: "err",
+                t: "attempt to index nil with 'position'",
+                c: "move.lua, line 12",
+                a: "Open",
+                src: '11   local target = self.scene:find("Player")\n<span class="err">12   local gap = target.position - self.position</span>\n             ^^^^^^ this can be nil',
+              },
+              {
+                id: "d",
+                sev: "err",
+                t: "The import settings of Barrel.glb are damaged",
+                c: "The model can be imported again, with new settings.",
+                a: "Choose settings\u2026",
+              },
+              {
+                id: "u",
+                sev: "err",
+                t: "Harbor uses Chair.ogeo, which is no longer in the project",
+                c: "Harbor, node Dock/Seat",
+                a: "Pick another\u2026",
+              },
+            ].concat(items, [
+              {
+                id: "k",
+                sev: "warn",
+                t: "A change to Door_FL has lost its node",
+                c: "Harbor, Car. The model no longer has this node; your change is kept.",
+                a: "Show in scene",
+              },
+            ]);
+          say("");
+        }
+        function say(t) {
+          document.getElementById("say").textContent = t;
+        }
+        function el(t, c, x) {
+          var e = document.createElement(t);
+          if (c) e.className = c;
+          if (x != null) e.textContent = x;
+          return e;
+        }
+        function btn(x, c, f, l) {
+          var b = el("button", c, x);
+          b.onclick = f;
+          if (l) b.setAttribute("aria-label", l);
+          return b;
+        }
+        function icon(s) {
+          var e = el(
+            "i",
+            "ti i " + s,
+            s == "err" ? "\uEA39" : s == "warn" ? "\uE7BA" : "\uE73E",
+          );
+          e.setAttribute("role", "img");
+          e.setAttribute("aria-label", s == "err" ? "Error" : "Warning");
+          return e;
+        }
+        function names(m) {
+          var a = m.map(function (x) {
+            return x.n;
+          });
+          return a.length < 2
+            ? a[0]
+            : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+        }
+        function start(it, which) {
+          var q = which || it.models.slice(),
+            n = q.length,
+            k = 0;
+          run = { k: 0, n: n, now: q[0].n };
+          draw();
+          (function next() {
+            timer = setTimeout(function () {
+              var m = q[k];
+              if (m.n == it.fail) {
+                m.why = "The FBX file is damaged. Export it again.";
+                it.fail = "";
+              } else
+                it.models = it.models.filter(function (x) {
+                  return x != m;
+                });
+              k++;
+              if (k < n) {
+                run = { k: k, n: n, now: q[k].n };
+                draw();
+                next();
+              } else {
+                run = null;
+                var bad = it.models.some(function (x) {
+                  return x.why;
+                });
+                if (bad) {
+                  it.sev = "err";
+                }
+                if (!it.models.length)
+                  items = items.filter(function (x) {
+                    return x != it;
+                  });
+                say(
+                  (bad ? n - 1 : n) +
+                    " of " +
+                    n +
+                    " models reimported." +
+                    (bad ? "" : " Your import settings were kept."),
+                );
+                draw();
+              }
+            }, 900);
+          })();
+        }
+        function row(it) {
+          var r = el("div", "r"),
+            h = el("div", "h"),
+            b = el("div");
+          h.append(icon(it.sev), b);
+          var act = el("div"),
+            more = it.src || (it.models && it.models.length > 1);
+          if (it.models) {
+            var bad = it.models.filter(function (x) {
+                return x.why;
+              }),
+              n = it.models.length;
+            b.append(
+              el(
+                "div",
+                "",
+                bad.length && bad.length == n
+                  ? names(bad) + " could not be reimported"
+                  : n == 1
+                    ? it.models[0].n + " needs to be imported again"
+                    : n + " models need to be imported again",
+              ),
+            );
+            b.append(
+              el(
+                "div",
+                "c",
+                run
+                  ? "Importing " +
+                      run.now +
+                      " (" +
+                      (run.k + 1) +
+                      " of " +
+                      run.n +
+                      ")"
+                  : bad.length == n
+                    ? bad[0].why
+                    : names(it.models) +
+                      ". Their settings are in an older format; your choices are kept.",
+              ),
+            );
+            if (run) {
+              var p = el("div", "p"),
+                f = el("i");
+              f.style.width = Math.round(((run.k + 0.5) / run.n) * 100) + "%";
+              p.append(f);
+              b.append(p);
+            } else
+              act.append(
+                btn(
+                  bad.length == n
+                    ? "Try again"
+                    : n == 1
+                      ? "Reimport"
+                      : "Reimport all",
+                  "act",
+                  function (e) {
+                    e.stopPropagation();
+                    it.models.forEach(function (x) {
+                      x.why = "";
+                    });
+                    start(it);
+                  },
+                ),
+              );
+          } else {
+            b.append(el("div", "", it.t), el("div", "c", it.c));
+            act.append(
+              btn(it.a, "act", function (e) {
+                e.stopPropagation();
+                say(
+                  it.a.replace("\u2026", "") +
+                    ": opens the place that fixes it.",
+                );
+              }),
+            );
+          }
+          h.append(act);
+          if (more && !run) {
+            var c = btn(
+              "",
+              "sub arrow",
+              null,
+              open[it.id] ? "Show less" : "Show more",
+            );
+            h.classList.add("can");
+            h.onclick = function () {
+              open[it.id] = !open[it.id];
+              draw();
+            };
+            c.setAttribute("aria-expanded", !!open[it.id]);
+            c.append(el("i", "ti", open[it.id] ? "\uE70E" : "\uE70D"));
+            h.append(c);
+          } else h.append(el("span"));
+          r.append(h);
+          if (open[it.id] && more && !run) {
+            var x = el("div");
+            if (it.src) {
+              var d = el("div", "m"),
+                s = el("pre", "src");
+              s.innerHTML = it.src;
+              d.append(s);
+              x.append(d);
+            } else
+              it.models.forEach(function (m) {
+                var l = el("div", "m"),
+                  t = el("div", "n");
+                t.append(el("div", "", m.n), el("div", "c", m.why || m.f));
+                l.append(
+                  t,
+                  btn("Reimport", "act", function () {
+                    start(it, [m]);
+                  }),
+                  btn(
+                    "\u2026",
+                    "sub arrow",
+                    function () {
+                      say(
+                        "Menu: Show in Content Explorer selects " + m.n + ".",
+                      );
+                    },
+                    "More",
+                  ),
+                );
+                x.append(l);
+              });
+            r.append(x);
+          }
+          return r;
+        }
+        function draw() {
+          var L = document.getElementById("list"),
+            B = document.getElementById("bar"),
+            e = 0,
+            w = 0;
+          L.replaceChildren();
+          B.replaceChildren();
+          items.forEach(function (i) {
+            i.sev == "err" ? e++ : w++;
+          });
+          document.getElementById("tab").textContent =
+            "Problems" + (e + w ? " " + (e + w) : "");
+          if (!items.length) {
+            var z = el("div", "e");
+            z.append(
+              icon("ok"),
+              el("div", "", "No problems"),
+              el(
+                "div",
+                "c",
+                "Everything in the project can be read and cooked.",
+              ),
+            );
+            L.append(z);
+            return;
+          }
+          [
+            ["err", e, "error"],
+            ["warn", w, "warning"],
+          ].forEach(function (k) {
+            if (!k[1]) return;
+            var b = btn("", "sub", function () {
+              hide[k[0]] = !hide[k[0]];
+              draw();
+            });
+            b.setAttribute("aria-pressed", !hide[k[0]]);
+            var i = icon(k[0]);
+            i.style.fontSize = "14px";
+            i.style.marginRight = "6px";
+            b.append(
+              i,
+              document.createTextNode(
+                k[1] + " " + k[2] + (k[1] > 1 ? "s" : ""),
+              ),
+            );
+            B.append(b);
+          });
+          if (scene) {
+            var q = btn("Check scripts", "sub", function () {
+              say("Every script was checked again.");
+            });
+            q.style.marginLeft = "auto";
+            B.append(q);
+          }
+          items.forEach(function (i) {
+            if (!hide[i.sev]) L.append(row(i));
+          });
+        }
+        [0, 1].forEach(function (n) {
+          document.getElementById("s" + n).onclick = function () {
+            scene = n;
+            [0, 1].forEach(function (j) {
+              document
+                .getElementById("s" + j)
+                .setAttribute("aria-pressed", j == n);
+            });
+            reset();
+            draw();
+          };
+        });
+        reset();
+        draw();
+      })();
+    </script>
+  </body>
+</html>

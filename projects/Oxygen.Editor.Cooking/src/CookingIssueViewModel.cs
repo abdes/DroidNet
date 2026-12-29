@@ -5,7 +5,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Cooking;
@@ -32,8 +31,8 @@ public sealed partial class CookingIssueViewModel(DiagnosticRecord diagnostic, s
     /// <summary>Gets how many diagnostics this issue summarizes.</summary>
     public int Count => this.count;
 
-    /// <summary>Gets the count badge's text.</summary>
-    public string CountText => string.Create(CultureInfo.CurrentCulture, $"×{this.count}");
+    /// <summary>Gets the badge that counts the summarized diagnostics; empty for a single one.</summary>
+    public string Badge => this.count > 1 ? string.Create(CultureInfo.CurrentCulture, $"×{this.count}") : string.Empty;
 
     /// <summary>Gets the issue as plain text for copying: the message, how many places, the scope and every place.</summary>
     public string CopyText
@@ -52,29 +51,14 @@ public sealed partial class CookingIssueViewModel(DiagnosticRecord diagnostic, s
         }
     }
 
-    /// <summary>Gets visibility of the count badge.</summary>
-    public Visibility CountVisibility => this.count > 1 ? Visibility.Visible : Visibility.Collapsed;
-
     /// <summary>Gets what the row says under the message: the scope and the kinds of asset it applies to.</summary>
     public string Caption => string.Join(" · ", new[] { this.Scope, string.Join(", ", this.Places.Select(static place => place.Kind).Where(static kind => kind is not null).Distinct(StringComparer.Ordinal)) }.Where(static part => !string.IsNullOrWhiteSpace(part)));
-
-    /// <summary>Gets visibility of the caption.</summary>
-    public Visibility CaptionVisibility => string.IsNullOrWhiteSpace(this.Caption) ? Visibility.Collapsed : Visibility.Visible;
-
-    /// <summary>Gets visibility of the error icon.</summary>
-    public Visibility ErrorVisibility => this.Rank == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-    /// <summary>Gets visibility of the warning icon.</summary>
-    public Visibility WarningVisibility => this.Rank == 1 ? Visibility.Visible : Visibility.Collapsed;
-
-    /// <summary>Gets visibility of the information icon.</summary>
-    public Visibility InfoVisibility => this.Rank == 2 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Gets the available action's label.</summary>
     public string ActionLabel => this.Diagnostic.SuggestedAction?.Label ?? string.Empty;
 
-    /// <summary>Gets visibility for a supported property navigation action; a summary has no single target.</summary>
-    public Visibility ActionVisibility => this.count == 1 && string.Equals(this.Diagnostic.SuggestedAction?.ActionId, "Cook.GoToProperty", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Gets a value indicating whether the action leads to a property; a summary has no single target.</summary>
+    public bool HasAction => this.count == 1 && string.Equals(this.Diagnostic.SuggestedAction?.ActionId, "Cook.GoToProperty", StringComparison.Ordinal);
 
     /// <summary>Gets the sort rank: errors, then warnings, then the rest.</summary>
     internal int Rank => this.Diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Fatal ? 0 : this.Diagnostic.Severity == DiagnosticSeverity.Warning ? 1 : 2;

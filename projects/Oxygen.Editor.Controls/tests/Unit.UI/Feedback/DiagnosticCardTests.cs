@@ -28,13 +28,13 @@ internal sealed class DiagnosticCardTests : VisualUserInterfaceTests
     [DataRow(1, "Bun")]
     [DataRow(3, "Bun, Cheese and Sauce")]
     [DataRow(5, "Bun, Cheese, Sauce and 2 more")]
-    public void PreviewOf_NamesFewItemsAndCountsTheRest(int count, string expected)
-        => _ = DiagnosticCard.PreviewOf(Materials[..count], 3).Should().Be(expected);
+    public void Summarize_NamesFewItemsAndCountsTheRest(int count, string expected)
+        => _ = FindingItems.Summarize(Materials[..count], 3).Should().Be(expected);
 
     [TestMethod]
     public Task ACardWithManyItemsExpandsToShowEveryOne() => EnqueueAsync(async () =>
     {
-        var card = new DiagnosticCard { Severity = DiagnosticCardSeverity.Warning, Message = "Sampling is not imported.", Details = Materials };
+        var card = new DiagnosticCard { Severity = FindingSeverity.Warning, Message = "Sampling is not imported.", Details = Materials };
         await LoadTestContentAsync(new Grid { Width = 280, Children = { card } }).ConfigureAwait(true);
         var preview = card.FindDescendant<TextBlock>(text => string.Equals(text.Name, "PART_Preview", StringComparison.Ordinal))!;
         var expand = card.FindDescendant<Button>(button => string.Equals(button.Name, "PART_Expand", StringComparison.Ordinal))!;
@@ -66,8 +66,8 @@ internal sealed class DiagnosticCardTests : VisualUserInterfaceTests
     public Task TheSeverityIsTheBackgroundAndTheAccessibleName() => EnqueueAsync(async () =>
     {
         var info = new DiagnosticCard { Message = "Noted." };
-        var warning = new DiagnosticCard { Severity = DiagnosticCardSeverity.Warning, Message = "Dropped." };
-        var error = new DiagnosticCard { Severity = DiagnosticCardSeverity.Error, Message = "Failed." };
+        var warning = new DiagnosticCard { Severity = FindingSeverity.Warning, Message = "Dropped." };
+        var error = new DiagnosticCard { Severity = FindingSeverity.Error, Message = "Failed." };
         await LoadTestContentAsync(new StackPanel { Width = 280, Children = { info, warning, error } }).ConfigureAwait(true);
 
         var backgrounds = new[] { info, warning, error }

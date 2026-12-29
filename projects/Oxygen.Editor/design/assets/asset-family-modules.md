@@ -307,8 +307,8 @@ and the pipeline implements it (`IScriptLibrary`), as LivePreview implements
 - LivePreview: `NativeScriptAnalyzer : IScriptAnalyzer`;
   `RuntimeScriptProblem : ScriptProblem` (slot node, index and hook);
   `IRuntimeProblemSource` extends `IAssetProblemSource`.
-- The Problems panel aggregates every `IAssetProblemSource` and presents each
-  problem by its type.
+- The [Problems panel](../application/problems-panel.md) aggregates every
+  `IAssetProblemSource` and shows a row for each cause, by the problems' type.
 
 ### 5.5 Files on disk
 
@@ -738,7 +738,7 @@ each fact once and checks it on every way in.
 Each family owns its diagnostic codes under its prefix (`OXE.SCRIPT.`,
 `OXE.INPUT.`, `OXE.MATERIAL.`) and its problem type (`ScriptProblem`,
 `InputProblem`). The Problems panel aggregates every `IAssetProblemSource` and
-presents each problem by its type. Tests assert codes, never messages.
+shows a row for each cause. Tests assert codes, never messages.
 
 ## 13. Dependency Rules
 

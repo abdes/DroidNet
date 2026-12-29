@@ -162,11 +162,12 @@ and the `SceneInstanceComponent.Source` docs follow.
 
 ### Problems
 
-`ProblemsViewModel` adds Retarget on `UnresolvedReferenceProblem`: the asset
-picker filtered to the field's asset type, searching for the broken name's stem,
-then one `RelocationEdit` that rewrites the written text with `ToReference`,
-committed as an Undo step. A checkbox, on by default, lists the other unresolved
-references with the same written text and includes them in that edit.
+The unresolved references with one written text are one row of the
+[Problems panel](../application/problems-panel.md). _Pick another…_, on the row
+for all of them and on each place for one, opens the asset picker filtered to
+the field's asset type, searching for the broken name's stem. One
+`RelocationEdit` then rewrites the written text with `ToReference`, committed as
+an Undo step.
 
 ### Play and Live Preview
 
@@ -201,15 +202,14 @@ slice produces SVG mockups in the editor's style before any of them is built.
 Drawn in the editor's dark theme, from the views they extend. Each mockup's
 notes state its decisions and their reasons; open it to read them.
 
-| Command              | Mockup                                                       | Extends                                                     |
-| -------------------- | ------------------------------------------------------------ | ----------------------------------------------------------- |
-| Add library          | [add-library](mockups/add-library.svg)                       | `ContentMountsView`, `MountPlacementView`                   |
-| Package commands     | [asset-package-commands](mockups/asset-package-commands.svg) | `AssetsView` Import flyout, asset and folder context menus  |
-| Export package       | [asset-package-export](mockups/asset-package-export.svg)     | Grouped list with the Problems panel's headers, in a dialog |
-| Import package       | [asset-package-import](mockups/asset-package-import.svg)     | The same list                                               |
-| Replace with library | [asset-package-replace](mockups/asset-package-replace.svg)   | The same list                                               |
-| Retarget             | [problems-retarget](mockups/problems-retarget.svg)           | `ProblemsView` details, `AssetPicker`                       |
-| Build pak            | [build-pak](mockups/build-pak.svg)                           | `AssetsView` Cook flyout, Cooking panel runs                |
+| Command              | Mockup                                                       | Extends                                                    |
+| -------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| Add library          | [add-library](mockups/add-library.svg)                       | `ContentMountsView`, `MountPlacementView`                  |
+| Package commands     | [asset-package-commands](mockups/asset-package-commands.svg) | `AssetsView` Import flyout, asset and folder context menus |
+| Export package       | [asset-package-export](mockups/asset-package-export.svg)     | A list grouped under headers, in a dialog                  |
+| Import package       | [asset-package-import](mockups/asset-package-import.svg)     | The same list                                              |
+| Replace with library | [asset-package-replace](mockups/asset-package-replace.svg)   | The same list                                              |
+| Build pak            | [build-pak](mockups/build-pak.svg)                           | `AssetsView` Cook flyout, Cooking panel runs               |
 
 ## Decisions
 
@@ -220,7 +220,8 @@ notes state its decisions and their reasons; open it to read them.
   any order.
 - **A shared library is saved on this machine by default.** Its location is a
   machine fact; `Project.oxy` is the default only for a file inside the project.
-- **Retarget offers every reference with the same text, checked.** One rename
-  breaks them together, so one pick repairs them, with one Undo.
+- **Every reference with the same text is repaired together.** One rename breaks
+  them together, so one pick repairs them, with one Undo. Each place can also be
+  given another asset on its own.
 - **Build pak cooks first.** A pak of a stale cook would ship old content
   silently.
