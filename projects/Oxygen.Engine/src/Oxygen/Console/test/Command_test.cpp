@@ -88,6 +88,33 @@ NOLINT_TEST_F(ConsoleCommandTest, LineRunsCommandWithTypedArguments)
   EXPECT_EQ(named.output, "xxx");
 }
 
+//! Code arrives as it was typed, also after another command.
+NOLINT_TEST_F(ConsoleCommandTest, VerbatimParameterTakesTheLineAsTyped)
+{
+  auto command = EchoCommand();
+  command.params = {
+    CommandParam {
+      .name = "text",
+      .type = ParamType::kString,
+      .required = true,
+      .verbatim = true,
+    },
+  };
+  command.handler
+    = [](const CommandArgs& args, const CommandContext&) -> CommandResult {
+    return CommandResult::Success(args.GetString("text"));
+  };
+  ASSERT_NE(registry_.Register(std::move(command)).get(), 0U);
+
+  const auto code = console_.Execute("  test.echo  text=\"a;b\"; #c 'd'  ");
+  const auto second = console_.Execute("cvar.list; test.echo f(\"x\")");
+  const auto missing = console_.Execute("test.echo");
+
+  EXPECT_EQ(code.output, "text=\"a;b\"; #c 'd'");
+  EXPECT_EQ(second.output, "f(\"x\")");
+  EXPECT_EQ(missing.status, ExecutionStatus::kInvalidArguments);
+}
+
 //! Bad arguments, unknown names and handler failures are reported as results.
 NOLINT_TEST_F(ConsoleCommandTest, ReportsFailures)
 {

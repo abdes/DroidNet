@@ -2,7 +2,7 @@
 
 - **Purpose:** What scripts are for, and which design says what.
 - **Status:** Partly built. Each design says what it lacks.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [The idea](#the-idea) · [What belongs here](#what-belongs-here) ·
 [The designs](#the-designs)
@@ -45,26 +45,27 @@ flowchart LR
 This folder says **what a script means and does while the game runs**. The rest
 is said elsewhere:
 
-| Question                                             | Where                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------- |
-| How does a Lua file become an asset?                 | [Cooking scripts](../cooking/scripts.md)                  |
-| How do the nodes of a cooked scene get scripts?      | [Scripts of a scene](../cooking/scene-scripts.md)         |
-| What does a cooked script hold, and what of it runs? | [Script asset](../content/script-asset.md)                |
-| When does a frame reach which phase?                 | [The frame](../engine/frame.md)                           |
-| How is a function added to `oxygen`?                 | [Bindings](../../src/Oxygen/Scripting/Bindings/README.md) |
+| Question                                             | Where                                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| How does a Lua file become an asset?                 | [Cooking scripts](../cooking/scripts.md)                               |
+| How do the nodes of a cooked scene get scripts?      | [Scripts of a scene](../cooking/scene-scripts.md)                      |
+| What does a cooked script hold, and what of it runs? | [Script asset](../content/script-asset.md)                             |
+| When does a frame reach which phase?                 | [The frame](../engine/frame.md)                                        |
+| How is a function added to `oxygen`?                 | [The script API in the code](../../src/Oxygen/Scripting/Api/README.md) |
 
 ## The designs
 
-| Subject                                         | It says                                                              |
-| ----------------------------------------------- | -------------------------------------------------------------------- |
-| [Script instances](script-instances.md)         | What a script may do, when it is called, and how it ends             |
-| [Script parameters](script-parameters.md)       | How a script says what can be set on it, and how it reads the values |
-| [Starting scripts](starting-scripts.md)         | How the scripts of a loaded scene get ready to run                   |
-| [Reloading scripts](reloading-scripts.md)       | How a saved file reaches the running game                            |
-| [Script diagnostics](script-diagnostics.md)     | How a problem of a script is told                                    |
-| [Checking scripts](checking-scripts.md)         | How a mistake is found before the script runs                        |
-| [The script API](script-api.md)                 | What all functions of `oxygen` have in common, and what is in it     |
-| [Events](script-events.md)                      | How scripts tell each other something, and how they hear the keys    |
-| [Scripts and the scene](scene-scripting-api.md) | What a script can do with nodes, cameras, lights and the sky         |
-| [Scripts and content](content-scripting-api.md) | What a script can do with materials and geometry                     |
-| [Scripts and physics](physics-scripting-api.md) | What a script can do with bodies, joints and shapes                  |
+| Subject                                           | It says                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| [Script instances](script-instances.md)           | What a script may do, when it is called, and how it ends             |
+| [Script parameters](script-parameters.md)         | How a script says what can be set on it, and how it reads the values |
+| [Starting scripts](starting-scripts.md)           | How the scripts of a loaded scene get ready to run                   |
+| [Reloading scripts](reloading-scripts.md)         | How a saved file reaches the running game                            |
+| [Script diagnostics](script-diagnostics.md)       | How a problem of a script is told                                    |
+| [Checking scripts](checking-scripts.md)           | How a mistake is found before the script runs                        |
+| [The script API](script-api.md)                   | What all functions of `oxygen` have in common, and what is in it     |
+| [Making the script API](script-api-generation.md) | How a C++ function becomes one that scripts can call                 |
+| [Events](script-events.md)                        | How scripts tell each other something, and how they hear the keys    |
+| [Scripts and the scene](scene-scripting-api.md)   | What a script can do with nodes, cameras, lights and the sky         |
+| [Scripts and content](content-scripting-api.md)   | What a script can do with materials and geometry                     |
+| [Scripts and physics](physics-scripting-api.md)   | What a script can do with bodies, joints and shapes                  |

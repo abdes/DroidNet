@@ -28,7 +28,6 @@ local script = oxygen.script {
 local scene = oxygen.scene
 local assets = oxygen.assets
 local input = oxygen.input
-local otime = oxygen.time
 local log = oxygen.log
 local omath = oxygen.math
 
@@ -40,15 +39,11 @@ local function valid(node)
 end
 
 local function node_tag(node)
-  if not valid(node) then
+  local id = node ~= nil and node.runtime_id
+  if not id then
     return "dead"
   end
-  local id = node:runtime_id()
-  return string.format(
-    "%s[sid=%d idx=%d]",
-    node:get_name() or "?",
-    id.scene_id or -1,
-    id.node_index or -1)
+  return string.format("%s[sid=%d idx=%d]", node.name, id.scene_id, id.node_index)
 end
 
 -- Binds `material` to the only surface of `node`'s procedural geometry.
@@ -96,19 +91,19 @@ end
 
 local function toggle_orb(self)
   if valid(self.orb) then
-    scene.destroy_node(self.orb)
+    oxygen.scene:destroy(self.orb)
     self.orb = nil
     log.info("showcase: companion orb destroyed")
     return
   end
 
-  self.orb = scene.create_node("CompanionOrb", self.node)
+  self.orb = scene:create("CompanionOrb", self.node)
   if not valid(self.orb) then
     log.error("showcase: failed to create companion orb")
     return
   end
 
-  self.orb:set_local_position(omath.vec3(2.0, 0.5, 0.0))
+  self.orb.local_position = vector.create(2.0, 0.5, 0.0)
   local orb_geo = assets.create_procedural_geometry("sphere", {
     latitude_segments = 12,
     longitude_segments = 16,
@@ -173,7 +168,7 @@ local function pulse_scale(self, dt)
     local t = self.pulse_timer / kPulseSeconds
     s = 1.0 + math.sin((1.0 - t) * 12.0) * 0.12
   end
-  self.node:set_local_scale(omath.vec3(s, s, s))
+  self.node.local_scale = vector.create(s, s, s)
 end
 
 function script.on_start(self)
@@ -198,8 +193,7 @@ function script.on_start(self)
   wire_input(self)
 end
 
-function script.on_gameplay(self, dt_seconds)
-  local dt = otime.delta_seconds and otime.delta_seconds() or dt_seconds
+function script.on_gameplay(self, dt)
   pulse_scale(self, dt)
   if not self.moving then
     return
@@ -212,14 +206,14 @@ function script.on_gameplay(self, dt_seconds)
 
   self.bounce_phase = self.bounce_phase + dt * (1.25 + self.speed * 0.2)
   local y = math.sin(self.bounce_phase) * self.params.bounce_amplitude
-  self.node:set_local_position(omath.vec3(0.0, y, 0.0))
+  self.node.local_position = vector.create(0.0, y, 0.0)
 
   if valid(self.orb) then
     self.orb_phase = self.orb_phase + dt * 1.8
     local radius = 1.8
     local ox = math.cos(self.orb_phase) * radius
     local oz = math.sin(self.orb_phase) * radius
-    self.orb:set_local_position(omath.vec3(ox, 0.6, oz))
+    self.orb.local_position = vector.create(ox, 0.6, oz)
     self.orb:rotate(omath.quat_from_euler_xyz(angle * 0.5, -angle, 0.0), true)
   end
 end

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "ScriptingModule_slot_helpers.h"
 #include "ScriptingModule_test_fixture.h"
 #include <fmt/format.h>
 
@@ -37,6 +38,7 @@
 #include <Oxygen/Platform/Input.h>
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Platform/Types.h>
+#include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -61,11 +63,11 @@ local conn = oxygen.input.on_action(speed_up, oxygen.input.edges.triggered, func
 if conn == nil then
   error("expected connection object")
 end
-if not conn:connected() then
+if not conn.connected then
   error("expected connected listener")
 end
 conn:disconnect()
-if conn:connected() then
+if conn.connected then
   error("expected disconnected listener")
 end
 
@@ -108,12 +110,12 @@ input_once_conn = oxygen.input.once_action(
 if input_once_conn == nil then
   error("once_action should return connection")
 end
-if not input_once_conn:connected() then
+if not input_once_conn.connected then
   error("once_action connection should be connected after registration")
 end
 
 input_once_conn:disconnect()
-if input_once_conn:connected() then
+if input_once_conn.connected then
   error("once_action connection should disconnect cleanly")
 end
 )lua" },
@@ -316,6 +318,93 @@ end
     .chunk_name = ScriptChunkName { "input_on_action_by_asset_check" },
   });
   EXPECT_TRUE(checked.ok) << checked.message;
+}
+
+//! An error in the listener of an action is a diagnostic like that of a hook.
+//! It names the line, the node, the slot, and the action as its author does.
+NOLINT_TEST_F(InputBindingsTest, FailingActionListenerIsADiagnosticOfItsSlot)
+{
+  using platform::InputSlots;
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  auto diagnostics = std::vector<ScriptDiagnostic> {};
+  static_cast<void>(module.AddDiagnosticHandler(
+    [&diagnostics](const ScriptDiagnostic& diagnostic) -> void {
+      diagnostics.push_back(diagnostic);
+    }));
+
+  const auto key = data::AssetKey::FromVirtualPath("/Content/Jump.oiact");
+  const auto scene = MakeSceneWithExecutableSlot("failing-listener",
+    CompileSlotExecutable(fmt::format(R"lua(
+local script = oxygen.script {{}}
+local function leap()
+  error("no legs")
+end
+function script.on_start(_self)
+  oxygen.input.on_action("{}", oxygen.input.edges.triggered, function()
+    leap()
+  end)
+end
+return script
+)lua",
+                            data::to_string(key)),
+      SlotTestHash(0x4C454150ULL)));
+  ASSERT_NE(scene, nullptr);
+
+  const auto jump = std::make_shared<oxygen::input::Action>(
+    "Jump", oxygen::input::ActionValueType::kBool, key);
+  const auto pressed = std::make_shared<oxygen::input::ActionTriggerPressed>();
+  pressed->MakeExplicit();
+  const auto mapping = std::make_shared<oxygen::input::InputActionMapping>(
+    jump, InputSlots::Space);
+  mapping->AddTrigger(pressed);
+  const auto gameplay
+    = oxygen::input::MakeCodeContext("Test/Scripting", "gameplay");
+  gameplay->AddMapping(mapping);
+  gameplay->HandleInput(InputSlots::Space,
+    platform::KeyEvent(time::PhysicalTime { std::chrono::steady_clock::now() },
+      platform::kInvalidWindowId,
+      platform::input::KeyInfo(platform::Key::kSpace, false),
+      platform::ButtonState::kPressed));
+  static_cast<void>(gameplay->Update(time::CanonicalDuration {}));
+  ASSERT_TRUE(jump->IsTriggered());
+
+  using Tag = engine::internal::EngineTagFactory;
+  engine::FrameContext context;
+  context.SetScene(observer_ptr { scene.get() });
+  context.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
+  context.SetInputSnapshot(
+    std::make_shared<const oxygen::input::InputSnapshot>(std::vector { jump }),
+    Tag::Get());
+  context.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
+
+  // The action stays triggered, and the script that stopped does not hear it
+  // again.
+  RunSlotHooks(module, context);
+  RunSlotHooks(module, context);
+
+  ASSERT_EQ(diagnostics.size(), 1U);
+  const auto& diagnostic = diagnostics.front();
+  EXPECT_EQ(diagnostic.code, DiagnosticCode::kRuntimeError);
+  EXPECT_EQ(diagnostic.message, "no legs");
+  const auto span = diagnostic.PrimarySpan();
+  ASSERT_NE(span, nullptr);
+  EXPECT_EQ(span->begin.line, 4U);
+  if (!diagnostic.slot) {
+    FAIL() << "the diagnostic names no slot";
+  }
+  EXPECT_EQ(diagnostic.slot->node, "script-node");
+  EXPECT_EQ(diagnostic.slot->slot_index, 0U);
+  EXPECT_EQ(diagnostic.slot->hook, "listener of input action Jump (triggered)");
+  EXPECT_THAT(diagnostic.notes, ::testing::SizeIs(1U));
+
+  // The frame has it too, on one line. The engine keeps the module.
+  const auto errors = context.GetErrors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors.front().kind, engine::FrameErrorKind::kContentFailure);
+  EXPECT_THAT(errors.front().message,
+    ::testing::EndsWith("(in listener of input action Jump (triggered), node "
+                        "\"script-node\", slot 1)"));
 }
 
 //! `oxygen.input.value` gives an action's value this frame by its type: a

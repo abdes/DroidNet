@@ -4,7 +4,7 @@
   and how it asks what is at a place.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -81,12 +81,12 @@ _ray_, _sweep_ and _overlap_ in
 
 ### Parts
 
-| Part                                                                                          | It decides                                           | It refuses to                  |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------ |
-| [Physics functions](../../src/Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingPack.cpp) | Whether the values make sense, and which phase it is | Remember bodies                |
-| [Physics calls](../../src/Oxygen/PhysicsModule/ScenePhysics.h)                                | What may be asked of a node                          | Move a crate without saying so |
-| [Physics module](../../src/Oxygen/PhysicsModule/PhysicsModule.h)                              | Which body belongs to which node                     | Let two movers share an object |
-| [Backend](../physics/physics-backends.md)                                                     | Whether a body, a joint or a shape is still there    | Trust what it is given         |
+| Part                                                                        | It decides                                           | It refuses to                  |
+| --------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------ |
+| [Physics functions](../../src/Oxygen/Scripting/Api/Physics/BindingPack.cpp) | Whether the values make sense, and which phase it is | Remember bodies                |
+| [Physics calls](../../src/Oxygen/PhysicsModule/ScenePhysics.h)              | What may be asked of a node                          | Move a crate without saying so |
+| [Physics module](../../src/Oxygen/PhysicsModule/PhysicsModule.h)            | Which body belongs to which node                     | Let two movers share an object |
+| [Backend](../physics/physics-backends.md)                                   | Whether a body, a joint or a shape is still there    | Trust what it is given         |
 
 The checks are made before the simulation sees a value. Some are made a second
 time by the backend, because C++ code can also be wrong.
@@ -300,7 +300,7 @@ The code departs from this design in these places:
   into a node ([#268](https://github.com/abdes/DroidNet/issues/268)).
 - **`set_material_params` changes everything.** What is left out of the table
   goes back to its usual value, against the
-  [rule for settings](script-api.md#three-kinds-of-answers)
+  [rule for settings](script-api.md#what-a-script-is-told)
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **`is_valid` says yes for a body that is gone**, for joints and all other
   handles too ([#268](https://github.com/abdes/DroidNet/issues/268)).

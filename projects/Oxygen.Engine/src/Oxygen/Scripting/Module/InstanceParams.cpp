@@ -16,8 +16,8 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
+#include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
-#include <Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeBindings.h>
 #include <Oxygen/Scripting/Module/InstanceParams.h>
 
 namespace oxygen::scripting::detail {

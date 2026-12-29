@@ -4,7 +4,7 @@
   it.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-23
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -218,8 +218,6 @@ The code departs from this design in these places:
 - **A script has two names.** While it runs, it is `/Content/Scripts/crane.lua`.
   If it cannot be compiled or reloaded, it is the full path on the disk
   ([#246](https://github.com/abdes/DroidNet/issues/246)).
-- **An error in a listener is only a line in the log (G5)**, without node, slot
-  and place ([#239](https://github.com/abdes/DroidNet/issues/239)).
 
 ## Decisions
 
@@ -236,11 +234,37 @@ The code departs from this design in these places:
 ## Limits
 
 - **A script that was compiled as `optimized`** has no names of variables. Its
-  errors still name the line.
+  errors still name the line, and it is not told that a phase is wrong.
 - **Only the first line** of several under one another is marked, except for one
   span in each text, which is drawn along the margin.
 
+- **A trace and the counts of a profile** know only the functions that
+  [ScriptApiCodeGen](../../src/Oxygen/Scripting/Tools/ScriptApiCodeGen/README.md)
+  binds. The time of the others is in the line that calls them.
+
 ## Reference
+
+### Looking into a running game
+
+A name can be a part of the name of a node or of its script.
+
+| Command or setting           | What it does                                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `scripting.list [frames]`    | Shows the scripts, their state, and the time that each takes in a frame                                          |
+| `scripting.inspect <name>`   | Shows the parameters, the fields of `self`, and the variables of the file                                        |
+| `scripting.restart <name>`   | Ends an instance and starts it anew, also after an error                                                         |
+| `scripting.run <luau>`       | Runs a text in the next gameplay phase and shows its value. What it defines stays for the next time              |
+| `scripting.api <text>`       | Finds what scripts can use, by its name or its description                                                       |
+| `scripting.events [name]`    | Shows who listens to an event, and how often it was heard                                                        |
+| `scripting.trace [function]` | Writes to the log who calls a function, and with what. `seconds=` and `lines=` say when it ends                  |
+| `scripting.profile [frames]` | Shows the lines that take the most time, and the functions that are called most                                  |
+| `scripting.memory [collect]` | Shows the memory of each script                                                                                  |
+| `scripting.time_limit_ms`    | How long one call into a script may take, until it is stopped with an error. 5000 at first; 0 is without a limit |
+
+Whatever a script does, these commands end, and write only so much. While none
+of them measures, scripts run as fast as without them.
+
+### A diagnostic in JSON
 
 ```json
 {

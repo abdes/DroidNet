@@ -28,13 +28,13 @@ protected:
 
   void CreateGameSceneHierarchy()
   {
-    const auto json = GetGameSceneJson();
+    const auto json = std::string(GetGameSceneJson());
     scene_ = GetFactory().CreateFromJson(json, "GameScene");
     ASSERT_NE(scene_, nullptr);
     CreateQuery();
   }
 
-  std::string GetGameSceneJson()
+  static auto GetGameSceneJson() -> std::string_view
   {
     return R"({
         "metadata": {
@@ -108,7 +108,9 @@ NOLINT_TEST_F(
   auto query_result = query_->FindFirstByPath(result, "GameWorld/Player1");
   // Assert: Should find Player1 node
   EXPECT_TRUE(query_result);
-  ASSERT_TRUE(result.has_value());
+  if (!result) {
+    FAIL() << "no node was found";
+  }
   EXPECT_EQ(result->GetName(), "Player1");
 }
 
@@ -123,7 +125,9 @@ NOLINT_TEST_F(SceneQueryPathTest, FindFirstByPath_WithDeepPath_FindsCorrectNode)
     = query_->FindFirstByPath(result, "GameWorld/Player1/Weapon");
   // Assert: Should find the weapon node
   EXPECT_TRUE(query_result);
-  ASSERT_TRUE(result.has_value());
+  if (!result) {
+    FAIL() << "no node was found";
+  }
   EXPECT_EQ(result->GetName(), "Weapon");
 }
 
@@ -165,13 +169,17 @@ NOLINT_TEST_F(SceneQueryPathTest, FindFirstByPath_WithRootPath_FindsRoot)
   auto query_result = query_->FindFirstByPath(result, "Level1");
   // Assert: Should find Level1 root
   EXPECT_TRUE(query_result);
-  ASSERT_TRUE(result.has_value());
+  if (!result) {
+    FAIL() << "no node was found";
+  }
   EXPECT_EQ(result->GetName(), "Level1");
   // Act: Find the other root node
   query_result = query_->FindFirstByPath(result, "UI");
   // Assert: Should find UI root
   EXPECT_TRUE(query_result);
-  ASSERT_TRUE(result.has_value());
+  if (!result) {
+    FAIL() << "no node was found";
+  }
   EXPECT_EQ(result->GetName(), "UI");
 }
 
@@ -185,7 +193,9 @@ NOLINT_TEST_F(
   std::optional<SceneNode> player1_node;
   [[maybe_unused]] auto _
     = query_->FindFirst(player1_node, NodeNameEquals("Player1"));
-  ASSERT_TRUE(player1_node.has_value());
+  if (!player1_node) {
+    FAIL() << "no node was found";
+  }
   // Act: Find weapon within Player1 scope using relative path
   query_->AddToTraversalScope(*player1_node);
   std::optional<SceneNode> scoped_weapon;
@@ -199,12 +209,31 @@ NOLINT_TEST_F(
   // Assert: Both should find weapons but scoped search is more efficient
   EXPECT_TRUE(scoped_query_result);
   EXPECT_TRUE(full_scope_query_result);
-  ASSERT_TRUE(scoped_weapon.has_value());
-  ASSERT_TRUE(full_scope_weapon.has_value());
+  if (!scoped_weapon) {
+    FAIL() << "no node was found";
+  }
+  if (!full_scope_weapon) {
+    FAIL() << "no node was found";
+  }
   EXPECT_EQ(scoped_weapon->GetName(), "Weapon");
   EXPECT_EQ(full_scope_weapon->GetName(), "Weapon");
   // Should be the same weapon node
   EXPECT_EQ(scoped_weapon->GetHandle(), full_scope_weapon->GetHandle());
+}
+
+//! Counting finds as many nodes as collecting, and refuses the same patterns.
+NOLINT_TEST_F(SceneQueryPathTest, CountByPath_CountsWhatCollectByPathFinds)
+{
+  CreateGameSceneHierarchy();
+  for (const auto* const pattern :
+    { "**/Weapon", "**", "Level1/*", "Nobody" }) {
+    std::vector<SceneNode> found;
+    ASSERT_TRUE(query_->CollectByPath(found, pattern));
+    const auto counted = query_->CountByPath(pattern);
+    EXPECT_TRUE(counted);
+    EXPECT_EQ(counted.nodes_matched, found.size()) << pattern;
+  }
+  EXPECT_FALSE(query_->CountByPath("Level1/Player1/\\z"));
 }
 
 //! Handles malformed path patterns gracefully (should not crash, returns error)
@@ -394,7 +423,9 @@ NOLINT_TEST_F(
   std::optional<SceneNode> player1_node;
   [[maybe_unused]] auto _
     = query_->FindFirst(player1_node, NodeNameEquals("Player1"));
-  ASSERT_TRUE(player1_node.has_value());
+  if (!player1_node) {
+    FAIL() << "no node was found";
+  }
   // Act: Collect all equipment within Player1 scope
   std::vector<SceneNode> scoped_equipment;
   query_->AddToTraversalScope(*player1_node);
@@ -428,12 +459,16 @@ NOLINT_TEST_F(
   std::optional<SceneNode> player1_node;
   [[maybe_unused]] auto _1
     = query_->FindFirst(player1_node, NodeNameEquals("Player1"));
-  ASSERT_TRUE(player1_node.has_value());
+  if (!player1_node) {
+    FAIL() << "no node was found";
+  }
 
   std::optional<SceneNode> player2_node;
   [[maybe_unused]] auto _2
     = query_->FindFirst(player2_node, NodeNameEquals("Player2"));
-  ASSERT_TRUE(player2_node.has_value());
+  if (!player2_node) {
+    FAIL() << "no node was found";
+  }
 
   // Act: Add multiple nodes to traversal scope
   std::vector<SceneNode> scope_nodes = { *player1_node, *player2_node };
@@ -572,7 +607,9 @@ NOLINT_TEST_F(
   const auto collect_result = query_->CollectByPath(nodes, "Root");
   // Assert: Should handle single node correctly
   EXPECT_TRUE(find_query_result);
-  ASSERT_TRUE(find_result.has_value());
+  if (!find_result) {
+    FAIL() << "no node was found";
+  }
   EXPECT_EQ(find_result->GetName(), "Root");
   EXPECT_TRUE(collect_result);
   EXPECT_THAT(nodes, SizeIs(1));

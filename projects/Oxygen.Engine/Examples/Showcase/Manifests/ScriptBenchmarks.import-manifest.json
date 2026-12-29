@@ -1,0 +1,86 @@
+{
+  "$schema": "oxygen.import-manifest.schema.json",
+  "schema_version": 2,
+  "project_root": "..",
+  "mounts": [
+    {
+      "name": "Showcase",
+      "kind": "Source",
+      "path": "Content"
+    }
+  ],
+  "max_in_flight_jobs": 1,
+  "jobs": [
+    {
+      "id": "/Showcase/Scenes/ScriptBenchmarks/measure.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/ScriptBenchmarks/measure.lua",
+      "virtual_path": "/Showcase/Scenes/ScriptBenchmarks/measure.oscript",
+      "name": "MeasureBenchmarks",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/ScriptBenchmarks/Core.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/ScriptBenchmarks/Core.lua",
+      "virtual_path": "/Showcase/Scenes/ScriptBenchmarks/Core.oscript",
+      "name": "CoreBenchmarks",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/ScriptBenchmarks/Scene.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/ScriptBenchmarks/Scene.lua",
+      "virtual_path": "/Showcase/Scenes/ScriptBenchmarks/Scene.oscript",
+      "name": "SceneBenchmarks",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.oscene",
+      "type": "scene-descriptor",
+      "source": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.scene.json",
+      "virtual_path": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.oscene",
+      "name": "script_benchmarks",
+      "depends_on": [
+        "/Showcase/Scenes/ScriptBenchmarks/measure.oscript",
+        "/Showcase/Scenes/ScriptBenchmarks/Core.oscript",
+        "/Showcase/Scenes/ScriptBenchmarks/Scene.oscript"
+      ]
+    },
+    {
+      "id": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.oscene#script-sidecar",
+      "type": "script-sidecar",
+      "name": "script_benchmarks_sidecar",
+      "target_scene_virtual_path": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.oscene",
+      "depends_on": [
+        "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.oscene",
+        "/Showcase/Scenes/ScriptBenchmarks/measure.oscript",
+        "/Showcase/Scenes/ScriptBenchmarks/Core.oscript",
+        "/Showcase/Scenes/ScriptBenchmarks/Scene.oscript"
+      ],
+      "bindings": [
+        {
+          "node_index": 1,
+          "slot_id": "1cf87704-9e0f-530f-964c-48293d459b57",
+          "script_virtual_path": "measure.oscript",
+          "execution_order": 0
+        },
+        {
+          "node_index": 2,
+          "slot_id": "b23b2729-58c3-5656-80d9-01dfd6f1720a",
+          "script_virtual_path": "Core.oscript",
+          "execution_order": 1
+        },
+        {
+          "node_index": 3,
+          "slot_id": "bfc33cb3-95f6-59bf-888a-de55acc11fb3",
+          "script_virtual_path": "Scene.oscript",
+          "execution_order": 2
+        }
+      ]
+    }
+  ]
+}

@@ -86,7 +86,7 @@ function on_scene_mutation()
       "proc/" .. kind,
     }
     for variant = 1, 5 do
-      local node = oxygen.scene.create_node(native .. "_" .. variant, nil)
+      local node = oxygen.scene:create(native .. "_" .. variant, nil)
       if geometries[variant] == nil or not node:renderable_set_geometry(geometries[variant]) then
         error("canonical procedural route failed: " .. native .. "_" .. variant)
       end
@@ -132,24 +132,22 @@ NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationNodeRotationsAreMathQuaternions)
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local omath = oxygen.math
-  local source = oxygen.scene.create_node("Source", nil)
-  local target = oxygen.scene.create_node("Target", nil)
-  local turn = omath.quat_from_euler_xyz(0, 0, omath.deg_to_rad(90))
-  source:set_local_rotation(turn)
+  local source = oxygen.scene:create("Source", nil)
+  local target = oxygen.scene:create("Target", nil)
+  local turn = omath.quat_from_euler_xyz(0, 0, math.rad(90))
+  source.local_rotation = turn
   -- World rotations are valid only once the scene updates its transforms;
   -- the local rotation goes through the same quaternion push.
-  local read = source:get_local_rotation()
-  local ahead = omath.rotate_vec3(read, vector.create(1, 0, 0))
+  local read = source.local_rotation
+  local ahead = read * vector.create(1, 0, 0)
   if not omath.near_equal(ahead, vector.create(0, 1, 0)) then
-    error("rotate_vec3 of a node rotation is wrong")
+    error("a vector turned by a node rotation is wrong")
   end
-  if not omath.near_equal(omath.quat_mul(read, turn) * vector.create(1, 0, 0),
+  if not omath.near_equal(read * turn * vector.create(1, 0, 0),
       vector.create(-1, 0, 0)) then
-    error("quat_mul of a node rotation is wrong")
+    error("two node rotations in a row are wrong")
   end
-  if not target:set_local_rotation(source:get_local_rotation()) then
-    error("a node rotation cannot be given to a node")
-  end
+  target.local_rotation = source.local_rotation
 end
 )lua" },
     .chunk_name = ScriptChunkName { "node_rotations" },
@@ -191,7 +189,7 @@ function on_scene_mutation()
   }
   for _, request in ipairs(requests) do
     local geometry = oxygen.assets.create_procedural_geometry(request[2], request[3])
-    local node = oxygen.scene.create_node(request[1], nil)
+    local node = oxygen.scene:create(request[1], nil)
     if geometry == nil or not node:renderable_set_geometry(geometry) then
       error("named procedural options failed: " .. request[1])
     end
@@ -247,7 +245,7 @@ NOLINT_TEST_F(SceneBindingsTest,
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  local node = oxygen.scene.create_node("GeometryRejection", nil)
+  local node = oxygen.scene:create("GeometryRejection", nil)
   if node:renderable_set_geometry("proc/unknown") ~= false or node:has_renderable() then
     error("unknown token fabricated geometry")
   end
@@ -273,76 +271,6 @@ end
   ASSERT_FALSE(context.HasErrors());
 }
 
-NOLINT_TEST_F(
-  SceneBindingsTest, ExecuteScriptSceneBindingsExposeV1SceneModuleSurface)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-local scene = oxygen.scene
-if type(scene) ~= "table" then
-  error("expected oxygen.scene table")
-end
-local expected = {
-  "create_node", "destroy_node", "destroy_hierarchy", "reparent", "root_nodes",
-  "find_one", "find_many", "count", "exists", "query",
-  "has_environment", "get_environment", "ensure_environment", "clear_environment"
-}
-for i = 1, #expected do
-  local key = expected[i]
-  if type(scene[key]) ~= "function" then
-    error("expected scene." .. key .. " function")
-  end
-end
-
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_bindings_v1_surface" },
-  });
-
-  EXPECT_TRUE(result.ok) << result.message;
-}
-
-NOLINT_TEST_F(
-  SceneBindingsTest, ExecuteScriptSceneBindingsDoNotExportLegacySceneNames)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-local scene = oxygen.scene
-
-local function assert_legacy_removed(key)
-  local ok, value = pcall(function()
-    return scene[key]
-  end)
-  if ok then
-    if value ~= nil then
-      error("legacy scene." .. key .. " must be absent")
-    end
-    return
-  end
-  if type(value) ~= "string" or string.find(value, "removed in v1", 1, true) == nil then
-    error("legacy scene." .. key .. " unexpected error shape")
-  end
-end
-
-assert_legacy_removed("find")
-assert_legacy_removed("find_path")
-assert_legacy_removed("create")
-assert_legacy_removed("current")
-assert_legacy_removed("get_param")
-assert_legacy_removed("current_node")
-assert_legacy_removed("param")
-)lua" },
-    .chunk_name = ScriptChunkName { "scene_bindings_legacy_absence" },
-  });
-
-  EXPECT_TRUE(result.ok) << result.message;
-}
-
 NOLINT_TEST_F(SceneBindingsTest,
   OnSceneMutationSceneEnvironmentBindingsSupportSystemRoundtrip)
 {
@@ -353,7 +281,7 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local env = scene.ensure_environment()
+  local env = scene.environment
   if env == nil then error("missing env") end
 
   local fog = env:ensure_fog()
@@ -449,10 +377,9 @@ function on_scene_mutation()
   assert(env:remove_system("clouds") and not env:remove_system("clouds"))
   assert(not env:has_system("clouds") and clouds:get() == nil)
   assert(not clouds:set({ coverage = 0.1 }))
-  assert(scene.clear_environment())
-  assert(not scene.has_environment() and scene.get_environment() == nil)
-  assert(env:fog() == nil and env:ensure_fog() ~= nil)
-  assert(scene.has_environment())
+  for _, name in env:systems() do env:remove_system(name) end
+  assert(#scene.environment:systems() == 0 and env:fog() == nil)
+  assert(env:ensure_fog() ~= nil and #scene.environment:systems() == 1)
 end
 )lua" },
     .chunk_name = ScriptChunkName { "scene_environment_roundtrip" },
@@ -482,7 +409,7 @@ NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationSceneNodeScriptingBindingsWork)
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene.create_node("ScriptHost", nil)
+  local node = scene:create("ScriptHost", nil)
   if node == nil then error("node create failed") end
   if not node:attach_scripting() then error("attach_scripting failed") end
   if not node:has_scripting() then error("has_scripting false") end
@@ -541,7 +468,7 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene.create_node("ScriptHostStale", nil)
+  local node = scene:create("ScriptHostStale", nil)
   if node == nil then error("node create failed") end
   if not node:attach_scripting() then error("attach_scripting failed") end
 
@@ -593,7 +520,7 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene.create_node("RenderableHost", nil)
+  local node = scene:create("RenderableHost", nil)
   if node == nil then error("node create failed") end
 
   if not node:renderable_set_geometry("proc/cube") then
@@ -714,7 +641,7 @@ NOLINT_TEST_F(SceneBindingsTest,
 function on_scene_mutation()
   local assets = oxygen.assets
   local scene = oxygen.scene
-  local node = scene.create_node("RenderableUserdataHost", nil)
+  local node = scene:create("RenderableUserdataHost", nil)
   if node == nil then error("node create failed") end
 
   local geometry = assets.create_procedural_geometry("cube")
@@ -774,7 +701,7 @@ NOLINT_TEST_F(SceneBindingsTest,
 function on_scene_mutation()
   local assets = oxygen.assets
   local scene = oxygen.scene
-  local node = scene.create_node("RenderableWrongUserdataKinds", nil)
+  local node = scene:create("RenderableWrongUserdataKinds", nil)
   if node == nil then error("node create failed") end
 
   local geometry = assets.create_procedural_geometry("cube")
@@ -837,8 +764,8 @@ function on_scene_mutation()
   local scene = oxygen.scene
   phase = phase + 1
   if phase == 1 then
-    scene.create_node("QNode", nil)
-    q = scene.query("**")
+    scene:create("QNode", nil)
+    q = scene:query("**")
     if q == nil then error("query userdata expected") end
     return
   end
@@ -894,49 +821,7 @@ NOLINT_TEST_F(SceneBindingsTest,
 function on_scene_mutation()
   local scene = oxygen.scene
 
-  local light_node = scene.create_node("LightHostInvalidArgs", nil)
-  if light_node == nil then error("light node create failed") end
-  if not light_node:attach_directional_light({}) then
-    error("attach directional light failed")
-  end
-  if light_node:light_set_affects_world(1) ~= false then
-    error("light_set_affects_world should reject non-boolean")
-  end
-  assert(light_node:light_update({ intensity_lux = 1234, atmosphere_light_slot = "primary" }))
-  assert(not light_node:light_update({ intensity_lux = 9000, cascade_count = 0 }))
-  assert(light_node:light_get_intensity_lux() == 1234, "failed patch changed intensity")
-  assert(not light_node:light_update({ is_sun_light = true }), "removed sun flag accepted")
-  assert(not light_node:light_update({ decay_exponent = 2 }), "removed attenuation field accepted")
-  local other = scene.create_node("OtherLight", nil)
-  assert(other:attach_directional_light({ atmosphere_light_slot = "secondary" }))
-  assert(not other:light_update({ affects_world = false, atmosphere_light_slot = "primary" }))
-  assert(other:light_get_atmosphere_light_slot() == "secondary", "slot conflict partially applied")
-  assert(other:light_get_affects_world(), "slot conflict changed participation")
-  local spot = scene.create_node("AtomicSpot", nil)
-  assert(spot:attach_spot_light({ inner_cone_angle_radians = 0.2, outer_cone_angle_radians = 0.4 }))
-  assert(not spot:light_set_inner_cone_angle_radians(0.6))
-  assert(spot:light_set_cone_angles_radians(0.6, 0.8))
-  assert(math.abs(spot:light_get_inner_cone_angle_radians() - 0.6) < 0.0001)
-  assert(not spot:light_update({ luminous_flux_lm = 123, range = -1 }))
-  assert(spot:light_get_luminous_flux_lm() ~= 123, "invalid range partially applied")
-
-  local camera_node = scene.create_node("CameraHostInvalidArgs", nil)
-  if camera_node == nil then error("camera node create failed") end
-  if not camera_node:attach_perspective_camera({}) then
-    error("attach camera failed")
-  end
-  if camera_node:camera_set_perspective(1) ~= false then
-    error("camera_set_perspective should require table")
-  end
-  assert(camera_node:camera_get_perspective().aspect_mode == "auto")
-  assert(camera_node:camera_set_perspective({ aspect_mode = "fixed", aspect = 1.5 }))
-  assert(camera_node:camera_get_perspective().aspect_mode == "fixed")
-  assert(not camera_node:camera_set_perspective({ aspect_mode = "invalid", aspect = 2 }))
-  assert(camera_node:camera_get_perspective().aspect == 1.5)
-  assert(camera_node:camera_set_perspective({ aspect_mode = "auto" }))
-  assert(camera_node:camera_get_perspective().aspect == 1.5)
-
-  local script_node = scene.create_node("ScriptHostInvalidArgs", nil)
+  local script_node = scene:create("ScriptHostInvalidArgs", nil)
   if script_node == nil then error("script node create failed") end
   if not script_node:attach_scripting() then error("attach_scripting failed") end
   if not script_node:scripting_add_slot("scripts/invalid_args_slot.luau") then
@@ -979,18 +864,18 @@ NOLINT_TEST_F(SceneBindingsTest,
 function on_scene_mutation()
   local scene = oxygen.scene
 
-  local env = scene.ensure_environment()
+  local env = scene.environment
   local fog = env:ensure_fog()
   fog:set_max_opacity(0.33)
   if math.abs(fog:get_max_opacity() - 0.33) > 0.0001 then
     error("fog roundtrip failed")
   end
 
-  local world = scene.create_node("World", nil)
-  local player = scene.create_node("Player", world)
-  local enemy_a = scene.create_node("Enemy_A", world)
-  local enemy_b = scene.create_node("Enemy_B", world)
-  local light = scene.create_node("FillLight", world)
+  local world = scene:create("World", nil)
+  local player = scene:create("Player", world)
+  local enemy_a = scene:create("Enemy_A", world)
+  local enemy_b = scene:create("Enemy_B", world)
+  local light = scene:create("FillLight", world)
   if world == nil or player == nil or enemy_a == nil or enemy_b == nil or light == nil then
     error("node create failed")
   end
@@ -998,10 +883,8 @@ function on_scene_mutation()
   if not light:attach_point_light({}) then
     error("attach point light failed")
   end
-  if not light:light_set_luminous_flux_lm(2000.0) then
-    error("set luminous flux failed")
-  end
-  if math.abs(light:light_get_luminous_flux_lm() - 2000.0) > 0.0001 then
+  light.light.luminous_flux_lm = 2000.0
+  if math.abs(light.light.luminous_flux_lm - 2000.0) > 0.0001 then
     error("light luminous flux mismatch")
   end
 
@@ -1012,10 +895,10 @@ function on_scene_mutation()
     error("player geometry token mismatch")
   end
 
-  local all = scene.query("**"):all()
+  local all = scene:query("**"):all()
   local enemy_count = 0
   for i = 1, #all do
-    local name = all[i]:get_name()
+    local name = all[i].name
     if string.sub(name, 1, 6) == "Enemy_" then
       enemy_count = enemy_count + 1
     end
@@ -1024,10 +907,8 @@ function on_scene_mutation()
     error("enemy count mismatch")
   end
 
-  if not scene.reparent(enemy_a, player, true) then
-    error("reparent failed")
-  end
-  local parent = enemy_a:get_parent()
+  assert(enemy_a:set_parent(player))
+  local parent = enemy_a.parent
   if parent == nil or parent ~= player then
     error("enemy parent mismatch after reparent")
   end
@@ -1059,22 +940,22 @@ NOLINT_TEST_F(SceneBindingsTest, OnSceneMutationNodeCanBeTeleported)
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  local vec3 = oxygen.math.vec3
-  local node = oxygen.scene.create_node("Lift", nil)
+  local vec3 = vector.create
+  local node = oxygen.scene:create("Lift", nil)
   local turned = oxygen.math.quat_from_euler_xyz(0.0, 0.0, 1.0)
 
   assert(node:teleport(vec3(1, 2, 3), turned))
-  assert(node:get_local_position() == vec3(1, 2, 3))
-  assert(math.abs(node:get_local_rotation().z - turned.z) < 0.0001)
+  assert(node.local_position == vec3(1, 2, 3))
+  assert(math.abs(node.local_rotation.z - turned.z) < 0.0001)
 
   -- Without a rotation, it keeps the one that it has.
   assert(node:teleport(vec3(4, 5, 6)))
-  assert(node:get_local_position() == vec3(4, 5, 6))
-  assert(math.abs(node:get_local_rotation().z - turned.z) < 0.0001)
+  assert(node.local_position == vec3(4, 5, 6))
+  assert(math.abs(node.local_rotation.z - turned.z) < 0.0001)
 
-  assert(not node:teleport(vec3(0, 0, 0), "turned"))
-  assert(not node:teleport(vec3(0 / 0, 0, 0)))
-  assert(node:get_local_position() == vec3(4, 5, 6))
+  assert(not pcall(function() node:teleport(vec3(0, 0, 0), "turned") end))
+  assert(not pcall(function() node:teleport(vec3(0 / 0, 0, 0)) end))
+  assert(node.local_position == vec3(4, 5, 6))
 end
 )lua" },
     .chunk_name = ScriptChunkName { "scene_node_teleport" },
@@ -1104,12 +985,12 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local node = scene.create_node("MethodSurfaceNode", nil)
+  local node = scene:create("MethodSurfaceNode", nil)
   if node == nil then error("node create failed") end
 
   local expected = {
-    "attach_perspective_camera", "attach_orthographic_camera", "detach_camera", "has_camera",
-    "attach_directional_light", "attach_point_light", "attach_spot_light", "detach_light", "has_light",
+    "attach_perspective_camera", "attach_orthographic_camera", "detach_camera",
+    "attach_directional_light", "attach_point_light", "attach_spot_light", "detach_light",
     "renderable_set_geometry", "renderable_get_geometry", "renderable_set_material_override",
     "renderable_resolve_submesh_material", "renderable_get_surface_ids",
     "renderable_set_visibility_override", "renderable_set_casts_shadows_override",
@@ -1154,30 +1035,26 @@ NOLINT_TEST_F(SceneBindingsTest,
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local root = scene.create_node("ScopeRoot", nil)
-  local in_scope = scene.create_node("InScopeEnemy", root)
-  local out_scope = scene.create_node("OutScopeEnemy", nil)
+  local root = scene:create("ScopeRoot", nil)
+  local in_scope = scene:create("InScopeEnemy", root)
+  local out_scope = scene:create("OutScopeEnemy", nil)
   if root == nil or in_scope == nil or out_scope == nil then
     error("scope setup failed")
   end
 
-  local q = scene.query("**")
-  q:scope(root)
-  local scoped = q:all()
+  local q = scene:query("**")
+  local scoped = q:scope(root):all()
   local found_in_scope = false
   local found_out_scope = false
   for i = 1, #scoped do
-    local name = scoped[i]:get_name()
+    local name = scoped[i].name
     if name == "InScopeEnemy" then found_in_scope = true end
     if name == "OutScopeEnemy" then found_out_scope = true end
   end
   if not found_in_scope then error("scoped query missing in-scope node") end
   if found_out_scope then error("scoped query leaked out-of-scope node") end
 
-  q:clear_scope()
-  if q:count() < 3 then
-    error("clear_scope should restore full-scene query visibility")
-  end
+  assert(q:count() == 3, "a scope makes another query")
 end
 )lua" },
     .chunk_name = ScriptChunkName { "scene_query_scope_clear_scope_edges" },
@@ -1212,7 +1089,7 @@ function on_scene_mutation()
   local scene = oxygen.scene
   phase = phase + 1
   if phase == 1 then
-    stale = scene.create_node("WillExpire", nil)
+    stale = scene:create("WillExpire", nil)
     if stale == nil then error("failed to create stale candidate node") end
     return
   end
@@ -1220,10 +1097,7 @@ function on_scene_mutation()
   if phase == 2 then
     if stale == nil then error("missing stale handle") end
     if stale:is_alive() ~= false then error("stale node should be dead") end
-    local id = stale:runtime_id()
-    if type(id) ~= "table" then error("stale runtime_id should be table") end
-    if type(id.scene_id) ~= "number" then error("stale runtime_id.scene_id missing") end
-    if type(id.node_index) ~= "number" then error("stale runtime_id.node_index missing") end
+    assert(stale.runtime_id == nil and stale.name == nil)
   end
 end
 )lua" },
@@ -1268,15 +1142,15 @@ NOLINT_TEST_F(SceneBindingsTest, ActiveCameraSwitchesBetweenCameraNodes)
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
   local nodes = {}
-  for _, node in ipairs(oxygen.scene.root_nodes()) do
-    nodes[node:get_name()] = node
+  for _, node in ipairs(oxygen.scene:query("*"):all()) do
+    nodes[node.name] = node
   end
   local scene = oxygen.scene
-  assert(scene.active_camera():get_name() == "First", "initial camera")
-  assert(scene.set_active_camera(nodes.Second), "switch to a camera node")
-  assert(scene.active_camera():get_name() == "Second", "camera switched")
-  assert(not scene.set_active_camera(nodes.Plain), "plain node rejected")
-  assert(scene.active_camera():get_name() == "Second", "camera unchanged")
+  assert(scene.active_camera.name == "First", "initial camera")
+  assert(scene:set_active_camera(nodes.Second), "switch to a camera node")
+  assert(scene.active_camera.name == "Second", "camera switched")
+  assert(not scene:set_active_camera(nodes.Plain), "plain node rejected")
+  assert(scene.active_camera.name == "Second", "camera unchanged")
 end
 )lua" },
     .chunk_name = ScriptChunkName { "active_camera_switch" },
@@ -1347,13 +1221,13 @@ local crate
 function on_scene_mutation()
   frame = frame + 1
   if frame == 1 then
-    crate = oxygen.scene.create_node("Crate", nil)
-    assert(crate:set_local_position(vector.create(1, 0, 0)))
+    crate = oxygen.scene:create("Crate", nil)
+    crate.local_position = vector.create(1, 0, 0)
     assert(crate.world_position == nil, "made in this frame")
     assert(crate.world_rotation == nil and crate.world_scale == nil)
     assert(not crate:look_at(vector.create(0, 5, 0)))
   else
-    assert(crate:set_local_position(vector.create(7, 0, 0)))
+    crate.local_position = vector.create(7, 0, 0)
     assert(crate.world_position == vector.create(1, 0, 0), "moved in this frame")
     assert(crate.world_rotation ~= nil and crate.world_scale ~= nil)
     assert(crate:look_at(vector.create(0, 5, 0)))
@@ -1369,29 +1243,12 @@ NOLINT_TEST_F(SceneScriptTest, NewParentKeepsThePlaceOfThisFrame)
   Load(R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local ship = scene.create_node("Ship", nil)
-  local crate = scene.create_node("Crate", nil)
-  assert(ship:set_local_position(vector.create(10, 0, 0)))
-  assert(crate:set_local_position(vector.create(12, 0, 0)))
-  assert(scene.reparent(crate, ship, true))
+  local ship = scene:create("Ship", nil)
+  local crate = scene:create("Crate", nil)
+  ship.local_position = vector.create(10, 0, 0)
+  crate.local_position = vector.create(12, 0, 0)
+  assert(crate:set_parent(ship))
   assert(crate.local_position == vector.create(2, 0, 0))
-end
-)lua");
-  RunFrame();
-}
-
-NOLINT_TEST_F(SceneScriptTest, NodeWithChildrenIsNotRemovedAlone)
-{
-  Load(R"lua(
-function on_scene_mutation()
-  local scene = oxygen.scene
-  local ship = scene.create_node("Ship", nil)
-  local crate = scene.create_node("Crate", ship)
-  assert(ship:destroy() == false)
-  assert(scene.destroy_node(ship) == false)
-  assert(ship:is_alive() and crate:is_alive())
-  assert(crate:destroy() == true)
-  assert(ship:destroy() == true)
 end
 )lua");
   RunFrame();
@@ -1402,26 +1259,24 @@ NOLINT_TEST_F(SceneScriptTest, QueryFindsNothingBelowAPlaceThatIsGone)
   Load(R"lua(
 function on_scene_mutation()
   local scene = oxygen.scene
-  local quay = scene.create_node("Quay", nil)
-  local ship = scene.create_node("Ship", nil)
-  scene.create_node("Crate", quay)
-  scene.create_node("Crate", ship)
-  scene.create_node("Crate", ship)
+  local quay = scene:create("Quay", nil)
+  local ship = scene:create("Ship", nil)
+  scene:create("Crate", quay)
+  scene:create("Crate", ship)
+  scene:create("Crate", ship)
 
-  local on_ship = scene.query("**/Crate"):scope(ship)
-  local on_both = scene.query("**/Crate"):scope_many({ quay, ship })
+  local on_ship = scene:query("**/Crate"):scope(ship)
+  local on_both = scene:query("**/Crate"):scope(quay):scope(ship)
   assert(on_ship:count() == 2 and on_both:count() == 3)
 
-  assert(scene.destroy_hierarchy(ship))
+  assert(oxygen.scene:destroy(ship))
   assert(on_ship:count() == 0, "gone after it was given")
   assert(on_ship:first() == nil and not on_ship:any() and #on_ship:all() == 0)
   assert(on_both:count() == 1, "the quay is still there")
 
-  assert(scene.query("**/Crate"):scope(ship):count() == 0, "gone before")
-  assert(scene.query("**/Crate"):scope(nil):count() == 0)
-  assert(scene.query("**/Crate"):scope_many({}):count() == 0)
-  assert(on_ship:clear_scope():count() == 1, "the whole scene again")
-  assert(scene.query("**/Crate"):count() == 1)
+  assert(scene:query("**/Crate"):scope(ship):count() == 0, "gone before")
+  assert(scene:query("**/Crate"):scope(nil):count() == 0)
+  assert(scene:query("**/Crate"):count() == 1)
 end
 )lua");
   RunFrame();
@@ -1438,7 +1293,7 @@ NOLINT_TEST_F(SceneBindingsTest, EnvironmentOfASceneThatIsOverIsHarmless)
 local env, fog, sky_light, clouds, post
 function on_scene_mutation()
   if env == nil then
-    env = oxygen.scene.ensure_environment()
+    env = oxygen.scene.environment
     fog = env:ensure_fog()
     sky_light = env:ensure_sky_light()
     clouds = env:ensure_clouds()

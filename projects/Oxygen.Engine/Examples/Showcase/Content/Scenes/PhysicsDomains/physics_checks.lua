@@ -38,9 +38,7 @@ local script = oxygen.script {
 local input = oxygen.input
 local log = oxygen.log
 local physics = oxygen.physics
-local scene = oxygen.scene
-local vec3 = oxygen.math.vec3
-local rotate_vec3 = oxygen.math.rotate_vec3
+local vec3 = vector.create
 
 local TAG = "[physics-checks] "
 local LAMP_SURFACE = "146b1397-c3e0-bc20-fce3-c55e470b4086"
@@ -94,7 +92,7 @@ local function move_on(follower, body, dt)
     end
   end
   follower.last = follower.path(follower.time)
-  follower.node:set_local_position(follower.last)
+  follower.node.local_position = follower.last
 end
 
 --- True once, when enough was seen.
@@ -149,7 +147,7 @@ local function add_shelf(self)
     return
   end
   local offset = vec3(1.0, 0.0, 1.1)
-  shelf.top = self.params.shelf_post:get_local_position() + offset
+  shelf.top = self.params.shelf_post.local_position + offset
     + vec3(0.0, 0.0, 0.1)
   shelf.added = post:add_shape(shelf.shape, offset) or false
   self.params.shelf_plank:renderable_set_visibility_override(LAMP_SURFACE, true)
@@ -168,12 +166,12 @@ local function hand_over(self)
   local from = parcel.on_a and self.params.post_a or self.params.post_b
   local to = parcel.on_a and self.params.post_b or self.params.post_a
   local beside = vec3(parcel.on_a and -1.2 or 0.0, 0.0, 0.9)
-  parcel.expected = from:get_world_position()
-    + rotate_vec3(from:get_world_rotation(), beside * from:get_world_scale())
+  parcel.expected = from.world_position
+    + from.world_rotation * (beside * from.world_scale)
 
   -- Moved below the old parent, and given to the new one in the same frame.
-  self.params.parcel:set_local_position(beside)
-  scene.reparent(self.params.parcel, to, true)
+  self.params.parcel.local_position = beside
+  self.params.parcel:set_parent(to)
   parcel.on_a = not parcel.on_a
 end
 
@@ -181,7 +179,7 @@ local function check_parcel(self)
   if parcel.expected == nil then
     return
   end
-  local place = self.params.parcel:get_world_position()
+  local place = self.params.parcel.world_position
   if place == nil then
     return
   end
@@ -216,14 +214,14 @@ local function check_twins(self)
   end
   local since = time - twins.removed_at
   if since > 0.5 and twins.place == nil then
-    twins.place = self.params.twins:get_local_position()
-    twins.rotation = self.params.twins:get_local_rotation()
+    twins.place = self.params.twins.local_position
+    twins.rotation = self.params.twins.local_rotation
   elseif since > 0.75 then
     twins.reported = true
-    local rotation = self.params.twins:get_local_rotation()
+    local rotation = self.params.twins.local_rotation
     local turns = math.abs(rotation.z - twins.rotation.z)
       + math.abs(rotation.w - twins.rotation.w) > 0.01
-    local lifts = distance(self.params.twins:get_local_position(),
+    local lifts = distance(self.params.twins.local_position,
       twins.place) > 0.01
     report(self, self.params.twins_lamp,
       twins.before == 2 and turns ~= lifts,
@@ -254,7 +252,7 @@ local function check_teleport(self)
     teleport.speed = math.max(teleport.speed,
       distance(body:get_linear_velocity(), nowhere))
   end
-  local place = self.params.bystander:get_world_position()
+  local place = self.params.bystander.world_position
   if teleport.bystander ~= nil then
     teleport.pushed = math.max(teleport.pushed,
       distance(place, teleport.bystander))
@@ -274,7 +272,7 @@ local function check_teleport(self)
   teleport.bystander = teleport.bystander or place
   teleport.at = 3 - teleport.at
   teleport.waits = true
-  self.params.teleported_lift:set_local_position(teleport.bystander)
+  self.params.teleported_lift.local_position = teleport.bystander
   self.params.teleported_lift:teleport(teleport.places[teleport.at])
 end
 
@@ -288,7 +286,7 @@ function script.on_start(self)
     body_type = "kinematic",
     shape = { type = "box", half_extents = vec3(0.4, 0.4, 0.4) },
   })
-  local center = params.first_body:get_local_position()
+  local center = params.first_body.local_position
   first = follow(params.first_body, function(t)
     return center + vec3(math.cos(t * 2.0), math.sin(t * 2.0), 0.0)
   end)
@@ -298,7 +296,7 @@ function script.on_start(self)
       "a script makes a body in the first frame of a scene")
   end
 
-  local bottom = params.lift:get_local_position()
+  local bottom = params.lift.local_position
   lift = follow(params.lift, function(t)
     return bottom + vec3(0.0, 0.0, 1.5 * (1.0 - math.cos(t * 1.2)))
   end)
@@ -360,7 +358,7 @@ function script.on_scene_mutation(self, _dt)
   if self.turn_sun then
     self.turn_sun = false
     self.sun_on_arm = not self.sun_on_arm
-    scene.reparent(self.params.sun,
+    self.params.sun:set_parent(
       self.sun_on_arm and self.params.sun_arm or self.params.root, false)
     log.info(TAG .. "the sun "
       .. (self.sun_on_arm and "hangs on its arm" or "is off its arm"))

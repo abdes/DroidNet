@@ -29,7 +29,7 @@ def check(source: Path, requirements: Path, tests: bool) -> dict:
         environment = workspace / ".venv"
         if Path(sys.prefix).resolve() != environment.resolve():
             raise ValueError(f"Python must come from {environment}, not {sys.prefix}")
-        subprocess.run(
+        synchronized = subprocess.run(
             [
                 "uv",
                 "sync",
@@ -41,9 +41,17 @@ def check(source: Path, requirements: Path, tests: bool) -> dict:
                 "--no-python-downloads",
                 "--no-active",
             ],
-            check=True,
+            check=False,
             env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(environment)},
         )
+        if synchronized.returncode != 0:
+            # uv advises a plain `uv sync`. In the folder of a workspace member,
+            # that keeps the packages of this member and removes all others.
+            raise ValueError(
+                f"{environment} does not match uv.lock. Run "
+                f'`uv sync --project "{workspace}" --locked --no-active`, and not '
+                "a plain `uv sync`, which can remove what other tools need"
+            )
     else:
         inputs.extend(
             (
@@ -80,6 +88,7 @@ def check(source: Path, requirements: Path, tests: bool) -> dict:
         ("bindless_codegen", "src/Oxygen/Core/Tools/BindlessCodeGen"),
         ("unicode_codegen", "src/Oxygen/Content/Tools/UnicodeCodeGen"),
         ("scene_schema_codegen", "src/Oxygen/Data/Tools/SceneSchemaCodeGen"),
+        ("script_api_codegen", "src/Oxygen/Scripting/Tools/ScriptApiCodeGen"),
     ):
         module = importlib.import_module(name)
         if module.__file__ is None:

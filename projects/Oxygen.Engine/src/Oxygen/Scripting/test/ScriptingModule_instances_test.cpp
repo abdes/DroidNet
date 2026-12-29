@@ -117,9 +117,8 @@ return script
   protected:
     auto AttachWithProbe(ScriptingModule& module) -> void
     {
-      ASSERT_TRUE(AttachModule(module));
       ASSERT_TRUE(
-        module.RegisterBindingPack(std::make_shared<ProbeBindingPack>(log_)));
+        AttachModuleWith(module, std::make_shared<ProbeBindingPack>(log_)));
     }
 
     [[nodiscard]] auto Log() const -> const std::vector<std::string>&
@@ -311,7 +310,7 @@ local script = oxygen.script {
   },
 }
 function script:describe()
-  return self.node:get_name()
+  return self.node.name
 end
 function script.on_start(self)
   assert(self:describe() == "script-node", "self.node is not the owner")
@@ -434,7 +433,7 @@ local script = oxygen.script {
   },
 }
 function script.on_start(self)
-  assert(self.params.target:get_name() == "target-node",
+  assert(self.params.target.name == "target-node",
     "the node parameter is not its bound node")
   assert(self.params.unbound == nil, "an unbound node parameter is not nil")
   _G.__node_checked = true
@@ -685,8 +684,8 @@ local script = oxygen.script {}
 function script.on_start(self)
   oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
     function()
-      assert(oxygen.time.delta_seconds() ~= nil)
-      assert(oxygen.scene.find_one("script-node") ~= nil, "no scene")
+      assert(oxygen.time.delta_seconds ~= nil)
+      assert(oxygen.scene:query("script-node"):first() ~= nil, "no scene")
       oxygen.events.test_probe("loaded")
     end)
 end

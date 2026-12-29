@@ -3,7 +3,7 @@
 - **Purpose:** What a script may do, when the engine calls it, and how it ends.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-23
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -87,7 +87,7 @@ stateDiagram-v2
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------ |
 | [Scripting component](../../src/Oxygen/Scene/Scripting/ScriptingComponent.h) | Which slots a node has, with their code, order and values    | Run anything                         |
 | [Scripting module](../../src/Oxygen/Scripting/Module/ScriptingModule.h)      | Which instances there are, and when each hook runs           | Know where the code came from        |
-| [Events](../../src/Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h)    | Who hears an event, and to which instance a listener belongs | Call a listener of an ended instance |
+| [Events](../../src/Oxygen/Scripting/Bindings/EventRuntime.h)                 | Who hears an event, and to which instance a listener belongs | Call a listener of an ended instance |
 | [Input bridge](../../src/Oxygen/Scripting/Input/InputScriptEventBridge.h)    | Which event an input action becomes                          | Decide who may hear it               |
 
 The component is part of the scene and knows nothing of Lua. The module follows
@@ -121,7 +121,7 @@ end
 
 function Crane:on_gameplay(dt)
   self.angle += self.params.speed * dt
-  self.node:set_local_rotation(oxygen.math.quat_from_euler_xyz(0, 0, self.angle))
+  self.node.local_rotation = oxygen.math.quat_from_euler_xyz(0, 0, self.angle)
 end
 
 return Crane
@@ -257,9 +257,6 @@ The code departs from this design in these places:
   next one stops for good, the last one starts anew and loses what it knew, and
   its old instance is never told
   ([#237](https://github.com/abdes/DroidNet/issues/237)).
-- **An error in a listener is no diagnostic.** It stands in the log, and those
-  who [receive diagnostics](script-diagnostics.md#who-gets-it) hear nothing
-  ([#239](https://github.com/abdes/DroidNet/issues/239)).
 - **A script that another script puts on a node never runs.** Its slot is made,
   and nobody gets its code
   ([#240](https://github.com/abdes/DroidNet/issues/240)).

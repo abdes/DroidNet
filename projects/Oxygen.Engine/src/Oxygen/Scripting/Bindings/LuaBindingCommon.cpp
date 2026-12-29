@@ -22,7 +22,6 @@
 namespace oxygen::scripting::bindings {
 
 namespace {
-  constexpr const char* kRuntimeContextFieldName = "__oxgn_runtime_context";
   constexpr const char* kRuntimeContextMetatableName
     = "oxygen.scripting.runtime_context";
 
@@ -34,6 +33,14 @@ namespace {
   void LuaRuntimeContextDtor(lua_State* /*state*/, void* p)
   {
     static_cast<LuaRuntimeContext*>(p)->~LuaRuntimeContext();
+  }
+
+  //! Where the registry has the context. Almost every call of a script looks
+  //! for it, and an address is found faster than a text.
+  auto RuntimeContextKey() noexcept -> void*
+  {
+    static char key = 0;
+    return &key;
   }
 
   auto EnsureRuntimeContextMetatable(lua_State* state) -> void
@@ -49,7 +56,7 @@ namespace {
       return nullptr;
     }
 
-    lua_getfield(state, LUA_REGISTRYINDEX, kRuntimeContextFieldName);
+    lua_rawgetp(state, LUA_REGISTRYINDEX, RuntimeContextKey());
     if (lua_userdatatag(state, -1) != kTagRuntimeContext) {
       lua_pop(state, 1);
       return nullptr;
@@ -79,7 +86,7 @@ namespace {
       = std::construct_at(static_cast<LuaRuntimeContext*>(runtime_context_mem));
     luaL_getmetatable(state, kRuntimeContextMetatableName);
     lua_setmetatable(state, -2);
-    lua_setfield(state, LUA_REGISTRYINDEX, kRuntimeContextFieldName);
+    lua_rawsetp(state, LUA_REGISTRYINDEX, RuntimeContextKey());
     return observer_ptr { runtime_context };
   }
 

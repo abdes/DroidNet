@@ -18,7 +18,7 @@ local vehicle_api = oxygen.physics.vehicle
 
 local TAG = "[vehicle] "
 local LOG_INTERVAL_SECONDS = 1.0
-local NO_DRIVE = oxygen.math.vec3(0.0, 0.0, 0.0)
+local NO_DRIVE = vector.create(0.0, 0.0, 0.0)
 
 local since_log = 0.0
 local was_driven = false
@@ -54,7 +54,7 @@ function script.on_gameplay(self, dt)
     since_log = 0.0
     local state = vehicle_api.get_state(vehicle)
     if state ~= nil then
-      local place = self.node:get_local_position()
+      local place = self.node.local_position
       log.info(string.format(
         "%sforward=%.0f steering=%.0f brake=%.0f hand_brake=%.0f speed=%.2f "
           .. "grounded=%s at=(%.2f, %.2f, %.2f)",

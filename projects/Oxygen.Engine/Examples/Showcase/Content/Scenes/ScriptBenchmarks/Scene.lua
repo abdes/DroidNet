@@ -1,0 +1,230 @@
+local script = oxygen.script {}
+
+local benchmarks = {}
+local lamp, dark, light, other, search, camera
+local place, turn, step, one, still
+
+-- Adds `run(count)`, which does something `count` times.
+local function bench(name, run)
+  table.insert(benchmarks, { name = name, run = run })
+end
+
+function script.on_start(_self)
+  lamp = oxygen.scene:query("Lamp"):first()
+  dark = oxygen.scene:query("Dark"):first()
+  light = lamp.light
+  camera = lamp:attach_perspective_camera()
+  search = oxygen.scene:query("Dark")
+  other = oxygen.scene:query("Lamp"):first()
+  place = vector.create(1, 2, 3)
+  turn = oxygen.math.quat_from_euler_xyz(0, 0, 0.1)
+  step = vector.create(0, 0, 0)
+  one = vector.create(1, 1, 1)
+  still = oxygen.math.quat_from_euler_xyz(0, 0, 0)
+  oxygen.events.emit("bench.add", { module = "Scene", benchmarks = benchmarks },
+    { phase = "gameplay" })
+end
+
+-- The scene, nodes, lights and cameras so far. The rest follows as it is migrated.
+
+bench("Scene.active_camera", function(count)
+  for _ = 1, count do
+    local _ = oxygen.scene.active_camera
+  end
+end)
+bench("Scene:query(p):first()", function(count)
+  for _ = 1, count do
+    local _ = oxygen.scene:query("Dark"):first()
+  end
+end)
+bench("SceneQuery:first()", function(count)
+  for _ = 1, count do
+    local _ = search:first()
+  end
+end)
+bench("SceneQuery:count()", function(count)
+  for _ = 1, count do
+    local _ = search:count()
+  end
+end)
+bench("SceneNode:is_alive()", function(count)
+  for _ = 1, count do
+    lamp:is_alive()
+  end
+end)
+bench("SceneNode == SceneNode", function(count)
+  for _ = 1, count do
+    local _ = lamp == other
+  end
+end)
+bench("SceneNode.name", function(count)
+  for _ = 1, count do
+    local _ = lamp.name
+  end
+end)
+bench("SceneNode.parent", function(count)
+  for _ = 1, count do
+    local _ = lamp.parent
+  end
+end)
+bench("SceneNode.local_position", function(count)
+  for _ = 1, count do
+    local _ = dark.local_position
+  end
+end)
+bench("SceneNode.local_position = v", function(count)
+  for _ = 1, count do
+    dark.local_position = place
+  end
+end)
+bench("SceneNode.local_rotation", function(count)
+  for _ = 1, count do
+    local _ = dark.local_rotation
+  end
+end)
+bench("SceneNode.local_rotation = q", function(count)
+  for _ = 1, count do
+    dark.local_rotation = turn
+  end
+end)
+bench("SceneNode.world_position", function(count)
+  for _ = 1, count do
+    local _ = dark.world_position
+  end
+end)
+bench("SceneNode.local_scale", function(count)
+  for _ = 1, count do
+    local _ = dark.local_scale
+  end
+end)
+bench("SceneNode.local_scale = v", function(count)
+  for _ = 1, count do
+    dark.local_scale = one
+  end
+end)
+bench("SceneNode.world_rotation", function(count)
+  for _ = 1, count do
+    local _ = dark.world_rotation
+  end
+end)
+bench("SceneNode.world_scale", function(count)
+  for _ = 1, count do
+    local _ = dark.world_scale
+  end
+end)
+bench("SceneNode:set_local_transform(v, q, v)", function(count)
+  for _ = 1, count do
+    dark:set_local_transform(place, turn, one)
+  end
+end)
+bench("SceneNode:teleport(v)", function(count)
+  for _ = 1, count do
+    dark:teleport(place)
+  end
+end)
+bench("SceneNode:translate(v)", function(count)
+  for _ = 1, count do
+    dark:translate(step)
+  end
+end)
+bench("SceneNode:translate(v, false)", function(count)
+  for _ = 1, count do
+    dark:translate(step, false)
+  end
+end)
+bench("SceneNode:rotate(q)", function(count)
+  for _ = 1, count do
+    dark:rotate(still)
+  end
+end)
+bench("SceneNode:scale_by(v)", function(count)
+  for _ = 1, count do
+    dark:scale_by(one)
+  end
+end)
+bench("SceneNode:look_at(v)", function(count)
+  for _ = 1, count do
+    dark:look_at(place)
+  end
+end)
+bench("SceneNode.camera", function(count)
+  for _ = 1, count do
+    local _ = lamp.camera
+  end
+end)
+bench("Camera.fov_y", function(count)
+  for _ = 1, count do
+    local _ = camera.fov_y
+  end
+end)
+bench("Camera.fov_y = n", function(count)
+  for _ = 1, count do
+    camera.fov_y = 0.8
+  end
+end)
+bench("Camera:set({ two })", function(count)
+  for _ = 1, count do
+    camera:set({ near_plane = 0.5, far_plane = 500 })
+  end
+end)
+bench("SceneNode.light", function(count)
+  for _ = 1, count do
+    local _ = lamp.light
+  end
+end)
+bench("Light.kind", function(count)
+  for _ = 1, count do
+    local _ = light.kind
+  end
+end)
+bench("Light.range", function(count)
+  for _ = 1, count do
+    local _ = light.range
+  end
+end)
+bench("Light.shadow", function(count)
+  for _ = 1, count do
+    local _ = light.shadow
+  end
+end)
+bench("Light.range = n", function(count)
+  for _ = 1, count do
+    light.range = 6
+  end
+end)
+bench("Light.shadow = { one }", function(count)
+  for _ = 1, count do
+    light.shadow = { bias = 0.5 }
+  end
+end)
+bench("Light:set({ two })", function(count)
+  for _ = 1, count do
+    light:set({ range = 6, luminous_flux_lm = 900 })
+  end
+end)
+bench("Light:set({ six })", function(count)
+  for _ = 1, count do
+    light:set({
+      affects_world = true,
+      casts_shadows = true,
+      range = 6,
+      luminous_flux_lm = 900,
+      inner_cone_angle_radians = 0.4,
+      outer_cone_angle_radians = 0.6,
+    })
+  end
+end)
+bench("Light == Light", function(count)
+  local same = lamp.light
+  for _ = 1, count do
+    local _ = light == same
+  end
+end)
+bench("attach_point_light(), detach_light()", function(count)
+  for _ = 1, count do
+    dark:attach_point_light()
+    dark:detach_light()
+  end
+end)
+
+return script

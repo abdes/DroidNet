@@ -102,12 +102,12 @@ _Layer_ and _mask_ are explained in
 
 ### Parts
 
-| Part                                                                                         | Where          | It decides                             | It refuses to                     |
-| -------------------------------------------------------------------------------------------- | -------------- | -------------------------------------- | --------------------------------- |
-| [Backend events](../../src/Oxygen/Physics/System/IEventApi.h)                                | Physics        | Which pieces began or stopped touching | Know the scene, or call game code |
-| [Queries](../../src/Oxygen/Physics/System/IQueryApi.h)                                       | Physics        | What a ray, sweep or overlap finds     | Change anything                   |
-| [Physics module](../../src/Oxygen/PhysicsModule/PhysicsModule.h)                             | Physics module | Which objects touch, and who is told   | Tell anyone during a step         |
-| [Script events](../../src/Oxygen/Scripting/Bindings/Packs/Physics/PhysicsEventsBindings.cpp) | Scripting      | How a script receives an event         | Keep a state of its own           |
+| Part                                                                              | Where          | It decides                             | It refuses to                     |
+| --------------------------------------------------------------------------------- | -------------- | -------------------------------------- | --------------------------------- |
+| [Backend events](../../src/Oxygen/Physics/System/IEventApi.h)                     | Physics        | Which pieces began or stopped touching | Know the scene, or call game code |
+| [Queries](../../src/Oxygen/Physics/System/IQueryApi.h)                            | Physics        | What a ray, sweep or overlap finds     | Change anything                   |
+| [Physics module](../../src/Oxygen/PhysicsModule/PhysicsModule.h)                  | Physics module | Which objects touch, and who is told   | Tell anyone during a step         |
+| [Script events](../../src/Oxygen/Scripting/Api/Physics/PhysicsEventsBindings.cpp) | Scripting      | How a script receives an event         | Keep a state of its own           |
 
 The backend promises its events in the order in which they happened, from one
 world, with nothing lost. It collects them, because it finds contacts on several

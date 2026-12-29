@@ -45,7 +45,7 @@ local scene = oxygen.scene
 -- count, not from a sum, so the picture after a round is the one before it.
 local FRAMES_PER_ROUND = 120
 local METRES_PER_PIXEL = 0.01
-local MARKER_PLACE = omath.vec3(0.0, 0.0, 2.6)
+local MARKER_PLACE = vector.create(0.0, 0.0, 2.6)
 local MARKER_SIZE = 0.4
 local GROWTH_PER_NOTCH = 0.25
 
@@ -59,18 +59,18 @@ end
 
 local function place_marker(self)
   local size = MARKER_SIZE * (1.0 + GROWTH_PER_NOTCH * self.notches)
-  self.params.marker:set_local_position(omath.vec3(
+  self.params.marker.local_position = vector.create(
     MARKER_PLACE.x + self.drag_x * METRES_PER_PIXEL, MARKER_PLACE.y,
-    MARKER_PLACE.z - self.drag_y * METRES_PER_PIXEL))
-  self.params.marker:set_local_scale(omath.vec3(size, size, size))
+    MARKER_PLACE.z - self.drag_y * METRES_PER_PIXEL)
+  self.params.marker.local_scale = vector.create(size, size, size)
 end
 
 local function change_camera(self)
   self.is_at_side = not self.is_at_side
   local camera = self.is_at_side and self.params.side_camera
     or self.params.front_camera
-  if scene.set_active_camera(camera) then
-    say("camera " .. camera:get_name())
+  if scene:set_active_camera(camera) then
+    say("camera " .. camera.name)
   end
 end
 
@@ -105,8 +105,8 @@ end
 function script.on_gameplay(self, _dt_seconds)
   if self.is_turning then
     self.turned_frames = (self.turned_frames + 1) % FRAMES_PER_ROUND
-    self.params.turner:set_local_rotation(omath.quat_from_euler_xyz(0.0, 0.0,
-      self.turned_frames * 2.0 * math.pi / FRAMES_PER_ROUND))
+    self.params.turner.local_rotation = omath.quat_from_euler_xyz(0.0, 0.0,
+      self.turned_frames * 2.0 * math.pi / FRAMES_PER_ROUND)
   end
 
   local drag = input.value(self.params.drag)

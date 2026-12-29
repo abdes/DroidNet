@@ -9,18 +9,22 @@
 #include <string_view>
 #include <vector>
 
+#include <fmt/format.h>
+
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Input/InputSnapshot.h>
-#include <Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h>
+#include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
 
 namespace oxygen::scripting::input {
 
 namespace {
+  constexpr std::string_view kActionEventPrefix = "input.action.";
+
   //! Logging settings for one frame's edge events.
   struct EdgeEventLog {
     bool enabled { false };
@@ -32,7 +36,7 @@ namespace {
   auto QueueEdgeEvent(lua_State* state, const EdgeEventLog& log,
     const std::string_view action_key, const std::string_view edge) -> void
   {
-    std::string event_name("input.action.");
+    std::string event_name(kActionEventPrefix);
     event_name.append(action_key);
     event_name.push_back('.');
     event_name.append(edge);
@@ -65,6 +69,7 @@ auto InputScriptEventBridge::QueueActionEdgeEvents(lua_State* state,
   if (!snapshot) {
     return;
   }
+  snapshot_ = snapshot;
 
   // Scripts name actions by asset reference, so only actions hydrated from
   // assets raise events, one stream per asset key.
@@ -96,6 +101,23 @@ auto InputScriptEventBridge::QueueActionEdgeEvents(lua_State* state,
       QueueEdgeEvent(state, log, key_text, "value_updated");
     }
   }
+}
+
+auto InputScriptEventBridge::EventText(const std::string_view event_name) const
+  -> std::string
+{
+  if (snapshot_ != nullptr && event_name.starts_with(kActionEventPrefix)) {
+    const auto rest = event_name.substr(kActionEventPrefix.size());
+    const auto dot = rest.find('.');
+    for (const auto& key : snapshot_->GetActionKeys()) {
+      if (dot != std::string_view::npos
+        && data::to_string(key) == rest.substr(0, dot)) {
+        return fmt::format("input action {} ({})",
+          snapshot_->GetActionName(key), rest.substr(dot + 1));
+      }
+    }
+  }
+  return std::string(event_name);
 }
 
 auto InputScriptEventBridge::LogActionInventoryOnce(

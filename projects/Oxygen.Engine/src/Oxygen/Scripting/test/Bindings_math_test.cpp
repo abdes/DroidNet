@@ -23,11 +23,6 @@ NOLINT_TEST_F(MathBindingsTest, ExecuteScriptMathBindingsSupportEngineTypes)
 local m = oxygen.math
 local eps = 0.0001
 
-local d = m.deg_to_rad(180.0)
-if not m.near_equal(d, 3.14159265, eps) then
-  error("deg_to_rad failed")
-end
-
 local q = m.quat_from_euler_xyz(0.0, 0.0, 0.0)
 local e = m.euler_xyz_from_quat(q)
 if not m.near_equal(e.x, 0.0, eps) or not m.near_equal(e.y, 0.0, eps)
@@ -35,41 +30,41 @@ if not m.near_equal(e.x, 0.0, eps) or not m.near_equal(e.y, 0.0, eps)
   error("quat/euler conversion failed")
 end
 
-local v = m.vec3(1.0, 2.0, 3.0)
-local vr = m.rotate_vec3(q, v)
+local v = vector.create(1.0, 2.0, 3.0)
+local vr = q * v
 if not m.near_equal(v.x, vr.x, eps) or not m.near_equal(v.y, vr.y, eps)
    or not m.near_equal(v.z, vr.z, eps) then
-  error("rotate_vec3 failed")
+  error("quat * vector failed")
 end
 
-local t = m.vec3(1.0, 2.0, 3.0)
-local s = m.vec3(1.0, 1.0, 1.0)
+local t = vector.create(1.0, 2.0, 3.0)
+local s = vector.create(1.0, 1.0, 1.0)
 local mat = m.mat4_trs(t, m.quat(0.0, 0.0, 0.0, 1.0), s)
 if not m.is_finite(mat) then
   error("mat4_trs is not finite")
 end
 
 local id = m.mat4_identity()
-local combined = m.mat4_mul(id, mat)
+local combined = id * mat
 if not m.near_equal(combined, mat, eps) then
-  error("mat4_mul failed")
+  error("mat4 * mat4 failed")
 end
 
-local p = m.vec3(0.0, 0.0, 0.0)
+local p = vector.create(0.0, 0.0, 0.0)
 local pt = m.mat4_transform_point(mat, p)
 if not m.near_equal(pt.x, 1.0, eps) or not m.near_equal(pt.y, 2.0, eps)
    or not m.near_equal(pt.z, 3.0, eps) then
   error("mat4_transform_point failed")
 end
 
-local d0 = m.vec3(0.0, 0.0, -1.0)
+local d0 = vector.create(0.0, 0.0, -1.0)
 local dt = m.mat4_transform_direction(mat, d0)
 if not m.near_equal(dt.x, 0.0, eps) or not m.near_equal(dt.y, 0.0, eps)
    or not m.near_equal(dt.z, -1.0, eps) then
   error("mat4_transform_direction failed")
 end
 
-local view = m.mat4_look_at_rh(m.vec3(0.0, -5.0, 0.0), m.vec3(0.0, 0.0, 0.0))
+local view = m.mat4_look_at_rh(vector.create(0.0, -5.0, 0.0), vector.create(0.0, 0.0, 0.0))
 if not m.is_finite(view) then
   error("mat4_look_at_rh failed")
 end
@@ -127,11 +122,8 @@ local m = oxygen.math
 local q = m.quat(0.0, 0.0, 0.0, 1.0)
 local id = m.mat4_identity()
 
-local ok = pcall(function() m.quat_mul(q, 42) end)
-if ok then error("quat_mul should reject non-quat/non-vector") end
-
-ok = pcall(function() m.rotate_vec3(q, 42) end)
-if ok then error("rotate_vec3 should reject non-vector") end
+local ok, why = pcall(function() return q * 42 end)
+if ok or not string.find(why, "Quat.__mul: 'b' must be a Quat or a vector, and not number", 1, true) then error("quat * should reject non-quat/non-vector") end
 
 ok = pcall(function() m.mat4_transform_point(id, 42) end)
 if ok then error("mat4_transform_point should reject non-vector") end
@@ -139,26 +131,38 @@ if ok then error("mat4_transform_point should reject non-vector") end
 ok = pcall(function() m.mat4_transform_direction(id, 42) end)
 if ok then error("mat4_transform_direction should reject non-vector") end
 
-ok = pcall(function() m.mat4_look_at_rh(42, m.vec3(0.0, 0.0, 0.0)) end)
+ok = pcall(function() m.mat4_look_at_rh(42, vector.create(0.0, 0.0, 0.0)) end)
 if ok then error("mat4_look_at_rh should reject invalid eye") end
 
-ok = pcall(function() m.mat4_look_at_rh(m.vec3(0.0, 0.0, 0.0), 42) end)
+ok = pcall(function() m.mat4_look_at_rh(vector.create(0.0, 0.0, 0.0), 42) end)
 if ok then error("mat4_look_at_rh should reject invalid target") end
 
 ok = pcall(function() m.mat4_look_at_rh(
-  m.vec3(0.0, 0.0, 0.0),
-  m.vec3(0.0, 1.0, 0.0),
+  vector.create(0.0, 0.0, 0.0),
+  vector.create(0.0, 1.0, 0.0),
   42) end)
 if ok then error("mat4_look_at_rh should reject invalid up") end
 
-ok = pcall(function() m.mat4_trs(42, q, m.vec3(1.0, 1.0, 1.0)) end)
+ok = pcall(function() m.mat4_trs(42, q, vector.create(1.0, 1.0, 1.0)) end)
 if ok then error("mat4_trs should reject invalid translation") end
 
-ok = pcall(function() m.mat4_trs(m.vec3(0.0, 0.0, 0.0), q, 42) end)
+ok = pcall(function() m.mat4_trs(vector.create(0.0, 0.0, 0.0), q, 42) end)
 if ok then error("mat4_trs should reject invalid scale") end
 
 ok = pcall(function() m.is_finite("bad") end)
 if ok then error("is_finite should reject unsupported types") end
+
+ok = pcall(function() m.near_equal(1, vector.create(1.0, 1.0, 1.0)) end)
+if ok then error("near_equal should reject values of two types") end
+
+local message
+ok, message = pcall(function() m.normalize_angle_deg(0 / 0) end)
+if ok or not string.find(message, "oxygen.math.normalize_angle_deg: 'degrees' must be finite", 1, true) then
+  error("normalize_angle_deg should say that a number is not finite")
+end
+if m.is_finite(0 / 0) or m.is_finite(math.huge) then
+  error("is_finite should find what is not finite")
+end
 
 ok = pcall(function() m.near_equal("a", "b") end)
 if ok then error("near_equal should reject unsupported types") end
@@ -168,6 +172,25 @@ if ok then error("near_equal should reject unsupported types") end
 
   EXPECT_TRUE(result.ok) << result.message;
   EXPECT_EQ(result.stage, "ok");
+}
+
+//! Four zeros are no rotation. Its parts can still be read.
+NOLINT_TEST_F(MathBindingsTest, RefusesARotationThatIsNone)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+
+  const auto result = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+local zero = oxygen.math.quat(0, 0, 0, 0)
+assert(zero.w == 0)
+local ok, message = pcall(oxygen.math.quat_normalize, zero)
+assert(not ok and string.find(message, "'q' must not be zero in all its parts", 1, true), message)
+)lua" },
+    .chunk_name = ScriptChunkName { "zero_rotation" },
+  });
+
+  EXPECT_TRUE(result.ok) << result.message;
 }
 
 NOLINT_TEST_F(MathBindingsTest, ExecuteScriptMathBindingsScalars)
@@ -180,16 +203,8 @@ NOLINT_TEST_F(MathBindingsTest, ExecuteScriptMathBindingsScalars)
 local m = oxygen.math
 local eps = 0.0001
 
-if not m.near_equal(m.rad_to_deg(m.deg_to_rad(180.0)), 180.0, eps) then
-  error("rad_to_deg / deg_to_rad roundtrip failed")
-end
-
-if m.clamp01(-5.0) ~= 0.0 or m.clamp01(5.0) ~= 1.0 or m.clamp01(0.5) ~= 0.5 then
-  error("clamp01 failed")
-end
-
 -- Use 450 degrees (2.5 pi) to avoid atan2 jumping between +pi and -pi due to float precision
-local pi_half = m.deg_to_rad(90.0)
+local pi_half = math.rad(90.0)
 if not m.near_equal(m.normalize_angle_rad(5.0 * pi_half), pi_half, eps) then
   error("normalize_angle_rad failed")
 end
@@ -215,22 +230,18 @@ NOLINT_TEST_F(MathBindingsTest, ExecuteScriptMathBindingsVectorsAndQuats)
 local m = oxygen.math
 local eps = 0.0001
 
--- vec2
-local v2 = m.vec2(1.0, 2.0)
-if type(v2) ~= "vector" or v2.x ~= 1.0 or v2.y ~= 2.0 or v2.z ~= 0.0 then
-  error("vec2 failed")
-end
-
 -- vec4 properties & tostring
 local v4 = m.vec4(1.0, 2.0, 3.0, 4.0)
-if v4.x ~= 1.0 or v4.y ~= 2.0 or v4.z ~= 3.0 or v4.w ~= 4.0 or v4.invalid ~= nil then
+if v4.x ~= 1.0 or v4.y ~= 2.0 or v4.z ~= 3.0 or v4.w ~= 4.0 then
   error("vec4 index failed")
 end
 if not string.match(tostring(v4), "Vec4") then error("vec4 tostring failed") end
+if pcall(function() return v4.invalid end) then error("unknown part must be refused") end
+if pcall(function() v4.x = 5 end) then error("a value cannot be changed") end
 
 -- quat properties & tostring
 local q1 = m.quat(0.0, 0.0, 0.0, 1.0)
-if q1.x ~= 0.0 or q1.y ~= 0.0 or q1.z ~= 0.0 or q1.w ~= 1.0 or q1.invalid ~= nil then
+if q1.x ~= 0.0 or q1.y ~= 0.0 or q1.z ~= 0.0 or q1.w ~= 1.0 then
   error("quat index failed")
 end
 if not string.match(tostring(q1), "Quat") then error("quat tostring failed") end
@@ -268,16 +279,13 @@ local eps = 0.0001
 local q1 = m.quat_from_euler_xyz(0.0, 1.570796, 0.0)
 local q2 = m.quat_from_euler_xyz(1.570796, 0.0, 0.0)
 
--- quat * quat metamethod
-local q3 = q1 * q2
-local q3_fn = m.quat_mul(q1, q2)
-if not m.near_equal(q3, q3_fn, eps) then error("quat __mul quat failed") end
+-- quat * quat: first the one on the right
+local up = vector.create(0.0, 0.0, 1.0)
+if not m.near_equal((q1 * q2) * up, q1 * (q2 * up), eps) then error("quat __mul quat failed") end
 
 -- quat * vector metamethod
-local v = m.vec3(1.0, 0.0, 0.0)
-local vr1 = q1 * v
-local vr2 = m.rotate_vec3(q1, v)
-if not m.near_equal(vr1.x, vr2.x, eps) or not m.near_equal(vr1.y, vr2.y, eps) then
+local v = vector.create(1.0, 0.0, 0.0)
+if not m.near_equal(q1 * v, vector.create(0.0, 0.0, -1.0), eps) then
   error("quat __mul vec3 failed")
 end
 
@@ -286,11 +294,10 @@ local q_neg = -q1
 if not m.near_equal(q_neg.y, -q1.y, eps) then error("quat __unm failed") end
 
 -- mat4 * mat4 metamethod
-local m1 = m.mat4_trs(m.vec3(1.0, 0.0, 0.0), m.quat(0.0, 0.0, 0.0, 1.0), m.vec3(1.0, 1.0, 1.0))
-local m2 = m.mat4_trs(m.vec3(0.0, 1.0, 0.0), m.quat(0.0, 0.0, 0.0, 1.0), m.vec3(1.0, 1.0, 1.0))
-local m3 = m1 * m2
-local m3_fn = m.mat4_mul(m1, m2)
-if not m.near_equal(m3, m3_fn, eps) then error("mat4 __mul failed") end
+local m1 = m.mat4_trs(vector.create(1.0, 0.0, 0.0), m.quat(0.0, 0.0, 0.0, 1.0), vector.create(1.0, 1.0, 1.0))
+local m2 = m.mat4_trs(vector.create(0.0, 1.0, 0.0), m.quat(0.0, 0.0, 0.0, 1.0), vector.create(1.0, 1.0, 1.0))
+local moved = m.mat4_transform_point(m1 * m2, vector.zero)
+if not m.near_equal(moved, vector.create(1.0, 1.0, 0.0), eps) then error("mat4 __mul failed") end
 )lua" },
     .chunk_name = ScriptChunkName { "math_metamethods" },
   });

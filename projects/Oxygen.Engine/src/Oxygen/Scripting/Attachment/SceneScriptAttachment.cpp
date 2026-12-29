@@ -35,8 +35,10 @@
 #include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
 #include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Attachment/SceneScriptAttachment.h>
+#include <Oxygen/Scripting/Attachment/ScriptName.h>
 #include <Oxygen/Scripting/Attachment/ScriptOverrideCheck.h>
 #include <Oxygen/Scripting/Compilers/ScriptCompileKey.h>
 #include <Oxygen/Scripting/Execution/CompiledScriptExecutable.h>
@@ -158,12 +160,18 @@ namespace {
     [[nodiscard]] auto Diagnostic(const SceneScriptSlotOutcome& outcome,
       const DiagnosticCode code, std::string message) const -> ScriptDiagnostic
     {
+      auto notes = std::vector<std::string> {};
+      if (const auto script = outcome.script.IsNil()
+          ? nullptr
+          : loader_->GetScriptAsset(outcome.script, *asset_)) {
+        notes.push_back(fmt::format("script: {}", ScriptName(*script)));
+      }
       return ScriptDiagnostic {
         .severity = DiagnosticSeverity::kError,
         .code = code,
         .message = std::move(message),
         .labels = {},
-        .notes = {},
+        .notes = std::move(notes),
         .help = std::nullopt,
         .slot = SlotContext {
           .node = std::string(node_.GetName()),
@@ -173,12 +181,22 @@ namespace {
       };
     }
 
+    //! As the scripting module logs it, with the script in a note.
+    static auto Text(const ScriptDiagnostic& diagnostic) -> std::string
+    {
+      auto text = RenderText(diagnostic, SourceTextCache {});
+      if (text.ends_with('\n')) {
+        text.pop_back();
+      }
+      return text;
+    }
+
     auto Fail(SceneScriptSlotOutcome& outcome, const Slot* slot,
       std::string message) -> void
     {
       auto diagnostic = Diagnostic(
         outcome, DiagnosticCode::kAttachFailed, std::move(message));
-      LOG_F(ERROR, "{}", FormatSummary(diagnostic));
+      LOG_F(ERROR, "{}", Text(diagnostic));
       if (slot != nullptr) {
         (void)node_.GetScripting().MarkSlotCompilationFailed(
           *slot, diagnostic.message);
@@ -191,7 +209,7 @@ namespace {
     {
       auto diagnostic = Diagnostic(
         outcome, DiagnosticCode::kOverrideRejected, std::move(message));
-      LOG_F(WARNING, "{}", FormatSummary(diagnostic));
+      LOG_F(WARNING, "{}", Text(diagnostic));
       outcome.diagnostics.push_back(std::move(diagnostic));
     }
 
@@ -447,7 +465,7 @@ auto SceneScriptAttachment::Attach(const data::ComposedScene& composed,
     }
     auto node = created.at(node_index);
     if (!node.HasScripting() && !node.AttachScripting()) {
-      LOG_F(ERROR, "cannot attach scripting to node {}", node_index);
+      LOG_F(ERROR, "node \"{}\" cannot have scripts", node.GetName());
       continue;
     }
     auto attachment = NodeAttachment(loader_, resolver_, compiler_,

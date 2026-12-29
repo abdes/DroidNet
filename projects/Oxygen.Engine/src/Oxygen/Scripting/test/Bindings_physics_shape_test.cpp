@@ -33,7 +33,7 @@
 #include <Oxygen/Physics/Shape.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scene/Scene.h>
-#include <Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingsCommon.h>
+#include <Oxygen/Scripting/Api/Physics/PhysicsBindingsCommon.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -382,8 +382,8 @@ NOLINT_TEST_F(ScriptWithPhysicsTest, ShapeIsNamedByItsReference)
 local crate_shape, unknown = "{}", "{}"
 function on_gameplay()
   local scene, physics = oxygen.scene, oxygen.physics
-  local crate, barrel = scene.find_one("Crate"), scene.find_one("Barrel")
-  local sailor = scene.find_one("Sailor")
+  local crate, barrel = scene:query("Crate"):first(), scene:query("Barrel"):first()
+  local sailor = scene:query("Sailor"):first()
 
   assert(physics.body.attach(barrel, {{ shape = unknown }}) == nil, "not loaded")
   assert(physics.shape.create({{ shape = unknown }}) == nil)
@@ -420,9 +420,9 @@ function on_gameplay()
   local scene, physics = oxygen.scene, oxygen.physics
   if joint == nil then
     local hook = physics.body.attach(
-      scene.find_one("Hook"), { body_type = "dynamic" })
+      scene:query("Hook"):first(), { body_type = "dynamic" })
     local crate = physics.body.attach(
-      scene.find_one("Crate"), { body_type = "dynamic" })
+      scene:query("Crate"):first(), { body_type = "dynamic" })
     joint = physics.joint.create({
       type = "fixed",
       body_a_id = hook,

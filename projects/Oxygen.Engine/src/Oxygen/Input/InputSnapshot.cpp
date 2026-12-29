@@ -30,6 +30,7 @@ InputSnapshot::InputSnapshot(
       const auto t = a->GetFrameTransitions();
       actions_.push_back(Entry {
           .asset_key = a->GetAssetKey(),
+          .name = a->GetName(),
           .state = Action::State {
             .triggered = a->IsTriggered(),
             .ongoing = a->IsOngoing(),
@@ -209,6 +210,14 @@ auto InputSnapshot::GetActionKeys() const -> std::vector<data::AssetKey>
     keys.push_back(entry.asset_key);
   }
   return keys;
+}
+
+auto InputSnapshot::GetActionName(const data::AssetKey& action) const
+  -> std::string_view
+{
+  const auto* const entry = FindAction(action);
+  return entry != nullptr ? std::string_view { entry->name }
+                          : std::string_view {};
 }
 
 auto InputSnapshot::FindAction(const data::AssetKey& action) const

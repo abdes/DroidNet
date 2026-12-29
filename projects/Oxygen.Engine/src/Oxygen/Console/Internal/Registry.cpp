@@ -1024,15 +1024,55 @@ auto Registry::SetSourcePolicy(
   }
 }
 
+auto Registry::FindVerbatim(const std::string_view line) const
+  -> std::optional<VerbatimLine>
+{
+  constexpr auto kBlanks = std::string_view { " \t\r\n" };
+  const auto begin = line.find_first_not_of(kBlanks);
+  if (begin == std::string_view::npos) {
+    return std::nullopt;
+  }
+  auto rest = line.substr(begin);
+  const auto name = rest.substr(0, rest.find_first_of(kBlanks));
+  const auto command = commands_->Find(name);
+  if (command == nullptr || command->params.size() != 1
+    || !command->params.front().verbatim) {
+    return std::nullopt;
+  }
+  rest.remove_prefix(name.size());
+  const auto first = rest.find_first_not_of(kBlanks);
+  return VerbatimLine {
+    .command = std::string(name),
+    .parameter = command->params.front().name,
+    .text = first == std::string_view::npos
+      ? std::string {}
+      : std::string(
+          rest.substr(first, rest.find_last_not_of(kBlanks) - first + 1)),
+  };
+}
+
 auto Registry::Parse(const std::string_view line) const
   -> Result<std::vector<CommandInvocation>, CommandResult>
 {
-  const auto lines = Parser::SplitCommands(line);
+  const auto lines = FindVerbatim(line) ? std::vector { std::string(line) }
+                                        : Parser::SplitCommands(line);
   if (lines.empty()) {
     return Err(Failure(ExecutionStatus::kError, "empty command"));
   }
   auto invocations = std::vector<CommandInvocation> {};
   for (const auto& command_line : lines) {
+    if (const auto verbatim = FindVerbatim(command_line)) {
+      auto arguments = nlohmann::json::object();
+      if (!verbatim->text.empty()) {
+        arguments[verbatim->parameter] = verbatim->text;
+      }
+      auto invocation = commands_->BindJson(verbatim->command, arguments);
+      if (!invocation) {
+        return Err(std::move(invocation).error());
+      }
+      invocations.push_back(std::move(invocation).value());
+      continue;
+    }
     auto tokens = Parser::Tokenize(command_line);
     if (tokens.empty()) {
       return Err(Failure(ExecutionStatus::kError, "empty command"));

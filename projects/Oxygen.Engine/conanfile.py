@@ -431,6 +431,8 @@ class OxygenConan(ConanFile):
                     str(source / "src/Oxygen/Content/Tools/UnicodeCodeGen"),
                     "--editable",
                     str(source / "src/Oxygen/Data/Tools/SceneSchemaCodeGen"),
+                    "--editable",
+                    str(source / "src/Oxygen/Scripting/Tools/ScriptApiCodeGen"),
                 ],
                 check=True,
             )
@@ -453,6 +455,8 @@ class OxygenConan(ConanFile):
                                 / "src/Oxygen/Content/Tools/UnicodeCodeGen/pyproject.toml",
                                 source
                                 / "src/Oxygen/Data/Tools/SceneSchemaCodeGen/pyproject.toml",
+                                source
+                                / "src/Oxygen/Scripting/Tools/ScriptApiCodeGen/pyproject.toml",
                             )
                         },
                     },

@@ -334,6 +334,11 @@ public:
   auto CollectByPath(Container& container, std::string_view path_pattern) const
     -> QueryResult;
 
+  //! Counts the nodes that match a path pattern, without collecting them. The
+  //! number is `nodes_matched` of the result.
+  OXGN_SCN_NDAPI auto CountByPath(std::string_view path_pattern) const
+    -> QueryResult;
+
   //! Execute multiple queries in single traversal pass for optimal performance
   template <typename BatchFunc>
   auto ExecuteBatch(BatchFunc&& batch_func) const noexcept -> BatchResult;

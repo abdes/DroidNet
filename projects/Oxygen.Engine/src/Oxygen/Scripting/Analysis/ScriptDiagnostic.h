@@ -178,6 +178,14 @@ struct ScriptDiagnostic {
   auto operator==(const ScriptDiagnostic&) const -> bool = default;
 };
 
+//! Names a slot for a person: `node "Rig", slot 1`.
+/*!
+ Every text that names a slot uses it. People count slots from 1, as scripts and
+ lines do, and programs count them from 0.
+*/
+OXGN_SCAN_NDAPI auto FormatSlot(std::string_view node, uint32_t slot_index)
+  -> std::string;
+
 //! Formats a one-line summary: `source:line:column: error[S0302]: message`.
 /*!
  A slot diagnostic ends with its context, as in `(in on_gameplay, node "Rig",

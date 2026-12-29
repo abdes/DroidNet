@@ -78,7 +78,7 @@ end
 if events_once_hits ~= 1 then
   error("events_once_hits mismatch")
 end
-if not events_conn:connected() then
+if not events_conn.connected then
   error("connection unexpectedly disconnected")
 end
 
@@ -102,7 +102,7 @@ if stats.dropped ~= 0 then
 end
 
 events_conn:disconnect()
-if events_conn:connected() then
+if events_conn.connected then
   error("connection should be disconnected")
 end
 
@@ -139,6 +139,31 @@ end)
 if ok_emit then
   error("events.emit must reject non-table options")
 end
+
+local function refuses(expected, call)
+  local ok, message = pcall(call)
+  assert(not ok and string.find(message, expected, 1, true),
+    "should say '" .. expected .. "', and says '" .. tostring(message) .. "'")
+end
+local function ignore() end
+refuses("oxygen.events.on: 'event' must be a string, and not nil",
+  function() oxygen.events.on() end)
+refuses("oxygen.events.once: 'callback' must be a function, and not number",
+  function() oxygen.events.once("demo.tick", 5) end)
+refuses("oxygen.events.on: 'options.priority' must be a whole number, and not string",
+  function() oxygen.events.on("demo.tick", ignore, { priority = "high" }) end)
+refuses("oxygen.events.on: 'options.phase' is not a phase",
+  function() oxygen.events.on("demo.tick", ignore, { phase = "gamepaly" }) end)
+refuses("oxygen.events.on: 'options.phsae' is not an option. Did you mean 'phase'?",
+  function() oxygen.events.on("demo.tick", ignore, { phsae = "gameplay" }) end)
+refuses("oxygen.events.emit: 'options.priority' is not an option",
+  function() oxygen.events.emit("demo.tick", nil, { priority = 1 }) end)
+refuses("oxygen.events.emit: 'event' cannot be 'scene.x', which only the engine emits",
+  function() oxygen.events.emit("scene.x") end)
+refuses("oxygen.param.float: 'options' must be a table, and not number",
+  function() oxygen.param.float(5) end)
+refuses("oxygen.script: 'declaration' must be a table, and not nil",
+  function() oxygen.script() end)
 )lua" },
     .chunk_name = ScriptChunkName { "events_invalid_options" },
   });
@@ -156,11 +181,12 @@ NOLINT_TEST_F(EventsBindingsTest, EventsBindingRejectsInvalidConnectionReceiver)
     .source_text = ScriptSourceText { R"lua(
 local conn = oxygen.events.on("demo.tick", function() end)
 
-local ok_connected = pcall(function()
-  conn.connected("not_connection")
-end)
-if ok_connected then
-  error("connected must reject invalid receiver")
+local ok, message = pcall(function() return conn:disconect() end)
+if ok or not string.find(message, "Did you mean 'disconnect'?", 1, true) then
+  error("a misspelled method is a mistake: " .. tostring(message))
+end
+if pcall(function() conn.connected = false end) then
+  error("a script cannot set whether a function listens")
 end
 
 local ok_disconnect = pcall(function()
@@ -302,7 +328,7 @@ end
 if disconnect_hits_b ~= 0 then
   error("disconnect_hits_b should be zero")
 end
-if disconnect_conn_b:connected() then
+if disconnect_conn_b.connected then
   error("disconnect_conn_b should be disconnected")
 end
 )lua" },
@@ -620,7 +646,7 @@ NOLINT_TEST_F(EventsBindingsTest,
   const auto before_shutdown = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local conn = oxygen.events.on("demo.shutdown", function() end)
-if not conn:connected() then
+if not conn.connected then
   error("connection should be connected before shutdown")
 end
 )lua" },
@@ -637,7 +663,7 @@ end
   const auto after_restart = module_after.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local conn = oxygen.events.on("demo.shutdown.reinit", function() end)
-if not conn:connected() then
+if not conn.connected then
   error("connection should be connected after reinit")
 end
 

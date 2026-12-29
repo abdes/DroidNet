@@ -61,7 +61,7 @@ local function show_camera(params)
   if is_following then
     camera = is_driving and params.vehicle_camera or params.character_camera
   end
-  oxygen.scene.set_active_camera(camera)
+  oxygen.scene:set_active_camera(camera)
 end
 
 function script.on_start(self)

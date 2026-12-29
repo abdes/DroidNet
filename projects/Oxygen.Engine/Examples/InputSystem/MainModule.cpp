@@ -125,8 +125,8 @@ auto MainModule::StageInitialScene() -> void
     = main_camera_.GetCamera<scene::PerspectiveCamera>().Attach();
   CHECK_F(attached, "Failed to attach PerspectiveCamera to MainCamera");
   auto tf = main_camera_.GetTransform();
-  tf.SetLocalPosition(Vec3 { 0.0F, -6.0F, 3.0F });
-  // Face the scene (+Y), pitched 20 degrees down.
+  tf.SetLocalPosition(Vec3 { 0.0F, -11.0F, 3.0F });
+  // Face the sphere (+Y), pitched 20 degrees down.
   const auto pitch = glm::radians(-20.0F);
   tf.SetLocalRotation(transforms::LookRotation(
     { .forward = Vec3 { 0.0F, std::cos(pitch), std::sin(pitch) } }));

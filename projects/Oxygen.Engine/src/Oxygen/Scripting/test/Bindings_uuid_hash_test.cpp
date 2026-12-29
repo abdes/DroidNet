@@ -21,18 +21,14 @@ NOLINT_TEST_F(UuidHashBindingsTest, ExecuteScriptUuidAndHashBindingsWork)
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local id = oxygen.uuid.new()
-if not oxygen.uuid.is_valid(id) then
-  error("uuid.new produced invalid uuid")
-end
-
-local normalized = oxygen.uuid.to_string(id)
-if not oxygen.uuid.is_valid(normalized) then
-  error("uuid.to_string produced invalid uuid")
-end
-
+local normalized = tostring(id)
 local parsed = oxygen.uuid.from_string(normalized)
-if tostring(parsed) ~= normalized then
+if parsed ~= id or tostring(parsed) ~= normalized then
   error("uuid.from_string mismatch")
+end
+local names = { [id] = "crane", [oxygen.hash.hash64("oxygen")] = "engine" }
+if names[parsed] ~= "crane" or names[oxygen.hash.hash64("oxygen")] ~= "engine" then
+  error("the same identity and the same hash are the same key")
 end
 
 local h1 = oxygen.hash.hash64("oxygen")
@@ -57,13 +53,6 @@ NOLINT_TEST_F(UuidHashBindingsTest, UuidHashBindingsRejectInvalidArgumentShapes)
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local ok = pcall(function()
-  oxygen.uuid.to_string("not_uuid_userdata")
-end)
-if ok then
-  error("uuid.to_string must reject non-uuid userdata")
-end
-
-ok = pcall(function()
   oxygen.uuid.from_string(123)
 end)
 if ok then
@@ -194,7 +183,7 @@ end
   EXPECT_EQ(result.stage, "ok");
 }
 
-NOLINT_TEST_F(UuidHashBindingsTest, ExecuteScriptIsValidValidatesThoroughly)
+NOLINT_TEST_F(UuidHashBindingsTest, FromStringTakesOnlyWhatNamesAnIdentity)
 {
   auto module = MakeModule();
   ASSERT_TRUE(AttachModule(module));
@@ -202,41 +191,36 @@ NOLINT_TEST_F(UuidHashBindingsTest, ExecuteScriptIsValidValidatesThoroughly)
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 -- valid uuid string
-if not oxygen.uuid.is_valid("018f4a7c-7b2d-7a3c-8f01-3b7e2f9c4d10") then
-  error("is_valid failed for correct uuid string")
+if not oxygen.uuid.from_string("018f4a7c-7b2d-7a3c-8f01-3b7e2f9c4d10") then
+  error("from_string failed for correct uuid string")
 end
 
 -- invalid length
-if oxygen.uuid.is_valid("12345678-1234-1234-1234-123456789ab") then
-  error("is_valid should reject wrong length")
+if oxygen.uuid.from_string("12345678-1234-1234-1234-123456789ab") then
+  error("from_string should reject wrong length")
 end
 
 -- invalid dashes
-if oxygen.uuid.is_valid("12345678x1234-1234-1234-123456789abc") then
-  error("is_valid should reject invalid dash positions")
+if oxygen.uuid.from_string("12345678x1234-1234-1234-123456789abc") then
+  error("from_string should reject invalid dash positions")
 end
 
 -- invalid hex
-if oxygen.uuid.is_valid("12345678-1234-1234-1234-123456789abg") then
-  error("is_valid should reject invalid hex characters")
+if oxygen.uuid.from_string("12345678-1234-1234-1234-123456789abg") then
+  error("from_string should reject invalid hex characters")
 end
 
 -- invalid version (must be v7)
-if oxygen.uuid.is_valid("12345678-1234-1234-8abc-123456789abc") then
-  error("is_valid should reject non-v7 uuid version")
+if oxygen.uuid.from_string("12345678-1234-1234-8abc-123456789abc") then
+  error("from_string should reject non-v7 uuid version")
 end
 
 -- invalid variant (must be RFC4122 10xx)
-if oxygen.uuid.is_valid("018f4a7c-7b2d-7a3c-4f01-3b7e2f9c4d10") then
-  error("is_valid should reject invalid uuid variant")
-end
-
--- invalid type
-if oxygen.uuid.is_valid(12345) then
-  error("is_valid should reject numbers")
+if oxygen.uuid.from_string("018f4a7c-7b2d-7a3c-4f01-3b7e2f9c4d10") then
+  error("from_string should reject invalid uuid variant")
 end
 )lua" },
-    .chunk_name = ScriptChunkName { "uuid_is_valid_thorough" },
+    .chunk_name = ScriptChunkName { "uuid_from_string_thorough" },
   });
 
   EXPECT_TRUE(result.ok) << result.message;

@@ -106,8 +106,8 @@ local function ride(self, dt)
     self.ride_seconds * SPIN_RADIANS_PER_SECOND)
   for _, label in ipairs(LABELS) do
     local node = self.params[label .. "_default"]
-    node:set_local_position(omath.vec3(LANE_X[label], y, RIDE_HOVER))
-    node:set_local_rotation(spin)
+    node.local_position = vector.create(LANE_X[label], y, RIDE_HOVER)
+    node.local_rotation = spin
   end
 end
 

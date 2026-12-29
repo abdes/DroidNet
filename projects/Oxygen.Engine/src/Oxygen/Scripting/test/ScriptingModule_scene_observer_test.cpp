@@ -572,7 +572,7 @@ end, { phase = "frame_start" })
     });
     ASSERT_TRUE(result.ok) << result.message;
     const auto* const removal = destroy_node
-      ? "assert(oxygen.scene.destroy_node(node), 'self destroy failed')"
+      ? "assert(oxygen.scene:destroy(node))"
       : "assert(node:detach_scripting(), 'self detach failed')";
     const auto source = std::string(R"lua(
 local script = oxygen.script {}
@@ -627,7 +627,6 @@ NOLINT_TEST_F(ScriptingModuleTest,
 {
   const auto kExecutableHash = SlotTestHash(91);
   auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
   const auto executable = CompileSlotExecutable(R"lua(
 _G.__reattach_initializations = (_G.__reattach_initializations or 0) + 1
 local script = oxygen.script {}
@@ -666,7 +665,7 @@ return script
     .executable = executable,
   });
   ASSERT_TRUE(
-    module.RegisterBindingPack(std::make_shared<ReattachBindingPack>(fixture)));
+    AttachModuleWith(module, std::make_shared<ReattachBindingPack>(fixture)));
   engine::FrameContext frame;
   frame.SetScene(observer_ptr<Scene> { scene.get() });
   RunSlotHooks(module, frame);

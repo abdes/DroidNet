@@ -117,6 +117,12 @@
       "tags": ["models", "scripting"]
     },
     {
+      "name": "ScriptBenchmarks",
+      "description": "Measures what each function of the script API costs, and ends. Has no picture.",
+      "scenes": ["ScriptBenchmarks"],
+      "tags": ["validation", "scripting"]
+    },
+    {
       "name": "SdkMaterials",
       "description": "Marble and wood materials on four cubes.",
       "scenes": ["SdkMaterials"],

@@ -26,20 +26,16 @@
 #include <fmt/format.h>
 #include <lua.h>
 #include <lualib.h>
-#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
-#include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Sha256.h>
-#include <Oxygen/Commands/Command.h>
-#include <Oxygen/Commands/CommandRegistry.h>
-#include <Oxygen/Commands/Params.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -53,18 +49,23 @@
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
+#include <Oxygen/Scripting/Analysis/ScriptGlobals.h>
+#include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
+#include <Oxygen/Scripting/Attachment/ScriptName.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Members.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
+#include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 #include <Oxygen/Scripting/Bindings/LuauDefinitions.h>
-#include <Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h>
-#include <Oxygen/Scripting/Bindings/Packs/Core/ScriptDeclarationBindings.h>
-#include <Oxygen/Scripting/Bindings/Packs/Scene/SceneNodeBindings.h>
+#include <Oxygen/Scripting/Bindings/ScriptTables.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
 #include <Oxygen/Scripting/Module/InstanceParams.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
+#include <Oxygen/Scripting/Monitor/ApiCallWatcher.h>
+#include <Oxygen/Scripting/Monitor/ScriptCallMonitor.h>
 
 namespace oxygen::scripting {
 
@@ -79,6 +80,11 @@ namespace {
     = "scrp.input_bridge_logs";
   constexpr std::string_view kCVarScriptingInputBridgeLogVerbosity
     = "scrp.input_bridge_log_verbosity";
+  constexpr std::string_view kCVarScriptingTimeLimit
+    = "scripting.time_limit_ms";
+  //! Long enough for every script that ends. Only an endless one needs more.
+  constexpr int64_t kDefaultTimeLimitMs = 5000;
+  constexpr int64_t kMaxTimeLimitMs = 600'000;
   constexpr int64_t kMinInputBridgeLogVerbosity = 0;
   constexpr int64_t kMaxInputBridgeLogVerbosity = 9;
 
@@ -191,22 +197,12 @@ namespace {
     };
   }
 
-  //! Chunk name of a slot script, without `@`: its source path, else its
-  //! asset name, else its asset key.
+  //! Chunk name of a slot script, without `@`.
   auto SlotSourceName(const scene::ScriptingComponent::Slot& slot)
     -> std::string
   {
     const auto& asset = slot.Asset();
-    if (!asset) {
-      return "script";
-    }
-    if (const auto path = asset->TryGetExternalSourcePath(); path) {
-      return std::string(*path);
-    }
-    if (const auto name = asset->GetAssetName(); !name.empty()) {
-      return std::string(name);
-    }
-    return data::to_string(asset->GetAssetKey());
+    return asset ? ScriptName(*asset) : "script";
   }
 
   //! True when `name` is a node or asset parameter of `slot` without a value.
@@ -241,7 +237,7 @@ namespace {
     // Preferred: oxygen.<hook_name>()
     lua_getglobal(state, "oxygen");
     if (lua_istable(state, kLuaStackTop)) {
-      lua_getfield(state, kLuaStackTop, std::string(hook_name).c_str());
+      lua_rawgetfield(state, kLuaStackTop, std::string(hook_name).c_str());
       if (lua_isfunction(state, kLuaStackTop)) {
         lua_remove(
           state, kLuaStackSecondTop); // remove oxygen table, keep function
@@ -262,35 +258,35 @@ namespace {
     return false;
   }
 
+  //! `getmetatable` for tables only. All scripts share the metatables of the
+  //! handles, so for a handle, and for any other value, there is none.
+  auto GetMetatableOfTable(lua_State* state) -> int
+  {
+    luaL_checkany(state, 1);
+    if (lua_istable(state, 1) == 0) {
+      lua_pushnil(state);
+    } else if (luaL_getmetafield(state, 1, "__metatable") == 0
+      && lua_getmetatable(state, 1) == 0) {
+      lua_pushnil(state);
+    }
+    return 1;
+  }
+
+  //! Keeps scripts from the metatable on the top of the stack, which they
+  //! share.
+  auto ProtectMetatable(lua_State* state) -> void
+  {
+    lua_pushboolean(state, 0);
+    lua_setfield(state, kLuaStackSecondTop, "__metatable");
+  }
+
   auto CreateRuntimeEnvironment(lua_State* state) -> int
   {
     lua_newtable(state); // env
 
-    constexpr std::array<const char*, 21> kSafeGlobals = {
-      "_VERSION",
-      "assert",
-      "error",
-      "ipairs",
-      "next",
-      "pairs",
-      "pcall",
-      "print",
-      "select",
-      "tonumber",
-      "tostring",
-      "type",
-      "xpcall",
-      "coroutine",
-      "math",
-      "string",
-      "table",
-      "utf8",
-      "bit32",
-      "vector",
-      "buffer",
-    };
-
-    for (const auto* const global_name : kSafeGlobals) {
+    for (const auto name : kScriptGlobals) {
+      // All names are literals.
+      const auto* const global_name = name.data();
       lua_getglobal(state, global_name);
       if (lua_isnil(state, kLuaStackTop)) {
         lua_pop(state, kLuaSingleValueCount);
@@ -305,6 +301,8 @@ namespace {
       lua_pop(state, 1);
     }
 
+    lua_pushcfunction(state, GetMetatableOfTable, "getmetatable");
+    lua_setfield(state, kLuaStackSecondTop, "getmetatable");
     lua_pushvalue(state, kLuaStackTop);
     lua_setfield(state, kLuaStackSecondTop, "_G");
     const auto ref = lua_ref(state, kLuaStackTop);
@@ -344,6 +342,7 @@ namespace {
     lua_newtable(state); // metatable
     lua_getref(state, global_env_ref);
     lua_setfield(state, kLuaStackSecondTop, "__index");
+    ProtectMetatable(state);
     lua_setmetatable(state, kLuaStackSecondTop);
     const auto ref = lua_ref(state, kLuaStackTop);
     lua_pop(state, kLuaSingleValueCount);
@@ -354,6 +353,8 @@ namespace {
 
 ScriptingModule::ScriptingModule(const engine::ModulePriority priority)
   : priority_(priority)
+  , monitor_(std::make_unique<ScriptCallMonitor>())
+  , api_calls_(std::make_unique<ApiCallWatcher>())
 {
 }
 
@@ -372,9 +373,8 @@ auto ScriptingModule::OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
   source_reload_
     = std::make_unique<ScriptSourceReload>(engine_->GetPathFinder(),
       observer_ptr { &engine_->GetScriptCompilationService() },
-      [this](const ScriptDiagnostic& diagnostic) -> void {
-        PublishSourceDiagnostic(diagnostic);
-      });
+      [this](
+        const ScriptDiagnostic& diagnostic) -> void { Announce(diagnostic); });
   engine_->SetScriptSourceChangedHandler(
     [this](const std::filesystem::path& file) -> void {
       (void)source_reload_->OnSourceChanged(observed_scene_.lock(), file);
@@ -394,6 +394,11 @@ auto ScriptingModule::CreateRuntime() -> bool
     return false;
   }
   bindings::SetActiveEngine(lua_state_, engine_);
+  bindings::SetCallMonitor(lua_state_, observer_ptr { monitor_.get() });
+  monitor_->Attach(lua_state_);
+  bindings::SetPhaseChecks(lua_state_,
+    engine_->GetScriptCompilationService().CompileMode()
+      == core::meta::scripting::ScriptCompileMode::kDebug);
 
   if (binding_packs_.empty() && !RegisterDefaultBindingPacks()) {
     return false;
@@ -404,11 +409,14 @@ auto ScriptingModule::CreateRuntime() -> bool
     DLOG_F(ERROR, "scripting bootstrap failed: {}", sandbox_result.message);
     return false;
   }
+  console_env_ref_ = CreateInstanceEnvironment(lua_state_, global_env_ref_);
   return true;
 }
 
 auto ScriptingModule::DestroyRuntime() noexcept -> void
 {
+  CancelPendingCommands();
+  api_calls_->StopTrace();
   if (auto observed_scene = observed_scene_.lock(); observed_scene != nullptr) {
     (void)observed_scene->UnregisterObserver(
       observer_ptr<scene::ISceneObserver> { this });
@@ -432,6 +440,10 @@ auto ScriptingModule::DestroyRuntime() noexcept -> void
       runtime_env_ref_ = LUA_NOREF;
     }
 
+    // Both go with the state.
+    console_env_ref_ = LUA_NOREF;
+    console_owner_id_ = 0;
+    monitor_->Detach();
     lua_close(lua_state_);
     lua_state_ = nullptr;
   }
@@ -500,68 +512,16 @@ auto ScriptingModule::RegisterConsoleBindings(
     .min_value = static_cast<double>(kMinInputBridgeLogVerbosity),
     .max_value = static_cast<double>(kMaxInputBridgeLogVerbosity),
   });
-}
 
-auto ScriptingModule::RegisterCommands(
-  const observer_ptr<commands::CommandRegistry> registry) noexcept -> void
-{
-  if (registry == nullptr) {
-    return;
-  }
-  static_cast<void>(registry->Register(commands::CommandDefinition {
-    .name = "scripting.reload_all",
-    .label = "Reload All Scripts",
-    .help = "Recompile every script of the scene from its source",
-    .handler = [this](const commands::CommandArgs&,
-                 const commands::CommandContext&) -> commands::CommandResult {
-      if (!attached_ || !source_reload_) {
-        return {
-          .status = commands::ExecutionStatus::kError,
-          .error = "Engine not attached",
-        };
-      }
-      const auto submitted = source_reload_->ReloadAll(observed_scene_.lock());
-      return {
-        .status = commands::ExecutionStatus::kOk,
-        .output = fmt::format("Recompiling {} script(s)...", submitted),
-        .data = nlohmann::json { { "scripts", submitted } },
-      };
-    },
-  }));
-
-  static_cast<void>(registry->Register(commands::CommandDefinition {
-    .name = "scripting.list_mounts",
-    .label = "List Source Mounts",
-    .help = "List the source mounts external scripts resolve through",
-    .handler = [this](const commands::CommandArgs&,
-                 const commands::CommandContext&) -> commands::CommandResult {
-      if (!attached_) {
-        return {
-          .status = commands::ExecutionStatus::kError,
-          .error = "Engine not attached",
-        };
-      }
-      DCHECK_NOTNULL_F(engine_);
-      const auto mounts = engine_->GetPathFinder().SourceMounts();
-      std::string output = "Source Mounts:\n";
-      auto described = nlohmann::json::array();
-      for (const auto& [name, folder] : mounts) {
-        const auto exists = std::filesystem::exists(folder);
-        output += fmt::format("  - /{} -> {} ({})\n", name,
-          folder.generic_string(), exists ? "active" : "missing");
-        described.push_back({
-          { "name", name },
-          { "folder", folder.generic_string() },
-          { "exists", exists },
-        });
-      }
-      return {
-        .status = commands::ExecutionStatus::kOk,
-        .output = output,
-        .data = std::move(described),
-      };
-    },
-  }));
+  (void)console->RegisterCVar(console::CVarDefinition {
+    .name = std::string(kCVarScriptingTimeLimit),
+    .help = "How long one call into a script may take, in milliseconds, before "
+            "it is stopped with an error. Zero is without a limit",
+    .default_value = kDefaultTimeLimitMs,
+    .flags = console::CVarFlags::kNone,
+    .min_value = 0.0,
+    .max_value = static_cast<double>(kMaxTimeLimitMs),
+  });
 }
 
 auto ScriptingModule::ApplyConsoleCVars(
@@ -581,6 +541,12 @@ auto ScriptingModule::ApplyConsoleCVars(
   if (console->TryGetCVarValue<int64_t>(
         kCVarScriptingInputBridgeLogVerbosity, log_verbosity)) {
     input_bridge_log_verbosity_ = static_cast<int>(log_verbosity);
+  }
+
+  int64_t time_limit_ms = kDefaultTimeLimitMs;
+  if (console->TryGetCVarValue<int64_t>(
+        kCVarScriptingTimeLimit, time_limit_ms)) {
+    monitor_->SetTimeLimit(std::chrono::milliseconds { time_limit_ms });
   }
 }
 
@@ -613,9 +579,7 @@ auto ScriptingModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
 
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
-    const auto dispatch_result
-      = bindings::DispatchEventsForPhase(lua_state_, "frame_start");
-    ReportEventDispatchErrors(context, "frame_start", dispatch_result);
+    DispatchEvents(context, "frame_start");
   }
 }
 
@@ -635,9 +599,7 @@ auto ScriptingModule::OnFixedSimulation(
 
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
-    const auto dispatch_result
-      = bindings::DispatchEventsForPhase(lua_state_, "fixed_simulation");
-    ReportEventDispatchErrors(context, "fixed_simulation", dispatch_result);
+    DispatchEvents(context, "fixed_simulation");
   }
   co_return;
 }
@@ -652,6 +614,7 @@ auto ScriptingModule::OnGameplay(observer_ptr<engine::FrameContext> context)
     bindings::SetActiveEventPhase(lua_state_, "gameplay");
     input_event_bridge_.QueueActionEdgeEvents(lua_state_, context,
       input_bridge_logs_enabled_, input_bridge_log_verbosity_);
+    RunGameplayCommands();
   }
 
   const auto result = InvokePhaseHook("on_gameplay", context);
@@ -664,9 +627,7 @@ auto ScriptingModule::OnGameplay(observer_ptr<engine::FrameContext> context)
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     DeliverLoads(context);
-    const auto dispatch_result
-      = bindings::DispatchEventsForPhase(lua_state_, "gameplay");
-    ReportEventDispatchErrors(context, "gameplay", dispatch_result);
+    DispatchEvents(context, "gameplay");
   }
 
   co_return;
@@ -690,9 +651,7 @@ auto ScriptingModule::OnSceneMutation(
 
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
-    const auto dispatch_result
-      = bindings::DispatchEventsForPhase(lua_state_, "scene_mutation");
-    ReportEventDispatchErrors(context, "scene_mutation", dispatch_result);
+    DispatchEvents(context, "scene_mutation");
   }
   co_return;
 }
@@ -713,10 +672,9 @@ auto ScriptingModule::OnFrameEnd(observer_ptr<engine::FrameContext> context)
 
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
-    const auto dispatch_result
-      = bindings::DispatchEventsForPhase(lua_state_, "frame_end");
-    ReportEventDispatchErrors(context, "frame_end", dispatch_result);
+    DispatchEvents(context, "frame_end");
   }
+  AdvanceMeasurement();
 }
 
 auto ScriptingModule::ExecuteScript(const ScriptExecutionRequest& request)
@@ -749,6 +707,7 @@ auto ScriptingModule::ExecuteScript(const ScriptExecutionRequest& request)
   lua_remove(lua_state_, env_index); // remove global_env
   // stack now contains only the loaded chunk
 
+  const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() }, {});
   const auto call_status = lua_pcall(lua_state_, kLuaNoArgs, kLuaNoResults, 0);
   CHECK_F(call_status != LUA_ERRERR,
     "lua_pcall returned LUA_ERRERR in ExecuteScript(request)");
@@ -786,11 +745,10 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
     }
   }
 
-  // Freeze the 'oxygen' table in the environment
   lua_getref(lua_state_, runtime_env_ref_);
   lua_getfield(lua_state_, -1, "oxygen");
   if (lua_istable(lua_state_, -1)) {
-    lua_setreadonly(lua_state_, -1, 1);
+    bindings::bridge::CloseTables(lua_state_, -1, "oxygen");
   }
   lua_pop(lua_state_, 1);
 
@@ -804,6 +762,7 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
   lua_newtable(lua_state_); // mt
   lua_getref(lua_state_, runtime_env_ref_);
   lua_setfield(lua_state_, -2, "__index");
+  ProtectMetatable(lua_state_);
   lua_setmetatable(lua_state_, -2);
 
   lua_pushvalue(lua_state_, -1);
@@ -818,7 +777,8 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
 auto ScriptingModule::RegisterBindingPack(
   bindings::contracts::ScriptBindingPackPtr pack) -> bool
 {
-  if (!pack) {
+  const bool is_closed = runtime_env_ref_ != LUA_NOREF;
+  if (!pack || is_closed) {
     return false;
   }
 
@@ -830,21 +790,7 @@ auto ScriptingModule::RegisterBindingPack(
     return false;
   }
 
-  const auto* raw_pack = pack.get();
   binding_packs_.push_back(std::move(pack));
-  if (lua_state_ != nullptr && runtime_env_ref_ != LUA_NOREF) {
-    const bool ok
-      = raw_pack->Register(bindings::contracts::ScriptBindingPackContext {
-        .lua_state = lua_state_,
-        .runtime_env_ref = runtime_env_ref_,
-      });
-    if (!ok) {
-      std::erase_if(binding_packs_, [raw_pack](const auto& item) -> bool {
-        return item.get() == raw_pack;
-      });
-      return false;
-    }
-  }
   return true;
 }
 
@@ -913,6 +859,8 @@ auto ScriptingModule::CallLoadFunction(const SlotRuntimeState& state,
 {
   const ScopedLuaStackTop stack_guard(lua_state_, "CallLoadFunction");
   const bindings::ScopedEventListenerOwner owner_scope(lua_state_, load.owner);
+  const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() },
+    { .owner = load.owner, .memory_category = state.memory_category });
   detail::PushErrorFrameCollector(lua_state_, &error_frames_);
   const auto handler_index = lua_gettop(lua_state_);
   lua_getref(lua_state_, load.function_ref);
@@ -928,6 +876,18 @@ auto ScriptingModule::CallLoadFunction(const SlotRuntimeState& state,
   }
   lua_pop(lua_state_, 1); // handler
   return std::nullopt;
+}
+
+auto ScriptingModule::InstanceOf(const uint64_t event_owner_id)
+  -> observer_ptr<SlotRuntimeState>
+{
+  const auto found
+    = std::ranges::find_if(slot_runtimes_, [&](const auto& entry) -> bool {
+        return entry.second.event_owner_id == event_owner_id;
+      });
+  return event_owner_id == 0 || found == slot_runtimes_.end()
+    ? nullptr
+    : observer_ptr { &found->second };
 }
 
 auto ScriptingModule::FindInstance(const uint64_t event_owner_id)
@@ -1003,6 +963,7 @@ auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
     "arg_count={}, current_top={})",
     hook_name, hook_entry_top, arg_count, lua_gettop(lua_state_));
 
+  const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() }, {});
   const auto call_status = lua_pcall(lua_state_, arg_count, kLuaNoResults, 0);
   CHECK_F(call_status != LUA_ERRERR,
     "lua_pcall returned LUA_ERRERR in InvokePhaseHook(hook={})", hook_name);
@@ -1372,6 +1333,13 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   const bindings::ScopedEventListenerOwner owner_scope(
     lua_state_, state.event_owner_id);
 
+  state.memory_category = monitor_->MemoryCategoryOf(state.source_name);
+  const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() },
+    {
+      .owner = state.event_owner_id,
+      .memory_category = state.memory_category,
+    });
+
   state.instance_env_ref
     = CreateInstanceEnvironment(lua_state_, global_env_ref_);
   const auto bytecode = state.executable->BytecodeView();
@@ -1462,6 +1430,11 @@ auto ScriptingModule::CallInstanceHook(SlotRuntimeState& state,
     return std::nullopt; // hooks are optional
   }
 
+  const ScriptCallMonitor::Call monitored(observer_ptr { monitor_.get() },
+    {
+      .owner = state.event_owner_id,
+      .memory_category = state.memory_category,
+    });
   lua_getref(lua_state_, state.self_ref);
   int arg_count = 1;
   if (dt_seconds.has_value()) {
@@ -1482,12 +1455,19 @@ auto ScriptingModule::CallInstanceHook(SlotRuntimeState& state,
 }
 
 auto ScriptingModule::RuntimeDiagnostic(const SlotRuntimeState& state,
-  const std::string_view hook_name) -> ScriptDiagnostic
+  const std::string_view hook_name) const -> ScriptDiagnostic
 {
-  const auto error_message = LuaToString(lua_state_, kLuaStackTop);
+  return DiagnosticOf(
+    state, hook_name, LuaToString(lua_state_, kLuaStackTop), error_frames_);
+}
+
+auto ScriptingModule::DiagnosticOf(const SlotRuntimeState& state,
+  const std::string_view hook_name, const std::string_view error,
+  const std::span<const detail::ScriptFrame> frames) const -> ScriptDiagnostic
+{
   return detail::MakeRuntimeDiagnostic(detail::RuntimeErrorInput {
-    .error_message = error_message,
-    .frames = error_frames_,
+    .error_message = error,
+    .frames = frames,
     .entry_name = hook_name,
     .sources = diagnostic_sources_.get(),
     .is_unset_reference = [&state](const std::string_view name) -> bool {
@@ -1509,30 +1489,23 @@ auto ScriptingModule::PublishDiagnostic(const SlotRuntimeState& state,
   const std::string_view hook_name, ScriptDiagnostic diagnostic,
   const observer_ptr<engine::FrameContext> context) -> void
 {
-  diagnostic.slot = SlotContext {
-    .node = state.node_name,
-    .slot_index = state.slot_index,
-    .hook = std::string(hook_name),
-  };
-  static const auto kNoSources = SourceTextCache {};
-  auto text = RenderText(
-    diagnostic, diagnostic_sources_ ? *diagnostic_sources_ : kNoSources);
-  if (text.ends_with('\n')) {
-    text.pop_back();
+  const bool has_slot = !state.source_name.empty();
+  if (has_slot) {
+    diagnostic.slot = SlotContext {
+      .node = state.node_name,
+      .slot_index = state.slot_index,
+      .hook = std::string(hook_name),
+    };
+  } else {
+    diagnostic.notes.push_back(fmt::format("in {}", hook_name));
   }
-  LOG_F(ERROR, "{}", text);
   if (context) {
     ReportContentError(context, FormatSummary(diagnostic));
   }
-  // A handler may add or remove handlers.
-  const auto handlers = diagnostic_handlers_;
-  for (const auto& handler : handlers | std::views::values) {
-    handler(diagnostic);
-  }
+  Announce(diagnostic);
 }
 
-auto ScriptingModule::PublishSourceDiagnostic(
-  const ScriptDiagnostic& diagnostic) -> void
+auto ScriptingModule::Announce(const ScriptDiagnostic& diagnostic) -> void
 {
   static const auto kNoSources = SourceTextCache {};
   auto text = RenderText(
@@ -1592,46 +1565,43 @@ auto ScriptingModule::IsCurrentSlotRuntime(
     && component.TryGetSlot(key.slot_id) != nullptr;
 }
 
-auto ScriptingModule::ReportEventDispatchErrors(
-  observer_ptr<engine::FrameContext> context, const std::string_view phase,
-  const bindings::EventDispatchStatus& status) -> void
+auto ScriptingModule::DispatchEvents(
+  const observer_ptr<engine::FrameContext> context,
+  const std::string_view phase) -> void
 {
-  if (status.ok || context == nullptr) {
+  const auto failures = bindings::DispatchEventsForPhase(lua_state_, phase);
+  for (const auto& failure : failures) {
+    ReportListenerFailure(context, failure);
+  }
+}
+
+auto ScriptingModule::ReportListenerFailure(
+  const observer_ptr<engine::FrameContext> context,
+  const bindings::EventListenerFailure& failure) -> void
+{
+  const auto hook = fmt::format(
+    "listener of {}", input_event_bridge_.EventText(failure.event_name));
+  if (const auto instance = InstanceOf(failure.owner)) {
+    FaultInstance(*instance, context, hook,
+      DiagnosticOf(*instance, hook, failure.error, failure.frames));
     return;
   }
-  const auto prefix = std::string("oxygen.events dispatch failed [")
-                        .append(phase)
-                        .append("]: ");
-  if (status.failures.empty()) {
-    LOG_F(ERROR, "{}{}", prefix, status.message);
-    ReportError(context, prefix + status.message);
+  const auto no_instance = SlotRuntimeState {};
+  auto diagnostic
+    = DiagnosticOf(no_instance, hook, failure.error, failure.frames);
+  if (failure.owner != 0) {
+    // An instance that has just ended, or the console, which gets a new owner.
+    if (failure.owner == console_owner_id_) {
+      console_owner_id_ = 0;
+    }
+    PublishDiagnostic(no_instance, hook, std::move(diagnostic), context);
     return;
   }
-  bool global_error_reported = false;
-  for (const auto& failure : status.failures) {
-    if (failure.owner == 0) {
-      if (!global_error_reported) {
-        LOG_F(ERROR, "{}{}", prefix, failure.message);
-        ReportError(context, prefix + failure.message);
-        global_error_reported = true;
-      }
-      continue;
-    }
-    auto message = prefix + failure.message;
-    for (auto& [key, runtime] : slot_runtimes_) {
-      if (runtime.event_owner_id == failure.owner) {
-        runtime.faulted = true;
-        message.append(" (node=")
-          .append(nostd::to_string(key.node_handle))
-          .append(" slot=")
-          .append(std::to_string(runtime.slot_index))
-          .append(")");
-        break;
-      }
-    }
-    bindings::RetireEventListenerOwner(lua_state_, failure.owner);
-    LOG_F(ERROR, "{}", message);
-    ReportContentError(context, message);
+  // Nobody can be stopped, so it is a failure of the module.
+  diagnostic.notes.push_back(fmt::format("in {}", hook));
+  Announce(diagnostic);
+  if (context != nullptr) {
+    ReportError(context, FormatSummary(diagnostic));
   }
 }
 

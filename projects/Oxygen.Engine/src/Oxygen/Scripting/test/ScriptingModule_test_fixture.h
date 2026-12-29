@@ -6,10 +6,15 @@
 
 #pragma once
 
+#include <algorithm>
+#include <utility>
+
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
+#include <Oxygen/Scripting/Bindings/LuauDefinitions.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Scripting/test/Fakes/FakeAsyncEngine.h>
 #include <Oxygen/Testing/GTest.h>
@@ -42,6 +47,19 @@ protected:
   auto AttachModule(ScriptingModule& module) -> bool
   {
     return module.OnAttached(observer_ptr { &fake_engine_ });
+  }
+
+  //! Attaches a module whose scripts also have what \p pack offers.
+  auto AttachModuleWith(ScriptingModule& module,
+    bindings::contracts::ScriptBindingPackPtr pack) -> bool
+  {
+    auto packs = bindings::CreateDefaultBindingPacks();
+    packs.push_back(std::move(pack));
+    const bool are_registered
+      = std::ranges::all_of(packs, [&module](auto& each) -> bool {
+          return module.RegisterBindingPack(std::move(each));
+        });
+    return are_registered && AttachModule(module);
   }
 
   [[nodiscard]] auto FakeEngine() noexcept -> FakeAsyncEngine&

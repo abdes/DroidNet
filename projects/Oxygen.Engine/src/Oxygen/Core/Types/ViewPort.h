@@ -13,12 +13,19 @@
 
 namespace oxygen {
 
+//! A part of a render target, in pixels, and the depths that it covers.
 struct ViewPort {
+  //! How far its left edge is from that of the target, in pixels.
   float top_left_x { 0.F };
+  //! How far its upper edge is from that of the target, in pixels.
   float top_left_y { 0.F };
+  //! How wide it is, in pixels.
   float width { 0.F };
+  //! How high it is, in pixels.
   float height { 0.F };
+  //! The least depth that is written, from 0.
   float min_depth { 0.F };
+  //! The greatest depth that is written, up to 1.
   float max_depth { 1.F };
 
   [[nodiscard]] auto IsValid() const -> bool

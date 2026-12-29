@@ -31,6 +31,7 @@ using oxygen::scripting::ScriptAnalysis;
 using oxygen::scripting::ScriptAnalyzer;
 using oxygen::scripting::SourcePosition;
 using testing::ElementsAre;
+using testing::HasSubstr;
 using testing::IsEmpty;
 using testing::SizeIs;
 
@@ -408,20 +409,27 @@ NOLINT_TEST_F(ScriptAnalyzerTest, HintTypeMismatchIsRejected)
 //! generic script type and the `oxygen` global.
 constexpr std::string_view kDefinitions = R"luau(
 declare extern type SceneNode with
-  function get_name(self): string
-  function set_local_position(self, position: vector): boolean
+  name: string
+  read id: number
+  local_position: vector
+  read size: Size
+  write size: SizeInput
+  function resize(self, size: SizeInput): (boolean, string)
 end
+
+type Size = { width: number, height: number }
+type SizeInput = { read width: number?, read height: number? }
 
 type OxygenScript<P> = {
   node: SceneNode,
   params: P,
-  on_start: ((self: OxygenScript<P>) -> ())?,
-  on_gameplay: ((self: OxygenScript<P>, dt: number) -> ())?,
+  on_start: (self: OxygenScript<P>) -> (),
+  on_gameplay: (self: OxygenScript<P>, dt: number) -> (),
   [string]: any,
 }
 
 declare oxygen: {
-  script: <P>(declaration: { params: P }) -> OxygenScript<P>,
+  script: <P>(declaration: { read params: P? }) -> OxygenScript<P>,
   param: {
     float: (options: { default: number?, min: number? }) -> number,
   },
@@ -461,7 +469,7 @@ end
 
 function Script:on_gameplay(dt)
   self.angle += self.params.speed * dt
-  self.node:set_local_position(vector.create(self.angle, 0, 0))
+  self.node.local_position = vector.create(self.angle, 0, 0)
 end
 
 return Script
@@ -543,6 +551,118 @@ return node
   const auto analysis = Check(kScript, AnalysisLevel::kTypes, kDefinitions);
 
   EXPECT_THAT(Codes(analysis), ElementsAre(DiagnosticCode::kTypeMismatch));
+}
+
+//! A table for the API can name only what the API knows. A table of the script
+//! can have what it wants.
+NOLINT_TEST_F(ScriptAnalyzerChecksTest, UnknownSettingIsReported)
+{
+  constexpr std::string_view kScript = R"lua(--!strict
+local function use(node: SceneNode, own: { [string]: number })
+  own.widht = 1
+  node:resize({ widht = 1 })
+  node.size = { height = 2, widht = 1 }
+  node:resize({ width = 1, height = 2 })
+end
+return use
+)lua";
+
+  const auto analysis = Check(kScript, AnalysisLevel::kTypes, kDefinitions);
+
+  ASSERT_THAT(Codes(analysis),
+    ElementsAre(
+      DiagnosticCode::kUnknownMember, DiagnosticCode::kUnknownMember));
+  for (const auto& diagnostic : analysis.diagnostics) {
+    if (!diagnostic.help) {
+      FAIL() << diagnostic.message << " says no correction";
+    }
+    EXPECT_THAT(diagnostic.help->message, HasSubstr("`width`"));
+  }
+  EXPECT_EQ(analysis.diagnostics.front().PrimarySpan()->begin.line, 4U);
+}
+
+struct WrongName {
+  std::string_view line;
+  //! What a tool has to put at the place of the help.
+  std::string_view corrected;
+};
+
+class CorrectionTest : public ::testing::TestWithParam<WrongName> { };
+
+//! An editor can correct a wrong name by itself: the help has the place of the
+//! name, and what to write there.
+NOLINT_TEST_P(CorrectionTest, HelpCanBeAppliedToTheScript)
+{
+  const auto& [line, corrected] = GetParam();
+  for (const auto* const mode : { "--!nonstrict", "--!strict" }) {
+    const auto text = std::string(mode)
+      + "\nlocal function use(node: SceneNode)\n" + std::string(line)
+      + "\nend\nreturn use\n";
+
+    const auto analysis = ScriptAnalyzer {}.Analyze({
+      .source_name = kSourceName,
+      .source = std::as_bytes(std::span(text.data(), text.size())),
+      .level = AnalysisLevel::kTypes,
+      .type_definitions = kDefinitions,
+    });
+
+    ASSERT_THAT(analysis.diagnostics, SizeIs(1)) << mode;
+    const auto& diagnostic = analysis.diagnostics.front();
+    const auto& help = diagnostic.help;
+    if (!help || !help->span || !help->replacement) {
+      FAIL() << mode << ": " << diagnostic.message << " cannot be corrected";
+    }
+    ASSERT_NE(diagnostic.PrimarySpan(), nullptr);
+    EXPECT_EQ(*diagnostic.PrimarySpan(), *help->span);
+    EXPECT_EQ(help->span->begin.line, 3U);
+    EXPECT_EQ(help->span->end.line, 3U);
+    auto applied = std::string(line);
+    applied.replace(help->span->begin.column - 1U,
+      help->span->end.column - help->span->begin.column, *help->replacement);
+    EXPECT_EQ(applied, corrected) << mode;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P( // NOLINT
+  WrongNames, CorrectionTest,
+  ::testing::Values(WrongName { "print(node.nmae)", "print(node.name)" },
+    WrongName { "node.nmae = 'x'", "node.name = 'x'" },
+    WrongName { "node:reszie({ width = 1 })", "node:resize({ width = 1 })" },
+    WrongName { "node:resize({ widht = 1 })", "node:resize({ width = 1 })" },
+    WrongName {
+      "node:resize({ ['widht'] = 1 })", "node:resize({ [\"width\"] = 1 })" },
+    WrongName { "node.size = { widht = 1 }", "node.size = { width = 1 }" },
+    WrongName { "pirnt(node)", "print(node)" }));
+
+//! What a script reads, and what it can write, have their own types.
+NOLINT_TEST_F(ScriptAnalyzerChecksTest, PropertyThatIsOnlyReadIsReported)
+{
+  constexpr std::string_view kScript = R"lua(--!strict
+local function use(node: SceneNode)
+  node.id = node.id + node.size.width
+end
+return use
+)lua";
+
+  const auto analysis = Check(kScript, AnalysisLevel::kTypes, kDefinitions);
+
+  ASSERT_THAT(analysis.diagnostics, SizeIs(1));
+  EXPECT_THAT(analysis.diagnostics.front().message, HasSubstr("read-only"));
+}
+
+//! The checker knows the globals of the sandbox, and no others.
+NOLINT_TEST_F(ScriptAnalyzerChecksTest, GlobalThatNoScriptHasIsReported)
+{
+  constexpr std::string_view kScript = R"lua(
+local start = os.clock()
+local class = setmetatable({}, {})
+return typeof(class), start, loadstring("x")
+)lua";
+
+  const auto analysis = Check(kScript, AnalysisLevel::kTypes, kDefinitions);
+
+  ASSERT_THAT(Codes(analysis), ElementsAre(DiagnosticCode::kUnknownGlobal));
+  EXPECT_THAT(analysis.diagnostics.front().message, HasSubstr("loadstring"));
 }
 
 //! Linting reports Luau lint warnings as S04xx and knows `oxygen` without

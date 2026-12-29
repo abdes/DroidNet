@@ -49,9 +49,16 @@ inline constexpr float kDefaultShadowNormalBias = 0.02F;
 
 //! Common shadow tuning knobs shared by all light types.
 struct ShadowSettings {
+  //! Moves the depth of the shadow map away from the light, against stripes
+  //! on lit surfaces. Too much detaches a shadow from its caster.
   float bias = kDefaultShadowBias;
+  //! Moves the receiving point along its normal, in meters. Too much makes
+  //! thin shadows disappear.
   float normal_bias = kDefaultShadowNormalBias;
+  //! Whether small shadows where things touch are added from the depth of
+  //! the picture.
   bool contact_shadows = false;
+  //! How fine the shadow map should be. The renderer may use less.
   ShadowResolutionHint resolution_hint = ShadowResolutionHint::kMedium;
 
   auto operator==(const ShadowSettings&) const -> bool = default;
@@ -68,12 +75,17 @@ struct ShadowSettings {
   @see DirectionalLight, PointLight, SpotLight
 */
 struct CommonLightProperties {
+  //! Whether the light shines at all. It keeps its other settings meanwhile.
   bool affects_world = true;
+  //! Linear RGB, multiplied with the intensity.
   Vec3 color_rgb { 1.0F, 1.0F, 1.0F };
   // intensity REMOVED - now in specific light classes with physical units
 
+  //! Whether the light can change while the game runs. Only realtime works.
   LightMobility mobility = LightMobility::kRealtime;
+  //! Whether things that the light hits throw shadows.
   bool casts_shadows = false;
+  //! How its shadows are made, when it casts any.
   ShadowSettings shadow {};
 
   //! Exposure compensation in stops (EV).
@@ -111,13 +123,22 @@ enum class DirectionalCsmSplitMode : std::uint8_t {
 
 //! Cascaded shadow map (CSM) configuration for directional lights.
 struct CascadedShadowSettings {
+  //! Into how many parts the distance is split, from 1 to 4.
   std::uint32_t cascade_count = kMaxShadowCascades;
+  //! Whether the parts are computed, or given by the cascade distances.
   DirectionalCsmSplitMode split_mode = DirectionalCsmSplitMode::kGenerated;
+  //! How far from the camera there are shadows, in meters.
   float max_shadow_distance = kDefaultDirectionalMaxShadowDistance;
+  //! Where each part ends, in meters from the camera, in rising order. Used
+  //! with manual distances.
   std::array<float, kMaxShadowCascades> cascade_distances
     = kDefaultDirectionalCascadeDistances;
+  //! How much more of the computed parts lies near the camera. 1 makes all
+  //! parts equally long.
   float distribution_exponent = kDefaultDirectionalDistributionExponent;
+  //! The share of each part in which it blends into the next, from 0 to 1.
   float transition_fraction = kDefaultDirectionalTransitionFraction;
+  //! The share of the whole distance in which shadows fade out, from 0 to 1.
   float distance_fadeout_fraction = kDefaultDirectionalDistanceFadeoutFraction;
 
   auto operator==(const CascadedShadowSettings&) const -> bool = default;

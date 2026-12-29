@@ -252,7 +252,7 @@ of them gets a sailor that is good to play. No number is fixed in the code.
   walls, climb steps, stay on slopes, push with a limited force and know whether
   they stand. This proposal puts movement on top.
 - **Input contexts,** with priorities, that
-  [scripts switch](../../../src/Oxygen/Scripting/Bindings/Packs/Input/InputBindings.cpp)
+  [scripts switch](../../../src/Oxygen/Scripting/Api/Input/InputBindings.cpp)
   and scenes start with.
 - **An active camera of the scene,** which a script can change, and node
   hierarchies that let a camera follow.

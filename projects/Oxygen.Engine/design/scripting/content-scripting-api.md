@@ -4,7 +4,7 @@
   game or made on the spot.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -72,11 +72,11 @@ flowchart LR
 
 ### Parts
 
-| Part                                                                                       | It decides                                        | It refuses to                      |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------- | ---------------------------------- |
-| [Asset loader](../content/asset-loader.md)                                                 | What is loaded, and how long it stays             | Know who asks                      |
-| [Content functions](../../src/Oxygen/Scripting/Bindings/Packs/Content/ContentBindings.cpp) | How a script asks, and in which moment it is told | Load by themselves                 |
-| [Simple forms](../../src/Oxygen/Data/ProceduralMeshes.h)                                   | The points and triangles of a sphere or a box     | Correct a size that makes no sense |
+| Part                                                                            | It decides                                        | It refuses to                      |
+| ------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------- |
+| [Asset loader](../content/asset-loader.md)                                      | What is loaded, and how long it stays             | Know who asks                      |
+| [Content functions](../../src/Oxygen/Scripting/Api/Content/ContentBindings.cpp) | How a script asks, and in which moment it is told | Load by themselves                 |
+| [Simple forms](../../src/Oxygen/Data/ProceduralMeshes.h)                        | The points and triangles of a sphere or a box     | Correct a size that makes no sense |
 
 ### What comes with the scene
 

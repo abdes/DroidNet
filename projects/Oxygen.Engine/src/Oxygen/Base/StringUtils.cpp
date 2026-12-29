@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Base/Platforms.h>
@@ -229,20 +230,33 @@ auto WideToUtf8(const std::wstring_view in, std::string& out) -> void
 auto EditDistance(const std::string_view left, const std::string_view right)
   -> std::size_t
 {
-  // The costs to reach each prefix of `right` from the present prefix of
-  // `left`; first from the empty one, by adding every character.
-  auto costs = std::vector<std::size_t>(right.size() + 1);
-  std::ranges::iota(costs, std::size_t { 0 });
-  for (const auto letter : left) {
-    auto diagonal = costs.front()++;
-    for (auto column = std::size_t { 0 }; column < right.size(); ++column) {
-      const auto exchange = diagonal + (letter == right[column] ? 0 : 1);
-      diagonal = costs[column + 1];
-      costs[column + 1]
-        = std::min({ costs[column] + 1, diagonal + 1, exchange });
+  // The costs to reach each prefix of `right` from a prefix of `left`: the
+  // present one, the one before, and the one before that. The first is empty,
+  // so every character is added.
+  auto present = std::vector<std::size_t>(right.size() + 1);
+  std::ranges::iota(present, std::size_t { 0 });
+  auto before = present;
+  auto two_before = present;
+  for (auto row = std::size_t { 1 }; row <= left.size(); ++row) {
+    std::swap(two_before, before);
+    std::swap(before, present);
+    present.front() = row;
+    for (auto column = std::size_t { 1 }; column <= right.size(); ++column) {
+      const bool is_same = left[row - 1] == right[column - 1];
+      present[column] = std::min({
+        present[column - 1] + 1,
+        before[column] + 1,
+        before[column - 1] + (is_same ? 0 : 1),
+      });
+      const bool is_swapped = row > 1 && column > 1
+        && left[row - 1] == right[column - 2]
+        && left[row - 2] == right[column - 1];
+      if (is_swapped) {
+        present[column] = std::min(present[column], two_before[column - 2] + 1);
+      }
     }
   }
-  return costs.back();
+  return present.back();
 }
 
 } // namespace oxygen::string_utils

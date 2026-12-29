@@ -154,7 +154,7 @@ NOLINT_TEST_F(
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local assets = oxygen.assets
-if oxygen.content ~= nil then
+if pcall(function() return oxygen.content end) then
   error("legacy oxygen.content namespace must not exist")
 end
 

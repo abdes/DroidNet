@@ -28,17 +28,26 @@ namespace oxygen::scene {
 //! What an author says about an orthographic camera: the box that it sees, in
 //! view space, and how.
 struct OrthographicCameraSettings {
+  //! Where the box begins on the left of the camera, in metres. What is on the
+  //! left has a negative place.
   float left = -1.0F;
+  //! Where the box ends on the right of the camera, in metres.
   float right = 1.0F;
+  //! Where the box begins below the camera, in metres. What is below has a
+  //! negative place.
   float bottom = -1.0F;
+  //! Where the box ends above the camera, in metres.
   float top = 1.0F;
+  //! What is closer than this is not drawn, in metres.
   float near_plane = 0.1F;
+  //! What is farther than this is not drawn, in metres.
   float far_plane = 1000.0F;
 
   //! Fixed keeps left and right. Auto keeps the height and the middle, and
   //! derives the width from the shape of the target.
   CameraAspectMode aspect_mode = CameraAspectMode::kAuto;
 
+  //! How bright the picture becomes, as with a real camera.
   CameraExposure exposure {};
 
   //! The part of the target that it fills; empty for the whole.

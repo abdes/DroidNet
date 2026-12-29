@@ -4,7 +4,7 @@
   the engine tells them.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -44,7 +44,7 @@ half on the hook.
 | E8  | A listener fails                                      | Its script stops, and the others are called                              |
 | E9  | The player presses a key                              | The scripts that listen to the action hear it in the same frame          |
 | E10 | A script sends an event that belongs to the engine    | An error. Nobody can pretend that a key was pressed                      |
-| E11 | A script misspells the name of a phase                | An error                                                                 |
+| E11 | A script misspells the name of a phase or an option   | An error                                                                 |
 | E12 | A script misspells the name of an event               | Nothing. Nobody can know that it was meant to be another one             |
 
 [phases]: script-api.md#when-what-is-allowed
@@ -79,12 +79,12 @@ flowchart LR
 
 ### Parts
 
-| Part                                                                                          | It decides                               | It refuses to              |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------- |
-| [Events](../../src/Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h)                     | Who is told, in which order, and when    | Know what an event means   |
-| [Input bridge](../../src/Oxygen/Scripting/Input/InputScriptEventBridge.h)                     | Which event an edge becomes              | Decide who may hear it     |
-| [Physics events](../../src/Oxygen/Scripting/Bindings/Packs/Physics/PhysicsEventsBindings.cpp) | Which event a contact becomes            | Find contacts              |
-| [Scripting module](../../src/Oxygen/Scripting/Module/ScriptingModule.h)                       | When the phases of scripts begin and end | Call a listener in between |
+| Part                                                                               | It decides                               | It refuses to              |
+| ---------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------- |
+| [Events](../../src/Oxygen/Scripting/Bindings/EventRuntime.h)                       | Who is told, in which order, and when    | Know what an event means   |
+| [Input bridge](../../src/Oxygen/Scripting/Input/InputScriptEventBridge.h)          | Which event an edge becomes              | Decide who may hear it     |
+| [Physics events](../../src/Oxygen/Scripting/Api/Physics/PhysicsEventsBindings.cpp) | Which event a contact becomes            | Find contacts              |
+| [Scripting module](../../src/Oxygen/Scripting/Module/ScriptingModule.h)            | When the phases of scripts begin and end | Call a listener in between |
 
 ### Sending and listening
 
@@ -116,7 +116,8 @@ return Gate
 ```
 
 `on` gives back a connection. With it, a script can stop listening before it
-ends. Most scripts throw it away, because
+ends, and ask whether it still listens: `connection:disconnect()`,
+`connection.connected`. Most scripts throw it away, because
 [the engine forgets](script-instances.md#listeners) the listeners of an instance
 that ends.
 
@@ -268,14 +269,9 @@ The code departs from this design in these places:
   one in which it was made. A listener that was made in `on_scene_mutation`
   never hears what is sent in gameplay, and nothing says so
   ([#265](https://github.com/abdes/DroidNet/issues/265)).
-- **A misspelled phase is taken** (E11). The listener is never called. An event
-  that is sent to it waits for ever, and each one more takes memory
-  ([#265](https://github.com/abdes/DroidNet/issues/265)).
 - **`value_updated` brings no value**
   ([#102](https://github.com/abdes/DroidNet/issues/102)). The listener can ask
   for it.
-- **An error in a listener is no diagnostic**
-  ([#239](https://github.com/abdes/DroidNet/issues/239)).
 - **Contacts must be fetched by hand**, and only one script gets them
   ([#182](https://github.com/abdes/DroidNet/issues/182)).
 

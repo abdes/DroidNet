@@ -152,7 +152,7 @@ NOLINT_TEST_F(
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  _G.test_node = oxygen.scene.create_node("PhysNode", nil)
+  _G.test_node = oxygen.scene:create("PhysNode", nil)
 end
 
 function on_gameplay()
@@ -204,7 +204,7 @@ NOLINT_TEST_F(
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_scene_mutation()
-  _G.test_node = oxygen.scene.create_node("KineNode", nil)
+  _G.test_node = oxygen.scene:create("KineNode", nil)
 end
 
 function on_gameplay()
@@ -252,7 +252,7 @@ NOLINT_TEST_F(PhysicsBodyBindingsTest, NumbersThatMakeNoSenseAreErrors)
     .source_text = ScriptSourceText { R"lua(
 local crate
 function on_scene_mutation()
-  crate = oxygen.scene.create_node("Crate", nil)
+  crate = oxygen.scene:create("Crate", nil)
 end
 
 local function refuses(name, call, ...)

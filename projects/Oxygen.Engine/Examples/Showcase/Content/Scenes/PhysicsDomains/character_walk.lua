@@ -27,7 +27,7 @@ local script = oxygen.script {
 local input = oxygen.input
 local log = oxygen.log
 local character_api = oxygen.physics.character
-local vec3 = oxygen.math.vec3
+local vec3 = vector.create
 
 local TAG = "[character] "
 local GRAVITY = 9.81
@@ -48,9 +48,8 @@ local function walk_direction(action)
     return NOWHERE
   end
   local axes = oxygen.conventions.node
-  local direction = oxygen.math.rotate_vec3(
-    oxygen.math.quat_from_euler_xyz(0.0, 0.0, heading),
-    axes.right * walk.x + axes.forward * walk.y)
+  local direction = oxygen.math.quat_from_euler_xyz(0.0, 0.0, heading)
+    * (axes.right * walk.x + axes.forward * walk.y)
   -- Two keys together are not faster than one.
   return direction / math.max(math.sqrt(walk.x ^ 2 + walk.y ^ 2), 1.0)
 end
@@ -72,8 +71,8 @@ function script.on_gameplay(self, dt)
     - look.x * SENSITIVITY
   if turn ~= 0.0 then
     heading = heading + turn
-    self.params.heading:set_local_rotation(
-      oxygen.math.quat_from_euler_xyz(0.0, 0.0, heading))
+    self.params.heading.local_rotation =
+      oxygen.math.quat_from_euler_xyz(0.0, 0.0, heading)
   end
 
   local jumps = wants_jump and standing

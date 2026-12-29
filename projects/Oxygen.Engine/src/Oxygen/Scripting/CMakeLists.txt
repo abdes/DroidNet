@@ -56,33 +56,33 @@ set(
   "Bindings/Contracts/IScriptBindingPack.h"
   "Bindings/LuaBindingCommon.h"
   "Bindings/LuauDefinitions.h"
-  "Bindings/Packs/Content/ContentAsyncBindings.h"
-  "Bindings/Packs/Content/ContentBindingPack.h"
-  "Bindings/Packs/Content/ContentBindings.h"
-  "Bindings/Packs/Content/ContentBindingsCommon.h"
-  "Bindings/Packs/Content/ContentLifecycleBindings.h"
-  "Bindings/Packs/Content/ContentProceduralBindings.h"
-  "Bindings/Packs/Content/ContentQueryBindings.h"
-  "Bindings/Packs/Content/ContentUserdataBindings.h"
-  "Bindings/Packs/Physics/PhysicsBindingPack.h"
-  "Bindings/Packs/Physics/PhysicsBindingsCommon.h"
-  "Bindings/Packs/Physics/PhysicsBodyBindings.h"
-  "Bindings/Packs/Physics/PhysicsCharacterBindings.h"
-  "Bindings/Packs/Physics/PhysicsShapeBindings.h"
-  "Bindings/Packs/Physics/PhysicsQueryBindings.h"
-  "Bindings/Packs/Physics/PhysicsEventsBindings.h"
-  "Bindings/Packs/Physics/PhysicsConstantsBindings.h"
-  "Bindings/Packs/Physics/PhysicsAggregateBindings.h"
-  "Bindings/Packs/Physics/PhysicsArticulationBindings.h"
-  "Bindings/Packs/Physics/PhysicsJointBindings.h"
-  "Bindings/Packs/Physics/PhysicsVehicleBindings.h"
-  "Bindings/Packs/Physics/PhysicsSoftBodyBindings.h"
-  "Bindings/Packs/Scene/SceneBindingPack.h"
-  "Bindings/Packs/Scene/SceneBindings.h"
-  "Bindings/Packs/Scene/SceneEnvironmentBindings.h"
-  "Bindings/Packs/Scene/SceneNodeComponentBindings.h"
-  "Bindings/Packs/Scene/SceneNodeBindings.h"
-  "Bindings/Packs/Scene/SceneQueryBindings.h"
+  "Api/Content/ContentAsyncBindings.h"
+  "Api/Content/BindingPack.h"
+  "Api/Content/ContentBindings.h"
+  "Api/Content/ContentBindingsCommon.h"
+  "Api/Content/ContentLifecycleBindings.h"
+  "Api/Content/ContentProceduralBindings.h"
+  "Api/Content/ContentQueryBindings.h"
+  "Api/Content/ContentUserdataBindings.h"
+  "Api/Physics/BindingPack.h"
+  "Api/Physics/PhysicsBindingsCommon.h"
+  "Api/Physics/PhysicsBodyBindings.h"
+  "Api/Physics/PhysicsCharacterBindings.h"
+  "Api/Physics/PhysicsShapeBindings.h"
+  "Api/Physics/PhysicsQueryBindings.h"
+  "Api/Physics/PhysicsEventsBindings.h"
+  "Api/Physics/PhysicsConstantsBindings.h"
+  "Api/Physics/PhysicsAggregateBindings.h"
+  "Api/Physics/PhysicsArticulationBindings.h"
+  "Api/Physics/PhysicsJointBindings.h"
+  "Api/Physics/PhysicsVehicleBindings.h"
+  "Api/Physics/PhysicsSoftBodyBindings.h"
+  "Api/Scene/BindingPack.h"
+  "Api/Scene/SceneBindings.h"
+  "Api/Scene/SceneEnvironmentBindings.h"
+  "Api/Scene/SceneNodeComponentBindings.h"
+  "Api/Scene/SceneNodeBindings.h"
+  "Bindings/ScriptPhase.h"
   "Compilers/LuauScriptCompiler.h"
   "Compilers/ScriptCompileKey.h"
   "Execution/CompiledScriptExecutable.h"
@@ -97,72 +97,144 @@ set(
   "Resolver/ExternalFileResolver.h"
   "Resolver/ScriptSourceResolver.h"
 )
+# A header in a folder of Api/ is an area of the script API. Beside it are its
+# source, unless it has only constants, and two generated files, which the build
+# fills when they are empty. What is written by hand for Luau has other names.
+file(
+  GLOB _script_api_headers
+  CONFIGURE_DEPENDS
+  RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/Api/*/*.h"
+)
+list(
+  FILTER _script_api_headers
+  EXCLUDE
+  REGEX
+    "/(Generated\\.[^/]*|Handles|SameNode|ComponentSettings|[^/]*Bindings(Common)?|BindingPack)\\.h$"
+)
+set(OXYGEN_SCRIPT_API_HEADERS "Api/Generated.ScriptApi.h")
+set(OXYGEN_SCRIPT_API_SOURCES "")
+set(_script_api_outputs "Api/Generated.ScriptApi.h")
+foreach(_header IN LISTS _script_api_headers)
+  cmake_path(GET _header PARENT_PATH _folder)
+  cmake_path(GET _header STEM _name)
+  set(
+    _generated
+    "${_folder}/Generated.${_name}.h"
+    "${_folder}/Generated.${_name}.cpp"
+  )
+  list(
+    APPEND
+    OXYGEN_SCRIPT_API_HEADERS
+    "${_header}"
+    "${_folder}/Generated.${_name}.h"
+  )
+  list(APPEND OXYGEN_SCRIPT_API_SOURCES "${_folder}/Generated.${_name}.cpp")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_folder}/${_name}.cpp")
+    list(APPEND OXYGEN_SCRIPT_API_SOURCES "${_folder}/${_name}.cpp")
+  endif()
+  list(APPEND _script_api_outputs ${_generated})
+endforeach()
+list(TRANSFORM _script_api_headers PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+list(TRANSFORM _script_api_outputs PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
+foreach(_output IN LISTS _script_api_outputs)
+  if(NOT EXISTS "${_output}")
+    file(TOUCH "${_output}")
+  endif()
+endforeach()
 # Headers of the binding packs only used by this target's own sources; they are
 # not part of the installed header set.
 set(
   OXYGEN_SCRIPTING_PRIVATE_HEADERS
-  "Bindings/Packs/Core/AppBindings.h"
-  "Bindings/Packs/Core/ConventionsBindings.h"
-  "Bindings/Packs/Core/CoreBindingPack.h"
-  "Bindings/Packs/Core/EventsBindings.h"
-  "Bindings/Packs/Core/IdsBindings.h"
-  "Bindings/Packs/Core/LogBindings.h"
-  "Bindings/Packs/Core/MathBindings.h"
-  "Bindings/Packs/Core/ScriptDeclarationBindings.h"
-  "Bindings/Packs/Core/TimeBindings.h"
-  "Bindings/Packs/Input/InputBindingPack.h"
-  "Bindings/Packs/Input/InputBindings.h"
+  ${OXYGEN_SCRIPT_API_HEADERS}
+  "Api/Scene/ComponentSettings.h"
+  "Api/Scene/Handles.h"
+  "Api/Scene/SameNode.h"
+  "Attachment/ScriptName.h"
+  "Bindings/ApiSearch.h"
+  "Bindings/Bridge/Call.h"
+  "Bindings/Bridge/CallObserver.h"
+  "Bindings/Bridge/Conversion.h"
+  "Bindings/Bridge/Description.h"
+  "Bindings/Bridge/DescriptionBuilder.h"
+  "Bindings/Bridge/Handle.h"
+  "Bindings/Bridge/Members.h"
+  "Bindings/Bridge/Mistakes.h"
+  "Bindings/Bridge/PermitIssuer.h"
+  "Bindings/Bridge/StackValue.h"
+  "Bindings/Bridge/TypeDefinitions.h"
+  "Bindings/DefinitionComment.h"
+  "Bindings/EventRuntime.h"
+  "Bindings/ScriptTables.h"
+  "Bindings/Vocabulary/Changes.h"
+  "Bindings/Vocabulary/LuauType.h"
+  "Bindings/Vocabulary/Mistake.h"
+  "Bindings/Vocabulary/Names.h"
+  "Bindings/Vocabulary/OrNil.h"
+  "Bindings/Vocabulary/Permit.h"
+  "Bindings/Vocabulary/Refusal.h"
+  "Bindings/Vocabulary/Settings.h"
+  "Bindings/Vocabulary/WhileThere.h"
+  "Api/Core/BindingPack.h"
+  "Api/Core/Handles.h"
+  "Api/Core/QuatBindings.h"
+  "Api/Input/BindingPack.h"
+  "Api/Input/InputBindings.h"
+  "Monitor/ApiCallWatcher.h"
+  "Monitor/ScriptCallMonitor.h"
+  "Monitor/ValueText.h"
 )
 set(
   OXYGEN_SCRIPTING_PRIVATE_SOURCES
+  ${OXYGEN_SCRIPT_API_SOURCES}
   "Attachment/SceneScriptAttachment.cpp"
+  "Attachment/ScriptName.cpp"
   "Attachment/ScriptOverrideCheck.cpp"
+  "Bindings/ApiSearch.cpp"
   "Bindings/BindingRegistry.cpp"
   "Bindings/BindingTable.cpp"
+  "Bindings/Bridge/DescriptionBuilder.cpp"
+  "Bindings/Bridge/Members.cpp"
+  "Bindings/Bridge/Mistakes.cpp"
+  "Bindings/DefinitionComment.cpp"
+  "Bindings/EventRuntime.cpp"
   "Bindings/LuaBindingCommon.cpp"
   "Bindings/LuauDefinitions.cpp"
-  "Bindings/Packs/Content/ContentAsyncBindings.cpp"
-  "Bindings/Packs/Content/ContentBindingPack.cpp"
-  "Bindings/Packs/Content/ContentBindings.cpp"
-  "Bindings/Packs/Content/ContentBindingsCommon.cpp"
-  "Bindings/Packs/Content/ContentLifecycleBindings.cpp"
-  "Bindings/Packs/Content/ContentProceduralBindings.cpp"
-  "Bindings/Packs/Content/ContentQueryBindings.cpp"
-  "Bindings/Packs/Content/ContentUserdataBindings.cpp"
-  "Bindings/Packs/Core/AppBindings.cpp"
-  "Bindings/Packs/Core/ConventionsBindings.cpp"
-  "Bindings/Packs/Core/CoreBindingPack.cpp"
-  "Bindings/Packs/Core/EventsBindings.cpp"
-  "Bindings/Packs/Core/IdsBindings.cpp"
-  "Bindings/Packs/Core/LogBindings.cpp"
-  "Bindings/Packs/Core/MathBindings.cpp"
-  "Bindings/Packs/Core/ScriptDeclarationBindings.cpp"
-  "Bindings/Packs/Core/TimeBindings.cpp"
-  "Bindings/Packs/Input/InputBindingPack.cpp"
-  "Bindings/Packs/Input/InputBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsBindingPack.cpp"
-  "Bindings/Packs/Physics/PhysicsBindingsCommon.cpp"
-  "Bindings/Packs/Physics/PhysicsBodyBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsCharacterBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsShapeBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsQueryBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsEventsBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsConstantsBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsAggregateBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsArticulationBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsJointBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsVehicleBindings.cpp"
-  "Bindings/Packs/Physics/PhysicsSoftBodyBindings.cpp"
-  "Bindings/Packs/Scene/SceneBindingPack.cpp"
-  "Bindings/Packs/Scene/SceneBindings.cpp"
-  "Bindings/Packs/Scene/SceneEnvironmentBindings.cpp"
-  "Bindings/Packs/Scene/SceneNodeCameraBindings.cpp"
-  "Bindings/Packs/Scene/SceneNodeComponentBindings.cpp"
-  "Bindings/Packs/Scene/SceneNodeLightBindings.cpp"
-  "Bindings/Packs/Scene/SceneNodeBindings.cpp"
-  "Bindings/Packs/Scene/SceneNodeRenderableBindings.cpp"
-  "Bindings/Packs/Scene/SceneNodeScriptingBindings.cpp"
-  "Bindings/Packs/Scene/SceneQueryBindings.cpp"
+  "Api/Content/ContentAsyncBindings.cpp"
+  "Api/Content/BindingPack.cpp"
+  "Api/Content/ContentBindings.cpp"
+  "Api/Content/ContentBindingsCommon.cpp"
+  "Api/Content/ContentLifecycleBindings.cpp"
+  "Api/Content/ContentProceduralBindings.cpp"
+  "Api/Content/ContentQueryBindings.cpp"
+  "Api/Content/ContentUserdataBindings.cpp"
+  "Api/Core/BindingPack.cpp"
+  "Api/Core/QuatBindings.cpp"
+  "Api/Input/BindingPack.cpp"
+  "Api/Input/InputBindings.cpp"
+  "Api/Physics/BindingPack.cpp"
+  "Api/Physics/PhysicsBindingsCommon.cpp"
+  "Api/Physics/PhysicsBodyBindings.cpp"
+  "Api/Physics/PhysicsCharacterBindings.cpp"
+  "Api/Physics/PhysicsShapeBindings.cpp"
+  "Api/Physics/PhysicsQueryBindings.cpp"
+  "Api/Physics/PhysicsEventsBindings.cpp"
+  "Api/Physics/PhysicsConstantsBindings.cpp"
+  "Api/Physics/PhysicsAggregateBindings.cpp"
+  "Api/Physics/PhysicsArticulationBindings.cpp"
+  "Api/Physics/PhysicsJointBindings.cpp"
+  "Api/Physics/PhysicsVehicleBindings.cpp"
+  "Api/Physics/PhysicsSoftBodyBindings.cpp"
+  "Api/Scene/BindingPack.cpp"
+  "Api/Scene/SceneBindings.cpp"
+  "Api/Scene/SceneEnvironmentBindings.cpp"
+  "Api/Scene/SceneNodeComponentBindings.cpp"
+  "Api/Scene/SceneNodeBindings.cpp"
+  "Api/Scene/SceneNodeRenderableBindings.cpp"
+  "Api/Scene/SceneNodeScriptingBindings.cpp"
+  "Bindings/ScriptPhase.cpp"
+  "Bindings/ScriptTables.cpp"
+  "Bindings/Vocabulary/Permit.cpp"
   "Compilers/LuauScriptCompiler.cpp"
   "Compilers/ScriptCompileKey.cpp"
   "Input/InputScriptEventBridge.cpp"
@@ -170,6 +242,10 @@ set(
   "Module/RuntimeDiagnostics.cpp"
   "Module/ScriptSourceReload.cpp"
   "Module/ScriptingModule.cpp"
+  "Module/ScriptingModuleCommands.cpp"
+  "Monitor/ApiCallWatcher.cpp"
+  "Monitor/ScriptCallMonitor.cpp"
+  "Monitor/ValueText.cpp"
   "Resolver/EmbeddedSourceResolver.cpp"
   "Resolver/ExternalFileResolver.cpp"
   "Resolver/ScriptSourceResolver.cpp"
@@ -222,6 +298,92 @@ target_link_libraries(
     oxygen::input
     oxygen::physicsmodule
 )
+
+# ------------------------------------------------------------------------------
+# Names of the script API
+# ------------------------------------------------------------------------------
+
+# ScriptApiCodeGen reads the headers of the script API and writes their names and
+# bindings into the source tree, where they are versioned. It needs Clang only
+# when one of the headers in its manifest has changed. A stamp in the build tree
+# is the only declared output, so Clean never deletes the versioned files, and a
+# file that did not change compiles nothing again.
+set(_script_api_tool_dir "${CMAKE_CURRENT_SOURCE_DIR}/Tools/ScriptApiCodeGen")
+file(
+  GLOB _script_api_tool_scripts
+  CONFIGURE_DEPENDS
+  "${_script_api_tool_dir}/src/script_api_codegen/*.py"
+)
+list(
+  TRANSFORM _script_api_headers
+  PREPEND
+    "--header="
+  OUTPUT_VARIABLE _script_api_header_arguments
+)
+
+# What Clang needs to read a header as the module does, one argument on a line.
+# CMake writes the file for each language of the project; the one of C++ is used.
+set(_script_api_dir "${CMAKE_CURRENT_BINARY_DIR}/script_api")
+set(
+  _script_api_arguments
+  "${_script_api_dir}/$<CONFIG>/CXX/clang_arguments.txt"
+)
+set(
+  _script_api_includes
+  "$<FILTER:$<TARGET_PROPERTY:INCLUDE_DIRECTORIES>,EXCLUDE,^$>"
+)
+set(
+  _script_api_definitions
+  "$<FILTER:$<TARGET_PROPERTY:COMPILE_DEFINITIONS>,EXCLUDE,^$>"
+)
+file(
+  GENERATE
+  OUTPUT
+  "${_script_api_dir}/$<CONFIG>/$<COMPILE_LANGUAGE>/clang_arguments.txt"
+  CONTENT
+    "-xc++
+-std=c++23
+-fno-rtti
+$<$<CXX_COMPILER_ID:MSVC>:--target=x86_64-pc-windows-msvc
+-fms-compatibility
+-fms-extensions
+-D_MT
+-D_DLL
+>$<LIST:JOIN,$<LIST:TRANSFORM,${_script_api_includes},PREPEND,-I>,
+>
+$<LIST:JOIN,$<LIST:TRANSFORM,${_script_api_definitions},PREPEND,-D>,
+>
+"
+  TARGET ${META_MODULE_TARGET}
+)
+set(_script_api_stamp "${_script_api_dir}/script_api.stamp")
+add_custom_command(
+  OUTPUT
+    ${_script_api_stamp}
+  COMMAND
+    ${Python3_EXECUTABLE} -m script_api_codegen.cli --source-root
+    "${OXYGEN_SOURCE_DIR}" ${_script_api_header_arguments} --api-dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/Api" --bindings-dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/Bindings" --arguments-file
+    "${_script_api_arguments}" --depfile "${_script_api_stamp}.d"
+    --depfile-target "${_script_api_stamp}"
+  COMMAND
+    ${CMAKE_COMMAND} -E touch ${_script_api_stamp}
+  DEPENDS
+    ${_script_api_headers}
+    ${_script_api_outputs}
+    "${CMAKE_CURRENT_SOURCE_DIR}/Api/Generated.Manifest.json"
+    ${_script_api_tool_scripts}
+    "${_script_api_tool_dir}/pyproject.toml"
+    "${OXYGEN_PYTHON_LOCKFILE}"
+  DEPFILE "${_script_api_stamp}.d"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  COMMENT
+    "[ScriptApiCodeGen] Checking the names of the script API (source tree)"
+  VERBATIM
+)
+add_custom_target(oxygen-script_api_gen DEPENDS ${_script_api_stamp})
+add_dependencies(${META_MODULE_TARGET} oxygen-script_api_gen)
 
 # ------------------------------------------------------------------------------
 # Luau definitions of the scripting API
@@ -283,6 +445,7 @@ endif()
 
 if(OXYGEN_BUILD_TESTS)
   add_subdirectory("test")
+  add_subdirectory("Tools/ScriptApiCodeGen")
 endif()
 
 # ==============================================================================

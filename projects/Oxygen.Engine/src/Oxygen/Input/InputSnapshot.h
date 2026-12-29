@@ -8,6 +8,8 @@
 
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <Oxygen/Core/Types/AssetKey.h>
@@ -121,6 +123,10 @@ public:
   [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionKeys() const
     -> std::vector<data::AssetKey>;
 
+  //! What a person calls the action, or an empty text if there is none.
+  [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionName(
+    const data::AssetKey& action) const -> std::string_view;
+
   // -- Raw event access -------------------------------------------------------
   // Intentionally omitted: raw input events are not part of the snapshot.
 
@@ -131,6 +137,7 @@ private:
   //! Frozen copy of one action at snapshot time.
   struct Entry {
     data::AssetKey asset_key;
+    std::string name;
     Action::State state {};
     ActionValue value;
     bool value_updated { false };

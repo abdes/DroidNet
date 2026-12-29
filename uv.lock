@@ -17,6 +17,7 @@ members = [
     "oxygen-tools",
     "oxygen-vortex-tools",
     "scene-schema-codegen",
+    "script-api-codegen",
     "unicode-codegen",
 ]
 
@@ -107,6 +108,7 @@ dependencies = [
     { name = "oxygen-engine-tools" },
     { name = "oxygen-tools", extra = ["codemod"] },
     { name = "scene-schema-codegen" },
+    { name = "script-api-codegen" },
     { name = "unicode-codegen" },
 ]
 
@@ -121,6 +123,7 @@ dev = [
     { name = "pyright", extra = ["nodejs"] },
     { name = "ruff" },
     { name = "scene-schema-codegen", extra = ["test"] },
+    { name = "script-api-codegen", extra = ["test"] },
     { name = "unicode-codegen", extra = ["test"] },
 ]
 graphics = [
@@ -135,6 +138,7 @@ requires-dist = [
     { name = "oxygen-engine-tools", virtual = "projects/Oxygen.Engine" },
     { name = "oxygen-tools", extras = ["codemod"], editable = "projects/Oxygen.Engine/tools/oxytools" },
     { name = "scene-schema-codegen", editable = "projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen" },
+    { name = "script-api-codegen", editable = "projects/Oxygen.Engine/src/Oxygen/Scripting/Tools/ScriptApiCodeGen" },
     { name = "unicode-codegen", editable = "projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen" },
 ]
 
@@ -149,6 +153,7 @@ dev = [
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.400,<2" },
     { name = "ruff", specifier = ">=0.15,<0.16" },
     { name = "scene-schema-codegen", extras = ["test"], editable = "projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen" },
+    { name = "script-api-codegen", extras = ["test"], editable = "projects/Oxygen.Engine/src/Oxygen/Scripting/Tools/ScriptApiCodeGen" },
     { name = "unicode-codegen", extras = ["test"], editable = "projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen" },
 ]
 graphics = [
@@ -1061,6 +1066,26 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8,<10" },
     { name = "pyyaml", specifier = ">=6.0.2,<7" },
+]
+provides-extras = ["test"]
+
+[[package]]
+name = "script-api-codegen"
+version = "0.1.0"
+source = { editable = "projects/Oxygen.Engine/src/Oxygen/Scripting/Tools/ScriptApiCodeGen" }
+dependencies = [
+    { name = "oxygen-tools", extra = ["codemod"] },
+]
+
+[package.optional-dependencies]
+test = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "oxygen-tools", extras = ["codemod"] },
+    { name = "pytest", marker = "extra == 'test'", specifier = ">=8,<10" },
 ]
 provides-extras = ["test"]
 

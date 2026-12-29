@@ -1,0 +1,151 @@
+//===----------------------------------------------------------------------===//
+// Distributed under the 3-Clause BSD License. See accompanying file LICENSE or
+// copy at https://opensource.org/licenses/BSD-3-Clause.
+// SPDX-License-Identifier: BSD-3-Clause
+//===----------------------------------------------------------------------===//
+
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
+
+struct lua_State;
+
+namespace oxygen::scripting {
+class ScriptCallMonitor;
+}
+
+namespace oxygen::scripting::bindings {
+
+//! Zero denotes listeners registered by the global module environment.
+using EventOwnerId = std::uint64_t;
+
+//! An error that a listener raised.
+struct EventListenerFailure {
+  EventOwnerId owner { 0 };
+  std::string event_name;
+  //! The error of Luau, and the functions that ran.
+  std::string error;
+  std::vector<detail::ScriptFrame> frames;
+};
+
+//! Allocates a unique listener owner for one script-runtime incarnation.
+//! Throws if owner identity space is exhausted; identities are never reused.
+//! The liveness predicate must not retain the scene or references into slot
+//! storage.
+auto CreateEventListenerOwner(lua_State* state, std::function<bool()> is_live)
+  -> EventOwnerId;
+
+//! Retires a non-global owner, releasing listeners and rejecting new
+//! registrations.
+auto RetireEventListenerOwner(lua_State* state, EventOwnerId owner) -> void;
+
+//! The owner that listeners made now belong to: the instance whose code runs,
+//! or zero.
+auto GetActiveEventListenerOwner(lua_State* state) -> EventOwnerId;
+
+//! Attributes listener registration to the active script-runtime incarnation.
+class ScopedEventListenerOwner final {
+public:
+  ScopedEventListenerOwner(lua_State* state, EventOwnerId owner);
+  ~ScopedEventListenerOwner();
+
+  OXYGEN_MAKE_NON_COPYABLE(ScopedEventListenerOwner)
+  OXYGEN_MAKE_NON_MOVABLE(ScopedEventListenerOwner)
+
+private:
+  lua_State* state_;
+  EventOwnerId previous_ { 0 };
+};
+
+struct EventListenerOptions {
+  //! The phase in which the listener is called.
+  std::string phase;
+  //! A listener with a larger number is called earlier.
+  int priority { 0 };
+  //! Whether it is called for one event only.
+  bool once { false };
+};
+
+struct EventStats {
+  std::uint64_t fired { 0 };
+  std::uint64_t errors { 0 };
+  std::uint64_t dropped { 0 };
+};
+
+//! Calls the function at \p callback_index for each event, for the active
+//! owner. Returns the listener, or nothing when this owner has ended.
+auto AddEventListener(lua_State* state, std::string_view event_name,
+  int callback_index, const EventListenerOptions& options)
+  -> std::optional<std::uint64_t>;
+
+//! The functions that listen to events, by the number that `AddEventListener`
+//! has given.
+class EventListeners {
+public:
+  explicit EventListeners(lua_State* state)
+    : state_(state)
+  {
+  }
+
+  [[nodiscard]] auto Has(std::uint64_t listener) const -> bool;
+  auto Remove(std::uint64_t listener) const -> void;
+
+private:
+  lua_State* state_;
+};
+
+auto CountEventListeners(lua_State* state, std::string_view event_name)
+  -> std::size_t;
+auto GetEventStats(lua_State* state, std::string_view event_name) -> EventStats;
+
+//! An event in one of its phases.
+struct EventOverview {
+  std::string name;
+  std::string phase;
+  //! The owner of each listener, in the order in which they are called.
+  std::vector<EventOwnerId> listeners;
+  //! Of the event in all of its phases.
+  EventStats stats;
+};
+
+//! Every event that somebody listened to or emitted, by name and phase.
+auto ListEvents(lua_State* state) -> std::vector<EventOverview>;
+
+auto QueueEngineEvent(lua_State* state, std::string_view event_name,
+  std::string_view phase_name) -> void;
+auto QueueEngineEventWithPayload(lua_State* state, std::string_view event_name,
+  std::string_view phase_name, int payload_index) -> void;
+
+auto SetActiveEventPhase(lua_State* state, std::string_view phase_name) -> void;
+auto GetActiveEventPhase(lua_State* state) -> std::string_view;
+
+//! Who watches the calls into scripts, or null.
+auto SetCallMonitor(lua_State* state, observer_ptr<ScriptCallMonitor> monitor)
+  -> void;
+auto GetCallMonitor(lua_State* state) -> observer_ptr<ScriptCallMonitor>;
+
+//! Whether scripts are told that they call a function in the wrong phase.
+auto SetPhaseChecks(lua_State* state, bool enabled) -> void;
+
+//! The phase in which scripts run now, or nothing when nobody checks it.
+auto GetPhaseToCheck(lua_State* state) -> std::optional<core::PhaseId>;
+
+//! Calls the listeners of the events that wait for this phase. An owner whose
+//! listener fails is retired; it can fail once.
+auto DispatchEventsForPhase(lua_State* state, std::string_view phase_name)
+  -> std::vector<EventListenerFailure>;
+
+auto ShutdownEventsRuntime(lua_State* state) -> void;
+
+} // namespace oxygen::scripting::bindings

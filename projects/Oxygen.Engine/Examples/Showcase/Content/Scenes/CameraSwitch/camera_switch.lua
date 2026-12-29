@@ -27,14 +27,14 @@ local scene = oxygen.scene
 local log = oxygen.log
 
 local function switch_camera(self)
-  local current = scene.active_camera()
+  local current = scene.active_camera
   local target = self.params.first_camera
   if current ~= nil and target ~= nil
-    and current:get_name() == target:get_name() then
+    and current.name == target.name then
     target = self.params.second_camera
   end
-  if target ~= nil and scene.set_active_camera(target) then
-    log.info("camera_switch.lua: viewing through " .. target:get_name())
+  if target ~= nil and scene:set_active_camera(target) then
+    log.info("camera_switch.lua: viewing through " .. target.name)
   end
 end
 

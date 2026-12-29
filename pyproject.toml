@@ -8,12 +8,13 @@ dependencies = [
     "bindless-codegen",
     "unicode-codegen",
     "scene-schema-codegen",
+    "script-api-codegen",
     "oxygen-tools[codemod]",
     "oxygen-engine-tools",
 ]
 
 [dependency-groups]
-dev = ["bindless-codegen[test]", "unicode-codegen[test]", "scene-schema-codegen[test]", "pre-commit>=4.5,<5", "pyright[nodejs]>=1.1.400,<2", "ruff>=0.15,<0.16"]
+dev = ["bindless-codegen[test]", "unicode-codegen[test]", "scene-schema-codegen[test]", "script-api-codegen[test]", "pre-commit>=4.5,<5", "pyright[nodejs]>=1.1.400,<2", "ruff>=0.15,<0.16"]
 build-tools = ["setuptools>=77,<83", "wheel"]
 graphics = ["oxygen-atmosphere-tools", "oxygen-vortex-tools[images,numerics]"]
 
@@ -32,6 +33,7 @@ members = [
     "projects/Oxygen.Engine/src/Oxygen/Core/Tools/BindlessCodeGen",
     "projects/Oxygen.Engine/src/Oxygen/Content/Tools/UnicodeCodeGen",
     "projects/Oxygen.Engine/src/Oxygen/Data/Tools/SceneSchemaCodeGen",
+    "projects/Oxygen.Engine/src/Oxygen/Scripting/Tools/ScriptApiCodeGen",
 ]
 
 [tool.uv.sources]
@@ -39,6 +41,7 @@ droidnet-tooling-scripts = { workspace = true }
 bindless-codegen = { workspace = true }
 unicode-codegen = { workspace = true }
 scene-schema-codegen = { workspace = true }
+script-api-codegen = { workspace = true }
 oxygen-tools = { workspace = true }
 oxygen-engine-tools = { workspace = true }
 oxygen-atmosphere-tools = { workspace = true }
@@ -51,4 +54,5 @@ droidnet-tooling-scripts = [{ requirement = "setuptools", match-runtime = true }
 bindless-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
 unicode-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
 scene-schema-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
+script-api-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
 oxygen-tools = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]

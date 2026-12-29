@@ -32,15 +32,16 @@ enum class AtmosphereLightSlot : std::uint8_t {
 struct DirectionalLightSettings {
   CommonLightProperties common {};
 
+  // TODO(post-v0.1, EV01-LIGHT-FINITE-SOURCE): Add finite-source surface
+  // shading and variable shadow softness under an explicit renderer contract.
+  // Scope:
+  // ROADMAP.md#ev01-light-finite-source
+
   //! Full source angle / angular diameter of the light source in radians.
   //! Scale: 0 to pi (radians).
   //! Variation: Changes the analytic atmosphere disk's apparent diameter. It
   //! does not control the current conventional shadow filter or finite-source
   //! surface highlights.
-  // TODO(post-v0.1, EV01-LIGHT-FINITE-SOURCE): Add finite-source surface
-  // shading and variable shadow softness under an explicit renderer contract.
-  // Scope:
-  // ROADMAP.md#ev01-light-finite-source
   float angular_size_radians = 0.0F;
 
   //! Illuminance in lux (lm/m^2).
@@ -49,9 +50,15 @@ struct DirectionalLightSettings {
   //! mood or time-of-day.
   float intensity_lux = 100000.0F;
 
+  //! Which light of the sky it is, if any. The sun is the primary one. Only
+  //! one light of a scene can have each place.
   AtmosphereLightSlot atmosphere_light_slot = AtmosphereLightSlot::kNone;
+  //! Whether each pixel looks up how much light the air lets through,
+  //! instead of once for the whole scene.
   bool use_per_pixel_atmosphere_transmittance = false;
+  //! Makes the disk of the light in the sky brighter or tints it.
   Vec3 atmosphere_disk_luminance_scale { 1.0F, 1.0F, 1.0F };
+  //! How its shadows are spread over the distance.
   CascadedShadowSettings cascaded_shadows {};
 
   auto operator==(const DirectionalLightSettings&) const -> bool = default;

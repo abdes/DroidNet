@@ -55,6 +55,10 @@ struct CommandParam {
   std::vector<std::string> allowed_values {}; // NOLINT(*-member-init)
   //! Only for the last string or path parameter: takes the rest of the line.
   bool rest_of_line { false };
+  //! Only for the one parameter of a command whose text is code. The console
+  //! gives it what follows the name of the command as it was typed, with its
+  //! quotes, `;` and `#`, so no other command can follow on the line.
+  bool verbatim { false };
 };
 
 //! Arguments of one invocation, bound and validated against its parameters.

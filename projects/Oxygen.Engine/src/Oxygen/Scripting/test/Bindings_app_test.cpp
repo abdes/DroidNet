@@ -29,22 +29,22 @@ NOLINT_TEST_F(AppBindingsTest, ExecuteScriptAppBindingsExposeEngineState)
     .source_text = ScriptSourceText { R"lua(
 local app = oxygen.app
 
-if app.name() ~= "My Test App" then
-  error("app.name mismatch: " .. tostring(app.name()))
+if app.name ~= "My Test App" then
+  error("app.name mismatch: " .. tostring(app.name))
 end
-if app.version() ~= 42 then
+if app.version ~= 42 then
   error("app.version mismatch")
 end
-if app.target_fps() ~= 60 then
+if app.target_fps ~= 60 then
   error("app.target_fps mismatch")
 end
-if app.frame_count_limit() ~= 1000 then
+if app.frame_count_limit ~= 1000 then
   error("app.frame_count_limit mismatch")
 end
-if app.asset_loader_enabled() ~= true then
+if app.asset_loader_enabled ~= true then
   error("app.asset_loader_enabled mismatch")
 end
-if app.max_target_fps() ~= 240 then
+if app.max_target_fps ~= 240 then
   error("app.max_target_fps mismatch")
 end
 )lua" },
@@ -62,11 +62,11 @@ NOLINT_TEST_F(AppBindingsTest, ExecuteScriptAppRequestStopFlipsRunningState)
 
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
-if oxygen.app.is_running() ~= true then
+if oxygen.app.is_running ~= true then
   error("expected running before request_stop")
 end
-oxygen.app.request_stop()
-if oxygen.app.is_running() ~= false then
+oxygen.app:request_stop()
+if oxygen.app.is_running ~= false then
   error("expected stopped after request_stop")
 end
 )lua" },

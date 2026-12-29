@@ -24,7 +24,7 @@ NOLINT_TEST_F(TimeBindingsTest, ExecuteScriptTimeBindingRequiresFrameContext)
 
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
-local _ = oxygen.time.delta_seconds()
+local _ = oxygen.time.delta_seconds
 )lua" },
     .chunk_name = ScriptChunkName { "time_no_context" },
   });
@@ -43,13 +43,13 @@ NOLINT_TEST_F(
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local calls = {
-  function() oxygen.time.delta_seconds() end,
-  function() oxygen.time.fixed_delta_seconds() end,
-  function() oxygen.time.frame_sequence_number() end,
-  function() oxygen.time.time_scale() end,
-  function() oxygen.time.is_paused() end,
-  function() oxygen.time.interpolation_alpha() end,
-  function() oxygen.time.current_fps() end,
+  function() return oxygen.time.delta_seconds end,
+  function() return oxygen.time.fixed_delta_seconds end,
+  function() return oxygen.time.frame_sequence_number end,
+  function() return oxygen.time.time_scale end,
+  function() return oxygen.time.is_paused end,
+  function() return oxygen.time.interpolation_alpha end,
+  function() return oxygen.time.current_fps end,
 }
 
 for i = 1, #calls do
@@ -90,13 +90,13 @@ NOLINT_TEST_F(TimeBindingsTest, OnFrameStartTimeBindingUsesFrameContextValues)
   const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 function on_frame_start()
-  local dt = oxygen.time.delta_seconds()
-  local fdt = oxygen.time.fixed_delta_seconds()
-  local seq = oxygen.time.frame_sequence_number()
-  local scale = oxygen.time.time_scale()
-  local paused = oxygen.time.is_paused()
-  local alpha = oxygen.time.interpolation_alpha()
-  local fps = oxygen.time.current_fps()
+  local dt = oxygen.time.delta_seconds
+  local fdt = oxygen.time.fixed_delta_seconds
+  local seq = oxygen.time.frame_sequence_number
+  local scale = oxygen.time.time_scale
+  local paused = oxygen.time.is_paused
+  local alpha = oxygen.time.interpolation_alpha
+  local fps = oxygen.time.current_fps
 
   if math.abs(dt - 0.01) > 0.0001 then
     error("bad dt: " .. tostring(dt))

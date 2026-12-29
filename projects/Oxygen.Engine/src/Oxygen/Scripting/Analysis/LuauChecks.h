@@ -23,10 +23,12 @@ struct LuauCheckRequest {
   bool check_types = false;
 };
 
-//! Lints a parsed script and, on request, type-checks it in non-strict mode
-//! (or strict when the script says `--!strict`), appending S04xx and S05xx
-//! diagnostics.
+//! Lints a parsed script and, on request, type-checks it, appending S04xx and
+//! S05xx diagnostics.
 /*!
+ A script that says `--!strict` is told all that Luau finds. Any other is told
+ only what is certainly a wrong use of the `oxygen` API, or an unknown global.
+
  Each call builds its own Luau frontend, so calls are independent and safe
  from several threads.
 */

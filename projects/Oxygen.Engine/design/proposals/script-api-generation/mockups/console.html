@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Talking to a running game: mockup</title>
+    <style>
+      /* The colours of the engine's debug UI: ImGui/Styles/Spectrum.h, dark. */
+      :root {
+        --w50: #252525;
+        --w75: #2f2f2f;
+        --w100: #323232;
+        --w200: #393939;
+        --w300: #3e3e3e;
+        --w400: #4d4d4d;
+        --w500: #5c5c5c;
+        --w600: #7b7b7b;
+        --text: #cdcdcd;
+        --blue: #378ef0;
+        --info: #d9d9e6;
+        --ok: #66d973;
+        --warn: #f2cc4d;
+        --err: #f26161;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #181818;
+        color: var(--text);
+        font:
+          15px/1.4 "Source Sans 3",
+          "Segoe UI",
+          sans-serif;
+      }
+      .bar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 12px;
+        background: #202020;
+        border-bottom: 1px solid #333;
+        flex-wrap: wrap;
+      }
+      select,
+      button,
+      input {
+        font: inherit;
+        color: var(--text);
+        background: var(--w75);
+        border: 1px solid var(--w300);
+        border-radius: 4px;
+        padding: 3px 9px;
+      }
+      button:hover {
+        background: var(--w50);
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 1px solid var(--blue);
+      }
+      #hint {
+        color: #999;
+        flex: 1;
+        min-width: 260px;
+      }
+      #stage {
+        position: relative;
+        width: 100%;
+        max-width: 1280px;
+        margin: 0 auto;
+        aspect-ratio: 16/9;
+        overflow: hidden;
+        background: #0b1420;
+      }
+      #view {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #view [data-node] {
+        cursor: default;
+      }
+      .open #view [data-node] {
+        cursor: crosshair;
+      }
+      .open #view [data-node]:hover > .hull,
+      #view .picked > .hull {
+        stroke: var(--blue);
+        stroke-width: 3;
+      }
+      #notice {
+        position: absolute;
+        left: 14px;
+        top: 44px;
+        max-width: 46%;
+        display: none;
+        background: #2b1f1fe6;
+        border: 1px solid var(--err);
+        border-radius: 4px;
+        padding: 7px 12px;
+        pointer-events: none;
+      }
+      #notice b {
+        display: block;
+        color: #fff;
+        font-weight: 600;
+      }
+      #notice span {
+        color: #c9a9a9;
+        font:
+          12px/1.5 Consolas,
+          monospace;
+      }
+      #notice.small {
+        padding: 2px 9px;
+      }
+      #notice.small span {
+        display: none;
+      }
+      #corner {
+        position: absolute;
+        right: 14px;
+        top: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        pointer-events: none;
+      }
+      #watches,
+      #events {
+        min-width: 340px;
+        background: #252525d9;
+        border: 1px solid var(--w300);
+        border-radius: 4px;
+        padding: 6px 10px;
+        font:
+          13px/1.55 Consolas,
+          monospace;
+      }
+      #watches:empty,
+      #events:empty {
+        display: none;
+      }
+      #events i {
+        color: #999;
+        font-style: normal;
+      }
+      #events .nobody i {
+        color: var(--warn);
+      }
+      #events .quiet {
+        color: #999;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .row b {
+        font-weight: 400;
+        color: #fff;
+      }
+      .row.gone b {
+        color: var(--err);
+      }
+      #paused {
+        position: absolute;
+        left: 14px;
+        top: 14px;
+        color: var(--warn);
+        display: none;
+      }
+      #editor {
+        position: absolute;
+        right: 14px;
+        bottom: 3%;
+        width: 23%;
+        height: 32%;
+        display: none;
+        flex-direction: column;
+        background: #1e1e1e;
+        border: 1px solid var(--w400);
+        border-radius: 4px;
+      }
+      .file #editor {
+        display: flex;
+      }
+      #source {
+        flex: 1;
+        resize: none;
+        border: 0;
+        padding: 8px 10px;
+        color: var(--text);
+        background: none;
+        font:
+          13px/1.6 Consolas,
+          monospace;
+      }
+      #console {
+        position: absolute;
+        left: 3%;
+        bottom: 3%;
+        width: 71%;
+        height: 32%;
+        background: var(--w100);
+        border: 1px solid var(--w300);
+        border-radius: 4px;
+        display: none;
+        flex-direction: column;
+        box-shadow: 0 8px 26px #0009;
+      }
+      .open #console {
+        display: flex;
+      }
+      .title {
+        background: var(--w200);
+        padding: 4px 9px;
+        border-radius: 4px 4px 0 0;
+        color: #fff;
+      }
+      .tools {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 6px 9px;
+      }
+      #log {
+        flex: 1;
+        margin: 0 9px;
+        padding: 6px 8px;
+        border: 1px solid var(--w300);
+        overflow: auto;
+        font:
+          13px/1.5 Consolas,
+          monospace;
+        white-space: pre-wrap;
+      }
+      #log .cmd {
+        color: var(--text);
+        cursor: pointer;
+      }
+      #log .Ok {
+        color: var(--ok);
+      }
+      #log .Error {
+        color: var(--err);
+      }
+      #log .Info {
+        color: var(--info);
+      }
+      .line {
+        position: relative;
+        padding: 8px 9px 10px;
+      }
+      #input {
+        width: 100%;
+        font:
+          14px Consolas,
+          monospace;
+      }
+      #tab {
+        position: absolute;
+        left: 9px;
+        bottom: 44px;
+        background: var(--w50);
+        border: 1px solid var(--w400);
+        min-width: 420px;
+        font:
+          13px/1.6 Consolas,
+          monospace;
+        display: none;
+        z-index: 2;
+      }
+      #tab div {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 1px 9px;
+        cursor: pointer;
+      }
+      #tab .on {
+        background: var(--blue);
+        color: #fff;
+      }
+      #tab i {
+        color: #999;
+        font-style: normal;
+      }
+      #tab .on i {
+        color: #e6f0fd;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <label
+        >Situation
+        <select id="pick"></select
+      ></label>
+      <button id="play">Pause</button><button id="toggle">Console (`)</button>
+      <span id="hint"></span>
+    </div>
+    <div id="stage">
+      <svg
+        id="view"
+        viewBox="0 0 1280 720"
+        preserveAspectRatio="xMidYMid slice"
+        role="img"
+        aria-label="A harbour at night with a crane, a crate, a lamp and a ship"
+      >
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0c1a2e" />
+            <stop offset="1" stop-color="#2b4258" />
+          </linearGradient>
+          <radialGradient id="glow">
+            <stop offset="0" stop-color="#ffd98a" stop-opacity=".75" />
+            <stop offset="1" stop-color="#ffd98a" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="1280" height="470" fill="url(#sky)" />
+        <rect y="430" width="1280" height="290" fill="#14283a" />
+        <g data-node="Ship">
+          <path class="hull" d="M60 400 h330 l-38 72 h-250 z" fill="#5a3034" />
+          <rect x="120" y="345" width="92" height="55" fill="#8b929b" />
+        </g>
+        <rect x="470" y="470" width="810" height="250" fill="#3a4047" />
+        <circle id="light" cx="1020" cy="300" r="120" fill="url(#glow)" />
+        <g data-node="Lamp">
+          <rect
+            class="hull"
+            x="1014"
+            y="300"
+            width="12"
+            height="172"
+            fill="#6d747c"
+          />
+          <circle cx="1020" cy="298" r="13" fill="#ffe6ad" />
+        </g>
+        <g data-node="Crane" id="crane">
+          <path
+            class="hull"
+            d="M700 470 L716 170 H744 L760 470 Z"
+            fill="#b8892b"
+          />
+          <rect x="520" y="160" width="330" height="18" fill="#c99a38" />
+          <line
+            id="rope"
+            x1="560"
+            y1="178"
+            x2="560"
+            y2="400"
+            stroke="#9aa0a6"
+            stroke-width="3"
+          />
+        </g>
+        <g data-node="Crate" id="crate">
+          <rect
+            class="hull"
+            x="520"
+            y="400"
+            width="80"
+            height="66"
+            fill="#7a5a3a"
+          />
+          <path
+            d="M520 400 l80 66 m0 -66 l-80 66"
+            stroke="#5c4229"
+            stroke-width="4"
+          />
+        </g>
+      </svg>
+      <div id="paused">Paused</div>
+      <div id="notice" role="status"></div>
+      <div id="corner">
+        <div id="watches"></div>
+        <div id="events"></div>
+      </div>
+      <div id="editor">
+        <div class="title">scripts\try.lua, in your own editor</div>
+        <textarea
+          id="source"
+          spellcheck="false"
+          aria-label="try.lua"
+        ></textarea>
+      </div>
+      <div id="console" role="region" aria-label="Console">
+        <div class="title">Console</div>
+        <div class="tools">
+          <label><input type="checkbox" checked /> Auto Scroll</label
+          ><button id="clear">Clear</button><span>Filters:</span
+          ><label><input type="checkbox" checked /> Ok</label
+          ><label><input type="checkbox" checked /> Warning</label
+          ><label><input type="checkbox" checked /> Error</label>
+        </div>
+        <div id="log"></div>
+        <div class="line">
+          <div id="tab"></div>
+          <input
+            id="input"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="type command and press Enter"
+            aria-label="Command"
+          />
+        </div>
+      </div>
+    </div>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const TYPES = {
+        SceneNode: {
+          name: "string",
+          parent: "SceneNode?",
+          world_position: "vector",
+          light: "Light?",
+          mass: "number",
+          crate: "SceneNode?",
+        },
+        Light: {
+          kind: "string",
+          range: "number",
+          luminous_flux_lm: "number",
+          color_rgb: "vector",
+          casts_shadows: "boolean",
+        },
+      };
+      let world,
+        vars,
+        watches,
+        eventsOn,
+        paused,
+        seen,
+        frame = 0;
+      const LIFT = 250;
+      function reset() {
+        const node = (name, more) => ({
+          $type: "SceneNode",
+          name,
+          $alive: true,
+          ...more,
+        });
+        const crate = node("Crate", { mass: 400, world_position: [0, 0, 0.8] });
+        world = {
+          Crate: crate,
+          Ship: node("Ship", { mass: 90000, world_position: [-40, 3, 0] }),
+          Lamp: node("Lamp", {
+            world_position: [12, 0, 6],
+            light: {
+              $type: "Light",
+              kind: "point",
+              range: 12,
+              luminous_flux_lm: 3000,
+              color_rgb: [1, 0.85, 0.54],
+              casts_shadows: true,
+            },
+          }),
+          Crane: node("Crane", {
+            world_position: [0, 0, 0],
+            light: null,
+            crate,
+          }),
+        };
+        world.Crane.light = {
+          $type: "Light",
+          kind: "spot",
+          range: 12,
+          luminous_flux_lm: 5000,
+          color_rgb: [1, 0.9, 0.7],
+          casts_shadows: true,
+        };
+        world.Lamp.parent = world.Crane.parent = node("Quay", {
+          world_position: [0, 0, 0],
+        });
+        vars = { crane: world.Crane, crate, lamp: world.Lamp };
+        watches = [];
+        eventsOn = null;
+        recent = [];
+        broken = null;
+        seen = 0;
+        offers = [];
+        paintTab();
+        document
+          .querySelectorAll(".picked")
+          .forEach((e) => e.classList.remove("picked"));
+        $("log").textContent = "";
+        $("source").value = [
+          "-- half the weight, and more light",
+          "crate.mass = 200",
+          "crane.light.range = 26",
+          "",
+          "return crate.mass, crane.light.range",
+        ].join("\n");
+        setPaused(false);
+        draw();
+      }
+      // --- A little Luau: enough for the lines of the situations, and for trying ---
+      const near = (word, all) =>
+        all.map((a) => [distance(word, a), a]).sort((x, y) => x[0] - y[0])[0];
+      function distance(a, b) {
+        let row = [...Array(b.length + 1).keys()];
+        for (const c of a) {
+          let d = row[0]++;
+          for (let i = 0; i < b.length; i++) {
+            const e = d + (c === b[i] ? 0 : 1);
+            d = row[i + 1];
+            row[i + 1] = Math.min(row[i] + 1, d + 1, e);
+          }
+        }
+        return row[b.length];
+      }
+      function member(o, k) {
+        if (o === undefined || o === null)
+          throw Error(`attempt to index nil with '${k}'`);
+        if (o.$type) {
+          if (o.$alive === false) return undefined;
+          const known = Object.keys(TYPES[o.$type]);
+          if (!known.includes(k)) {
+            const [d, m] = near(k, known);
+            throw Error(
+              `${o.$type}: '${k}' is not a member of it.${d <= Math.max(1, k.length / 3) ? ` Did you mean '${m}'?` : ""}`,
+            );
+          }
+        }
+        if (Array.isArray(o) && "xyz".includes(k)) return o["xyz".indexOf(k)];
+        return o[k] === null ? undefined : o[k];
+      }
+      const find = (name) => {
+        const n = world[name.replace(/^\*\*\//, "")];
+        return n && n.$alive ? n : undefined;
+      };
+      function atom(text) {
+        text = text.trim();
+        if (/^-?[\d.]+$/.test(text)) return Number(text);
+        if (/^(["']).*\1$/.test(text)) return text.slice(1, -1);
+        if (text === "true" || text === "false") return text === "true";
+        if (text === "nil") return undefined;
+        const m = text.match(
+          /^(?:oxygen\.scene\.find_one\((["'])(.*?)\1\)|([A-Za-z_]\w*))((?:\.\w+)*)$/,
+        );
+        if (!m) throw Error(`the mockup does not know this much Luau: ${text}`);
+        return m[4]
+          .split(".")
+          .slice(1)
+          .reduce(member, m[2] !== undefined ? find(m[2]) : vars[m[3]]);
+      }
+      function value(text) {
+        const m = text.match(
+          /^(.*?)\s*(==|~=|>=|<=|>|<|\*|\/|\+|(?<=\s)-(?=\s))\s*([^=].*)$/,
+        );
+        if (!m) return atom(text);
+        const a = value(m[1]),
+          b = value(m[3]);
+        return {
+          "==": a === b,
+          "~=": a !== b,
+          ">": a > b,
+          "<": a < b,
+          ">=": a >= b,
+          "<=": a <= b,
+          "*": a * b,
+          "/": a / b,
+          "+": a + b,
+          "-": a - b,
+        }[m[2]];
+      }
+      function run(code) {
+        if (/while\s+true\s+do\s+end/.test(code))
+          throw Error(
+            "console:1: the script did not come back within 5000 ms (scripting.time_limit_ms)",
+          );
+        let last = [];
+        for (const part of code
+          .replace(/--.*$/, "")
+          .split(";")
+          .map((s) => s.trim())
+          .filter(Boolean)) {
+          const file = part.match(/^(?:return\s+)?dofile\((["'])(.*)\1\)$/);
+          if (file) {
+            last = runFile(file[2]);
+            continue;
+          }
+          const set = part.match(
+            /^(?:local\s+)?([A-Za-z_][\w.]*)\s*=\s*([^=].*)$/,
+          );
+          if (!set) {
+            last = part
+              .replace(/^return\s+/, "")
+              .split(/,(?![^(]*\))/)
+              .map(value);
+            continue;
+          }
+          const path = set[1].split("."),
+            key = path.pop(),
+            v = value(set[2]);
+          if (!path.length) vars[key] = v;
+          else {
+            const o = atom(path.join("."));
+            const old = member(o, key);
+            if (typeof old !== typeof v)
+              throw Error(
+                `${o.$type}.${key}: must be a ${typeof old}, and not a ${typeof v}`,
+              );
+            o[key] = v;
+          }
+          last = [];
+        }
+        return last;
+      }
+      // The folder scripts of the work area. Only try.lua can be changed here.
+      const BOOK =
+        "C:\\Users\\you\\AppData\\Local\\Oxygen\\games\\harbour\\scripts";
+      const FILES = [
+        ["try.lua", "just now"],
+        ["crane_test.lua", "today, 10:21"],
+        ["wind.lua", "yesterday"],
+      ];
+      function runFile(name) {
+        if (name.endsWith(".png")) throw Error(`${name} is not a Luau file`);
+        if (name !== "try.lua" && FILES.some(([n]) => n === name)) return [];
+        if (name !== "try.lua") throw Error(`there is no ${BOOK}\\${name}`);
+        let result = [];
+        $("source")
+          .value.split("\n")
+          .forEach((line, i) => {
+            try {
+              const values = run(line);
+              if (/^\s*return\b/.test(line)) result = values;
+            } catch (e) {
+              throw Error(`${name}:${i + 1}: ${e.message}`);
+            }
+          });
+        return result;
+      }
+      const num = (n) =>
+        Number.isInteger(n) ? String(n) : String(+n.toFixed(3));
+      const show = (v) =>
+        v === undefined
+          ? "nil"
+          : typeof v === "number"
+            ? num(v)
+            : typeof v === "string"
+              ? `"${v}"`
+              : Array.isArray(v)
+                ? `(${v.map(num).join(", ")})`
+                : v.$type === "SceneNode"
+                  ? v.$alive
+                    ? v.name
+                    : `${v.name} (destroyed)`
+                  : v.$type || String(v);
+      const dump = (v) =>
+        v && v.$type
+          ? `${show(v)}\n` +
+            Object.entries(TYPES[v.$type])
+              .map(
+                ([k, t]) =>
+                  `  ${k.padEnd(18)} = ${show(v[k] ?? undefined)}`.padEnd(54) +
+                  t,
+              )
+              .join("\n")
+          : show(v);
+      // --- The words ---
+      const WORDS = {
+        run: (c) => run(c).map(show).join(", "),
+        runfile: (n) =>
+          n
+            ? runFile(n).map(show).join(", ")
+            : `${BOOK}\n` +
+              FILES.map(([name, when]) => `  ${name.padEnd(20)}${when}`).join(
+                "\n",
+              ),
+        dump: (c) => run(c).map(dump).join("\n"),
+        watch: (c) => {
+          const at = watches.indexOf(c);
+          if (at >= 0) {
+            watches.splice(at, 1);
+            return `no longer watched: ${c}`;
+          }
+          if (watches.length === 8)
+            throw Error("eight watches is all there can be");
+          watches.push(c);
+          return "";
+        },
+        events: (n) => {
+          if (eventsOn !== null) {
+            eventsOn = null;
+            recent = [];
+            return "";
+          }
+          eventsOn = n;
+          return "";
+        },
+        inspect: (n) => {
+          const node = n ? find(n) : vars.this;
+          if (!node)
+            throw Error(
+              n
+                ? `'${n}' is not a node of the scene`
+                : "nothing was pointed at yet",
+            );
+          if (!["Crane", "Crate"].includes(node.name))
+            return `${node.name} has no script, and none above it has`;
+          const up =
+            node.name === "Crate"
+              ? "Crate has no script; this is the one above it:\n"
+              : "";
+          return `${up}node "Crane", slot 1  /Harbour/Scripts/crane.lua\n  self.params.lift   = ${LIFT}\n  self.state         = "${world.Crate.mass > LIFT ? "stuck" : "lifting"}"\n  local rope_length  = ${num(5 - world.Crate.world_position[2])}`;
+        },
+        errors: () =>
+          broken
+            ? `node "Crane", slot 1  /Harbour/Scripts/crane.lua:18:12\n  attempt to index nil with 'mass'\n  18 | local load = self.crate.mass\n     |              ^^^^^^^^^^ this is nil\n  in on_gameplay, frame ${frame}`
+            : "nothing has failed",
+        reload: () => {
+          broken = null;
+          drawNotice();
+          return "reading 1 script(s) again";
+        },
+        help: () =>
+          "run <code>      run Luau in the game, and show its values\nrunfile [file]  the same for a file; alone, it lists your scripts\ndump <code>     the same, with everything opened\nwatch <code>    keep a value on the screen\nevents [name]   show events as they happen\ninspect [node]  the scripts of a node\nerrors          the scripts that have failed\nreload          read the scripts again",
+      };
+      function say(kind, text, cmd) {
+        const log = $("log");
+        if (cmd !== undefined) {
+          const c = document.createElement("div");
+          c.className = "cmd";
+          c.textContent = "> " + cmd;
+          c.ondblclick = () => submit(cmd);
+          log.append(c);
+        }
+        if (text || cmd !== undefined) {
+          const d = document.createElement("div");
+          d.innerHTML = `<span class="${kind}">${kind}</span> `;
+          d.append(text);
+          log.append(d);
+        }
+        log.scrollTop = log.scrollHeight;
+      }
+      function submit(line) {
+        const m = line.trim().match(/^(\S+)\s*([^]*)$/);
+        if (!m) return;
+        try {
+          if (!WORDS[m[1]]) {
+            const [d, w] = near(m[1], Object.keys(WORDS));
+            throw Error(
+              `unknown command/cvar: ${m[1]}${d < 3 ? `. Did you mean '${w}'?` : ""}`,
+            );
+          }
+          const answer = WORDS[m[1]](m[2], line);
+          if (answer !== null) say("Ok", answer, line);
+        } catch (e) {
+          say("Error", e.message, line);
+        }
+        draw();
+      }
+      // --- Tab ---
+      let offers = [],
+        on = 0;
+      function complete() {
+        const line = $("input").value,
+          m = line.match(/^(run|dump|watch)\s+.*?((?:[A-Za-z_]\w*\.)*)(\w*)$/);
+        const wanted = line.match(/^runfile\s+(\S*)$/);
+        if (wanted)
+          offers = FILES.filter(
+            ([n]) => n.endsWith(".lua") && n.includes(wanted[1]),
+          ).map(([n, when]) => ["runfile " + n, n, when]);
+        else if (!m)
+          offers = Object.keys(WORDS)
+            .filter((w) => w.startsWith(line))
+            .map((w) => [w + " ", w, "command"]);
+        else {
+          let names;
+          try {
+            const o = m[2] ? atom(m[2].slice(0, -1)) : null;
+            names = o
+              ? Object.entries(
+                  TYPES[o.$type] || { x: "number", y: "number", z: "number" },
+                )
+              : m[2]
+                ? []
+                : Object.entries(vars).map(([k, v]) => [
+                    k,
+                    (v && v.$type) || typeof v,
+                  ]);
+          } catch {
+            names = [];
+          }
+          const start = line.slice(0, line.length - m[3].length);
+          offers = names
+            .filter(([k]) => k.startsWith(m[3]))
+            .map(([k, t]) => [start + k, k, t]);
+        }
+        on = 0;
+        paintTab();
+      }
+      function paintTab() {
+        const t = $("tab");
+        t.replaceChildren(
+          ...offers.map(([full, k, type], i) => {
+            const d = document.createElement("div");
+            d.className = i === on ? "on" : "";
+            d.innerHTML = `<span></span><i></i>`;
+            d.firstChild.textContent = k;
+            d.lastChild.textContent = type;
+            d.onmousedown = (e) => {
+              e.preventDefault();
+              take(full);
+            };
+            return d;
+          }),
+        );
+        t.style.display = offers.length ? "block" : "none";
+      }
+      function take(full) {
+        $("input").value = full;
+        offers = [];
+        paintTab();
+        $("input").focus();
+      }
+      const past = [];
+      let cursor = 0;
+      $("input").onkeydown = (e) => {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          if (!offers.length) {
+            complete();
+            if (offers.length === 1) take(offers[0][0]);
+          } else {
+            on = (on + (e.shiftKey ? offers.length - 1 : 1)) % offers.length;
+            paintTab();
+          }
+        } else if (e.key === "Enter") {
+          if (offers.length) return take(offers[on][0]);
+          const l = $("input").value;
+          $("input").value = "";
+          if (l.trim()) {
+            past.push(l);
+            cursor = past.length;
+            submit(l);
+          }
+        } else if (e.key === "Escape") {
+          offers = [];
+          paintTab();
+        } else if (e.key === "ArrowUp" && cursor > 0) {
+          $("input").value = past[--cursor];
+          e.preventDefault();
+        } else if (e.key === "ArrowDown") {
+          $("input").value = past[++cursor] || "";
+          cursor = Math.min(cursor, past.length);
+        } else if (e.key === "`" && !$("input").value) {
+          e.preventDefault();
+          $("stage").classList.remove("open");
+        }
+      };
+      $("input").oninput = () => {
+        offers = [];
+        paintTab();
+      };
+      // --- Pointing ---
+      $("view").onclick = (e) => {
+        if (!$("stage").classList.contains("open")) return;
+        const g = e.target.closest("[data-node]"),
+          node = g && find(g.dataset.node);
+        if (!node) {
+          say("Info", "nothing is there");
+          return;
+        }
+        document
+          .querySelectorAll(".picked")
+          .forEach((x) => x.classList.remove("picked"));
+        g.classList.add("picked");
+        vars.this = node;
+        say("Info", `this = ${node.name}`);
+        $("input").focus();
+      };
+      // --- The harbour ---
+      function draw() {
+        const y = 400 - (world.Crate.world_position[2] - 0.8) * 42;
+        $("crate").setAttribute("transform", `translate(0 ${y - 400})`);
+        $("crate").style.display = world.Crate.$alive ? "" : "none";
+        $("rope").setAttribute("y2", world.Crate.$alive ? y : 300);
+        $("light").setAttribute(
+          "r",
+          world.Lamp.light.range * 6 + world.Crane.light.range * 4,
+        );
+        $("crane").style.display = world.Crane.$alive ? "" : "none";
+        $("watches").replaceChildren(
+          ...watches.map((w) => {
+            const r = document.createElement("div");
+            r.className = "row";
+            const a = document.createElement("span"),
+              b = document.createElement("b");
+            a.textContent = w;
+            try {
+              const v = run(w)[0];
+              b.textContent = show(v);
+              if (v === undefined) {
+                r.className = "row gone";
+                b.textContent = "gone";
+              }
+            } catch (e) {
+              r.className = "row gone";
+              b.textContent = /index nil/.test(e.message) ? "gone" : e.message;
+            }
+            r.append(a, b);
+            return r;
+          }),
+        );
+      }
+      // One frame of the game, as long as one step of the physics.
+      let recent = [];
+      let broken = null;
+      // Ten seconds, which are three here.
+      const NOTICE_MS = 3000;
+      function fail() {
+        broken = { since: Date.now() };
+        drawNotice();
+      }
+      function drawNotice() {
+        const box = $("notice");
+        box.style.display = broken ? "block" : "none";
+        if (!broken) return;
+        const small = Date.now() - broken.since > NOTICE_MS;
+        box.className = small ? "small" : "";
+        box.innerHTML = "<b></b><span></span>";
+        box.firstChild.textContent = small
+          ? "\u26a0 1"
+          : "Crane has stopped working";
+        box.lastChild.textContent =
+          "crane.lua:18: attempt to index nil with 'mass'";
+      }
+      function heard(name, by) {
+        if (eventsOn === null || !name.includes(eventsOn)) return;
+        const at = recent.findIndex((e) => e.name === name);
+        const count = at < 0 ? 1 : recent.splice(at, 1)[0].count + 1;
+        recent.unshift({ name, by, count });
+        recent.length = Math.min(recent.length, 10);
+      }
+      function drawEvents() {
+        const rows = recent.map(({ name, by, count }) => {
+          const r = document.createElement("div");
+          r.className = by ? "row" : "row nobody";
+          r.innerHTML = "<span></span><i></i>";
+          r.firstChild.textContent =
+            count > 1 ? `${name}  \u00d7${count}` : name;
+          r.lastChild.textContent = by || "nobody listens";
+          return r;
+        });
+        if (eventsOn !== null && !rows.length) {
+          const quiet = document.createElement("div");
+          quiet.className = "quiet";
+          quiet.textContent = "events: none yet";
+          rows.push(quiet);
+        }
+        $("events").replaceChildren(...rows);
+      }
+      function gameFrame() {
+        frame++;
+        const p = world.Crate.world_position,
+          top = world.Crate.mass > LIFT ? 2 : 4.6;
+        if (p[2] < top && !broken) p[2] = Math.min(top, p[2] + 0.012);
+        if (p[2] >= 4.6 && !seen) {
+          seen = 1;
+          heard("crate.lifted", "Crane, Ship");
+        }
+        if (frame % 100 === 0)
+          if (world.Crate.mass > LIFT) heard("crane.overlaod", "");
+          else heard("crane.moving", "Lamp");
+        if (frame % 260 === 0) heard("lamp.flicker", "Ship");
+      }
+      function setPaused(on) {
+        paused = on;
+        $("play").textContent = on ? "Go on" : "Pause";
+        $("paused").style.display = on ? "block" : "none";
+        $("paused").textContent = "Paused";
+      }
+      function tick() {
+        if (!paused) gameFrame();
+        if (frame % 6 === 0 || paused) (draw(), drawEvents(), drawNotice());
+        requestAnimationFrame(tick);
+      }
+      $("play").onclick = () => setPaused(!paused);
+      $("toggle").onclick = () => {
+        $("stage").classList.toggle("open");
+        $("input").focus();
+      };
+      $("clear").onclick = () => ($("log").textContent = "");
+      // --- The situations ---
+      const click = (n) => () =>
+        document
+          .querySelector(`[data-node=${n}] .hull`)
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      const SITUATIONS = [
+        [
+          "L1, L2 Ask, and change",
+          "The lamp on the crane has a range of 12. Now it is 20: look at the light. Try your own lines.",
+          [
+            "run crane.light.range",
+            "run crane.light.range = 20",
+            "run crane.light.range, crane.light.kind",
+          ],
+        ],
+        [
+          "L3 Point at it",
+          "The crane was clicked, and is `this`. Click on the ship, the crate, the lamp, or the sky.",
+          [click("Crane"), "run this.light.range = 24"],
+        ],
+        [
+          "L4 Show all of it",
+          "Every property, with its value and its type.",
+          ["dump crane.light", "dump crane"],
+        ],
+        [
+          "L5 Watch it",
+          "The crate hangs at 2.0. Make it lighter, and the row climbs: run crate.mass = 200. The same watch again takes the row away.",
+          ["watch crate.world_position.z", "watch crate.mass"],
+        ],
+        [
+          "L6 Events",
+          "They stand on the picture, and the console stays yours: go on typing. Look at the one that nobody hears: its name is misspelled. Say `events` again, and they are gone.",
+          ["watch crate.world_position.z", "events", "run crate.mass"],
+        ],
+        [
+          "L7 Inspect",
+          "The crate has no script, so the one above it is shown.",
+          ["inspect Crane", "inspect Crate"],
+        ],
+        [
+          "L8 Tab",
+          "Press Tab for the next name, Enter to take it.",
+          [],
+          "run crane.light.",
+        ],
+        [
+          "L9 A mistake",
+          "The answer says what may have been meant. Nothing has changed.",
+          [
+            "run crane.light.rang = 20",
+            'run crane.light.range = "far"',
+            "dmp crane",
+          ],
+        ],
+        [
+          "L11, L19, L20 A file",
+          "More than one line is written in your own editor, here on the right. Change it, and run it again: Arrow up, Enter. A mistake names the line. Tab after runfile offers the files.",
+          ["runfile try.lua", "runfile", "runfile tri.lua"],
+        ],
+        [
+          "F1 to F4, L22 A script fails",
+          "The crane hangs still, and the picture says why, without being asked. After ten seconds, three here, only a mark is left. Try: errors. Then correct it: reload.",
+          ["run crate.mass = 200", () => fail()],
+        ],
+        [
+          "L12 In a pause",
+          "The game stands still. The light changes all the same.",
+          [() => $("play").click(), "run lamp.light.range = 40"],
+        ],
+        [
+          "L13 It never ends",
+          "After five seconds, which the mockup skips. The game goes on.",
+          ["run while true do end", "run crate.mass"],
+        ],
+        [
+          "L15 It is gone",
+          "The crate was destroyed. Its row stays, and says so.",
+          [
+            "watch crate.world_position.z",
+            () => {
+              world.Crate.$alive = false;
+              draw();
+            },
+          ],
+        ],
+      ];
+      $("pick").append(...SITUATIONS.map(([name], i) => new Option(name, i)));
+      $("pick").onchange = () => {
+        const [, hint, lines, typed] = SITUATIONS[$("pick").value];
+        reset();
+        $("stage").classList.add("open");
+        $("stage").classList.toggle(
+          "file",
+          /^L11/.test(SITUATIONS[$("pick").value][0]),
+        );
+        $("hint").textContent = hint;
+        for (const l of lines) typeof l === "string" ? submit(l) : l();
+        $("input").value = typed || "";
+        $("input").focus();
+        if (typed) complete();
+      };
+      $("pick").onchange();
+      tick();
+    </script>
+  </body>
+</html>

@@ -32,14 +32,15 @@ struct PerspectiveCameraSettings {
   //! the target, and no target changes it.
   float aspect_ratio = kDefaultCameraAspectRatio;
 
-  //! What is closer than the near plane, or farther than the far one, is not
-  //! drawn.
+  //! What is closer than this is not drawn, in metres.
   float near_plane = 0.1F;
+  //! What is farther than this is not drawn, in metres.
   float far_plane = 1000.0F;
 
   //! How the picture follows the shape of what it is drawn to.
   CameraAspectMode aspect_mode = CameraAspectMode::kAuto;
 
+  //! How bright the picture becomes, as with a real camera.
   CameraExposure exposure {};
 
   //! The part of the target that it fills; empty for the whole.
