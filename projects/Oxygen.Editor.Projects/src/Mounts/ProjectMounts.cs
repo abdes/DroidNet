@@ -6,6 +6,7 @@ using System.IO.Abstractions;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Json.Schema;
+using Oxygen.Managed.Assets.Authoring;
 using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.Projects.Mounts;
@@ -179,16 +180,13 @@ public static class ProjectMounts
             return false;
         }
 
-        var result = Schema.Value.Evaluate(root, new EvaluationOptions { OutputFormat = OutputFormat.List });
-        if (result.IsValid)
+        var issues = SchemaIssue.Find(Schema.Value, root);
+        if (issues.Count == 0)
         {
             return true;
         }
 
-        var reason = (result.Details ?? []).Where(static detail => detail.Errors is { Count: > 0 })
-            .SelectMany(static detail => detail.Errors!.Select(error => $"{detail.InstanceLocation}: {error.Value}"))
-            .FirstOrDefault() ?? "it breaks oxygen.mounts.schema.json";
-        builder.Report(MountCodes.FileInvalid, $"'{path}' is not a valid mounts file: {reason}.", file: path);
+        builder.Report(MountCodes.FileInvalid, $"'{path}' is not a valid mounts file: {string.Join("; ", issues)}.", file: path);
         return false;
     }
 

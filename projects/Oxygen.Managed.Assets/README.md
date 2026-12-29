@@ -42,6 +42,10 @@ record maps to the model's identity (`Truck.fbx.import.json` is `Truck.fbx`), a
 source's companions, and each format's reference fields, which a test compares
 with the installed engine schemas.
 
+`SchemaIssue` says what a schema refuses in a document: each refused value in
+the validator's words, with what is around it apart, and without the rules that
+did not have to hold. Every reader that reports a schema error gets it there.
+
 `EngineSchemaSet` builds the engine schemas an assembly embeds with one
 registry, so a schema's references to the shared name and reference definitions
 resolve to the embedded copies; an assembly embeds every schema its schemas

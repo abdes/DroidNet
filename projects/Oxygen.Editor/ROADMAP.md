@@ -109,9 +109,6 @@ back.
   `ISceneDocumentCommandService`. `SceneAuthoring` does its work now.
 - [Viewport and tools](design/scenes/viewport-and-tools.md) says that selection,
   picking and gizmos are planned. They are built.
-- [Input authoring](design/asset-editors/input-authoring.md) names the linked
-  action `chord_action` in one place and `linked_action` in another. The schema
-  says `linked_action`.
 - The plan of ED-M10 may list as open what is delivered: IF-1, IF-4, IF-6, IF-8,
   IF-9 and IF-12. Not confirmed; check it when ED-M10 starts.
 

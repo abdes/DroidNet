@@ -56,10 +56,10 @@ public static class InputSourceReader
         using (document)
         {
             var positions = JsonPositions.Index(DescriptorFormat.WithoutByteOrderMark(jsonUtf8));
-            var evaluation = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
-            if (!evaluation.IsValid)
+            var issues = SchemaIssue.Find(Schema.Value, document.RootElement);
+            if (issues.Count > 0)
             {
-                return new InputSourceReport(Source: null, SchemaProblems(evaluation, positions));
+                return new InputSourceReport(Source: null, SchemaProblems(issues, positions));
             }
 
             var source = ReadSource(document.RootElement, positions);
@@ -67,14 +67,14 @@ public static class InputSourceReader
         }
     }
 
-    private static List<AssetProblem> SchemaProblems(EvaluationResults evaluation, JsonPositions positions)
-        => [.. DescriptorFormat.Issues(evaluation)
-            .Distinct()
-            .Take(MaxSchemaProblems)
+    private static List<AssetProblem> SchemaProblems(IEnumerable<SchemaIssue> issues, JsonPositions positions)
+        => [.. issues
             .Select(issue => Problem(
                 InputSourceCodes.SchemaMismatch,
                 $"{(issue.Location.Length == 0 ? "The input source" : issue.Location)}: {issue.Error}",
-                positions.Find(issue.Location)))];
+                positions.Find(issue.Location)) with { Explanation = issue.Around.Count == 0 ? null : string.Join(Environment.NewLine, issue.Around) })
+            .OrderBy(static problem => (problem.Line, problem.Column))
+            .Take(MaxSchemaProblems)];
 
     private static InputSource ReadSource(JsonElement root, JsonPositions positions)
         => new()

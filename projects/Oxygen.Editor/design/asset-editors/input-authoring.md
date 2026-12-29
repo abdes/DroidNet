@@ -79,7 +79,7 @@ Engine, verified in source:
   action cooks to `<source identity>/<name>.oiact` and each context to
   `<source identity>/<name>.oimap`, and the asset key derives from that virtual
   path. Two sources in one folder that declare `Jump` cook two assets.
-- **References.** Mapping `action`, trigger `chord_action` and combo step
+- **References.** Mapping `action`, trigger `linked_action` and combo step
   `action` name an action of the same source by name, or any action by virtual
   path (`/Content/Input/Common.input/Jump.oiact`), resolved through the mounted
   cooked roots like a scene reference (`input.context.action_unresolved`,
@@ -93,11 +93,12 @@ Engine, verified in source:
   an active one is cancelled, an idle one drops its input silently ([IF-9][mf],
   delivered).
 - **Triggers.** Hydration reads `hold_time` for hold, hold-and-release and tap
-  (tap's release window), `interval` for pulse, `chord_action` for chord and
-  action chain (both become the same runtime `ActionTriggerChain`, [IF-10][mf]),
-  and combo steps with `completion_states` as `ActionState` flags (Ongoing 2,
-  Canceled 4, Completed 8, Triggered 16) and `time_to_complete` in seconds.
-  After the first step, a step's window must be positive or the combo resets.
+  (tap's release window), `interval` for pulse, `linked_action` for chord and
+  action chain (a chord fires while its linked action is held, a chain once it
+  has triggered), and combo steps with `completion_states` as `ActionState`
+  flags (Ongoing 2, Canceled 4, Completed 8, Triggered 16) and
+  `time_to_complete` in seconds. After the first step, a step's window must be
+  positive or the combo resets.
 - **A mapping without triggers never fires.**
 - **Scale and bias apply per component** (`value * scale + bias`; no bias on
   mouse and wheel deltas). A key feeds both components, so W with scale (0, 1)
@@ -420,11 +421,13 @@ headlessly with the rest.
 
 `InputValidation` runs on load, after every commit and before cook. The source
 reader checks JSON, the schema, duplicate names and undeclared local names, each
-at its position; `InputRules.CheckActionPaths` (Input) checks that every action
-path names an action a project source declares (a path into a cooked library is
-left to the cook); the editor adds input overlaps (section 9.3). Results attach
-to fields and rows; they do not block editing. Errors block that source's cook
-with the same messages.
+at its position. A schema error stands at the value the schema refuses, in the
+validator's words, and its explanation has the objects and lists around it;
+`InputRules.CheckActionPaths` (Input) checks that every action path names an
+action a project source declares (a path into a cooked library is left to the
+cook); the editor adds input overlaps (section 9.3). Results attach to fields
+and rows; they do not block editing. Errors block that source's cook with the
+same messages.
 
 ## 9. UI Surfaces
 

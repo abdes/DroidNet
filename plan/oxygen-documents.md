@@ -509,9 +509,6 @@ marks a fault in the code: the maintainer decides what happens to it.
   updates every reference.
   [Portable references](../projects/Oxygen.Engine/design/content/portable-references/README.md)
   (R9) says that other projects are not updated.
-- [Input authoring](../projects/Oxygen.Editor/design/asset-editors/input-authoring.md)
-  says `chord_action` in one place and `linked_action` in another. The schema
-  has the second.
 - Code: a comment in `ContentExplorerViewModel.Commands.cs:12` says that Undo
   covers the deletes of assets. `AssetRelocationWorkflow.cs` does not record
   them.

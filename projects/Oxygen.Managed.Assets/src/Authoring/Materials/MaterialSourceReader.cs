@@ -63,14 +63,7 @@ public static class MaterialSourceReader
     /// <exception cref="AssetFormatException">The descriptor has a problem.</exception>
     internal static void Validate(JsonElement descriptor, AssetPath identity)
     {
-        var evaluation = Schema.Value.Evaluate(descriptor, new EvaluationOptions { OutputFormat = OutputFormat.List });
-        if (!evaluation.IsValid)
-        {
-            throw DescriptorFormat.Problem(
-                MaterialSourceCodes.SchemaMismatch,
-                "The material does not match the engine's material descriptor schema.",
-                DescriptorFormat.Describe(evaluation));
-        }
+        DescriptorFormat.Validate(Schema.Value, descriptor, MaterialSourceCodes.SchemaMismatch, "The material does not match the engine's material descriptor schema.");
 
         if (descriptor.TryGetProperty("procedural_grid", out var grid)
             && (OptionalScalar(grid, "fade_end") ?? 0.0f) < (OptionalScalar(grid, "fade_start") ?? 0.0f))

@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 using System.Text.Json.Nodes;
-using Json.Schema;
 using Oxygen.Editor.Schemas;
+using Oxygen.Managed.Assets.Authoring;
 
 namespace Oxygen.Editor.Materials.Properties;
 
@@ -76,8 +76,8 @@ public sealed class MaterialSchemaValidator
     public MaterialValidationResult ValidateAgainstEngineSchema(JsonNode? materialJson)
     {
         var schema = this.catalog.GetValidationSchema(EngineSchemaFileName);
-        var evaluation = schema.Evaluate(ToElement(materialJson), BuildOptions());
-        return ToResult(evaluation, source: "engine");
+        var issues = SchemaIssue.Find(schema, ToElement(materialJson));
+        return new MaterialValidationResult(IsValid: issues.Count == 0, Source: "engine", SchemaIssue.Lines(issues));
     }
 
     /// <summary>
@@ -120,46 +120,8 @@ public sealed class MaterialSchemaValidator
         return engine == merged;
     }
 
-    private static EvaluationOptions BuildOptions() => new()
-    {
-        OutputFormat = OutputFormat.List,
-    };
-
     private static System.Text.Json.JsonElement ToElement(JsonNode? node)
         => node is null ? default : System.Text.Json.JsonSerializer.SerializeToElement(node);
-
-    private static MaterialValidationResult ToResult(EvaluationResults evaluation, string source)
-    {
-        if (evaluation.IsValid)
-        {
-            return new MaterialValidationResult(IsValid: true, source, []);
-        }
-
-        var errors = new List<string>();
-        FlattenErrors(evaluation, errors);
-        return new MaterialValidationResult(IsValid: false, source, errors);
-    }
-
-    private static void FlattenErrors(EvaluationResults node, List<string> errors)
-    {
-        if (node.Errors is not null)
-        {
-            foreach (var (key, value) in node.Errors)
-            {
-                errors.Add($"{node.InstanceLocation}: {key} {value}");
-            }
-        }
-
-        if (node.Details is null)
-        {
-            return;
-        }
-
-        foreach (var detail in node.Details)
-        {
-            FlattenErrors(detail, errors);
-        }
-    }
 
     private static string LocateSchemasDirectory()
     {

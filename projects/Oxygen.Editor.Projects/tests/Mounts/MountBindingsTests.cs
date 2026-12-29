@@ -55,6 +55,19 @@ public sealed class MountBindingsTests
             .Should().BeEquivalentTo([("Vendor", "E:/Vendor"), ("Studio", "D:/Studio")]);
     }
 
+    /// <summary>The finding names the refused value, and not only the object that holds it.</summary>
+    [TestMethod]
+    public void Resolve_AMountsFileItsSchemaRefuses_NamesTheRefusedValue()
+    {
+        _ = this.fileSystem.Directory.CreateDirectory(Root);
+        this.fileSystem.File.WriteAllText(this.MountsFile, $$$"""{"schema_version":{{{ProjectMounts.SchemaVersion}}},"root":"yes"}""");
+
+        var table = ProjectMounts.Resolve(this.fileSystem, FileSystemPath.From(Root), []);
+
+        var finding = table.Findings.Should().ContainSingle(static finding => finding.Code == MountCodes.FileInvalid).Subject;
+        _ = finding.Message.Should().Contain("/root: ");
+    }
+
     [TestMethod]
     public async Task TheUndoOfAWrite_RestoresTheBindingsItReplaced()
     {

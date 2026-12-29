@@ -46,14 +46,7 @@ public static class TextureSourceReader
     /// <exception cref="AssetFormatException">The descriptor has a problem.</exception>
     internal static void Validate(JsonElement descriptor, AssetPath identity)
     {
-        var evaluation = Schema.Value.Evaluate(descriptor, new EvaluationOptions { OutputFormat = OutputFormat.List });
-        if (!evaluation.IsValid)
-        {
-            throw DescriptorFormat.Problem(
-                TextureSourceCodes.SchemaMismatch,
-                "The texture does not match the engine's texture descriptor schema.",
-                DescriptorFormat.Describe(evaluation));
-        }
+        DescriptorFormat.Validate(Schema.Value, descriptor, TextureSourceCodes.SchemaMismatch, "The texture does not match the engine's texture descriptor schema.");
 
         ValidateReference(descriptor.GetProperty("source").GetString()!, identity);
         if (descriptor.TryGetProperty("sources", out var sources))
