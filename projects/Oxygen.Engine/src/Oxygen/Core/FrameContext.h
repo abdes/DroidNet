@@ -713,6 +713,18 @@ public:
   // Get the full context for a view
   OXGN_CORE_API auto GetViewContext(ViewId id) const -> const ViewContext&;
 
+  //! Says where the picture of the main view is in its window, in pixels, or
+  //! that there is none. It stays from frame to frame, so in gameplay it is
+  //! that of the last picture. Phase: must be called before kSnapshot.
+  OXGN_CORE_API auto SetMainPicture(std::optional<ViewPort> picture) noexcept
+    -> void;
+
+  [[nodiscard]] auto GetMainPicture() const noexcept
+    -> const std::optional<ViewPort>&
+  {
+    return main_picture_;
+  }
+
   // Clear all views with phase validation (Engine only)
   OXGN_CORE_API auto ClearViews(EngineTag /*unused*/) noexcept -> void;
 
@@ -993,6 +1005,9 @@ private:
   // between views and surfaces. Can be mutated until the PhaseId::kSnapshot
   // phase (not included)
   std::unordered_map<ViewId, ViewContext> views_;
+
+  // Where the picture of the main view is in its window.
+  std::optional<ViewPort> main_picture_;
 
   // Active scene (non-owning, may be null). Not part of GameData because the
   // high level scene is manipulated early in the frame render cycle, uses its

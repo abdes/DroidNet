@@ -28,6 +28,7 @@
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/View.h>
+#include <Oxygen/Core/Types/ViewPort.h>
 
 using oxygen::core::PhaseId;
 using oxygen::core::meta::PhaseCanMutateGameState;
@@ -168,6 +169,14 @@ auto FrameContext::GetViewContext(ViewId id) const -> const ViewContext&
     throw std::out_of_range("ViewId not found");
   }
   return it->second;
+}
+
+auto FrameContext::SetMainPicture(std::optional<ViewPort> picture) noexcept
+  -> void
+{
+  // Like the views, it may only change before the Snapshot phase (exclusive).
+  CHECK_F(engine_state_.current_phase < PhaseId::kSnapshot);
+  main_picture_ = picture;
 }
 
 auto FrameContext::ClearViews(EngineTag /*unused*/) noexcept -> void

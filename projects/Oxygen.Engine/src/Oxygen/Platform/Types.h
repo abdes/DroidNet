@@ -22,7 +22,9 @@ namespace platform {
   class KeyEvent;
   class MouseButtonEvent;
   class MouseWheelEvent;
+  class MouseLeaveEvent;
   class MouseMotionEvent;
+  class MouseOverUiEvent;
   class InputSlot;
   class InputSlots;
 

@@ -15,12 +15,13 @@
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Composition/ComponentMacros.h>
 #include <Oxygen/Composition/ComponentStore.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
+#include <Oxygen/Core/Types/Ray.h>
+#include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Scene/Detail/GraphData.h>
@@ -46,6 +47,8 @@ using oxygen::Component;
 using oxygen::ComponentError;
 using oxygen::ComponentStore;
 using oxygen::ObjectMetadata;
+using oxygen::Ray;
+using oxygen::ViewPort;
 using oxygen::scene::ConstVisitedNode;
 using oxygen::scene::DirectionalLight;
 using oxygen::scene::NodeHandle;
@@ -235,11 +238,11 @@ NOLINT_TEST(SceneComponentsTest, CameraKeepsItsOwnPlace)
 {
   constexpr glm::vec3 kPosition { 3.0F, 4.0F, 5.0F };
   constexpr glm::vec2 kPoint { 20.0F, 70.0F };
-  constexpr glm::vec4 kViewport { 0.0F, 0.0F, 100.0F, 100.0F };
-  const auto see = [&](const Scene& scene, const SceneNode& node) -> glm::vec2 {
+  constexpr ViewPort kPicture { .width = 100.0F, .height = 100.0F };
+  const auto see = [&](const Scene& scene, const SceneNode& node) -> Ray {
     return scene.GetNodeImplRef(node.GetHandle())
       .GetComponent<PerspectiveCamera>()
-      .ScreenToWorld(kPoint, kViewport);
+      .ScreenPointToRay(kPoint, kPicture);
   };
   const auto make_camera = [](Scene& scene) -> SceneNode {
     auto node = scene.CreateNode("camera");

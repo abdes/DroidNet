@@ -234,6 +234,7 @@ auto InputSystem::OnInput(observer_ptr<FrameContext> context) -> co::Co<>
     while (const auto event = input_reader_.TryReceive()) {
       // Evaluate after each event with zero delta, so press/release within
       // one frame is recognized and consumption applies to this event.
+      FollowMouse(*event);
       const auto slot = RouteInputEvent(*event);
       EvaluateContexts(
         time::CanonicalDuration {}, slot ? &slot.value() : nullptr);
@@ -241,7 +242,7 @@ auto InputSystem::OnInput(observer_ptr<FrameContext> context) -> co::Co<>
   }
 
   // Freeze this frame's input for the later phases.
-  current_snapshot_ = std::make_shared<input::InputSnapshot>(actions_);
+  current_snapshot_ = std::make_shared<input::InputSnapshot>(actions_, mouse_);
   for (auto& action : actions_) {
     action->EndFrameTracking();
   }
@@ -260,7 +261,31 @@ auto InputSystem::OnFrameEnd(observer_ptr<FrameContext> /*context*/) -> void
 
 auto InputSystem::DrainPendingInputEvents() -> void
 {
-  while (input_reader_.TryReceive()) { }
+  while (const auto event = input_reader_.TryReceive()) {
+    FollowMouse(*event);
+  }
+}
+
+auto InputSystem::FollowMouse(const InputEvent& event) -> void
+{
+  using platform::input::EventPositionComponent;
+
+  if (Is<platform::MouseLeaveEvent>(event)) {
+    mouse_ = {};
+  } else if (Is<platform::MouseOverUiEvent>(event)) {
+    mouse_ = {
+      .position = event.GetComponent<EventPositionComponent>().GetPosition(),
+      .is_over_ui = true,
+    };
+  } else if (Is<platform::MouseMotionEvent>(event)) {
+    mouse_ = {
+      .position = event.GetComponent<EventPositionComponent>().GetPosition(),
+    };
+  } else if (Is<platform::MouseButtonEvent>(event)
+    || Is<platform::MouseWheelEvent>(event)) {
+    // No UI has taken it, even if one was there when the mouse last moved.
+    mouse_.is_over_ui = false;
+  }
 }
 
 void InputSystem::ApplyPendingDeactivations()

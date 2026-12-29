@@ -22,7 +22,9 @@ using oxygen::input::ActionValue;
 using oxygen::input::InputSnapshot;
 
 InputSnapshot::InputSnapshot(
-  const std::vector<std::shared_ptr<Action>>& actions)
+  const std::vector<std::shared_ptr<Action>>& actions,
+  const oxygen::input::MouseState mouse)
+  : mouse_(mouse)
 {
   actions_.reserve(actions.size());
   for (const auto& a : actions) {

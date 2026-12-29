@@ -8,15 +8,16 @@
 #include <cstdint>
 #include <memory>
 
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/ActionValue.h>
+#include <Oxygen/Input/CodeInput.h>
 #include <Oxygen/Input/InputActionMapping.h>
 #include <Oxygen/Input/InputMappingContext.h>
+#include <Oxygen/Input/InputSnapshot.h>
 #include <Oxygen/Input/test/InputSystemTest.h>
 #include <Oxygen/Input/test/InputTestOwner.h>
 #include <Oxygen/OxCo/Co.h>
@@ -31,7 +32,6 @@ using oxygen::input::testing::kTestInputOwner;
 
 using namespace std::chrono_literals;
 
-using oxygen::observer_ptr;
 using oxygen::input::Action;
 using oxygen::input::ActionTriggerPressed;
 using oxygen::input::ActionTriggerTap;
@@ -59,6 +59,44 @@ constexpr float kLookDelta = 6.0F;
 //! Mapping context priorities above the default of 0.
 constexpr int32_t kMidPriority = 10;
 constexpr int32_t kHighPriority = 100;
+
+//! The mouse is followed from frame to frame until it leaves, and also while a
+//! UI layer takes what it does.
+NOLINT_TEST_F(InputSystemTest, SnapshotKnowsWhereTheMouseIs)
+{
+  const auto next_frame = [&]() -> oxygen::co::Co<oxygen::input::MouseState> {
+    System().OnFrameStart(Context());
+    co_await System().OnInput(Context());
+    const auto mouse = System().GetCurrentSnapshot()->GetMouse();
+    System().OnFrameEnd(Context());
+    co_return mouse;
+  };
+  const auto x_of = [](const oxygen::input::MouseState& mouse) -> float {
+    return mouse.position ? mouse.position->x : -1.0F;
+  };
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    EXPECT_FALSE((co_await next_frame()).position.has_value());
+
+    SendMouseMotion(1.0F, 1.0F, { .x = 120.0F, .y = 45.0F });
+    EXPECT_FLOAT_EQ(x_of(co_await next_frame()), 120.0F);
+    EXPECT_FLOAT_EQ(x_of(co_await next_frame()), 120.0F);
+
+    SendMouseOverUi({ .x = 200.0F, .y = 45.0F });
+    const auto over_ui = co_await next_frame();
+    EXPECT_FLOAT_EQ(x_of(over_ui), 200.0F);
+    EXPECT_TRUE(over_ui.is_over_ui);
+
+    // The panel has closed under it: nobody took this click.
+    SendMouseButtonEvent(oxygen::platform::MouseButton::kLeft,
+      ButtonState::kPressed, { .x = 200.0F, .y = 45.0F });
+    const auto clicked = co_await next_frame();
+    EXPECT_FLOAT_EQ(x_of(clicked), 200.0F);
+    EXPECT_FALSE(clicked.is_over_ui);
+
+    SendMouseLeave();
+    EXPECT_FALSE((co_await next_frame()).position.has_value());
+  });
+}
 
 //! Basic: Space pressed triggers Jump via Pressed trigger
 NOLINT_TEST_F(InputSystemTest, ProcessesPressedForJump)

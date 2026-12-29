@@ -61,6 +61,12 @@ protected:
   void SendMouseMotion(float dx, float dy,
     oxygen::SubPixelPosition position = { .x = 0.0F, .y = 0.0F });
 
+  //! Helper to tell that a UI layer has taken what the mouse did there
+  void SendMouseOverUi(oxygen::SubPixelPosition position);
+
+  //! Helper to tell that the mouse has left the window
+  void SendMouseLeave();
+
   //! Helper to send a mouse wheel event through the broadcast channel
   void SendMouseWheel(float dx, float dy,
     oxygen::SubPixelPosition position = { .x = 0.0F, .y = 0.0F });

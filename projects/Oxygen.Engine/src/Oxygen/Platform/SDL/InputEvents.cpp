@@ -5,12 +5,14 @@
 //===----------------------------------------------------------------------===//
 
 #include <chrono>
-#include <cstdint>
+#include <cstdint> // IWYU pragma: keep - a debug build logs with it
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_video.h>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Types/Geometry.h>
@@ -20,7 +22,6 @@
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/SDL/InputTranslation.h>
-#include <Oxygen/Platform/SDL/Wrapper.h>
 
 using oxygen::SubPixelMotion;
 using oxygen::SubPixelPosition;
@@ -31,10 +32,11 @@ using oxygen::platform::Key;
 using oxygen::platform::KeyEvent;
 using oxygen::platform::MouseButton;
 using oxygen::platform::MouseButtonEvent;
+using oxygen::platform::MouseLeaveEvent;
 using oxygen::platform::MouseMotionEvent;
+using oxygen::platform::MouseOverUiEvent;
 using oxygen::platform::MouseWheelEvent;
 using oxygen::platform::input::KeyInfo;
-using oxygen::platform::sdl::GetKeyName;
 using oxygen::platform::sdl::MapKeyCode;
 using oxygen::platform::sdl::MapMouseButton;
 using oxygen::time::PhysicalTime;
@@ -50,7 +52,7 @@ auto TranslateKeyboardEvent(const SDL_Event& event)
   DLOG_F(2, "repeat    = {}", event.key.repeat);
   DLOG_F(2, "scancode  = {}", static_cast<uint32_t>(event.key.scancode));
   DLOG_F(2, "keycode   = {}", event.key.key);
-  DLOG_F(2, "key name  = {}", GetKeyName(event.key.key));
+  DLOG_F(2, "key name  = {}", oxygen::platform::sdl::GetKeyName(event.key.key));
 
   const auto key_code = MapKeyCode(event.key.key);
   if (key_code == Key::kNone) {
@@ -129,6 +131,46 @@ auto TranslateMouseMotionEvent(const SDL_Event& event)
   return motion_event;
 }
 
+auto TranslateMouseLeaveEvent(const SDL_Event& event)
+  -> std::unique_ptr<InputEvent>
+{
+  const auto ts = PhysicalTime { PhysicalTime::UnderlyingType {
+    std::chrono::nanoseconds(event.window.timestamp) } };
+  return std::make_unique<MouseLeaveEvent>(ts, event.window.windowID);
+}
+
+//! Where the mouse is, for an event of the mouse.
+auto MousePositionOf(const SDL_Event& event) -> std::optional<SubPixelPosition>
+{
+  switch (event.type) {
+  case SDL_EVENT_MOUSE_MOTION:
+    return SubPixelPosition { .x = event.motion.x, .y = event.motion.y };
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+  case SDL_EVENT_MOUSE_BUTTON_UP:
+    return SubPixelPosition { .x = event.button.x, .y = event.button.y };
+  case SDL_EVENT_MOUSE_WHEEL:
+    return SubPixelPosition {
+      .x = event.wheel.mouse_x,
+      .y = event.wheel.mouse_y,
+    };
+  default:
+    return std::nullopt;
+  }
+}
+
+//! What remains of an event that a UI layer has taken: where the mouse is.
+auto TranslateTakenEvent(const SDL_Event& event) -> std::unique_ptr<InputEvent>
+{
+  const auto position = MousePositionOf(event);
+  if (!position) {
+    return nullptr;
+  }
+  const auto ts = PhysicalTime { PhysicalTime::UnderlyingType {
+    std::chrono::nanoseconds(event.common.timestamp) } };
+  return std::make_unique<MouseOverUiEvent>(
+    ts, SDL_GetWindowID(SDL_GetWindowFromEvent(&event)), *position);
+}
+
 auto TranslateMouseWheelEvent(const SDL_Event& event)
   -> std::unique_ptr<InputEvent>
 {
@@ -178,13 +220,15 @@ auto InputEvents::ProcessPlatformEvents() -> co::Co<>
     }
 
     auto lock = co_await event_pump_->Lock();
-    if (event.IsHandled()) {
-      continue;
-    }
-
+    // The windows need to know it too, before or after the input does.
+    const auto& sdl_event = *event.NativeEventAs<SDL_Event>();
+    const auto is_shared = sdl_event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE;
     std::unique_ptr<InputEvent> input_event;
-    if (auto& sdl_event = *event.NativeEventAs<SDL_Event>();
-      sdl_event.type == SDL_EVENT_MOUSE_MOTION) {
+    if (event.IsHandled() && !is_shared) {
+      input_event = TranslateTakenEvent(sdl_event);
+    } else if (is_shared) {
+      input_event = TranslateMouseLeaveEvent(sdl_event);
+    } else if (sdl_event.type == SDL_EVENT_MOUSE_MOTION) {
       input_event = TranslateMouseMotionEvent(sdl_event);
     } else if (sdl_event.type == SDL_EVENT_KEY_UP
       || sdl_event.type == SDL_EVENT_KEY_DOWN) {
@@ -208,7 +252,9 @@ auto InputEvents::ProcessPlatformEvents() -> co::Co<>
         lock.Release();
         co_await channel_writer_.Send(std::move(input_event));
       }
-      event.SetHandled();
+      if (!is_shared) {
+        event.SetHandled();
+      }
     }
   }
   DLOG_F(INFO, "DONE: platform Input Events async processing");

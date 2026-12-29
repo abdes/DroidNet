@@ -5,6 +5,7 @@
 //===----------------------------------------------------------------------===//
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <Oxygen/Config/RendererConfig.h>
@@ -109,6 +110,19 @@ namespace {
 
     Publisher().Publish(Frame(), { .views = { MakeView(kMap) } });
     EXPECT_EQ(main_views, std::vector { kHarbour });
+  }
+
+  //! Who has a place in the window can tell where it is in the picture.
+  NOLINT_TEST_F(ViewPublisherTest, TheFrameKnowsWhereTheMainPictureIs)
+  {
+    auto harbour = MakeView(kHarbour);
+    harbour.view.viewport.top_left_x = 40.0F;
+    Publisher().Publish(
+      Frame(), { .views = { MakeView(kMap), harbour }, .main = kHarbour });
+    EXPECT_EQ(Frame().GetMainPicture(), harbour.view.viewport);
+
+    Publisher().Publish(Frame(), { .views = { MakeView(kMap) } });
+    EXPECT_EQ(Frame().GetMainPicture(), std::nullopt);
   }
 
   //! A view that is not shown is drawn like the others.

@@ -124,10 +124,9 @@ auto WindowManager::ProcessPlatformEvents() -> co::Co<>
         if (windows_.empty()) {
           last_window_closed_.Trigger();
         }
-      } else {
+      } else if (const auto window = FindWindow(sdl_event.window.windowID)) {
         try {
-          auto& window = WindowFromId(sdl_event.window.windowID);
-          auto& window_mgt = window.GetManagerInterface();
+          auto& window_mgt = window->GetManagerInterface();
           if (sdl_event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             window_mgt.InitiateClose(async_->Nursery());
           }
@@ -153,16 +152,6 @@ auto WindowManager::FindWindow(const WindowIdType window_id) const
   const auto found = std::ranges::find_if(
     windows_, [window_id](auto& window) { return window->Id() == window_id; });
   return found != windows_.end() ? *found : nullptr;
-}
-
-auto WindowManager::WindowFromId(WindowIdType window_id) const -> Window&
-{
-  const auto found = std::ranges::find_if(
-    windows_, [window_id](auto& window) { return window->Id() == window_id; });
-  // We should only call this method when we are sure the window id is valid
-  DCHECK_NE_F(found, windows_.end(),
-    "We should only call this method when we are sure the window id is valid");
-  return **found;
 }
 
 auto WindowManager::QueueWindowForClosing(WindowIdType window_id) -> void

@@ -142,6 +142,8 @@ public:
 
 private:
   auto DrainPendingInputEvents() -> void;
+  //! Remembers where the mouse is and who has it, also while input is off.
+  auto FollowMouse(const platform::InputEvent& event) -> void;
   //! Route one event to the active contexts; returns the slot it was routed
   //! on, or nothing if no slot reads it.
   auto RouteInputEvent(const platform::InputEvent& event)
@@ -173,6 +175,7 @@ private:
   bool input_enabled_ { true };
   bool was_enabled_ { true };
   bool log_events_ { false };
+  input::MouseState mouse_;
   // Frozen per-frame snapshot at end of kInput; shared so the engine can
   // publish it into FrameContext for early access and later freezing.
   std::shared_ptr<const input::InputSnapshot> current_snapshot_;

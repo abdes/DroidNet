@@ -89,7 +89,8 @@ public:
 
   //! Publish every scene view (a view with a camera) and release the views
   //! published before that are absent now. The offscreen views are rendered and
-  //! left out of the composition. `views` is read during the call only.
+  //! left out of the composition. The frame learns where the picture of the
+  //! main view is. `views` is read during the call only.
   OXGN_HOST_API auto Publish(
     engine::FrameContext& context, const HostViews& views) -> void;
 

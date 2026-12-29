@@ -93,6 +93,29 @@ void InputSystemTest::SendMouseMotion(
   ASSERT_TRUE(sent) << "Failed to send mouse motion event to broadcast channel";
 }
 
+void InputSystemTest::SendMouseOverUi(const oxygen::SubPixelPosition position)
+{
+  using oxygen::platform::kInvalidWindowId;
+  using oxygen::platform::MouseOverUiEvent;
+
+  auto& writer = input_channel_->ForWrite();
+  const bool sent = writer.TrySend(
+    std::make_shared<MouseOverUiEvent>(Now(), kInvalidWindowId, position));
+  ASSERT_TRUE(sent)
+    << "Failed to send mouse over UI event to broadcast channel";
+}
+
+void InputSystemTest::SendMouseLeave()
+{
+  using oxygen::platform::kInvalidWindowId;
+  using oxygen::platform::MouseLeaveEvent;
+
+  auto& writer = input_channel_->ForWrite();
+  const bool sent = writer.TrySend(
+    std::make_shared<MouseLeaveEvent>(Now(), kInvalidWindowId));
+  ASSERT_TRUE(sent) << "Failed to send mouse leave event to broadcast channel";
+}
+
 void InputSystemTest::SendMouseWheel(
   float dx, float dy, oxygen::SubPixelPosition position)
 {

@@ -7,11 +7,13 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
@@ -23,6 +25,15 @@ class InputEvent; // forward decl kept for compatibility if needed elsewhere
 } // namespace oxygen::platform
 
 namespace oxygen::input {
+
+//! Where the mouse is, and who has it.
+struct MouseState {
+  //! In its window, in pixels from the top left. Nothing when it has left the
+  //! window, or has not moved over it yet.
+  std::optional<SubPixelPosition> position;
+  //! Whether a UI layer over the scene takes what the mouse does.
+  bool is_over_ui { false };
+};
 
 //! Consolidated input snapshot capturing all frame activity
 /*!
@@ -44,9 +55,10 @@ public:
   //! Construct snapshot from current action states
   /*!
    @param actions All actions managed by the InputSystem
+   @param mouse Where the mouse is, and who has it
   */
   OXGN_NPUT_API explicit InputSnapshot(
-    const std::vector<std::shared_ptr<Action>>& actions);
+    const std::vector<std::shared_ptr<Action>>& actions, MouseState mouse = {});
 
   // -- Action state queries ---------------------------------------------------
 
@@ -127,6 +139,14 @@ public:
   [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionName(
     const data::AssetKey& action) const -> std::string_view;
 
+  // -- The mouse --------------------------------------------------------------
+
+  //! Where the mouse was at the end of the input of this frame.
+  [[nodiscard]] auto GetMouse() const noexcept -> const MouseState&
+  {
+    return mouse_;
+  }
+
   // -- Raw event access -------------------------------------------------------
   // Intentionally omitted: raw input events are not part of the snapshot.
 
@@ -151,6 +171,7 @@ private:
   // Value copies: the snapshot does not depend on Action lifetime or on
   // later frames mutating the actions.
   std::vector<Entry> actions_;
+  MouseState mouse_;
 };
 
 } // namespace oxygen::input
