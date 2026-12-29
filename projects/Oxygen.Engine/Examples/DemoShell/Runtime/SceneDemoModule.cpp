@@ -25,6 +25,7 @@
 #include "DemoShell/Services/ContentSettingsService.h"
 #include "DemoShell/Services/DefaultSceneLighting.h"
 #include "DemoShell/Services/SceneLoaderService.h"
+#include "DemoShell/Services/SettingsService.h"
 #include "DemoShell/Services/SkyboxService.h"
 #include "DemoShell/UI/ContentSceneCatalog.h"
 #include "DemoShell/UI/ContentVm.h"
@@ -202,6 +203,8 @@ auto SceneDemoModule::OnAttachedImpl(observer_ptr<IAsyncEngine> engine) noexcept
         .path = std::filesystem::absolute(startup_.pak),
       },
     });
+    // At once, so that it is remembered however the program ends.
+    SettingsService::ForDemoApp()->Save();
   }
 
   if (!shell->Initialize(shell_config)) {
