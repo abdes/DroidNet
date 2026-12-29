@@ -46,7 +46,7 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
 | [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
-| [VX-MATERIAL-03]   | ⬜  | Later            | One object has values of its own for its material: a tint, a glow, an opacity. An enemy flashes when it is hit, and the others do not         | [In full][VX-MATERIAL-03]                 |
+| [VX-MATERIAL-03]   | ⬜  | Later            | One object stands out: it has a tint, a glow or an opacity of its own, or an outline. An enemy flashes when it is hit, and the others do not  | [In full][VX-MATERIAL-03]                 |
 
 1. The editor waits for it to hide objects in a viewport.
 2. It needs only the new format of materials, so it can start before CP-01 is
@@ -672,13 +672,14 @@ to know what is there. Almost every game needs this, and every tool:
 - **One way for tools.** A tool that needs a ray still computes its own.
 - **Which view the mouse is over**, and where in it: a picture can have several,
   some are smaller than the window, and a user interface can lie on top.
-- **Picking and outlines in the player**, and for scripts.
+- **Picking in the player**, and for scripts.
 
 **What it brings:**
 
 1. Tools use the way between the picture and the scene that the cameras have,
    for each of their views.
-2. For scripts: what is seen under the mouse, and an outline.
+2. For scripts: what is seen under the mouse. An outline around it comes with
+   [VX-MATERIAL-03].
 3. For the player: the node under the mouse gets an outline when a developer
    asks for it, a click takes it, and a command does the same for programs.
 4. For editors: the same functions, for each of their views. Nothing that they
@@ -764,16 +765,27 @@ Belongs to: Scene preparation ·
 
 ### VX-MATERIAL-03
 
-**One object has values of its own for its material.** The identity of the
-material stays, and all others that wear it stay as they are.
+**One object stands out from the others.** It has values of its own for its
+material, or an outline. The identity of the material stays, and all others that
+wear it stay as they are.
 
-**What is there:** a node can put any material on any surface of its mesh,
-without touching the mesh or the other nodes that show it. The surface keeps it
-in every level of detail, and when the model is imported again.
+**What is there:**
 
-**What is missing:** to change one value for one object. A material cannot
-change while a game runs, so a red flash takes another whole material for each
-material that the enemy wears, and a fade takes one for each step.
+- A node can put any material on any surface of its mesh, without touching the
+  mesh or the other nodes that show it. The surface keeps it in every level of
+  detail, and when the model is imported again.
+- The renderer draws an outline around the nodes of a list, in each view, and
+  dims it where something is in front
+  ([`ViewOutline`](src/Oxygen/Vortex/Types/ViewOutline.h)). It has two colours.
+
+**What is missing:**
+
+- To change one value for one object. A material cannot change while a game
+  runs, so a red flash takes another whole material for each material that the
+  enemy wears, and a fade takes one for each step.
+- An outline for a game. Only the program that makes the view can ask for one,
+  and no script or scene. A game wants more colours, too: what can be used, what
+  is an enemy, what is one's own.
 
 | Who        | Wants                                                     | With                                           |
 | ---------- | --------------------------------------------------------- | ---------------------------------------------- |
@@ -781,6 +793,7 @@ material that the enemy wears, and a fade takes one for each step.
 | A game     | Two teams with one model                                  | A tint for each object                         |
 | A game     | A ghost shows where a crane will stand; a thing fades out | An opacity                                     |
 | A game     | A lamp glows as strong as it shines                       | A glow that follows a value                    |
+| A game     | What the mouse is over can be used, also behind a wall    | An outline                                     |
 | A designer | The same wall, more worn in one place                     | Roughness and colour of one surface in a scene |
 
 **What it brings:** these values on a surface of a node, set by a scene, an
@@ -788,7 +801,19 @@ editor or a script, and taken back to those of the material. For scripts, they
 are fields of the selection that sets materials already:
 `enemy:surfaces().tint = red`. Each has a value that changes nothing, such as
 white for a tint, so nothing has to be taken back
-([S1](plan/script-api-migration.md#s1)). It is designed right after S1.
+([S1](plan/script-api-migration.md#s1)). An outline is a field of the node,
+because it goes around the whole thing: `enemy.outline = red`, and `nil` for
+none.
+
+**One design has all of them,** so that somebody who writes scripts learns one
+way for all effects.
+
+**What is settled:**
+
+- an outline can have any colour, and a picture has up to 255 different ones at
+  once. The mask of the pass keeps a number for each pixel, which chooses one of
+  them;
+- what a tool outlines in its view wins over what the game wants there.
 
 **What the design has to settle:**
 
@@ -799,7 +824,9 @@ white for a tint, so nothing has to be taken back
 - how thousands of objects with values of their own stay cheap, and what a value
   costs that changes in each frame;
 - what stays when the object gets another material;
-- how a scene stores them, beside the overrides that a surface has now.
+- how a scene stores them, beside the overrides that a surface has now;
+- how an outline gets from the scene into each view, and whether what hangs
+  below a node can say otherwise, as with `visible`.
 
 **It is done when** each row of the table works from a script, with a thousand
 other objects that wear the same material and do not change.

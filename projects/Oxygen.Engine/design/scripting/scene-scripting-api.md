@@ -580,8 +580,7 @@ Errors and settings that are taken in part are listed in the
   every frame keeps the nodes instead.
 - **A script learns where the mouse points, and not at which node.** Without a
   body there is nothing for a ray of physics to hit. What is seen under the
-  mouse, and an outline around it, are the rest of
-  [RT-08](../../ROADMAP.md#rt-08).
+  mouse is the rest of [RT-08](../../ROADMAP.md#rt-08).
 - **There is one picture.** The mouse and the cameras answer for the main view.
 - **There is no event for a change of the scene.** Nobody tells a script that a
   node was made or removed. The names `scene.…` are

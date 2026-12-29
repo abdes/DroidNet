@@ -3,8 +3,7 @@
 - **Purpose:** Give each area of `oxygen` that is still written by hand an API
   that is made for games, and
   [declare](../design/scripting/script-api-generation.md) it.
-- **Status:** Active on the branch `feature/script-api`. S2 is built, and not
-  measured yet.
+- **Status:** Active on the branch `feature/script-api`. S3 is next.
 - **Reviewed:** 2026-12-29
 
 **An area is not carried over.** It starts from what somebody who makes a game
@@ -27,10 +26,10 @@ by hand is gone. `Core`, nodes, queries, lights and cameras are there already.
   `NOT IMPLEMENTED YET #282`.
 - The design of answers that come later: [SR-04](../ROADMAP.md#sr-04). S7 waits
   for it.
-- What is seen under the mouse, and an outline around it:
-  [RT-08](../ROADMAP.md#rt-08). The position of the mouse, the ray and the way
-  back are a part of S1, because its example cannot be played without them.
-- Values of a material for one object, such as a tint:
+- What is seen under the mouse: [RT-08](../ROADMAP.md#rt-08). The position of
+  the mouse, the ray and the way back are a part of S1, because its example
+  cannot be played without them.
+- What makes one object stand out, such as a tint or an outline:
   [VX-MATERIAL-03](../ROADMAP.md#vx-material-03). The renderer has to carry them
   first. S1 leaves the place for them, and their design comes right after S1.
 - Changes over time, such as a fade or a door: [SR-06](../ROADMAP.md#sr-06).
@@ -60,7 +59,7 @@ replaces.
 | Slice             | Result                                                                                                                 | Needs | Size                     | State       | Proof        |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------ | ----------- | ------------ |
 | S1                | Things that one sees: made in one step, copied, painted, hidden and measured as a whole; and pointed at with the mouse | -     | 1 session                | Done        | [Below](#s1) |
-| S2                | Input                                                                                                                  | -     | 1 session                | Built       | -            |
+| S2                | Input                                                                                                                  | -     | 1 session                | Done        | [Below](#s2) |
 | S3                | The script slots of a node                                                                                             | -     | Not sized, 560 lines     | Not started | -            |
 | S4                | Physics: bodies, shapes, questions, contacts                                                                           | -     | Not sized, half of 5,400 | Not started | -            |
 | S5                | Physics: characters, joints, and things of several bodies                                                              | S4    | Not sized, half of 5,400 | Not started | -            |
@@ -153,6 +152,17 @@ of this slice.
 **In Tower defence:** building is a situation of its own, with its own keys. A
 click acts in the frame in which it is made. A key that is held sells a tower,
 and letting go too early keeps it.
+
+**Proof**, on a Release build of 2026-12-29:
+
+- The tests of scripts, input, scene, content, engine, host, platform, player
+  and the DemoShell pass.
+- The
+  [input machines](../Examples/Showcase/Content/Scenes/InputMachines/README.md)
+  were played right and wrong for each kind of trigger, and Tower defence and
+  the physics scene by their keys. All example scripts pass the type checker.
+- `baseline.json` is saved again. To read a value costs about 40 ns, an edge 50
+  and a set of keys 37. No area became slower.
 
 ### S3
 
