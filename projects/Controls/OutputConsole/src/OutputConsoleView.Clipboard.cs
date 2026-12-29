@@ -4,10 +4,12 @@
 
 using System.Globalization;
 using System.Text;
+using CommunityToolkit.WinUI;
 using DroidNet.Controls.OutputConsole.Model;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -39,17 +41,6 @@ public sealed partial class OutputConsoleView
         // Entries are immutable, so they can be formatted off the UI thread.
         var text = await Task.Run(() => OutputLogFormatter.Format(entries)).ConfigureAwait(true);
         SetClipboardText(text);
-    }
-
-    private static OutputLogRowView? RowViewOf(object? source)
-    {
-        var element = source as DependencyObject;
-        while (element is not null and not OutputLogRowView)
-        {
-            element = VisualTreeHelper.GetParent(element);
-        }
-
-        return element as OutputLogRowView;
     }
 
     private void WireRowMenu()
@@ -131,12 +122,31 @@ public sealed partial class OutputConsoleView
         }
     }
 
+    // The row under the pointer, or the focused one: anywhere in it, and not only on its text.
+    private OutputLogRow? RowOf(object? source)
+        => source is DependencyObject element && (element as ListViewItem ?? element.FindAscendant<ListViewItem>()) is { } container
+            ? this.List.ItemFromContainer(container) as OutputLogRow
+            : null;
+
     private void OnListContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        this.menuRow = RowViewOf(args.OriginalSource)?.Row ?? this.lastSelectedRow;
+        this.menuRow = this.RowOf(args.OriginalSource) ?? this.lastSelectedRow;
         if (this.menuRow is { } row && !this.List.SelectedItems.Contains(row))
         {
             this.List.SelectedItem = row;
+        }
+
+        this.PrepareRowMenu();
+        args.Handled = true;
+        if (args.TryGetPosition(this.List, out var position))
+        {
+            this.RowMenu.ShowAt(this.List, new FlyoutShowOptions { Position = position });
+        }
+        else
+        {
+            // The menu key: there is no pointer to open the menu at.
+            var container = this.menuRow is null ? null : this.List.ContainerFromItem(this.menuRow) as FrameworkElement;
+            this.RowMenu.ShowAt(container ?? this.List, new FlyoutShowOptions());
         }
     }
 

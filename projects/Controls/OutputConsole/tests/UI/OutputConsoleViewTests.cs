@@ -11,6 +11,8 @@ using DroidNet.Tests;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
 using Serilog.Events;
 
 namespace DroidNet.Controls.OutputConsole.Tests;
@@ -92,6 +94,34 @@ public class OutputConsoleViewTests : VisualUserInterfaceTests
         list.SelectedIndex = 0;
 
         _ = view.CaptureSelection().Should().HaveCount(4).And.Equal(buffer.Snapshot());
+    });
+
+    /// <summary>The menu acts on the rows under it: the ones that are selected, or the one it is opened on.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public Task RowMenu_OnASelectedRow_CopiesTheWholeSelection() => EnqueueAsync(async () =>
+    {
+        var (view, list) = await LoadLinesAsync(4).ConfigureAwait(true);
+        list.SelectRange(new ItemIndexRange(1, 2));
+
+        var items = await OpenRowMenuAsync(list, 2).ConfigureAwait(true);
+
+        string[] forRows = ["CopyMenuItem", "CopyMessageMenuItem", "ShowDetailsMenuItem"];
+        _ = forRows.Should().OnlyContain(name => items[name].IsEnabled);
+        _ = items["ShowOnlySubsystemMenuItem"].Visibility.Should().Be(Visibility.Visible, "the row has a subsystem");
+        _ = view.CaptureSelection().Should().HaveCount(2);
+    });
+
+    [TestMethod]
+    public Task RowMenu_OnAnotherRow_SelectsIt() => EnqueueAsync(async () =>
+    {
+        var (view, list) = await LoadLinesAsync(4).ConfigureAwait(true);
+        list.SelectedIndex = 0;
+
+        var items = await OpenRowMenuAsync(list, 3).ConfigureAwait(true);
+
+        _ = view.CaptureSelection().Should().Equal(RowAt(list, 3).First);
+        _ = items["CopyMenuItem"].IsEnabled.Should().BeTrue();
     });
 
     [TestMethod]
@@ -201,6 +231,24 @@ public class OutputConsoleViewTests : VisualUserInterfaceTests
         var list = view.FindDescendant<ListView>();
         _ = list.Should().NotBeNull();
         return (view, list!);
+    }
+
+    private static async Task<(OutputConsoleView View, ListView List)> LoadLinesAsync(int count)
+    {
+        var buffer = new OutputLogBuffer(Subsystems, capacity: 50);
+        var (view, list) = await LoadConsoleAsync(buffer).ConfigureAwait(true);
+        AppendLines(buffer, count);
+        await WaitUntilAsync(() => Rows(list).Count == count && list.ContainerFromIndex(count - 1) is not null).ConfigureAwait(true);
+        return (view, list);
+    }
+
+    // Asks for the menu as assistive technology does, which goes the way of the menu key, and returns its items by name.
+    private static async Task<Dictionary<string, MenuFlyoutItem>> OpenRowMenuAsync(ListView list, int index)
+    {
+        FrameworkElementAutomationPeer.CreatePeerForElement((ListViewItem)list.ContainerFromIndex(index)).ShowContextMenu();
+        var menu = (MenuFlyout)FlyoutBase.GetAttachedFlyout(list);
+        await WaitUntilAsync(() => menu.IsOpen).ConfigureAwait(true);
+        return menu.Items.OfType<MenuFlyoutItem>().ToDictionary(static item => item.Name, StringComparer.Ordinal);
     }
 
     // Loads a console whose map defines Engine and Cooker, logs one Engine line, opens the Subsystems flyout and

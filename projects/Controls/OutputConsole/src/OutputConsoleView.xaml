@@ -318,7 +318,8 @@
                         <KeyboardAccelerator Key="Enter" Invoked="OnShowDetailsAccelerator" />
                         <KeyboardAccelerator Key="Escape" Invoked="OnCloseDetailsAccelerator" />
                     </ListView.KeyboardAccelerators>
-                    <ListView.ContextFlyout>
+                    <!--  Not its ContextFlyout, which opens by itself before the view knows the row it is for.  -->
+                    <FlyoutBase.AttachedFlyout>
                         <MenuFlyout x:Name="RowMenu">
                             <MenuFlyoutItem
                                 x:Name="CopyMenuItem"
@@ -347,7 +348,7 @@
                                 KeyboardAcceleratorTextOverride="Ctrl+A"
                                 Text="Select all" />
                         </MenuFlyout>
-                    </ListView.ContextFlyout>
+                    </FlyoutBase.AttachedFlyout>
                     <ListView.ItemContainerStyle>
                         <!--  WinUI's ListViewItem style sets the UI font on every row; the whole row uses the console font.  -->
                         <Style TargetType="ListViewItem">
