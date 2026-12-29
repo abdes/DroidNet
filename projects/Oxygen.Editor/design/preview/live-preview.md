@@ -211,12 +211,11 @@ Actors:
     showing a scene shares, the scene editor's and the Model Editor's;
     LivePreview owns them because it applies them to the engine.
     `PreviewSettingsService` loads the stored preferences when the scene editor
-    opens, applies them only while the engine is `Ready` or `Running` (its
-    setters throw otherwise), and re-applies them on
-    `IEngineService.StateChanged` whenever the engine enters `Ready` or
-    `Running`, which covers a start after `RetryAsync`. The startup
-    `GraphicsSettings.EnableVSync` is the initial state; the scene editor's
-    VSync toggle changes it live.
+    opens, applies them only while the engine is `Running` (its setters throw
+    otherwise), and re-applies them on `IEngineService.StateChanged` whenever
+    the engine enters `Running`, which covers a start after `RetryAsync`. The
+    startup `GraphicsSettings.EnableVSync` is the initial state; the scene
+    editor's VSync toggle changes it live.
 
 ### 5.4 The module
 

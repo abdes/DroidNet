@@ -113,10 +113,11 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         this.ownsEngine = engineSettings is not null || loggerFactory is not null;
         if (this.ownsEngine)
         {
+            var paths = Mock.Of<DroidNet.Config.IPathFinder>(value => value.LocalAppData == this.directory.FullName);
             var settings = new Mock<DroidNet.Config.ISettingsService<IEngineStartupSettings>>();
             _ = settings.SetupGet(value => value.Settings).Returns(engineSettings ?? new EngineStartupSettings());
             this.compatibility = Oxygen.Managed.Core.Testing.TemporaryNativeArtifacts.ForInstalledEngine();
-            this.Runtime = new EngineService(this.hosting, results, loggerFactory, engineSettings: settings.Object, nativeCompatibility: this.compatibility);
+            this.Runtime = new EngineService(this.hosting, results, paths, loggerFactory, engineSettings: settings.Object, nativeCompatibility: this.compatibility);
         }
         else
         {
@@ -341,8 +342,8 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         {
             await SharedNativeEngine.StandDownAsync().ConfigureAwait(true);
             _ = (await this.Runtime.InitializeAsync(cancellationToken).ConfigureAwait(true)).Should().BeTrue();
-            this.Runtime.TargetFps = 60;
             await this.Runtime.StartAsync().ConfigureAwait(true);
+            this.Runtime.TargetFps = 60;
         }
         else
         {

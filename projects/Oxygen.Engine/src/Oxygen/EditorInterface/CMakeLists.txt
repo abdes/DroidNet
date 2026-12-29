@@ -47,6 +47,7 @@ set(
   OXYGEN_EDITOR_IFCE_HEADERS
   "api_export.h"
   "Api.h"
+  "EditorEngineConfig.h"
   "EngineContext.h"
 )
 set(
@@ -72,20 +73,22 @@ arrange_target_files_for_ide(${META_MODULE_TARGET})
 
 target_compile_definitions(
   ${META_MODULE_TARGET}
-  PRIVATE
-    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:OXYGEN_EDITOR_IFCE_STATIC>
+  PUBLIC
+    $<$<NOT:$<BOOL:${BUILD_SHARED_LIBS}>>:OXGN_EI_STATIC>
 )
 
 target_link_libraries(
   ${META_MODULE_TARGET}
   PUBLIC
     oxygen::base
+    oxygen::config
     oxygen::core
-    oxygen::platform
-    oxygen::scene
-    oxygen::loader
-    oxygen::input
+    oxygen::engine
+    oxygen::graphics-common
+  PRIVATE
+    oxygen::control
     oxygen::graphics-direct3d12
+    oxygen::host
 )
 
 # ------------------------------------------------------------------------------

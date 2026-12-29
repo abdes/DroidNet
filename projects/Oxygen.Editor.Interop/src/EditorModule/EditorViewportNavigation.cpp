@@ -71,11 +71,7 @@ namespace oxygen::interop::module {
   }
 
   auto EditorViewportNavigation::InitializeBindings(
-    oxygen::engine::InputSystem& input_system) noexcept -> bool {
-    if (ctx_) {
-      return true;
-    }
-
+    oxygen::engine::InputSystem& input_system) noexcept -> void {
     ctx_ = oxygen::input::MakeCodeContext(
       kEditorViewportInputOwner, "IMC_Editor_Viewport");
     RegisterSharedInputs(input_system);
@@ -89,7 +85,6 @@ namespace oxygen::interop::module {
     input_system.ActivateMappingContext(ctx_);
 
     LOG_F(INFO, "Initialized editor viewport navigation input mapping context");
-    return true;
   }
 
   auto EditorViewportNavigation::Apply(oxygen::scene::SceneNode camera_node,

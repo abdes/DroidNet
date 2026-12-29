@@ -10,19 +10,14 @@ namespace Oxygen.Editor.Runtime.Engine;
 public sealed class PathFinderSettings
 {
     /// <summary>
-    ///     Gets or sets the workspace root path.
+    ///     Gets or sets the root folder of the engine, against which its relative paths are resolved.
     /// </summary>
-    public string? WorkspaceRootPath { get; set; }
+    public string? EngineRootPath { get; set; }
 
     /// <summary>
     ///     Gets or sets the shader library path.
     /// </summary>
     public string? ShaderLibraryPath { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the CVars archive path.
-    /// </summary>
-    public string? CVarsArchivePath { get; set; }
 
     /// <summary>
     ///     Gets the source mount folders by mount name. External scripts store mount paths,

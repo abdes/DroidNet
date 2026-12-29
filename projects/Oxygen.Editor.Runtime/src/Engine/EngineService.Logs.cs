@@ -39,7 +39,7 @@ public sealed partial class EngineService
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Information,
-        Message = "Headless engine context created.")]
+        Message = "The engine is ready to be started.")]
     private static partial void LogContextReady(ILogger logger);
 
     private void LogContextReady()

@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="AssemblyInfo.cpp" />
+    <ClCompile Include="EngineContext.cpp" />
     <ClCompile Include="EngineRunner.cpp" />
     <ClCompile Include="EngineRunner_views.cpp" />
     <ClCompile Include="RenderThreadContext.cpp" />
@@ -104,6 +105,9 @@
       <Filter>EditorModule</Filter>
     </ClCompile>
     <ClCompile Include="EditorModule\SceneHelperController.cpp">
+      <Filter>EditorModule</Filter>
+    </ClCompile>
+    <ClCompile Include="EditorModule\EditorModules.cpp">
       <Filter>EditorModule</Filter>
     </ClCompile>
     <ClCompile Include="EditorModule\PaneRenderPolicy.cpp">
@@ -330,6 +334,9 @@
       <Filter>EditorModule</Filter>
     </ClInclude>
     <ClInclude Include="EditorModule\SceneHelperController.h">
+      <Filter>EditorModule</Filter>
+    </ClInclude>
+    <ClInclude Include="EditorModule\EditorModules.h">
       <Filter>EditorModule</Filter>
     </ClInclude>
     <ClInclude Include="EditorModule\PaneRenderPolicy.h">

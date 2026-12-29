@@ -11,9 +11,6 @@
 #include <memory>
 #include <string_view>
 
-#include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
-
 #include <Commands/ObserveNodeCommand.h>
 #include <EditorModule/EditorModule.h>
 #pragma managed(pop)
@@ -95,13 +92,10 @@ auto MakeNodeObservationCallback(TaskCompletionSource<NodeStateManaged>^ complet
 
 Task<NodeStateManaged>^ OxygenWorld::ObserveNodeAsync(System::Guid nodeId)
 {
-  auto native_context = context_->NativePtr();
-  if (!native_context || !native_context->engine) {
-    throw gcnew System::InvalidOperationException("Node observation has no engine context.");
-  }
-  auto module = native_context->engine->GetModule<EditorModule>();
+  const auto module = context_->AccessEditorModule();
   if (!module) {
-    throw gcnew System::InvalidOperationException("Node observation has no editor module.");
+    throw gcnew System::InvalidOperationException(
+      "Node observation has no running engine.");
   }
   auto bytes = nodeId.ToByteArray();
   UuidKey key {};
@@ -110,7 +104,7 @@ Task<NodeStateManaged>^ OxygenWorld::ObserveNodeAsync(System::Guid nodeId)
   }
   auto completion = gcnew TaskCompletionSource<NodeStateManaged>(
     TaskCreationOptions::RunContinuationsAsynchronously);
-  module->get().Enqueue(std::make_unique<ObserveNodeCommand>(
+  module->Enqueue(std::make_unique<ObserveNodeCommand>(
     key, MakeNodeObservationCallback(completion)));
   return completion->Task;
 }

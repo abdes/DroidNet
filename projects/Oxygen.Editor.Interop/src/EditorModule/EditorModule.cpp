@@ -42,7 +42,6 @@
 #include <EditorModule/SurfaceRegistry.h>
 #include <EditorModule/ViewportInset.h>
 
-#include <Oxygen/Composition/TypeQueries.h>
 #include <Oxygen/Content/AssetLoader.h>
 #include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Content/OperationCancelledException.h>
@@ -295,17 +294,6 @@ namespace oxygen::interop::module {
     };
   } // namespace
 
-  // Opaque token type used to keep an AsyncEngine module subscription alive
-  // without exposing the subscription type in the public header.
-  struct EditorModule::SubscriptionToken {
-    explicit SubscriptionToken(oxygen::AsyncEngine::ModuleSubscription sub)
-      : sub_(std::move(sub))
-    {
-    }
-
-    oxygen::AsyncEngine::ModuleSubscription sub_;
-  };
-
   EditorModule::EditorModule(std::shared_ptr<SurfaceRegistry> registry)
     : registry_(std::move(registry)) {
     if (registry_ == nullptr) {
@@ -356,46 +344,14 @@ namespace oxygen::interop::module {
     // engine modules (renderer) during command recording.
     engine_ = engine;
 
-    // IMPORTANT: Do not touch AssetLoader here.
-    // EngineRunner registers EditorModule from the UI thread, but AssetLoader
-    // enforces an owning-thread invariant. We acquire it lazily on the engine
-    // thread in OnFrameStart.
-
-    // InputSystem is registered by the engine interface layer during the
-    // engine startup sequence. In the editor, EditorModule may be registered
-    // earlier, so we subscribe and initialize bindings once InputSystem is
-    // attached.
-    auto sub = engine->SubscribeModuleAttached(
-      [this](const ::oxygen::engine::ModuleEvent& ev) {
-        if (input_bindings_initialized_) {
-          return;
-        }
-        if (!oxygen::Is<oxygen::engine::InputSystem>(*ev.module)) {
-          return;
-        }
-
-        auto opt = engine_->GetModule<oxygen::engine::InputSystem>();
-        if (!opt) {
-          LOG_F(ERROR,
-            "InputSystem attachment event received but module lookup failed");
-          return;
-        }
-        input_bindings_initialized_ = InitInputBindings(opt->get());
-      },
-      /*replay_existing=*/true);
-    input_system_subscription_token_
-      = std::make_unique<SubscriptionToken>(std::move(sub));
+    const auto input_system = engine->GetModule<oxygen::engine::InputSystem>();
+    if (!input_system) {
+      LOG_F(ERROR, "EditorModule needs the input system, which is not there");
+      return false;
+    }
+    viewport_navigation_->InitializeBindings(input_system->get());
 
     return true;
-  }
-
-  auto EditorModule::InitInputBindings(
-    oxygen::engine::InputSystem& input_system) noexcept -> bool
-  {
-    if (!viewport_navigation_) {
-      viewport_navigation_ = std::make_unique<EditorViewportNavigation>();
-    }
-    return viewport_navigation_->InitializeBindings(input_system);
   }
 
   auto EditorModule::OnFrameStart(observer_ptr<engine::FrameContext> context) -> void {

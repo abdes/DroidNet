@@ -37,7 +37,6 @@ namespace oxygen {
 
   namespace engine {
     class FrameContext; // used as reference in method signatures
-    class InputSystem;
   } // namespace engine
 
   namespace scene {
@@ -298,8 +297,6 @@ namespace oxygen::interop::module {
       std::function<void(bool, std::string)> complete);
 
   private:
-    struct SubscriptionToken;
-
     //! A visible pane that can render this frame, and whether it will.
     struct PaneCandidate {
       EditorView* view { nullptr };
@@ -348,9 +345,6 @@ namespace oxygen::interop::module {
       oxygen::engine::FrameContext& context,
       const std::vector<std::shared_ptr<oxygen::graphics::Surface>>& surfaces)
       -> void;
-
-    auto InitInputBindings(oxygen::engine::InputSystem& input_system) noexcept
-      -> bool;
 
     struct PendingPick {
       ViewId view_id { kInvalidViewId };
@@ -449,10 +443,6 @@ namespace oxygen::interop::module {
     // - hover_view_id_: wheel navigation (last-hovered viewport)
     ViewId active_view_id_{ kInvalidViewId };
     ViewId hover_view_id_{ kInvalidViewId };
-
-    // Input actions / mapping contexts (Phase 1: navigation only)
-    bool input_bindings_initialized_ { false };
-    std::unique_ptr<SubscriptionToken> input_system_subscription_token_ {};
   };
 
 } // namespace oxygen::interop::module

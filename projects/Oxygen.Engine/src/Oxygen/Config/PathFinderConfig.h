@@ -121,14 +121,6 @@ public:
     return workspace_;
   }
 
-  //! The file to save console variables in; empty for `cvars.json` in the
-  //! settings of the workspace.
-  [[nodiscard]] auto CVarsArchivePath() const noexcept
-    -> const std::filesystem::path&
-  {
-    return cvars_archive_path_;
-  }
-
   //! The engine content pak, mounted beneath every other content source.
   [[nodiscard]] auto EngineContentPakPath() const noexcept
     -> const std::filesystem::path&
@@ -162,7 +154,6 @@ private:
   };
   std::filesystem::path user_data_folder_;
   std::filesystem::path workspace_;
-  std::filesystem::path cvars_archive_path_;
   std::filesystem::path engine_content_pak_path_ {
     DefaultEngineContentPakPathForCurrentBuild(),
   };
@@ -243,13 +234,6 @@ public:
     std::filesystem::path workspace) && -> Builder&&
   {
     config_.workspace_ = std::move(workspace);
-    return std::move(*this);
-  }
-
-  [[nodiscard]] auto WithCVarsArchivePath(
-    std::filesystem::path cvars_archive_path) && -> Builder&&
-  {
-    config_.cvars_archive_path_ = std::move(cvars_archive_path);
     return std::move(*this);
   }
 

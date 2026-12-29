@@ -24,8 +24,6 @@
 
 #include <glm/fwd.hpp>
 
-#include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/PointLight.h>
 #include <Oxygen/Scene/Light/SpotLight.h>
@@ -226,7 +224,7 @@ namespace Oxygen::Interop::World {
     }
 
     struct NodeCommandTarget {
-      EditorModule& module;
+      std::shared_ptr<EditorModule> module;
       oxygen::scene::NodeHandle node;
     };
 
@@ -235,11 +233,7 @@ namespace Oxygen::Interop::World {
     static auto LookupNodeForCommand(EngineContext^ context,
       System::Guid nodeId) -> std::optional<NodeCommandTarget>
     {
-      auto native_ctx = context->NativePtr();
-      if (!native_ctx || !native_ctx->engine) {
-        return std::nullopt;
-      }
-      auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+      const auto editor_module = context->AccessEditorModule();
       if (!editor_module) {
         return std::nullopt;
       }
@@ -252,7 +246,7 @@ namespace Oxygen::Interop::World {
       if (!handle) {
         return std::nullopt;
       }
-      return NodeCommandTarget { .module = editor_module->get(), .node = *handle };
+      return NodeCommandTarget { editor_module, *handle };
     }
 
     //! Resolves the editor module and a registered node for a component
@@ -260,15 +254,10 @@ namespace Oxygen::Interop::World {
     static auto RequireNodeForCommand(EngineContext^ context,
       System::Guid nodeId, System::String^ operation) -> NodeCommandTarget
     {
-      auto native_ctx = context->NativePtr();
-      if (!native_ctx || !native_ctx->engine) {
+      const auto editor_module = context->AccessEditorModule();
+      if (!editor_module) {
         throw gcnew System::InvalidOperationException(operation
           + " failed because the native engine context is not available.");
-      }
-      auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-      if (!editor_module) {
-        throw gcnew System::InvalidOperationException(
-          operation + " failed because EditorModule is not available.");
       }
       const auto target = LookupNodeForCommand(context, nodeId);
       if (!target) {
@@ -285,18 +274,13 @@ namespace Oxygen::Interop::World {
       const typename T::Settings& light)
     {
       const auto target = RequireNodeForCommand(context, nodeId, "AttachLight");
-      target.module.Enqueue(
+      target.module->Enqueue(
         std::make_unique<AttachLightCommand<T>>(target.node, light));
     }
 
     static void EnqueueDetachLight(EngineContext^ context, System::Guid nodeId)
     {
-      auto native_ctx = context->NativePtr();
-      if (!native_ctx || !native_ctx->engine) {
-        return;
-      }
-
-      auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+      const auto editor_module = context->AccessEditorModule();
       if (!editor_module) {
         return;
       }
@@ -313,7 +297,7 @@ namespace Oxygen::Interop::World {
       }
 
       auto cmd = std::make_unique<DetachLightCommand>(opt.value());
-      editor_module->get().Enqueue(std::move(cmd));
+      editor_module->Enqueue(std::move(cmd));
     }
   }
 
@@ -358,39 +342,14 @@ namespace Oxygen::Interop::World {
     }
   }
 
-  void OxygenWorld::CreateScene(String^ name) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
-      return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
-
-    msclr::interop::marshal_context marshal;
-    auto native_name = marshal.marshal_as<std::string>(name);
-    try {
-      // Synchronously wait for async creation to complete to preserve
-      // behavior of callers using the old synchronous API.
-      auto task = CreateSceneAsync(name);
-      try { task->GetAwaiter().GetResult(); }
-      catch (...) { /* swallow */ }
-    }
-    catch (...) {
-      // swallow
-    }
-  }
-
   void OxygenWorld::DestroyScene() {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
+    }
 
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
     try {
-      editor_module->get().DestroyScene();
+      editor_module->DestroyScene();
     }
     catch (...) {
       // swallow to avoid crashing managed caller when engine thread isn't available
@@ -398,16 +357,10 @@ namespace Oxygen::Interop::World {
   }
 
   System::Threading::Tasks::Task<bool>^ OxygenWorld::CreateSceneAsync(String^ name) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx)
-      return CreateFailedBoolTask("CreateSceneAsync failed: native context is null");
-
-    if (!native_ctx->engine)
-      return CreateFailedBoolTask("CreateSceneAsync failed: native engine is null");
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return CreateFailedBoolTask("CreateSceneAsync failed: EditorModule is not available");
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
+      return CreateFailedBoolTask("CreateSceneAsync failed: the engine does not run");
+    }
 
     msclr::interop::marshal_context marshal;
     auto native_name = marshal.marshal_as<std::string>(name);
@@ -418,7 +371,7 @@ namespace Oxygen::Interop::World {
 
     try {
       auto cb = MakeTcsCallback(tcs_ptr);
-      editor_module->get().CreateScene(native_name, std::move(cb));
+      editor_module->CreateScene(native_name, std::move(cb));
     }
     catch (const std::exception& e) {
       // Ensure we don't leak the allocated pointer on error
@@ -448,13 +401,10 @@ namespace Oxygen::Interop::World {
     Nullable<System::Guid> parentGuid,
     Action<System::Guid>^ onCreated,
     bool initializeWorldAsRoot) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     msclr::interop::marshal_context marshal;
     auto native_name = marshal.marshal_as<std::string>(name);
@@ -490,17 +440,14 @@ namespace Oxygen::Interop::World {
       std::unique_ptr<CreateSceneNodeCommand>(commandFactory_->CreateSceneNode(
         native_name, native_parent, managedCallback, reg_key,
         initializeWorldAsRoot));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::RemoveSceneNode(System::Guid nodeId) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     auto b = nodeId.ToByteArray();
     std::array<uint8_t, 16> key{};
@@ -514,17 +461,14 @@ namespace Oxygen::Interop::World {
     const auto& handle = opt.value();
     auto cmd = std::unique_ptr<RemoveSceneNodeCommand>(
       commandFactory_->CreateRemoveSceneNode(handle));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::RemoveSceneNodes(array<System::Guid>^ nodes) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     std::vector<oxygen::scene::NodeHandle> native_nodes;
     if (nodes != nullptr) {
@@ -548,17 +492,14 @@ namespace Oxygen::Interop::World {
 
     auto cmd = std::unique_ptr<RemoveSceneNodesCommand>(
       commandFactory_->CreateRemoveSceneNodes(std::move(native_nodes)));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::RenameSceneNode(System::Guid nodeId, String^ newName) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     auto b = nodeId.ToByteArray();
     std::array<uint8_t, 16> key{};
@@ -573,7 +514,7 @@ namespace Oxygen::Interop::World {
     auto native_name = msclr::interop::marshal_as<std::string>(newName);
     auto cmd = std::unique_ptr<RenameSceneNodeCommand>(
       commandFactory_->CreateRenameSceneNode(handle, native_name));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::SetLocalTransform(System::Guid nodeId,
@@ -581,13 +522,10 @@ namespace Oxygen::Interop::World {
     System::Numerics::Quaternion rotation,
     System::Numerics::Vector3 scale) {
 
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     auto b = nodeId.ToByteArray();
     std::array<uint8_t, 16> key{};
@@ -607,7 +545,7 @@ namespace Oxygen::Interop::World {
     auto cmd = std::unique_ptr<SetLocalTransformCommand>(
       commandFactory_->CreateSetLocalTransform(nodeHandle, glm_pos, glm_rot,
         glm_scale));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   namespace {
@@ -658,16 +596,10 @@ namespace Oxygen::Interop::World {
     // runs. Bootstrap is idempotent (std::call_once).
     oxygen::interop::module::PropertyApplierRegistry::Bootstrap();
 
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      throw gcnew System::InvalidOperationException(
-        "SetProperties failed because the native engine context is not available.");
-    }
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+    const auto editor_module = context_->AccessEditorModule();
     if (!editor_module) {
       throw gcnew System::InvalidOperationException(
-        "SetProperties failed because EditorModule is not available.");
+        "SetProperties failed because the native engine context is not available.");
     }
 
     auto b = nodeId.ToByteArray();
@@ -691,7 +623,7 @@ namespace Oxygen::Interop::World {
 
     auto cmd = std::unique_ptr<SetPropertiesCommand>(
       commandFactory_->CreateSetProperties(nodeHandle, std::move(native_entries)));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::SetGeometry(System::Guid nodeId, String^ assetUri,
@@ -702,14 +634,9 @@ namespace Oxygen::Interop::World {
   void OxygenWorld::SetGeometry(System::Guid nodeId, String^ assetUri,
     Action<System::UInt64, String^>^ onFailure,
     Action<System::UInt64>^ onSuccess) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      throw gcnew InvalidOperationException("Runtime asset command has no engine context.");
-    }
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+    const auto editor_module = context_->AccessEditorModule();
     if (!editor_module) {
-      throw gcnew InvalidOperationException("Runtime asset command has no editor module.");
+      throw gcnew InvalidOperationException("Runtime asset command has no engine context.");
     }
 
     auto b = nodeId.ToByteArray();
@@ -728,7 +655,7 @@ namespace Oxygen::Interop::World {
       commandFactory_->CreateSetGeometry(handle, native_asset_uri));
     cmd->SetFailureCallback(MakeAssetFailureCallback(onFailure));
     cmd->SetSuccessCallback(MakeAssetSuccessCallback(onSuccess));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   namespace {
@@ -895,13 +822,9 @@ namespace Oxygen::Interop::World {
       is_surface ? oxygen::data::schema::PartKind::kSurface
                  : oxygen::data::schema::PartKind::kNone);
 
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      throw gcnew InvalidOperationException("Runtime asset command has no engine context.");
-    }
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+    const auto editor_module = context_->AccessEditorModule();
     if (!editor_module) {
-      throw gcnew InvalidOperationException("Runtime asset command has no editor module.");
+      throw gcnew InvalidOperationException("Runtime asset command has no engine context.");
     }
     const auto node_bytes = nodeId.ToByteArray();
     UuidKey key {};
@@ -917,7 +840,7 @@ namespace Oxygen::Interop::World {
         std::move(native_entries), native_intent));
     command->SetFailureCallback(MakeAssetFailureCallback(onFailure));
     command->SetSuccessCallback(MakeAssetSuccessCallback(onSuccess));
-    editor_module->get().Enqueue(std::move(command));
+    editor_module->Enqueue(std::move(command));
   }
 
   namespace {
@@ -1031,7 +954,7 @@ namespace Oxygen::Interop::World {
     }
     const auto target
       = RequireNodeForCommand(context_, nodeId, "InstantiateScene");
-    target.module.Enqueue(std::make_unique<InstantiateSceneCommand>(
+    target.module->Enqueue(std::make_unique<InstantiateSceneCommand>(
       target.node, msclr::interop::marshal_as<std::string>(sourcePath),
       std::move(native_changes), MakeAssetFailureCallback(onFailure),
       MakeAssetSuccessCallback(onSuccess)));
@@ -1042,7 +965,7 @@ namespace Oxygen::Interop::World {
     auto native_change = ToHostChange(change);
     const auto target
       = RequireNodeForCommand(context_, nodeId, "SetInstanceChange");
-    target.module.Enqueue(std::make_unique<SetInstanceChangeCommand>(
+    target.module->Enqueue(std::make_unique<SetInstanceChangeCommand>(
       target.node, std::move(native_change)));
   }
 
@@ -1057,7 +980,7 @@ namespace Oxygen::Interop::World {
     };
     const auto target
       = RequireNodeForCommand(context_, nodeId, "ClearInstanceChange");
-    target.module.Enqueue(std::make_unique<ClearInstanceChangeCommand>(
+    target.module->Enqueue(std::make_unique<ClearInstanceChangeCommand>(
       target.node, std::move(address)));
   }
 
@@ -1067,7 +990,7 @@ namespace Oxygen::Interop::World {
     if (!target) {
       return;
     }
-    target->module.Enqueue(
+    target->module->Enqueue(
       std::make_unique<DetachInstanceCommand>(target->node));
   }
 
@@ -1096,16 +1019,10 @@ namespace Oxygen::Interop::World {
     Action<System::UInt64, String ^> ^ onFailure,
     Action<System::UInt64> ^ onSuccess)
   {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      throw gcnew System::InvalidOperationException(
-        "SetEnvironment failed because the native engine context is not available.");
-    }
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+    const auto editor_module = context_->AccessEditorModule();
     if (!editor_module) {
       throw gcnew System::InvalidOperationException(
-        "SetEnvironment failed because EditorModule is not available.");
+        "SetEnvironment failed because the native engine context is not available.");
     }
 
     SkyAtmosphereParams atmosphere {};
@@ -1180,17 +1097,14 @@ namespace Oxygen::Interop::World {
         ToNativeSky(skySphere, skyLight, background)));
     cmd->SetFailureCallback(MakeAssetFailureCallback(onFailure));
     cmd->SetSuccessCallback(MakeAssetSuccessCallback(onSuccess));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::DetachGeometry(System::Guid nodeId) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     auto b = nodeId.ToByteArray();
     std::array<uint8_t, 16> key{};
@@ -1204,7 +1118,7 @@ namespace Oxygen::Interop::World {
     const auto& handle = opt.value();
     auto cmd = std::unique_ptr<DetachGeometryCommand>(
       commandFactory_->CreateDetachGeometry(handle));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   namespace {
@@ -1236,7 +1150,7 @@ namespace Oxygen::Interop::World {
       throw gcnew System::ArgumentException(
         gcnew System::String(error.what()));
     }
-    target.module.Enqueue(std::move(cmd));
+    target.module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::AttachOrthographicCamera(System::Guid nodeId,
@@ -1253,17 +1167,14 @@ namespace Oxygen::Interop::World {
       throw gcnew System::ArgumentException(
         gcnew System::String(error.what()));
     }
-    target.module.Enqueue(std::move(cmd));
+    target.module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::DetachCamera(System::Guid nodeId) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     auto b = nodeId.ToByteArray();
     std::array<uint8_t, 16> key{};
@@ -1277,7 +1188,7 @@ namespace Oxygen::Interop::World {
     const auto& handle = opt.value();
     auto cmd = std::unique_ptr<DetachCameraCommand>(
       commandFactory_->CreateDetachCamera(handle));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::AttachDirectionalLight(System::Guid nodeId,
@@ -1396,13 +1307,13 @@ namespace Oxygen::Interop::World {
     }
     const auto target
       = RequireNodeForCommand(context_, nodeId, "AttachLocalFogVolume");
-    target.module.Enqueue(
+    target.module->Enqueue(
       std::make_unique<AttachLocalFogVolumeCommand>(target.node, volume));
   }
 
   void OxygenWorld::DetachLocalFogVolume(System::Guid nodeId) {
     if (const auto handle = LookupNodeForCommand(context_, nodeId)) {
-      handle->module.Enqueue(
+      handle->module->Enqueue(
         std::make_unique<DetachLocalFogVolumeCommand>(handle->node));
     }
   }
@@ -1410,13 +1321,10 @@ namespace Oxygen::Interop::World {
   void OxygenWorld::ReparentSceneNode(System::Guid child,
     Nullable<System::Guid> parent,
     bool preserveWorldTransform) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     auto cb = child.ToByteArray();
     std::array<uint8_t, 16> childKey{};
@@ -1442,19 +1350,16 @@ namespace Oxygen::Interop::World {
     auto cmd = std::unique_ptr<ReparentSceneNodeCommand>(
       commandFactory_->CreateReparentSceneNode(childHandle, parentHandle,
         preserveWorldTransform));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::ReparentSceneNodes(array<System::Guid>^ children,
     Nullable<System::Guid> parent,
     bool preserveWorldTransform) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     std::vector<oxygen::scene::NodeHandle> native_children;
     if (children != nullptr) {
@@ -1488,17 +1393,14 @@ namespace Oxygen::Interop::World {
     auto cmd = std::unique_ptr<ReparentSceneNodesCommand>(
       commandFactory_->CreateReparentSceneNodes(
         std::move(native_children), parentHandle, preserveWorldTransform));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::UpdateTransformsForNodes(array<System::Guid>^ nodes) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       return;
-
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      return;
+    }
 
     std::vector<oxygen::scene::NodeHandle> native_nodes;
     if (nodes != nullptr) {
@@ -1518,7 +1420,7 @@ namespace Oxygen::Interop::World {
       return;
     auto cmd = std::unique_ptr<UpdateTransformsForNodesCommand>(
       commandFactory_->CreateUpdateTransformsForNodes(std::move(native_nodes)));
-    editor_module->get().Enqueue(std::move(cmd));
+    editor_module->Enqueue(std::move(cmd));
   }
 
   void OxygenWorld::SelectNode(System::Guid nodeId) {
@@ -1536,13 +1438,9 @@ namespace Oxygen::Interop::World {
     if (roots == nullptr) {
       throw gcnew System::ArgumentNullException("roots");
     }
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      throw gcnew System::InvalidOperationException("The native runtime is unavailable.");
-    }
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
+    const auto editor_module = context_->AccessEditorModule();
     if (!editor_module) {
-      throw gcnew System::InvalidOperationException("The editor module is unavailable.");
+      throw gcnew System::InvalidOperationException("The native runtime is unavailable.");
     }
     std::vector<oxygen::content::ContentMount> native_roots;
     native_roots.reserve(static_cast<std::size_t>(roots->Length));
@@ -1559,20 +1457,18 @@ namespace Oxygen::Interop::World {
       });
     }
     auto completion = gcnew TaskCompletionSource<bool>(TaskCreationOptions::RunContinuationsAsynchronously);
-    editor_module->get().ReplaceCookedRoots(std::move(native_roots),
+    editor_module->ReplaceCookedRoots(std::move(native_roots),
       MakeCookedRootsCallback(completion));
     return completion->Task;
   }
 
   Task^ OxygenWorld::SetCookedContentPausedAsync(bool paused) {
-    auto native_ctx = context_->NativePtr();
-    if (!native_ctx || !native_ctx->engine)
+    const auto editor_module = context_->AccessEditorModule();
+    if (!editor_module) {
       throw gcnew System::InvalidOperationException("The native runtime is unavailable.");
-    auto editor_module = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module)
-      throw gcnew System::InvalidOperationException("The editor module is unavailable.");
+    }
     auto completion = gcnew TaskCompletionSource<bool>(TaskCreationOptions::RunContinuationsAsynchronously);
-    editor_module->get().SetCookedContentPaused(paused,
+    editor_module->SetCookedContentPaused(paused,
       MakeCookedRootsCallback(completion));
     return completion->Task;
   }

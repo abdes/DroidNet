@@ -20,9 +20,9 @@ namespace Oxygen.Editor.LivePreview.Settings;
 ///     user-local persistence.
 /// </summary>
 /// <remarks>
-///     The scene editor restores the preferences when it opens. The engine takes them only while it is ready or running:
-///     the service applies them then, and again whenever the engine enters either state, so a start after a failed one
-///     shows them too. A change while the engine is down is kept and saved, and reaches the engine when it starts. Once
+///     The scene editor restores the preferences when it opens. The engine takes them only while it runs: the
+///     service applies them then, and again whenever the engine starts running, so a start after a failed one shows
+///     them too. A change while the engine is down is kept and saved, and reaches the engine when it starts. Once
 ///     the session's lifetime ends, a restoration still in flight no longer changes the shared engine.
 /// </remarks>
 /// <param name="engine">The shared embedded runtime.</param>
@@ -101,6 +101,8 @@ public sealed partial class PreviewSettingsService(
 
     private ProjectContext Project => session.Context;
 
+    private bool IsEngineRunning => engine.State == EngineServiceState.Running;
+
     /// <summary>Restores the project's preferences once; the scene editor calls it when it opens.</summary>
     /// <returns>The restoration task.</returns>
     public Task EnsureRestoredAsync()
@@ -154,7 +156,7 @@ public sealed partial class PreviewSettingsService(
 
         try
         {
-            if (IsLive(engine.State))
+            if (this.IsEngineRunning)
             {
                 engine.SetGroundGrid(next);
             }
@@ -178,8 +180,6 @@ public sealed partial class PreviewSettingsService(
         }
     }
 
-    private static bool IsLive(EngineServiceState state) => state is EngineServiceState.Ready or EngineServiceState.Running;
-
     private static string RejectionCode(string property) => property switch
     {
         nameof(VSyncEnabled) => "VSYNC_REJECTED",
@@ -192,14 +192,13 @@ public sealed partial class PreviewSettingsService(
     {
         await previous.ConfigureAwait(true);
         var project = this.Project;
-        var maxCap = IsLive(engine.State) ? (int)engine.MaxTargetFps : int.MaxValue;
         var value = new Preferences { ProjectId = project.ProjectId };
         try
         {
             var stored = await settings.LoadSettingAsync(Key, project.SettingsScope).ConfigureAwait(true);
             if (stored is not null && stored.ProjectId == project.ProjectId)
             {
-                if (stored.FrameRateCap < 1 || stored.FrameRateCap > maxCap)
+                if (stored.FrameRateCap < 1 || (this.IsEngineRunning && stored.FrameRateCap > engine.MaxTargetFps))
                 {
                     throw new InvalidDataException("Saved preview preferences contain an unsupported frame-rate cap.");
                 }
@@ -222,26 +221,12 @@ public sealed partial class PreviewSettingsService(
             return;
         }
 
-        if (IsLive(engine.State))
-        {
-            this.MaxFrameRateCap = maxCap;
-            try
-            {
-                this.ApplyToEngine(previous: null, value);
-                engine.SetGroundGrid(grid);
-            }
-            catch (InvalidOperationException failure)
-            {
-                // The preferences stay accepted; the engine takes them again when it next starts running.
-                this.ReportFailure("APPLY_FAILED", "Preview settings were not applied", "The runtime rejected the restored preview settings.", failure);
-            }
-        }
-
         this.restored = true;
         this.saveFailed = false;
         this.groundGridSaveFailed = false;
         this.SetAccepted(value);
         this.GroundGrid.Accept(grid);
+        this.ApplyAllToEngine();
     }
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A preference-store failure is reported and uses the default grid without preventing project authoring.")]
@@ -282,7 +267,7 @@ public sealed partial class PreviewSettingsService(
                 return;
             }
 
-            if (IsLive(engine.State))
+            if (this.IsEngineRunning)
             {
                 this.ApplyToEngine(this.accepted, next);
             }
@@ -336,26 +321,27 @@ public sealed partial class PreviewSettingsService(
         this.watchingEngine = true;
     }
 
-    // An engine that becomes ready or starts running takes the accepted preferences again.
+    // An engine that starts running takes the accepted preferences again.
     private void OnEngineStateChanged(object? sender, EngineStateChangedEventArgs args)
     {
-        if (!IsLive(args.State))
+        if (args.State != EngineServiceState.Running)
         {
             return;
         }
 
         if (this.owner is { } context && SynchronizationContext.Current != context)
         {
-            context.Post(_ => this.ReapplyToEngine(), state: null);
+            context.Post(_ => this.ApplyAllToEngine(), state: null);
             return;
         }
 
-        this.ReapplyToEngine();
+        this.ApplyAllToEngine();
     }
 
-    private void ReapplyToEngine()
+    // The preferences stay accepted when the engine rejects them; it is asked again when it next starts running.
+    private void ApplyAllToEngine()
     {
-        if (!this.restored || session.Lifetime.IsCancellationRequested || !IsLive(engine.State))
+        if (!this.restored || session.Lifetime.IsCancellationRequested || !this.IsEngineRunning)
         {
             return;
         }
@@ -370,7 +356,7 @@ public sealed partial class PreviewSettingsService(
         }
         catch (InvalidOperationException failure)
         {
-            this.ReportFailure("APPLY_FAILED", "Preview settings were not applied", "The runtime rejected the preview settings when it started.", failure);
+            this.ReportFailure("APPLY_FAILED", "Preview settings were not applied", "The runtime rejected the preview settings.", failure);
         }
     }
 

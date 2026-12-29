@@ -8,9 +8,9 @@ using Oxygen.Managed.Core.Compatibility;
 
 namespace Oxygen.Editor.Runtime.Tests;
 
-/// <summary>Checks editor shader selection against the installed SDK layout.</summary>
+/// <summary>Checks what the editor starts its engine with, against the installed SDK layout.</summary>
 [TestClass]
-public sealed class NativeShaderConfigurationTests
+public sealed class EngineConfigurationTests
 {
     /// <summary>Default startup uses the selected SDK regardless of the application's working directory.</summary>
     [TestMethod]
@@ -18,8 +18,8 @@ public sealed class NativeShaderConfigurationTests
     {
         using var fixture = new Fixture();
         var settings = new EngineStartupSettings();
-        settings.Engine.PathFinder.WorkspaceRootPath = fixture.Root;
-        var config = NativeEngineSession.CreateConfig(settings, editorCVarsArchivePath: null, fixture.RuntimeLibrary);
+        settings.Engine.PathFinder.EngineRootPath = fixture.Root;
+        var config = NativeEngineSession.CreateConfig(settings, fixture.Workspace, fixture.RuntimeLibrary);
         _ = config.Engine.PathFinder.ShaderLibraryPath.Should().Be(fixture.Archive);
         _ = config.Engine.PathFinder.EngineContentPakPath.Should().Be(fixture.Installation.EngineContentPakPath);
         _ = settings.Engine.PathFinder.ShaderLibraryPath.Should().BeNull();
@@ -32,7 +32,7 @@ public sealed class NativeShaderConfigurationTests
         using var fixture = new Fixture();
         var settings = new EngineStartupSettings();
         settings.Engine.PathFinder.ShaderLibraryPath = "custom/engine.bin";
-        var config = NativeEngineSession.CreateConfig(settings, editorCVarsArchivePath: null, fixture.RuntimeLibrary);
+        var config = NativeEngineSession.CreateConfig(settings, fixture.Workspace, fixture.RuntimeLibrary);
         _ = config.Engine.PathFinder.ShaderLibraryPath.Should().Be("custom/engine.bin");
     }
 
@@ -43,9 +43,20 @@ public sealed class NativeShaderConfigurationTests
         using var fixture = new Fixture();
         var settings = new EngineStartupSettings();
         settings.Engine.PathFinder.SourceMounts["Content"] = @"C:\Project\Content";
-        var config = NativeEngineSession.CreateConfig(settings, editorCVarsArchivePath: null, fixture.RuntimeLibrary);
+        var config = NativeEngineSession.CreateConfig(settings, fixture.Workspace, fixture.RuntimeLibrary);
         _ = config.Engine.PathFinder.SourceMounts.Should().ContainSingle()
             .Which.Should().Be(new KeyValuePair<string, string>("Content", @"C:\Project\Content"));
+    }
+
+    /// <summary>The editor sends its engine commands, and the engine keeps its files in the workspace that it is given.</summary>
+    [TestMethod]
+    public void EngineTakesCommandsAndHasItsWorkspace()
+    {
+        using var fixture = new Fixture();
+        var config = NativeEngineSession.CreateConfig(new EngineStartupSettings(), fixture.Workspace, fixture.RuntimeLibrary);
+        _ = config.RemoteControl.Should().BeTrue();
+        _ = config.Engine.ApplicationName.Should().Be("Oxygen Editor");
+        _ = config.Engine.PathFinder.Workspace.Should().Be(fixture.Workspace);
     }
 
     /// <summary>An incomplete SDK fails startup instead of silently running an empty shader cache.</summary>
@@ -54,7 +65,7 @@ public sealed class NativeShaderConfigurationTests
     {
         using var fixture = new Fixture();
         File.Delete(fixture.Archive);
-        Action configure = () => _ = NativeEngineSession.CreateConfig(new EngineStartupSettings(), editorCVarsArchivePath: null, fixture.RuntimeLibrary);
+        Action configure = () => _ = NativeEngineSession.CreateConfig(new EngineStartupSettings(), fixture.Workspace, fixture.RuntimeLibrary);
         _ = configure.Should().Throw<FileNotFoundException>().Which.FileName.Should().Be(fixture.Archive);
     }
 
@@ -70,6 +81,8 @@ public sealed class NativeShaderConfigurationTests
         }
 
         public string Root => this.directory.FullName;
+
+        public string Workspace => Path.Combine(this.Root, "Workspace");
 
         public EditorNativeInstallation Installation { get; }
 

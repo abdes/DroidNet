@@ -664,7 +664,6 @@ Graphics::Graphics(const SerializedBackendConfig& config,
       std::string_view(path_finder_config.json_data, path_finder_config.size));
     std::filesystem::path engine_root;
     std::filesystem::path shader_library;
-    std::filesystem::path cvars_archive;
 
     if (path_finder_json.contains("engine_root_path")) {
       engine_root = path_finder_json.at("engine_root_path").get<std::string>();
@@ -674,8 +673,7 @@ Graphics::Graphics(const SerializedBackendConfig& config,
         = path_finder_json.at("shader_library_path").get<std::string>();
     }
 
-    if (!engine_root.empty() || !shader_library.empty()
-      || !cvars_archive.empty()) {
+    if (!engine_root.empty() || !shader_library.empty()) {
       auto builder = oxygen::PathFinderConfig::Create();
       if (!engine_root.empty()) {
         builder = std::move(builder).WithEngineRoot(std::move(engine_root));

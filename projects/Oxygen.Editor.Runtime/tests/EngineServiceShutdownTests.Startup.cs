@@ -51,7 +51,7 @@ public sealed partial class EngineServiceShutdownTests
         _ = service.State.Should().Be(EngineServiceState.NoEngine);
     }
 
-    /// <summary>Allows shutdown to cancel a startup wait instead of blocking on the lifecycle gate.</summary>
+    /// <summary>A shutdown calls a start off instead of waiting for it, and nobody is told of a failure.</summary>
     /// <returns>The asynchronous test operation.</returns>
     [TestMethod]
     public async Task ShutdownDuringStartupCancelsWaitAndStopsLoop()
@@ -60,6 +60,8 @@ public sealed partial class EngineServiceShutdownTests
         var native = new FakeEngineSession { Startup = ready.Task };
         var service = Create(native);
         await using var lifetime = service.ConfigureAwait(false);
+        var states = new System.Collections.Concurrent.ConcurrentQueue<EngineServiceState>();
+        service.StateChanged += (_, change) => states.Enqueue(change.State);
         _ = await service.InitializeAsync(this.TestContext.CancellationToken).ConfigureAwait(false);
         var startup = service.StartAsync().AsTask();
         await service.ShutdownAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), this.TestContext.CancellationToken).ConfigureAwait(false);
@@ -68,5 +70,6 @@ public sealed partial class EngineServiceShutdownTests
         _ = native.Calls.Should().Contain("Stop");
         _ = native.HasContext.Should().BeFalse();
         _ = service.State.Should().Be(EngineServiceState.NoEngine);
+        _ = states.Should().NotContain(EngineServiceState.Faulted).And.NotContain(EngineServiceState.Running);
     }
 }

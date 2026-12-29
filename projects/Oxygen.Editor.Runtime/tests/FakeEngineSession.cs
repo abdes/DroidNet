@@ -51,7 +51,7 @@ internal sealed class FakeEngineSession : EngineSession
 
     public IEngineStartupSettings? StartupSettings { get; private set; }
 
-    public override void Initialize(IEngineStartupSettings settings, string? editorCVarsArchivePath, ILogger? logger)
+    public override void Initialize(IEngineStartupSettings settings, ILogger? logger)
     {
         this.StartupSettings = settings;
         this.LoggingVerbosity = settings.LoggingVerbosity;

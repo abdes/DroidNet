@@ -10,9 +10,6 @@
 #include <functional>
 #include <memory>
 
-#include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
-
 #include <Commands/ObserveEnvironmentCommand.h>
 #include <EditorModule/EditorModule.h>
 #pragma managed(pop)
@@ -149,19 +146,14 @@ auto MakeEnvironmentObservationCallback(
 
 Task<EnvironmentStateManaged>^ OxygenWorld::ObserveEnvironmentAsync()
 {
-  auto native_context = context_->NativePtr();
-  if (!native_context || !native_context->engine) {
-    throw gcnew System::InvalidOperationException(
-      "Environment observation has no engine context.");
-  }
-  auto module = native_context->engine->GetModule<EditorModule>();
+  const auto module = context_->AccessEditorModule();
   if (!module) {
     throw gcnew System::InvalidOperationException(
-      "Environment observation has no editor module.");
+      "Environment observation has no running engine.");
   }
   auto completion = gcnew TaskCompletionSource<EnvironmentStateManaged>(
     TaskCreationOptions::RunContinuationsAsynchronously);
-  module->get().Enqueue(std::make_unique<ObserveEnvironmentCommand>(
+  module->Enqueue(std::make_unique<ObserveEnvironmentCommand>(
     MakeEnvironmentObservationCallback(completion)));
   return completion->Task;
 }

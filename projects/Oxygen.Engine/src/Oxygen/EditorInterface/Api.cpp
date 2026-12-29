@@ -4,64 +4,40 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#pragma once
-
 #include <cstdint>
 #include <memory>
-#include <string_view>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/EditorInterface/Api.h>
 #include <Oxygen/EditorInterface/EngineContext.h>
+#include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Graphics/Common/Graphics.h>
 #include <Oxygen/Graphics/Common/Surface.h>
 #include <Oxygen/Graphics/Common/Types/QueueRole.h>
 #include <Oxygen/Graphics/Direct3D12/Detail/CompositionSurface.h>
-#include <Oxygen/Scene/Scene.h>
-
-using oxygen::scene::Scene;
 
 namespace oxygen::engine::interop {
 
-auto CreateScene(const char* name) -> bool
-{
-  // Scene name must be a non-null, null terminated string that is not be
-  // empty
-  CHECK_NOTNULL_F(name, "Scene name must not be null");
-  auto scene_name = std::string_view(name);
-  CHECK_F(!scene_name.empty(), "Scene name must not be empty");
-
-  return true;
-}
-
-auto RemoveScene(const char* name) -> bool
-{
-  CHECK_NOTNULL_F(name, "Scene name must not be null");
-  auto scene_name = std::string_view(name);
-
-  return false;
-}
-
-auto CreateCompositionSurface(std::shared_ptr<EngineContext> ctx,
+auto CreateCompositionSurface(const std::shared_ptr<EngineContext>& ctx,
   void** swap_chain_out) -> std::shared_ptr<graphics::Surface>
 {
-  if (!ctx || ctx->gfx_weak.expired()) {
+  const auto engine = ctx ? ctx->AccessEngine() : nullptr;
+  const auto gfx = engine ? engine->GetGraphics().lock() : nullptr;
+  if (!gfx) {
     return nullptr;
   }
-  auto gfx = ctx->gfx_weak.lock();
   auto queue = gfx->GetCommandQueue(graphics::QueueRole::kGraphics);
   if (!queue) {
     return nullptr;
   }
 
   auto surface = gfx->CreateSurfaceFromNative(nullptr, queue);
-  if (surface && swap_chain_out) {
-    // We know it's a CompositionSurface because we called
-    // CreateSurfaceFromNative (which maps to that in D3D12 backend for now, or
-    // we assume D3D12 backend) Ideally we should check the type, but for now we
-    // static_cast as we know the backend.
-    auto composition_surface = std::static_pointer_cast<
-      oxygen::graphics::d3d12::detail::CompositionSurface>(surface);
+  if (surface && swap_chain_out != nullptr) {
+    // The engine runs with the Direct3D 12 backend, whose surfaces without a
+    // window are composition surfaces.
+    const auto composition_surface
+      = std::static_pointer_cast<graphics::d3d12::detail::CompositionSurface>(
+        surface);
     *swap_chain_out = composition_surface->GetSwapChain();
   }
   return surface;

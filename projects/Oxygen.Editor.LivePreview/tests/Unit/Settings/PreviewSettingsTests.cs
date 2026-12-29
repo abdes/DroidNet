@@ -375,13 +375,17 @@ internal sealed class PreviewSettingsTests
     }
 
     /// <summary>An engine that does not run takes no preference; it takes the accepted ones when it starts running.</summary>
+    /// <param name="state">The state in which the engine does not run yet.</param>
     /// <returns>The verification task.</returns>
     [TestMethod]
-    public async Task PreferencesWaitForARunningEngine()
+    [DataRow(EngineServiceState.NoEngine)]
+    [DataRow(EngineServiceState.Ready)]
+    [DataRow(EngineServiceState.Starting)]
+    public async Task PreferencesWaitForARunningEngine(EngineServiceState state)
     {
         var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
         await using var lifetime = fixture.ConfigureAwait(false);
-        fixture.EngineState = EngineServiceState.NoEngine;
+        fixture.EngineState = state;
         using var service = fixture.CreateService();
         await service.EnsureRestoredAsync().ConfigureAwait(false);
         service.FrameRateCapEnabled = true;
@@ -399,6 +403,28 @@ internal sealed class PreviewSettingsTests
         _ = fixture.Engine.Object.TargetFps.Should().Be(45);
         fixture.Engine.Verify(value => value.SetVSyncEnabled(enabled: true), Times.Once());
         fixture.Engine.Verify(value => value.SetGroundGrid(new GroundGridSettings { Spacing = 2f }), Times.Once());
+    }
+
+    /// <summary>An engine that starts running while the preferences are read takes them, within its own limits.</summary>
+    /// <returns>The verification task.</returns>
+    [TestMethod]
+    public async Task EngineThatStartsDuringTheRestorationTakesThePreferences()
+    {
+        var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
+        await using var lifetime = fixture.ConfigureAwait(false);
+        fixture.EngineState = EngineServiceState.Starting;
+        var store = new Mock<IEditorSettingsManager>();
+        var loaded = new TaskCompletionSource<PreviewSettingsService.Preferences?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = store.Setup(value => value.LoadSettingAsync(PreviewSettingsService.Key, It.IsAny<SettingContext>(), It.IsAny<IProgress<SettingsProgress>>(), It.IsAny<CancellationToken>())).Returns(loaded.Task);
+        using var service = fixture.CreateService(store.Object);
+        var restoration = service.EnsureRestoredAsync();
+
+        fixture.ChangeState(EngineServiceState.Running);
+        loaded.SetResult(new() { ProjectId = fixture.Project.ProjectId, FrameRateCapEnabled = true, FrameRateCap = 45 });
+        await restoration.ConfigureAwait(false);
+
+        _ = fixture.Engine.Object.TargetFps.Should().Be(45);
+        _ = service.MaxFrameRateCap.Should().Be(1000);
     }
 
     /// <summary>An engine that stops and starts again takes the accepted preferences again.</summary>

@@ -12,14 +12,14 @@ public sealed partial class EngineService
     /// <inheritdoc/>
     public void SetVSyncEnabled(bool enabled)
     {
-        this.EnsureIsReadyOrRunning().SetVSyncEnabled(enabled);
+        this.EnsureIsRunning().SetVSyncEnabled(enabled);
         this.LogVSyncSet(enabled);
     }
 
     /// <inheritdoc/>
     public void SetAlwaysRenderPanes(bool alwaysRender)
     {
-        this.EnsureIsReadyOrRunning().SetAlwaysRenderPanes(alwaysRender);
+        this.EnsureIsRunning().SetAlwaysRenderPanes(alwaysRender);
         this.LogAlwaysRenderPanesSet(alwaysRender);
     }
 
@@ -27,7 +27,7 @@ public sealed partial class EngineService
     public void SetGroundGrid(GroundGridSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        this.EnsureIsReadyOrRunning().SetGroundGrid(settings);
+        this.EnsureIsRunning().SetGroundGrid(settings);
         this.LogGroundGridSet(settings);
     }
 

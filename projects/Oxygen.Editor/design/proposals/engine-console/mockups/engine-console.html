@@ -1,0 +1,1671 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Command palette and engine variables</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #1f1f1f;
+        --dock: #282828;
+        --card: #2b2b2b;
+        --line: #363636;
+        --text: #fff;
+        --soft: #c5c5c5;
+        --dim: #8f8f8f;
+        --acc: #60cdff;
+        --err: #ff99a4;
+        --warn: #fce100;
+        --mono: "Cascadia Mono", Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 14px;
+        background: #101010;
+        color: var(--text);
+        font:
+          13px/18px "Segoe UI Variable Text",
+          "Segoe UI",
+          sans-serif;
+      }
+      .ic {
+        font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        font-style: normal;
+        font-size: 12px;
+        line-height: 1;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: var(--text);
+      }
+      button {
+        background: #2d2d2d;
+        border: 1px solid #3d3d3d;
+        border-radius: 4px;
+        height: 28px;
+        padding: 0 10px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button:hover:not(:disabled) {
+        background: #353535;
+      }
+      button:disabled {
+        color: #6d6d6d;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 1px;
+      }
+      button.sub {
+        background: transparent;
+        border-color: transparent;
+        padding: 0 7px;
+      }
+      button.accent {
+        background: var(--acc);
+        border-color: var(--acc);
+        color: #000;
+      }
+      button.accent:hover:not(:disabled) {
+        background: #56b8e5;
+      }
+      button[aria-pressed="true"] {
+        background: #26465a;
+        border-color: #26465a;
+        color: #cdefff;
+      }
+
+      /* Outside the application: the situations */
+      #situations {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      #about {
+        color: var(--soft);
+        min-height: 36px;
+        margin: 0 0 10px;
+        max-width: 1150px;
+      }
+
+      /* The editor window */
+      #app {
+        width: 1180px;
+        height: 770px;
+        display: grid;
+        grid-template: 46px 1fr 330px / 1fr 350px;
+        gap: 4px;
+        background: #161616;
+        border: 1px solid #3a3a3a;
+        border-radius: 8px;
+        overflow: hidden;
+        position: relative;
+      }
+      #tools {
+        grid-column: 1 / 3;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        background: var(--bg);
+      }
+      .capsule {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 2px 10px 2px 2px;
+      }
+      .capsule button {
+        border-color: transparent;
+        background: transparent;
+      }
+      .capsule span {
+        color: var(--soft);
+        margin-left: 8px;
+      }
+      #view {
+        position: relative;
+        overflow: hidden;
+        background: #6d655c;
+        border: 2px solid #0a78d4;
+      }
+      #view svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .hud {
+        position: absolute;
+        background: #1e252bdd;
+        border: 1px solid #4b5b66;
+        border-radius: 4px;
+        padding: 4px 8px;
+        font-size: 12px;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      #right {
+        grid-row: 2 / 4;
+        grid-column: 2;
+        display: grid;
+        grid-template-rows: 190px 1fr;
+        gap: 4px;
+        min-height: 0;
+      }
+      .dock {
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+        position: relative;
+      }
+      .tabs {
+        display: flex;
+        gap: 18px;
+        padding: 6px 12px 0;
+        background: var(--dock);
+        color: var(--soft);
+        font-size: 12px;
+        flex: none;
+      }
+      .tabs span {
+        padding-bottom: 5px;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .tabs .on {
+        color: #fff;
+        border-color: var(--acc);
+      }
+      .tree {
+        padding: 8px 12px;
+        color: var(--soft);
+        line-height: 24px;
+      }
+      .bar {
+        display: flex;
+        gap: 6px;
+        padding: 6px 8px;
+        align-items: center;
+        flex: none;
+        flex-wrap: wrap;
+      }
+      .bar .gap {
+        flex: 1;
+      }
+      .seg {
+        display: flex;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: #262626;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        height: 26px;
+        border-radius: 3px;
+        position: relative;
+      }
+      .seg button.on {
+        background: #383838;
+      }
+      .seg button.on::after {
+        content: "";
+        position: absolute;
+        left: 35%;
+        right: 35%;
+        bottom: 1px;
+        height: 3px;
+        border-radius: 2px;
+        background: var(--acc);
+      }
+      input[type="text"],
+      input[type="number"],
+      select {
+        background: #2d2d2d;
+        border: 1px solid #3a3a3a;
+        border-bottom-color: #8a8a8a;
+        border-radius: 4px;
+        height: 26px;
+        padding: 0 8px;
+        min-width: 0;
+      }
+      input:focus {
+        outline: 0;
+        background: #1e1e1e;
+        border-bottom: 2px solid var(--acc);
+      }
+
+      /* Engine Variables: the editor's sections and property cards */
+      #box {
+        position: absolute;
+        z-index: 8;
+        display: flex;
+        flex-direction: column;
+        background: #202020;
+        border: 1px solid #505050;
+        border-radius: 8px;
+        box-shadow: 0 16px 40px #000b;
+        overflow: hidden;
+      }
+      #box header {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        padding-left: 12px;
+        font-size: 12px;
+        cursor: move;
+        touch-action: none;
+        user-select: none;
+        flex: none;
+      }
+      #box header span {
+        flex: 1;
+      }
+      #box header button {
+        height: 32px;
+        width: 40px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        font:
+          10px/1 "Segoe Fluent Icons",
+          "Segoe MDL2 Assets";
+      }
+      #box header button:hover {
+        background: #c42b1c;
+      }
+      #size {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 16px;
+        height: 16px;
+        cursor: nwse-resize;
+        touch-action: none;
+      }
+      .find {
+        position: relative;
+        margin: 8px 8px 0;
+      }
+      .find input {
+        width: 100%;
+        height: 32px;
+        padding-left: 30px;
+      }
+      .find .ic {
+        position: absolute;
+        left: 9px;
+        top: 10px;
+        color: var(--soft);
+      }
+      .sections {
+        flex: 1;
+        overflow: auto;
+        padding: 0 8px 8px;
+        scrollbar-gutter: stable;
+        container-type: inline-size;
+      }
+      .sec {
+        border-radius: 8px;
+        background: #272727;
+        margin-bottom: 8px;
+        overflow: hidden;
+      }
+      .sec > button {
+        display: grid;
+        grid-template-columns: 32px 1fr auto 32px;
+        align-items: center;
+        width: 100%;
+        height: auto;
+        min-height: 52px;
+        padding: 7px 4px 7px 12px;
+        text-align: left;
+        border: 0;
+        border-radius: 0;
+        background: #2d2d2d;
+        font-size: 14px;
+      }
+      .sec > button .ic {
+        font-size: 18px;
+      }
+      .sec > button .chevron {
+        font-size: 12px;
+        justify-self: center;
+      }
+      .sec small {
+        display: block;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--soft);
+      }
+      .cards {
+        padding: 12px;
+        display: grid;
+        gap: 4px;
+      }
+      .cards h3 {
+        font-size: 14px;
+        line-height: 20px;
+        margin: 8px 0 0;
+      }
+      .cards h3:first-child {
+        margin-top: 0;
+      }
+      .card {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 132px;
+        column-gap: 8px;
+        align-items: center;
+        min-height: 32px;
+        font-size: 14px;
+      }
+      .card .help {
+        display: none;
+        white-space: normal;
+      }
+      /* With room, each variable says what it is for; without, its tooltip does. */
+      @container (min-width: 520px) {
+        .card {
+          grid-template-columns: minmax(0, 1fr) 176px;
+          column-gap: 24px;
+          padding: 4px 0;
+        }
+        .card .help {
+          display: block;
+        }
+      }
+      .card.changed::before {
+        content: "";
+        position: absolute;
+        left: -9px;
+        top: 4px;
+        bottom: 4px;
+        width: 3px;
+        border-radius: 1px;
+        background: var(--acc);
+      }
+      .card label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card .value {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .card .value > :first-child {
+        flex: 1;
+      }
+      .card input,
+      .card select {
+        height: 30px;
+        width: 100%;
+      }
+      .card input {
+        text-align: right;
+        appearance: textfield;
+      }
+      .card .sub {
+        padding: 0 7px;
+      }
+      .sw {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        background: transparent;
+        border: 0;
+        padding: 0;
+      }
+      .sw:hover {
+        background: transparent !important;
+      }
+      .sw em {
+        width: 40px;
+        height: 20px;
+        border-radius: 10px;
+        border: 1px solid #9a9a9a;
+        position: relative;
+        display: block;
+      }
+      .sw em::after {
+        content: "";
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        top: 3px;
+        left: 4px;
+        background: #cfcfcf;
+      }
+      .sw[aria-checked="true"] em {
+        background: var(--acc);
+        border-color: var(--acc);
+      }
+      .sw[aria-checked="true"] em::after {
+        left: 22px;
+        background: #000;
+      }
+      .empty {
+        text-align: center;
+        padding: 46px 20px;
+        color: var(--soft);
+      }
+      .empty strong {
+        display: block;
+        color: #fff;
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      .empty button {
+        margin-top: 12px;
+      }
+      #tip {
+        position: absolute;
+        z-index: 20;
+        width: 270px;
+        padding: 6px 10px 8px;
+        background: #2c2c2c;
+        border: 1px solid #454545;
+        border-radius: 4px;
+        box-shadow: 0 4px 12px #0008;
+        font-size: 12px;
+        line-height: 16px;
+        pointer-events: none;
+      }
+      #tip p {
+        margin: 4px 0 0;
+        color: var(--soft);
+      }
+      #tip .mono {
+        overflow-wrap: anywhere;
+      }
+      .ring {
+        width: 16px;
+        height: 16px;
+        border: 2px solid transparent;
+        border-top-color: var(--acc);
+        border-right-color: var(--acc);
+        border-bottom-color: var(--acc);
+        border-radius: 50%;
+        animation: turn 0.9s linear infinite;
+      }
+      @keyframes turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+
+      /* Output and its command line */
+      .out {
+        flex: 1;
+        overflow: auto;
+        margin: 0 8px;
+        background: #232323;
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        border-radius: 8px 8px 0 0;
+        padding: 4px 0;
+        font: 300 12px/20px var(--mono);
+      }
+      .out div {
+        display: grid;
+        grid-template-columns: 96px 78px 1fr;
+        padding: 0 10px;
+        white-space: pre-wrap;
+      }
+      .out div > :first-child,
+      .out div > :nth-child(2) {
+        color: var(--dim);
+      }
+      .out .typed {
+        background: #26323a;
+        color: #cdefff;
+      }
+      .out .error {
+        color: var(--err);
+      }
+      .out .warning {
+        color: var(--warn);
+      }
+      .out.whole {
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--line);
+        border-radius: 8px;
+      }
+      #palette {
+        top: 6px;
+        left: 50%;
+        width: 560px;
+        transform: translateX(-50%);
+        padding: 0;
+        overflow: hidden;
+        z-index: 9;
+      }
+      #palette .cmd {
+        margin: 0;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+      }
+      .cmd {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 8px 8px;
+        padding: 4px 6px;
+        background: #262626;
+        border: 1px solid var(--line);
+        border-radius: 0 0 8px 8px;
+        flex: none;
+      }
+      .cmd input {
+        flex: 1;
+        font: 12px/18px var(--mono);
+      }
+      .pop {
+        position: absolute;
+        background: #2c2c2c;
+        border: 1px solid #454545;
+        border-radius: 8px;
+        box-shadow: 0 8px 20px #0009;
+        padding: 4px;
+        z-index: 5;
+      }
+      #complete {
+        border-top: 1px solid #454545;
+        padding: 4px;
+        max-height: 230px;
+        overflow: auto;
+      }
+      #complete div {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #complete div > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #complete div > :nth-child(n + 2) {
+        color: var(--soft);
+        font-size: 12px;
+      }
+      #complete .sel,
+      #complete div:hover {
+        background: #3a3a3a;
+      }
+      #complete p {
+        margin: 0;
+        padding: 3px 8px;
+        color: var(--soft);
+        font-size: 12px;
+      }
+      mark {
+        background: none;
+        color: var(--acc);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="situations"></div>
+    <p id="about"></p>
+    <p><button id="keys">Press Ctrl+Shift+P</button></p>
+    <div id="app"></div>
+    <script>
+      // Name, help, kind (b bool, i whole number, f number, e one of), default, least, most or the allowed values.
+      const RENDERER = [
+        [
+          "vtx.lighting.memory_limit_mib",
+          "The most memory for lighting and shadows, in MiB. The host says with how much it starts",
+          "i",
+          512,
+          64,
+          65536,
+        ],
+        [
+          "vtx.local_fog.enable",
+          "Enable local fog volume rendering",
+          "b",
+          true,
+        ],
+        [
+          "vtx.local_fog.global_start_distance_m",
+          "Global local fog start distance in meters",
+          "f",
+          20,
+          0.1,
+          1000,
+        ],
+        [
+          "vtx.local_fog.half_resolution",
+          "Render local fog at half resolution when supported",
+          "b",
+          false,
+        ],
+        [
+          "vtx.local_fog.max_density_into_volumetric_fog",
+          "Clamp local fog density when injecting into volumetric fog",
+          "f",
+          0.01,
+          0,
+          1,
+        ],
+        [
+          "vtx.local_fog.render_during_height_fog_pass",
+          "Compose local fog during the height fog pass when supported",
+          "b",
+          false,
+        ],
+        [
+          "vtx.local_fog.render_into_volumetric_fog",
+          "Inject local fog into volumetric fog when volumetric fog is enabled",
+          "b",
+          true,
+        ],
+        [
+          "vtx.local_fog.tile_culling_use_async",
+          "Request async local fog tile culling when supported",
+          "b",
+          true,
+        ],
+        ["vtx.local_fog.tile_debug", "Local fog tile debug mode", "i", 0, 0, 2],
+        [
+          "vtx.local_fog.tile_max_instance_count",
+          "Maximum local fog volumes retained per view/tile list",
+          "i",
+          32,
+          1,
+          256,
+        ],
+        [
+          "vtx.local_fog.tile_pixel_size",
+          "Screen-space local fog tile size in pixels",
+          "i",
+          128,
+          8,
+          512,
+        ],
+        ["vtx.local_fog.use_hzb", "Enable local fog HZB culling", "b", true],
+        [
+          "vtx.local_shadows.max_resolution",
+          "Pixels along the edge of the largest shadow map of a local light. The next lower power of two counts",
+          "i",
+          2048,
+          32,
+          2048,
+        ],
+        [
+          "vtx.local_shadows.refined_sides_per_frame",
+          "Sides of shadow maps of local lights that are drawn in one frame only for a better resolution or LOD. A point light has six",
+          "i",
+          12,
+          6,
+          6000,
+        ],
+        [
+          "vtx.local_shadows.still_maps",
+          "Keep what never moved in shadow maps of its own, so that it is not drawn again when something else moves near a local light",
+          "b",
+          true,
+        ],
+        [
+          "vtx.occlusion.enable",
+          "Enable two-phase GPU occlusion culling",
+          "b",
+          true,
+        ],
+        [
+          "vtx.shadows.contact.enable",
+          "Enable screen-space contact shadows for lights that request them",
+          "b",
+          true,
+        ],
+        [
+          "vtx.sky_atmosphere.aerial_perspective_lut.depth_km",
+          "Sky atmosphere aerial perspective LUT depth in kilometers",
+          "f",
+          96,
+          0.1,
+          100000,
+        ],
+        [
+          "vtx.sky_atmosphere.aerial_perspective_lut.width",
+          "Sky atmosphere aerial perspective LUT screen resolution",
+          "i",
+          64,
+          4,
+          256,
+        ],
+        [
+          "vtx.volumetric_fog.directional_shadows",
+          "Enable directional shadow-map visibility in volumetric fog",
+          "b",
+          true,
+        ],
+        [
+          "vtx.volumetric_fog.jitter",
+          "Enable UE-style volumetric fog Halton jitter when temporal reprojection is enabled",
+          "b",
+          true,
+        ],
+        [
+          "vtx.volumetric_fog.temporal_reprojection",
+          "Enable volumetric fog temporal reprojection",
+          "b",
+          true,
+        ],
+      ];
+      const SHARED = [
+        [
+          "cntt.verify_content_hashes",
+          "Enable content hash verification for AssetLoader mounts",
+          "b",
+          false,
+        ],
+        ["gfx.vsync", "Enable graphics VSync", "b", true],
+        [
+          "ngin.scripting.hot_reload",
+          "Enable/disable engine-owned scripting hot-reload file watcher",
+          "b",
+          true,
+        ],
+        [
+          "ngin.target_fps",
+          "Target frames per second (0 = uncapped)",
+          "i",
+          0,
+          0,
+          1000,
+        ],
+        [
+          "scripting.cache_budget_mb",
+          "Script bytecode L1 memory cache budget in MB",
+          "i",
+          64,
+        ],
+      ];
+      const GAME = [
+        [
+          "host.ui.gpu_work",
+          "Show the GPU work overlay; collects GPU timing while shown",
+          "b",
+          false,
+        ],
+        [
+          "host.view_mode",
+          "View mode of the main view: lit, unlit, wireframe or a debug mode",
+          "e",
+          "lit",
+          ["lit", "unlit", "wireframe", "shadow-mask"],
+        ],
+        [
+          "phys.gravity",
+          "How strongly bodies are pulled down, in m/s^2. What is at rest notices a change when something touches it",
+          "f",
+          -9.81,
+          -1000,
+          1000,
+          "session",
+        ],
+      ];
+      const byName = (a, b) => (a[0] < b[0] ? -1 : 1);
+      const LISTS = {
+        editor: [...RENDERER, ...SHARED].sort(byName),
+        game: [...RENDERER, ...SHARED, ...GAME].sort(byName),
+      };
+      const PREVIEW = ["gfx.vsync", "ngin.target_fps"];
+      // The first part of a name is its section: icon, title.
+      const DOMAINS = {
+        vtx: ["&#xE706;", "Renderer"],
+        ngin: ["&#xE950;", "Engine"],
+        gfx: ["&#xE7F4;", "Graphics"],
+        cntt: ["&#xE8B7;", "Content"],
+        scripting: ["&#xE943;", "Scripting"],
+        phys: ["&#xE9F5;", "Physics"],
+        host: ["&#xE768;", "Player"],
+      };
+      // The units that the variables declare.
+      const UNITS = {
+        "vtx.lighting.memory_limit_mib": "MiB",
+        "vtx.local_fog.global_start_distance_m": "m",
+        "vtx.local_fog.tile_pixel_size": "px",
+        "vtx.local_shadows.max_resolution": "px",
+        "vtx.sky_atmosphere.aerial_perspective_lut.depth_km": "km",
+        "scripting.cache_budget_mb": "MiB",
+        "ngin.target_fps": "fps",
+        "phys.gravity": "m/s²",
+      };
+      const words = (part) =>
+        part.charAt(0).toUpperCase() + part.slice(1).replaceAll("_", " ");
+      const COMMANDS = {
+        both: [
+          ["cmd.list", "List commands", "[pattern]"],
+          ["cntt.trim_cache", "Trim AssetLoader in-memory cache", ""],
+          [
+            "cvar.get",
+            "Tell everything of one console variable: its value, type, default, limits and allowed values",
+            "name",
+          ],
+          [
+            "cvar.set",
+            "Set a console variable; the value is parsed for its type",
+            "name value",
+          ],
+          [
+            "find",
+            "Search commands and console variables by name or help text",
+            "pattern",
+          ],
+          [
+            "gfx.memory.stats",
+            "Tell how much memory resources take, and how much is kept for them",
+            "",
+          ],
+          ["help", "Show help for a command or console variable", "[name]"],
+        ],
+        game: [
+          [
+            "ngin.pause",
+            "Pause simulation from the next frame; rendering continues",
+            "",
+          ],
+          [
+            "ngin.resume",
+            "Resume simulation and cancel pending frame steps",
+            "",
+          ],
+          [
+            "ngin.step",
+            "Pause, simulate the given number of frames, and reply once they have run",
+            "[frames = 1]",
+          ],
+        ],
+      };
+
+      const $ = (selector) => document.querySelector(selector);
+      const esc = (text) =>
+        String(text).replace(
+          /[&<>"]/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+        );
+      const text = (variable, value) =>
+        variable[2] === "f" ? Number(value).toFixed(6) : String(value);
+      const shown = (value) =>
+        value === true ? "on" : value === false ? "off" : value;
+
+      let s;
+      const fresh = (more) => ({
+        panel: "output",
+        shown: false,
+        box: { x: 590, y: 96, w: 572, h: 560 },
+        palette: false,
+        target: "editor",
+        game: false,
+        engine: true,
+        search: "",
+        onlyChanged: false,
+        sections: { vtx: true },
+        values: { editor: {}, game: {} },
+        log: [],
+        line: "",
+        history: [],
+        at: 0,
+        pick: -1,
+        open: false,
+        menu: "",
+        job: null,
+        clock: 50531,
+        ...more,
+      });
+      const variable = (name, target = s.target) =>
+        LISTS[target].find((entry) => entry[0] === name);
+      const value = (name, target = s.target) =>
+        s.values[target][name]?.value ?? variable(name, target)?.[3];
+      const isChanged = (entry, target = s.target) => {
+        const set = s.values[target][entry[0]];
+        return (
+          set !== undefined && set.value !== entry[3] && set.from !== "preview"
+        );
+      };
+      const changed = (target = s.target) =>
+        LISTS[target].filter((entry) => isChanged(entry, target));
+      const commands = () => [
+        ...COMMANDS.both,
+        ...(s.target === "game" ? COMMANDS.game : []),
+      ];
+      const running = () => (s.target === "game" ? s.game : s.engine);
+
+      // The log, which Output shows.
+      function log(who, message, kind = "") {
+        s.clock += 1;
+        const time = new Date(s.clock * 1000).toISOString().slice(11, 19);
+        s.log.push([time, who, message, kind]);
+      }
+      // An answer is a message like any other: Output shows it.
+      function say(message, kind = "") {
+        for (const line of message.split("\n")) {
+          log(s.target === "game" ? "Player" : "Engine", line, kind);
+        }
+      }
+
+      // What the engine does with a value, with its own words.
+      function applied(entry, before, origin) {
+        log(
+          s.target === "game" ? "Player" : "Engine",
+          `CVar applied: name='${entry[0]}' value='${text(entry, value(entry[0]))}' origin=${origin} previous_value='${before}'`,
+        );
+      }
+      function set(name, raw) {
+        const entry = variable(name);
+        let next = raw;
+        if (entry[2] === "b") {
+          if (["1", "true", "on"].includes(String(raw))) next = true;
+          else if (["0", "false", "off"].includes(String(raw))) next = false;
+          else return ["value parse failed", "error"];
+        } else if (entry[2] === "e") {
+          if (!entry[4].includes(raw))
+            return [
+              `value '${raw}' is not one of: ${entry[4].join(", ")}`,
+              "error",
+            ];
+        } else {
+          if (raw === "" || Number.isNaN(Number(raw)))
+            return ["value parse failed", "error"];
+          next = Math.min(
+            entry[5] ?? Infinity,
+            Math.max(entry[4] ?? -Infinity, Number(raw)),
+          );
+          if (entry[2] === "i") next = Math.round(next);
+        }
+        const before = text(entry, value(name));
+        s.values[s.target][name] = {
+          value: next,
+          from:
+            s.target === "editor" && PREVIEW.includes(name) ? "preview" : "now",
+        };
+        applied(entry, before, "RuntimeExplicit");
+        return [`${name} = ${text(entry, next)}`];
+      }
+      function reset(entry) {
+        const before = text(entry, value(entry[0]));
+        delete s.values[s.target][entry[0]];
+        applied(entry, before, "AppDefault");
+      }
+
+      function run(line) {
+        log(s.target === "game" ? "Player" : "Engine", `❯ ${line}`, "typed");
+        s.history.push(line);
+        s.at = s.history.length;
+        const parts = line
+          .split(";")
+          .map((part) => part.trim().split(/\s+/))
+          .filter((part) => part[0]);
+        // The whole line is read before any of it runs.
+        for (const [name] of parts)
+          if (
+            !variable(name) &&
+            !commands().some((command) => command[0] === name)
+          )
+            return say(`unknown command: ${name}`, "error");
+        for (const [name, ...rest] of parts) {
+          const entry = variable(name);
+          if (entry) {
+            if (rest.length) say(...set(name, rest.join(" ")));
+            else say(`${name} = ${text(entry, value(name))}`);
+          } else if (
+            name === "cvar.set" ||
+            name === "cvar.get" ||
+            name === "help"
+          ) {
+            const other = variable(rest[0]);
+            if (!rest[0]) say("name: missing required argument", "error");
+            else if (!other) say("cvar not found", "error");
+            else if (name === "cvar.set")
+              say(...set(rest[0], rest.slice(1).join(" ")));
+            else if (name === "cvar.get")
+              say(`${rest[0]} = ${text(other, value(rest[0]))}`);
+            else
+              say(
+                `cvar ${rest[0]} default=${text(other, other[3])} current=${text(other, value(rest[0]))} : ${other[1]}`,
+              );
+          } else if (name === "find" || name === "cmd.list") {
+            const what = (rest.join(" ") || "").toLowerCase();
+            const all =
+              name === "find"
+                ? [...commands(), ...LISTS[s.target]]
+                : commands();
+            say(
+              all
+                .filter((entry) =>
+                  (entry[0] + entry[1]).toLowerCase().includes(what),
+                )
+                .map((entry) => `${entry[0]} - ${entry[1]}`)
+                .join("\n") || "no match",
+            );
+          } else if (name === "gfx.memory.stats") {
+            say(
+              "video memory: 412 resources take 1830.4 MB of 2048.0 MB in 37 blocks\nsystem memory: 58 resources take 96.2 MB of 128.0 MB in 4 blocks",
+            );
+          } else if (name === "ngin.step") {
+            const frames = Number(rest[0] ?? 1);
+            if (frames > 100000)
+              return say(
+                `frames: ${frames} is above the maximum 100000`,
+                "error",
+              );
+            startJob(line, frames);
+          } else say("ok");
+        }
+      }
+      function startJob(line, frames) {
+        const job = { line, frames, ran: 0 };
+        s.job = job;
+        const mine = s;
+        job.timer = setInterval(() => {
+          if (s !== mine || s.job !== job) return clearInterval(job.timer);
+          job.ran = Math.min(
+            frames,
+            job.ran + Math.max(1, Math.round(frames / 80)),
+          );
+          if (job.ran >= frames) endJob(`stepped ${frames} frame(s)`);
+        }, 100);
+      }
+      function endJob(answer, kind) {
+        clearInterval(s.job.timer);
+        s.job = null;
+        say(answer, kind);
+        draw(true);
+      }
+
+      function play() {
+        s.game = true;
+        s.target = "game";
+        log("Player", "scene 'Harbor' loaded");
+        draw();
+      }
+      function stop() {
+        if (s.job) endJob("the player has closed the connection", "error");
+        s.game = false;
+        s.target = "editor";
+        s.values.game = {};
+        draw();
+      }
+
+      const targets = () =>
+        !s.game
+          ? ""
+          : `<div class="seg" role="group" aria-label="Which engine">
+        <button data-target="editor" class="${s.target === "editor" ? "on" : ""}">Editor</button>
+        <button data-target="game" class="${s.target === "game" ? "on" : ""}" title="The running game">Game</button></div>`;
+
+      function editorOf(entry) {
+        const now = value(entry[0]);
+        const label = `aria-label="${entry[0]}" data-name="${entry[0]}"`;
+        if (entry[2] === "b")
+          return `<button class="sw" role="switch" aria-checked="${now}" ${label}><em></em>${now ? "On" : "Off"}</button>`;
+        if (entry[2] === "e")
+          return `<select ${label}>${entry[4].map((option) => `<option ${option === now ? "selected" : ""}>${option}</option>`).join("")}</select>`;
+        const limits =
+          entry[5] === undefined
+            ? ""
+            : `min="${entry[4]}" max="${entry[5]}" title="${entry[4]} to ${entry[5]}"`;
+        return `<input type="number" step="any" value="${now}" ${limits} ${label} />`;
+      }
+      function cardOf(entry) {
+        const label = words(entry[0].split(".").at(-1));
+        const unit = UNITS[entry[0]] ?? "";
+        const button = isChanged(entry)
+          ? `<button class="sub" data-reset="${entry[0]}" title="Reset to ${shown(entry[3])}" aria-label="Reset to ${shown(entry[3])}"><i class="ic">&#xE777;</i></button>`
+          : "";
+        return `<div class="card ${button ? "changed" : ""}"><label data-tip="${entry[0]}">${label}<small class="help">${esc(entry[1])}</small></label><span class="value">${editorOf(entry)}${unit ? `<small>${unit}</small>` : ""}${button}</span></div>`;
+      }
+      function sectionOf(domain, entries, open) {
+        const [icon, title] = DOMAINS[domain] ?? ["&#xE9E9;", domain];
+        const count = entries.filter((entry) => isChanged(entry)).length;
+        const groups = Object.groupBy(entries, (entry) =>
+          entry[0].split(".").slice(1, -1).map(words).join(" · "),
+        );
+        const cards = Object.keys(groups)
+          .sort()
+          .map(
+            (name) =>
+              (name ? `<h3>${name}</h3>` : "") +
+              groups[name].map(cardOf).join(""),
+          );
+        return `<section class="sec"><button data-section="${domain}" aria-expanded="${open}"><i class="ic">${icon}</i><span>${title}<small class="mono">${domain}</small></span><small>${count ? `${count} changed` : ""}</small><i class="ic chevron">${open ? "&#xE70E;" : "&#xE70D;"}</i></button>${open ? `<div class="cards">${cards.join("")}</div>` : ""}</section>`;
+      }
+      function sections() {
+        if (!running())
+          return `<div class="empty"><strong>The editor's engine has stopped.</strong>Its variables are here again when it runs.<br /><button data-do="restart">Retry</button></div>`;
+        const what = s.search.toLowerCase();
+        const list = LISTS[s.target].filter(
+          (entry) =>
+            [entry[0], entry[1]].join(" ").toLowerCase().includes(what) &&
+            (!s.onlyChanged || isChanged(entry)),
+        );
+        if (!list.length)
+          return s.onlyChanged && !what
+            ? '<div class="empty"><strong>Every variable has its default.</strong><button data-do="all">Show all</button></div>'
+            : `<div class="empty"><strong>No variable matches.</strong><button data-do="all">Clear the filters</button></div>`;
+        const domains = Object.groupBy(list, (entry) => entry[0].split(".")[0]);
+        return [...new Set([...Object.keys(DOMAINS), ...Object.keys(domains)])]
+          .filter((domain) => domains[domain])
+          .map((domain) =>
+            sectionOf(
+              domain,
+              domains[domain],
+              Boolean(what || s.onlyChanged || s.sections[domain]),
+            ),
+          )
+          .join("");
+      }
+      const dialog = () =>
+        `<div id="box" role="dialog" aria-label="Engine Variables" style="left:${s.box.x}px;top:${s.box.y}px;width:${s.box.w}px;height:${s.box.h}px"><header><span>Engine Variables</span><button data-do="close" title="Close" aria-label="Close">&#xE8BB;</button></header>${variables()}<div id="size"></div></div>`;
+      function variables() {
+        const count = running() ? changed().length : 0;
+        return `<div class="find"><i class="ic">&#xE721;</i><input type="text" id="search" placeholder="Find a variable…" aria-label="Find a variable" value="${esc(s.search)}" /></div>
+          <div class="bar">${targets()}<span class="gap"></span>
+          <button data-do="changed" aria-pressed="${s.onlyChanged}">Changed${count ? " · " + count : ""}</button>
+          <button class="sub" data-do="ask" ${count ? "" : "disabled"}>Reset all</button></div>
+          <div class="sections" id="sections">${sections()}</div>
+          ${s.menu === "reset" ? `<div class="pop" style="right:8px;top:116px;padding:12px;width:260px">Reset ${count} variable${count > 1 ? "s" : ""} of the ${s.target === "game" ? "game" : "editor"} to ${count > 1 ? "their defaults" : "its default"}?<div style="margin-top:10px"><button class="accent" data-do="reset">Reset all</button></div></div>` : ""}`;
+      }
+
+      function candidates() {
+        const part = s.line.slice(s.line.lastIndexOf(";") + 1).trimStart();
+        const space = part.indexOf(" ");
+        if (!part) return { list: [] };
+        if (space < 0) {
+          const what = part.toLowerCase();
+          const all = [
+            ["engine variables…", "dialog", ""],
+            ...commands().map((command) => [command[0], "command", command[1]]),
+            ...LISTS[s.target].map((entry) => [
+              entry[0],
+              shown(value(entry[0])),
+              entry[1],
+            ]),
+          ];
+          const starts = all
+            .filter((one) => one[0].startsWith(what))
+            .sort(byName);
+          const holds = all
+            .filter((one) => !one[0].startsWith(what) && one[0].includes(what))
+            .sort(byName);
+          return { list: [...starts, ...holds].slice(0, 30), what };
+        }
+        const name = part.slice(0, space);
+        const typed = part.slice(space + 1);
+        const entry = variable(name);
+        const command = commands().find((one) => one[0] === name);
+        if (entry) {
+          const options =
+            entry[2] === "b"
+              ? ["true", "false"]
+              : entry[2] === "e"
+                ? entry[4]
+                : [];
+          const limits =
+            entry[5] === undefined || entry[2] === "e"
+              ? ""
+              : ` · ${entry[4]} to ${entry[5]}`;
+          return {
+            list: options
+              .filter((one) => one.startsWith(typed) && one !== typed)
+              .map((one) => [
+                one,
+                one === String(entry[3]) ? "default" : "",
+                "",
+              ]),
+            what: typed,
+            note: `now ${shown(value(name))} · default ${shown(entry[3])}${limits}`,
+          };
+        }
+        if (command)
+          return {
+            list: [],
+            note: `<span class="mono">${name} <mark>${command[2]}</mark></span>`,
+          };
+        return { list: [] };
+      }
+      function completion() {
+        const found = s.open && running() ? candidates() : { list: [] };
+        if (!found.list.length && !found.note) return "";
+        const light = (name) => {
+          const at = name.indexOf(found.what);
+          return found.what && at >= 0
+            ? `${name.slice(0, at)}<mark>${found.what}</mark>${name.slice(at + found.what.length)}`
+            : name;
+        };
+        return `<div id="complete">${found.note ? `<p>${found.note}</p>` : ""}${found.list.map((one, index) => `<div data-take="${one[0]}" ${one[2] ? `data-tip="${one[0]}"` : ""} class="${index === s.pick ? "sel" : ""}"><span class="mono">${light(one[0])}</span><span>${one[1]}</span></div>`).join("")}</div>`;
+      }
+      const lines = (entries) =>
+        entries
+          .map(
+            ([time, who, message, kind]) =>
+              `<div class="${kind}"><span>${time}</span><span>${who}</span><span>${esc(message)}</span></div>`,
+          )
+          .join("");
+      // Under the command line: names while somebody types, else the last lines.
+      function below() {
+        const list = completion();
+        if (list || s.line || !running()) return list;
+        const recent = [...new Set([...s.history].reverse())].slice(0, 5);
+        return `<div id="complete">${recent.map((line) => `<div data-again="${esc(line)}"><span class="mono">${esc(line)}</span><span>recent</span></div>`).join("")}<div data-do="open"><span>Engine variables…</span><span>dialog</span></div></div>`;
+      }
+      function palette() {
+        const ready = running();
+        return `<div class="pop" id="palette" role="dialog" aria-label="Command palette"><div class="cmd">${targets()}<span class="mono" style="color:var(--acc)">❯</span>
+          <input type="text" id="line" spellcheck="false" autocomplete="off" aria-label="Command line" value="${esc(s.line)}" ${ready ? "" : "disabled"} placeholder="${ready ? "Type a command or a variable" : "The editor's engine has stopped"}" /></div>
+          <div id="popup">${below()}</div></div>`;
+      }
+      const settings = () =>
+        `<div class="pop" style="right:8px;top:42px;padding:12px;width:250px"><strong>Engine</strong><div class="card"><label>VSync</label><span class="value">${editorOf(variable("gfx.vsync", "editor"))}</span></div><button data-do="open" style="width:100%;margin-top:8px">Engine variables…</button></div>`;
+      // Something runs: the toolbar says so, whatever is open.
+      const busy = () =>
+        !s.job
+          ? ""
+          : `<button class="sub" data-do="jobs" title="${esc(s.job.line)} is running" aria-label="${esc(s.job.line)} is running"><i class="ring" style="display:block"></i></button>${s.menu === "jobs" ? `<div class="pop" style="right:44px;top:42px;padding:10px 12px;width:260px;display:flex;align-items:center;gap:8px"><span style="flex:1"><span class="mono">${esc(s.job.line)}</span><br /><span style="color:var(--soft)">in the game</span></span><button data-do="cancel">Cancel</button></div>` : ""}`;
+
+      // One tooltip for a name in the list and for the label of a card.
+      let waiting;
+      function tip(element, at) {
+        clearTimeout(waiting);
+        $("#tip")?.remove();
+        if (!element) return;
+        waiting = setTimeout(() => {
+          if (!element.isConnected) return;
+          const name = element.dataset.tip;
+          const entry = variable(name);
+          const help = entry ?? commands().find((one) => one[0] === name);
+          const facts = !entry
+            ? []
+            : [
+                `Default ${shown(entry[3])}`,
+                entry[5] !== undefined && entry[2] !== "e"
+                  ? `${entry[4]} to ${entry[5]}`
+                  : "",
+                entry[6] ? "not kept for the next start" : "",
+                s.target === "editor" && PREVIEW.includes(name)
+                  ? "also in the viewport's settings"
+                  : "",
+              ];
+          const box = document.createElement("div");
+          box.id = "tip";
+          box.setAttribute("role", "tooltip");
+          box.innerHTML = `${esc(help[1])}<p class="mono">${name}</p>${entry ? `<p>${facts.filter(Boolean).join(" · ")}</p>` : ""}`;
+          const app = $("#app").getBoundingClientRect();
+          const from = element.getBoundingClientRect();
+          const list = element.closest("#palette")?.getBoundingClientRect();
+          box.style.top = `${(list ? from.top : from.bottom + 4) - app.top}px`;
+          box.style.left = `${(list ? list.right + 6 : from.left) - app.left}px`;
+          $("#app").append(box);
+          element.setAttribute("aria-describedby", "tip");
+        }, at);
+      }
+      const output = () =>
+        `<div class="bar"><button>Errors</button><button>Warnings</button><button>Info</button><button>Subsystems: All</button><input type="text" placeholder="Search..." aria-label="Search the output" style="width:200px" /><span class="gap"></span><button class="sub">Pause</button><button class="sub">Follow</button><button class="sub"><i class="ic">&#xE74D;</i></button></div>
+          <div class="out whole" id="out">${lines(s.log)}</div>`;
+
+      function view() {
+        if (!s.engine)
+          return `<div class="empty" style="background:#262626;height:100%;padding-top:150px"><strong>The engine has stopped.</strong><button data-do="restart">Retry</button></div>`;
+        const contact = value("vtx.shadows.contact.enable", "editor");
+        const fog = value("vtx.local_fog.enable", "editor");
+        const blur = Math.max(
+          0,
+          4 -
+            Math.log2(
+              value("vtx.local_shadows.max_resolution", "editor") / 128,
+            ),
+        );
+        const figure = (x, coat) => `<g transform="translate(${x} 0)">
+          <ellipse cx="62" cy="300" rx="70" ry="11" fill="#000" opacity=".33" style="filter:blur(${1 + blur * 2}px)" transform="rotate(-9 0 300)" />
+          ${contact ? '<ellipse cx="0" cy="299" rx="22" ry="5" fill="#000" opacity=".75" />' : ""}
+          <rect x="-13" y="246" width="11" height="54" rx="4" fill="#3c342d" /><rect x="3" y="246" width="11" height="54" rx="4" fill="#3c342d" />
+          <rect x="-19" y="186" width="39" height="66" rx="9" fill="${coat}" /><rect x="-50" y="192" width="101" height="13" rx="6" fill="${coat}" /><circle cx="0" cy="166" r="18" fill="#40302a" /></g>`;
+        const mine = changed("editor").length;
+        return `<svg viewBox="0 0 900 390" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x2="0" y2="1"><stop offset="0" stop-color="#3f5a72" /><stop offset="1" stop-color="#9aa39f" /></linearGradient>
+          <radialGradient id="fog"><stop offset="0" stop-color="#e3e8ea" stop-opacity=".85" /><stop offset="1" stop-color="#e3e8ea" stop-opacity="0" /></radialGradient></defs>
+          <rect width="900" height="150" fill="url(#sky)" /><rect y="148" width="900" height="242" fill="#6d655c" /><path d="M220 240 620 212 800 330 250 380z" fill="#8d8880" />
+          ${figure(395, "#5b7d93")}${figure(560, "#7b5147")}<rect x="478" y="196" width="8" height="106" fill="#2d2621" /><circle cx="482" cy="190" r="9" fill="#ffd88a" />
+          ${fog ? '<ellipse cx="640" cy="268" rx="170" ry="62" fill="url(#fog)" />' : ""}</svg>
+          <div class="hud" style="left:8px;top:8px"><i class="ic">&#xE706;</i>Lit</div><div class="hud" style="left:66px;top:8px"><i class="ic">&#xE7B3;</i>Show</div>
+          <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:6px">${
+            mine
+              ? `<button class="hud" style="position:static" data-do="review" title="${esc(
+                  changed("editor")
+                    .map(
+                      (entry) =>
+                        `${entry[0]} = ${shown(value(entry[0], "editor"))}`,
+                    )
+                    .join("\n"),
+                )}"><i class="ic">&#xE9E9;</i>${mine} engine variable${mine > 1 ? "s" : ""} changed</button>`
+              : ""
+          }
+          <div class="hud mono" style="position:static">60 fps · 14.0 ms · 10 nodes</div></div>`;
+      }
+
+      function draw(keepFocus) {
+        const active = document.activeElement?.id;
+        const caret = document.activeElement?.selectionStart;
+        const scroll = $("#sections")?.scrollTop ?? 0;
+        const tab = (id, name) =>
+          `<span class="${s.panel === id ? "on" : ""}" ${id === "output" || id === "content" ? `data-panel="${id}"` : ""}>${name}</span>`;
+        $("#app").innerHTML =
+          `<div id="tools"><button class="sub"><i class="ic">&#xE74E;</i></button><div class="capsule"><button data-do="play">${s.game ? "Restart" : '<i class="ic" style="color:#6ccb5f">&#xE768;</i> Play'}</button><button data-do="stop" ${s.game ? "" : "disabled"} aria-label="Stop"><i class="ic">&#xE71A;</i></button><span>${s.game ? "Playing · Harbor" : "Ready · Standalone"}</span></div><span style="flex:1"></span>${busy()}<button class="sub" data-do="settings" aria-label="Viewport settings"><i class="ic" style="font-size:16px">&#xE713;</i></button>${s.menu === "settings" ? settings() : ""}</div>
+          <div id="view">${view()}</div>
+          <div class="dock"><div class="tabs">${tab("content", "Content Explorer")}${tab("output", "Output")}${tab("cook", "Cooking")}${tab("problems", "Problems")}</div>${s.panel === "output" ? output() : '<div class="tree">Scenes<br />Materials<br />Models</div>'}</div>
+          <div id="right"><div class="dock"><div class="tabs"><span class="on">Scene Explorer</span></div><div class="tree">Harbor<br />&nbsp;&nbsp;Sun<br />&nbsp;&nbsp;Cameras<br />&nbsp;&nbsp;Lamp<br />&nbsp;&nbsp;Fog over the quay</div></div>
+          <div class="dock"><div class="tabs"><span class="on">Properties</span></div><div class="tree">Nothing selected</div></div></div>${s.shown ? dialog() : ""}${s.palette ? palette() : ""}`;
+        if ($("#sections")) $("#sections").scrollTop = scroll;
+        if ($("#out")) $("#out").scrollTop = 1e6;
+        const again = active && document.getElementById(active);
+        if (again && !again.disabled) {
+          again.focus();
+          if (
+            caret !== null &&
+            again.setSelectionRange &&
+            again.type === "text"
+          )
+            again.setSelectionRange(caret, caret);
+        }
+      }
+      const drawPopup = () => {
+        $("#popup").innerHTML = below();
+        $("#complete .sel")?.scrollIntoView({ block: "nearest" });
+        tip($("#complete .sel[data-tip]"), 400);
+      };
+      function take(name) {
+        if (name === "engine variables…") {
+          openDialog({ line: "", open: false });
+          return draw();
+        }
+        const cut =
+          Math.max(s.line.lastIndexOf(" "), s.line.lastIndexOf(";")) + 1;
+        const isValue = s.line
+          .slice(s.line.lastIndexOf(";") + 1)
+          .trimStart()
+          .includes(" ");
+        s.line = s.line.slice(0, cut) + name + (isValue ? "" : " ");
+        s.pick = -1;
+        const box = $("#line");
+        box.value = s.line;
+        box.focus();
+        drawPopup();
+      }
+      function openDialog(more) {
+        Object.assign(s, { shown: true, menu: "", palette: false, ...more });
+      }
+      function openPalette() {
+        Object.assign(s, { palette: true, menu: "", pick: -1 });
+        draw();
+        $("#line").focus();
+      }
+      function closePalette() {
+        Object.assign(s, { palette: false, open: false, line: "" });
+        tip(null);
+        draw();
+      }
+      // One rule for every line: the palette goes, and Output shows what came of it.
+      function enter(line) {
+        run(line);
+        s.panel = "output";
+        closePalette();
+      }
+
+      document.addEventListener("click", (event) => {
+        const at = (name) =>
+          event.target.closest(`[data-${name}]`)?.dataset[name];
+        if (!event.target.closest("#app")) return;
+        const action = at("do");
+        const previous = s.menu;
+        if (!event.target.closest(".pop")) s.menu = "";
+        if (s.palette && !event.target.closest("#palette"))
+          return closePalette();
+        if (at("take") !== undefined) return take(at("take"));
+        if (at("again") !== undefined) return enter(at("again"));
+        if (at("target")) s.target = at("target");
+        else if (at("panel")) s.panel = at("panel");
+        else if (action === "close") s.shown = false;
+        else if (at("section"))
+          s.sections[at("section")] = !s.sections[at("section")];
+        else if (at("reset")) reset(variable(at("reset")));
+        else if (event.target.closest(".sw"))
+          set(
+            event.target.closest(".sw").dataset.name,
+            !value(event.target.closest(".sw").dataset.name),
+          );
+        else if (action === "play") return play();
+        else if (action === "stop") return stop();
+        else if (action === "changed") s.onlyChanged = !s.onlyChanged;
+        else if (action === "all")
+          Object.assign(s, { search: "", onlyChanged: false });
+        else if (action === "ask") s.menu = previous === "reset" ? "" : "reset";
+        else if (action === "jobs") s.menu = previous === "jobs" ? "" : "jobs";
+        else if (action === "settings")
+          s.menu = previous === "settings" ? "" : "settings";
+        else if (action === "reset")
+          (changed().forEach(reset), (s.menu = ""), (s.onlyChanged = false));
+        else if (action === "open")
+          openDialog(s.palette ? {} : { target: "editor" });
+        else if (action === "review")
+          openDialog({
+            target: "editor",
+            onlyChanged: true,
+            search: "",
+          });
+        else if (action === "restart") s.engine = true;
+        else if (action === "cancel")
+          return endJob(
+            `${s.job.ran} of ${s.job.frames} step frame(s) ran before the steps were cancelled`,
+            "warning",
+          );
+        else if (event.target.id === "line") return;
+        else if (!previous && !s.open) return;
+        s.open = false;
+        draw();
+      });
+      document.addEventListener("pointerdown", (event) => {
+        const moves = event.target.closest("#box header span");
+        if (!moves && event.target.id !== "size") return;
+        event.preventDefault();
+        const from = { ...s.box, px: event.clientX, py: event.clientY };
+        const drag = (now) => {
+          const x = now.clientX - from.px;
+          const y = now.clientY - from.py;
+          if (moves) Object.assign(s.box, { x: from.x + x, y: from.y + y });
+          else
+            Object.assign(s.box, {
+              w: Math.max(340, from.w + x),
+              h: Math.max(260, from.h + y),
+            });
+          const box = $("#box").style;
+          box.left = `${s.box.x}px`;
+          box.top = `${s.box.y}px`;
+          box.width = `${s.box.w}px`;
+          box.height = `${s.box.h}px`;
+        };
+        document.addEventListener("pointermove", drag);
+        document.addEventListener(
+          "pointerup",
+          () => document.removeEventListener("pointermove", drag),
+          { once: true },
+        );
+      });
+      document.addEventListener("change", (event) => {
+        if (event.target.dataset.name)
+          set(event.target.dataset.name, event.target.value);
+        else return;
+        draw();
+      });
+      document.addEventListener("input", (event) => {
+        if (event.target.id === "search") {
+          s.search = event.target.value;
+          $("#sections").innerHTML = sections();
+        } else if (event.target.id === "line") {
+          Object.assign(s, {
+            line: event.target.value,
+            open: true,
+            pick: -1,
+          });
+          drawPopup();
+        }
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.ctrlKey && event.shiftKey && event.code === "KeyP") {
+          event.preventDefault();
+          return s.palette ? closePalette() : openPalette();
+        }
+        if (event.key === "Escape" && s.shown && !s.palette) {
+          s.shown = false;
+          return draw();
+        }
+        if (event.target.id !== "line") return;
+        const list = s.open ? candidates().list : [];
+        if (event.key === "Enter") {
+          if (s.pick >= 0) return take(list[s.pick][0]);
+          const line = s.line.trim();
+          if (!line) return;
+          enter(line);
+        } else if (event.key === "Tab" && list.length) {
+          event.preventDefault();
+          take(list[Math.max(0, s.pick)][0]);
+        } else if (event.key === "Escape") {
+          closePalette();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          if (list.length) s.pick = (s.pick + step + list.length) % list.length;
+          else {
+            s.at = Math.min(s.history.length, Math.max(0, s.at + step));
+            s.line = s.history[s.at] ?? "";
+            event.target.value = s.line;
+          }
+          drawPopup();
+        }
+      });
+
+      document.addEventListener("mouseover", (event) =>
+        tip(event.target.closest("[data-tip]"), 500),
+      );
+      document.addEventListener("focusin", (event) => {
+        const card = event.target.closest(".card");
+        if (card) tip(card.querySelector("[data-tip]"), 700);
+      });
+
+      const start = (more) => {
+        s = fresh(more);
+        log("Engine", "editor engine ready");
+        log("Scene", "scene 'Harbor' opened");
+        if (s.game) log("Player", "scene 'Harbor' loaded");
+      };
+      const SITUATIONS = [
+        [
+          "S1 A normal day",
+          "Nothing of this is on the screen. Ctrl+Shift+P brings the command palette from anywhere.",
+          () => start({}),
+        ],
+        [
+          "S2 One quick thing",
+          "Ctrl+Shift+P, a few letters, Tab, a value, Enter: it is gone, and the picture has changed. Rest on a name, or move to it with ↓, to read what it is for. ↑ brings back earlier lines.",
+          () => start({ palette: true, line: "shadow", open: true }),
+        ],
+        [
+          "S3 Try things on a picture",
+          "The feet look too dark. The dialog stays open while you work: move it beside the picture, make it as large as you like, change what you want, turn the camera, and close it. The bar marks what is not the default; the arrow puts it back.",
+          () => start({ shown: true, search: "shadow" }),
+        ],
+        [
+          "S4 Ask the running game",
+          "While a game runs, there are two engines, and a switch says which one you speak to. Play turns it to the game. What is set changes the game only; the editor's picture stays as it is.",
+          () => {
+            start({ game: true, target: "game" });
+            run("phys.gravity -3");
+            run("gfx.memory.stats");
+          },
+        ],
+        [
+          "S5 Monday: where is the fog?",
+          "The engine keeps what somebody changed last week. The viewport says so, for as long as it is true. Click the note: the dialog has only these two.",
+          () => {
+            start({});
+            s.values.editor = {
+              "vtx.local_fog.enable": { value: false, from: "saved" },
+              "vtx.local_shadows.max_resolution": { value: 256, from: "saved" },
+            };
+          },
+        ],
+        [
+          "S6 A mistake",
+          "The list was empty before Enter, so this is no surprise. The palette goes as always, and Output has the engine's own words. Nothing of the line has run.",
+          () => {
+            start({});
+            run("vtx.occlusion.enable false; foobar");
+          },
+        ],
+        [
+          "S7 It takes time",
+          "The palette goes as always. The ring in the toolbar turns while something runs; click it to see what, or to call it off. The answer comes in Output.",
+          () => {
+            start({ game: true, target: "game" });
+            run("ngin.step 600");
+          },
+        ],
+        [
+          "S8 The engine has stopped",
+          "Nothing can be set, and the dialog says why. Retry is the action that the viewport offers too.",
+          () => start({ engine: false, shown: true }),
+        ],
+      ];
+      function situation(index) {
+        if (s?.job) clearInterval(s.job.timer);
+        [...$("#situations").children].forEach((button, at) =>
+          button.setAttribute("aria-pressed", at === index),
+        );
+        $("#about").textContent = SITUATIONS[index][1];
+        SITUATIONS[index][2]();
+        draw();
+        if (s.palette) $("#line").focus();
+      }
+      $("#keys").addEventListener("click", () =>
+        s.palette ? closePalette() : openPalette(),
+      );
+      $("#situations").innerHTML = SITUATIONS.map(
+        (one) => `<button>${one[0]}</button>`,
+      ).join("");
+      [...$("#situations").children].forEach((button, index) =>
+        button.addEventListener("click", () => situation(index)),
+      );
+      situation(Math.max(0, Number(location.hash.slice(2)) - 1) || 0);
+    </script>
+  </body>
+</html>

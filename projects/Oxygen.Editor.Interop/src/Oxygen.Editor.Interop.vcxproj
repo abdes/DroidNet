@@ -69,6 +69,9 @@
     <ClCompile Include="EditorModule\EditorModule.cpp">
       <CompileAsManaged>false</CompileAsManaged>
     </ClCompile>
+    <ClCompile Include="EditorModule\EditorModules.cpp">
+      <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
     <ClCompile Include="EditorModule\EditorViewportNavigation.cpp">
       <CompileAsManaged>false</CompileAsManaged>
     </ClCompile>
@@ -104,6 +107,11 @@
     </ClCompile>
     <ClCompile Include="EditorModule\ViewManager.cpp">
       <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
+    <ClCompile Include="EngineContext.cpp">
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch_clr.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)pch_clr.pch</PrecompiledHeaderOutputFile>
     </ClCompile>
     <ClCompile Include="EngineRunner.cpp">
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -215,6 +223,7 @@
     <ClInclude Include="EditorModule\TransformGizmoController.h" />
     <ClInclude Include="EditorModule\SceneHelpers.h" />
     <ClInclude Include="EditorModule\SceneHelperController.h" />
+    <ClInclude Include="EditorModule\EditorModules.h" />
     <ClInclude Include="EditorModule\PaneRenderPolicy.h" />
     <ClInclude Include="Views\ViewPickManaged.h" />
     <ClInclude Include="Views\NodeReferenceManaged.h" />

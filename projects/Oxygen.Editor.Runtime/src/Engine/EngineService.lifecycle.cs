@@ -75,9 +75,14 @@ public sealed partial class EngineService
                 this.ChangeState(EngineServiceState.Running);
                 _ = this.ObserveLoopAsync(this.currentRun);
             }
-            catch
+            catch (Exception exception)
             {
-                this.ChangeState(EngineServiceState.Faulted);
+                // A start that a shutdown has called off is no failure.
+                if (exception is not OperationCanceledException || !startup.IsCancellationRequested)
+                {
+                    this.ChangeState(EngineServiceState.Faulted);
+                }
+
                 _ = await this.ShutdownCoreAsync().ConfigureAwait(true);
                 throw;
             }
@@ -147,7 +152,7 @@ public sealed partial class EngineService
         try
         {
             this.session = await this.sessionFactory(cancellationToken).ConfigureAwait(true);
-            this.session.Initialize(this.engineSettings, this.pathFinder?.GetConfigFilePath(EditorCVarsArchiveFileName), loggerFactory?.CreateLogger(EngineConstants.LogCategory));
+            this.session.Initialize(this.engineSettings, this.loggerFactory?.CreateLogger(EngineConstants.LogCategory));
             this.ChangeState(EngineServiceState.Ready);
             this.WatchEngineSettings();
             this.LogContextReady();

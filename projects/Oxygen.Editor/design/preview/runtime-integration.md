@@ -126,7 +126,8 @@ Invariants:
 2. Workspace activation is the first normal runtime startup trigger.
 3. Cooked-root mount, surface attach, resize, view create, and view destroy
    require `EngineServiceState.Running`.
-4. Runtime settings may be read/applied only in `Ready` or `Running` states.
+4. Runtime settings are applied only in the `Running` state. Only the logging
+   verbosity can be changed in `Ready` as well, when no engine exists yet.
 5. Feature UI depends on managed `Oxygen.Editor.Runtime` contracts; native and
    C++/CLI types remain inside the Runtime/Interop boundary.
 6. A surface lease owns the native composition surface reservation for one
@@ -150,7 +151,8 @@ native engine frame loop. The ordering contract is:
    Cooked-root refresh is awaited only after the service reaches `Running`.
    `StartAsync` awaits native readiness after platform, graphics, and startup
    module registration complete; starting the loop thread alone does not admit
-   workspace commands.
+   workspace commands. All of it happens on the engine's own thread, so the
+   window stays usable while the graphics load.
 2. `SwapChainPanel` access and the surface attach entry point originate on the
    UI thread.
 3. Runtime services own engine state transitions and reject invalid-state calls
@@ -210,6 +212,13 @@ stateDiagram-v2
 
 Rules:
 
+- `Ready` means that the libraries are verified and the startup configuration is
+  prepared. Nothing of the engine exists before `Starting`, and nothing after
+  the run has ended. How the engine is started and ended is in
+  [the editor's engine on the host](../proposals/engine-hosting/README.md).
+- A start that fails has the engine's own reason as its error, and the viewport
+  shows it. A start that a shutdown calls off, because the project or the editor
+  is closed, goes from `Starting` to `ShuttingDown` and is no failure.
 - Lifecycle and asynchronous surface/view operations share a gate. Shutdown
   drains earlier operations; repeated shutdown/disposal waits for prior cleanup.
 - Normal-operation guards remain distinct from internal teardown preconditions.
@@ -221,8 +230,11 @@ Rules:
   longer arrive. Stop and loop completion precede context destruction; the
   interop `WaitForLoopCleanupAsync` signal additionally covers posted UI
   cleanup.
-- Native `StopEngine` must tolerate repeated calls and synchronize with removal
-  of the engine owner. The stop request flag crosses threads and is atomic.
+- Native `StopEngine` can be called from any thread, before, during and after
+  the run, and as often as one likes.
+- Another thread reaches the running engine only through the pointer that
+  `EngineContext` lends it for one call. The engine is not released before all
+  of them are given back, so nobody holds one while waiting for the engine.
 - Shutdown/disposal cancels a pending startup wait before acquiring the
   lifecycle gate. Native stop requests made before activation completes remain
   effective; teardown still drains the loop and posted UI cleanup before
@@ -262,8 +274,8 @@ Settings inputs:
 Rules:
 
 - Startup settings apply only when a new engine context is created.
-- Runtime FPS/logging writes are immediate service calls and may fail if the
-  engine is not `Ready`/`Running`.
+- Runtime FPS writes are immediate service calls and fail when the engine is not
+  `Running`. Logging writes work in `Ready` too.
 - Failed settings writes must produce a visible diagnostic in ED-M02 validation.
 
 ### Surface Lease
@@ -352,17 +364,17 @@ ED-M07 mount contract:
 
 ED-M02 service operations:
 
-| Operation              | Owner                                     | Completion Meaning                                                         |
-| ---------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
-| Runtime initialize     | `IEngineService.InitializeAsync`          | Engine context created and service is `Ready`.                             |
-| Runtime start          | `IEngineService.StartAsync`               | Native startup and module registration acknowledged; service is `Running`. |
-| Runtime shutdown       | `IEngineService.ShutdownAsync`            | Engine resources released or service faulted.                              |
-| Apply startup settings | `EngineStartupSettingsExtensions`         | Settings copied into config before context creation.                       |
-| Apply FPS/logging      | `IEngineService` properties               | Native service accepted the value.                                         |
-| Attach surface         | `AttachViewportAsync`                     | Native surface registration completed and lease is attached.               |
-| Resize surface         | `IViewportSurfaceLease.ResizeAsync`       | Native resize request accepted/queued.                                     |
-| Create/destroy view    | `CreateViewAsync` / `DestroyViewAsync`    | Native view operation returned success or failure.                         |
-| Refresh cooked roots   | `PreviewSession` through `IEngineService` | Existing cooked roots are mounted or a non-fatal warning is produced.      |
+| Operation              | Owner                                     | Completion Meaning                                                      |
+| ---------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
+| Runtime initialize     | `IEngineService.InitializeAsync`          | Libraries verified, startup configuration prepared; service is `Ready`. |
+| Runtime start          | `IEngineService.StartAsync`               | Engine created and all modules registered; service is `Running`.        |
+| Runtime shutdown       | `IEngineService.ShutdownAsync`            | Engine resources released or service faulted.                           |
+| Apply startup settings | `EngineStartupSettingsExtensions`         | Settings copied into config before context creation.                    |
+| Apply FPS/logging      | `IEngineService` properties               | Native service accepted the value.                                      |
+| Attach surface         | `AttachViewportAsync`                     | Native surface registration completed and lease is attached.            |
+| Resize surface         | `IViewportSurfaceLease.ResizeAsync`       | Native resize request accepted/queued.                                  |
+| Create/destroy view    | `CreateViewAsync` / `DestroyViewAsync`    | Native view operation returned success or failure.                      |
+| Refresh cooked roots   | `PreviewSession` through `IEngineService` | Existing cooked roots are mounted or a non-fatal warning is produced.   |
 
 Frame-presented completion is not exposed as a managed contract in ED-M02. The
 detailed ED-M02 validation plan must therefore use visual validation and engine

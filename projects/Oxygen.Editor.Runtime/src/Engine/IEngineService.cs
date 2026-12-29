@@ -82,12 +82,8 @@ public interface IEngineService : IAsyncDisposable
     /// </summary>
     /// <throws cref="InvalidOperationException">>If used in an invalid state.</throws>
     /// <remarks>
-    ///     Allowed only in the following states, and using it in any other state is considered a
-    ///     logic error and throws an exception.
-    ///     <list type="bullet">
-    ///      <item><see cref="EngineServiceState.Ready"/></item>
-    ///      <item><see cref="EngineServiceState.Running"/></item>
-    ///     </list>
+    ///     Allowed only in the <see cref="EngineServiceState.Running"/> state; using it in any other
+    ///     state is considered a logic error and throws an exception.
     /// </remarks>
     /// <seealso cref="MaxTargetFps"/>
     public uint TargetFps { get; set; }
@@ -122,7 +118,7 @@ public interface IEngineService : IAsyncDisposable
 
     /// <summary>Turns graphics vsync on or off for every viewport; the engine applies it at its next frame.</summary>
     /// <param name="enabled">Whether presents wait for the display's vertical blank.</param>
-    /// <throws cref="InvalidOperationException">If the service is neither ready nor running.</throws>
+    /// <throws cref="InvalidOperationException">If the engine does not run.</throws>
     public void SetVSyncEnabled(bool enabled);
 
     /// <summary>Chooses whether every visible viewport pane renders each frame.</summary>
@@ -130,12 +126,12 @@ public interface IEngineService : IAsyncDisposable
     ///     <see langword="true"/> to render every visible pane each frame; <see langword="false"/> to render a pane
     ///     only when what it shows may have changed.
     /// </param>
-    /// <throws cref="InvalidOperationException">If the service is neither ready nor running.</throws>
+    /// <throws cref="InvalidOperationException">If the engine does not run.</throws>
     public void SetAlwaysRenderPanes(bool alwaysRender);
 
     /// <summary>Sets how every viewport draws the ground grid; a viewport's own grid toggle still hides it there.</summary>
     /// <param name="settings">The grid settings, within the ranges the engine accepts.</param>
-    /// <throws cref="InvalidOperationException">If the service is neither ready nor running.</throws>
+    /// <throws cref="InvalidOperationException">If the engine does not run.</throws>
     public void SetGroundGrid(GroundGridSettings settings);
 
     /// <summary>Suspends preview and drains native I/O while retaining accepted immutable roots and their readers.</summary>
@@ -147,7 +143,7 @@ public interface IEngineService : IAsyncDisposable
     public Task ResumeCookedContentAsync();
 
     /// <summary>Initializes the runtime, first completing cleanup of any previous failed instance.</summary>
-    /// <param name="cancellationToken">Cancels waiting for another lifecycle operation; native creation is synchronous.</param>
+    /// <param name="cancellationToken">Cancels waiting for another lifecycle operation, and the check of the runtime libraries.</param>
     /// <returns>A task yielding <see langword="true"/> when ready or already running.</returns>
     /// <remarks>
     /// Lifecycle operations are serialized. Failure preserves the original exception and attempts
@@ -157,7 +153,7 @@ public interface IEngineService : IAsyncDisposable
     public ValueTask<bool> InitializeAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Starts the runtime engine frame loop.
+    ///     Starts the engine on a thread of its own.
     /// </summary>
     /// <returns>A <see cref="ValueTask"/> that completes when the engine service has started.</returns>
     /// <throws cref="InvalidOperationException">>If used in an invalid state.</throws>
@@ -174,8 +170,9 @@ public interface IEngineService : IAsyncDisposable
     ///     <para>
     ///     Immediately transitions the service to the <c>Starting</c> state until completion, at
     ///     which point the service will transition to the <c>Running</c> state upon success, and to
-    ///     the <c>Faulted</c> state if the loop fails. Synchronous startup failure attempts cleanup
-    ///     before returning the original error.</para>
+    ///     the <c>Faulted</c> state when the engine cannot start. The error has the engine's own
+    ///     reason, and comes after everything was cleaned up. A shutdown during the start calls it
+    ///     off: the task is then cancelled, which is no failure.</para>
     /// </remarks>
     public ValueTask StartAsync();
 

@@ -10,6 +10,10 @@
 #include <memory>
 
 #include <Oxygen/EditorInterface/EngineContext.h>
+
+namespace oxygen::interop::module {
+  class EditorModule;
+} // namespace oxygen::interop::module
 #pragma managed(pop)
 
 #pragma managed(push, on)
@@ -65,9 +69,12 @@ namespace Oxygen::Interop {
       return *native_ctx_;
     }
 
-    NativeEngineContext* NativePtr() {
-      return (native_ctx_ && native_ctx_->get()) ? native_ctx_->get() : nullptr;
-    }
+    /// <summary>
+    /// Gets the editor module, or an empty pointer when the engine does not run.
+    /// The engine is not released before the pointer is gone, so keep it for one
+    /// call only, and never wait for the engine while you have it.
+    /// </summary>
+    std::shared_ptr<oxygen::interop::module::EditorModule> AccessEditorModule();
   };
 
 } // namespace Oxygen::Interop

@@ -6,49 +6,46 @@
 
 #pragma once
 
-#include <atomic>
 #include <memory>
 
-#include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Config/RendererConfig.h>
-#include <Oxygen/Graphics/Common/Queues.h>
+#include <Oxygen/Base/Macros.h>
+#include <Oxygen/EditorInterface/EditorEngineConfig.h>
+#include <Oxygen/EditorInterface/api_export.h>
 
 namespace oxygen {
-
-class Platform;
-class Graphics;
 class AsyncEngine;
-
-namespace engine {
-  class InputSystem;
-} // namespace engine
-namespace vortex {
-  class Renderer;
-} // namespace vortex
-
 } // namespace oxygen
 
 namespace oxygen::engine::interop {
 
-struct EngineContext {
-  // Graphics queues setup shared across subsystems
-  graphics::SharedTransferQueueStrategy queue_strategy;
+//! One run of the engine: what it is started with, how it is stopped, and the
+//! engine itself while it runs.
+/*!
+ The thread that calls `RunEngine` creates and releases the engine. Every other
+ thread reaches it with `AccessEngine` only.
+*/
+class EngineContext {
+public:
+  //! What the functions of this interface know about the run.
+  struct State;
 
-  // Core systems
-  std::shared_ptr<Platform> platform;
-  std::weak_ptr<Graphics> gfx_weak;
-  std::shared_ptr<AsyncEngine> engine;
-  RendererConfig renderer_config;
+  OXGN_EI_API explicit EngineContext(EditorEngineConfig config);
+  OXGN_EI_API ~EngineContext();
 
-  // Observed modules (non-owning), owned by the AsyncEngine ModuleManager
-  observer_ptr<vortex::Renderer> renderer { nullptr };
-  observer_ptr<engine::InputSystem> input_system { nullptr };
+  OXYGEN_MAKE_NON_COPYABLE(EngineContext)
+  OXYGEN_MAKE_NON_MOVABLE(EngineContext)
 
-  //! Flag toggled to request loop continue/stop
-  std::atomic_bool running { false };
+  //! Returns the engine, or null when it does not run.
+  /*!
+   The engine is not released before the returned pointer is gone. So keep it
+   for one call only, and never wait for the engine while you have it.
+  */
+  OXGN_EI_NDAPI auto AccessEngine() const -> std::shared_ptr<AsyncEngine>;
 
-  //! Retains a stop request that arrives before native startup has completed.
-  std::atomic_bool stop_requested { false };
+  [[nodiscard]] auto GetState() const noexcept -> State& { return *state_; }
+
+private:
+  std::unique_ptr<State> state_;
 };
 
 } // namespace oxygen::engine::interop

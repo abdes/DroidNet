@@ -24,20 +24,11 @@ public sealed partial class PreviewSession
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Information,
-        Message = "Starting initialized embedded engine for the project preview.")]
-    private static partial void LogInitializedEngineStarting(ILogger logger);
+        Message = "The start of the embedded engine was called off.")]
+    private static partial void LogEngineStartCalledOff(ILogger logger);
 
-    private void LogInitializedEngineStarting()
-        => LogInitializedEngineStarting(this.logger);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Cannot start the project preview while the engine is in state {EngineState}.")]
-    private static partial void LogEngineStateNotReady(ILogger logger, EngineServiceState engineState);
-
-    private void LogEngineStateNotReady(EngineServiceState engineState)
-        => LogEngineStateNotReady(this.logger, engineState);
+    private void LogEngineStartCalledOff()
+        => LogEngineStartCalledOff(this.logger);
 
     [LoggerMessage(
         SkipEnabledCheck = true,

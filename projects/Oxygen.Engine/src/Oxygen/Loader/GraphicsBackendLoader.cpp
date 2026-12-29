@@ -283,9 +283,7 @@ auto SerializePathFinderConfigToJson(const oxygen::PathFinderConfig& config)
   json += R"(  "engine_root_path": ")"
     + EscapeJsonString(config.EngineRootPath().string()) + "\",\n";
   json += R"(  "shader_library_path": ")"
-    + EscapeJsonString(config.ShaderLibraryPath().string()) + "\",\n";
-  json += R"(  "cvars_archive_path": ")"
-    + EscapeJsonString(config.CVarsArchivePath().string()) + "\"\n";
+    + EscapeJsonString(config.ShaderLibraryPath().string()) + "\"\n";
   json += '}';
   return json;
 }

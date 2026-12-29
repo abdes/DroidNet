@@ -13,9 +13,10 @@ namespace Oxygen.Editor.Runtime.Engine;
 
 /// <summary>Retains each native owner until its deterministic destruction succeeds.</summary>
 /// <param name="hostingContext">The owning UI dispatcher, which must remain alive through native cleanup.</param>
+/// <param name="workspace">The folder in which the engine keeps its files.</param>
 /// <param name="artifacts">Verified files retained until all native ownership is released.</param>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The service invokes explicit destruction stages independently and retains failed ownership for retry.")]
-internal sealed partial class NativeEngineSession(HostingContext hostingContext, NativeArtifactLease artifacts) : EngineSession
+internal sealed partial class NativeEngineSession(HostingContext hostingContext, string workspace, NativeArtifactLease artifacts) : EngineSession
 {
     private readonly Dictionary<Guid, SwapChainPanel> surfacePanels = [];
     private EngineRunner? runner;
@@ -36,10 +37,10 @@ internal sealed partial class NativeEngineSession(HostingContext hostingContext,
     private EngineRunner Runner => this.runner ?? throw new InvalidOperationException("Engine runner is unavailable.");
 
     /// <inheritdoc/>
-    public override void Initialize(IEngineStartupSettings settings, string? editorCVarsArchivePath, ILogger? logger)
+    public override void Initialize(IEngineStartupSettings settings, ILogger? logger)
     {
         var runtimeLibrary = artifacts.GetPath(NativeArtifactInventory.RuntimeId(EditorNativeCompatibilityService.CurrentConfiguration));
-        var config = CreateConfig(settings, editorCVarsArchivePath, runtimeLibrary);
+        var config = CreateConfig(settings, workspace, runtimeLibrary);
         this.runner = new EngineRunner();
 
         // Always apply the configured threshold so hosts without a managed logger (tests, tools)
@@ -55,13 +56,7 @@ internal sealed partial class NativeEngineSession(HostingContext hostingContext,
             : this.runner.ConfigureLogging(logging);
 
         this.context = this.runner.CreateEngine(config);
-        if (this.context?.IsValid != true)
-        {
-            throw new InvalidOperationException("Failed to create engine context.");
-        }
-
         this.commands = new NativeRuntimeCommandTransport(this.context);
-        this.runner.SetTargetFps(this.context, Math.Clamp(config.Engine.TargetFps, 0, EngineConfig.MaxTargetFps));
     }
 
     /// <inheritdoc/>

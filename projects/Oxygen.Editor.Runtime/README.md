@@ -122,6 +122,7 @@ stateDiagram-v2
     Ready --> Starting: StartAsync()
     Starting --> Running: Success
     Starting --> Faulted: Failure
+    Starting --> ShuttingDown: ShutdownAsync(), no failure
 
     Ready --> ShuttingDown: ShutdownAsync()
     Running --> ShuttingDown: ShutdownAsync()
@@ -137,26 +138,25 @@ stateDiagram-v2
 
     note right of Initializing
         Transient state
-        Creating and initializing engine
+        Verifying libraries, preparing configuration
         No operations allowed
     end note
 
     note right of Ready
-        Engine initialized in headless mode
-        Render loop not running
-        Can query/modify properties
+        Nothing of the engine exists yet
+        Only its logging can be changed
         Can call StartAsync()
     end note
 
     note right of Starting
         Transient state
-        Spawning engine loop task
+        Graphics and modules load on the engine thread
         No operations allowed
     end note
 
     note right of Running
         Engine frame loop active
-        Surface and view operations allowed
+        Settings, surfaces and views allowed
         Can call ShutdownAsync()
     end note
 
@@ -172,6 +172,14 @@ stateDiagram-v2
     end note
 ```
 
+### How the engine is started
+
+[`NativeEngineSession.CreateConfig`](src/Engine/NativeEngineSession.Settings.cs)
+says with what: the libraries' shaders and content, a workspace, and remote
+control, through which the editor sends commands. The
+[design](../Oxygen.Editor/design/proposals/engine-hosting/README.md) has the
+reasons.
+
 ### Surface Leasing Model
 
 Viewports acquire rendering surfaces through a resource lease pattern. The
@@ -186,14 +194,13 @@ sequenceDiagram
     participant ENG as Native Engine
 
     Caller->>ES: InitializeAsync()
-    ES->>ER: Create engine in headless mode
-    ER->>ENG: CreateEngine()
+    ES->>ER: CreateEngine(configuration)
     ER-->>ES: EngineContext
 
     Caller->>ES: StartAsync()
     ES->>ER: RunEngineAsync()
-    ER->>ENG: Start render loop
-    ER-->>ES: Loop running
+    ER->>ENG: Create and run, on its own thread
+    ER-->>ES: Running with all modules
 
     Caller->>ES: AttachViewportAsync(request, panel)
     ES->>ES: Check state is Running
@@ -308,9 +315,8 @@ communicates with the native engine asynchronously.
 
 ### Explicit Lifecycle Management
 
-- Engine is created during `InitializeAsync()` in headless mode (no render loop
-  yet)
-- Engine loop starts explicitly via `StartAsync()` - not automatic
+- `InitializeAsync()` only verifies the libraries and prepares the configuration
+- The engine is created and run by `StartAsync()`, on its own thread
 - Requires explicit `StartAsync()` call before attaching viewports
 - Caller must coordinate initialization and startup explicitly
 

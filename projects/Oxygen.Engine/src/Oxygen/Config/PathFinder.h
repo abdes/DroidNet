@@ -101,13 +101,10 @@ public:
     };
   }
 
-  //! Returns the file that console variables are saved in: the configured path,
-  //! or `cvars.json` in the settings of the workspace.
+  //! Returns the file that console variables are saved in: `cvars.json` in the
+  //! settings of the workspace.
   [[nodiscard]] auto CVarsArchivePath() const -> std::filesystem::path
   {
-    if (!config_->CVarsArchivePath().empty()) {
-      return ResolvePath(config_->CVarsArchivePath());
-    }
     if (config_->Workspace().empty()) {
       return ResolvePath("bin/Oxygen/cvars.json");
     }
