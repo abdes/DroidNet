@@ -48,24 +48,25 @@ This is about what a script does while the game runs. Not in scope are:
 The [mockup](mockups/object-effects.html) shows each of them. Open it in a
 browser, and try the buttons under "In a game".
 
-| #   | Situation                                      | What the script does                      | What the player sees                                                                      |
-| --- | ---------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------- |
-| E1  | A bot is hit                                   | `glow` white, less in each frame, black   | It flashes. The others do not                                                             |
-| E2  | A bot is frozen                                | `tint` blue, and white when it thaws      | All its colours are bluish, and its pattern and its shine stay                            |
-| E3  | A bot is beaten                                | `opacity` from 1 to 0, then it is removed | It dissolves within a second, and its shadow with it                                      |
-| E4  | The mouse is over a tower                      | `outline` green, `nil` when it is not     | One line around the whole tower, and none inside it                                       |
-| E5  | The tower stands behind the lighthouse         | The same                                  | The line is dimmed where the lighthouse is in front                                       |
-| E6  | A giant walks behind the lighthouse            | `silhouette` red, once                    | What the lighthouse hides of him is a flat red shape. In the open, he looks as always     |
-| E7  | A frozen bot is hit                            | Both                                      | It is bluish, and flashes                                                                 |
-| E8  | A script puts another material on a tinted bot | `material`                                | The new material, with the same tint                                                      |
-| E9  | Only the shell of a bot shall glow             | `surfaces(shell).glow`                    | The shell glows, and the eyes and joints do not                                           |
-| E10 | A ghost of a tower stays at 40%                | `opacity` 0.4                             | It is clearly half there, with a fine pattern. [Without the pattern](#limits) comes later |
-| E11 | A window fades out                             | `opacity` from 1 to 0                     | It gets clearer without a pattern, since glass is transparent already                     |
-| E12 | Two outlined towers stand side by side         | Two colours                               | Each has its own. With the same colour, one line goes around both                         |
-| E13 | A person marks a node with a tool meanwhile    | -                                         | The line of the tool, as long as it is marked                                             |
-| E14 | A script sets an opacity of 2, or a tint of -1 | -                                         | The script stops, and is told which values are right                                      |
-| E15 | A script wants the 256th colour in one picture | -                                         | That thing gets no line. The log says so once                                             |
-| E16 | A script copies a frozen bot                   | `scene:copy`                              | The copy is frozen too, as it wears the same materials                                    |
+| #   | Situation                                      | What the script does                      | What the player sees                                                                           |
+| --- | ---------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| E1  | A bot is hit                                   | `glow` white, less in each frame, black   | It flashes. The others do not                                                                  |
+| E2  | A bot is frozen                                | `tint` blue, and white when it thaws      | All its colours are bluish, and its pattern and its shine stay                                 |
+| E3  | A bot is beaten                                | `opacity` from 1 to 0, then it is removed | It dissolves within a second, and its shadow with it                                           |
+| E4  | The mouse is over a tower                      | `outline` green, `nil` when it is not     | One line around the whole tower, and none inside it                                            |
+| E5  | The tower stands behind the lighthouse         | The same                                  | The line is dimmed where the lighthouse is in front                                            |
+| E6  | A giant walks behind the lighthouse            | `silhouette` red, once                    | What the lighthouse hides of him is a flat red shape. In the open, he looks as always          |
+| E7  | A frozen bot is hit                            | Both                                      | It is bluish, and flashes                                                                      |
+| E8  | A script puts another material on a tinted bot | `material`                                | The new material, with the same tint                                                           |
+| E9  | Only the shell of a bot shall glow             | `surfaces(shell).glow`                    | The shell glows, and the eyes and joints do not                                                |
+| E10 | A ghost of a tower stays at 40%                | `opacity` 0.4                             | It is clearly half there, with a fine pattern. [Without the pattern](#limits) comes later      |
+| E11 | A window fades out                             | `opacity` from 1 to 0                     | It gets clearer without a pattern, since glass is transparent already                          |
+| E12 | Two outlined towers stand side by side         | Two colours                               | Each has its own. With the same colour, one line goes around both                              |
+| E13 | A person marks a node with a tool meanwhile    | -                                         | The line of the tool, as long as it is marked                                                  |
+| E14 | A script sets an opacity of 2, or a tint of -1 | -                                         | The script stops, and is told which values are right                                           |
+| E15 | A script wants the 256th colour in one picture | -                                         | That thing gets no line. The log says so once                                                  |
+| E16 | A script copies a frozen bot                   | `scene:copy`                              | The copy is frozen too, as it wears the same materials                                         |
+| E17 | A rogue goes invisible                         | `opacity` 0.2, and `casts_shadows` false  | They are hardly seen, and no shadow gives them away. Without the second line, a faint one does |
 
 ## Today
 
@@ -205,12 +206,12 @@ Scene preparation compares it as
 one record for each draw whose surface has an effect that is not neutral. The
 row of a draw names its record, or none.
 
-| What changed                           | What is written                                                                    | Shadow      |
-| -------------------------------------- | ---------------------------------------------------------------------------------- | ----------- |
-| A tint or a glow                       | The record                                                                         | Stays       |
-| An opacity                             | The record                                                                         | Drawn again |
-| The first effect, or the last one gone | The row of the draw too, since it names a record now, or none                      | As above    |
-| The opacity leaves 1, or comes back    | The row of the draw, which goes to the pipeline that can leave out pixels, or back | Drawn again |
+| What changed                           | What is written                                                                    | Shadow                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| A tint or a glow                       | The record                                                                         | Stays                                                                |
+| An opacity                             | The record                                                                         | Drawn again when it reaches the next of [nine steps](#in-the-shadow) |
+| The first effect, or the last one gone | The row of the draw too, since it names a record now, or none                      | As above                                                             |
+| The opacity leaves 1, or comes back    | The row of the draw, which goes to the pipeline that can leave out pixels, or back | Drawn again                                                          |
 
 So a bot that glows a little less in each frame costs 32 bytes for each of its
 draws, and nothing else.
@@ -235,12 +236,44 @@ shadow, and nothing has to be sorted.
   of a bot leaves out its inner parts as well, so one sees what is behind the
   bot, and not its joints. The price is that of two things which dissolve one
   behind the other, only the nearer is seen.
-- **The shadow dissolves in the same way** in the shadow map. Its edge is soft
-  already, and the same filter makes a lighter shadow of the pattern.
 - **The outline and picking leave out only the holes of the material**, and not
   the pattern. Otherwise each hole of it would get a line around it.
 - **What is hidden by something that dissolves** is drawn, since a depth with
   holes [hides nothing behind them](../../vortex/occlusion.md).
+
+### In the shadow
+
+A shadow map keeps one depth for each texel, so a caster is in a texel or it is
+not. What dissolves leaves out texels, and the filter that reads the map makes a
+lighter shadow of the rest. For that, **the pattern of a shadow map is 3 by 3
+texels**, and not the one of the picture.
+
+The filters of the
+[sun and of spot lights](../../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Services/Shadows/DirectionalShadowCommon.hlsli)
+take the mean of 3 by 3 texels. Wherever they look, they see each of the nine
+thresholds once. So the inside of such a shadow has one even grey, and no
+pattern that could swim when the caster moves. The filter of a
+[point light](../../../src/Oxygen/Graphics/Direct3D12/Shaders/Vortex/Services/Shadows/PointShadowFiltering.hlsli)
+looks at places on a disk, and a little of the pattern is left.
+
+This is how much two places inside one shadow can differ, at the worst opacity.
+It is computed from the filters in the shaders; 1 is the whole way from light to
+shadow:
+
+| Pattern of the shadow map | Sun  | Spot light | Point light, 29 samples | Point light, 5 samples |
+| ------------------------- | ---- | ---------- | ----------------------- | ---------------------- |
+| **3 by 3**                | 0.00 | 0.00       | 0.11                    | 0.60                   |
+| 4 by 4                    | 0.33 | 0.33       | 0.09                    | 0.46                   |
+| 8 by 8                    | 0.44 | 0.44       | 0.11                    | 0.46                   |
+
+- **A shadow fades in nine steps.** Between two steps, its map would not change.
+  So a changed opacity is told to the shadows only when it reaches the next
+  step, and what stands still has its shadow drawn nine times in a whole fade.
+- **Whether something throws a shadow at all is another question.** A script
+  answers it with `casts_shadows`, which is there. What fades takes its shadow
+  along. For somebody who hides, the shadow is a rule of the game (E17).
+- **Contact shadows** are found in the depth of the picture, so they have the
+  pattern of the picture.
 
 ### Around the whole
 
@@ -306,6 +339,8 @@ forgot.
 | D8  | An outline has any colour, and a picture 255 lines                   | The mask keeps one byte for each pixel. Nobody can tell more apart                                     | A colour for each pixel: four times the memory, for nothing that is seen                                                                                  |
 | D9  | An own number for changes of effects                                 | A glow changes in each frame, and must not draw a shadow again                                         | The one of the look, which is there. Forty glowing bots would have their shadows drawn in each frame                                                      |
 | D10 | A silhouette is an effect of its own                                 | A giant looks as always in the open, and is seen when he is hidden. A line would mark him all the time | An option of the outline for what is hidden of it. Two things in one, and a word that has to be explained                                                 |
+| D11 | The pattern of a shadow map is as large as the filter that reads it  | The shadow of the sun and of spot lights is even, and does not swim. It is drawn again only nine times | The pattern of the picture. It has 64 steps, and is seen in the shadow. A wider filter for it: all shadows would get softer and cost more                 |
+| D12 | A shadow follows the opacity, and `casts_shadows` turns it off       | Fading and hiding are different. Other engines leave it to the author as well                          | Never a shadow for what is not whole: it would vanish at once when a fade begins. An effect of its own for the shadow: there is a field for it            |
 
 ## Limits
 
@@ -316,8 +351,13 @@ forgot.
   material until then.
 - **A thousand things that change in each frame** write 32 KB for each thousand
   draws, in one go. What does not change costs nothing, however many there are.
-- **A fade draws the shadow again in each frame,** and so what else throws a
-  shadow into the same part of a map.
+- **A fade draws the shadow again at each of its nine steps,** and so what else
+  throws a shadow into the same part of a map. What moves has its shadow drawn
+  in each frame anyway.
+- **The shadow of a point light stays grainy** while something is half
+  dissolved. With the 29 samples of the high settings, this is slight. With the
+  [one or five](../../vortex/shadow-service.md) of the lower ones, it is clearly
+  seen.
 - **A line is at most three pixels wide**, and the same for all. Around a wider
   one, the pass would have to look at far more pixels.
 - **A glow lights nothing.** A lamp needs a light too.
@@ -331,6 +371,8 @@ forgot.
 | E2       | A white and a grey surface with a blue tint. Their colours are the product                                                                                                                                                                    | GPU test                   |
 | E3       | A cube in front of a wall, at 0.25, 0.5 and 0.75. This part of its pixels is left, within 1/64. At 0, none is, and there is no shadow                                                                                                         | GPU test                   |
 | E4, E5   | An outlined node with two below it. The mask has one number for all three, and marks what is hidden                                                                                                                                           | GPU test                   |
+| E3       | The shadow of a cube at each of the nine steps, under the sun and a spot light. Inside, it has one grey, which is the step                                                                                                                    | GPU test                   |
+| E3       | An opacity changes within a step, and then to the next. The shadow is drawn again only for the second                                                                                                                                         | Unit test                  |
 | E6       | A cube with a silhouette, half behind a wall. Only the hidden half has its colour, and there is no line                                                                                                                                       | GPU test                   |
 | E12      | Two outlined cubes that touch, with one colour and with two. One line, and two                                                                                                                                                                | GPU test                   |
 | E7, E8   | A tint, then a glow, then another material. The scene has all three                                                                                                                                                                           | Unit test of the scene     |
@@ -340,6 +382,7 @@ forgot.
 | E14      | Each wrong value stops the script, and the message names the field and its range                                                                                                                                                              | Test of the script API     |
 | E15      | 256 colours. 255 lines, and one message                                                                                                                                                                                                       | Unit test                  |
 | E16      | The copy of a tinted node is tinted                                                                                                                                                                                                           | Unit test of the scene     |
+| E17      | A cube at 0.2 throws a faint shadow, and none without `casts_shadows`                                                                                                                                                                         | GPU test                   |
 | Limits   | A thousand cubes. One glow changes: one record is written, no draw and no shadow. All change: the time of a frame, before and after                                                                                                           | Unit test, and a benchmark |
 | All      | [Tower defence](../../../Examples/Showcase/Content/Scenes/TowerDefence/README.md): bots flash, dissolve and are frozen, the tower under the mouse has a line instead of an arrow, and giants are seen behind the lighthouse, trees and towers | Played                     |
 
@@ -353,6 +396,9 @@ forgot.
   five fields.
   **[Handling changes](../../vortex/gpu-scene/handling-changes.md)** gets one
   more number and one more kind of row.
+  **[Shadow maps](../../vortex/gpu-scene/shadow-maps.md#which-sides-are-outdated)**
+  gets one more reason why a side is outdated: a caster reaches the next step of
+  its opacity.
 - **`ViewOutline`** gives an outline and a silhouette for each node, instead of
   two lists and two colours. Who uses it today names two colours, as before.
 - **No file format, no cook and no scene changes.**

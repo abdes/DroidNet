@@ -532,7 +532,9 @@ The code departs from this design in these places:
 
 - **A material has no values for one object.** To let one enemy flash red takes
   another whole material. A tint, a glow and an opacity will be fields of a
-  selection ([VX-MATERIAL-03](../../ROADMAP.md#vx-material-03)).
+  selection, and an outline and a silhouette those of a node
+  ([VX-MATERIAL-03](../../ROADMAP.md#vx-material-03),
+  [design](../proposals/object-effects/README.md)).
 - **A script cannot place an instance** (O12)
   ([#271](https://github.com/abdes/DroidNet/issues/271)).
 - **A script that is added never runs**
