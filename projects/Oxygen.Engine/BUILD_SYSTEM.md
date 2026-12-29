@@ -43,10 +43,17 @@ helper merely to shorten that file does not improve the design.
 | Test                     | CTest or an executable through `oxyrun`                      | Run already-built tests with the selected runtime environment.                                                      |
 | Install                  | `cmake --install`, VS `INSTALL`, or the install build target | Assemble the declared SDK payload for the selected configuration.                                                   |
 
-Normal builds must not run package installers. Python imports are checked during
-configuration; a stale environment is a setup error, not an invitation to
-install into whichever interpreter happens to be on PATH. Missing dependencies
-should identify the setup action needed to recover.
+**A build repairs what it can repair safely, and does not ask the developer to
+type a command that it knows.** Configuration compares the `.venv` of the
+checkout with `uv.lock`, and updates it when they differ, for example after a
+branch was switched. It changes only this `.venv`: never the lock, and never an
+interpreter that happens to be on PATH. It stops when it cannot repair it, and
+says the reason in one message: the lock does not fit the manifests, a download
+fails, a program holds a file, or another version of Python is needed.
+
+Nothing else is installed by a build. Conan packages come with
+`build-tree generate`, and the environment of an exported source build belongs
+to Conan. When these are missing, the message names the action that recovers.
 
 `conan install` itself generates dependency metadata; it does not configure the
 engine. The developer wrapper composes those steps. Keep that distinction when

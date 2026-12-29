@@ -57,9 +57,8 @@ terminal, run initialization again or activate the environment directly:
 `build-tree configure <preset>`, ordinary builds, `oxyformat`, `oxytidy` and the
 clangd task consume it without installing packages. Launchers select their
 owning checkout's interpreter instead of trusting a foreign active environment.
-CMake checks the lock/environment and generator module origins before accepting
-a full engine configuration. Missing/stale tooling is a setup error with a
-recovery command.
+CMake brings a stale `.venv` up to date by itself, then checks the origins of
+the generator modules before accepting a full engine configuration.
 
 VS Code's clangd task points directly at the repository `.venv`, even when the
 workspace folder is `projects/Oxygen.Engine`. When editing Python itself, select

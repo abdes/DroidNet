@@ -5,7 +5,7 @@ include_guard(GLOBAL)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 execute_process(
   COMMAND
-    "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/CheckBuildPython.py"
+    "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/PrepareBuildPython.py"
     "${OXYGEN_PROJECT_SOURCE_DIR}" "${OXYGEN_PYTHON_LOCKFILE}"
     "${OXYGEN_BUILD_TESTS}"
   RESULT_VARIABLE _python_status
@@ -15,6 +15,10 @@ execute_process(
 )
 if(NOT _python_status EQUAL 0)
   message(FATAL_ERROR "${_python_error}")
+endif()
+string(JSON _python_repaired GET "${_python_result}" repaired)
+if(_python_repaired)
+  message(STATUS "Python environment was out of date, and is updated")
 endif()
 string(JSON OXYGEN_PYTHON_LOCKFILE GET "${_python_result}" lockfile)
 string(JSON _python_input_count LENGTH "${_python_result}" inputs)

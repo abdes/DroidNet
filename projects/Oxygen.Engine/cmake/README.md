@@ -534,15 +534,16 @@ selected modules' dependencies.
 
 `build-tree generate <profile>` provisions Python tooling through Conan from the
 repository's root `uv.lock`. All local build trees share the checkout's `.venv`;
-`build-tree configure <preset>` and normal builds only verify and consume it.
-The root `.python-version` selects Python 3.14. See the
+when a build or `build-tree configure <preset>` finds it out of date, it updates
+it. The root `.python-version` selects Python 3.14. See the
 [repository Python workflow](../../../tooling/PYTHON.md) for setup and updates.
 
 CMake checks generator imports, environment ownership and dependency freshness.
 It tracks the lock, manifests and interpreter-version request so changes rerun
-that check before generation. Bindless targets never install packages.
-Independent Conan source builds receive hashed requirements exported from the
-same lock and provision their own environment without the developer checkout.
+that check before generation, and a stale `.venv` is updated then. Bindless
+targets never install packages. Independent Conan source builds receive hashed
+requirements exported from the same lock and provision their own environment
+without the developer checkout.
 
 Dependency deployment and CMake installation retain their existing roles: Conan
 prepares host dependencies for development; CMake installs Oxygen's declared SDK

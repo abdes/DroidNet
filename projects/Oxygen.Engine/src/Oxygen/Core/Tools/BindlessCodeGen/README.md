@@ -147,8 +147,9 @@ Notes:
 ### CMake Integration
 
 Provision the locked repository environment with `build-tree generate <profile>`
-(or `uv sync --locked` from the DroidNet root). CMake verifies the selected
-Python and tool origins at configure time. Building does not install packages.
+(or `uv sync --locked` from the DroidNet root). CMake updates this environment
+at configure time when it does not match the lock, and verifies the origins of
+the tools.
 
 **Generate Bindless Outputs (Recommended):**
 

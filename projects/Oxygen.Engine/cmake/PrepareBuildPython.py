@@ -1,18 +1,95 @@
-"""Read-only verification of the selected Python build-tool environment."""
+"""Prepare the Python environment of the build tools, and verify it.
+
+A checkout has its own environment, `.venv` beside `uv.lock`. It is brought up to
+date when it does not match the lock. The environment of an exported source build
+belongs to Conan, and is only verified.
+"""
 
 import hashlib
 import importlib
 import json
 import os
-from pathlib import Path
+import shutil
+import site
 import subprocess
 import sys
 import tomllib
+from pathlib import Path
+
+
+class CannotSynchronizeError(Exception):
+    """The environment of the checkout is out of date, and stays so."""
+
+
+def _reason(output: str) -> str:
+    """What uv says about a failure, without the steps before it."""
+    start = output.find("error:")
+    return (output if start < 0 else output[start + len("error:") :]).strip()
+
+
+def synchronize(workspace: Path) -> bool:
+    """Make the environment of a checkout match its lock.
+
+    Return whether anything had to change. `uv.lock` never does.
+    """
+    environment = workspace / ".venv"
+    uv = shutil.which("uv")
+    if uv is None:
+        raise CannotSynchronizeError("uv is not on the PATH")
+    # The workspace is named, since a sync in the folder of a member keeps only
+    # what this member needs.
+    command = [
+        uv,
+        "sync",
+        "--project",
+        str(workspace),
+        "--locked",
+        "--no-python-downloads",
+        "--no-active",
+    ]
+
+    def run(*options: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [*command, *options],
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(environment)},
+        )
+
+    if run("--check", "--offline").returncode == 0:
+        return False
+
+    # For another Python, uv replaces the whole environment. This program runs in
+    # it, so that would leave half of it.
+    wanted = (workspace / ".python-version").read_text(encoding="utf-8").strip()
+    settings = (environment / "pyvenv.cfg").read_text(encoding="utf-8")
+    versions = [
+        value.strip()
+        for name, _, value in (line.partition("=") for line in settings.splitlines())
+        if name.strip() == "version_info"
+    ]
+    if not any(f"{version}.".startswith(f"{wanted}.") for version in versions):
+        raise CannotSynchronizeError(
+            f"{environment} has Python {', '.join(versions)}, and .python-version asks "
+            f"for {wanted}. Close the programs that use it, and run "
+            f'`uv sync --project "{workspace}" --locked --no-active`'
+        )
+
+    synchronized = run()
+    if synchronized.returncode != 0:
+        raise CannotSynchronizeError(
+            f"{environment} is out of date, and uv cannot update it: "
+            f"{_reason(synchronized.stderr)}"
+        )
+    return True
 
 
 def check(source: Path, requirements: Path, tests: bool) -> dict:
     source = source.resolve()
     workspace = None
+    repaired = False
     inputs = [Path(__file__).resolve()]
     for directory in (source, *source.parents):
         manifest = directory / "pyproject.toml"
@@ -29,29 +106,7 @@ def check(source: Path, requirements: Path, tests: bool) -> dict:
         environment = workspace / ".venv"
         if Path(sys.prefix).resolve() != environment.resolve():
             raise ValueError(f"Python must come from {environment}, not {sys.prefix}")
-        synchronized = subprocess.run(
-            [
-                "uv",
-                "sync",
-                "--project",
-                str(workspace),
-                "--check",
-                "--locked",
-                "--offline",
-                "--no-python-downloads",
-                "--no-active",
-            ],
-            check=False,
-            env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(environment)},
-        )
-        if synchronized.returncode != 0:
-            # uv advises a plain `uv sync`. In the folder of a workspace member,
-            # that keeps the packages of this member and removes all others.
-            raise ValueError(
-                f"{environment} does not match uv.lock. Run "
-                f'`uv sync --project "{workspace}" --locked --no-active`, and not '
-                "a plain `uv sync`, which can remove what other tools need"
-            )
+        repaired = synchronize(workspace)
     else:
         inputs.extend(
             (
@@ -82,8 +137,14 @@ def check(source: Path, requirements: Path, tests: bool) -> dict:
         version = (source / ".python-version").read_text(encoding="utf-8").strip()
         if version != f"{sys.version_info.major}.{sys.version_info.minor}":
             raise ValueError(
-                f"Exported build tools require Python {version}, not {sys.version.split()[0]}"
+                f"Exported build tools require Python {version}, "
+                f"not {sys.version.split()[0]}"
             )
+    if repaired:
+        # What is new in the environment is not known to this process yet.
+        for directory in site.getsitepackages():
+            site.addsitedir(directory)
+        importlib.invalidate_caches()
     for name, relative in (
         ("bindless_codegen", "src/Oxygen/Core/Tools/BindlessCodeGen"),
         ("unicode_codegen", "src/Oxygen/Content/Tools/UnicodeCodeGen"),
@@ -108,6 +169,7 @@ def check(source: Path, requirements: Path, tests: bool) -> dict:
     lockfile = workspace / "uv.lock" if workspace else requirements
     return {
         "lockfile": lockfile.as_posix(),
+        "repaired": repaired,
         "inputs": sorted({p.as_posix() for p in (*inputs, lockfile)}),
     }
 
@@ -123,6 +185,8 @@ if __name__ == "__main__":
                 )
             )
         )
+    except CannotSynchronizeError as error:
+        raise SystemExit(f"Python build tools are not ready: {error}") from error
     except (
         OSError,
         ValueError,
@@ -132,5 +196,6 @@ if __name__ == "__main__":
     ) as error:
         raise SystemExit(
             f"Python build tools are not ready: {error}. "
-            "Run build-tree generate <profile> (or repeat conan install for an exported build)."
-        )
+            "Run build-tree generate <profile> "
+            "(or repeat conan install for an exported build)."
+        ) from error
