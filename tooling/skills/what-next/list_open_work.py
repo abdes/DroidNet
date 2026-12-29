@@ -409,6 +409,15 @@ class OpenWork:
                 }
         return {f"{owner} {name}" for name in self._ids.get(owner, set()) & out}
 
+    def _steps(self, code: str, rest: str) -> set[str]:
+        """Find the steps M08.10p and M08.10q that ED-M08.10p-q names."""
+        m = re.match(r"(\.[\w.]*)(\w)(?:[\u2013-](\w)\b)?", rest)
+        if not m:
+            return set()
+        stem, last = code.rsplit("-", 1)[-1] + m[1], m[3] or m[2]
+        names = {stem + chr(c) for c in range(ord(m[2]), ord(last) + 1)}
+        return {f"{code} {name}" for name in names & self._ids.get(code, set())}
+
     def _resolve(self, item: Item) -> None:
         """Turn the words of its needs into the open items they name."""
         text = item.needs
@@ -420,6 +429,10 @@ class OpenWork:
         found = self._named(parts[0], item.owner)
         understood = bool(found) or len(parts) > 1
         for code, rest in zip(parts[1::2], parts[2::2], strict=True):
+            steps = self._steps(code, rest)
+            if steps:
+                found |= steps
+                continue
             rows = self._named(rest, code)
             # Without rows, the whole plan is meant, and the rest names its own.
             whole = {k for k, i in self.items.items() if i.owner == code}
