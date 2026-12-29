@@ -80,7 +80,7 @@ function Effects:on_start()
       0.13 * bot.size)
     self:coins(bot.place, math.clamp(bot.worth // 5, 2, 30))
     self:flare(bot.place + vec3(0.0, 0.0, 0.8), WARM, 900.0 * bot.size, 6.0 * bot.size, 0.3)
-    if bot.size > 2.0 then
+    if bot.size > 1.5 then
       self:ring(bot.place, 6.0, 0.6)
     end
   end)

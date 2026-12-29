@@ -81,12 +81,13 @@ local KINDS = {
   bot = { health = 5.0, speed = 1.7, worth = 12, harm = 1, size = 1.0 },
   runner = { health = 3.0, speed = 3.0, worth = 12, harm = 1, size = 0.75 },
   sneak = { health = 6.0, speed = 1.9, worth = 20, harm = 1, size = 1.0, is_sneaky = true },
+  young_giant = { health = 130.0, speed = 1.5, worth = 80, harm = 3, size = 1.9 },
   giant = { health = 150.0, speed = 0.95, worth = 150, harm = 5, size = 2.7 },
 }
 local WAVES = {
   { { "bot", 9, 0.8 } },
   { { "bot", 14, 0.5 }, { "runner", 8, 0.4 } },
-  { { "sneak", 8, 0.7 }, { "bot", 20, 0.4 } },
+  { { "sneak", 8, 0.7 }, { "bot", 20, 0.4 }, { "young_giant", 1, 2.0 } },
   { { "runner", 26, 0.28 }, { "sneak", 12, 0.5 } },
   { { "bot", 20, 0.3 }, { "giant", 1, 2.0 }, { "runner", 20, 0.28 } },
   { { "giant", 3, 4.0 }, { "sneak", 18, 0.35 }, { "bot", 36, 0.22 } },
