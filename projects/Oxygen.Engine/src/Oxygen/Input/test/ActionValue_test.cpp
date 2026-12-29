@@ -134,9 +134,11 @@ NOLINT_TEST(ActionValue, IsActuatedThresholds)
   EXPECT_TRUE(a1.IsActuated(kSmallerX));
   EXPECT_FALSE(a2.IsActuated(kSmall));
 
-  // Boundary: exactly threshold should be false since check is '>'
+  // Exactly at the threshold counts, and nothing never does.
   ActionValue a_edge { oxygen::Axis1D { 0.5F } };
-  EXPECT_FALSE(a_edge.IsActuated(0.5F));
+  EXPECT_TRUE(a_edge.IsActuated(0.5F));
+  EXPECT_TRUE(btrue.IsActuated(1.0F));
+  EXPECT_FALSE(bfalse.IsActuated(0.0F));
 }
 
 } // namespace

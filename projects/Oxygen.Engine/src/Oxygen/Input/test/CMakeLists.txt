@@ -68,6 +68,7 @@ m_gtest_program(
     "Scenarios/ScenarioTest.h"
     "Scenarios/Session_scenario_test.cpp"
     "Scenarios/Timing_scenario_test.cpp"
+    "Scenarios/Triggers_scenario_test.cpp"
     "InputSystemTest.cpp"
     "InputSystemTest.h"
 )

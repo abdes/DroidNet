@@ -125,6 +125,8 @@ namespace input {
     bool event_processing_ { false };
     bool clear_value_after_update_ { false };
     bool active_ { false };
+    //! Whether the present activation has triggered already.
+    bool has_triggered_ { false };
   };
 
 } // namespace input

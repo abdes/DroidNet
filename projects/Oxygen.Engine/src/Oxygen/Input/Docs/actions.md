@@ -18,7 +18,9 @@ actions may share one, and nothing looks an action up by name.
 - **Value type**: `kBool`, `kAxis1D` or `kAxis2D`, fixed at construction.
 - **Level state** (persists): `IsOngoing()`, `IsTriggered()`, `IsIdle()`,
   `GetValue()`.
-- **Edges** (current frame only): `WasStartedThisFrame()` (Idle → Ongoing),
+- **Elapsed time**: `GetElapsedTime()`, how long the present activation has
+  lasted, in real time. It can still be read in the frame in which it ends.
+- **Edges** (current frame only): `WasStartedThisFrame()` (an activation began),
   `WasTriggeredThisFrame()`, `WasCompletedThisFrame()`,
   `WasCanceledThisFrame()`, `WasReleasedThisFrame()` (Ongoing → Idle),
   `WasValueUpdatedThisFrame()`, and the full `GetFrameTransitions()` list.
@@ -41,7 +43,7 @@ After every contribution the action recombines all of them:
 | Ongoing   | Any contribution is ongoing.                                                                                                                                          |
 | Triggered | Any contribution triggered **in the current frame**. Older contributions keep their ongoing bit but not their edges.                                                  |
 | Canceled  | Some contribution canceled in the current frame **and** the combined action is not active. A cancel from one binding does not cancel an action another binding holds. |
-| Value     | Combined per component by the accumulation mode. `kBool`: any true. A contribution's value is zero while its binding is neither triggered nor ongoing.                |
+| Value     | Combined per component by the accumulation mode. `kBool`: any true. A contribution's value counts while its binding is triggered or ongoing, and is zero otherwise.   |
 
 Accumulation modes (`ActionAccumulation`):
 
@@ -90,6 +92,9 @@ ends when it becomes inactive. It ends with exactly one closing edge:
 
 - **Completed** if it triggered at least once and was not canceled.
 - **Canceled** if it never triggered, or if it was interrupted.
+
+It starts with one edge too, whichever trigger begins it: a long hold starts
+when the key goes down, and triggers later.
 
 Activations that trigger without holding (Pressed, Released, Tap, and a
 one-frame Pulse) complete at the start of the following frame, so gameplay sees

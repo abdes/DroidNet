@@ -74,6 +74,7 @@ set(
   "InputActionMapping.cpp"
   "InputMappingContext.cpp"
   "InputSystem.cpp"
+  "Internal/FrameEdges.h"
   "ToStringConverters.cpp"
 )
 

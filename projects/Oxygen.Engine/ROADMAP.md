@@ -496,12 +496,9 @@ has no project either, and is named here only because one issue holds both.
 
 Keys, mouse and devices, and the actions made of them.
 
-| Item                                |     | Kind         | What it is                                                                    |
-| ----------------------------------- | --- | ------------ | ----------------------------------------------------------------------------- |
-| [Input documents and code disagree] | 🐞  | Fault        | The threshold of a trigger.                                                   |
-| [#222]                              | 🐞  | Bug          | A mapping with only implicit triggers never makes its action ongoing          |
-| [#223]                              | 🐞  | Bug          | The input snapshot misses the end of an action that was ongoing and triggered |
-| [What input cannot do yet]          | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves.              |
+| Item                       |     | Kind         | What it is                                                       |
+| -------------------------- | --- | ------------ | ---------------------------------------------------------------- |
+| [What input cannot do yet] | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves. |
 
 ### Open items of the graphics backend
 
@@ -790,7 +787,8 @@ material that the enemy wears, and a fade takes one for each step.
 **What it brings:** these values on a surface of a node, set by a scene, an
 editor or a script, and taken back to those of the material. For scripts, they
 are fields of the selection that sets materials already:
-`enemy:surfaces().tint = red`, and `nil` takes it back
+`enemy:surfaces().tint = red`. Each has a value that changes nothing, such as
+white for a tint, so nothing has to be taken back
 ([S1](plan/script-api-migration.md#s1)). It is designed right after S1.
 
 **What the design has to settle:**
@@ -1287,16 +1285,11 @@ always 1 (`SceneLoaderService.cpp:1516`).
 
 Gamepads and other devices, with dead zones and response curves. Input for each
 player. Changing keys while the game runs. A chain of modifiers: negate,
-swizzle, dead zone, smoothing. The [input README](src/Oxygen/Input/README.md)
-describes each.
-
-### Input documents and code disagree
-
-- The pages of the [triggers](src/Oxygen/Input/Docs/Triggers) say that an input
-  counts at or above the threshold. The code asks for above it
-  (`ActionValue.h:128`).
-
-Say which side is right, and the other is corrected.
+swizzle, dead zone, smoothing. Options that a trigger has in the engine and an
+input file cannot say: a pulse that fires at once, or only so many times, and a
+hold that goes on firing. The steps of a combo say what completes them with a
+number, and need words. The [input README](src/Oxygen/Input/README.md) describes
+each.
 
 ### VX-OVERLAY-01
 
@@ -1685,7 +1678,6 @@ original text is in Git:
 [Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored
 [Two fields of a soft body do nothing]: #two-fields-of-a-soft-body-do-nothing
 [What input cannot do yet]: #what-input-cannot-do-yet
-[Input documents and code disagree]: #input-documents-and-code-disagree
 [VX-OVERLAY-01]: #vx-overlay-01
 [VX-VIEW-02]: #vx-view-02
 [VX-RECORD-01]: #vx-record-01
@@ -1820,8 +1812,6 @@ original text is in Git:
 [#219]: https://github.com/abdes/DroidNet/issues/219
 [#220]: https://github.com/abdes/DroidNet/issues/220
 [#221]: https://github.com/abdes/DroidNet/issues/221
-[#222]: https://github.com/abdes/DroidNet/issues/222
-[#223]: https://github.com/abdes/DroidNet/issues/223
 [#224]: https://github.com/abdes/DroidNet/issues/224
 [#225]: https://github.com/abdes/DroidNet/issues/225
 [#226]: https://github.com/abdes/DroidNet/issues/226

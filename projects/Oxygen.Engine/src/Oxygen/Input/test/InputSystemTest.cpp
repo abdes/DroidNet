@@ -49,14 +49,14 @@ void InputSystemTest::TearDown()
   frame_context_.reset();
 }
 
-void InputSystemTest::SendKeyEvent(
-  oxygen::platform::Key key, oxygen::platform::ButtonState state)
+void InputSystemTest::SendKeyEvent(oxygen::platform::Key key,
+  oxygen::platform::ButtonState state, const bool is_repeat)
 {
   using oxygen::platform::KeyEvent;
   using oxygen::platform::kInvalidWindowId;
   using oxygen::platform::input::KeyInfo;
 
-  auto key_info = KeyInfo(key, false); // Not a repeat
+  auto key_info = KeyInfo(key, is_repeat);
 
   auto event
     = std::make_shared<KeyEvent>(Now(), kInvalidWindowId, key_info, state);

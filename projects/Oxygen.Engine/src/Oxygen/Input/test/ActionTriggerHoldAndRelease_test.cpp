@@ -154,6 +154,21 @@ NOLINT_TEST(ActionTriggerHoldAndRelease, TriggersOnPositiveReleaseAfterHold)
   EXPECT_TRUE(trigger.IsTriggered());
 }
 
+//! The release fires once. A later release without a press of its own, such as
+//! one whose press went to a UI, does not.
+NOLINT_TEST(ActionTriggerHoldAndRelease, OnlyTheReleaseItselfTriggers)
+{
+  ActionTriggerHoldAndRelease trigger;
+  constexpr float kHoldSeconds = 0.05F;
+  trigger.SetHoldDurationThreshold(kHoldSeconds);
+  trigger.UpdateState(ActionValue { true }, CanonicalDuration { 60ms });
+  trigger.UpdateState(ActionValue { false }, CanonicalDuration {});
+  ASSERT_TRUE(trigger.IsTriggered());
+
+  trigger.UpdateState(ActionValue { false }, CanonicalDuration {});
+  EXPECT_FALSE(trigger.IsTriggered());
+}
+
 //! Axis negative: triggers on release after being below -threshold long enough
 NOLINT_TEST(ActionTriggerHoldAndRelease, TriggersOnNegativeReleaseAfterHold)
 {

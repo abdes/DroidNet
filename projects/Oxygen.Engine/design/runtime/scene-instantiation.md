@@ -155,7 +155,7 @@ reported, because "first" changes when somebody adds a node.
 The scene also lists the input contexts that work from the first moment. This
 list is the only way in which a context starts by itself. Scripts turn others on
 and off, with
-[`activate_context` and `deactivate_context`](../../src/Oxygen/Scripting/Api/Input/InputBindings.cpp).
+[`activate()` and `deactivate()`](../scripting/input-scripting-api.md#sets-of-keys).
 
 They are given to the host and not to the input, because the scene is still
 behind the curtain, and the one that is shown has the keys. The

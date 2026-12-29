@@ -10,11 +10,13 @@
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
 #include <Oxygen/Input/ActionValue.h>
 #include <Oxygen/Input/InputSnapshot.h>
+#include <Oxygen/Input/Internal/FrameEdges.h>
 
 using oxygen::input::Action;
 using oxygen::input::ActionState;
@@ -40,6 +42,7 @@ InputSnapshot::InputSnapshot(
             .canceled = a->IsCanceled(),
           },
           .value = a->GetValue(),
+          .elapsed = a->GetElapsedTime(),
           .value_updated = a->WasValueUpdatedThisFrame(),
           .transitions = { t.begin(), t.end() },
         });
@@ -87,50 +90,35 @@ auto InputSnapshot::GetActionValue(const data::AssetKey& action) const
   return (a != nullptr) ? a->value : ActionValue {};
 }
 
+auto InputSnapshot::GetActionElapsedTime(const data::AssetKey& action) const
+  -> time::CanonicalDuration
+{
+  const auto* a = FindAction(action);
+  return a != nullptr ? a->elapsed : time::CanonicalDuration {};
+}
+
 auto InputSnapshot::DidActionStart(const data::AssetKey& action) const -> bool
 {
   const auto* a = FindAction(action);
   if (a == nullptr) {
     return false;
   }
-  bool saw_start_edge = false; // within-frame Ongoing edge
-  for (const auto& t :
-    std::span<const Action::FrameTransition>(a->transitions)) {
-    const bool from_none = (t.from_state == ActionState::kNone);
-    const bool from_ongoing
-      = static_cast<bool>(t.from_state & ActionState::kOngoing);
-    const bool to_ongoing
-      = static_cast<bool>(t.to_state & ActionState::kOngoing);
-    const bool to_triggered
-      = static_cast<bool>(t.to_state & ActionState::kTriggered);
-    if (from_none && to_triggered) {
-      return true;
-    }
-    if (!from_ongoing && to_ongoing) {
-      saw_start_edge = true;
-    }
-    if (saw_start_edge && to_triggered) {
-      return true;
-    }
-  }
-  return false;
+  return internal::HasStarted(a->transitions);
 }
 
 auto InputSnapshot::DidActionComplete(const data::AssetKey& action) const
   -> bool
 {
-  return DidActionTransition(
-           action, ActionState::kOngoing, ActionState::kCompleted)
-    || DidActionTransition(
-      action, ActionState::kTriggered, ActionState::kCompleted);
+  const auto* a = FindAction(action);
+  return a != nullptr
+    && internal::HasReached(a->transitions, ActionState::kCompleted);
 }
 
 auto InputSnapshot::DidActionCancel(const data::AssetKey& action) const -> bool
 {
-  return DidActionTransition(
-           action, ActionState::kOngoing, ActionState::kCanceled)
-    || DidActionTransition(
-      action, ActionState::kTriggered, ActionState::kCanceled);
+  const auto* a = FindAction(action);
+  return a != nullptr
+    && internal::HasReached(a->transitions, ActionState::kCanceled);
 }
 
 auto InputSnapshot::GetActionStateFlags(const data::AssetKey& action) const
@@ -146,31 +134,14 @@ auto InputSnapshot::GetActionStateFlags(const data::AssetKey& action) const
 auto InputSnapshot::DidActionTrigger(const data::AssetKey& action) const -> bool
 {
   const auto* a = FindAction(action);
-  if (a == nullptr) {
-    return false;
-  }
-  return std::ranges::any_of(
-    std::span<const Action::FrameTransition>(a->transitions),
-    [](const Action::FrameTransition& t) -> bool {
-      return static_cast<bool>(t.to_state & ActionState::kTriggered);
-    });
+  return a != nullptr
+    && internal::HasReached(a->transitions, ActionState::kTriggered);
 }
 
 auto InputSnapshot::DidActionRelease(const data::AssetKey& action) const -> bool
 {
   const auto* a = FindAction(action);
-  if (a == nullptr) {
-    return false;
-  }
-  return std::ranges::any_of(
-    std::span<const Action::FrameTransition>(a->transitions),
-    [](const auto& t) -> bool {
-      const bool from_ongoing
-        = static_cast<bool>(t.from_state & ActionState::kOngoing);
-      const bool to_ongoing
-        = static_cast<bool>(t.to_state & ActionState::kOngoing);
-      return from_ongoing && !to_ongoing;
-    });
+  return a != nullptr && internal::HasBeenReleased(a->transitions);
 }
 
 auto InputSnapshot::DidActionValueUpdate(const data::AssetKey& action) const

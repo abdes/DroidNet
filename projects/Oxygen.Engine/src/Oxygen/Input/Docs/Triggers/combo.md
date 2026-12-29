@@ -7,7 +7,10 @@ gesture recognition, or complex actions.
 
 ## Behavior summary
 
-- Begins evaluating when the first combo step triggers.
+- Begins evaluating when the first combo step triggers, whichever key the
+  binding of the combo reads. Place it after the bindings of its steps.
+- Gives up when a step comes too late, out of order, or after a breaker. The
+  action is then canceled.
 - Tracks ordered steps; each required step must enter specified completion
   states (e.g., Triggered, Completed) — this allows composing with Tap, Hold,
   etc.

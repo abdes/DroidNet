@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
@@ -95,9 +96,13 @@ public:
   [[nodiscard]] OXGN_NPUT_API auto GetActionValue(
     const data::AssetKey& action) const -> ActionValue;
 
+  //! How long the activation has lasted; see `Action::GetElapsedTime`.
+  [[nodiscard]] OXGN_NPUT_API auto GetActionElapsedTime(
+    const data::AssetKey& action) const -> time::CanonicalDuration;
+
   // -- Transition queries for animations --------------------------------------
 
-  //! Check if action transitioned from idle/none to triggered this frame
+  //! EDGE: Did an activation of the action begin in this frame
   [[nodiscard]] OXGN_NPUT_API auto DidActionStart(
     const data::AssetKey& action) const -> bool;
 
@@ -160,6 +165,7 @@ private:
     std::string name;
     Action::State state {};
     ActionValue value;
+    time::CanonicalDuration elapsed;
     bool value_updated { false };
     std::vector<Action::FrameTransition> transitions;
   };

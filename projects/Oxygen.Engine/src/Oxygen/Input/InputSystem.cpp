@@ -47,6 +47,15 @@ namespace {
 constexpr std::string_view kCVarInputEnabled = "nput.enabled";
 constexpr std::string_view kCVarInputLogEvents = "nput.log_events";
 
+//! Whether the keyboard only repeats a key that is held down.
+[[nodiscard]] auto IsKeyRepeat(const oxygen::platform::InputEvent& event)
+  -> bool
+{
+  using oxygen::platform::input::KeyComponent;
+  return oxygen::Is<oxygen::platform::KeyEvent>(event)
+    && event.GetComponent<KeyComponent>().GetKeyInfo().IsRepeat();
+}
+
 [[nodiscard]] auto FindInputMappingContextEntry(
   std::list<InputSystem::InputMappingContextEntry>& list,
   const InputMappingContext& context)
@@ -218,6 +227,9 @@ auto InputSystem::OnInput(observer_ptr<FrameContext> context) -> co::Co<>
   // whose value clears after each evaluation, are not re-evaluated with a
   // cleared value after this frame's events.
   if (trigger_dt > time::CanonicalDuration {}) {
+    for (const auto& action : actions_) {
+      action->AdvanceTime(trigger_dt);
+    }
     EvaluateContexts(trigger_dt, nullptr);
   }
 
@@ -235,6 +247,11 @@ auto InputSystem::OnInput(observer_ptr<FrameContext> context) -> co::Co<>
       // Evaluate after each event with zero delta, so press/release within
       // one frame is recognized and consumption applies to this event.
       FollowMouse(*event);
+      if (IsKeyRepeat(*event)) {
+        // The key is only still down. How often an action fires while it is
+        // held is said by its triggers, and not by the keyboard.
+        continue;
+      }
       const auto slot = RouteInputEvent(*event);
       EvaluateContexts(
         time::CanonicalDuration {}, slot ? &slot.value() : nullptr);
@@ -453,6 +470,15 @@ void InputSystem::ClearAllMappingContexts()
   }
   pending_deactivations_.clear();
   mapping_contexts_.clear();
+}
+
+auto InputSystem::IsMappingContextActive(const data::AssetKey& key) const
+  -> bool
+{
+  return std::ranges::any_of(
+    mapping_contexts_, [&key](const InputMappingContextEntry& entry) -> bool {
+      return entry.is_active && entry.mapping_context->GetAssetKey() == key;
+    });
 }
 
 auto InputSystem::GetMappingContextByKey(const data::AssetKey& key) const
