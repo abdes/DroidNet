@@ -161,7 +161,7 @@ function Bot:on_scene_mutation()
     _G.td.bots[self.node] = nil
     oxygen.events.emit(record.has_arrived and "td.arrived" or "td.fallen",
       { worth = record.worth, harm = record.harm, size = self.size,
-        place = self.node.local_position }, { phase = "gameplay" })
+        place = self.node.local_position })
     if self.bar then
       scene:destroy(self.bar)
     end

@@ -577,6 +577,69 @@ end
   EXPECT_EQ(after_scene_phase.stage, "ok");
 }
 
+//! A listener without a phase hears an event in whichever phase it comes,
+//! wherever the listener was made. One with a phase hears it there only. Both
+//! are called in the order of their priority.
+NOLINT_TEST_F(EventsBindingsTest, ListenerWithoutAPhaseHearsEveryPhase)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto setup = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+heard = {}
+local function hear(who)
+  return function(phase) table.insert(heard, who .. " " .. phase) end
+end
+
+function on_scene_mutation()
+  if not is_listening then
+    is_listening = true
+    oxygen.events.on("demo.any", hear("everywhere"))
+    oxygen.events.on("demo.any", hear("at the end"),
+      { phase = "frame_end", priority = 1 })
+    oxygen.events.once("demo.any", hear("once"))
+  end
+  oxygen.events.emit("demo.any", "scene_mutation")
+end
+
+function on_frame_start()
+  oxygen.events.emit("demo.any", "frame_start")
+end
+
+function on_frame_end()
+  oxygen.events.emit("demo.any", "frame_end")
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "events_every_phase_setup" },
+  });
+  ASSERT_TRUE(setup.ok) << setup.message;
+
+  engine::FrameContext context;
+  const auto frame = observer_ptr<engine::FrameContext> { &context };
+  for (int count = 0; count < 2; ++count) {
+    module.OnFrameStart(frame);
+    RunSceneMutationPhase(module, frame);
+    module.OnFrameEnd(frame);
+  }
+  EXPECT_FALSE(context.HasErrors());
+
+  const auto validate = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+local found = table.concat(heard, ", ")
+local expected = table.concat({
+  "everywhere scene_mutation", "once scene_mutation",
+  "at the end frame_end", "everywhere frame_end",
+  "everywhere frame_start",
+  "everywhere scene_mutation",
+  "at the end frame_end", "everywhere frame_end",
+}, ", ")
+assert(found == expected, found)
+)lua" },
+    .chunk_name = ScriptChunkName { "events_every_phase_validate" },
+  });
+  EXPECT_TRUE(validate.ok) << validate.message;
+}
+
 NOLINT_TEST_F(EventsBindingsTest, EventsBindingNestedEmitDefersToNextPhaseTick)
 {
   auto module = MakeModule();

@@ -349,10 +349,10 @@ return script
   co::Run(loop, RunFrames(2));
   const auto events = Run("scripting.events crate", 0).output;
   EXPECT_THAT(events,
-    StartsWith("crate.landed in gameplay: heard 1 time(s), failed 0\n"
+    StartsWith("crate.landed: heard 1 time(s), failed 0\n"
                "    node \"script-node\", slot 1  "));
   EXPECT_THAT(events,
-    HasSubstr("crate.lnded in gameplay: heard 0 time(s), failed 0\n"
+    HasSubstr("crate.lnded: heard 0 time(s), failed 0\n"
               "    nobody listens\n"));
 }
 
@@ -365,8 +365,8 @@ NOLINT_TEST_F(ScriptCommandsTest, FailingConsoleListenerHarmsNobody)
     Run("scripting.run oxygen.events.on('frame.start', "
         "function() error('typo') end, { phase = 'frame_start' })",
       1));
-  EXPECT_THAT(
-    Run("scripting.events frame.start", 0).output, HasSubstr("the console"));
+  EXPECT_THAT(Run("scripting.events frame.start", 0).output,
+    HasSubstr("the console, only in frame_start\n"));
 
   static_cast<void>(Run("scripting.run 1"));
 

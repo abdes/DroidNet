@@ -11,11 +11,11 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include <fmt/format.h>
 #include <lua.h>
 
+#include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Scripting/Api/Core/Events.h>
 #include <Oxygen/Scripting/Api/Core/Generated.Events.h>
 #include <Oxygen/Scripting/Api/Core/Handles.h>
@@ -103,19 +103,23 @@ namespace {
     return *read;
   }
 
-  //! The `phase` of the options, or the one in which scripts run now.
-  auto PhaseOption(lua_State* state, const char* where) -> std::string
+  //! The `phase` of the options, or nothing when a script has left it out.
+  auto PhaseOption(lua_State* state, const char* where)
+    -> std::optional<core::PhaseId>
   {
-    auto phase = ReadOption<std::string>(state, where, "phase");
-    if (phase && !bindings::FindPhase(*phase)) {
+    const auto name = ReadOption<std::string>(state, where, "phase");
+    if (!name) {
+      return std::nullopt;
+    }
+    const auto phase = bindings::FindPhase(*name);
+    if (!phase) {
       bridge::RaiseMistake(state, where,
         {
           .subject = "options.phase",
           .message = "is not a phase in which scripts run",
         });
     }
-    return phase ? *std::move(phase)
-                 : std::string(bindings::GetActiveEventPhase(state));
+    return phase;
   }
 
   auto Listen(lua_State* state, const char* where, const bool once) -> int
@@ -192,7 +196,9 @@ auto Emit(lua_State* state) -> int
       });
   }
   CheckOptions(state, where, std::to_array<std::string_view>({ "phase" }));
-  const auto phase = PhaseOption(state, where);
+  const auto named = PhaseOption(state, where);
+  const auto phase = named ? bindings::NameOfPhase(*named)
+                           : bindings::GetActiveEventPhase(state);
   const int payload = lua_isnoneornil(state, kPayload) ? kNoPayload : kPayload;
   bindings::QueueEngineEventWithPayload(state, name, phase, payload);
   return 0;

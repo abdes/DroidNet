@@ -33,7 +33,7 @@ private:
 };
 
 //! In which phase a listener is called, and before which others. Without a
-//! phase, it is the one in which it was made.
+//! phase, it hears the event whenever it comes.
 inline constexpr LuauType kEventListenOptions {
   .name = "EventListenOptions",
   .definition = "{ phase: string?, priority: number? }",

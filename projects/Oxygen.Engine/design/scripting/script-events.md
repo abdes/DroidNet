@@ -269,10 +269,6 @@ diagnostic that names the line. The gate is called as if nothing had happened.
 
 The code departs from this design in these places:
 
-- **A listener hears one phase only.** Without a phase of its own, it gets the
-  one in which it was made. A listener that was made in `on_scene_mutation`
-  never hears what is sent in gameplay, and nothing says so
-  ([#265](https://github.com/abdes/DroidNet/issues/265)).
 - **`value_updated` brings no value**
   ([#102](https://github.com/abdes/DroidNet/issues/102)). The listener can ask
   for it.

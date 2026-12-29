@@ -69,8 +69,9 @@ private:
 };
 
 struct EventListenerOptions {
-  //! The phase in which the listener is called.
-  std::string phase;
+  //! The only phase in which the listener is called. Without one, it is called
+  //! in whichever phase the event is heard.
+  std::optional<core::PhaseId> phase;
   //! A listener with a larger number is called earlier.
   int priority { 0 };
   //! Whether it is called for one event only.
@@ -109,17 +110,20 @@ auto CountEventListeners(lua_State* state, std::string_view event_name)
   -> std::size_t;
 auto GetEventStats(lua_State* state, std::string_view event_name) -> EventStats;
 
-//! An event in one of its phases.
+struct ListenerOverview {
+  EventOwnerId owner { 0 };
+  //! The only phase in which it listens, if it named one.
+  std::optional<core::PhaseId> phase;
+};
+
 struct EventOverview {
   std::string name;
-  std::string phase;
-  //! The owner of each listener, in the order in which they are called.
-  std::vector<EventOwnerId> listeners;
-  //! Of the event in all of its phases.
+  //! In the order in which they are called.
+  std::vector<ListenerOverview> listeners;
   EventStats stats;
 };
 
-//! Every event that somebody listened to or emitted, by name and phase.
+//! Every event that somebody listened to or that was heard, by name.
 auto ListEvents(lua_State* state) -> std::vector<EventOverview>;
 
 auto QueueEngineEvent(lua_State* state, std::string_view event_name,

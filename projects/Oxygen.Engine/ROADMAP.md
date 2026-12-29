@@ -476,7 +476,6 @@ Lua scripts: their API, their life and their errors.
 | [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
 | [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
 | [#264] | 🐞  | Bug  | Any text is taken for a material                                                  |
-| [#265] | 🐞  | Bug  | An event listener is deaf in every phase but one                                  |
 | [#270] | 🐞  | Bug  | Physics has no type definitions                                                   |
 | [#271] | 🐞  | Bug  | A script cannot hide a node, make it a root or place an instance                  |
 | [#272] | 🐞  | Bug  | Scripts can change the content of the game                                        |
@@ -1861,7 +1860,6 @@ original text is in Git:
 [#261]: https://github.com/abdes/DroidNet/issues/261
 [#263]: https://github.com/abdes/DroidNet/issues/263
 [#264]: https://github.com/abdes/DroidNet/issues/264
-[#265]: https://github.com/abdes/DroidNet/issues/265
 [#267]: https://github.com/abdes/DroidNet/issues/267
 [#268]: https://github.com/abdes/DroidNet/issues/268
 [#269]: https://github.com/abdes/DroidNet/issues/269

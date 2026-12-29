@@ -158,9 +158,9 @@ a deterministic order.
 
 ```text
 EventRuntime
-  ├── buckets: event_name → phase_name → EventBucket
-  │                                       └── sorted EventListener[]
-  ├── id_map:  listener_id → ListenerLocation
+  ├── buckets: event_name → EventBucket
+  │                          └── sorted EventListener[], each with a phase or none
+  ├── id_map:  listener_id → event_name
   ├── queue:   QueuedEvent[]
   └── stats:   event_name → EventStats
 ```

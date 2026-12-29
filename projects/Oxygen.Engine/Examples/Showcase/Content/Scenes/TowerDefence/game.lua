@@ -203,7 +203,7 @@ function Game:build(cell, kind)
   if tower then
     self.gold -= cost
     _G.td.towers[tower] = { kind = kind, level = 1, worth = cost }
-    oxygen.events.emit("td.built", { place = cell }, { phase = "gameplay" })
+    oxygen.events.emit("td.built", { place = cell })
   end
   return tower ~= nil
 end
@@ -229,8 +229,7 @@ function Game:make_better(tower)
   else
     tower:surfaces(if is_cannon then params.barrel else params.roof).material = params.flame
   end
-  oxygen.events.emit("td.better", { place = tower.local_position },
-    { phase = "gameplay" })
+  oxygen.events.emit("td.better", { place = tower.local_position })
   return true
 end
 
@@ -366,8 +365,7 @@ function Game:finish_wave()
     self.params.house:surfaces(self.params.stripes).material = self.params.gold
     log.info("[tower-defence] the lighthouse is golden")
   end
-  oxygen.events.emit("td.cheer", { count = if is_last then 16 else 2 + self.wave },
-    { phase = "gameplay" })
+  oxygen.events.emit("td.cheer", { count = if is_last then 16 else 2 + self.wave })
 end
 
 function Game:run_waves(dt)
@@ -504,7 +502,6 @@ function Game:listen()
       log.info("[tower-defence] it plays by itself")
     end)
   end
-  -- These are heard in gameplay, so whoever sends them in scene mutation says so.
   -- Bots that fall one right after the other are worth more and more.
   oxygen.events.on("td.fallen", function(bot)
     self.combo = if self.combo_left > 0.0 then math.min(COMBO.most, self.combo + 1) else 0

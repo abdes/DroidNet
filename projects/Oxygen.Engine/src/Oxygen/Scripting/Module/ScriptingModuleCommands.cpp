@@ -39,6 +39,7 @@
 #include <Oxygen/Scripting/Bindings/ApiSearch.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
+#include <Oxygen/Scripting/Bindings/ScriptPhase.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Scripting/Monitor/ApiCallWatcher.h>
@@ -514,25 +515,29 @@ auto ScriptingModule::EventsText(const std::string_view name) const
     if (++rows > kMostRows) {
       return text + "... and more; give a part of the name\n";
     }
-    text += fmt::format("{} in {}: heard {} time(s), failed {}\n",
-      name_of_event, event.phase, event.stats.fired, event.stats.errors);
+    text += fmt::format("{}: heard {} time(s), failed {}\n", name_of_event,
+      event.stats.fired, event.stats.errors);
     if (event.listeners.empty()) {
       text += "    nobody listens\n";
     }
-    for (const auto owner : std::span(event.listeners)
+    for (const auto& [owner, phase] : std::span(event.listeners)
            .first(std::min(event.listeners.size(), kMostRows))) {
+      const auto only = phase
+        ? fmt::format(", only in {}", bindings::NameOfPhase(*phase))
+        : std::string {};
       const auto instance = std::ranges::find(
         slot_runtimes_, owner, [](const auto& entry) -> uint64_t {
           return entry.second.event_owner_id;
         });
       if (owner == console_owner_id_ && owner != 0) {
-        text += "    the console\n";
+        text += fmt::format("    the console{}\n", only);
       } else if (owner == 0 || instance == slot_runtimes_.end()) {
-        text += "    no script in particular\n";
+        text += fmt::format("    no script in particular{}\n", only);
       } else {
         const auto& state = instance->second;
-        text += fmt::format("    {}  {}\n",
-          FormatSlot(state.node_name, state.slot_index), state.source_name);
+        text += fmt::format("    {}  {}{}\n",
+          FormatSlot(state.node_name, state.slot_index), state.source_name,
+          only);
       }
     }
   }
