@@ -530,7 +530,8 @@ namespace {
     { .name = "ScriptSlotRef", .definition = "{ index: number }" },
     {
       .name = "ScriptParamValue",
-      .definition = "boolean | number | string | vector | { number }",
+      .definition = "boolean | number | string | vector | { number } | "
+                    "InputAction | InputContext",
     },
   });
 

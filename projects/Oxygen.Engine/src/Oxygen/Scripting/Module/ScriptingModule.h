@@ -36,6 +36,7 @@
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
+#include <Oxygen/Scripting/Input/ActionEdges.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
@@ -480,6 +481,7 @@ private:
   int input_bridge_log_verbosity_ { 2 };
   std::vector<bindings::contracts::ScriptBindingPackPtr> binding_packs_;
   input::InputScriptEventBridge input_event_bridge_ {};
+  input::StepEdges step_edges_;
   std::unique_ptr<ScriptSourceReload> source_reload_;
   InstanceMap slot_runtimes_;
   //! Active slots in instance order once sorted: execution order, then node

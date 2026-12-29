@@ -184,32 +184,6 @@ namespace {
     return PushStarted(state, true);
   }
 
-  auto AssetsLoadInputActionAsync(lua_State* state) -> int
-  {
-    const auto key = RequireAssetGuid(state, kKeyIndex);
-    auto load = BeginLoad(state, "load_input_action_async");
-    if (!load.has_value()) {
-      return PushStarted(state, false);
-    }
-    // The loader reads an action only with a context that maps it, so this
-    // finds an action that is in memory already.
-    OnLoaded(std::move(*load), PushInputActionAsset)(
-      GetAssetLoader(state)->GetInputActionAsset(key));
-    return PushStarted(state, true);
-  }
-
-  auto AssetsLoadInputMappingContextAsync(lua_State* state) -> int
-  {
-    const auto key = RequireAssetGuid(state, kKeyIndex);
-    auto load = BeginLoad(state, "load_input_mapping_context_async");
-    if (!load.has_value()) {
-      return PushStarted(state, false);
-    }
-    GetAssetLoader(state)->StartLoadInputMappingContextAsset(
-      key, OnLoaded(std::move(*load), PushInputMappingContextAsset));
-    return PushStarted(state, true);
-  }
-
   constexpr auto kAsyncFunctions = std::to_array<BindingFunction>({
     {
       .name = "load_texture_async",
@@ -247,19 +221,6 @@ namespace {
       .function = AssetsLoadScriptAsync,
       .signature
       = "(guid: string, callback: (asset: ScriptAsset?) -> ()) -> boolean",
-    },
-    {
-      .name = "load_input_action_async",
-      .function = AssetsLoadInputActionAsync,
-      .signature
-      = "(guid: string, callback: (asset: InputActionAsset?) -> ()) -> boolean",
-    },
-    {
-      .name = "load_input_mapping_context_async",
-      .function = AssetsLoadInputMappingContextAsync,
-      .signature
-      = "(guid: string, callback: (asset: InputMappingContextAsset?) -> ()) -> "
-        "boolean",
     },
   });
 } // namespace

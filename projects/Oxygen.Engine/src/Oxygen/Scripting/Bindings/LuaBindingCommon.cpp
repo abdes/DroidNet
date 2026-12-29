@@ -16,7 +16,11 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/ScriptAsset.h>
+#include <Oxygen/Scripting/Api/Input/Actions.h>
+#include <Oxygen/Scripting/Api/Input/Contexts.h>
+#include <Oxygen/Scripting/Api/Input/Handles.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 
 namespace oxygen::scripting::bindings {
@@ -28,6 +32,7 @@ namespace {
   struct LuaRuntimeContext {
     observer_ptr<engine::FrameContext> frame_context;
     observer_ptr<IAsyncEngine> engine;
+    observer_ptr<const input::StepEdges> step_edges;
   };
 
   void LuaRuntimeContextDtor(lua_State* /*state*/, void* p)
@@ -138,6 +143,45 @@ auto GetActiveEngine(lua_State* state) noexcept -> observer_ptr<IAsyncEngine>
   return runtime_context->engine;
 }
 
+auto SetStepEdges(lua_State* state,
+  const observer_ptr<const input::StepEdges> edges) noexcept -> void
+{
+  if (const auto runtime_context = EnsureRuntimeContext(state);
+    runtime_context != nullptr) {
+    runtime_context->step_edges = edges;
+  }
+}
+
+auto GetStepEdges(lua_State* state) noexcept
+  -> observer_ptr<const input::StepEdges>
+{
+  const auto runtime_context = FindRuntimeContext(state);
+  return runtime_context != nullptr ? runtime_context->step_edges : nullptr;
+}
+
+namespace {
+
+  //! An action and a set of keys are things. Other assets are the text that
+  //! every function of `oxygen.assets` takes.
+  auto PushAssetParam(lua_State* state, const data::ScriptAssetParam& param)
+    -> void
+  {
+    using api::input::InputAction;
+    using api::input::InputContext;
+    if (param.key.IsNil()) {
+      lua_pushnil(state);
+    } else if (param.asset_type == data::AssetType::kInputAction) {
+      bridge::Handle<InputAction>::Push(state, InputAction { param.key });
+    } else if (param.asset_type == data::AssetType::kInputMappingContext) {
+      bridge::Handle<InputContext>::Push(state, InputContext { param.key });
+    } else {
+      const auto text = data::to_string(param.key);
+      lua_pushlstring(state, text.c_str(), text.size());
+    }
+  }
+
+} // namespace
+
 auto PushScriptParam(lua_State* state, const data::ScriptParam& param) -> int
 {
   std::visit(
@@ -166,14 +210,7 @@ auto PushScriptParam(lua_State* state, const data::ScriptParam& param) -> int
         lua_pushnumber(state, value.w);
         lua_rawseti(state, -2, 4);
       } else if constexpr (std::is_same_v<T, data::ScriptAssetParam>) {
-        // Asset references reach scripts as the GUID text every
-        // `oxygen.assets` load function accepts.
-        if (value.key.IsNil()) {
-          lua_pushnil(state);
-        } else {
-          const auto text = data::to_string(value.key);
-          lua_pushlstring(state, text.c_str(), text.size());
-        }
+        PushAssetParam(state, value);
       } else {
         // An index alone names no node: script instances push the node the
         // slot's parameter is bound to (ScriptingComponent::BindNodeParameter).

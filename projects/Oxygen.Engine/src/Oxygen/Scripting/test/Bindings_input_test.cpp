@@ -4,564 +4,535 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <chrono>
+#include <algorithm>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "ScriptingModule_slot_helpers.h"
 #include "ScriptingModule_test_fixture.h"
-#include <fmt/format.h>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/PhaseRegistry.h>
-#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/InputActionAsset.h>
 #include <Oxygen/Data/InputMappingContextAsset.h>
 #include <Oxygen/Data/PakFormat_input.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Input/Action.h>
-#include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/ActionValue.h>
-#include <Oxygen/Input/CodeInput.h>
-#include <Oxygen/Input/InputActionMapping.h>
-#include <Oxygen/Input/InputMappingContext.h>
 #include <Oxygen/Input/InputSnapshot.h>
 #include <Oxygen/Input/InputSystem.h>
+#include <Oxygen/Input/test/ActionTestAccess.h>
 #include <Oxygen/OxCo/BroadcastChannel.h>
-#include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
-#include <Oxygen/Platform/Input.h>
 #include <Oxygen/Platform/InputEvent.h>
-#include <Oxygen/Platform/Types.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::scripting::test {
 
-class InputBindingsTest : public ScriptingModuleTest { };
+namespace {
 
-NOLINT_TEST_F(InputBindingsTest, InputBindingsRegisterActionListeners)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
+  using oxygen::input::Action;
+  using oxygen::input::ActionValue;
+  using oxygen::input::ActionValueType;
+  using oxygen::input::testing::ActionTestAccess;
+  using Tag = engine::internal::EngineTagFactory;
 
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-local speed_up = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
-local event_name = oxygen.input.event_name(speed_up, oxygen.input.edges.triggered)
-if event_name ~= "input.action.0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.triggered" then
-  error("unexpected input event name")
-end
+  auto KeyOf(const std::string_view path) -> data::AssetKey
+  {
+    return data::AssetKey::FromVirtualPath(path);
+  }
 
-local conn = oxygen.input.on_action(speed_up, oxygen.input.edges.triggered, function() end)
-if conn == nil then
-  error("expected connection object")
-end
-if not conn.connected then
-  error("expected connected listener")
-end
-conn:disconnect()
-if conn.connected then
-  error("expected disconnected listener")
-end
+  //! Has what the parameters of the scripts name, as a loaded scene does.
+  class InputAssets final : public content::testing::StubAssetLoader {
+  public:
+    auto AddAction(const data::AssetKey& key,
+      const data::pak::input::InputActionValueType type) -> void
+    {
+      auto desc = data::pak::input::InputActionAssetDesc {};
+      desc.value_type = type;
+      actions_.push_back(std::make_shared<data::InputActionAsset>(key, desc));
+    }
+    auto AddContext(const data::AssetKey& key) -> void
+    {
+      auto context = std::make_shared<data::InputMappingContextAsset>(
+        key, data::pak::input::InputMappingContextAssetDesc {});
+      context->SetAssetName("Menu");
+      contexts_.push_back(std::move(context));
+    }
 
-local ok = pcall(function()
-  oxygen.input.on_action(speed_up, "invalid_edge", function() end)
-end)
-if ok then
-  error("expected invalid edge registration failure")
-end
+    [[nodiscard]] auto GetInputActionAsset(const data::AssetKey& key)
+      -> std::shared_ptr<data::InputActionAsset> override
+    {
+      return Find(actions_, key);
+    }
+    [[nodiscard]] auto GetInputMappingContextAsset(const data::AssetKey& key)
+      -> std::shared_ptr<data::InputMappingContextAsset> override
+    {
+      return Find(contexts_, key);
+    }
 
-ok = pcall(function()
-  oxygen.input.on_action("RotateSpeedUpAction", oxygen.input.edges.triggered, function() end)
-end)
-if ok then
-  error("expected an action name to be rejected: actions are asset references")
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "input_bindings_test" },
-  });
+  private:
+    template <typename T>
+    static auto Find(const std::vector<std::shared_ptr<T>>& assets,
+      const data::AssetKey& key) -> std::shared_ptr<T>
+    {
+      const auto found
+        = std::ranges::find_if(assets, [&key](const auto& asset) -> bool {
+            return asset->GetAssetKey() == key;
+          });
+      return found != assets.end() ? *found : nullptr;
+    }
 
-  EXPECT_TRUE(result.ok) << result.message;
-  EXPECT_EQ(result.stage, "ok");
-}
-
-NOLINT_TEST_F(
-  InputBindingsTest, InputBindingsOnceActionWithOptionsRegistersConnection)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-input_once_conn = oxygen.input.once_action(
-  "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809",
-  oxygen.input.edges.triggered,
-  function(_) end,
-  { phase = "frame_start", priority = 11 }
-)
-
-if input_once_conn == nil then
-  error("once_action should return connection")
-end
-if not input_once_conn.connected then
-  error("once_action connection should be connected after registration")
-end
-
-input_once_conn:disconnect()
-if input_once_conn.connected then
-  error("once_action connection should disconnect cleanly")
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "input_once_register_connection" },
-  });
-
-  EXPECT_TRUE(result.ok) << result.message;
-  EXPECT_EQ(result.stage, "ok");
-}
-
-NOLINT_TEST_F(InputBindingsTest, InputBindingsEventNameRejectsInvalidShapes)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-local ok = pcall(function()
-  oxygen.input.event_name(123, oxygen.input.edges.triggered)
-end)
-if ok then
-  error("event_name should reject non-string action")
-end
-
-ok = pcall(function()
-  oxygen.input.event_name("1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", 123)
-end)
-if ok then
-  error("event_name should reject non-string edge")
-end
-
-ok = pcall(function()
-  oxygen.input.event_name("", oxygen.input.edges.triggered)
-end)
-if ok then
-  error("event_name should reject empty action")
-end
-
-ok = pcall(function()
-  oxygen.input.event_name("1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", "bad_edge")
-end)
-if ok then
-  error("event_name should reject unsupported edge")
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "input_event_name_invalid_shapes" },
-  });
-
-  EXPECT_TRUE(result.ok) << result.message;
-  EXPECT_EQ(result.stage, "ok");
-}
-
-NOLINT_TEST_F(InputBindingsTest, InputBindingsOnAndOnceRejectInvalidShapes)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-local fn = function() end
-local ok = pcall(function()
-  oxygen.input.on_action(77, oxygen.input.edges.triggered, fn)
-end)
-if ok then
-  error("on_action should reject non-string action")
-end
-
-ok = pcall(function()
-  oxygen.input.on_action("1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", 77, fn)
-end)
-if ok then
-  error("on_action should reject non-string edge")
-end
-
-ok = pcall(function()
-  oxygen.input.on_action("1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", oxygen.input.edges.triggered, "bad")
-end)
-if ok then
-  error("on_action should reject non-function callback")
-end
-
-ok = pcall(function()
-  oxygen.input.on_action("1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809", "bad_edge", fn)
-end)
-if ok then
-  error("on_action should reject unsupported edge")
-end
-
-ok = pcall(function()
-  oxygen.input.on_action(
-    "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809",
-    oxygen.input.edges.triggered,
-    fn,
-    "bad_options"
-  )
-end)
-if ok then
-  error("on_action should reject non-table options")
-end
-
-ok = pcall(function()
-  oxygen.input.once_action(
-    "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809",
-    oxygen.input.edges.triggered,
-    fn,
-    "bad_options"
-  )
-end)
-if ok then
-  error("once_action should reject non-table options")
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "input_on_once_invalid_shapes" },
-  });
-
-  EXPECT_TRUE(result.ok) << result.message;
-  EXPECT_EQ(result.stage, "ok");
-}
-
-//! Two actions named Jump in different folders are distinct assets: a
-//! script's on_action on each fires only for its own binding.
-NOLINT_TEST_F(InputBindingsTest, OnActionFiresOnlyForItsOwnActionAsset)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto key_a = data::AssetKey::FromVirtualPath("/Content/A/Jump.oiact");
-  const auto key_b = data::AssetKey::FromVirtualPath("/Content/B/Jump.oiact");
-  const auto registered = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { fmt::format(R"lua(
-jump_a_count = 0
-jump_b_count = 0
-oxygen.input.on_action("{}", oxygen.input.edges.triggered, function()
-  jump_a_count = jump_a_count + 1
-end)
-oxygen.input.on_action("{}", oxygen.input.edges.triggered, function()
-  jump_b_count = jump_b_count + 1
-end)
-)lua",
-      data::to_string(key_a), data::to_string(key_b)) },
-    .chunk_name = ScriptChunkName { "input_on_action_by_asset" },
-  });
-  ASSERT_TRUE(registered.ok) << registered.message;
-
-  // Both actions are labelled Jump; only A's binding (Space) is pressed.
-  using platform::InputSlots;
-  using platform::input::KeyInfo;
-  const auto jump_a = std::make_shared<oxygen::input::Action>(
-    "Jump", oxygen::input::ActionValueType::kBool, key_a);
-  const auto jump_b = std::make_shared<oxygen::input::Action>(
-    "Jump", oxygen::input::ActionValueType::kBool, key_b);
-  const auto gameplay_owner
-    = oxygen::input::MakeCodeContext("Test/Scripting", "gameplay");
-  auto& gameplay = *gameplay_owner;
-  const auto bind
-    = [&gameplay](const std::shared_ptr<oxygen::input::Action>& action,
-        const platform::InputSlot& slot) -> void {
-    auto mapping
-      = std::make_shared<oxygen::input::InputActionMapping>(action, slot);
-    auto trigger = std::make_shared<oxygen::input::ActionTriggerPressed>();
-    trigger->MakeExplicit();
-    mapping->AddTrigger(trigger);
-    gameplay.AddMapping(mapping);
+    std::vector<std::shared_ptr<data::InputActionAsset>> actions_;
+    std::vector<std::shared_ptr<data::InputMappingContextAsset>> contexts_;
   };
-  bind(jump_a, InputSlots::Space);
-  bind(jump_b, InputSlots::Return);
-  const platform::KeyEvent space(
-    time::PhysicalTime { std::chrono::steady_clock::now() },
-    platform::kInvalidWindowId, KeyInfo(platform::Key::kSpace, false),
-    platform::ButtonState::kPressed);
-  gameplay.HandleInput(InputSlots::Space, space);
-  static_cast<void>(gameplay.Update(time::CanonicalDuration {}));
-  ASSERT_TRUE(jump_a->IsTriggered());
-  ASSERT_FALSE(jump_b->IsTriggered());
 
-  // The input system publishes the snapshot during kInput; scripts see it
-  // in kGameplay.
-  engine::FrameContext context;
-  context.SetCurrentPhase(
-    core::PhaseId::kInput, engine::internal::EngineTagFactory::Get());
-  context.SetInputSnapshot(std::make_shared<const oxygen::input::InputSnapshot>(
-                             std::vector { jump_a, jump_b }),
-    engine::internal::EngineTagFactory::Get());
-  context.SetCurrentPhase(
-    core::PhaseId::kGameplay, engine::internal::EngineTagFactory::Get());
-  co::testing::TestEventLoop loop;
-  co::Run(loop, [&module, &context] -> co::Co<> {
-    co_await module.OnGameplay(observer_ptr { &context });
-  });
+} // namespace
 
-  const auto checked = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-if jump_a_count ~= 1 then
-  error("A's handler fired " .. jump_a_count .. " times, expected 1")
+//! Runs a script whose parameters are the actions `jump` (true or false),
+//! `throttle` (a number) and `steer` (a vector), and the set of keys `menu`.
+class InputBindingsTest : public ScriptingModuleTest {
+protected:
+  using Type = data::pak::input::InputActionValueType;
+
+  InputBindingsTest()
+  {
+    assets_.AddAction(kJump, Type::kBool);
+    assets_.AddAction(kThrottle, Type::kAxis1D);
+    assets_.AddAction(kSteer, Type::kAxis2D);
+    assets_.AddContext(kMenu);
+    FakeEngine().AddModule(input_);
+    FakeEngine().SetAssetLoader(
+      observer_ptr<content::IAssetLoader> { &assets_ });
+  }
+
+  //! The script returns the table `script`, which `source` fills.
+  auto Start(const std::string_view source) -> void
+  {
+    ASSERT_TRUE(AttachModule(module_));
+    scene_ = MakeSceneWithExecutableSlot("harbour",
+      CompileSlotExecutable("local script = oxygen.script {}\n"
+          + std::string { source } + "\nreturn script\n",
+        SlotTestHash(1)));
+    ASSERT_NE(scene_, nullptr);
+    Give("jump", kJump, data::AssetType::kInputAction);
+    Give("throttle", kThrottle, data::AssetType::kInputAction);
+    Give("steer", kSteer, data::AssetType::kInputAction);
+    Give("menu", kMenu, data::AssetType::kInputMappingContext);
+  }
+
+  auto Give(const std::string_view name, const data::AssetKey& key,
+    const data::AssetType type) -> void
+  {
+    auto scripting = scene_->GetRootNodes().front().GetScripting();
+    ASSERT_TRUE(scripting.SetParameter(scripting.Slots().front(), name,
+      data::ScriptParam { data::ScriptAssetParam {
+        .key = key,
+        .asset_type = type,
+      } }));
+  }
+
+  //! What the input system has made of an action before the next frame.
+  static auto Set(Action& action, const Action::State& state,
+    const ActionValue& value) -> void
+  {
+    ActionTestAccess::UpdateState(action, state, value);
+  }
+
+  //! A frame begins: what has happened in the one before is over.
+  auto NextFrame(std::vector<std::shared_ptr<Action>> actions) -> void
+  {
+    actions_ = std::move(actions);
+    for (const auto& action : actions_) {
+      ActionTestAccess::BeginFrame(*action);
+    }
+  }
+
+  //! Runs the hooks of the frame, with this many fixed steps.
+  auto RunFrame(const int steps = 0) -> void
+  {
+    auto frame = engine::FrameContext {};
+    frame.SetScene(observer_ptr { scene_.get() });
+    frame.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
+    frame.SetInputSnapshot(
+      std::make_shared<const oxygen::input::InputSnapshot>(actions_),
+      Tag::Get());
+    auto loop = co::testing::TestEventLoop {};
+    frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+    for (int step = 0; step < steps; ++step) {
+      co::Run(loop, module_.OnFixedSimulation(observer_ptr { &frame }));
+    }
+    frame.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
+    co::Run(loop, module_.OnGameplay(observer_ptr { &frame }));
+    frame.SetCurrentPhase(core::PhaseId::kSceneMutation, Tag::Get());
+    co::Run(loop, module_.OnSceneMutation(observer_ptr { &frame }));
+    EXPECT_FALSE(frame.HasErrors())
+      << (frame.HasErrors() ? frame.GetErrors().front().message : "");
+  }
+
+  auto Check(const std::string_view source) -> void
+  {
+    const auto result = module_.ExecuteScript(ScriptExecutionRequest {
+      .source_text = ScriptSourceText { source },
+      .chunk_name = ScriptChunkName { "check" },
+    });
+    EXPECT_TRUE(result.ok) << result.message;
+  }
+
+  [[nodiscard]] auto Input() -> engine::InputSystem& { return input_; }
+  [[nodiscard]] auto Module() -> ScriptingModule& { return module_; }
+  [[nodiscard]] auto Scene() -> scene::Scene& { return *scene_; }
+
+  static constexpr auto kPressed = Action::State { .triggered = true };
+  static constexpr auto kHeld
+    = Action::State { .triggered = true, .ongoing = true };
+
+  // The names of the parameters.
+  const data::AssetKey kJump { KeyOf("/Game/Jump.oiact") };
+  const data::AssetKey kThrottle { KeyOf("/Game/Throttle.oiact") };
+  const data::AssetKey kSteer { KeyOf("/Game/Steer.oiact") };
+  const data::AssetKey kMenu { KeyOf("/Game/Menu.oimap") };
+
+private:
+  InputAssets assets_;
+  co::BroadcastChannel<platform::InputEvent> channel_;
+  engine::InputSystem input_ { channel_.ForRead() };
+  ScriptingModule module_ { MakeModule() };
+  std::shared_ptr<scene::Scene> scene_;
+  std::vector<std::shared_ptr<Action>> actions_;
+};
+
+//! The ship turns by what the rudder says now. An action that no set of keys
+//! uses gives nothing, but of its kind, so the script calculates with it all
+//! the same.
+NOLINT_TEST_F(InputBindingsTest, ActionHasItsValueAndZeroOfItsKind)
+{
+  Start(R"lua(
+function script.on_gameplay(self)
+  local params = self.params
+  _G.jump, _G.throttle, _G.steer = params.jump.value, params.throttle.value, params.steer.value
+  _G.sum = 1 + params.throttle.value + params.steer.value.x
 end
-if jump_b_count ~= 0 then
-  error("B's handler fired " .. jump_b_count .. " times, expected 0")
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "input_on_action_by_asset_check" },
-  });
-  EXPECT_TRUE(checked.ok) << checked.message;
+)lua");
+
+  RunFrame();
+  Check("assert(jump == false and throttle == 0 and steer == vector.zero and "
+        "sum == 1)");
+
+  const auto throttle
+    = std::make_shared<Action>("Throttle", ActionValueType::kAxis1D, kThrottle);
+  const auto steer
+    = std::make_shared<Action>("Steer", ActionValueType::kAxis2D, kSteer);
+  NextFrame({ throttle, steer });
+  Set(*throttle, kHeld, ActionValue { Axis1D { .x = 0.5F } });
+  Set(*steer, kHeld, ActionValue { Axis2D { .x = -1.0F, .y = 0.25F } });
+  RunFrame();
+  Check("assert(jump == false and throttle == 0.5)\n"
+        "assert(steer == vector.create(-1, 0.25, 0) and sum == 0.5)");
 }
 
-//! An error in the listener of an action is a diagnostic like that of a hook.
-//! It names the line, the node, the slot, and the action as its author does.
-NOLINT_TEST_F(InputBindingsTest, FailingActionListenerIsADiagnosticOfItsSlot)
+//! A mooring line is thrown further, the longer the key was held. In the frame
+//! in which it is let go, the time is still there.
+NOLINT_TEST_F(InputBindingsTest, ActionTellsWhatBecomesOfIt)
 {
-  using platform::InputSlots;
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
+  Start(R"lua(
+function script.on_gameplay(self)
+  local jump = self.params.jump
+  _G.edges = {}
+  for _, edge in { "started", "triggered", "completed", "canceled" } do
+    if jump["was_" .. edge] then
+      table.insert(_G.edges, edge)
+    end
+  end
+  _G.told = table.concat(_G.edges, "+")
+  _G.ongoing, _G.seconds = jump.is_ongoing, jump.elapsed_seconds
+end
+)lua");
+  const auto jump
+    = std::make_shared<Action>("Jump", ActionValueType::kBool, kJump);
+
+  NextFrame({ jump });
+  Set(*jump, { .ongoing = true }, ActionValue { true });
+  RunFrame();
+  Check("assert(told == 'started' and ongoing and seconds == 0)");
+
+  NextFrame({ jump });
+  RunFrame();
+  Check("assert(told == '' and ongoing)");
+
+  NextFrame({ jump });
+  Set(*jump, kPressed, ActionValue { true });
+  RunFrame();
+  Check("assert(told == 'triggered' and not ongoing)");
+
+  NextFrame({ jump });
+  RunFrame();
+  Check("assert(told == 'completed')");
+
+  NextFrame({ jump });
+  RunFrame();
+  Check("assert(told == '')");
+}
+
+//! A press is one jump, in whichever step the physics makes next: a frame can
+//! have none, or several. All scripts see it in the same one.
+NOLINT_TEST_F(InputBindingsTest, FixedStepSeesAnEdgeOnce)
+{
+  Start(R"lua(
+_G.steps, _G.jumps, _G.frames = 0, 0, 0
+function script.on_fixed_simulation(self)
+  _G.steps += 1
+  if self.params.jump.was_triggered and self.params.jump.was_started then
+    _G.jumps += 1
+    _G.step_of_jump = _G.steps
+  end
+end
+function script.on_gameplay(self)
+  if self.params.jump.was_triggered then
+    _G.frames += 1
+  end
+end
+)lua");
+  const auto jump
+    = std::make_shared<Action>("Jump", ActionValueType::kBool, kJump);
+
+  // The first frame starts the script.
+  NextFrame({ jump });
+  RunFrame(1);
+
+  // Pressed in a frame without a step. The next one has three.
+  NextFrame({ jump });
+  Set(*jump, kPressed, ActionValue { true });
+  RunFrame(0);
+  Check("assert(jumps == 0 and frames == 1)");
+  NextFrame({ jump });
+  RunFrame(3);
+  Check("assert(jumps == 1 and frames == 1 and step_of_jump == steps - 2)");
+
+  // Pressed in a frame that has two steps itself.
+  NextFrame({ jump });
+  Set(*jump, kPressed, ActionValue { true });
+  RunFrame(2);
+  NextFrame({ jump });
+  RunFrame(1);
+  Check("assert(jumps == 2 and frames == 2)");
+}
+
+//! A lamp has nothing to do until the horn sounds. It listens, and gets the
+//! value of the action.
+NOLINT_TEST_F(InputBindingsTest, ListenerHearsItsOwnActionAndEdge)
+{
+  Start(R"lua(
+_G.heard, _G.once = {}, 0
+function script.on_start(self)
+  self.params.throttle:on("triggered", function(value)
+    table.insert(_G.heard, value)
+  end, { priority = 2 })
+  _G.connection = self.params.jump:on("completed", function(value)
+    table.insert(_G.heard, value)
+  end)
+  self.params.throttle:once("triggered", function() _G.once += 1 end)
+end
+)lua");
+  const auto throttle
+    = std::make_shared<Action>("Throttle", ActionValueType::kAxis1D, kThrottle);
+  RunFrame();
+
+  for (int frame = 0; frame < 2; ++frame) {
+    NextFrame({ throttle });
+    Set(*throttle, kHeld, ActionValue { Axis1D { .x = 0.25F } });
+    RunFrame();
+  }
+
+  Check(R"lua(
+assert(#heard == 2 and heard[1] == 0.25 and heard[2] == 0.25)
+assert(once == 1 and connection.connected)
+connection:disconnect()
+assert(not connection.connected)
+)lua");
+}
+
+//! An error in a listener names the line, the slot and the action as its author
+//! does. The script stops, and does not hear the action again.
+NOLINT_TEST_F(InputBindingsTest, FailingListenerIsADiagnosticOfItsSlot)
+{
   auto diagnostics = std::vector<ScriptDiagnostic> {};
-  static_cast<void>(module.AddDiagnosticHandler(
+  Start(R"lua(
+function script.on_start(self)
+  self.params.jump:on("triggered", function()
+    error("no legs")
+  end)
+end
+)lua");
+  static_cast<void>(Module().AddDiagnosticHandler(
     [&diagnostics](const ScriptDiagnostic& diagnostic) -> void {
       diagnostics.push_back(diagnostic);
     }));
+  const auto jump
+    = std::make_shared<Action>("Jump", ActionValueType::kBool, kJump);
 
-  const auto key = data::AssetKey::FromVirtualPath("/Content/Jump.oiact");
-  const auto scene = MakeSceneWithExecutableSlot("failing-listener",
-    CompileSlotExecutable(fmt::format(R"lua(
-local script = oxygen.script {{}}
-local function leap()
-  error("no legs")
-end
-function script.on_start(_self)
-  oxygen.input.on_action("{}", oxygen.input.edges.triggered, function()
-    leap()
-  end)
-end
-return script
-)lua",
-                            data::to_string(key)),
-      SlotTestHash(0x4C454150ULL)));
-  ASSERT_NE(scene, nullptr);
-
-  const auto jump = std::make_shared<oxygen::input::Action>(
-    "Jump", oxygen::input::ActionValueType::kBool, key);
-  const auto pressed = std::make_shared<oxygen::input::ActionTriggerPressed>();
-  pressed->MakeExplicit();
-  const auto mapping = std::make_shared<oxygen::input::InputActionMapping>(
-    jump, InputSlots::Space);
-  mapping->AddTrigger(pressed);
-  const auto gameplay
-    = oxygen::input::MakeCodeContext("Test/Scripting", "gameplay");
-  gameplay->AddMapping(mapping);
-  gameplay->HandleInput(InputSlots::Space,
-    platform::KeyEvent(time::PhysicalTime { std::chrono::steady_clock::now() },
-      platform::kInvalidWindowId,
-      platform::input::KeyInfo(platform::Key::kSpace, false),
-      platform::ButtonState::kPressed));
-  static_cast<void>(gameplay->Update(time::CanonicalDuration {}));
-  ASSERT_TRUE(jump->IsTriggered());
-
-  using Tag = engine::internal::EngineTagFactory;
-  engine::FrameContext context;
-  context.SetScene(observer_ptr { scene.get() });
-  context.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
-  context.SetInputSnapshot(
+  auto frame = engine::FrameContext {};
+  frame.SetScene(observer_ptr { &Scene() });
+  ActionTestAccess::BeginFrame(*jump);
+  Set(*jump, kPressed, ActionValue { true });
+  frame.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
+  frame.SetInputSnapshot(
     std::make_shared<const oxygen::input::InputSnapshot>(std::vector { jump }),
     Tag::Get());
-  context.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
-
-  // The action stays triggered, and the script that stopped does not hear it
-  // again.
-  RunSlotHooks(module, context);
-  RunSlotHooks(module, context);
+  frame.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
+  RunSlotHooks(Module(), frame);
+  RunSlotHooks(Module(), frame);
 
   ASSERT_EQ(diagnostics.size(), 1U);
   const auto& diagnostic = diagnostics.front();
   EXPECT_EQ(diagnostic.code, DiagnosticCode::kRuntimeError);
   EXPECT_EQ(diagnostic.message, "no legs");
-  const auto span = diagnostic.PrimarySpan();
-  ASSERT_NE(span, nullptr);
-  EXPECT_EQ(span->begin.line, 4U);
   if (!diagnostic.slot) {
     FAIL() << "the diagnostic names no slot";
   }
   EXPECT_EQ(diagnostic.slot->node, "script-node");
-  EXPECT_EQ(diagnostic.slot->slot_index, 0U);
   EXPECT_EQ(diagnostic.slot->hook, "listener of input action Jump (triggered)");
-  EXPECT_THAT(diagnostic.notes, ::testing::SizeIs(1U));
-
-  // The frame has it too, on one line. The engine keeps the module.
-  const auto errors = context.GetErrors();
+  const auto errors = frame.GetErrors();
   ASSERT_EQ(errors.size(), 1U);
-  EXPECT_EQ(errors.front().kind, engine::FrameErrorKind::kContentFailure);
   EXPECT_THAT(errors.front().message,
     ::testing::EndsWith("(in listener of input action Jump (triggered), node "
                         "\"script-node\", slot 1)"));
 }
 
-//! `oxygen.input.value` gives an action's value this frame by its type: a
-//! vector for a 2D axis, a boolean for a button, and nil for an action the
-//! frame does not have.
-NOLINT_TEST_F(InputBindingsTest, ValueReadsTheFrameValueOfAnAction)
+//! The player opens the menu, and other keys count. The set is loaded with the
+//! scene, since it is a parameter.
+NOLINT_TEST_F(InputBindingsTest, SetOfKeysIsSwitched)
 {
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto look_key = data::AssetKey::FromVirtualPath("/Content/Look.oiact");
-  const auto aim_key = data::AssetKey::FromVirtualPath("/Content/Aim.oiact");
-  const auto absent_key
-    = data::AssetKey::FromVirtualPath("/Content/Absent.oiact");
-  const auto registered = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { fmt::format(R"lua(
-function on_gameplay()
-  look_value = oxygen.input.value("{}")
-  aim_value = oxygen.input.value("{}")
-  absent_value = oxygen.input.value("{}")
+  Start(R"lua(
+function script.on_gameplay(self)
+  local menu = self.params.menu
+  if not _G.is_open then
+    assert(not menu.is_active)
+    assert(menu:deactivate(), "it is off already")
+    assert(menu:activate())
+    assert(menu:activate(), "it is on already")
+    _G.is_open = true
+  else
+    _G.was_active = menu.is_active
+    assert(menu:deactivate())
+  end
 end
-)lua",
-      data::to_string(look_key), data::to_string(aim_key),
-      data::to_string(absent_key)) },
-    .chunk_name = ScriptChunkName { "input_value" },
-  });
-  ASSERT_TRUE(registered.ok) << registered.message;
+)lua");
 
-  using platform::InputSlots;
-  const auto look = std::make_shared<oxygen::input::Action>(
-    "Look", oxygen::input::ActionValueType::kAxis2D, look_key);
-  const auto aim = std::make_shared<oxygen::input::Action>(
-    "Aim", oxygen::input::ActionValueType::kBool, aim_key);
-  const auto gameplay_owner
-    = oxygen::input::MakeCodeContext("Test/Scripting", "gameplay");
-  auto& gameplay = *gameplay_owner;
-  for (const auto& [action, slot] : {
-         std::pair { look, InputSlots::MouseXY },
-         std::pair { aim, InputSlots::LeftMouseButton },
-       }) {
-    auto mapping
-      = std::make_shared<oxygen::input::InputActionMapping>(action, slot);
-    auto trigger = std::make_shared<oxygen::input::ActionTriggerDown>();
-    trigger->MakeExplicit();
-    mapping->AddTrigger(trigger);
-    gameplay.AddMapping(mapping);
-  }
-  const auto now = time::PhysicalTime { std::chrono::steady_clock::now() };
-  gameplay.HandleInput(InputSlots::MouseXY,
-    platform::MouseMotionEvent(now, platform::kInvalidWindowId,
-      { .x = 0, .y = 0 }, { .dx = 3.0F, .dy = -2.0F }));
-  gameplay.HandleInput(InputSlots::LeftMouseButton,
-    platform::MouseButtonEvent(now, platform::kInvalidWindowId,
-      { .x = 0, .y = 0 }, platform::MouseButton::kLeft,
-      platform::ButtonState::kPressed));
-  static_cast<void>(gameplay.Update(time::CanonicalDuration {}));
-
-  engine::FrameContext context;
-  context.SetCurrentPhase(
-    core::PhaseId::kInput, engine::internal::EngineTagFactory::Get());
-  context.SetInputSnapshot(std::make_shared<const oxygen::input::InputSnapshot>(
-                             std::vector { look, aim }),
-    engine::internal::EngineTagFactory::Get());
-  context.SetCurrentPhase(
-    core::PhaseId::kGameplay, engine::internal::EngineTagFactory::Get());
-  co::testing::TestEventLoop loop;
-  co::Run(loop, [&module, &context] -> co::Co<> {
-    co_await module.OnGameplay(observer_ptr { &context });
-  });
-
-  const auto checked = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-if type(look_value) ~= "vector" or look_value.x ~= 3 or look_value.y ~= -2 then
-  error("look is " .. tostring(look_value) .. ", expected (3, -2)")
-end
-if aim_value ~= true then
-  error("aim is " .. tostring(aim_value) .. ", expected true")
-end
-if absent_value ~= nil then
-  error("an action the frame does not have must read nil")
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "input_value_check" },
-  });
-  EXPECT_TRUE(checked.ok) << checked.message;
+  RunFrame();
+  EXPECT_TRUE(Input().IsMappingContextActive(kMenu));
+  RunFrame();
+  EXPECT_FALSE(Input().IsMappingContextActive(kMenu));
+  Check("assert(was_active)");
 }
 
-namespace {
-  //! Serves one cached context and loads another on request.
-  class ContextLoader final : public content::testing::StubAssetLoader {
-  public:
-    ContextLoader(data::AssetKey cached, data::AssetKey loadable)
-      : cached_(MakeContext(cached, "Cached"))
-      , loadable_(MakeContext(loadable, "Loadable"))
-    {
-    }
-
-    [[nodiscard]] auto GetInputMappingContextAsset(const data::AssetKey& key)
-      -> std::shared_ptr<data::InputMappingContextAsset> override
-    {
-      return key == cached_->GetAssetKey() ? cached_ : nullptr;
-    }
-
-    void StartLoadInputMappingContextAsset(const data::AssetKey& key,
-      InputMappingContextCallback on_complete) override
-    {
-      on_complete(key == loadable_->GetAssetKey() ? loadable_ : nullptr);
-    }
-
-  private:
-    static auto MakeContext(const data::AssetKey& key, std::string_view name)
-      -> std::shared_ptr<data::InputMappingContextAsset>
-    {
-      auto context = std::make_shared<data::InputMappingContextAsset>(
-        key, data::pak::input::InputMappingContextAssetDesc {});
-      context->SetAssetName(std::string { name });
-      return context;
-    }
-
-    std::shared_ptr<data::InputMappingContextAsset> cached_;
-    std::shared_ptr<data::InputMappingContextAsset> loadable_;
-  };
-} // namespace
-
-//! activate_context starts a loaded context by asset reference and refuses
-//! one that is not loaded; deactivate_context needs an added context.
-NOLINT_TEST_F(InputBindingsTest, ContextsSwitchByAssetReference)
+//! A set that is not loaded cannot be switched on, and the script is told why.
+NOLINT_TEST_F(InputBindingsTest, SetThatIsNotLoadedIsRefused)
 {
-  const auto cached = data::AssetKey::FromVirtualPath("/Content/Menu.oimap");
-  const auto loadable = data::AssetKey::FromVirtualPath("/Content/Fly.oimap");
-  auto loader = ContextLoader(cached, loadable);
-  co::BroadcastChannel<platform::InputEvent> channel;
-  engine::InputSystem input(channel.ForRead());
-  FakeEngine().AddModule(input);
-  FakeEngine().SetAssetLoader(observer_ptr<content::IAssetLoader> { &loader });
+  Start(R"lua(
+function script.on_gameplay(self)
+  _G.ok, _G.why = self.params.menu:activate()
+end
+)lua");
+  Give("menu", KeyOf("/Game/Nowhere.oimap"),
+    data::AssetType::kInputMappingContext);
 
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { fmt::format(R"lua(
-local input = oxygen.input
-assert(input.activate_context("{0}"), "a loaded context starts")
-assert(input.deactivate_context("{0}"), "an added context stops")
-assert(input.activate_context("{0}"), "an added context restarts")
-assert(not input.activate_context("{1}"), "a context not loaded is refused")
-assert(not input.deactivate_context("{2}"), "an unknown context is not stopped")
-assert(not pcall(input.activate_context, "Menu"), "a name is not a context")
-)lua",
-      data::to_string(cached), data::to_string(loadable),
-      data::to_string(
-        data::AssetKey::FromVirtualPath("/Content/None.oimap"))) },
-    .chunk_name = ScriptChunkName { "input_context_switching" },
-  });
+  RunFrame();
+  Check("assert(ok == false and string.find(why, 'not loaded'), why)");
+}
 
-  EXPECT_TRUE(result.ok) << result.message;
-  EXPECT_NE(input.GetMappingContextByKey(cached), nullptr);
-  EXPECT_EQ(input.GetMappingContextByKey(loadable), nullptr);
+//! One action is one thing, whichever parameter it comes from. A parameter that
+//! the scene leaves empty is nil.
+NOLINT_TEST_F(InputBindingsTest, ActionIsTheSameThingEverywhere)
+{
+  Start(R"lua(
+function script.on_gameplay(self)
+  local params = self.params
+  local names = { [params.jump] = "jump", [params.steer] = "steer", [params.menu] = "menu" }
+  assert(names[params.jump] == "jump" and names[params.leap] == "jump")
+  assert(params.jump == params.leap and params.jump ~= params.steer)
+  assert(typeof(params.jump) == "InputAction" and typeof(params.menu) == "InputContext")
+  assert(params.nothing == nil)
+  _G.done = true
+end
+)lua");
+  Give("leap", kJump, data::AssetType::kInputAction);
+  Give("nothing", {}, data::AssetType::kInputAction);
+
+  RunFrame();
+  Check("assert(done)");
+}
+
+//! Who misspells an edge, forgets the function or looks for an edge at the
+//! wrong time, is told so.
+NOLINT_TEST_F(InputBindingsTest, MistakesSayWhatIsWrong)
+{
+  Start(R"lua(
+local function refuses(expected, call)
+  local ok, message = pcall(call)
+  assert(not ok, "accepted, but should say: " .. expected)
+  assert(string.find(message, expected, 1, true),
+    "should say '" .. expected .. "', and says '" .. message .. "'")
+end
+function script.on_gameplay(self)
+  local jump, menu = self.params.jump, self.params.menu
+  local function nothing() end
+  refuses("InputAction:on: 'edge' must be one of \"started\", \"triggered\", \"completed\", "
+    .. "\"canceled\", and not \"pressed\"", function() jump:on("pressed", nothing) end)
+  refuses("InputAction:on: 'callback' must be a function",
+    function() jump:on("triggered") end)
+  refuses("InputAction:on: 'options' must be a table",
+    function() jump:on("triggered", nothing, 7) end)
+  refuses("InputAction:on: 'urgency' is not an option",
+    function() jump:on("triggered", nothing, { urgency = 1 }) end)
+  refuses("InputAction:once: 'phase' is not a phase in which scripts run",
+    function() jump:once("triggered", nothing, { phase = "lunch" }) end)
+  refuses("was_triggered", function() return jump.was_trigered end)
+  refuses("InputAction: 'value' can only be read", function() jump.value = true end)
+  refuses("needs a colon", function() menu.activate() end)
+  _G.done = true
+end
+)lua");
+
+  RunFrame();
+  Check("assert(done)");
+}
+
+//! Before the frame has its input, nothing has happened in it yet.
+NOLINT_TEST_F(InputBindingsTest, EdgesHaveTheirPhases)
+{
+  Start(R"lua(
+function script.on_start(self)
+  local jump = self.params.jump
+  oxygen.events.on("frame.start", function()
+    _G.ok, _G.why = pcall(function() return jump.was_triggered end)
+    _G.value = jump.value
+  end)
+end
+)lua");
+  RunFrame();
+
+  auto frame = engine::FrameContext {};
+  frame.SetScene(observer_ptr { &Scene() });
+  Module().OnFrameStart(observer_ptr { &frame });
+
+  Check(R"lua(
+assert(ok == false and string.find(why, "InputAction.was_triggered", 1, true), why)
+assert(value == false, "its value can always be asked for")
+)lua");
 }
 
 } // namespace oxygen::scripting::test

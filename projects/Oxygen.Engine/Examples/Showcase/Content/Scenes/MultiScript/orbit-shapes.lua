@@ -27,7 +27,6 @@ local script = oxygen.script {
 
 local scene = oxygen.scene
 local assets = oxygen.assets
-local input = oxygen.input
 local log = oxygen.log
 local omath = oxygen.math
 
@@ -109,7 +108,7 @@ end
 
 local function on_triggered(action, handler)
   if action ~= nil then
-    input.on_action(action, input.edges.triggered, handler)
+    action:on("triggered", handler)
   end
 end
 

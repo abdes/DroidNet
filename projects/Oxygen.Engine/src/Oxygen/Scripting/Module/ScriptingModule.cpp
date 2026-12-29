@@ -263,10 +263,10 @@ namespace {
   auto GetMetatableOfTable(lua_State* state) -> int
   {
     luaL_checkany(state, 1);
-    if (lua_istable(state, 1) == 0) {
-      lua_pushnil(state);
-    } else if (luaL_getmetafield(state, 1, "__metatable") == 0
-      && lua_getmetatable(state, 1) == 0) {
+    const bool has_one = lua_istable(state, 1) != 0
+      && (luaL_getmetafield(state, 1, "__metatable") != 0
+        || lua_getmetatable(state, 1) != 0);
+    if (!has_one) {
       lua_pushnil(state);
     }
     return 1;
@@ -422,6 +422,7 @@ auto ScriptingModule::DestroyRuntime() noexcept -> void
       observer_ptr<scene::ISceneObserver> { this });
   }
   observed_scene_.reset();
+  step_edges_ = {};
 
   if (lua_state_ != nullptr) {
     bindings::SetActiveFrameContext(lua_state_, {});
@@ -589,6 +590,9 @@ auto ScriptingModule::OnFixedSimulation(
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "fixed_simulation");
+    step_edges_.Take(*context);
+    step_edges_.BeginStep();
+    bindings::SetStepEdges(lua_state_, observer_ptr { &step_edges_ });
   }
 
   const auto result = InvokePhaseHook("on_fixed_simulation", context);
@@ -600,6 +604,7 @@ auto ScriptingModule::OnFixedSimulation(
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     DispatchEvents(context, "fixed_simulation");
+    bindings::SetStepEdges(lua_state_, nullptr);
   }
   co_return;
 }
@@ -612,6 +617,7 @@ auto ScriptingModule::OnGameplay(observer_ptr<engine::FrameContext> context)
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "gameplay");
+    step_edges_.Take(*context);
     input_event_bridge_.QueueActionEdgeEvents(lua_state_, context,
       input_bridge_logs_enabled_, input_bridge_log_verbosity_);
     RunGameplayCommands();

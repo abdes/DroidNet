@@ -24,7 +24,6 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local log = oxygen.log
 local character_api = oxygen.physics.character
 local vec3 = vector.create
@@ -39,12 +38,11 @@ local NOWHERE = vec3(0.0, 0.0, 0.0)
 local heading = math.pi
 local vertical_speed = 0.0
 local standing = false
-local wants_jump = false
 
 -- The direction to walk: forward is where the character looks.
 local function walk_direction(action)
-  local walk = input.value(action)
-  if walk == nil or (walk.x == 0.0 and walk.y == 0.0) then
+  local walk = action.value
+  if walk.x == 0.0 and walk.y == 0.0 then
     return NOWHERE
   end
   local axes = oxygen.conventions.node
@@ -54,29 +52,21 @@ local function walk_direction(action)
   return direction / math.max(math.sqrt(walk.x ^ 2 + walk.y ^ 2), 1.0)
 end
 
-function script.on_start(self)
-  input.on_action(self.params.jump, input.edges.triggered, function()
-    wants_jump = true
-  end)
-end
-
 function script.on_gameplay(self, dt)
   local character = character_api.get(self.node)
   if character == nil or dt <= 0.0 then
     return
   end
 
-  local look = input.value(self.params.look) or NOWHERE
-  local turn = (input.value(self.params.turn) or 0.0) * TURN_SPEED * dt
-    - look.x * SENSITIVITY
+  local turn = self.params.turn.value * TURN_SPEED * dt
+    - self.params.look.value.x * SENSITIVITY
   if turn ~= 0.0 then
     heading = heading + turn
     self.params.heading.local_rotation =
       oxygen.math.quat_from_euler_xyz(0.0, 0.0, heading)
   end
 
-  local jumps = wants_jump and standing
-  wants_jump = false
+  local jumps = self.params.jump.was_triggered and standing
   if jumps then
     vertical_speed = self.params.jump_speed
   else

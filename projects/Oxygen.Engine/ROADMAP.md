@@ -169,14 +169,14 @@ Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
 
 Lua scripts: their API, their life and their errors.
 
-| Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it                                                                    |
-| --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [SR-01]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                                       | [In full][SR-01]                                                                          |
-| SR-02     | 🚧  | In&nbsp;progress | Scripting is designed again from the start, and rebuilt on the new design. The script API is made from C++ declarations. Its rules, `Core`, nodes, queries, lights and cameras are there; the other areas move one by one                                         | [Design](design/scripting/script-api-generation.md), [plan](plan/script-api-migration.md) |
-| [SR-03]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]                                                                       |
-| [SR-04]   | ⬜  | Later            | Answers that come later, for scripts: one way for all that takes time, such as loading a material                                                                                                                                                                 | [In full][SR-04]                                                                          |
-| [SR-05]   | ⬜  | Later            | Working with the scripts of a running game: Luau in the console, breakpoints, what happens when a script fails, and logs of their own                                                                                                                             | [In full][SR-05]                                                                          |
-| [SR-06]   | ⬜  | Later            | Changes over time, for scripts: one way for a fade, a door and a light that pulses                                                                                                                                                                                | [In full][SR-06]                                                                          |
+| Milestone |     | State            | What it brings                                                                                                                                                                                                                              | Where to read about it                                                                    |
+| --------- | --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [SR-01]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                 | [In full][SR-01]                                                                          |
+| SR-02     | 🚧  | In&nbsp;progress | Scripting is designed again from the start, and rebuilt on the new design. The script API is made from C++ declarations. Its rules, `Core`, nodes, queries, lights and cameras are there; the other areas move one by one                   | [Design](design/scripting/script-api-generation.md), [plan](plan/script-api-migration.md) |
+| [SR-03]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. The value and the callback are there; the vehicle remains | [#101]                                                                                    |
+| [SR-04]   | ⬜  | Later            | Answers that come later, for scripts: one way for all that takes time, such as loading a material                                                                                                                                           | [In full][SR-04]                                                                          |
+| [SR-05]   | ⬜  | Later            | Working with the scripts of a running game: Luau in the console, breakpoints, what happens when a script fails, and logs of their own                                                                                                       | [In full][SR-05]                                                                          |
+| [SR-06]   | ⬜  | Later            | Changes over time, for scripts: one way for a fade, a door and a light that pulses                                                                                                                                                          | [In full][SR-06]                                                                          |
 
 SR-02 comes before every other open milestone of the engine.
 
@@ -473,7 +473,6 @@ Lua scripts: their API, their life and their errors.
 | [#246] | 🐞  | Bug  | Diagnostics name the same script in two ways                                      |
 | [#247] | 🐞  | Bug  | Two script messages name things of one tool                                       |
 | [#248] | 🐞  | Bug  | The type definitions allow `min` and `max` for vectors, and the cook refuses them |
-| [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
 | [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
 | [#264] | 🐞  | Bug  | Any text is taken for a material                                                  |
 | [#270] | 🐞  | Bug  | Physics has no type definitions                                                   |
@@ -1726,7 +1725,6 @@ original text is in Git:
 [#78]: https://github.com/abdes/DroidNet/issues/78
 [#100]: https://github.com/abdes/DroidNet/issues/100
 [#101]: https://github.com/abdes/DroidNet/issues/101
-[#102]: https://github.com/abdes/DroidNet/issues/102
 [#103]: https://github.com/abdes/DroidNet/issues/103
 [#109]: https://github.com/abdes/DroidNet/issues/109
 [#116]: https://github.com/abdes/DroidNet/issues/116
@@ -1847,7 +1845,6 @@ original text is in Git:
 [#258]: https://github.com/abdes/DroidNet/issues/258
 [#259]: https://github.com/abdes/DroidNet/issues/259
 [#260]: https://github.com/abdes/DroidNet/issues/260
-[#261]: https://github.com/abdes/DroidNet/issues/261
 [#263]: https://github.com/abdes/DroidNet/issues/263
 [#264]: https://github.com/abdes/DroidNet/issues/264
 [#267]: https://github.com/abdes/DroidNet/issues/267

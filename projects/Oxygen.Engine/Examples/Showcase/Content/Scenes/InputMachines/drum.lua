@@ -10,15 +10,11 @@ local Drum = oxygen.script {
 }
 
 local SECONDS, RISE = 1.2, 1.5
-local scene, input = oxygen.scene, oxygen.input
+local scene = oxygen.scene
 
 function Drum:on_start()
-  self.beats, self.rising, self.punch = 0, {}, 0.0
+  self.rising, self.punch = {}, 0.0
   self.size, self.rest = self.params.drum.local_scale, self.params.drum.local_position
-  input.on_action(self.params.action, input.edges.triggered, function()
-    self.beats += 1
-    self.punch = 1.0
-  end)
 end
 
 function Drum:on_gameplay(dt)
@@ -37,8 +33,9 @@ function Drum:on_gameplay(dt)
 end
 
 function Drum:on_scene_mutation()
-  while self.beats > 0 do
-    self.beats -= 1
+  -- Asked where nodes can be made, so the ring is there in the frame of the beat.
+  if self.params.action.was_triggered then
+    self.punch = 1.0
     local node = scene:create("Ring", { parent = self.params.rings, geometry = "torus",
       material = self.params.ring, local_scale = vector.create(0.6, 0.6, 0.5) })
     table.insert(self.rising, { node = node, age = 0.0 })

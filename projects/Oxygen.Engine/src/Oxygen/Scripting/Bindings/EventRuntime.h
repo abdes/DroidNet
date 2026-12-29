@@ -16,7 +16,9 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Result.h>
 #include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 
 struct lua_State;
@@ -99,6 +101,11 @@ public:
   {
   }
 
+  //! Calls the function at \p callback_index for each event, for the active
+  //! owner. An owner that has ended cannot listen any more.
+  [[nodiscard]] auto Add(std::string_view event_name, int callback_index,
+    const EventListenerOptions& options) const
+    -> Result<std::uint64_t, api::Mistake>;
   [[nodiscard]] auto Has(std::uint64_t listener) const -> bool;
   auto Remove(std::uint64_t listener) const -> void;
 

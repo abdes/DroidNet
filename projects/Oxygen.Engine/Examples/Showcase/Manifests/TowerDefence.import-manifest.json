@@ -577,6 +577,16 @@
               "value": "tower_defence.input/TakeCannon.oiact"
             },
             {
+              "key": "building",
+              "type": "asset",
+              "value": "tower_defence.input/Building.oimap"
+            },
+            {
+              "key": "place",
+              "type": "asset",
+              "value": "tower_defence.input/Place.oiact"
+            },
+            {
               "key": "cancel",
               "type": "asset",
               "value": "tower_defence.input/Cancel.oiact"

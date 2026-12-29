@@ -14,7 +14,6 @@ local Tower = oxygen.script {
 }
 
 local PATIENCE, FLIGHT, GRAVITY = 0.6, 1.1, 9.0
-local input = oxygen.input
 
 function Tower:on_start()
   local params = self.params
@@ -23,19 +22,20 @@ function Tower:on_start()
     self.places[index] = block.local_position
   end
   self.count, self.waited, self.flown = 0, 0.0, nil
-  for index, step in { params.step_j, params.step_k, params.step_l } do
-    input.on_action(step, input.edges.triggered, function()
-      if not self.flown then
-        self.count = if index == self.count + 1 then index elseif index == 1 then 1 else 0
-        self.waited = 0.0
-      end
-    end)
-  end
-  input.on_action(params.action, input.edges.triggered, function() self.flown = 0.0 end)
+  self.steps = { params.step_j, params.step_k, params.step_l }
 end
 
 function Tower:on_gameplay(dt)
   self.waited += dt
+  for index, step in self.steps do
+    if step.was_triggered and not self.flown then
+      self.count = if index == self.count + 1 then index elseif index == 1 then 1 else 0
+      self.waited = 0.0
+    end
+  end
+  if self.params.action.was_triggered then
+    self.flown = 0.0
+  end
   if self.flown then
     self.flown += dt
     if self.flown > FLIGHT then

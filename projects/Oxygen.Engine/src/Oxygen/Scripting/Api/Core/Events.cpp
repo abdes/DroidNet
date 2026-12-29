@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <string>
 #include <string_view>
 
 #include <fmt/format.h>
@@ -20,10 +19,12 @@
 #include <Oxygen/Scripting/Api/Core/Generated.Events.h>
 #include <Oxygen/Scripting/Api/Core/Handles.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Conversion.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Listening.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Bindings/ScriptPhase.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/ListenOptions.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
 
 namespace oxygen::scripting::api::events {
@@ -84,42 +85,26 @@ namespace {
     }
   }
 
-  //! One of the options, or nothing when a script has left it out.
-  template <typename Value>
-  auto ReadOption(lua_State* state, const char* where, const char* name)
-    -> std::optional<Value>
-  {
-    if (lua_isnoneornil(state, kOptions)) {
-      return std::nullopt;
-    }
-    lua_getfield(state, kOptions, name);
-    const auto read = bridge::Conversion<std::optional<Value>>::Read(
-      bridge::StackValue { state, -1 });
-    if (!read) {
-      bridge::RaiseMistake(state, where,
-        bridge::Within("options", bridge::Within(name, read.error())));
-    }
-    lua_pop(state, 1);
-    return *read;
-  }
-
   //! The `phase` of the options, or nothing when a script has left it out.
   auto PhaseOption(lua_State* state, const char* where)
     -> std::optional<core::PhaseId>
   {
-    const auto name = ReadOption<std::string>(state, where, "phase");
-    if (!name) {
+    if (lua_isnoneornil(state, kOptions)) {
       return std::nullopt;
     }
-    const auto phase = bindings::FindPhase(*name);
+    lua_getfield(state, kOptions, "phase");
+    const auto value = bridge::StackValue { state, -1 };
+    if (value.IsNil()) {
+      lua_pop(state, 1);
+      return std::nullopt;
+    }
+    const auto phase = bridge::ReadPhase(value);
     if (!phase) {
       bridge::RaiseMistake(state, where,
-        {
-          .subject = "options.phase",
-          .message = "is not a phase in which scripts run",
-        });
+        bridge::Within("options", bridge::Within("phase", phase.error())));
     }
-    return phase;
+    lua_pop(state, 1);
+    return *phase;
   }
 
   auto Listen(lua_State* state, const char* where, const bool once) -> int
@@ -127,21 +112,22 @@ namespace {
     const auto name = CheckEventName(state, where);
     CheckArgument(
       state, where, kCallback, "callback", LUA_TFUNCTION, "a function");
-    CheckOptions(
-      state, where, std::to_array<std::string_view>({ "phase", "priority" }));
-    const auto listener = bindings::AddEventListener(state, name, kCallback,
-      {
-        .phase = PhaseOption(state, where),
-        .priority = ReadOption<int>(state, where, "priority").value_or(0),
-        .once = once,
-      });
-    if (!listener) {
-      bridge::RaiseMistake(state, where,
+    const auto given = bridge::Conversion<std::optional<ListenOptions>>::Read(
+      bridge::StackValue { state, kOptions });
+    if (!given) {
+      bridge::RaiseMistake(
+        state, where, bridge::Within("options", given.error()));
+    }
+    const auto options = given->value_or(ListenOptions {});
+    const auto listener
+      = bindings::EventListeners { state }.Add(name, kCallback,
         {
-          .subject = {},
-          .message = "cannot register a listener for a retired script "
-                     "instance",
+          .phase = options.phase,
+          .priority = options.priority,
+          .once = once,
         });
+    if (!listener) {
+      bridge::RaiseMistake(state, where, listener.error());
     }
     bridge::Handle<EventConnection>::Push(state, EventConnection { *listener });
     return 1;

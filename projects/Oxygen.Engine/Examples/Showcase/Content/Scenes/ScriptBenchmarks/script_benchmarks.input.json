@@ -1,0 +1,27 @@
+{
+  "actions": [
+    {
+      "name": "Steer",
+      "type": "axis1d",
+      "consumes_input": true
+    }
+  ],
+  "contexts": [
+    {
+      "name": "Steering",
+      "priority": 100,
+      "mappings": [
+        {
+          "action": "Steer",
+          "slot": "D",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

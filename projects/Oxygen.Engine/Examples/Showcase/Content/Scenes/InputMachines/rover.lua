@@ -17,32 +17,29 @@ local Rover = oxygen.script {
 
 local PACE, TURNING = 3.4, 2.2 -- metres and radians in a second
 local FIELD = { x = 4.2, near = -4.2, far = -2.4 }
-local input = oxygen.input
 
 function Rover:on_start()
-  local params = self.params
   self.angle = 0.0
-  local function on(action, handler)
-    input.on_action(action, input.edges.triggered, handler)
-  end
-  on(params.get_in, function() input.activate_context(params.driving) end)
-  on(params.get_out, function() input.deactivate_context(params.driving) end)
-  on(params.lights, function() params.headlight.visible = not params.headlight.visible end)
 end
 
 function Rover:on_gameplay(dt)
   local params, place = self.params, self.node.local_position
-  local move, turn = input.value(params.move), input.value(params.turn)
-  if type(move) == "vector" then
-    self.node.local_position = vector.create(
-      math.clamp(place.x + PACE * move.x * dt, -FIELD.x, FIELD.x),
-      math.clamp(place.y + PACE * move.y * dt, FIELD.near, FIELD.far), place.z)
+  if params.get_in.was_triggered then
+    params.driving:activate()
+  elseif params.get_out.was_triggered then
+    params.driving:deactivate()
   end
-  if type(turn) == "number" and turn ~= 0.0 then
-    self.angle += TURNING * turn * dt
-    self.node.local_rotation = oxygen.math.quat_from_euler_xyz(0.0, 0.0, self.angle)
+  if params.lights.was_triggered then
+    params.headlight.visible = not params.headlight.visible
   end
-  params.stop_light.visible = input.value(params.brake) == true
+  -- Nothing moves while the set is off: its actions give zero then.
+  local move = params.move.value
+  self.node.local_position = vector.create(
+    math.clamp(place.x + PACE * move.x * dt, -FIELD.x, FIELD.x),
+    math.clamp(place.y + PACE * move.y * dt, FIELD.near, FIELD.far), place.z)
+  self.angle += TURNING * params.turn.value * dt
+  self.node.local_rotation = oxygen.math.quat_from_euler_xyz(0.0, 0.0, self.angle)
+  params.stop_light.visible = params.brake.is_ongoing
 end
 
 return Rover

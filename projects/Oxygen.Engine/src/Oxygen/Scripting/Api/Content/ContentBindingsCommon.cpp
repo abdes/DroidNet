@@ -24,8 +24,6 @@
 #include <Oxygen/Data/BufferResource.h>
 #include <Oxygen/Data/CollisionShapeAsset.h>
 #include <Oxygen/Data/GeometryAsset.h>
-#include <Oxygen/Data/InputActionAsset.h>
-#include <Oxygen/Data/InputMappingContextAsset.h>
 #include <Oxygen/Data/MaterialAsset.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/TextureResource.h>
@@ -206,22 +204,6 @@ auto PushScriptAsset(
 {
   return PushAsset(state, AssetUserdataKind::kScript, kScriptAssetMetatableName,
     &AssetUserdata::script, std::move(asset));
-}
-
-auto PushInputActionAsset(
-  lua_State* state, std::shared_ptr<const data::InputActionAsset> asset) -> int
-{
-  return PushAsset(state, AssetUserdataKind::kInputAction,
-    kInputActionAssetMetatableName, &AssetUserdata::input_action,
-    std::move(asset));
-}
-
-auto PushInputMappingContextAsset(lua_State* state,
-  std::shared_ptr<const data::InputMappingContextAsset> asset) -> int
-{
-  return PushAsset(state, AssetUserdataKind::kInputMappingContext,
-    kInputMappingContextAssetMetatableName,
-    &AssetUserdata::input_mapping_context, std::move(asset));
 }
 
 auto RequireResourceKey(lua_State* state, const int arg_index)

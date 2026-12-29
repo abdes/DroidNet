@@ -404,7 +404,7 @@ function on_scene_mutation()
   end
 
   -- input and assets need no loaded content
-  check(oxygen.input.edges.triggered == "triggered", "edges")
+  check(oxygen.input.mouse.is_over_ui == false, "mouse")
   check(not oxygen.assets.has_material("00000000-0000-0000-0000-000000000000"), "assets")
   tour_done = true
 end
@@ -453,6 +453,52 @@ NOLINT_TEST_F(BindingDefinitionsTest, MisspelledSceneMemberIsFlagged)
 
   ASSERT_EQ(analysis.diagnostics.size(), 1U);
   EXPECT_EQ(analysis.diagnostics.front().code, DiagnosticCode::kUnknownMember);
+}
+
+//! The kind of an asset parameter says what it is: an action and a set of keys
+//! are things with members, and other assets are texts.
+NOLINT_TEST_F(BindingDefinitionsTest, InputParametersHaveTheirMembers)
+{
+  constexpr auto kScript = std::string_view { R"lua(
+local Ship = oxygen.script {
+  params = {
+    steer = oxygen.param.asset { kind = "input_action", description = "The rudder" },
+    horn = oxygen.param.asset { kind = "input_action" },
+    wheel = oxygen.param.asset { kind = "input_mapping_context" },
+    paint = oxygen.param.asset { kind = "material" },
+  },
+}
+
+function Ship:on_start()
+  self.params.horn:on("triggered", function(value) oxygen.log.info(value) end)
+end
+
+function Ship:on_gameplay(dt)
+  local params = self.params
+  self.node:rotate(oxygen.math.quat_from_euler_xyz(0, 0, -params.steer.value * dt))
+  if params.horn.was_triggered and not params.wheel.is_active then
+    params.wheel:activate()
+    self.node:surfaces().material = params.paint
+  end
+end
+
+return Ship
+)lua" };
+  const auto analysis = CheckTypes("ship.lua", kScript);
+  EXPECT_TRUE(analysis.diagnostics.empty())
+    << FormatSummary(analysis.diagnostics.front());
+
+  auto misspelled = std::string { kScript };
+  const auto at = misspelled.find("was_triggered");
+  misspelled.replace(
+    at, std::string_view { "was_triggered" }.size(), "was_trigered");
+  const auto wrong = CheckTypes("typo.lua", misspelled);
+  ASSERT_EQ(wrong.diagnostics.size(), 1U);
+  EXPECT_EQ(wrong.diagnostics.front().code, DiagnosticCode::kUnknownMember);
+
+  const auto unknown = CheckTypes(
+    "kind.lua", "return oxygen.param.asset { kind = \"materail\" }\n");
+  EXPECT_FALSE(unknown.diagnostics.empty());
 }
 
 //! What scripts write all the time is right, also when they are strict: what is

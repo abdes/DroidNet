@@ -24,7 +24,6 @@ local View = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local turned = oxygen.math.quat_from_euler_xyz
 
 local HOME = { x = 0.0, y = -1.0, yaw = 0.35, pitch = 0.72, distance = 41.0 }
@@ -48,12 +47,6 @@ end
 function View:on_start()
   self.wanted, self.now = copy_of(HOME), copy_of(HOME)
   self.is_touched = false
-  if self.params.home then
-    input.on_action(self.params.home, input.edges.triggered, function()
-      self.wanted = copy_of(HOME)
-      self.is_touched = false
-    end)
-  end
   self:place()
 end
 
@@ -66,38 +59,38 @@ function View:shift(right, ahead)
 end
 
 function View:listen(dt)
-  local params, wanted = self.params, self.wanted
-  local move = input.value(params.move)
-  local turn = input.value(params.turn)
-  local look = input.value(params.look)
-  local drag = input.value(params.drag)
-  local zoom = input.value(params.zoom)
+  local params = self.params
+  if params.home.was_triggered then
+    self.wanted, self.is_touched = copy_of(HOME), false
+  end
+  local wanted, move, turn = self.wanted, params.move.value, params.turn.value
+  local look, drag, zoom = params.look.value, params.drag.value, params.zoom.value
 
-  if type(move) == "vector" and (move.x ~= 0 or move.y ~= 0) then
+  if move.x ~= 0 or move.y ~= 0 then
     -- Two keys at once are not faster than one.
     local pace = METRES_PER_SECOND * wanted.distance * dt
       / math.max(1.0, math.sqrt(move.x * move.x + move.y * move.y))
-    if input.value(params.hurry) == true then
+    if params.hurry.is_ongoing then
       pace *= HURRY
     end
     self:shift(move.x * pace, move.y * pace)
     self.is_touched = true
   end
-  if type(turn) == "number" and turn ~= 0 then
+  if turn ~= 0 then
     wanted.yaw += turn * RADIANS_PER_SECOND * dt
     self.is_touched = true
   end
-  if type(look) == "vector" and (look.x ~= 0 or look.y ~= 0) then
+  if look.x ~= 0 or look.y ~= 0 then
     wanted.yaw -= look.x * RADIANS_PER_PIXEL
     wanted.pitch += look.y * RADIANS_PER_PIXEL
     self.is_touched = true
   end
-  if type(drag) == "vector" and (drag.x ~= 0 or drag.y ~= 0) then
+  if drag.x ~= 0 or drag.y ~= 0 then
     local scale = METRES_PER_PIXEL * wanted.distance
     self:shift(-drag.x * scale, drag.y * scale)
     self.is_touched = true
   end
-  if type(zoom) == "number" and zoom ~= 0 then
+  if zoom ~= 0 then
     wanted.distance *= ZOOM_PER_NOTCH ^ zoom
     self.is_touched = true
   end

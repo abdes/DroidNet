@@ -28,16 +28,12 @@ local script = oxygen.script {
   },
 }
 
-local assets = oxygen.assets
-local input = oxygen.input
 local log = oxygen.log
 
 local TAG = "[player] "
 
 local is_driving = false
 local is_following = false
--- What was loaded stays loaded as long as somebody has it.
-local loaded = {}
 
 -- Activates the contexts of whoever is in control, and no other.
 local function switch_contexts(params)
@@ -48,10 +44,14 @@ local function switch_contexts(params)
     [params.following_in_vehicle] = is_following and is_driving,
   }
   for context, active in wanted do
-    if not active then
-      input.deactivate_context(context)
-    elseif not input.activate_context(context) then
-      log.warn(TAG .. "a context is not loaded yet")
+    local ok, why
+    if active then
+      ok, why = context:activate()
+    else
+      ok, why = context:deactivate()
+    end
+    if not ok then
+      log.warn(TAG .. why)
     end
   end
 end
@@ -66,14 +66,6 @@ end
 
 function script.on_start(self)
   local params = self.params
-  for _, context in {
-    params.driving, params.following_on_foot, params.following_in_vehicle,
-  } do
-    assets.load_input_mapping_context_async(context, function(asset)
-      table.insert(loaded, asset)
-    end)
-  end
-
   local function change()
     switch_contexts(params)
     show_camera(params)
@@ -81,11 +73,11 @@ function script.on_start(self)
       .. (is_following and ", followed" or ", viewed from afar"))
   end
 
-  input.on_action(params.change_control, input.edges.triggered, function()
+  params.change_control:on("triggered", function()
     is_driving = not is_driving
     change()
   end)
-  input.on_action(params.change_camera, input.edges.triggered, function()
+  params.change_camera:on("triggered", function()
     is_following = not is_following
     change()
   end)

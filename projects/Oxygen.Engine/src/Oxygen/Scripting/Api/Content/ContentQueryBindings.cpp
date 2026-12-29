@@ -169,56 +169,6 @@ namespace {
     return PushScriptAsset(state, std::move(asset));
   }
 
-  auto AssetsHasInputAction(lua_State* state) -> int
-  {
-    const auto key = RequireAssetGuid(state, 1);
-    const auto loader = GetAssetLoader(state);
-    lua_pushboolean(
-      state, (loader != nullptr && loader->HasInputActionAsset(key)) ? 1 : 0);
-    return 1;
-  }
-
-  auto AssetsGetInputAction(lua_State* state) -> int
-  {
-    const auto key = RequireAssetGuid(state, 1);
-    const auto loader = GetAssetLoader(state);
-    if (loader == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    auto asset = loader->GetInputActionAsset(key);
-    if (asset == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    return PushInputActionAsset(state, std::move(asset));
-  }
-
-  auto AssetsHasInputMappingContext(lua_State* state) -> int
-  {
-    const auto key = RequireAssetGuid(state, 1);
-    const auto loader = GetAssetLoader(state);
-    lua_pushboolean(state,
-      (loader != nullptr && loader->HasInputMappingContextAsset(key)) ? 1 : 0);
-    return 1;
-  }
-
-  auto AssetsGetInputMappingContext(lua_State* state) -> int
-  {
-    const auto key = RequireAssetGuid(state, 1);
-    const auto loader = GetAssetLoader(state);
-    if (loader == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    auto asset = loader->GetInputMappingContextAsset(key);
-    if (asset == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    return PushInputMappingContextAsset(state, std::move(asset));
-  }
-
   constexpr auto kQueryFunctions = std::to_array<BindingFunction>({
     {
       .name = "has_texture",
@@ -279,26 +229,6 @@ namespace {
       .name = "get_script",
       .function = AssetsGetScript,
       .signature = "(guid: string) -> ScriptAsset?",
-    },
-    {
-      .name = "has_input_action",
-      .function = AssetsHasInputAction,
-      .signature = "(guid: string) -> boolean",
-    },
-    {
-      .name = "get_input_action",
-      .function = AssetsGetInputAction,
-      .signature = "(guid: string) -> InputActionAsset?",
-    },
-    {
-      .name = "has_input_mapping_context",
-      .function = AssetsHasInputMappingContext,
-      .signature = "(guid: string) -> boolean",
-    },
-    {
-      .name = "get_input_mapping_context",
-      .function = AssetsGetInputMappingContext,
-      .signature = "(guid: string) -> InputMappingContextAsset?",
     },
   });
 } // namespace

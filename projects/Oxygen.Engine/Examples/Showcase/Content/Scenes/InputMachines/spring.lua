@@ -9,19 +9,18 @@ local Spring = oxygen.script {
 }
 
 local DEPTH, JUMP, GRAVITY = 0.42, 5.4, 12.0
-local input = oxygen.input
 
 function Spring:on_start()
   self.down, self.height, self.speed = 0.0, 0.0, 0.0
   self.spring_rest = self.params.spring.local_position
   self.ball_rest = self.params.ball.local_position
-  input.on_action(self.params.action, input.edges.triggered, function()
-    self.speed = JUMP
-  end)
 end
 
 function Spring:on_gameplay(dt)
-  local is_held = input.value(self.params.action) == true
+  if self.params.action.was_triggered then
+    self.speed = JUMP
+  end
+  local is_held = self.params.action.is_ongoing
   local pace = if is_held then 9.0 else 30.0
   self.down += ((if is_held then DEPTH else 0.0) - self.down) * (1.0 - math.exp(-pace * dt))
   self.height = math.max(0.0, self.height + self.speed * dt)

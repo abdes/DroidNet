@@ -37,6 +37,10 @@ auto DescribeCoreTime()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeCoreUuid()
   -> std::span<const BindingNamespaceDescription>;
+auto DescribeInputActions()
+  -> std::span<const BindingNamespaceDescription>;
+auto DescribeInputContexts()
+  -> std::span<const BindingNamespaceDescription>;
 auto DescribeInputMouse()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneAppearance()
@@ -72,6 +76,8 @@ inline constexpr auto kCoreAreas = std::to_array<BindingNamespace>({
 
 //! What scripts get from the headers in the folder `Input`.
 inline constexpr auto kInputAreas = std::to_array<BindingNamespace>({
+  { "actions", bridge::RegisterArea<DescribeInputActions>, DescribeInputActions },
+  { "contexts", bridge::RegisterArea<DescribeInputContexts>, DescribeInputContexts },
   { "mouse", bridge::RegisterArea<DescribeInputMouse>, DescribeInputMouse },
 });
 

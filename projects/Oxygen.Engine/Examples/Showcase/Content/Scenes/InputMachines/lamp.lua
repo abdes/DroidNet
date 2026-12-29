@@ -12,19 +12,16 @@ local Lamp = oxygen.script {
 }
 
 local SECONDS = 0.9
-local input = oxygen.input
 
 function Lamp:on_start()
   self.left, self.surface = 0.0, self.node:surfaces():all()[1]
   self.dark = self.surface.material
-  local function show_when(edge)
-    input.on_action(self.params.action, edge, function()
+  -- Each edge has a parameter of the same name.
+  for _, edge in { "triggered", "completed", "canceled" } do
+    self.params.action:on(edge, function()
       self.shown, self.left = self.params[edge], SECONDS
     end)
   end
-  show_when(input.edges.triggered)
-  show_when(input.edges.completed)
-  show_when(input.edges.canceled)
 end
 
 function Lamp:on_gameplay(dt)
@@ -32,7 +29,7 @@ function Lamp:on_gameplay(dt)
   local material = self.dark
   if self.left > 0.0 then
     material = self.shown
-  elseif input.value(self.params.action) == true then
+  elseif self.params.action.is_ongoing then
     material = self.params.ongoing
   end
   if material ~= self.material then

@@ -25,6 +25,10 @@ Examples/RenderScene/Tools/play TowerDefence
 | A light goes out, a coin is spent                                | `node.visible = false`                                                  |
 | Coins, sparks and fireworks                                      | `scene:create(name, { … })`, and `scene:destroy`                        |
 | The ghost is under the mouse                                     | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane` |
+| A click builds in the frame in which it is made                  | `place.was_triggered`, asked in `on_scene_mutation`                     |
+| A click places a tower, or makes one better                      | `building:activate()`: while building, other keys count                 |
+| A tower is sold when the key was held long enough                | `sell.was_triggered`. How long that is, says the input file             |
+| The arrow sinks meanwhile                                        | `sell.elapsed_seconds`                                                  |
 
 ## Keys
 
@@ -41,7 +45,7 @@ Examples/RenderScene/Tools/play TowerDefence
 | B                         | Takes the same as last time, or puts it back               |
 | Escape                    | Puts it back                                               |
 | Left button               | Places the tower, or makes the one under the mouse better  |
-| X                         | Sells the tower under the mouse                            |
+| X, held                   | Sells the tower under the mouse. Let go early to keep it   |
 | N                         | Calls the next wave                                        |
 | P                         | Lets the game play by itself again                         |
 

@@ -8,18 +8,15 @@ local Ball = oxygen.script {
 }
 
 local JUMP, GRAVITY = 4.6, 12.0
-local input = oxygen.input
 
 function Ball:on_start()
   self.rest, self.height, self.speed = self.params.ball.local_position, 0.0, 0.0
-  input.on_action(self.params.action, input.edges.triggered, function()
-    if self.height == 0.0 then
-      self.speed = JUMP
-    end
-  end)
 end
 
 function Ball:on_gameplay(dt)
+  if self.params.action.was_triggered and self.height == 0.0 then
+    self.speed = JUMP
+  end
   self.height = math.max(0.0, self.height + self.speed * dt)
   self.speed = if self.height > 0.0 then self.speed - GRAVITY * dt else 0.0
   self.params.ball.local_position = self.rest + vector.create(0.0, 0.0, self.height)

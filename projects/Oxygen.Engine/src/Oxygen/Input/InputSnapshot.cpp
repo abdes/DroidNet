@@ -175,6 +175,11 @@ auto InputSnapshot::GetActionTransitions(const data::AssetKey& action) const
     : std::span<const Action::FrameTransition> {};
 }
 
+auto InputSnapshot::HasAction(const data::AssetKey& action) const -> bool
+{
+  return FindAction(action) != nullptr;
+}
+
 auto InputSnapshot::GetActionKeys() const -> std::vector<data::AssetKey>
 {
   std::vector<data::AssetKey> keys;

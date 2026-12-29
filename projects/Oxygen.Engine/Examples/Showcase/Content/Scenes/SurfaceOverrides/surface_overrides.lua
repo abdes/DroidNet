@@ -64,8 +64,6 @@ local script = oxygen.script {
   },
 }
 
-local assets = oxygen.assets
-local input = oxygen.input
 local log = oxygen.log
 
 local TAG = "[surface-overrides] "
@@ -240,7 +238,7 @@ local function wire_input(self)
   local p = self.params
   local function on_pressed(action, handler)
     if action ~= nil then
-      input.on_action(action, input.edges.triggered, function()
+      action:on("triggered", function()
         handler(self.play)
         self.play_dirty = true
       end)

@@ -35,7 +35,6 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local log = oxygen.log
 local physics = oxygen.physics
 local vec3 = vector.create
@@ -301,10 +300,10 @@ function script.on_start(self)
 
   self.params.shelf_plank.visible = false
 
-  input.on_action(params.turn_sun, input.edges.triggered, function()
+  params.turn_sun:on("triggered", function()
     self.turn_sun = true
   end)
-  input.on_action(params.hand_over, input.edges.triggered, function()
+  params.hand_over:on("triggered", function()
     parcel.wanted = true
   end)
 end

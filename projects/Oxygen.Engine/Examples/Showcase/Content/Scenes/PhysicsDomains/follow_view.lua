@@ -19,7 +19,6 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local quat_from_euler_xyz = oxygen.math.quat_from_euler_xyz
 local vec3 = vector.create
 
@@ -46,17 +45,12 @@ function script.on_start(self)
 end
 
 function script.on_gameplay(self, _dt)
-  local look = input.value(self.params.look)
-  local zoom = input.value(self.params.zoom)
-  if look ~= nil then
-    if self.params.turns then
-      yaw = yaw - look.x * SENSITIVITY
-    end
-    pitch = math.clamp(pitch + look.y * SENSITIVITY, LOWEST, HIGHEST)
+  local look = self.params.look.value
+  if self.params.turns then
+    yaw = yaw - look.x * SENSITIVITY
   end
-  if zoom ~= nil then
-    distance = math.clamp(distance - zoom, NEAREST, FARTHEST)
-  end
+  pitch = math.clamp(pitch + look.y * SENSITIVITY, LOWEST, HIGHEST)
+  distance = math.clamp(distance - self.params.zoom.value, NEAREST, FARTHEST)
   place(self)
 end
 

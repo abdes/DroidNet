@@ -282,89 +282,6 @@ namespace {
     return 1;
   }
 
-  auto InputActionIsValid(lua_State* state) -> int
-  {
-    const auto& userdata
-      = CheckAssetUserdata(state, 1, kInputActionAssetMetatableName);
-    lua_pushboolean(state, userdata.input_action != nullptr ? 1 : 0);
-    return 1;
-  }
-
-  auto InputActionGuid(lua_State* state) -> int
-  {
-    const auto& userdata
-      = CheckAssetUserdata(state, 1, kInputActionAssetMetatableName);
-    if (userdata.input_action == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    const auto guid = data::to_string(userdata.input_action->GetAssetKey());
-    lua_pushlstring(state, guid.c_str(), guid.size());
-    return 1;
-  }
-
-  auto InputActionTypeName(lua_State* state) -> int
-  {
-    lua_pushliteral(state, "InputActionAsset");
-    return 1;
-  }
-
-  auto InputActionToString(lua_State* state) -> int
-  {
-    const auto& userdata
-      = CheckAssetUserdata(state, 1, kInputActionAssetMetatableName);
-    if (userdata.input_action == nullptr) {
-      lua_pushliteral(state, "InputActionAsset(nil)");
-      return 1;
-    }
-    const auto text
-      = AssetToString("InputActionAsset", userdata.input_action->GetAssetKey());
-    lua_pushlstring(state, text.c_str(), text.size());
-    return 1;
-  }
-
-  auto InputMappingContextIsValid(lua_State* state) -> int
-  {
-    const auto& userdata
-      = CheckAssetUserdata(state, 1, kInputMappingContextAssetMetatableName);
-    lua_pushboolean(state, userdata.input_mapping_context != nullptr ? 1 : 0);
-    return 1;
-  }
-
-  auto InputMappingContextGuid(lua_State* state) -> int
-  {
-    const auto& userdata
-      = CheckAssetUserdata(state, 1, kInputMappingContextAssetMetatableName);
-    if (userdata.input_mapping_context == nullptr) {
-      lua_pushnil(state);
-      return 1;
-    }
-    const auto guid
-      = data::to_string(userdata.input_mapping_context->GetAssetKey());
-    lua_pushlstring(state, guid.c_str(), guid.size());
-    return 1;
-  }
-
-  auto InputMappingContextTypeName(lua_State* state) -> int
-  {
-    lua_pushliteral(state, "InputMappingContextAsset");
-    return 1;
-  }
-
-  auto InputMappingContextToString(lua_State* state) -> int
-  {
-    const auto& userdata
-      = CheckAssetUserdata(state, 1, kInputMappingContextAssetMetatableName);
-    if (userdata.input_mapping_context == nullptr) {
-      lua_pushliteral(state, "InputMappingContextAsset(nil)");
-      return 1;
-    }
-    const auto text = AssetToString("InputMappingContextAsset",
-      userdata.input_mapping_context->GetAssetKey());
-    lua_pushlstring(state, text.c_str(), text.size());
-    return 1;
-  }
-
   constexpr auto kTextureResourceMethods = std::to_array<BindingFunction>({
     {
       .name = "is_valid",
@@ -483,53 +400,6 @@ namespace {
     },
   });
 
-  constexpr auto kInputActionAssetMethods = std::to_array<BindingFunction>({
-    {
-      .name = "is_valid",
-      .function = InputActionIsValid,
-      .signature = "() -> boolean",
-    },
-    {
-      .name = "guid",
-      .function = InputActionGuid,
-      .signature = "() -> string?",
-    },
-    {
-      .name = "type_name",
-      .function = InputActionTypeName,
-      .signature = "() -> string",
-    },
-    {
-      .name = "to_string",
-      .function = InputActionToString,
-      .signature = "() -> string",
-    },
-  });
-
-  constexpr auto kInputMappingContextAssetMethods
-    = std::to_array<BindingFunction>({
-      {
-        .name = "is_valid",
-        .function = InputMappingContextIsValid,
-        .signature = "() -> boolean",
-      },
-      {
-        .name = "guid",
-        .function = InputMappingContextGuid,
-        .signature = "() -> string?",
-      },
-      {
-        .name = "type_name",
-        .function = InputMappingContextTypeName,
-        .signature = "() -> string",
-      },
-      {
-        .name = "to_string",
-        .function = InputMappingContextToString,
-        .signature = "() -> string",
-      },
-    });
-
   constexpr auto kContentClasses = std::to_array<BindingClass>({
     {
       .name = "TextureResource",
@@ -560,16 +430,6 @@ namespace {
       .name = "ScriptAsset",
       .metatable = kScriptAssetMetatableName,
       .methods = kScriptAssetMethods,
-    },
-    {
-      .name = "InputActionAsset",
-      .metatable = kInputActionAssetMetatableName,
-      .methods = kInputActionAssetMethods,
-    },
-    {
-      .name = "InputMappingContextAsset",
-      .metatable = kInputMappingContextAssetMetatableName,
-      .methods = kInputMappingContextAssetMethods,
     },
   });
 
@@ -626,10 +486,6 @@ auto RegisterContentUserdataMetatables(lua_State* state) -> void
     kCollisionShapeAssetMethods, CollisionShapeToString);
   RegisterMetatable(
     state, kScriptAssetMetatableName, kScriptAssetMethods, ScriptToString);
-  RegisterMetatable(state, kInputActionAssetMetatableName,
-    kInputActionAssetMethods, InputActionToString);
-  RegisterMetatable(state, kInputMappingContextAssetMetatableName,
-    kInputMappingContextAssetMethods, InputMappingContextToString);
 }
 
 auto ContentUserdataClasses() -> std::span<const BindingClass>

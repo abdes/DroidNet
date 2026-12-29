@@ -12,8 +12,7 @@ local Compass = oxygen.script {
 local REACH = 0.5
 
 local function show(dot, action, dt)
-  local value, place = oxygen.input.value(action), dot.local_position
-  local wanted = if type(value) == "vector" then value else vector.zero
+  local wanted, place = action.value, dot.local_position
   local part = 1.0 - math.exp(-18.0 * dt)
   dot.local_position = vector.create(place.x + (REACH * wanted.x - place.x) * part,
     place.y + (REACH * wanted.y - place.y) * part, place.z)

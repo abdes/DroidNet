@@ -136,6 +136,10 @@ public:
     const data::AssetKey& action) const
     -> std::span<const Action::FrameTransition>;
 
+  //! Whether the snapshot has this action.
+  [[nodiscard]] OXGN_NPUT_API auto HasAction(const data::AssetKey& action) const
+    -> bool;
+
   //! Keys of the actions in this snapshot, in insertion order.
   [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionKeys() const
     -> std::vector<data::AssetKey>;

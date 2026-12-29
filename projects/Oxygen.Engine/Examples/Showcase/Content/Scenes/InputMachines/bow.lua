@@ -18,18 +18,12 @@ local SECONDS = 0.6 -- As in the input file.
 local TIP = vector.create(-0.18, 0.0, 0.42) -- Where the string is tied to the wood.
 local DRAWN, HIT = -0.55, 0.36 -- Where the end of the arrow is.
 local FLIGHT, SEEN = 0.12, 0.9
-local input, turned = oxygen.input, oxygen.math.quat_from_euler_xyz
+local turned = oxygen.math.quat_from_euler_xyz
 
 function Bow:on_start()
   self.pull, self.flown, self.is_drawn = 0.0, nil, false
   self.head = oxygen.scene:query("**/Head"):scope(self.params.arrow):first():surfaces():all()[1]
   self.head_wears = self.head.material
-  input.on_action(self.params.draw, input.edges.triggered, function() self.is_drawn = true end)
-  input.on_action(self.params.shoot, input.edges.triggered, function()
-    self.from = self.params.arrow.local_position.x
-    self.flown, self.was_let_go = 0.0, false
-    self.pull, self.is_drawn = 0.0, false
-  end)
 end
 
 -- A string goes from the wood to the end of the arrow.
@@ -43,7 +37,15 @@ end
 
 function Bow:on_gameplay(dt)
   local params = self.params
-  local is_held = input.value(params.draw) == true
+  local is_held = params.draw.is_ongoing
+  if params.draw.was_triggered then
+    self.is_drawn = true
+  end
+  if params.shoot.was_triggered then
+    self.from = params.arrow.local_position.x
+    self.flown, self.was_let_go = 0.0, false
+    self.pull, self.is_drawn = 0.0, false
+  end
   if self.flown then
     -- The arrow stays in the target, until the bow is drawn anew.
     self.flown += dt

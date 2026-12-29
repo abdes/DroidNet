@@ -56,7 +56,7 @@ one or more **namespaces** under the table `oxygen`.
 | `Core`    | `oxygen.app`, `oxygen.conventions`, `oxygen.events`, `oxygen.hash`, `oxygen.log`, `oxygen.math`, `oxygen.param`, `oxygen.script`, `oxygen.time`, `oxygen.uuid` | Declared                                                                     |
 | `Scene`   | `oxygen.scene`, and the nodes with their lights and cameras                                                                                                    | Declared. The script slots of a node and the environment are written by hand |
 | `Content` | `oxygen.assets`                                                                                                                                                | By hand                                                                      |
-| `Input`   | `oxygen.input`                                                                                                                                                 | By hand                                                                      |
+| `Input`   | `oxygen.input`, and the actions and sets of keys that a script has as parameters                                                                               | Declared                                                                     |
 | `Physics` | `oxygen.physics`, with a table for each kind of thing                                                                                                          | By hand                                                                      |
 
 ### Registration
@@ -211,8 +211,8 @@ declared function needs none of it.
 | Concept                                    | Convention                             | Example                             |
 | ------------------------------------------ | -------------------------------------- | ----------------------------------- |
 | Pack registration entry point              | `CreateXBindingPack()`                 | `CreateCoreBindingPack()`           |
-| Namespace registration function            | `RegisterXBindings(state, oxygen_idx)` | `RegisterInputBindings`             |
-| Lua C callback (internal, anonymous ns)    | `LuaXVerb`                             | `LuaInputOnAction`                  |
+| Namespace registration function            | `RegisterXBindings(state, oxygen_idx)` | `RegisterContentBindings`           |
+| Lua C callback (internal, anonymous ns)    | `LuaXVerb`                             | `LuaAggregateCreate`                |
 | Metatable registration                     | `RegisterXMetatable(state)`            | `RegisterContentUserdataMetatables` |
 | Push helper (puts userdata on stack)       | `PushX(state, ...)`                    | `PushSceneNode`                     |
 | Check helper (validates type, returns ptr) | `CheckX(state, idx)`                   | `TryCheckSceneNode`                 |
@@ -324,9 +324,9 @@ any userdata of that tag is allocated.
 
 A single tag may cover multiple layout-compatible types that share the same
 destructor. The Content pack uses this: all asset variants (`MaterialAsset`,
-`GeometryAsset`, `CollisionShapeAsset`, `ScriptAsset`, `InputActionAsset`,
-`InputMappingContextAsset`) are stored inside a single `AssetUserdata`
-union-like struct under `kTagAsset`, differentiated by `AssetUserdataKind`.
+`GeometryAsset`, `CollisionShapeAsset`, `ScriptAsset`) are stored inside a
+single `AssetUserdata` union-like struct under `kTagAsset`, differentiated by
+`AssetUserdataKind`.
 
 #### References with `lua_ref`
 
@@ -366,8 +366,8 @@ auto RegisterLampBindings(lua_State* state, const int oxygen_table_index)
 
 A function cannot be registered without its Luau signature: the same row
 registers it and describes it. Never call `lua_pushcfunction` and `lua_setfield`
-for an API function; closures with upvalues (such as `oxygen.input.on_action`)
-push the row's `function` and `name` themselves.
+for an API function; closures with upvalues push the row's `function` and `name`
+themselves.
 
 `PushOxygenSubtable` and `RegisterFunctions` normalize negative stack indices
 before pushing, so either absolute or relative indices are safe.

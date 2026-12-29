@@ -223,9 +223,6 @@ asset is missing.
 
 The code departs from this design in these places:
 
-- **There are functions to load input actions and contexts.** They go with the
-  functions of `oxygen.input` that take texts
-  ([#261](https://github.com/abdes/DroidNet/issues/261)).
 - **An unknown setting of a form is skipped**, and an unknown form is `nil`
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **A script can change which content there is**: `add_pak_file`,

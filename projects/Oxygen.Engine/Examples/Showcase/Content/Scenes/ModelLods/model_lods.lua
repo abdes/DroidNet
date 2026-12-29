@@ -30,7 +30,6 @@ local script = oxygen.script {
   },
 }
 
-local assets = oxygen.assets
 local log = oxygen.log
 local omath = oxygen.math
 

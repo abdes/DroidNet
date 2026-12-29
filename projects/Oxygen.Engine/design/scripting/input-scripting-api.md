@@ -2,8 +2,7 @@
 
 - **Purpose:** How a script hears what the player wants, and decides which keys
   mean what at the moment.
-- **Status:** Partly built. Where the code departs from this page,
-  [the last section of the design](#what-is-not-so-yet) says so.
+- **Status:** Built
 - **Reviewed:** Not yet
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -295,20 +294,6 @@ sequenceDiagram
 canceled. `was_triggered` stays false, and nothing is thrown. The script takes
 back what it has drawn, because `is_ongoing` is false. It did not have to know
 about the 0.3 s.
-
-### What is not so yet
-
-The code departs from this design in these places:
-
-- **A script has actions and sets as texts**, and functions of `oxygen.input`
-  that take them: `value`, `on_action`, `once_action`, `event_name`,
-  `activate_context` and `deactivate_context`. They go when this page is built.
-- **Not all can be asked.** There is no `is_ongoing`, no elapsed time and no
-  edge without a listener. A listener gets no value
-  ([#102](https://github.com/abdes/DroidNet/issues/102)).
-- **`value` is `nil`** as long as no set that uses the action was started.
-- **Two edges are offered that this page does not have**, `released` and
-  `value_updated`, and `started` is missing.
 
 ## Decisions
 

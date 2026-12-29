@@ -12,7 +12,6 @@ local Halves = oxygen.script {
 }
 
 local APART, TOGETHER = 0.6, 0.23
-local input = oxygen.input
 
 function Halves:on_start()
   self.gap, self.height = APART, self.params.left.local_position.z
@@ -23,8 +22,7 @@ end
 
 function Halves:on_gameplay(dt)
   local params = self.params
-  local is_whole = input.value(params.action) == true
-  local has_shift = input.value(params.shift) == true
+  local is_whole, has_shift = params.action.is_ongoing, params.shift.is_ongoing
   self.gap += ((if is_whole then TOGETHER else APART) - self.gap) * (1.0 - math.exp(-12.0 * dt))
   params.left.local_position = vector.create(-self.gap, 0.0, self.height)
   params.right.local_position = vector.create(self.gap, 0.0, self.height)

@@ -43,9 +43,14 @@ inline constexpr LuauType kVectorOptions {
                 "description: string? }",
 };
 
-inline constexpr LuauType kAssetOptions {
-  .name = "ParamAssetOptions",
-  .definition = "{ kind: string, description: string? }",
+//! What a script has in `self.params` for each kind of asset.
+inline constexpr LuauType kAssetValues {
+  .name = "ParamAssetValues",
+  .definition = "{ input_action: InputAction?, "
+                "input_mapping_context: InputContext?, material: string?, "
+                "geometry: string?, scene: string?, script: string?, "
+                "physics_material: string?, collision_shape: string?, "
+                "physics_scene: string? }",
 };
 
 inline constexpr LuauType kNodeOptions {
@@ -81,8 +86,10 @@ auto Vec3(lua_State* state) -> int;
 //! \luau (options: ParamVectorOptions) -> { number }
 auto Vec4(lua_State* state) -> int;
 
-//! An asset of some kind, such as a material.
-//! \luau (options: ParamAssetOptions) -> string?
+//! An asset of some kind, such as a material. An input action and a set of keys
+//! are things that the script asks and switches.
+//! \luau <K>(options: { read kind: K & keyof<ParamAssetValues>,
+//!   read description: string? }) -> index<ParamAssetValues, K>
 auto Asset(lua_State* state) -> int;
 
 //! A node of the scene.

@@ -38,4 +38,10 @@ auto EngineAccess::Listeners() const -> bindings::EventListeners
   return bindings::EventListeners { state_ };
 }
 
+auto EngineAccess::StepEdges() const
+  -> observer_ptr<const scripting::input::StepEdges>
+{
+  return bindings::GetStepEdges(state_);
+}
+
 } // namespace oxygen::scripting::api

@@ -9,18 +9,16 @@ local Bulb = oxygen.script {
   },
 }
 
-local input = oxygen.input
-
 function Bulb:on_start()
   self.is_lit, self.shake, self.rest = false, 0.0, self.node.local_position
   local surface = self.params.bulb:surfaces():all()[1]
-  local dark = surface.material
-  input.on_action(self.params.action, input.edges.triggered, function()
+  local dark, action = surface.material, self.params.action
+  action:on("triggered", function()
     self.is_lit = not self.is_lit
     self.params.shine.visible = self.is_lit
     surface.material = if self.is_lit then self.params.glow else dark
   end)
-  input.on_action(self.params.action, input.edges.canceled, function() self.shake = 0.5 end)
+  action:on("canceled", function() self.shake = 0.5 end)
 end
 
 function Bulb:on_gameplay(dt)

@@ -8,6 +8,8 @@
 --   ghost:surfaces().material = green      all of it
 --   tower:surfaces(stone).material = gold  only what came in stone
 --   surface.material                       what one of them wears, to put it back
+--   use.was_triggered                      the player has clicked, in this frame
+--   building:activate()                    other keys count from now on
 
 local Game = oxygen.script {
   params = {
@@ -43,14 +45,18 @@ local Game = oxygen.script {
       description = "Takes a tower of sparks in the hand: 1" },
     take_cannon = oxygen.param.asset { kind = "input_action",
       description = "Takes a cannon in the hand: 2" },
+    building = oxygen.param.asset { kind = "input_mapping_context",
+      description = "The keys that count while there is a tower in the hand" },
+    place = oxygen.param.asset { kind = "input_action",
+      description = "Places the tower in the hand: left button, while building" },
     cancel = oxygen.param.asset { kind = "input_action",
-      description = "Puts the tower in the hand back: Escape" },
+      description = "Puts it back: Escape, while building" },
     use = oxygen.param.asset { kind = "input_action",
-      description = "Places a tower, or makes the one under the mouse better: left button" },
+      description = "Makes the tower under the mouse better: left button" },
     more = oxygen.param.asset { kind = "input_action",
       description = "Held, there is another tower in the hand after each one: Shift" },
     sell = oxygen.param.asset { kind = "input_action",
-      description = "Takes the tower under the mouse away for half its gold: X" },
+      description = "Takes the tower under the mouse away for half its gold: X, held" },
     next_wave = oxygen.param.asset { kind = "input_action",
       description = "Does not wait for the next wave: N" },
     watch = oxygen.param.asset { kind = "input_action",
@@ -58,7 +64,7 @@ local Game = oxygen.script {
   },
 }
 
-local scene, input, log = oxygen.scene, oxygen.input, oxygen.log
+local scene, log = oxygen.scene, oxygen.log
 local vec3 = vector.create
 
 local CELL = 2.0
@@ -75,6 +81,7 @@ local GOLD = { start = 300, per_coin = 15, coins = 60, wave = 40, each_wave = 20
 local COMBO = { seconds = 1.2, gold = 1, most = 8 }
 local LIGHTS = 10
 local LOST_SECONDS = 6.0
+local SELL_SECONDS = 0.5 -- As in the input file.
 
 -- What comes out of the cave.
 local KINDS = {
@@ -242,7 +249,7 @@ end
 
 -- Where the ray under the mouse meets the ground, and which tower it goes through.
 function Game:look_under_mouse()
-  local mouse, camera = input.mouse.position, self.params.camera.camera
+  local mouse, camera = oxygen.input.mouse.position, self.params.camera.camera
   local ray = mouse and camera and camera:screen_point_to_ray(mouse)
   if not ray then
     return nil, nil
@@ -273,13 +280,13 @@ end
 
 -- An arrow over the tower under the mouse, on top of all it takes up. It is green when
 -- a click makes the tower better, red when the gold is missing, and golden when it is
--- the best already.
+-- the best already. While the key for selling is held, it is red and sinks into the tower.
 function Game:point_at(tower, dt)
   self.arrow.visible = tower ~= nil
   if tower then
-    local params = self.params
-    local cost = self:cost_of_better(tower)
-    self.arrow:surfaces().material = if not cost then params.gold
+    local params, cost = self.params, self:cost_of_better(tower)
+    self.arrow:surfaces().material = if self:selling_part() > 0.0 then params.ghost_bad
+      elseif not cost then params.gold
       elseif self.gold < cost then params.ghost_bad
       else params.ghost_good
   end
@@ -287,8 +294,16 @@ function Game:point_at(tower, dt)
   if bounds then
     self.time += dt
     self.arrow.local_position = vec3(bounds.center.x, bounds.center.y,
-      bounds.max.z + 1.35 + 0.15 * math.sin(4.0 * self.time))
+      bounds.max.z + 1.35 * (1.0 - self:selling_part()) + 0.15 * math.sin(4.0 * self.time))
   end
+end
+
+-- How much of the time has gone by after which a tower is sold.
+function Game:selling_part()
+  local sell = self.params.sell
+  local part = if sell.is_ongoing then sell.elapsed_seconds / SELL_SECONDS else 0.0
+  -- The key is still down after it has sold one, and the next one is not meant.
+  return if part < 1.0 then part else 0.0
 end
 
 -- What is left, to be counted without a word ----------------------------------------
@@ -438,27 +453,38 @@ function Game:watch(dt)
   end
 end
 
+-- Takes a tower in the hand, or puts it back. Building has its own keys: a click places
+-- the tower then, and makes none better.
+function Game:hold(kind)
+  self.is_building = kind ~= nil
+  if kind then
+    self.kind = kind
+    self.params.building:activate()
+  else
+    self.params.building:deactivate()
+  end
+end
+
 function Game:play(dt)
+  local params = self.params
   local ground, tower = self:look_under_mouse()
   local cell = if self.is_building and ground then to_cell(ground) else nil
   -- A tower behind a panel is not meant.
-  if self.is_building or input.mouse.is_over_ui then
+  if self.is_building or oxygen.input.mouse.is_over_ui then
     tower = nil
   end
   self:show_ghost(cell, self.kind)
   self:point_at(tower, dt)
-  if self.wants_use and cell then
-    if self:build(cell, self.kind) then
-      self.is_building = input.value(self.params.more) == true
+  if cell and params.place.was_triggered then
+    if self:build(cell, self.kind) and not params.more.is_ongoing then
+      self:hold(nil)
     end
-  elseif self.wants_use and tower then
+  elseif tower and params.use.was_triggered then
     self:make_better(tower)
-  end
-  if self.wants_sell and tower then
+  elseif tower and params.sell.was_triggered then
     self:point_at(nil, dt)
     self:sell(tower)
   end
-  self.wants_use, self.wants_sell = false, false
 end
 
 -- The whole -----------------------------------------------------------------------------
@@ -477,38 +503,37 @@ function Game:begin()
   self.ghost_from = vec3(-18.0, 4.0, 0.0)
 end
 
-function Game:listen()
+-- What the player has just pressed. It is asked where towers can be made, so what they
+-- want happens in the same frame.
+function Game:hear()
   local params = self.params
-  local function on_pressed(action, handler)
-    if action then
-      input.on_action(action, input.edges.triggered, function()
-        if self.is_watching then
-          -- The first key begins a new game, whichever it is.
-          self.is_watching, self.wants_new_game = false, true
-          self.is_building = false
-          log.info("[tower-defence] the player takes over")
-        end
-        handler()
-      end)
+  for _, key in self.keys do
+    if self.is_watching and key.was_triggered then
+      -- The first key begins a new game, whichever it is.
+      self.is_watching = false
+      self:begin()
+      self.pause = PAUSE
+      log.info("[tower-defence] the player takes over")
     end
   end
-  on_pressed(params.toggle_build, function() self.is_building = not self.is_building end)
-  on_pressed(params.take_spark, function() self.kind, self.is_building = "spark", true end)
-  on_pressed(params.take_cannon, function() self.kind, self.is_building = "cannon", true end)
-  on_pressed(params.use, function() self.wants_use = true end)
-  on_pressed(params.sell, function() self.wants_sell = true end)
-  on_pressed(params.next_wave, function() self.pause = 0.0 end)
-  if params.cancel then
-    input.on_action(params.cancel, input.edges.triggered, function()
-      self.is_building = false
-    end)
+  if params.toggle_build.was_triggered then
+    self:hold(if self.is_building then nil else self.kind)
+  elseif params.take_spark.was_triggered then
+    self:hold("spark")
+  elseif params.take_cannon.was_triggered then
+    self:hold("cannon")
+  elseif params.cancel.was_triggered then
+    self:hold(nil)
+  elseif params.next_wave.was_triggered then
+    self.pause = 0.0
+  elseif params.watch.was_triggered then
+    self.is_watching = true
+    self:hold(nil)
+    log.info("[tower-defence] it plays by itself")
   end
-  if params.watch then
-    input.on_action(params.watch, input.edges.triggered, function()
-      self.is_watching, self.is_building = true, false
-      log.info("[tower-defence] it plays by itself")
-    end)
-  end
+end
+
+function Game:listen()
   -- Bots that fall one right after the other are worth more and more.
   oxygen.events.on("td.fallen", function(bot)
     self.combo = if self.combo_left > 0.0 then math.min(COMBO.most, self.combo + 1) else 0
@@ -535,6 +560,9 @@ function Game:on_start()
   self.time, self.lost_left = 0.0, 0.0
   self.is_watching, self.is_building, self.kind = true, false, "spark"
   self.is_ready = false
+  local params = self.params
+  self.keys = { params.toggle_build, params.take_spark, params.take_cannon, params.use,
+    params.sell, params.next_wave }
   self:listen()
 end
 
@@ -557,11 +585,7 @@ function Game:on_scene_mutation(dt)
     self:make_counters()
     self:begin()
   end
-  if self.wants_new_game then
-    self.wants_new_game = false
-    self:begin()
-    self.pause = PAUSE
-  end
+  self:hear()
   if _G.td.is_lost then
     self.lost_left -= dt
     self:show_counters()

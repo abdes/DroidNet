@@ -228,7 +228,8 @@ def action(name: str, kind: str = "bool", *, adds_up: bool = False) -> Json:
 
 
 def input_document() -> Json:
-    """One context to look around, and one to play. Both are always on."""
+    """One context to look around, and one to play. Both are always on. The script
+    switches on a third one while there is a tower in the hand."""
     ahead, back, left, right = (0.0, 1.0), (0.0, -1.0), (-1.0, 0.0), (1.0, 0.0)
     return {
         "actions": [
@@ -244,6 +245,7 @@ def input_document() -> Json:
             action("ToggleBuild"),
             action("TakeSpark"),
             action("TakeCannon"),
+            action("Place"),
             action("Cancel"),
             action("Use"),
             action("Sell"),
@@ -281,11 +283,25 @@ def input_document() -> Json:
                     press("ToggleBuild", "B"),
                     press("TakeSpark", "1"),
                     press("TakeCannon", "2"),
-                    press("Cancel", "Escape"),
                     press("Use", "LeftMouseButton"),
-                    press("Sell", "X"),
+                    # Not by accident: whoever lets go too early keeps the tower.
+                    {
+                        "action": "Sell",
+                        "slot": "X",
+                        "triggers": [
+                            {"type": "hold", "behavior": "explicit", "hold_time": 0.5}
+                        ],
+                    },
                     press("NextWave", "N"),
                     press("Watch", "P"),
+                ],
+            },
+            {
+                "name": "Building",
+                "priority": 120,
+                "mappings": [
+                    press("Place", "LeftMouseButton"),
+                    press("Cancel", "Escape"),
                 ],
             },
         ],
@@ -545,6 +561,8 @@ def build() -> tuple[Scene, Json]:
         toggle_build=key("ToggleBuild"),
         take_spark=key("TakeSpark"),
         take_cannon=key("TakeCannon"),
+        building=("asset", f"{INPUT}/Building.oimap"),
+        place=key("Place"),
         cancel=key("Cancel"),
         use=key("Use"),
         more=key("Hurry"),

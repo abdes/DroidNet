@@ -48,6 +48,12 @@
       "script_storage": "external"
     },
     {
+      "id": "/Showcase/Scenes/ScriptBenchmarks/script_benchmarks.input",
+      "type": "input",
+      "source": "/Showcase/Scenes/ScriptBenchmarks/script_benchmarks.input.json",
+      "virtual_path": "/Showcase/Scenes/ScriptBenchmarks/script_benchmarks.input"
+    },
+    {
       "id": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.oscene",
       "type": "scene-descriptor",
       "source": "/Showcase/Scenes/ScriptBenchmarks/ScriptBenchmarks.scene.json",
@@ -57,7 +63,8 @@
         "/Showcase/Scenes/ScriptBenchmarks/measure.oscript",
         "/Showcase/Scenes/ScriptBenchmarks/Core.oscript",
         "/Showcase/Scenes/ScriptBenchmarks/Scene.oscript",
-        "/Showcase/Scenes/ScriptBenchmarks/Input.oscript"
+        "/Showcase/Scenes/ScriptBenchmarks/Input.oscript",
+        "/Showcase/Scenes/ScriptBenchmarks/script_benchmarks.input"
       ]
     },
     {
@@ -70,7 +77,8 @@
         "/Showcase/Scenes/ScriptBenchmarks/measure.oscript",
         "/Showcase/Scenes/ScriptBenchmarks/Core.oscript",
         "/Showcase/Scenes/ScriptBenchmarks/Scene.oscript",
-        "/Showcase/Scenes/ScriptBenchmarks/Input.oscript"
+        "/Showcase/Scenes/ScriptBenchmarks/Input.oscript",
+        "/Showcase/Scenes/ScriptBenchmarks/script_benchmarks.input"
       ],
       "bindings": [
         {
@@ -95,7 +103,19 @@
           "node_index": 6,
           "slot_id": "b5f5b43d-f998-5c91-a9a9-30c72016fb9d",
           "script_virtual_path": "Input.oscript",
-          "execution_order": 3
+          "execution_order": 3,
+          "params": [
+            {
+              "key": "steer",
+              "type": "asset",
+              "value": "script_benchmarks.input/Steer.oiact"
+            },
+            {
+              "key": "steering",
+              "type": "asset",
+              "value": "script_benchmarks.input/Steering.oimap"
+            }
+          ]
         }
       ]
     }

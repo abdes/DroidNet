@@ -63,6 +63,11 @@
       "consumes_input": true
     },
     {
+      "name": "Place",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
       "name": "Cancel",
       "type": "bool",
       "consumes_input": true
@@ -305,11 +310,6 @@
           "trigger": "pressed"
         },
         {
-          "action": "Cancel",
-          "slot": "Escape",
-          "trigger": "pressed"
-        },
-        {
           "action": "Use",
           "slot": "LeftMouseButton",
           "trigger": "pressed"
@@ -317,7 +317,13 @@
         {
           "action": "Sell",
           "slot": "X",
-          "trigger": "pressed"
+          "triggers": [
+            {
+              "type": "hold",
+              "behavior": "explicit",
+              "hold_time": 0.5
+            }
+          ]
         },
         {
           "action": "NextWave",
@@ -327,6 +333,22 @@
         {
           "action": "Watch",
           "slot": "P",
+          "trigger": "pressed"
+        }
+      ]
+    },
+    {
+      "name": "Building",
+      "priority": 120,
+      "mappings": [
+        {
+          "action": "Place",
+          "slot": "LeftMouseButton",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Cancel",
+          "slot": "Escape",
           "trigger": "pressed"
         }
       ]

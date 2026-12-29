@@ -24,10 +24,12 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Result.h>
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 #include <Oxygen/Scripting/Bindings/ScriptPhase.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Monitor/ScriptCallMonitor.h>
 
@@ -363,6 +365,21 @@ auto AddEventListener(lua_State* state, const std::string_view event_name,
   InsertListenerSorted(bucket.listeners, listener);
   runtime->id_map.emplace(listener.id, event_name);
   return listener.id;
+}
+
+auto EventListeners::Add(const std::string_view event_name,
+  const int callback_index, const EventListenerOptions& options) const
+  -> Result<std::uint64_t, api::Mistake>
+{
+  const auto listener
+    = AddEventListener(state_, event_name, callback_index, options);
+  if (!listener) {
+    return Err(api::Mistake {
+      .subject = {},
+      .message = "cannot register a listener for a retired script instance",
+    });
+  }
+  return Ok(*listener);
 }
 
 auto EventListeners::Remove(const std::uint64_t listener) const -> void

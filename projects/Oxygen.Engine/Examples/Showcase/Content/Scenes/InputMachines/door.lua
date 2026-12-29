@@ -11,25 +11,23 @@ local Door = oxygen.script {
 }
 
 local SECONDS, WIDTH = 1.0, 0.4 -- as in the input file; how far a wing goes
-local input = oxygen.input
 
 function Door:on_start()
   self.held, self.open, self.is_open = 0.0, 0.0, false
   self.left_rest = self.params.left.local_position
   self.right_rest = self.params.right.local_position
   self.gauge_rest = self.params.gauge.local_position
-  local edges = input.edges
-  input.on_action(self.params.action, edges.triggered, function() self.is_open = true end)
-  input.on_action(self.params.action, edges.completed, function() self.is_open = false end)
 end
 
 function Door:on_gameplay(dt)
-  local params = self.params
-  if input.value(params.action) == true then
-    self.held = math.min(SECONDS, self.held + dt)
-  else
-    self.held = math.max(0.0, self.held - 5.0 * dt)
+  local params, action = self.params, self.params.action
+  if action.was_triggered then
+    self.is_open = true
+  elseif action.was_completed then
+    self.is_open = false
   end
+  self.held = if action.is_ongoing then math.min(SECONDS, action.elapsed_seconds)
+    else math.max(0.0, self.held - 5.0 * dt)
   self.open += ((if self.is_open then WIDTH else 0.0) - self.open) * (1.0 - math.exp(-9.0 * dt))
   params.left.local_position = self.left_rest - vector.create(self.open, 0.0, 0.0)
   params.right.local_position = self.right_rest + vector.create(self.open, 0.0, 0.0)

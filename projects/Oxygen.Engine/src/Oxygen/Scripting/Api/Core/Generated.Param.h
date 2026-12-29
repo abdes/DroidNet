@@ -77,8 +77,8 @@ inline constexpr auto kParamAsset
   = LuauFunctionNames<&oxygen::scripting::api::param::Asset> {
       .name = "asset",
       .full_name = "oxygen.param.asset",
-      .type = "(options: ParamAssetOptions) -> string?",
-      .comment = "An asset of some kind, such as a material.",
+      .type = "<K>(options: { read kind: K & keyof<ParamAssetValues>, read description: string? }) -> index<ParamAssetValues, K>",
+      .comment = "An asset of some kind, such as a material. An input action and a set of keys are things that the script asks and switches.",
     };
 
 inline constexpr auto kParamNode
@@ -97,7 +97,7 @@ struct CoreParam {
     TypeAlias<oxygen::scripting::api::param::kNumberOptions> {},
     TypeAlias<oxygen::scripting::api::param::kStringOptions> {},
     TypeAlias<oxygen::scripting::api::param::kVectorOptions> {},
-    TypeAlias<oxygen::scripting::api::param::kAssetOptions> {},
+    TypeAlias<oxygen::scripting::api::param::kAssetValues> {},
     TypeAlias<oxygen::scripting::api::param::kNodeOptions> {},
     LuauFunction<kParamBool> {},
     LuauFunction<kParamInt> {},

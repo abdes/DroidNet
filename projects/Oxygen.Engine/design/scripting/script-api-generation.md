@@ -495,10 +495,9 @@ module does today, and does nothing when the instance has ended (S6).
 
 ### What only Luau can express
 
-C++ has no type for any number of values, for a function that is called later
-again and again, or for a table that belongs to the script. A function that
-needs one of these takes `lua_State*`, and says in its comment what it is in
-Luau:
+C++ has no type for any number of values, or for a table that belongs to the
+script. A function that needs one of these takes `lua_State*`, and says in its
+comment what it is in Luau:
 
 ```cpp
 //! Writes the values to the log, as information.
@@ -853,4 +852,5 @@ compiler, and the others by the generator:
 | `std::variant` of settings  | Table                           | As for settings, and that the present kind has them                 | Yes                            |
 | `std::variant<A, B>`        | `A \| B`                        | Two that look the same in Luau are refused by the compiler          | Yes                            |
 | Handle                      | Its name, such as `SceneNode`   | The kind                                                            | Yes                            |
+| `Callback<T>`               | `(value: T) -> ()`              | It is a function                                                    | Yes                            |
 | `Later<T>`                  | `(T?) -> ()`                    | It is a function                                                    | [Not yet](#what-is-not-so-yet) |

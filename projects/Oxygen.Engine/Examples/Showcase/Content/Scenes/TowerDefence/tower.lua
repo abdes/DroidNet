@@ -83,7 +83,7 @@ function Tower:on_gameplay(dt)
   if record.level ~= self.level then
     self.level, self.since_level = record.level, 0.0
   end
-  local can, look = ABILITIES[record.kind][record.level], LOOKS[record.kind]
+  local can = ABILITIES[record.kind][record.level]
   self.age += dt
   self.since_level += dt
   self.pause -= dt

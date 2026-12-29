@@ -4,6 +4,12 @@
   "starting_camera": {
     "node": 0
   },
+  "starting_input_contexts": [
+    {
+      "context_ref": "script_benchmarks.input/Steering.oimap",
+      "priority": 100
+    }
+  ],
   "nodes": [
     {
       "id": "8486c769-f6fe-5e30-8c73-db642efeb665",

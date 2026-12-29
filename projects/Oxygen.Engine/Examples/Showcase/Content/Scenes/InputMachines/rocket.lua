@@ -10,26 +10,23 @@ local Rocket = oxygen.script {
 }
 
 local FULL, SLOWEST, FASTEST, GRAVITY = 1.6, 3.2, 8.6, 10.0
-local input = oxygen.input
 
 function Rocket:on_start()
   self.charge, self.height, self.speed = 0.0, 0.0, 0.0
   self.rest, self.gauge_rest = self.params.rocket.local_position, self.params.gauge.local_position
-  input.on_action(self.params.action, input.edges.triggered, function()
-    self.speed = SLOWEST + (FASTEST - SLOWEST) * self.charge
-  end)
 end
 
 function Rocket:on_gameplay(dt)
-  local params = self.params
-  local is_charging = input.value(params.action) == true
-  if is_charging then
-    self.charge = math.min(1.0, self.charge + dt / FULL)
-  elseif not self.was_charging then
-    -- Not in the first frame: its listener is called after this, and needs the charge.
+  local params, action = self.params, self.params.action
+  if action.was_triggered then
+    -- The time is still there in the frame in which the key is let go.
+    self.charge = math.min(1.0, action.elapsed_seconds / FULL)
+    self.speed = SLOWEST + (FASTEST - SLOWEST) * self.charge
+  elseif action.is_ongoing then
+    self.charge = math.min(1.0, action.elapsed_seconds / FULL)
+  else
     self.charge = math.max(0.0, self.charge - 4.0 * dt)
   end
-  self.was_charging = is_charging
   self.height = math.max(0.0, self.height + self.speed * dt)
   self.speed = if self.height > 0.0 then self.speed - GRAVITY * dt else 0.0
   params.rocket.local_position = self.rest + vector.create(0.0, 0.0, self.height)

@@ -44,14 +44,6 @@ local function valid(node)
   return node ~= nil and node:is_alive()
 end
 
-local function node_tag(node)
-  local id = node ~= nil and node.runtime_id
-  if not id then
-    return "dead"
-  end
-  return string.format("%s[sid=%d idx=%d]", node.name, id.scene_id, id.node_index)
-end
-
 local function parse_material_guids(text)
   local out = {}
   if type(text) ~= "string" then
