@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Island.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c14e-dff7-7000-b58b-3ea77866ac3d",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Dark",
+            "surface_id": "c507b233-20be-41c4-397d-29fee7c66827"
+          },
+          {
+            "declaration_key": "Rock",
+            "surface_id": "464f05ed-3a17-d829-41e5-97948bb085c4"
+          }
+        ],
+        "geometry_asset_key": "963354b9-3698-a011-7149-21dc4de5a116",
+        "layout_revision": "20ac9ddd9b74aad74f3e92e51e85894120f84ac21039c3ed4083bae14e60a526",
+        "source_geometry_anchor": "Cave",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "d85930bf-fd12-eef3-386d-614aaf391efa",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Rock",
+            "surface_id": "464f05ed-3a17-d829-41e5-97948bb085c4"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "d8407461-25ed-cd63-acbf-28d1aa72bf77",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Dark",
+            "surface_id": "c507b233-20be-41c4-397d-29fee7c66827"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Grass",
+            "surface_id": "011c728c-97c9-5cbd-5559-0baac20e4c37"
+          },
+          {
+            "declaration_key": "Path",
+            "surface_id": "5804a3c9-8536-3cb0-2fb8-10cb0c399c73"
+          },
+          {
+            "declaration_key": "Rock",
+            "surface_id": "ce4e02c2-ce1a-2c96-2e73-7b0e93f17890"
+          },
+          {
+            "declaration_key": "Sand",
+            "surface_id": "8c2bcb41-7c50-8b28-ecb4-2eae07fb4736"
+          }
+        ],
+        "geometry_asset_key": "b9f21ad2-5430-aee4-559c-b057a7500f7b",
+        "layout_revision": "75c56bc963b114bcb1c21a9fd2a64978e9b85a6c013272c7d1105c54ddcedeb3",
+        "source_geometry_anchor": "Island",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "d85930bf-fd12-eef3-386d-614aaf391efa",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Rock",
+            "surface_id": "ce4e02c2-ce1a-2c96-2e73-7b0e93f17890"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "f15ccd3f-84f4-2ca4-24f4-3b5bbeb14738",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Sand",
+            "surface_id": "8c2bcb41-7c50-8b28-ecb4-2eae07fb4736"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "30be481d-daec-effb-0d43-dade13d40ecf",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Grass",
+            "surface_id": "011c728c-97c9-5cbd-5559-0baac20e4c37"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "8a066ec8-c5c5-2deb-9c10-39e44ec9b158",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Path",
+            "surface_id": "5804a3c9-8536-3cb0-2fb8-10cb0c399c73"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Rock",
+            "surface_id": "221f205a-25af-0aa9-ab58-27bd4769b326"
+          }
+        ],
+        "geometry_asset_key": "d82e8e46-cd3c-925a-585c-987ecac6e374",
+        "layout_revision": "7b0e436bf709ec1e3a668c0d87e0cc0488a3ceb22bf06f4df861ad78071ada4b",
+        "source_geometry_anchor": "Rocks",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "d85930bf-fd12-eef3-386d-614aaf391efa",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Rock",
+            "surface_id": "221f205a-25af-0aa9-ab58-27bd4769b326"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Cave",
+      "node_id": "877544a2-df7b-5d2d-3884-2bba9cb0044e"
+    },
+    {
+      "anchor": "Island",
+      "node_id": "f5bc7703-b6ff-789e-029f-d2db17fcb8de"
+    },
+    {
+      "anchor": "Rocks",
+      "node_id": "5785a0db-bde9-edb4-55a6-fa54ae331531"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 1781936,
+    "sha256": "a967449022d180d282a858a5374808e5d02de7f17bf38662d6048c4abc65dfed",
+    "files": []
+  }
+}

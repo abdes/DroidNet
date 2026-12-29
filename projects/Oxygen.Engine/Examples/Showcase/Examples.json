@@ -147,6 +147,12 @@
       "tags": ["textures", "validation"]
     },
     {
+      "name": "TowerDefence",
+      "description": "A small tower defence at night: scripts copy, paint, ghost, hide and measure whole things.",
+      "scenes": ["TowerDefence"],
+      "tags": ["showcase", "scripting", "input"]
+    },
+    {
       "name": "VsmBug1Flat",
       "description": "A large plane and a large thin cube that reproduce a virtual shadow map defect.",
       "scenes": ["VsmBug1LargePlane", "VsmBug1LargeThinCube"],

@@ -1,0 +1,13 @@
+{
+  "name": "Ring",
+  "domain": "alpha_blended",
+  "alpha_mode": "blended",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [1.0, 0.8, 0.5, 0.18],
+    "roughness": 1.0,
+    "emissive_color": [1.0, 0.7, 0.35],
+    "emissive_intensity": 1.6
+  }
+}

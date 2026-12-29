@@ -1,0 +1,13 @@
+{
+  "name": "BarBad",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [1.0, 0.25, 0.1, 1.0],
+    "roughness": 0.9,
+    "emissive_color": [1.0, 0.16, 0.05],
+    "emissive_intensity": 3.0
+  }
+}

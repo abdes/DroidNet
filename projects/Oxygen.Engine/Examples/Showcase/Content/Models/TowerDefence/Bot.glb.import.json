@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Bot.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c14e-e2be-7000-9de7-b0ddcaae0b80",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "4660c277-e343-26d5-7d72-5c76fff0cb21"
+          },
+          {
+            "declaration_key": "Shell",
+            "surface_id": "4924a5d5-7077-f3b3-d5bd-ef9453570e9f"
+          }
+        ],
+        "geometry_asset_key": "0f148ed8-5c2d-2495-70a0-b7d15471288f",
+        "layout_revision": "7ce8c67e09650b8be4d22d1754402acd540d5dbba30bc3002426e79719473f65",
+        "source_geometry_anchor": "ArmLeft",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "4660c277-e343-26d5-7d72-5c76fff0cb21"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "6fdf3a9c-7dd8-5688-e1f3-68fc16b5a412",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Shell",
+            "surface_id": "4924a5d5-7077-f3b3-d5bd-ef9453570e9f"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "9ebcd9b5-3685-cc1d-0c6a-03e5a332c500"
+          },
+          {
+            "declaration_key": "Shell",
+            "surface_id": "4aaef69f-ecac-8851-0564-698acbb02fdd"
+          }
+        ],
+        "geometry_asset_key": "7819186e-6684-8a38-6195-1ca595a52310",
+        "layout_revision": "76110c09c13ab9c7659d7c0b3eae35c7a5eddc94cee102593e2e795ca38f1e66",
+        "source_geometry_anchor": "ArmRight",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "9ebcd9b5-3685-cc1d-0c6a-03e5a332c500"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "6fdf3a9c-7dd8-5688-e1f3-68fc16b5a412",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Shell",
+            "surface_id": "4aaef69f-ecac-8851-0564-698acbb02fdd"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "1ca48507-8e1c-d3b5-6f4b-fe6e7e78c123"
+          },
+          {
+            "declaration_key": "Shell",
+            "surface_id": "97740223-010e-5cc7-61fc-331b9d771fd3"
+          }
+        ],
+        "geometry_asset_key": "7f9fd6d2-e98d-2bab-efb1-2ef3b0d3237a",
+        "layout_revision": "aa6b265c4a239a160345a5872d3c75eed64354fefaa8ce034d010a8f913ce3f6",
+        "source_geometry_anchor": "Body",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "1ca48507-8e1c-d3b5-6f4b-fe6e7e78c123"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "6fdf3a9c-7dd8-5688-e1f3-68fc16b5a412",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Shell",
+            "surface_id": "97740223-010e-5cc7-61fc-331b9d771fd3"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Eye",
+            "surface_id": "249420f3-bdc9-6155-60d5-1b3d724b601f"
+          }
+        ],
+        "geometry_asset_key": "29849be5-5f57-95ca-b1fe-26ca217dbb64",
+        "layout_revision": "7ab2f9e88999c5672cc9b7c5ac9dc198da9533c0ec09bca7f4d5bd0ee18cd51d",
+        "source_geometry_anchor": "Eyes",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "dda3a552-1280-cb1e-d4a2-7931f679fb39",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Eye",
+            "surface_id": "249420f3-bdc9-6155-60d5-1b3d724b601f"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "82c32864-3a13-48b0-aed4-9d6af87829da"
+          },
+          {
+            "declaration_key": "Shell",
+            "surface_id": "93faac1a-e4ca-b607-a8a1-800b98cf605c"
+          }
+        ],
+        "geometry_asset_key": "a101dd55-630b-2389-070c-72f7380f15ef",
+        "layout_revision": "5bd95d0f05fdf282a211bb2a5ac5b60f4e7ed7f2376b517c257d38922555baba",
+        "source_geometry_anchor": "Head",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "82c32864-3a13-48b0-aed4-9d6af87829da"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "6fdf3a9c-7dd8-5688-e1f3-68fc16b5a412",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Shell",
+            "surface_id": "93faac1a-e4ca-b607-a8a1-800b98cf605c"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Flame",
+            "surface_id": "56b44aeb-b8e2-ac86-f2a9-6de684f69d5d"
+          },
+          {
+            "declaration_key": "Joint",
+            "surface_id": "1273ac4e-b1c8-260f-e1bd-f2e146c780b7"
+          }
+        ],
+        "geometry_asset_key": "7d2c586e-63f6-f9cb-2607-00f925f5a968",
+        "layout_revision": "ec1942605c1c9a0f07dfe6394070f57eb30057a67e0a15984fa5c17ab78f9f62",
+        "source_geometry_anchor": "Lantern",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "1273ac4e-b1c8-260f-e1bd-f2e146c780b7"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "8d831477-ef51-f496-a71a-e488462255f8",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Flame",
+            "surface_id": "56b44aeb-b8e2-ac86-f2a9-6de684f69d5d"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "9d4e5276-bb66-a7bb-b60c-a198b6b47893"
+          },
+          {
+            "declaration_key": "Shell",
+            "surface_id": "69ed1ab5-c152-b838-3787-a5d5745de224"
+          }
+        ],
+        "geometry_asset_key": "6fb71571-551c-c5f3-74de-0a54057c543b",
+        "layout_revision": "019deb2112edef4584534a8a320014ffac350b709ae7aff1e969b6f31c744590",
+        "source_geometry_anchor": "LegLeft",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "9d4e5276-bb66-a7bb-b60c-a198b6b47893"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "6fdf3a9c-7dd8-5688-e1f3-68fc16b5a412",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Shell",
+            "surface_id": "69ed1ab5-c152-b838-3787-a5d5745de224"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "8015bd23-3b62-a7ba-0f0f-09b931581910"
+          },
+          {
+            "declaration_key": "Shell",
+            "surface_id": "6af21f99-7f15-59fd-a5a9-5e2c7807d7a2"
+          }
+        ],
+        "geometry_asset_key": "31e388dd-5ae4-e37c-1227-df17dec1ad97",
+        "layout_revision": "cc90150b195d7a4c5b0a90b44fac59fa3221c7d6c901a59b009d21d62714011d",
+        "source_geometry_anchor": "LegRight",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "05195a7d-392c-6dbe-e364-3ce94b982f1a",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "8015bd23-3b62-a7ba-0f0f-09b931581910"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "6fdf3a9c-7dd8-5688-e1f3-68fc16b5a412",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Shell",
+            "surface_id": "6af21f99-7f15-59fd-a5a9-5e2c7807d7a2"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Bot",
+      "node_id": "fe19156b-c475-2e43-f6e7-95b76f021aa3"
+    },
+    {
+      "anchor": "Bot/Body",
+      "node_id": "80eaa3e0-f90e-f14d-9b42-19c057944cdc"
+    },
+    {
+      "anchor": "Bot/Body/ArmLeft",
+      "node_id": "8c4dd19c-57d7-4cd5-2368-83b8b001caad"
+    },
+    {
+      "anchor": "Bot/Body/ArmLeft/Lantern",
+      "node_id": "46843626-c508-ff42-d724-3fc75aaa8cae"
+    },
+    {
+      "anchor": "Bot/Body/ArmRight",
+      "node_id": "a1b0cd58-cc87-c726-f4e1-ec64fda27844"
+    },
+    {
+      "anchor": "Bot/Body/Head",
+      "node_id": "749575a8-5636-fff4-435b-d566062372a7"
+    },
+    {
+      "anchor": "Bot/Body/Head/Eyes",
+      "node_id": "11769c07-f1a8-d170-0d7d-c4eba2772ba4"
+    },
+    {
+      "anchor": "Bot/LegLeft",
+      "node_id": "18f924a2-6d33-e7f1-13a1-7ca8619c82ee"
+    },
+    {
+      "anchor": "Bot/LegRight",
+      "node_id": "7987bb94-e254-696f-c0a9-5a4841aac9e9"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 94036,
+    "sha256": "6d5e853a5d7dbf29851a5085d95f69bb884dc7e506291889322d7acd914f2345",
+    "files": []
+  }
+}

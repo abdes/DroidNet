@@ -1,0 +1,624 @@
+{
+  "$schema": "oxygen.import-manifest.schema.json",
+  "schema_version": 2,
+  "project_root": "..",
+  "mounts": [
+    {
+      "name": "Showcase",
+      "kind": "Source",
+      "path": "Content"
+    }
+  ],
+  "max_in_flight_jobs": 1,
+  "jobs": [
+    {
+      "id": "/Showcase/Models/TowerDefence/Island.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Island.glb"
+    },
+    {
+      "id": "/Showcase/Models/TowerDefence/Tree.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Tree.glb"
+    },
+    {
+      "id": "/Showcase/Models/TowerDefence/Bot.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Bot.glb"
+    },
+    {
+      "id": "/Showcase/Models/TowerDefence/Tower.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Tower.glb"
+    },
+    {
+      "id": "/Showcase/Models/TowerDefence/Cannon.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Cannon.glb"
+    },
+    {
+      "id": "/Showcase/Models/TowerDefence/Lighthouse.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Lighthouse.glb"
+    },
+    {
+      "id": "/Showcase/Models/TowerDefence/Shaft.glb",
+      "type": "model",
+      "virtual_path": "/Showcase/Models/TowerDefence/Shaft.glb"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Fade.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Fade.otex.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Fade.otex",
+      "name": "Fade"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Sea.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Sea.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Sea.omat",
+      "name": "Sea"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Gold.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Gold.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Gold.omat",
+      "name": "Gold"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/GhostGood.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/GhostGood.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/GhostGood.omat",
+      "name": "GhostGood"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/GhostBad.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/GhostBad.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/GhostBad.omat",
+      "name": "GhostBad"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/GhostPoor.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/GhostPoor.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/GhostPoor.omat",
+      "name": "GhostPoor"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Ring.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Ring.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Ring.omat",
+      "name": "Ring"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/BeamWhite.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/BeamWhite.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/BeamWhite.omat",
+      "name": "BeamWhite",
+      "depends_on": ["/Showcase/Scenes/TowerDefence/Fade.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/BeamRed.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/BeamRed.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/BeamRed.omat",
+      "name": "BeamRed",
+      "depends_on": ["/Showcase/Scenes/TowerDefence/Fade.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Flash.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Flash.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Flash.omat",
+      "name": "Flash"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Flame.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Flame.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Flame.omat",
+      "name": "Flame"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Alarm.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Alarm.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Alarm.omat",
+      "name": "Alarm"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/Spark.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/Spark.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/Spark.omat",
+      "name": "Spark"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/BarGood.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/BarGood.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/BarGood.omat",
+      "name": "BarGood"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/BarBad.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/BarBad.omat.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/BarBad.omat",
+      "name": "BarBad"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/camera.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/camera.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/camera.oscript",
+      "name": "tower_defence_camera",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/bot.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/bot.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/bot.oscript",
+      "name": "tower_defence_bot",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/tower.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/tower.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/tower.oscript",
+      "name": "tower_defence_tower",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/lighthouse.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/lighthouse.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/lighthouse.oscript",
+      "name": "tower_defence_lighthouse",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/game.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/game.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/game.oscript",
+      "name": "tower_defence_game",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/effects.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/effects.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/effects.oscript",
+      "name": "tower_defence_effects",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/tower_defence.input",
+      "type": "input",
+      "source": "/Showcase/Scenes/TowerDefence/tower_defence.input.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/tower_defence.input"
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/TowerDefence.oscene",
+      "type": "scene-descriptor",
+      "source": "/Showcase/Scenes/TowerDefence/TowerDefence.scene.json",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/TowerDefence.oscene",
+      "name": "TowerDefence",
+      "depends_on": [
+        "/Showcase/Models/TowerDefence/Island.glb",
+        "/Showcase/Models/TowerDefence/Tree.glb",
+        "/Showcase/Models/TowerDefence/Bot.glb",
+        "/Showcase/Models/TowerDefence/Tower.glb",
+        "/Showcase/Models/TowerDefence/Cannon.glb",
+        "/Showcase/Models/TowerDefence/Lighthouse.glb",
+        "/Showcase/Models/TowerDefence/Shaft.glb",
+        "/Showcase/Scenes/TowerDefence/Sea.omat",
+        "/Showcase/Scenes/TowerDefence/Gold.omat",
+        "/Showcase/Scenes/TowerDefence/GhostGood.omat",
+        "/Showcase/Scenes/TowerDefence/GhostBad.omat",
+        "/Showcase/Scenes/TowerDefence/GhostPoor.omat",
+        "/Showcase/Scenes/TowerDefence/Ring.omat",
+        "/Showcase/Scenes/TowerDefence/BeamWhite.omat",
+        "/Showcase/Scenes/TowerDefence/BeamRed.omat",
+        "/Showcase/Scenes/TowerDefence/Flash.omat",
+        "/Showcase/Scenes/TowerDefence/Flame.omat",
+        "/Showcase/Scenes/TowerDefence/Alarm.omat",
+        "/Showcase/Scenes/TowerDefence/Spark.omat",
+        "/Showcase/Scenes/TowerDefence/BarGood.omat",
+        "/Showcase/Scenes/TowerDefence/BarBad.omat",
+        "/Showcase/Scenes/TowerDefence/tower_defence.input"
+      ]
+    },
+    {
+      "id": "/Showcase/Scenes/TowerDefence/TowerDefence.oscene#script-sidecar",
+      "type": "script-sidecar",
+      "name": "tower_defence_sidecar",
+      "target_scene_virtual_path": "/Showcase/Scenes/TowerDefence/TowerDefence.oscene",
+      "bindings": [
+        {
+          "node_index": 1,
+          "slot_id": "0f10d985-5c87-5c0c-88f3-89b3badabcfc",
+          "script_virtual_path": "camera.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "camera",
+              "type": "node",
+              "value": {
+                "node": 2
+              }
+            },
+            {
+              "key": "move",
+              "type": "asset",
+              "value": "tower_defence.input/Move.oiact"
+            },
+            {
+              "key": "turn",
+              "type": "asset",
+              "value": "tower_defence.input/Turn.oiact"
+            },
+            {
+              "key": "look",
+              "type": "asset",
+              "value": "tower_defence.input/Look.oiact"
+            },
+            {
+              "key": "drag",
+              "type": "asset",
+              "value": "tower_defence.input/Drag.oiact"
+            },
+            {
+              "key": "zoom",
+              "type": "asset",
+              "value": "tower_defence.input/Zoom.oiact"
+            },
+            {
+              "key": "hurry",
+              "type": "asset",
+              "value": "tower_defence.input/Hurry.oiact"
+            },
+            {
+              "key": "home",
+              "type": "asset",
+              "value": "tower_defence.input/GoHome.oiact"
+            }
+          ]
+        },
+        {
+          "node_index": 115,
+          "slot_id": "8db14d46-25a7-5252-9217-1d0c7b85407f",
+          "script_virtual_path": "bot.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "shell",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Bot.glb/Shell.omat"
+            },
+            {
+              "key": "flash",
+              "type": "asset",
+              "value": "Flash.omat"
+            },
+            {
+              "key": "bar_good",
+              "type": "asset",
+              "value": "BarGood.omat"
+            },
+            {
+              "key": "bar_bad",
+              "type": "asset",
+              "value": "BarBad.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 116,
+          "slot_id": "7646fafd-ba0f-5a30-8589-fe768ccf24e4",
+          "script_virtual_path": "tower.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "spark",
+              "type": "asset",
+              "value": "Spark.omat"
+            },
+            {
+              "key": "ball",
+              "type": "asset",
+              "value": "Flame.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 117,
+          "slot_id": "7646fafd-ba0f-5a30-8589-fe768ccf24e4",
+          "script_virtual_path": "tower.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "spark",
+              "type": "asset",
+              "value": "Spark.omat"
+            },
+            {
+              "key": "ball",
+              "type": "asset",
+              "value": "Flame.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 119,
+          "slot_id": "ecbf00ea-b9f8-5fc2-9e15-bb058fa4c2f5",
+          "script_virtual_path": "effects.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "gold",
+              "type": "asset",
+              "value": "Gold.omat"
+            },
+            {
+              "key": "spark",
+              "type": "asset",
+              "value": "Spark.omat"
+            },
+            {
+              "key": "fire",
+              "type": "asset",
+              "value": "Flame.omat"
+            },
+            {
+              "key": "dust",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Tower.glb/Stone.omat"
+            },
+            {
+              "key": "ring",
+              "type": "asset",
+              "value": "Ring.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 101,
+          "slot_id": "2b42c0f1-3f74-55e5-8697-486da6d3fc88",
+          "script_virtual_path": "lighthouse.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "beam",
+              "type": "node",
+              "value": {
+                "node": 102
+              }
+            },
+            {
+              "key": "shafts",
+              "type": "node",
+              "value": {
+                "node": 105
+              }
+            },
+            {
+              "key": "light",
+              "type": "asset",
+              "value": "BeamWhite.omat"
+            },
+            {
+              "key": "alarm",
+              "type": "asset",
+              "value": "Alarm.omat"
+            },
+            {
+              "key": "alarm_light",
+              "type": "asset",
+              "value": "BeamRed.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 120,
+          "slot_id": "b2e5be2c-1309-5982-ab07-43799cee769a",
+          "script_virtual_path": "game.oscript",
+          "execution_order": -10,
+          "params": [
+            {
+              "key": "camera",
+              "type": "node",
+              "value": {
+                "node": 2
+              }
+            },
+            {
+              "key": "bot",
+              "type": "node",
+              "value": {
+                "node": 115
+              }
+            },
+            {
+              "key": "tower",
+              "type": "node",
+              "value": {
+                "node": 116
+              }
+            },
+            {
+              "key": "field",
+              "type": "node",
+              "value": {
+                "node": 118
+              }
+            },
+            {
+              "key": "path",
+              "type": "node",
+              "value": {
+                "node": 6
+              }
+            },
+            {
+              "key": "trees",
+              "type": "node",
+              "value": {
+                "node": 26
+              }
+            },
+            {
+              "key": "ghost_good",
+              "type": "asset",
+              "value": "GhostGood.omat"
+            },
+            {
+              "key": "ghost_bad",
+              "type": "asset",
+              "value": "GhostBad.omat"
+            },
+            {
+              "key": "ghost_poor",
+              "type": "asset",
+              "value": "GhostPoor.omat"
+            },
+            {
+              "key": "cannon",
+              "type": "node",
+              "value": {
+                "node": 117
+              }
+            },
+            {
+              "key": "house",
+              "type": "node",
+              "value": {
+                "node": 101
+              }
+            },
+            {
+              "key": "stone",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Tower.glb/Stone.omat"
+            },
+            {
+              "key": "roof",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Tower.glb/Slate.omat"
+            },
+            {
+              "key": "cannon_stone",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Cannon.glb/Stone.omat"
+            },
+            {
+              "key": "barrel",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Cannon.glb/Barrel.omat"
+            },
+            {
+              "key": "stripes",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Lighthouse.glb/Red.omat"
+            },
+            {
+              "key": "gold",
+              "type": "asset",
+              "value": "Gold.omat"
+            },
+            {
+              "key": "flame",
+              "type": "asset",
+              "value": "Flame.omat"
+            },
+            {
+              "key": "shell",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Bot.glb/Shell.omat"
+            },
+            {
+              "key": "joint",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Bot.glb/Joint.omat"
+            },
+            {
+              "key": "eye",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Bot.glb/Eye.omat"
+            },
+            {
+              "key": "toggle_build",
+              "type": "asset",
+              "value": "tower_defence.input/ToggleBuild.oiact"
+            },
+            {
+              "key": "take_spark",
+              "type": "asset",
+              "value": "tower_defence.input/TakeSpark.oiact"
+            },
+            {
+              "key": "take_cannon",
+              "type": "asset",
+              "value": "tower_defence.input/TakeCannon.oiact"
+            },
+            {
+              "key": "cancel",
+              "type": "asset",
+              "value": "tower_defence.input/Cancel.oiact"
+            },
+            {
+              "key": "use",
+              "type": "asset",
+              "value": "tower_defence.input/Use.oiact"
+            },
+            {
+              "key": "more",
+              "type": "asset",
+              "value": "tower_defence.input/Hurry.oiact"
+            },
+            {
+              "key": "sell",
+              "type": "asset",
+              "value": "tower_defence.input/Sell.oiact"
+            },
+            {
+              "key": "next_wave",
+              "type": "asset",
+              "value": "tower_defence.input/NextWave.oiact"
+            },
+            {
+              "key": "watch",
+              "type": "asset",
+              "value": "tower_defence.input/Watch.oiact"
+            }
+          ]
+        }
+      ],
+      "depends_on": [
+        "/Showcase/Scenes/TowerDefence/TowerDefence.oscene",
+        "/Showcase/Scenes/TowerDefence/camera.oscript",
+        "/Showcase/Scenes/TowerDefence/bot.oscript",
+        "/Showcase/Scenes/TowerDefence/tower.oscript",
+        "/Showcase/Scenes/TowerDefence/lighthouse.oscript",
+        "/Showcase/Scenes/TowerDefence/game.oscript",
+        "/Showcase/Scenes/TowerDefence/effects.oscript",
+        "/Showcase/Scenes/TowerDefence/tower_defence.input"
+      ]
+    }
+  ]
+}

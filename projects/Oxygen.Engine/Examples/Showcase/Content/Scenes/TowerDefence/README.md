@@ -1,0 +1,71 @@
+# Tower defence
+
+A small game at night. Bots come out of a cave and follow a path to a
+lighthouse, and towers stop them. It plays by itself until a key of the game is
+pressed; then a new game begins, and it is yours.
+
+It shows how scripts work with whole things instead of their parts. From the
+examples project root (see the [content workflow](../../../README.md)):
+
+```powershell
+Examples/RenderScene/Tools/cook TowerDefence
+Examples/RenderScene/Tools/play TowerDefence
+```
+
+## What a script writes
+
+| In the game                                                      | In the script                                                           |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A bot leaves the cave, a tower is built                          | `scene:copy(node, { … })`; its script runs too                          |
+| The ghost is green, or red                                       | `ghost:surfaces().material = green`                                     |
+| The stone of a better tower turns to gold, then its roof to fire | `tower:surfaces(stone).material = gold`                                 |
+| So do the stripes of the lighthouse, after the last wave         | `house:surfaces(stripes).material = gold`                               |
+| A bot that was hit is white for a moment                         | `… = white`, then `… = nil`: as it was made                             |
+| A health bar floats over a bot of any size                       | `node.world_bounds`                                                     |
+| A light goes out, a coin is spent                                | `node.visible = false`                                                  |
+| Coins, sparks and fireworks                                      | `scene:create(name, { … })`, and `scene:destroy`                        |
+| The ghost is under the mouse                                     | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane` |
+
+## Keys
+
+| Key                       | What it does                                               |
+| ------------------------- | ---------------------------------------------------------- |
+| W, A, S, D, or the arrows | Moves over the island                                      |
+| Q, E                      | Turns                                                      |
+| Right button and mouse    | Looks around                                               |
+| Middle button and mouse   | Drags the island                                           |
+| Wheel                     | Comes closer, or goes away                                 |
+| Left Shift                | Moves faster. While building, it keeps a tower in the hand |
+| Home                      | Goes back to where the camera began                        |
+| 1, or 2                   | Takes a tower of sparks in the hand, or a cannon           |
+| B                         | Takes the same as last time, or puts it back               |
+| Escape                    | Puts it back                                               |
+| Left button               | Places the tower, or makes the one under the mouse better  |
+| X                         | Sells the tower under the mouse                            |
+| N                         | Calls the next wave                                        |
+| P                         | Lets the game play by itself again                         |
+
+The ghost is green where a tower can stand, red where it cannot, and golden when
+only the gold is missing. The arrow over a tower says what a click does: green
+makes it better, red lacks the gold, and golden is the best already.
+
+| Tower  | Costs | Better | Best | What it does                                  |
+| ------ | ----- | ------ | ---- | --------------------------------------------- |
+| Sparks | 50    | 80     | 220  | Never misses. Two and then three bots at once |
+| Cannon | 90    | 130    | 340  | Slow, and hits all bots that stand together   |
+
+Bots that fall one right after the other pay more. A wave that is over pays too,
+and brings a light back. After six waves the lighthouse turns to gold, its beam
+burns bots, and a harder round begins. The lights around the lighthouse are the
+lives that are left, and the coins beside it are the gold. When the last light
+is out, the beam turns red and a new game begins.
+
+## How it is made
+
+`Tools/Generators/TowerDefence.py` (Blender) writes the models, and
+`generate_tower_defence.py` the scene, materials, input and manifest. Both read
+the path and the trees from `tower_defence_layout.py`. Change the generators,
+not the files they write. The scripts are written by hand.
+
+The beam that is seen in the air is a model: volumetric fog is lit by the sun
+and the sky, not by lamps. The spotlight that lights the ground is a real one.

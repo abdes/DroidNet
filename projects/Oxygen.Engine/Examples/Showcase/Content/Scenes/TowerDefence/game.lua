@@ -1,0 +1,578 @@
+-- The game: waves of bots, gold, and what the player builds. It plays by itself until
+-- somebody presses one of its keys.
+--
+-- Nothing here goes through the parts of a bot or a tower. A script says what should
+-- happen to the whole thing:
+--
+--   scene:copy(bot, { … })                 one more of them, alive
+--   ghost:surfaces().material = green      all of it
+--   tower:surfaces(stone).material = gold  only what came in stone
+--   … = nil                                as it was made
+
+local Game = oxygen.script {
+  params = {
+    bot = oxygen.param.node { description = "The bot that all others are copied from" },
+    tower = oxygen.param.node { description = "The tower of sparks, for its copies" },
+    cannon = oxygen.param.node { description = "The cannon, for its copies" },
+    house = oxygen.param.node { description = "The lighthouse" },
+    field = oxygen.param.node { description = "All that plays hangs here" },
+    path = oxygen.param.node { description = "Its children are the way of the bots" },
+    camera = oxygen.param.node { description = "What the player sees through" },
+    trees = oxygen.param.node { description = "Its children are in the way" },
+    ghost_good = oxygen.param.asset { kind = "material",
+      description = "The ghost, where a tower can stand" },
+    ghost_bad = oxygen.param.asset { kind = "material",
+      description = "The ghost, where it cannot" },
+    ghost_poor = oxygen.param.asset { kind = "material",
+      description = "The ghost, when the gold is missing" },
+    stone = oxygen.param.asset { kind = "material", description = "Stone of the tower" },
+    roof = oxygen.param.asset { kind = "material", description = "Roof of the tower" },
+    cannon_stone = oxygen.param.asset { kind = "material", description = "Stone of the cannon" },
+    barrel = oxygen.param.asset { kind = "material", description = "Barrel of the cannon" },
+    stripes = oxygen.param.asset { kind = "material",
+      description = "The stripes of the lighthouse, which turn to gold" },
+    gold = oxygen.param.asset { kind = "material",
+      description = "What takes the place of the stone in a better tower, and coins" },
+    flame = oxygen.param.asset { kind = "material", description = "The lights that are left" },
+    shell = oxygen.param.asset { kind = "material", description = "Shell of a bot" },
+    joint = oxygen.param.asset { kind = "material", description = "Joints of a bot" },
+    eye = oxygen.param.asset { kind = "material", description = "Eyes of a bot" },
+    toggle_build = oxygen.param.asset { kind = "input_action",
+      description = "Takes a new tower in the hand, or puts it back: B" },
+    take_spark = oxygen.param.asset { kind = "input_action",
+      description = "Takes a tower of sparks in the hand: 1" },
+    take_cannon = oxygen.param.asset { kind = "input_action",
+      description = "Takes a cannon in the hand: 2" },
+    cancel = oxygen.param.asset { kind = "input_action",
+      description = "Puts the tower in the hand back: Escape" },
+    use = oxygen.param.asset { kind = "input_action",
+      description = "Places a tower, or makes the one under the mouse better: left button" },
+    more = oxygen.param.asset { kind = "input_action",
+      description = "Held, there is another tower in the hand after each one: Shift" },
+    sell = oxygen.param.asset { kind = "input_action",
+      description = "Takes the tower under the mouse away for half its gold: X" },
+    next_wave = oxygen.param.asset { kind = "input_action",
+      description = "Does not wait for the next wave: N" },
+    watch = oxygen.param.asset { kind = "input_action",
+      description = "Lets the game play by itself again: P" },
+  },
+}
+
+local scene, input, log = oxygen.scene, oxygen.input, oxygen.log
+local vec3 = vector.create
+
+local CELL = 2.0
+local LIGHTHOUSE = vec3(0.0, 0.5, 0.0)
+local FREE = { path = 2.05, lighthouse = 3.6, tree = 1.3, shore = 0.84 }
+local ISLAND = { x = 27.0, y = 21.0 }
+-- What a tower costs, and each level after the first.
+local COSTS = {
+  spark = { 50, 80, 220 },
+  cannon = { 90, 130, 340 },
+}
+local BEST = 3
+local GOLD = { start = 300, per_coin = 15, coins = 60, wave = 40, each_wave = 20 }
+local COMBO = { seconds = 1.2, gold = 1, most = 8 }
+local LIGHTS = 10
+local LOST_SECONDS = 6.0
+
+-- What comes out of the cave.
+local KINDS = {
+  bot = { health = 5.0, speed = 1.7, worth = 12, harm = 1, size = 1.0 },
+  runner = { health = 3.0, speed = 3.0, worth = 12, harm = 1, size = 0.75 },
+  sneak = { health = 6.0, speed = 1.9, worth = 20, harm = 1, size = 1.0, is_sneaky = true },
+  giant = { health = 150.0, speed = 0.95, worth = 150, harm = 5, size = 2.7 },
+}
+local WAVES = {
+  { { "bot", 9, 0.8 } },
+  { { "bot", 14, 0.5 }, { "runner", 8, 0.4 } },
+  { { "sneak", 8, 0.7 }, { "bot", 20, 0.4 } },
+  { { "runner", 26, 0.28 }, { "sneak", 12, 0.5 } },
+  { { "bot", 20, 0.3 }, { "giant", 1, 2.0 }, { "runner", 20, 0.28 } },
+  { { "giant", 3, 4.0 }, { "sneak", 18, 0.35 }, { "bot", 36, 0.22 } },
+}
+local PAUSE = 5.0
+local HARDER = { wave = 1.42, round = 4.5 }
+
+-- Where the game builds when it plays by itself.
+local PLAN = {
+  vec3(-10.0, 12.0, 0.0), vec3(-2.0, 12.0, 0.0), vec3(12.0, 6.0, 0.0),
+  vec3(-10.0, -8.0, 0.0), vec3(6.0, -10.0, 0.0), vec3(6.0, 12.0, 0.0),
+  vec3(14.0, -2.0, 0.0), vec3(-2.0, -10.0, 0.0), vec3(-10.0, 0.0, 0.0),
+  vec3(4.0, 4.0, 0.0),
+}
+local THINKING_SECONDS = 1.1
+
+-- The path ---------------------------------------------------------------------
+
+-- The children of a node. A scene is mostly flat, so there is no list of them.
+function Game:children_of(node)
+  local children = {}
+  for _, each in scene:query("**"):scope(node):all() do
+    if each.parent == node then
+      table.insert(children, each)
+    end
+  end
+  return children
+end
+
+function Game:read_path()
+  local nodes = self:children_of(self.params.path)
+  table.sort(nodes, function(a, b) return a.name < b.name end)
+  local points, starts, length = {}, {}, 0.0
+  for index, node in nodes do
+    points[index], starts[index] = node.local_position, length
+    if nodes[index + 1] then
+      length += vector.magnitude(nodes[index + 1].local_position - points[index])
+    end
+  end
+  self.points = points
+  return function(along)
+    local index = 1
+    while index < #points - 1 and starts[index + 1] <= along do
+      index += 1
+    end
+    local ahead = vector.normalize(points[index + 1] - points[index])
+    return points[index] + ahead * (along - starts[index]), ahead
+  end, length
+end
+
+function Game:distance_to_path(place)
+  local nearest = math.huge
+  for index = 1, #self.points - 1 do
+    local from, way = self.points[index], self.points[index + 1] - self.points[index]
+    local part = math.clamp(vector.dot(place - from, way) / vector.dot(way, way), 0.0, 1.0)
+    nearest = math.min(nearest, vector.magnitude(place - from - way * part))
+  end
+  return nearest
+end
+
+-- Building -----------------------------------------------------------------------
+
+local function to_cell(place)
+  return vec3(math.round(place.x / CELL) * CELL, math.round(place.y / CELL) * CELL, 0.0)
+end
+
+function Game:tower_at(cell)
+  for node in _G.td.towers do
+    if vector.magnitude(node.local_position - cell) < 0.5 * CELL then
+      return node
+    end
+  end
+  return nil
+end
+
+function Game:is_free(cell)
+  if self:distance_to_path(cell) < FREE.path
+    or vector.magnitude(cell - LIGHTHOUSE) < FREE.lighthouse
+    or vector.magnitude(vec3(cell.x / ISLAND.x, cell.y / ISLAND.y, 0.0)) > FREE.shore then
+    return false
+  end
+  for _, tree in self.trees do
+    if vector.magnitude(tree - cell) < FREE.tree then
+      return false
+    end
+  end
+  return self:tower_at(cell) == nil
+end
+
+-- The ghost is a tower like all others, in another material: green where it can
+-- stand, red where it cannot, and golden when only the gold is missing.
+function Game:show_ghost(cell, kind)
+  for each, ghost in self.ghosts do
+    ghost.visible = cell ~= nil and each == kind
+  end
+  if not cell then
+    return
+  end
+  local params = self.params
+  self.ghosts[kind].local_position = cell
+  self.ghosts[kind]:surfaces().material = if not self:is_free(cell) then params.ghost_bad
+    elseif self.gold < COSTS[kind][1] then params.ghost_poor
+    else params.ghost_good
+end
+
+function Game:build(cell, kind)
+  local cost = COSTS[kind][1]
+  if not self:is_free(cell) or self.gold < cost then
+    return false
+  end
+  local original = if kind == "cannon" then self.params.cannon else self.params.tower
+  local tower = scene:copy(original, { parent = self.params.field,
+    local_position = cell, visible = true })
+  if tower then
+    self.gold -= cost
+    _G.td.towers[tower] = { kind = kind, level = 1, worth = cost }
+    oxygen.events.emit("td.built", { place = cell }, { phase = "gameplay" })
+  end
+  return tower ~= nil
+end
+
+-- What the next level costs, or nil for the best.
+function Game:cost_of_better(tower)
+  local record = _G.td.towers[tower]
+  return COSTS[record.kind][record.level + 1]
+end
+
+-- First its stone turns to gold, then its roof or barrel to fire. All the rest stays
+-- as it is.
+function Game:make_better(tower)
+  local record, cost = _G.td.towers[tower], self:cost_of_better(tower)
+  if not cost or self.gold < cost then
+    return false
+  end
+  self.gold -= cost
+  record.level, record.worth = record.level + 1, record.worth + cost
+  local params, is_cannon = self.params, record.kind == "cannon"
+  if record.level < BEST then
+    tower:surfaces(if is_cannon then params.cannon_stone else params.stone).material = params.gold
+  else
+    tower:surfaces(if is_cannon then params.barrel else params.roof).material = params.flame
+  end
+  oxygen.events.emit("td.better", { place = tower.local_position },
+    { phase = "gameplay" })
+  return true
+end
+
+function Game:sell(tower)
+  self.gold += _G.td.towers[tower].worth // 2
+  _G.td.towers[tower] = nil
+  scene:destroy(tower)
+end
+
+-- Where the ray under the mouse meets the ground, and which tower it goes through.
+function Game:look_under_mouse()
+  local mouse, camera = input.mouse.position, self.params.camera.camera
+  local ray = mouse and camera and camera:screen_point_to_ray(mouse)
+  if not ray then
+    return nil, nil
+  end
+  local nearest, tower = math.huge, nil
+  for node in _G.td.towers do
+    local bounds = node.world_bounds
+    if bounds then
+      local along = self:enter(ray, bounds)
+      if along and along < nearest then
+        nearest, tower = along, node
+      end
+    end
+  end
+  return ray:hit_plane(vector.zero, vec3(0.0, 0.0, 1.0)), tower
+end
+
+-- How far along the ray it goes into the box, or nil when it goes past it.
+function Game:enter(ray, bounds)
+  local first, last = 0.0, math.huge
+  for _, axis in { "x", "y", "z" } do
+    local from, step = ray.origin[axis], ray.direction[axis]
+    local a, b = (bounds.min[axis] - from) / step, (bounds.max[axis] - from) / step
+    first, last = math.max(first, math.min(a, b)), math.min(last, math.max(a, b))
+  end
+  return if first <= last then first else nil
+end
+
+-- An arrow over the tower under the mouse, on top of all it takes up. It is green when
+-- a click makes the tower better, red when the gold is missing, and golden when it is
+-- the best already.
+function Game:point_at(tower, dt)
+  self.arrow.visible = tower ~= nil
+  if tower then
+    local params = self.params
+    local cost = self:cost_of_better(tower)
+    self.arrow:surfaces().material = if not cost then params.gold
+      elseif self.gold < cost then params.ghost_bad
+      else params.ghost_good
+  end
+  local bounds = tower and tower.world_bounds
+  if bounds then
+    self.time += dt
+    self.arrow.local_position = vec3(bounds.center.x, bounds.center.y,
+      bounds.max.z + 1.35 + 0.15 * math.sin(4.0 * self.time))
+  end
+end
+
+-- What is left, to be counted without a word ----------------------------------------
+
+function Game:make_counters()
+  self.lights, self.coins = {}, {}
+  for index = 1, LIGHTS do
+    local angle = 2.0 * math.pi * index / LIGHTS
+    local light = scene:create("Light", { parent = self.node, geometry = "sphere",
+      local_position = LIGHTHOUSE + vec3(1.95 * math.cos(angle), 1.95 * math.sin(angle), 0.78),
+      local_scale = vec3(0.2, 0.2, 0.3), material = self.params.flame })
+    light:attach_point_light({ color_rgb = vec3(1.0, 0.6, 0.25), range = 3.0,
+      luminous_flux_lm = 90.0, casts_shadows = false })
+    self.lights[index] = light
+  end
+  for index = 1, GOLD.coins do
+    local pile, height = (index - 1) // 10, (index - 1) % 10
+    self.coins[index] = scene:create("Coin", { parent = self.node, geometry = "cylinder",
+      local_position = vec3(0.4 + 0.62 * (pile % 2), -3.4 + 0.62 * (pile // 2), 0.05 + 0.1 * height),
+      local_scale = vec3(0.52, 0.52, 0.085), material = self.params.gold })
+  end
+end
+
+function Game:show_counters()
+  for index, light in self.lights do
+    light.visible = index <= self.lives
+  end
+  for index, coin in self.coins do
+    coin.visible = index * GOLD.per_coin <= self.gold
+  end
+end
+
+-- Waves -----------------------------------------------------------------------------
+
+function Game:send(kind_name)
+  local kind = KINDS[kind_name]
+  local place = _G.td.on_path(0.0)
+  local bot = scene:copy(self.params.bot, { parent = self.params.field, name = kind_name,
+    local_position = place, local_scale = vector.one * kind.size, visible = true })
+  if bot then
+    -- Each wave is harder than the one before, and each round much more.
+    local health = kind.health * HARDER.wave ^ (self.wave - 1) * HARDER.round ^ self.round
+    _G.td.bots[bot] = {
+      along = 0.0, speed = kind.speed * (0.92 + 0.16 * math.random()),
+      health = health, full_health = health, worth = kind.worth, harm = kind.harm,
+      is_sneaky = kind.is_sneaky,
+      body_materials = { self.params.shell, self.params.joint, self.params.eye },
+    }
+  end
+end
+
+function Game:begin_wave()
+  self.wave += 1
+  if self.wave > #WAVES then
+    self.wave, self.round = 1, self.round + 1
+  end
+  self.queue = {}
+  for _, group in WAVES[self.wave] do
+    for _ = 1, group[2] do
+      table.insert(self.queue, { kind = group[1], pause = group[3] })
+    end
+  end
+  log.info(string.format("[tower-defence] wave %d of round %d: %d bots", self.wave,
+    self.round + 1, #self.queue))
+end
+
+-- A wave is over: there is gold, a light comes back, and it is time to be happy. After
+-- the last one, the lighthouse turns to gold, and its beam burns bots.
+function Game:finish_wave()
+  self.gold += GOLD.wave + GOLD.each_wave * self.wave
+  self.lives = math.min(LIGHTS, self.lives + 1)
+  local is_last = self.wave == #WAVES
+  if is_last and not _G.td.is_golden then
+    _G.td.is_golden = true
+    self.params.house:surfaces(self.params.stripes).material = self.params.gold
+    log.info("[tower-defence] the lighthouse is golden")
+  end
+  oxygen.events.emit("td.cheer", { count = if is_last then 16 else 2 + self.wave },
+    { phase = "gameplay" })
+end
+
+function Game:run_waves(dt)
+  self.combo_left -= dt
+  self.pause -= dt
+  if self.pause > 0.0 then
+    return
+  end
+  local next_bot = table.remove(self.queue, 1)
+  if next_bot then
+    self:send(next_bot.kind)
+    self.pause = next_bot.pause
+  elseif next(_G.td.bots) == nil then
+    if self.wave > 0 then
+      self:finish_wave()
+    end
+    self.pause = PAUSE
+    self:begin_wave()
+  end
+end
+
+-- Playing by itself -------------------------------------------------------------------
+
+-- It glides to the next place in its plan, and builds there. When all stand, it makes
+-- them better.
+function Game:watch(dt)
+  self.thinking -= dt
+  local goal = PLAN[self.next_in_plan]
+  local kind = if self.next_in_plan % 3 == 0 then "cannon" else "spark"
+  -- After the first few, it also makes one better now and then.
+  if goal and self.next_in_plan > 4 and self.next_in_plan ~= self.last_better and self.thinking <= 0.0 then
+    for tower in _G.td.towers do
+      if self:make_better(tower) then
+        self.last_better, self.thinking = self.next_in_plan, THINKING_SECONDS
+        return
+      end
+    end
+  end
+  if goal then
+    if self.gold < COSTS[kind][1] then
+      self:show_ghost(nil)
+      self.thinking = THINKING_SECONDS
+      return
+    end
+    local part = math.clamp(1.0 - self.thinking / THINKING_SECONDS, 0.0, 1.0)
+    part = part * part * (3.0 - 2.0 * part)
+    self:show_ghost(to_cell(self.ghost_from + (goal - self.ghost_from) * part), kind)
+    if self.thinking <= 0.0 then
+      self:build(goal, kind)
+      self.ghost_from, self.next_in_plan = goal, self.next_in_plan + 1
+      self.thinking = THINKING_SECONDS
+    end
+    return
+  end
+  self:show_ghost(nil)
+  if self.thinking <= 0.0 then
+    self.thinking = THINKING_SECONDS
+    for tower in _G.td.towers do
+      if self:make_better(tower) then
+        return
+      end
+    end
+  end
+end
+
+function Game:play(dt)
+  local ground, tower = self:look_under_mouse()
+  local cell = if self.is_building and ground then to_cell(ground) else nil
+  -- A tower behind a panel is not meant.
+  if self.is_building or input.mouse.is_over_ui then
+    tower = nil
+  end
+  self:show_ghost(cell, self.kind)
+  self:point_at(tower, dt)
+  if self.wants_use and cell then
+    if self:build(cell, self.kind) then
+      self.is_building = input.value(self.params.more) == true
+    end
+  elseif self.wants_use and tower then
+    self:make_better(tower)
+  end
+  if self.wants_sell and tower then
+    self:point_at(nil, dt)
+    self:sell(tower)
+  end
+  self.wants_use, self.wants_sell = false, false
+end
+
+-- The whole -----------------------------------------------------------------------------
+
+function Game:begin()
+  local td = _G.td
+  for _, node in self:children_of(self.params.field) do
+    scene:destroy(node)
+  end
+  td.towers, td.bots, td.is_lost, td.is_golden = {}, {}, false, false
+  self.gold, self.lives = GOLD.start, LIGHTS
+  self.wave, self.round, self.queue, self.pause = 0, 0, {}, 3.0
+  self.next_in_plan, self.thinking, self.last_better = 1, 1.5, 0
+  self.combo, self.combo_left = 0, 0.0
+  self.params.house:surfaces(self.params.stripes).material = nil
+  self.ghost_from = vec3(-18.0, 4.0, 0.0)
+end
+
+function Game:listen()
+  local params = self.params
+  local function on_pressed(action, handler)
+    if action then
+      input.on_action(action, input.edges.triggered, function()
+        if self.is_watching then
+          -- The first key begins a new game, whichever it is.
+          self.is_watching, self.wants_new_game = false, true
+          self.is_building = false
+          log.info("[tower-defence] the player takes over")
+        end
+        handler()
+      end)
+    end
+  end
+  on_pressed(params.toggle_build, function() self.is_building = not self.is_building end)
+  on_pressed(params.take_spark, function() self.kind, self.is_building = "spark", true end)
+  on_pressed(params.take_cannon, function() self.kind, self.is_building = "cannon", true end)
+  on_pressed(params.use, function() self.wants_use = true end)
+  on_pressed(params.sell, function() self.wants_sell = true end)
+  on_pressed(params.next_wave, function() self.pause = 0.0 end)
+  if params.cancel then
+    input.on_action(params.cancel, input.edges.triggered, function()
+      self.is_building = false
+    end)
+  end
+  if params.watch then
+    input.on_action(params.watch, input.edges.triggered, function()
+      self.is_watching, self.is_building = true, false
+      log.info("[tower-defence] it plays by itself")
+    end)
+  end
+  -- These are heard in gameplay, so whoever sends them in scene mutation says so.
+  -- Bots that fall one right after the other are worth more and more.
+  oxygen.events.on("td.fallen", function(bot)
+    self.combo = if self.combo_left > 0.0 then math.min(COMBO.most, self.combo + 1) else 0
+    self.combo_left = COMBO.seconds
+    self.gold += bot.worth + COMBO.gold * self.combo
+  end)
+  oxygen.events.on("td.arrived", function(bot)
+    self.lives = math.max(0, self.lives - bot.harm)
+    if self.lives == 0 and not _G.td.is_lost then
+      _G.td.is_lost, self.lost_left = true, LOST_SECONDS
+      log.info("[tower-defence] the lighthouse is lost")
+    end
+  end)
+end
+
+function Game:on_start()
+  _G.td = { bots = {}, towers = {}, yaw = 0.0, is_lost = false }
+  _G.td.on_path, _G.td.path_length = self:read_path()
+  self.trees = {}
+  for index, tree in self:children_of(self.params.trees) do
+    self.trees[index] = tree.local_position
+  end
+  self.time, self.lost_left = 0.0, 0.0
+  self.is_watching, self.is_building, self.kind = true, false, "spark"
+  self.is_ready = false
+  self:listen()
+end
+
+function Game:on_scene_mutation(dt)
+  if dt == 0.0 then
+    return
+  end
+  if not self.is_ready then
+    self.is_ready = true
+    self.ghosts = {
+      spark = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
+      cannon = scene:copy(self.params.cannon, { name = "Ghost", parent = self.node, visible = false }),
+    }
+    for _, ghost in self.ghosts do
+      ghost.casts_shadows = false
+    end
+    self.arrow = scene:create("Arrow", { parent = self.node, geometry = "arrow_gizmo",
+      material = self.params.ghost_good, visible = false,
+      local_rotation = oxygen.math.quat_from_euler_xyz(math.pi, 0.0, 0.0) })
+    self:make_counters()
+    self:begin()
+  end
+  if self.wants_new_game then
+    self.wants_new_game = false
+    self:begin()
+    self.pause = PAUSE
+  end
+  if _G.td.is_lost then
+    self.lost_left -= dt
+    self:show_counters()
+    if self.lost_left <= 0.0 then
+      self:begin()
+    end
+    return
+  end
+  self:run_waves(dt)
+  if self.is_watching then
+    self.arrow.visible = false
+    self:watch(dt)
+  else
+    self:play(dt)
+  end
+  self:show_counters()
+end
+
+return Game

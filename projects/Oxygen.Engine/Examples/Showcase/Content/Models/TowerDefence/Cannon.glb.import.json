@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Cannon.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c191-3813-7000-8f1b-e9a14966a3d1",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Stone",
+            "surface_id": "ccaea00d-f7c6-3d53-949c-08b17cd0d772"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "6679c89a-a74d-c54c-879d-a8a00a3325b4"
+          }
+        ],
+        "geometry_asset_key": "4656b486-2887-0aa3-5418-e1b778a2035f",
+        "layout_revision": "b5e8bb70d210204a0daef8778844ab63f08581e39a42791688765c3c993560d9",
+        "source_geometry_anchor": "Base",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "584139b6-31d6-f994-2377-0cabb9bf0520",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "ccaea00d-f7c6-3d53-949c-08b17cd0d772"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "a51167f8-fa85-22d9-9c20-484ffeb1c236",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "6679c89a-a74d-c54c-879d-a8a00a3325b4"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Barrel",
+            "surface_id": "9c4ade80-c884-ed5b-4db0-b2b127e68ded"
+          },
+          {
+            "declaration_key": "Flame",
+            "surface_id": "c751c7ff-eae4-f1da-7974-71b2790fcf0b"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "94af72b5-c133-13ed-1a62-f3c6cf59e4ab"
+          }
+        ],
+        "geometry_asset_key": "582ac965-e964-2b8c-1d44-679cf9394cf4",
+        "layout_revision": "263e33f324759bf223618c4cb2d762203386823b3f0c325be62d985ff2c2eb84",
+        "source_geometry_anchor": "Head",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "a51167f8-fa85-22d9-9c20-484ffeb1c236",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "94af72b5-c133-13ed-1a62-f3c6cf59e4ab"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "cf6934e5-d7ab-5509-93ab-76f219fe3f88",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Barrel",
+            "surface_id": "9c4ade80-c884-ed5b-4db0-b2b127e68ded"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "f5250585-6b10-f282-941f-27a70b792288",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Flame",
+            "surface_id": "c751c7ff-eae4-f1da-7974-71b2790fcf0b"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Cannon",
+      "node_id": "eb40398c-4d44-85e5-29b3-95048a384e0c"
+    },
+    {
+      "anchor": "Cannon/Base",
+      "node_id": "a2c0ab20-37b7-b1d3-9f4e-ef01604b2a80"
+    },
+    {
+      "anchor": "Cannon/Head",
+      "node_id": "d87b22e4-bbec-61fd-dfa1-fc072a310aaf"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 112448,
+    "sha256": "ffb12fee8d58676b93855651e9bb5ace6d520d0712991ce92ddf1bd92fc15f7f",
+    "files": []
+  }
+}

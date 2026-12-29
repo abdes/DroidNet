@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Shaft.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c154-88cd-7000-9a35-3d30fac70d70",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Light",
+            "surface_id": "99fb3223-2bfb-2778-db1d-47e746d61515"
+          }
+        ],
+        "geometry_asset_key": "8e75e720-624a-92e2-2073-13751f59d8ec",
+        "layout_revision": "5f48bb79cc7e369124c65dc7b01a99f108b9535fd66212d18fc28d6835987a5e",
+        "source_geometry_anchor": "Shaft",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "b75004c5-0227-632e-a18f-5306d1d2b592",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Light",
+            "surface_id": "99fb3223-2bfb-2778-db1d-47e746d61515"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Shaft",
+      "node_id": "d1225320-24aa-ef0e-a33f-12ba45a8fa0d"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 43708,
+    "sha256": "238684c968db3f14da7b903cbaf2856cd10c44539cc3d2507180aab0db56e4ba",
+    "files": []
+  }
+}
