@@ -477,7 +477,6 @@ FodyWeavers.xsd
 
 # JetBrains IDEs
 .idea/
-.zed/
 *.sln.iml
 
 # init.ps1 pre-commit install marker. No catch-all '*.lock' here: lock files

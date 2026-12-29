@@ -1,0 +1,66 @@
+// Zed project settings for DroidNet as a whole. To work on the engine only,
+// open projects/Oxygen.Engine instead: its own .zed/settings.json applies then.
+// Zed starts language servers with the settings of the folder it opened, so the
+// two files each give clangd its database; keep what they share the same.
+//
+// Trust the folder, or Zed ignores this file. Zed installs no extension for a
+// project; this one uses: csharp, powershell, xml, luau, hlsl, neocmake.
+//
+// Indentation, line endings and trailing whitespace come from .editorconfig.
+{
+  // The rulers of .editorconfig, which Zed does not read.
+  "wrap_guides": [80, 100, 120, 130],
+
+  "file_types": {
+    "C++": ["inc"],
+    "HLSL": ["hlsli"],
+    "JSON": ["oxy", "xamlstyler"],
+    // The engine's scripts are Luau, whatever their extension.
+    "Luau": ["lua"],
+    "XML": [
+      "xaml",
+      "csproj",
+      "vcxproj",
+      "props",
+      "targets",
+      "pubxml",
+      "resw",
+      "manifest",
+      "appxmanifest"
+    ]
+  },
+
+  // On save, format only what has one formatter that the commit hooks also use.
+  // The hooks format the rest; C# is formatted on request.
+  "format_on_save": "off",
+  "languages": {
+    "C++": {
+      // Colors from clangd on top of the syntax highlighting.
+      "semantic_tokens": "combined",
+      "format_on_save": "on"
+    },
+    "Python": {
+      "format_on_save": "on",
+      "formatter": { "language_server": { "name": "ruff" } }
+    }
+  },
+
+  "lsp": {
+    "clangd": {
+      "binary": {
+        // No path: Zed takes clangd from PATH, or downloads it.
+        "arguments": [
+          // The database of the most recent build: every build puts that of its
+          // own tree and configuration in out/clangd.
+          "--compile-commands-dir=projects/Oxygen.Engine/out/clangd",
+          "--background-index",
+          // oxytidy is the clang-tidy workflow.
+          "--clang-tidy=false",
+          "--header-insertion=never",
+          // Only the engine has a .clang-format; leave other C++ as it is.
+          "--fallback-style=none"
+        ]
+      }
+    }
+  }
+}

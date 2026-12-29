@@ -1,0 +1,5 @@
+# clangd has no compile database for this C++/CLI project. It borrows the flags
+# of an engine file and reports errors that the build does not have, so none are
+# shown here. MSBuild is the one that checks this code.
+Diagnostics:
+  Suppress: "*"

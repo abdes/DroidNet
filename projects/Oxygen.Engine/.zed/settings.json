@@ -1,0 +1,42 @@
+// Zed project settings for the engine alone: open the Oxygen.Engine folder
+// itself, and trust it, or Zed ignores this file. For all of DroidNet, open the
+// repository root, whose .zed/settings.json gives clangd the same database;
+// keep what the two files share the same.
+{
+  "wrap_guides": [80, 100, 120, 130],
+  "file_types": {
+    "C++": ["inc"],
+    "HLSL": ["hlsli"],
+    "JSON": ["oxy"],
+    // The engine's scripts are Luau, whatever their extension.
+    "Luau": ["lua"],
+    "XML": ["manifest"]
+  },
+  "lsp": {
+    "clangd": {
+      "binary": {
+        // No path: Zed takes clangd from PATH, or downloads it.
+        "arguments": [
+          // The database of the most recent build: every build puts that of its
+          // own tree and configuration in out/clangd.
+          "--compile-commands-dir=out/clangd",
+          "--background-index",
+          // oxytidy is the clang-tidy workflow.
+          "--clang-tidy=false",
+          "--header-insertion=never"
+        ]
+      }
+    }
+  },
+  "languages": {
+    "C++": {
+      // Colors from clangd on top of the syntax highlighting.
+      "semantic_tokens": "combined",
+      "format_on_save": "on"
+    },
+    "Python": {
+      "format_on_save": "on",
+      "formatter": { "language_server": { "name": "ruff" } }
+    }
+  }
+}

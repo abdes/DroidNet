@@ -57,7 +57,6 @@
     "PowerShell": {
       "source": "PowerShell",
       "icon": "terminal-powershell",
-      "path": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
       "args": [
         "-NoExit",
         "-File",
