@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Text.Json.Nodes;
 using Oxygen.Editor.World.Components;
 using Oxygen.Managed.Core;
 
@@ -15,6 +16,9 @@ public static class SceneReferenceFields
 {
     // Every component of every node, at any depth of the node tree.
     private const string Components = nameof(SceneData.RootNodes) + "/**/" + nameof(SceneNodeData.Components) + "/*/";
+
+    // The property System.Text.Json writes a component's type in.
+    private const string TypeDiscriminator = "$type";
 
     private const string Overrides = nameof(IOverridableComponent.Overrides) + "/";
 
@@ -51,6 +55,18 @@ public static class SceneReferenceFields
         new(References + nameof(SceneReferencesData.ExtraAssets) + "/*"),
         new(nameof(SceneData.StartingInputContexts) + "/*/" + nameof(StartingInputContextData.Context)),
     ];
+
+    /// <summary>Gets the name of a node of a scene document.</summary>
+    /// <param name="part">An object of the document.</param>
+    /// <returns>The name, or <see langword="null"/> when the object is no node or has none.</returns>
+    public static string? NodeNameOf(JsonObject part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return (part[nameof(SceneNodeData.Components)] as JsonArray)?.OfType<JsonObject>()
+            .Where(static component => string.Equals((string?)component[TypeDiscriminator], MetadataData.Discriminator, StringComparison.Ordinal))
+            .Select(static component => (string?)component[nameof(MetadataData.Name)])
+            .FirstOrDefault(static name => !string.IsNullOrEmpty(name));
+    }
 
     // One field per asset-typed property an instance may change, under its component kind, as for overrides.
     private static IEnumerable<AssetReferenceField> InstanceChangeFields()

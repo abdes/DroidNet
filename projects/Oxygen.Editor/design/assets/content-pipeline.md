@@ -561,12 +561,14 @@ the project's authored files, and the source of every model import record, that
 does not resolve in its mounts. It runs when the project opens, after each
 change of its mounts, after each committed relocation, and on demand.
 
-Retarget in the Problems pane repairs a listed reference of an authored file in
-a writable mount: `IAssetRelocationService.RetargetAsync` rewrites the field to
-name the picked asset, spelled from its file, with the other references of the
-same text when the checked option stays on. It is a relocation with no moves, so
-it journals, follows open documents and undoes as one step. A model record's
-`source` names a file, not an asset of a type, so it has no Retarget.
+The references with one text are one row of the
+[Problems panel](../application/problems-panel.md), with every place that has
+it. _Pick another…_ repairs those of authored files in writable mounts, all of
+them from the row or one from its place: `IAssetRelocationService.RetargetAsync`
+rewrites the fields to name the picked asset, each spelled from its file. It is
+a relocation with no moves, so it journals, follows open documents and undoes as
+one step. A model record's `source` names a file, not an asset of a type, so it
+has no such repair.
 
 | Guarantee                       | How                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1137,6 +1139,27 @@ tangents. Canonical retained settings also carry the engine-owned surface
 identity provenance defined in section 20. Creation uses the ordinary atomic
 file store with a missing-file baseline.
 
+**A record that cannot be read.** A model with such a record is imported, but it
+is neither cooked nor opened until it is imported again. "No record" and "a
+record that cannot be read" are never the same answer.
+`ModelImportRecords.FindUnreadable` tells them apart, and `ModelImportRecovery`
+says what can still be read and why the rest cannot: each part of the file is
+kept when the current schema accepts it and left out when it does not. Nothing
+is converted, so this reads no older format. A record without its source, its
+settings or its source identity is damaged, and nothing of it is kept; neither
+is anything of a record that a newer editor wrote.
+
+| Where               | What the user sees and can do                                                                                                                                                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content Explorer    | The model says _Import settings unreadable_, with the reason. Reimport writes what can be read, then imports the model, which establishes the rest again. For a damaged record it opens the import dialog.                                                                                                                                   |
+| Import model dialog | The settings start from what could be read. A damaged record blocks the import until _Replace_ accepts that its settings are lost ([model editor](../asset-editors/model-editor.md), section 7).                                                                                                                                             |
+| Problems panel      | One row for the models that importing again repairs, with Reimport all, from the moment the project opens until their records are repaired; one for each model whose settings are lost, with _Choose settings…_ (`UnreadableModelRecords`). A reimport that failed stays listed with its reason until one succeeds (`FailedModelReimports`). |
+| A cook              | Cook Project and Cook Current Folder leave the model out, cook the rest and end with a warning that names it. Cooking a scene that uses its products fails with the same reason. The code is `RecordUnreadable`.                                                                                                                             |
+| Rename, move        | The record goes with its model. Only its source is respelled, so nothing is repaired or lost without the user knowing.                                                                                                                                                                                                                       |
+
+A surface whose identity the import establishes anew can leave an override in a
+scene without its surface. It is then a kept change, which the cook reports.
+
 New imports follow the existing type folders: `/Content/Materials/<model>`,
 `/Content/Geometry/<model>` and `/Content/Scenes/<model>`. The default review
 starts at the selected authoring mount's root, never at the selected Scenes or
@@ -1188,15 +1211,13 @@ native discovery.
 Descriptor jobs use the engine's ordered `cooked_context_roots` lookup context
 for other staged project mounts and leased cooked libraries. Cook dependencies
 before consumers across mount boundaries, use staged roots for affected mounts,
-and retain published roots for reused dependencies. Reference lookup follows the
-saved content priority; explicitly listing the destination root places it at
-that position, with the last occurrence of a duplicate root winning. The highest
-priority matching asset must have the requested type; a lower-priority asset
-must not hide a type error in the effective source. Check each root's index
-before proceeding to the next root: only an index lists a cooked asset, and a
-descriptor file no index lists is none. A dependency's job publishes its index
-before its dependents run, so its newly written descriptors are found the same
-way and publication timing never changes the selected source.
+and retain published roots for reused dependencies. One root at most holds the
+asset a reference names, as a library has only the root of its name; it must
+have the requested type. The destination root is listed at its place in the
+saved content priority, with the last occurrence of a duplicate root counting.
+Only an index lists a cooked asset, and a descriptor file no index lists is
+none. A dependency's job publishes its index before its dependents run, so its
+newly written descriptors are found the same way.
 
 Cooked-library dependencies retain the selected source, native key/type and a
 fingerprint of its protected container files. These facts participate in
@@ -1267,34 +1288,30 @@ order. Capture every reached library in consumer provenance, including materials
 reached through cooked geometry. Incomplete or missing native dependencies are
 scoped diagnostics. Release candidate-library readers that are outside the
 resolved dependency set before native cooking. Expand those identities during
-saved-input discovery, before coherent capture. A project-owned material reached
-through library geometry participates in the same snapshot and cook closure when
-project output wins. A higher-priority library excludes the shadowed source from
-that consumer closure. Final binding selection uses captured ownership; changes
-to a shadowed version do not invalidate the consumer. Status uses the same
-resolution with cached metadata and never starts an Inspector process. For
-dependency keys absent from every library index, resolve project descriptor
-identities through the native Inspector using the engine's public virtual-path
-key policy. Batch candidate paths and cache the verified key map as derived
-data; status reads consume cached identities without launching tools. An
-uncooked project descriptor can then satisfy a cooked-library dependency on its
-first scene cook. Managed code must not reimplement the native key algorithm.
-The derived map lives under `.build/cache/project-asset-keys-v1`, keyed by the
-canonical descriptor and known imported-output path set. Its schema version
-fixes the native identity policy; a policy change requires a new map version.
-Validate the report digest and exact candidate set before reuse. Content edits
-reuse the map, while creation, rename and removal change its key.
-Missing/corrupt maps remain pending during status reads and are regenerated by
-owned cooking. Lookup request/output files and native readers remain owned
-through failed-worker drain.
+saved-input discovery, before coherent capture. Status uses the same resolution
+with cached metadata and never starts an Inspector process. For dependency keys
+absent from every library index, resolve project descriptor identities through
+the native Inspector using the engine's public virtual-path key policy. Batch
+candidate paths and cache the verified key map as derived data; status reads
+consume cached identities without launching tools. An uncooked project
+descriptor can then satisfy a cooked-library dependency on its first scene cook.
+Managed code must not reimplement the native key algorithm. The derived map
+lives under `.build/cache/project-asset-keys-v1`, keyed by the canonical
+descriptor and known imported-output path set. Its schema version fixes the
+native identity policy; a policy change requires a new map version. Validate the
+report digest and exact candidate set before reuse. Content edits reuse the map,
+while creation, rename and removal change its key. Missing/corrupt maps remain
+pending during status reads and are regenerated by owned cooking. Lookup
+request/output files and native readers remain owned through failed-worker
+drain.
 
-Authored references resolve virtual paths according to source priority.
-References already embedded in cooked descriptors retain their native asset
-keys. A project source can satisfy such a key only when the engine identity map
-proves an exact match; a coincident virtual path is insufficient. Record library
-dependencies per consuming asset so an explicit project material and a different
-library material at the same path can coexist without sharing freshness or
-ownership facts.
+An authored reference resolves in the one source that has its root. References
+already embedded in cooked descriptors retain their native asset keys. A project
+source can satisfy such a key only when the engine identity map proves an exact
+match; a coincident virtual path is insufficient. Record library dependencies
+per consuming asset so an explicit project material and a different library
+material at the same path can coexist without sharing freshness or ownership
+facts.
 
 Explicit replacement of an existing retained source keeps the reviewed source
 and settings intact during discovery and native cooking. Capture the incoming
@@ -1479,9 +1496,9 @@ default is an explicit ordinary material assignment.
 
 The last resolved revision detects stale edit targets; it is not a demand to
 repair every revision change. A fresh inventory with established SurfaceId
-continuity can resolve the same authored assignment. Library priority changes
-must resolve against the winning geometry inventory and cannot reuse another
-source's surface merely because the URI, label or ordinal looks similar.
+continuity can resolve the same authored assignment. A new version of a library
+is resolved against its own geometry inventory; a surface is never reused merely
+because the URI, label or ordinal looks similar.
 
 ### 20.2 Retained continuity witness
 

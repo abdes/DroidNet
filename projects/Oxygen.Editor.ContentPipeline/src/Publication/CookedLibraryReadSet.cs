@@ -5,9 +5,11 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Incremental;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Snapshots;
+using Oxygen.Editor.Models;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Managed.Assets;
@@ -211,6 +213,11 @@ internal sealed partial class CookedLibraryReadSet : IDisposable
                     AddIssue(uri, "asset_cook.library_type_mismatch", "The selected library asset has the wrong type.");
                     continue;
                 }
+            }
+            else if (graph.PublishedReferences.Contains(uri) && !owned
+                && AssetFileTypes.ContainerOf(uri) is { } model && ModelImportRecords.FindUnreadable(this.project, model) is { } problem)
+            {
+                AddIssue(uri, ModelRecordUnreadableException.Code, problem.Message);
             }
             else if (graph.PublishedReferences.Contains(uri) && !owned)
             {

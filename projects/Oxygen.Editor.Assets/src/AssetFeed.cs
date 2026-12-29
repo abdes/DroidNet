@@ -12,6 +12,7 @@ using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Relocation;
 using Oxygen.Editor.ContentPipeline.Status;
 using Oxygen.Editor.Documents;
+using Oxygen.Editor.Models;
 using Oxygen.Editor.Projects;
 using Oxygen.Managed.Assets.Catalog;
 using Oxygen.Managed.Core;
@@ -216,9 +217,23 @@ public sealed partial class AssetFeed : IAssetFeed, IDisposable, IAsyncDisposabl
             IsSelectable = state.Freshness == AssetCookFreshness.Unknown ? item.IsSelectable : state.Freshness is not (AssetCookFreshness.InvalidSource or AssetCookFreshness.MissingSource),
         };
 
+    // A model is imported when it has a record, at its identity, whether or not the record can be read.
+    private static AssetEntry ApplyImport(ProjectContext project, AssetEntry item)
+    {
+        if (item.Kind != AssetKind.Model)
+        {
+            return item;
+        }
+
+        var problem = ModelImportRecords.FindUnreadable(project, item.Identity);
+        return problem is not null || (item.SourcePath is not null && ModelImportRecords.TryRead(project, item.Identity) is not null)
+            ? item with { ImportSource = item.Identity, ImportSourcePath = item.SourcePath, ImportRecordProblem = problem }
+            : item;
+    }
+
     // Any file of the project is a source a row can open, whether or not it cooks; a model's source is what its record names.
     private static FileSystemPath? TryResolveSourcePath(ProjectContext project, AssetPath path)
-        => Oxygen.Editor.Models.ModelImportRecords.TryRead(project, path) is { } record ? FileSystemPath.From(record.SourcePath)
+        => ModelImportRecords.TryRecover(project, path) is { } record ? FileSystemPath.From(record.SourcePath)
             : project.Find(path) is { IsProjectFile: true, IsMountRoot: false } location ? location.File : null;
 
     // Cancelling the lifetime also ends the catalog subscription.
@@ -255,10 +270,7 @@ public sealed partial class AssetFeed : IAssetFeed, IDisposable, IAsyncDisposabl
         Oxygen.Editor.ContentPipeline.Publication.ICookPublicationReadLease? publication = null,
         string? publicationError = null)
     {
-        // A model is imported when it has a record, at its identity.
-        source = [.. source.Select(item => item.Kind == AssetKind.Model && item.SourcePath is { } path
-            && Oxygen.Editor.Models.ModelImportRecords.TryRead(project, item.Identity) is not null
-                ? item with { ImportSource = item.Identity, ImportSourcePath = path } : item)];
+        source = [.. source.Select(item => ApplyImport(project, item))];
         var candidates = source.Where(item => item.ImportSource is not null
             || (item.DescriptorPath is not null && item.Kind is AssetKind.Material or AssetKind.Geometry or AssetKind.Scene or AssetKind.Texture)
             || IsProjectCookedOutput(publication?.ProjectRoots.Values ?? [], item)).ToArray();

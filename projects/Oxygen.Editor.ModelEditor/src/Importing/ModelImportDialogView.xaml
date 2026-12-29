@@ -6,6 +6,7 @@
     xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
     xmlns:dnc="using:DroidNet.Controls"
     xmlns:editorcontrols="using:Oxygen.Editor.Controls"
+    xmlns:feedback="using:Oxygen.Editor.Controls.Feedback"
     xmlns:local="using:Oxygen.Editor.ModelEditor.Importing"
     xmlns:settings="using:Oxygen.Editor.ModelEditor.Settings"
     Width="1000"
@@ -49,7 +50,7 @@
             <editorcontrols:DiagnosticCard
                 Details="{x:Bind Objects}"
                 Message="{x:Bind Message}"
-                Severity="{x:Bind local:ModelImportDialogView.SeverityOf(Severity)}" />
+                Severity="{x:Bind feedback:FindingSeverityExtensions.ToFindingSeverity(Severity)}" />
         </DataTemplate>
         <DataTemplate x:Key="BeforeImportTemplate" x:DataType="local:BeforeImportGroup">
             <StackPanel Spacing="4">
@@ -235,7 +236,7 @@
                             <Button
                                 Command="{x:Bind ViewModel.ReplaceCommand}"
                                 Content="Replace"
-                                ToolTipService.ToolTip="Replace the existing models of these names; each keeps its import record"
+                                ToolTipService.ToolTip="Replace the existing models of these names; each keeps its import record when it can be read"
                                 Visibility="{x:Bind ViewModel.HasNamesToReplace, Mode=OneWay}" />
                         </InfoBar.ActionButton>
                     </InfoBar>

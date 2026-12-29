@@ -89,7 +89,7 @@ internal sealed class AssetIdentityReducer
     private static HashSet<FileSystemPath> FindCompanions(IReadOnlyList<AssetRecord> records, ProjectContext project)
     {
         var companions = new HashSet<FileSystemPath>();
-        foreach (var model in new Models.ModelImportRecords(project).All)
+        foreach (var model in new Models.ModelImportRecords(project).Known)
         {
             companions.UnionWith(model.CompanionFiles(project).Where(file => project.Find(model.Identity)?.File != file));
         }
@@ -206,7 +206,7 @@ internal sealed class AssetIdentityReducer
 
         var sourceFile = source is null ? null : FindProjectFile(project, source.Identity);
         var descriptorFile = descriptor is null ? null : FindProjectFile(project, descriptor.Identity);
-        var sourcePath = recordOnly && Models.ModelImportRecords.TryRead(project, identity) is { } named
+        var sourcePath = recordOnly && Models.ModelImportRecords.TryRecover(project, identity) is { } named
             ? FileSystemPath.From(named.SourcePath)
             : sourceFile?.File;
         var descriptorPath = descriptorFile?.File;

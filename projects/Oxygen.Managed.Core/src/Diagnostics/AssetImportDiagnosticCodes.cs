@@ -40,4 +40,10 @@ public static class AssetImportDiagnosticCodes
     /// kept under, so it cannot be retained with them.
     /// </summary>
     public const string DependencyOutsideSource = DiagnosticCodes.AssetImportPrefix + "DependencyOutsideSource";
+
+    /// <summary>
+    /// A model's import record cannot be read, so the model is neither imported
+    /// nor cooked until it is imported again.
+    /// </summary>
+    public const string RecordUnreadable = DiagnosticCodes.AssetImportPrefix + "RecordUnreadable";
 }

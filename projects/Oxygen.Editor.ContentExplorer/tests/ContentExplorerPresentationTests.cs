@@ -200,7 +200,6 @@ public sealed class ContentExplorerPresentationTests
     {
         _ = AssetStatusText.GetToneForText("Ready").Should().Be("Success");
         _ = AssetStatusText.GetToneForText("Unsaved changes").Should().Be("Caution");
-        _ = AssetStatusText.GetToneForText("Overridden").Should().Be("Caution");
         _ = AssetStatusText.GetToneForText("ERR").Should().Be("Critical");
         _ = AssetStatusText.GetToneForText("Engine").Should().Be("Neutral");
     }

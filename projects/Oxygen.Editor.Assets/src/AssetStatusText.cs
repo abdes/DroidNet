@@ -10,6 +10,9 @@ namespace Oxygen.Editor.Assets;
 /// <summary>The status wording shared by every surface that shows an asset, so the same state reads the same everywhere.</summary>
 public static class AssetStatusText
 {
+    /// <summary>The status of a model whose import record cannot be read.</summary>
+    public const string ImportSettingsUnreadable = "Import settings unreadable";
+
     /// <summary>Returns the status an asset list shows beside an asset's name.</summary>
     /// <param name="asset">The asset.</param>
     /// <returns>The packaged badge, the cook status, or the asset's state badge when it has no cook status.</returns>
@@ -69,8 +72,8 @@ public static class AssetStatusText
     public static string GetToneForText(string? text)
         => text switch
         {
-            "Unsaved changes" or "Out of date" or "Status unavailable" or "Overridden" or "Preview unavailable" or "STALE" => "Caution",
-            "Cook failed" or "Source missing" or "Invalid source" or "Preview issue" or "ERR" or "MISS" => "Critical",
+            "Unsaved changes" or "Out of date" or "Status unavailable" or "Preview unavailable" or "STALE" => "Caution",
+            "Cook failed" or "Source missing" or "Invalid source" or "Preview issue" or ImportSettingsUnreadable or "ERR" or "MISS" => "Critical",
             "Cooked" or "Ready" => "Success",
             _ => "Neutral",
         };

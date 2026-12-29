@@ -152,6 +152,7 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
             return reimported.Length switch
             {
                 0 => string.Empty,
+                1 when reimported[0].RecordProblem is { } problem => $"{reimported[0].FileName} is already imported, but not all of its import record can be read. {problem.Reason} Import imports it again with these settings, which start from what could be read.",
                 1 => $"{reimported[0].FileName} is already imported. Import imports it again with these settings, which start from its last import.",
                 _ => string.Create(CultureInfo.CurrentCulture, $"{reimported.Length} of the selected files are already imported. Import imports them again with these settings, which start from their last import."),
             };
@@ -192,6 +193,7 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
             {
                 this.selection[0].Name = value ?? string.Empty;
                 this.selection[0].Replacement = null;
+                this.selection[0].ReplacesRecord = false;
                 this.CheckFiles();
                 this.OnPropertyChanged();
             }
@@ -216,6 +218,7 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
             {
                 file.DestinationFolder = value;
                 file.Replacement = null;
+                file.ReplacesRecord = false;
             }
 
             this.CheckFiles();
@@ -224,12 +227,18 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
         }
     }
 
-    /// <summary>Gets a value indicating whether a selected file's name is taken and its replacement not yet chosen.</summary>
-    public bool HasNamesToReplace => this.selection.Any(static file => file.IsNameTaken && file.Replacement is null);
+    /// <summary>Gets a value indicating whether a selected file's name is taken, or its import record cannot be read, and
+    /// its replacement is not yet chosen.</summary>
+    public bool HasNamesToReplace => this.selection.Any(static file => (file.IsNameTaken && file.Replacement is null) || file.NeedsRecordReplaced);
 
-    /// <summary>Gets the models the selected files replace, once Replace is chosen.</summary>
+    /// <summary>Gets what the selected files replace, a model or import settings that cannot be read, once Replace is
+    /// chosen.</summary>
     public IReadOnlyList<string> Replacements
-        => [.. this.selection.Where(static file => file.Replacement is not null).Select(static file => $"{file.FileName} replaces {file.Replacement!.SourceUri.VirtualPath}")];
+        =>
+        [
+            .. this.selection.Where(static file => file.Replacement is not null).Select(static file => $"{file.FileName} replaces {file.Replacement!.SourceUri.VirtualPath}"),
+            .. this.selection.Where(static file => file.ReplacesRecord).Select(static file => $"{file.FileName} replaces its import settings that cannot be read"),
+        ];
 
     /// <summary>Lists the selection the view shows; the rest of the dialog follows it.</summary>
     /// <param name="selected">The selected files.</param>
@@ -273,6 +282,7 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
         ImmutableArray<ModelImportChoice> choices = [.. this.Files.Select(static file => new ModelImportChoice(file.SourcePath, file.Name.Trim(), ImportDestination.Parse(file.DestinationFolder), file.SettingsWithName())
         {
             Replaces = file.Replacement?.SourceUri,
+            ReplacesUnreadableRecord = file.ReplacesRecord,
         })];
         return new(choices, this.Run.ToSettings());
     }
@@ -307,20 +317,23 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
     private AssetPath PlannedIdentity(ModelImportFile file)
         => ImportDestination.IdentityOf(this.project, file.SourcePath, file.Name.Trim(), ImportDestination.Parse(file.DestinationFolder));
 
-    // A model already reading this source in its mount, which importing the source imports again.
-    private bool IsImportedFrom(string sourcePath, AssetPath identity, ModelImportRecords records, out ModelImportRecord? record)
-        => records.TryFind(identity, out record) && ImportDestination.IsMounted(this.project, sourcePath)
-            && FileSystemPath.From(record.SourcePath) == FileSystemPath.From(Path.GetFullPath(sourcePath));
+    // The record of a model already reading this source in its mount, which importing the source imports again, with what
+    // can be read of it.
+    private ModelImportRecord? FindImportedFrom(string sourcePath, AssetPath identity)
+        => ImportDestination.IsMounted(this.project, sourcePath)
+            && ModelImportRecords.TryRecover(this.project, identity) is { } record
+            && FileSystemPath.From(record.SourcePath) == FileSystemPath.From(Path.GetFullPath(sourcePath))
+                ? record
+                : null;
 
     // Marks missing sources and names that are taken, by the project or by another file of this import.
     private void CheckFiles()
     {
         var planned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var records = new ModelImportRecords(this.project);
         foreach (var file in this.Files)
         {
             file.IsMissing = !this.project.FileSystem.File.Exists(file.SourcePath);
-            file.NameProblem = this.CheckName(file, planned, records);
+            file.NameProblem = this.CheckName(file, planned);
         }
 
         this.CanImport = this.Files.Count != 0 && this.Files.All(static file => file.Status != ModelImportFileStatus.Error);
@@ -339,25 +352,34 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
         this.ReplaceCommand.NotifyCanExecuteChanged();
     }
 
-    private string CheckName(ModelImportFile file, HashSet<string> planned, ModelImportRecords records)
+    private string CheckName(ModelImportFile file, HashSet<string> planned)
     {
         file.IsNameTaken = false;
         file.IsReimport = false;
+        file.RecordProblem = null;
         try
         {
             var name = file.Name.Trim();
             var folder = ImportDestination.Parse(file.DestinationFolder);
             var identity = this.PlannedIdentity(file);
-            file.IsReimport = this.IsImportedFrom(file.SourcePath, identity, records, out _);
+            file.IsReimport = this.FindImportedFrom(file.SourcePath, identity) is not null;
             if (!planned.Add(identity.VirtualPath))
             {
                 return $"Another file of this import is named {name} in {folder}.";
             }
 
-            if (ImportDestination.IsMounted(this.project, file.SourcePath))
+            var isMounted = ImportDestination.IsMounted(this.project, file.SourcePath);
+            file.RecordProblem = isMounted ? ModelImportRecords.FindUnreadable(this.project, identity) : null;
+            file.ReplacesRecord &= file.RecordProblem is { Recovered: null };
+            if (isMounted)
             {
                 file.Replacement = null;
-                return file.IsReimport || !this.IsTaken(identity, file.SourcePath, records)
+                if (file.RecordProblem is { Recovered: null } problem)
+                {
+                    return file.ReplacesRecord ? string.Empty : problem.Message;
+                }
+
+                return file.IsReimport || !this.IsTaken(identity, file.SourcePath)
                     ? string.Empty
                     : $"A model or file named {identity.Name} is already in {folder}. Choose another name.";
             }
@@ -380,8 +402,8 @@ public sealed partial class ModelImportDialogViewModel : ObservableObject, IDisp
     }
 
     // The record of another model, or a file other than the source, already at the identity.
-    private bool IsTaken(AssetPath identity, string sourcePath, ModelImportRecords records)
-        => records.TryFind(identity, out _)
+    private bool IsTaken(AssetPath identity, string sourcePath)
+        => ModelImportRecords.TryRecover(this.project, identity) is not null
             || (this.project.Find(identity)?.File is { } file && file != FileSystemPath.From(Path.GetFullPath(sourcePath)) && this.project.FileSystem.File.Exists(file.FullPath));
 
     // The dialog marks a run with custom settings; it learns of a change through this model.

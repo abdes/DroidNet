@@ -10,7 +10,6 @@ using Oxygen.Editor.ContentExplorer.Panes.Assets;
 using Oxygen.Editor.ContentExplorer.Panes.Assets.Layouts;
 using Oxygen.Editor.ContentExplorer.Relocation;
 using Oxygen.Editor.ContentPipeline.Relocation;
-using Oxygen.Editor.Models;
 using Oxygen.Managed.Assets;
 using Oxygen.Managed.Assets.Catalog;
 using Oxygen.Managed.Core;
@@ -183,7 +182,7 @@ public partial class AssetsViewModel
         }
 
         // A model is named by its identity, whichever file stands for it; relocation moves its record and companions.
-        var isModel = ModelImportRecords.TryRead(project, asset.Identity) is not null;
+        var isModel = asset.Kind == AssetKind.Model && asset.ImportSource is not null;
         return new(
             RelocationPaths.ToVirtual(project, path) is { } file ? (isModel ? asset.Identity : file) : null,
             path,

@@ -126,7 +126,7 @@ internal static class AssetRelocationPlanner
         if (!isDirectory)
         {
             AddTextureCompanions(project, index, map, source, target);
-            AddModelPreview(project, map, source, target);
+            AddFilesNamedAfterModel(project, map, source, target);
         }
     }
 
@@ -457,18 +457,22 @@ internal static class AssetRelocationPlanner
         map.AddMove(new(source, target, IsDirectory: false));
     }
 
-    // A model's preview is named after the model's whole file name and stays beside it: it moves and renames with it.
-    private static void AddModelPreview(ProjectContext project, RelocationMap map, FileSystemPath source, FileSystemPath target)
+    // A model's preview is named after the model's whole file name and stays beside it: it moves and renames with it. So
+    // does an import record too damaged to say what model it is of.
+    private static void AddFilesNamedAfterModel(ProjectContext project, RelocationMap map, FileSystemPath source, FileSystemPath target)
     {
         if (!AssetFileTypes.Is(source.Name, AssetFileCategory.Model))
         {
             return;
         }
 
-        var preview = FileSystemPath.From(AssetFileTypes.PreviewOf(source.FullPath));
-        if (project.FileSystem.File.Exists(preview.FullPath) && !map.IsMoved(preview))
+        foreach (var nameAfter in new Func<string, string>[] { AssetFileTypes.PreviewOf, static model => model + ModelImportSettings.RecordSuffix })
         {
-            AddFile(project, map, preview, FileSystemPath.From(AssetFileTypes.PreviewOf(target.FullPath)));
+            var file = FileSystemPath.From(nameAfter(source.FullPath));
+            if (project.FileSystem.File.Exists(file.FullPath) && !map.IsMoved(file))
+            {
+                AddFile(project, map, file, FileSystemPath.From(nameAfter(target.FullPath)));
+            }
         }
     }
 
@@ -634,7 +638,9 @@ internal static class AssetRelocationPlanner
             : throw new AssetRelocationException($"'{import.PrimaryVirtualPath.Name}' would leave the project's authoring mounts.");
         var source = project.ToFileReference(identity, target)
             ?? throw new AssetRelocationException($"'{import.PrimaryVirtualPath.Name}' would leave the project's source mounts.");
-        var rewritten = (ModelImportSettings.Parse(content, import.Settings.Identity) with { Identity = identity }).WithSource(source).ToBytes();
+        var rewritten = import.IsReadable ? (ModelImportSettings.Parse(content, import.Settings.Identity) with { Identity = identity }).WithSource(source).ToBytes()
+            : string.Equals(import.Settings.Source, source, StringComparison.Ordinal) ? content
+            : ModelImportRecovery.RewriteSource(content, source);
         if (!string.Equals(finalPath.FullPath, mapped.FullPath, StringComparison.Ordinal))
         {
             map.AddMove(new(import.RecordPath, finalPath, IsDirectory: false));

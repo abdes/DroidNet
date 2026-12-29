@@ -13,4 +13,9 @@ namespace Oxygen.Editor.ContentPipeline.Relocation;
 /// <param name="Resolved">The virtual path it resolves to; <see langword="null"/> when the reference grammar refuses it.</param>
 /// <param name="Code">Why it does not resolve: <c>OXE.ASSETID.Resolve.Missing</c> when nothing is at the path,
 /// <c>mount.unbound</c> or <c>mount.folder_missing</c> when its mount is not available on this machine.</param>
-public sealed record UnresolvedReference(FileSystemPath File, string Property, string Written, string? Resolved, string Code);
+public sealed record UnresolvedReference(FileSystemPath File, string Property, string Written, string? Resolved, string Code)
+{
+    /// <summary>Gets the names of what holds the field, from the outside in, such as <c>Dock/Chair</c> for a node of a scene;
+    /// null when nothing around it has a name.</summary>
+    public string? Owner { get; init; }
+}

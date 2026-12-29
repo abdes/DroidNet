@@ -109,10 +109,10 @@ internal sealed partial class CookPublicationTransaction
             ?? throw new InvalidDataException("Produced metadata names a model in a mount that is not bound.");
         _ = CookInputResolver.FindAuthoringSourceUri(project, primary)
             ?? throw new InvalidDataException("Produced metadata does not belong to a project authoring source.");
-        var source = CookInputResolver.Resolve(project, location.Identity, ContentCookInputRole.Dependency);
-        if (source.Kind != ContentCookAssetKind.ForeignSource
-            || !AssetFileTypes.Is(primary.Name, AssetFileCategory.Model)
-            || source.SourceAbsolutePath != primary)
+
+        // Only what the publication prepared is looked at here, never the record on disk: that one may have changed or
+        // broken since, which is a conflict for the caller to report.
+        if (!AssetFileTypes.Is(primary.Name, AssetFileCategory.Model))
         {
             throw new InvalidDataException("Produced metadata does not identify its supported model source.");
         }

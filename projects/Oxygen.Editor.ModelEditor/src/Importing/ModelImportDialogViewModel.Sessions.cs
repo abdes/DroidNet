@@ -72,11 +72,17 @@ public sealed partial class ModelImportDialogViewModel
     private bool CanReplace() => this.HasNamesToReplace;
 
     // Replaces, on the person's word, every selected model whose name is taken: the existing model must be one model
-    // of its own folder, it keeps its record, and a file that has no settings of its own yet starts from the record's.
+    // of its own folder, it keeps its record, and a file that has no settings of its own yet starts from the record's. A
+    // model already imported in place whose record cannot be read gets a new one.
     [RelayCommand(CanExecute = nameof(CanReplace))]
     private async Task ReplaceAsync(CancellationToken cancellationToken)
     {
         this.ErrorText = string.Empty;
+        foreach (var file in this.selection.Where(static file => file.NeedsRecordReplaced))
+        {
+            file.ReplacesRecord = true;
+        }
+
         foreach (var file in this.selection.Where(static file => file.IsNameTaken && file.Replacement is null).ToArray())
         {
             try

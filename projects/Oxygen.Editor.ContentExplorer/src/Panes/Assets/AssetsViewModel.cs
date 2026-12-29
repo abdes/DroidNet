@@ -207,7 +207,7 @@ public partial class AssetsViewModel(
             var requests = new List<SceneImportRequest>(plan.Models.Length);
             foreach (var model in plan.Models)
             {
-                requests.Add(await ToRequestAsync(project, model).ConfigureAwait(true));
+                requests.Add(await SceneImportRequest.FromChoiceAsync(project, model, CancellationToken.None).ConfigureAwait(true));
             }
 
             await this.RunSourceImportsAsync(project, () => contentPipelineService.ImportSourcesAsync(requests, plan.Run, CancellationToken.None)).ConfigureAwait(true);
@@ -282,21 +282,6 @@ public partial class AssetsViewModel(
         return (result.Validation?.CookedRoot ?? result.Inspection?.CookedRoot) is { } cookedRoot
             ? $"Cooked {result.CookedAssets.Count} assets to {cookedRoot}; reused {result.ReusedAssets.Count}."
             : $"Cooked {result.CookedAssets.Count} assets; reused {result.ReusedAssets.Count}.";
-    }
-
-    // A model the dialog was told to replace is checked again here, so the import replaces exactly that model.
-    private static async Task<SceneImportRequest> ToRequestAsync(ProjectContext project, ModelImportChoice model)
-    {
-        var request = new SceneImportRequest(project, model.SourcePath, model.Name, model.DestinationFolder) { Settings = model.Settings };
-        if (model.Replaces is not { } replaced)
-        {
-            return request;
-        }
-
-        var replacement = await SceneImportReplacement.ReviewAsync(project, model.DestinationFolder, model.Name, CancellationToken.None).ConfigureAwait(true);
-        return replacement.SourceUri == replaced
-            ? request with { Replacement = replacement }
-            : throw new InvalidOperationException($"The model {model.Name} would replace changed since its replacement was chosen. Choose Replace again.");
     }
 
     private async Task ImportImageSourceAsync(ProjectContext project, string sourcePath)
@@ -434,7 +419,8 @@ public partial class AssetsViewModel(
         {
             var project = session.Context;
 
-            // An imported model opens in its Model Editor; Reimport is a command of its own.
+            // An imported model opens in its Model Editor; Reimport is a command of its own. One whose record cannot be
+            // read has no settings to edit yet: the dialog imports it again with what could be read of them.
             if (ModelImportRecords.TryRead(project, args.InvokedItem.Identity) is not null)
             {
                 await this.OpenDocumentAsync(args.InvokedItem.Identity).ConfigureAwait(true);
@@ -1004,9 +990,17 @@ public partial class AssetsViewModel(
     [RelayCommand(CanExecute = nameof(CanReimportSelectedSource))]
     private async Task ReimportSelectedSourceAsync()
     {
-        if (this.LayoutViewModel is AssetsLayoutViewModel { SelectedAsset.ImportSource: { } source })
+        if (this.LayoutViewModel is AssetsLayoutViewModel { SelectedAsset: { ImportSource: { } source } asset })
         {
             var project = session.Context;
+
+            // Too little of the record can be read to import the model as it was: the dialog asks for its settings.
+            if (asset is { ImportRecordProblem: { Recovered: null, IsInaccessible: false }, ImportSourcePath: { } file })
+            {
+                await this.ImportModelsAsync(project, [file.FullPath]).ConfigureAwait(true);
+                return;
+            }
+
             await this.RunSourceImportAsync(project, () => contentPipelineService.ReimportSourceAsync(source, project, CancellationToken.None)).ConfigureAwait(true);
         }
     }

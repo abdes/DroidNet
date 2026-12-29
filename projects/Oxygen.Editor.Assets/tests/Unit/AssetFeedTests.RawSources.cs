@@ -43,6 +43,26 @@ public sealed partial class AssetFeedTests
         _ = row.IsRawSource.Should().BeFalse();
     }
 
+    /// <summary>A model whose import record cannot be read is an imported model with a problem, not a file to import.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task AModelWhoseRecordCannotBeReadSaysSoAndOffersReimport()
+    {
+        using var workspace = new AssetWorkspace();
+        var lamp = AssetPath.Parse("/Content/Props/Lamp.glb");
+        await WriteAsync(workspace, "Content/Props/Lamp.glb", "glb", this.TestContext.CancellationToken).ConfigureAwait(false);
+        await WriteAsync(workspace, "Content/Props/Lamp.glb.import.json", "{", this.TestContext.CancellationToken).ConfigureAwait(false);
+
+        var rows = await this.RowsAsync(workspace, ["/Content/Props/Lamp.glb.import.json", "/Content/Props/Lamp.glb"]).ConfigureAwait(false);
+
+        var row = rows.Should().ContainSingle().Subject;
+        _ = row.Identity.Should().Be(lamp);
+        _ = (row.IsRawSource, row.CanReimport).Should().Be((false, true));
+        _ = row.PrimaryBadge.Should().Be(AssetStatusText.ImportSettingsUnreadable);
+        _ = AssetStatusText.GetToneForText(row.PrimaryBadge).Should().Be("Critical");
+        _ = row.PrimaryBadgeTooltip.Should().Be(row.ImportRecordProblem!.Message, "the row says why and what to do");
+    }
+
     /// <summary>V1: a source a record references stays a row with Import, since more settings can be made of it (V4).</summary>
     /// <returns>The asynchronous test.</returns>
     [TestMethod]

@@ -43,6 +43,7 @@ internal static class CookInputResolver
     /// <param name="role">The input's role in the requested closure.</param>
     /// <returns>The cook input: the source's path, kind and file, and the identity it cooks to.</returns>
     /// <exception cref="CookMountUnavailableException">The asset's source mount is not bound, or its folder is missing.</exception>
+    /// <exception cref="Import.ModelRecordUnreadableException">The asset is a model whose import record cannot be read.</exception>
     /// <exception cref="InvalidDataException">The asset has no source the cook can read in this project.</exception>
     public static ContentCookInput Resolve(ProjectContext project, AssetPath uri, ContentCookInputRole role)
     {
@@ -61,6 +62,11 @@ internal static class CookInputResolver
             }
 
             throw new InvalidDataException($"Cook dependency '{uri}' refers to an unknown authoring mount.");
+        }
+
+        if (Models.ModelImportRecords.FindUnreadable(project, identity) is { } problem)
+        {
+            throw new Import.ModelRecordUnreadableException(problem);
         }
 
         // A missing source is still the file the asset would cook from, so the cook reports it missing, and a cook of
@@ -87,14 +93,13 @@ internal static class CookInputResolver
     public static ContentCookInput? ResolveContainer(ProjectContext project, AssetPath uri, ContentCookInputRole role)
     {
         if (AssetFileTypes.ContainerOf(uri) is not { } container || !HasAuthoringMount(project, container.Mount)
-            || !HasProjectSource(project, container))
+            || !HasProjectSource(project, container)
+            || (AssetFileTypes.Is(container.Name, AssetFileCategory.Model) && Import.ModelRecordLookup.TryFind(project, container) is null))
         {
             return null;
         }
 
-        var source = Resolve(project, container, role);
-        return source.Kind != ContentCookAssetKind.ForeignSource
-            || Import.ModelRecordLookup.TryFind(project, source.AssetUri) is not null ? source : null;
+        return Resolve(project, container, role);
     }
 
     /// <summary>Resolves a script to its source: <c>/Content/Player/move.oscript</c> cooks from

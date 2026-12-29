@@ -74,10 +74,26 @@ public sealed partial class ModelImportFile : ObservableObject
     [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial bool IsReimport { get; set; }
 
+    /// <summary>Gets or sets why the import record of a model already imported in place cannot be read; null when it
+    /// can.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsRecordReplaced))]
+    public partial ModelImportRecordProblem? RecordProblem { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a new record replaces the one that cannot be read, once Replace is
+    /// chosen.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsRecordReplaced))]
+    public partial bool ReplacesRecord { get; set; }
+
     /// <summary>Gets or sets the model this import replaces, once Replace is chosen.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Status), nameof(StatusText))]
     public partial SceneImportReplacement? Replacement { get; set; }
+
+    /// <summary>Gets a value indicating whether the import loses the settings of a record of which nothing can be read, and
+    /// Replace is not chosen yet.</summary>
+    public bool NeedsRecordReplaced => this.RecordProblem is { Recovered: null, IsInaccessible: false } && !this.ReplacesRecord;
 
     /// <summary>Gets the source file's name.</summary>
     public string FileName => Path.GetFileName(this.SourcePath);

@@ -69,6 +69,29 @@ public sealed class ModelImportRecordsTests
     }
 
     [TestMethod]
+    public void ARecordThatCannotBeReadIsToldFromNone()
+    {
+        var project = this.CreateProject();
+        var outdated = ModelRecords.WriteOutdated(project, ModelRecords.Create("/Content/Old.glb", "/Content/Old.glb"));
+        _ = ModelRecords.WriteDamaged(project, "/Content/Broken.glb");
+        _ = this.Save(project, "/Content/Car.glb", "/Content/Car.glb");
+
+        var old = AssetPath.Parse("/Content/Old.glb");
+        var broken = AssetPath.Parse("/Content/Broken.glb");
+        _ = ModelImportRecords.TryRead(project, old).Should().BeNull();
+        _ = ModelImportRecords.FindUnreadable(project, old)!.RecordPath.Should().Be(outdated);
+        _ = ModelImportRecords.TryRecover(project, old)!.Identity.Should().Be(old, "all but its surface provenance can be read");
+        _ = ModelImportRecords.FindUnreadable(project, broken)!.Recovered.Should().BeNull();
+        _ = ModelImportRecords.TryRecover(project, broken).Should().BeNull();
+        _ = ModelImportRecords.FindUnreadable(project, AssetPath.Parse("/Content/Car.glb")).Should().BeNull("its record can be read");
+        _ = ModelImportRecords.FindUnreadable(project, AssetPath.Parse("/Content/Gone.glb")).Should().BeNull("it has no record");
+
+        var records = new ModelImportRecords(project);
+        _ = records.UnreadableModels.Select(static problem => problem.Identity).Should().BeEquivalentTo([old, broken]);
+        _ = records.Known.Select(static record => record.Identity).Should().BeEquivalentTo([AssetPath.Parse("/Content/Car.glb"), old]);
+    }
+
+    [TestMethod]
     public void AProjectWithoutRecordsImportsNothing()
     {
         var records = new ModelImportRecords(this.CreateProject());
@@ -163,6 +186,7 @@ public sealed class ModelImportRecordsTests
         var problem = records.Problems.Should().ContainSingle().Subject;
         _ = problem.RecordPath.Should().Be(path);
         _ = problem.UnboundSource.Should().Be("/Studio/Vehicles/Car.glb");
+        _ = records.UnreadableModels.Should().BeEmpty("the record itself can be read");
     }
 
     [TestMethod]

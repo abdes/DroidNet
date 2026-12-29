@@ -48,9 +48,15 @@ public sealed class SceneImportReplacement
         var root = ImportSourceRetention.ResolveDestination(project, folder, bundleName);
         var bundle = FileSystemPath.From(root);
         var before = await CookRootImage.CaptureAsync(root, copyTo: null, cancellationToken).ConfigureAwait(false);
-        var records = new ModelImportRecords(project).All
+        var imported = new ModelImportRecords(project);
+        var records = imported.Known
             .Where(record => FileSystemPath.From(record.SourcePath) is var source && source != bundle && source.IsSameOrInside(bundle))
             .ToArray();
+        if (records.Length == 0 && imported.UnreadableModels.FirstOrDefault(problem => FileSystemPath.From(problem.RecordPath).IsSameOrInside(bundle)) is { } unreadable)
+        {
+            throw new ModelRecordUnreadableException(unreadable);
+        }
+
         if (!before.Exists || records.Length != 1)
         {
             throw new InvalidDataException("The existing folder must contain one configured model. Choose another name or import the existing source in place.");
