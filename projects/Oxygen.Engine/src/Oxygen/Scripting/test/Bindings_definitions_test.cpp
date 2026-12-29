@@ -329,10 +329,10 @@ function on_scene_mutation()
   check(oxygen.uuid.from_string(tostring(id)) == id, "uuid")
   local h = oxygen.hash.combine64(oxygen.hash.hash64("a"), "b")
   check(tostring(h) ~= "", "hash")
-  local connection = oxygen.events.on("tour.ping", function(_payload) end)
+  local connection = oxygen.events.on("app.ping", function(_payload) end)
   check(connection.connected, "connection")
   connection:disconnect()
-  check(oxygen.events.listener_count("tour.ping") == 0, "listeners")
+  check(oxygen.events.listener_count("app.ping") == 0, "listeners")
   oxygen.log.info("api tour", dt)
 
   -- scene graph, components and queries
@@ -666,7 +666,7 @@ INSTANTIATE_TEST_SUITE_P( // NOLINT
     ApiMistake { "light.shadow = { baias = 1 }", "did you mean `bias`?" },
     ApiMistake {
       "node:attach_point_light({ rnage = 1 })", "did you mean `range`?" },
-    ApiMistake { "oxygen.events.on('x', print, { pahse = 'gameplay' })",
+    ApiMistake { "oxygen.events.on('app.x', print, { pahse = 'gameplay' })",
       "did you mean `phase`?" },
     ApiMistake { "node.world_position = vector.one", "read-only" },
     ApiMistake { "camera.kind = 'orthographic'", "read-only" },

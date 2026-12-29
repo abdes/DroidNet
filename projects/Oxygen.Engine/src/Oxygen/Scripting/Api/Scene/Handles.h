@@ -27,6 +27,8 @@
 #include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
 #include <Oxygen/Scripting/Api/Scene/Cameras.h>
 #include <Oxygen/Scripting/Api/Scene/Lights.h>
+#include <Oxygen/Scripting/Api/Scene/MessageBindings.h>
+#include <Oxygen/Scripting/Api/Scene/Messages.h>
 #include <Oxygen/Scripting/Api/Scene/Queries.h>
 #include <Oxygen/Scripting/Api/Scene/Rays.h>
 #include <Oxygen/Scripting/Api/Scene/SameNode.h>
@@ -40,6 +42,7 @@
 #include <Oxygen/Scripting/Attachment/ScriptName.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Conversion.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Handle.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Listening.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
@@ -242,6 +245,21 @@ template <> struct Conversion<api::scene::NodeScriptParams> {
   }
 };
 
+//! As `NodeScriptParams`: only a script knows which state it declares.
+template <> struct Conversion<api::scene::NodeState> {
+  static auto Write(lua_State* state, const api::scene::NodeState& node) -> void
+  {
+    PushStateOf(state, node);
+  }
+
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "{ read [string]: any }";
+  }
+};
+
 template <> struct Conversion<api::scene::GivenParams> {
   using Params = api::scene::GivenParams;
 
@@ -289,7 +307,7 @@ private:
     if (!key.Is(LUA_TSTRING)) {
       return api::Mistake {
         .subject = {},
-        .message = "must name each parameter",
+        .message = "must have a name for each value",
       };
     }
     auto name = std::string(key.Text());

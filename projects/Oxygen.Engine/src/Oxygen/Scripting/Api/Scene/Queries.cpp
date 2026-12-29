@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -16,11 +17,13 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneQuery.h>
+#include <Oxygen/Scripting/Api/Scene/DeclaredNames.h>
 #include <Oxygen/Scripting/Api/Scene/Queries.h>
 #include <Oxygen/Scripting/Api/Scene/SameNode.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/OrNil.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
+#include <Oxygen/Scripting/Module/DeclaredName.h>
 
 namespace oxygen::scripting::api::scene {
 
@@ -57,7 +60,35 @@ namespace {
     return Ok(std::move(found));
   }
 
+  //! Whether a script of the node declares all that the query wants.
+  auto Declares(const SceneNode& node, const SceneQuery::Declared& wanted)
+    -> bool
+  {
+    return std::ranges::all_of(wanted.hears,
+             [&node](const std::string& message) -> bool {
+               return !FindHeard(node, message).empty();
+             })
+      && std::ranges::all_of(
+        wanted.state, [&node](const std::string& name) -> bool {
+          return DeclaresState(node, name);
+        });
+  }
+
 } // namespace
+
+auto SceneQuery::ThatHears(const std::string& message) const -> SceneQuery
+{
+  auto narrower = *this;
+  narrower.declared_.hears.push_back(message);
+  return narrower;
+}
+
+auto SceneQuery::ThatHasState(const std::string& name) const -> SceneQuery
+{
+  auto narrower = *this;
+  narrower.declared_.state.push_back(name);
+  return narrower;
+}
 
 auto SceneQuery::Below(const std::optional<SceneNode>& place) const
   -> SceneQuery
@@ -74,7 +105,7 @@ auto SceneQuery::Below(const std::optional<SceneNode>& place) const
 
 auto SceneQuery::operator==(const SceneQuery& other) const -> bool
 {
-  return pattern_ == other.pattern_
+  return pattern_ == other.pattern_ && declared_ == other.declared_
     && places_.has_value() == other.places_.has_value()
     && (!places_ || std::ranges::equal(*places_, *other.places_, AreSameNode));
 }
@@ -85,9 +116,30 @@ auto Scope(const Asking& /*now*/, const SceneQuery& self,
   return self.Below(node.value);
 }
 
+auto Hearing(const Asking& now, const SceneQuery& self,
+  const std::string& message) -> SceneQuery
+{
+  WarnIfUnknown(now, DeclaredName::kHeard, message);
+  return self.ThatHears(message);
+}
+
+auto WithState(const Asking& now, const SceneQuery& self,
+  const std::string& state) -> SceneQuery
+{
+  WarnIfUnknown(now, DeclaredName::kState, state);
+  return self.ThatHasState(state);
+}
+
 auto First(const Asking& now, const SceneQuery& self)
   -> Result<std::optional<SceneNode>, Mistake>
 {
+  if (self.Wanted() != SceneQuery::Declared {}) {
+    auto all = All(now, self);
+    if (!all) {
+      return Err(all.error());
+    }
+    return Ok(all->empty() ? std::nullopt : std::optional { all->front() });
+  }
   return AskScene(now, self, std::optional<SceneNode> {},
     [&self](const auto& search, auto& found) {
       return search.FindFirstByPath(found, self.Pattern());
@@ -99,13 +151,24 @@ auto All(const Asking& now, const SceneQuery& self)
 {
   return AskScene(now, self, std::vector<SceneNode> {},
     [&self](const auto& search, auto& found) {
-      return search.CollectByPath(found, self.Pattern());
+      auto result = search.CollectByPath(found, self.Pattern());
+      std::erase_if(found, [&self](const SceneNode& node) -> bool {
+        return !Declares(node, self.Wanted());
+      });
+      return result;
     });
 }
 
 auto Count(const Asking& now, const SceneQuery& self)
   -> Result<std::uint32_t, Mistake>
 {
+  if (self.Wanted() != SceneQuery::Declared {}) {
+    const auto all = All(now, self);
+    if (!all) {
+      return Err(all.error());
+    }
+    return Ok(static_cast<std::uint32_t>(all->size()));
+  }
   return AskScene(
     now, self, std::uint32_t { 0 }, [&self](const auto& search, auto& found) {
       auto result = search.CountByPath(self.Pattern());

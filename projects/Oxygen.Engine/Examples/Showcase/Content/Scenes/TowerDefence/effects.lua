@@ -74,8 +74,11 @@ end
 
 function Effects:on_start()
   self.wanted, self.things = {}, {}
-  local params, on = self.params, oxygen.events.on
-  on("td.fallen", function(bot)
+  local params = self.params
+  local function on(what, callback)
+    scene:on(what, callback)
+  end
+  on("fallen", function(bot)
     self:burst(bot.place, params.fire, math.floor(6 + 5 * bot.size), 4.0 * math.sqrt(bot.size),
       0.13 * bot.size)
     self:coins(bot.place, math.clamp(bot.worth // 5, 2, 30))
@@ -84,24 +87,24 @@ function Effects:on_start()
       self:ring(bot.place, 6.0, 0.6)
     end
   end)
-  on("td.blast", function(blast)
+  on("blast", function(blast)
     self:burst(blast.place, params.fire, 14, 5.5, 0.16)
     self:burst(blast.place, params.dust, 6, 3.5, 0.2)
     self:ring(blast.place, blast.radius, 0.28)
     self:flare(blast.place + vec3(0.0, 0.0, 1.0), WARM, 2600.0, 9.0, 0.35)
   end)
-  on("td.built", function(tower)
-    self:burst(tower.place, params.dust, 14, 3.0, 0.2)
-    self:ring(tower.place, 2.2, 0.35)
+  on("built", function(_, tower)
+    self:burst(tower.local_position, params.dust, 14, 3.0, 0.2)
+    self:ring(tower.local_position, 2.2, 0.35)
   end)
-  on("td.better", function(tower)
-    local top = tower.place + vec3(0.0, 0.0, 2.4)
+  on("better", function(_, tower)
+    local top = tower.local_position + vec3(0.0, 0.0, 2.4)
     self:burst(top, params.gold, 22, 5.0, 0.13)
     self:burst(top, params.spark, 12, 6.0, 0.1)
     self:flare(top, WARM, 3000.0, 10.0, 0.8)
-    self:ring(tower.place, 3.4, 0.5)
+    self:ring(tower.local_position, 3.4, 0.5)
   end)
-  on("td.cheer", function(cheer)
+  on("cheer", function(cheer)
     for index = 1, cheer.count do
       self:firework(0.25 * (index - 1) + 0.15 * math.random())
     end

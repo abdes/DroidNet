@@ -171,6 +171,10 @@ return Tower
 | `count()` | How many                  | All of it                  |
 | `all()`   | A list                    | All of it                  |
 
+`query:hearing("hit")` looks only for nodes with a script that
+[hears this](script-declarations.md#finding-things), and
+`query:with_state("health")` for those that have this state.
+
 Nothing is searched when a query is made. Each question walks over the scene as
 it is then, so a query can be kept. `scope` gives another query that looks only
 below a node (O2), and one more call adds one more place.
@@ -213,8 +217,8 @@ the last picture.
   answers `false` when it has none.
 
 Who needs the places of this frame listens to `frame.end` in the phase
-[`frame_end`](script-events.md#names). It comes after the update, and is for
-reading only.
+[`frame_end`](script-events.md#events-of-the-engine). It comes after the update,
+and is for reading only.
 
 **`teleport` puts a node somewhere without a way there.** A lift that is written
 to another place
@@ -672,7 +676,7 @@ Errors and settings that are taken in part are listed in the
 - **There is one picture.** The mouse and the cameras answer for the main view.
 - **There is no event for a change of the scene.** Nobody tells a script that a
   node was made or removed. The names `scene.…` are
-  [kept](script-events.md#names) for it.
+  [kept](script-events.md#events-of-the-engine) for it.
 - **Making many nodes at once** takes its time in one frame. A script that makes
   a thousand crates makes some in each frame.
 

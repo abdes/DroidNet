@@ -39,7 +39,7 @@ public:
   OXYGEN_MAKE_NON_COPYABLE(FakeAsyncEngine)
   OXYGEN_MAKE_NON_MOVABLE(FakeAsyncEngine)
 
-  auto GetAssetLoader() const noexcept
+  [[nodiscard]] auto GetAssetLoader() const noexcept
     -> observer_ptr<content::IAssetLoader> override
   {
     return asset_loader_;
@@ -57,30 +57,31 @@ public:
     return compilation_service_;
   }
 
-  auto GetScriptCompilationService() const noexcept
+  [[nodiscard]] auto GetScriptCompilationService() const noexcept
     -> const scripting::IScriptCompilationService& override
   {
     return compilation_service_;
   }
 
-  auto GetPathFinder() const noexcept -> const ::oxygen::PathFinder& override
+  [[nodiscard]] auto GetPathFinder() const noexcept
+    -> const ::oxygen::PathFinder& override
   {
     return path_finder_;
   }
 
-  auto GetGraphics() const noexcept
+  [[nodiscard]] auto GetGraphics() const noexcept
     -> std::weak_ptr<::oxygen::Graphics> override
   {
     return {};
   }
 
-  auto GetPlatformShared() const noexcept
+  [[nodiscard]] auto GetPlatformShared() const noexcept
     -> std::shared_ptr<::oxygen::Platform> override
   {
     return {};
   }
 
-  auto GetEngineConfig() const noexcept
+  [[nodiscard]] auto GetEngineConfig() const noexcept
     -> const ::oxygen::EngineConfig& override
   {
     return config_;
@@ -93,7 +94,8 @@ public:
     return console_;
   }
 
-  auto GetConsole() const noexcept -> const ::oxygen::console::Console& override
+  [[nodiscard]] auto GetConsole() const noexcept
+    -> const ::oxygen::console::Console& override
   {
     return console_;
   }
@@ -103,16 +105,22 @@ public:
     return commands_;
   }
 
-  auto IsRunning() const -> bool override { return running_; }
+  [[nodiscard]] auto IsRunning() const -> bool override { return running_; }
 
   auto Stop() -> void override { running_ = false; }
 
   auto Pause() -> void override { paused_ = true; }
   auto Resume() -> void override { paused_ = false; }
-  auto IsPaused() const -> bool override { return paused_; }
+  [[nodiscard]] auto IsPaused() const -> bool override { return paused_; }
   auto Step(frame::Count /*frames*/) -> void override { paused_ = true; }
-  auto IsSessionRequested() const -> bool override { return false; }
-  auto GetPendingSteps() const -> frame::Count override { return {}; }
+  [[nodiscard]] auto IsSessionRequested() const -> bool override
+  {
+    return false;
+  }
+  [[nodiscard]] auto GetPendingSteps() const -> frame::Count override
+  {
+    return {};
+  }
   auto BeginSession() -> bool override
   {
     if (session_ != SessionState::kNone) {
@@ -122,7 +130,10 @@ public:
     return true;
   }
   auto EndSession() -> void override { session_ = SessionState::kNone; }
-  auto GetSessionState() const -> SessionState override { return session_; }
+  [[nodiscard]] auto GetSessionState() const -> SessionState override
+  {
+    return session_;
+  }
 
   auto SubscribeModuleAttached(::oxygen::engine::ModuleAttachedCallback /*cb*/,
     bool /*replay_existing*/) -> ModuleSubscription override
@@ -144,7 +155,7 @@ public:
     }
   }
 
-  auto GetModuleByType(oxygen::TypeId type_id) const noexcept
+  [[nodiscard]] auto GetModuleByType(oxygen::TypeId type_id) const noexcept
     -> std::optional<std::reference_wrapper<engine::EngineModule>> override
   {
     const auto it = modules_.find(type_id);
@@ -165,6 +176,12 @@ public:
   auto AddModule(engine::EngineModule& module) -> void
   {
     modules_.emplace(module.GetTypeId(), std::ref(module));
+  }
+
+  //! A module that ends is no longer found, as in the engine.
+  auto RemoveModule(const engine::EngineModule& module) -> void
+  {
+    modules_.erase(module.GetTypeId());
   }
 
   auto ScriptCompilationService() noexcept -> FakeScriptCompilationService&
@@ -204,14 +221,14 @@ private:
   PathFinder path_finder_;
   commands::CommandRegistry commands_;
   console::Console console_ { observer_ptr { &commands_ }, path_finder_ };
-  FakeScriptCompilationService compilation_service_ {};
+  FakeScriptCompilationService compilation_service_;
   bool running_ { true };
   observer_ptr<content::IAssetLoader> asset_loader_;
   ScriptSourceChangedHandler script_source_changed_handler_;
   std::unordered_map<oxygen::TypeId,
     std::reference_wrapper<engine::EngineModule>>
-    modules_ {};
-  std::vector<std::unique_ptr<engine::EngineModule>> owned_modules_ {};
+    modules_;
+  std::vector<std::unique_ptr<engine::EngineModule>> owned_modules_;
 };
 
 } // namespace oxygen::scripting::test

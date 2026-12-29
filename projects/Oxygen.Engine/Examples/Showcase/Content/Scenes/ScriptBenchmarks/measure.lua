@@ -1,4 +1,4 @@
--- Measures what the scripts of the modules send, one benchmark in each frame, and
+-- Measures what the scripts of the modules have, one benchmark in each frame, and
 -- ends the program. `Scripting/Benchmarks/run.py` reads the results.
 local script = oxygen.script {}
 
@@ -52,18 +52,22 @@ local function measure_spread(benchmark)
   return result
 end
 
-function script.on_start(_self)
-  oxygen.events.on("bench.add", function(sent)
-    for _, benchmark in sent.benchmarks do
-      table.insert(queue, { module = sent.module, name = benchmark.name,
+-- A message cannot carry functions, so the modules leave theirs in `_G.benchmarks`.
+local function collect()
+  for module, benchmarks in _G.benchmarks do
+    for _, benchmark in benchmarks do
+      table.insert(queue, { module = module, name = benchmark.name,
         run = benchmark.run, per_frame = benchmark.per_frame })
     end
-  end, { phase = "gameplay" })
+  end
 end
 
 function script.on_gameplay(_self)
   frame = frame + 1
   if frame <= kFirstFrame then
+    if frame == kFirstFrame then
+      collect()
+    end
     return
   end
   local benchmark = queue[current]

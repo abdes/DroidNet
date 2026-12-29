@@ -29,4 +29,18 @@ private:
   int index_ { 0 };
 };
 
+//! A function that hears what a thing says. It gets the values of the message,
+//! and the node that has said it.
+class MessageCallback : public Callback<void> {
+public:
+  using Callback::Callback;
+};
+
+//! A function that hears of the changes of a state. It gets the new value, and
+//! the node.
+class ChangeCallback : public Callback<void> {
+public:
+  using Callback::Callback;
+};
+
 } // namespace oxygen::scripting::api

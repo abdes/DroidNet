@@ -101,6 +101,8 @@ m_gtest_program(
     "Bindings_scene_light_test.cpp"
     "Bindings_scene_node_test.cpp"
     "Bindings_scene_object_test.cpp"
+    "PlayedScene_test_fixture.h"
+    "Bindings_messages_test.cpp"
     "Bindings_scene_scripts_test.cpp"
     "ScriptApiTest.h"
     "Bindings_scene_test.cpp"

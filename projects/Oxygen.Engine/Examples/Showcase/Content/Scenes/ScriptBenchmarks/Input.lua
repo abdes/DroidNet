@@ -17,8 +17,8 @@ end
 
 function script.on_start(self)
   steer, steering = self.params.steer, self.params.steering
-  oxygen.events.emit("bench.add", { module = "Input", benchmarks = benchmarks },
-    { phase = "gameplay" })
+  _G.benchmarks = _G.benchmarks or {}
+  _G.benchmarks.Input = benchmarks
 end
 
 bench("Mouse.position", function(count)

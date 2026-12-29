@@ -66,6 +66,8 @@ set(
   "ApiUse.h"
   "DeclarationExtractor.cpp"
   "DeclarationExtractor.h"
+  "DeclarationUse.cpp"
+  "DeclarationUse.h"
   "DiagnosticCatalog.cpp"
   "DiagnosticJson.cpp"
   "DiagnosticRenderer.cpp"

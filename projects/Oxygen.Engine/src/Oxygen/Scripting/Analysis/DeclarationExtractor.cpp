@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -42,6 +43,27 @@ namespace {
   constexpr std::string_view kScriptMember = "script";
   constexpr std::string_view kParamMember = "param";
   constexpr std::string_view kParamsField = "params";
+  constexpr std::string_view kStateField = "state";
+  constexpr std::string_view kHearsField = "hears";
+  constexpr std::string_view kSaysField = "says";
+
+  //! The hooks of a script are `on_` and one of these.
+  constexpr auto kHookNames = std::to_array<std::string_view>({
+    "start",
+    "fixed_simulation",
+    "gameplay",
+    "scene_mutation",
+    "destroy",
+  });
+
+  //! What the engine puts into `self`.
+  constexpr auto kMembersOfSelf = std::to_array<std::string_view>({
+    "node",
+    "script",
+    "params",
+    "state",
+    "say",
+  });
 
   struct ParamTypeInfo {
     std::string_view name;
@@ -332,7 +354,7 @@ namespace {
     }
   }
 
-  //! Validates one `oxygen.script` declaration and collects its parameters.
+  //! Validates one `oxygen.script` declaration and collects what it declares.
   class Extractor final {
   public:
     Extractor(
@@ -364,9 +386,20 @@ namespace {
     auto CheckReturned(const Luau::AstStatBlock& root,
       const Luau::AstStatLocal& declaration) -> void;
     auto ExtractScriptTable(const Luau::AstExprCall& call) -> void;
-    auto ExtractParams(const Luau::AstExprTable& params) -> void;
-    auto ExtractParam(std::string_view name, const Luau::Location& name_span,
-      const Luau::AstExpr& value) -> void;
+    //! Reads `{ name = oxygen.param.<type> { ... }, ... }`. `noun` is what one
+    //! of the values is called.
+    [[nodiscard]] auto ExtractValues(const Luau::AstExprTable& table,
+      std::string_view noun) -> std::vector<ScriptParamDeclaration>;
+    [[nodiscard]] auto ExtractValue(std::string_view name,
+      const Luau::Location& name_span, const Luau::AstExpr& value,
+      std::string_view noun) -> std::optional<ScriptParamDeclaration>;
+    //! Reads `{ message = { name = oxygen.param.<type> { ... } }, ... }`.
+    [[nodiscard]] auto ExtractMessages(const Luau::AstExprTable& table)
+      -> std::vector<ScriptMessageDeclaration>;
+    auto CheckHeard(Luau::AstStatBlock& root, const Luau::AstLocal& script)
+      -> void;
+    auto AddDeclaredTwice(std::string_view name, const Luau::Location& second,
+      const Luau::Location& first) -> void;
     auto ApplyField(ScriptParamDeclaration& declaration,
       const ParamTypeInfo& type, const FieldInfo& field,
       const Luau::AstExpr& value) -> void;
@@ -380,9 +413,9 @@ namespace {
     std::string_view source_name_;
     observer_ptr<std::vector<ScriptDiagnostic>> diagnostics_;
     std::size_t first_error_ = 0;
-    std::vector<ScriptParamDeclaration> declarations_;
-    //! Name location of each entry of `declarations_`.
-    std::vector<Luau::Location> name_locations_;
+    ExtractedDeclarations found_;
+    //! Where the name of each message that is heard stands.
+    std::vector<Luau::Location> heard_at_;
   };
 
   //! Collects every `oxygen.script` call in a chunk, at any depth.
@@ -397,6 +430,57 @@ namespace {
     }
 
     std::vector<const Luau::AstExprCall*> calls;
+  };
+
+  //! Collects the names of the functions that a chunk gives to one local.
+  class MethodCollector final : public Luau::AstVisitor {
+  public:
+    struct Method {
+      std::string_view name;
+      //! Where the name stands.
+      Luau::Location place;
+    };
+
+    explicit MethodCollector(const Luau::AstLocal& owner)
+      : owner_(&owner)
+    {
+    }
+
+    auto visit(Luau::AstStatFunction* node) -> bool override
+    {
+      AddMember(*node->name);
+      return true;
+    }
+
+    auto visit(Luau::AstStatAssign* node) -> bool override
+    {
+      for (const auto* const variable : AsSpan(node->vars)) {
+        AddMember(*variable);
+      }
+      return true;
+    }
+
+    [[nodiscard]] auto Methods() const -> const std::vector<Method>&
+    {
+      return methods_;
+    }
+
+  private:
+    auto AddMember(const Luau::AstExpr& expr) -> void
+    {
+      const auto member = IndexedMember(expr);
+      const auto* const object
+        = member != nullptr ? member->expr->as<Luau::AstExprLocal>() : nullptr;
+      if (object != nullptr && object->local == owner_.get()) {
+        methods_.push_back({
+          .name = member->index.value,
+          .place = member->indexLocation,
+        });
+      }
+    }
+
+    observer_ptr<const Luau::AstLocal> owner_;
+    std::vector<Method> methods_;
   };
 
   auto Extractor::Span(const Luau::Location& location) const -> SourceSpan
@@ -503,15 +587,17 @@ namespace {
     if (declaration != nullptr) {
       CheckReturned(root, *declaration);
       ExtractScriptTable(*declaration_call);
+      found_.script = observer_ptr<const Luau::AstLocal> {
+        AsSpan(declaration->vars).front(),
+      };
+      CheckHeard(root, *found_.script);
     }
 
     if (HasErrors()) {
-      return { .has_declaration = true, .declarations = {} };
+      found_ = {};
     }
-    return {
-      .has_declaration = true,
-      .declarations = std::move(declarations_),
-    };
+    found_.has_declaration = true;
+    return std::move(found_);
   }
 
   auto Extractor::CheckReturned(const Luau::AstStatBlock& root,
@@ -554,19 +640,23 @@ namespace {
         .code = DiagnosticCode::kDeclarationNotTable,
         .message = "`oxygen.script` expects a table constructor",
         .location = call.argLocation,
-        .label = "expected `{ params = { ... } }`",
+        .label = "expected `{ params = { ... }, state = { ... } }`",
         .help = {},
         .note = {},
       });
       return;
     }
 
+    auto fields = std::map<std::string_view, Luau::Location> {};
     for (const auto& item : table->items) {
       const auto* const key = item.key == nullptr
         ? nullptr
         : item.key->as<Luau::AstExprConstantString>();
-      if (item.kind != Luau::AstExprTable::Item::Kind::Record || key == nullptr
-        || AsStringView(key->value) != kParamsField) {
+      const auto name
+        = key != nullptr ? AsStringView(key->value) : std::string_view {};
+      const auto is_message = name == kHearsField || name == kSaysField;
+      if (item.kind != Luau::AstExprTable::Item::Kind::Record
+        || (!is_message && name != kParamsField && name != kStateField)) {
         const auto& location
           = item.key != nullptr ? item.key->location : item.value->location;
         Add({
@@ -574,30 +664,161 @@ namespace {
           .message = "unknown field in `oxygen.script` declaration",
           .location = location,
           .label = "not a declaration field",
-          .help = "the declaration has one field, `params`",
+          .help = "the fields are `params`, `state`, `hears` and `says`",
           .note = {},
         });
         continue;
       }
-      const auto* const params = item.value->as<Luau::AstExprTable>();
-      if (params == nullptr) {
+      const auto [previous, is_new] = fields.try_emplace(name, key->location);
+      if (!is_new) {
+        AddDeclaredTwice(name, key->location, previous->second);
+        continue;
+      }
+      const auto* const values = item.value->as<Luau::AstExprTable>();
+      if (values == nullptr) {
         Add({
           .code = DiagnosticCode::kDeclarationNotTable,
-          .message = "`params` must be a table constructor",
+          .message = fmt::format("`{}` must be a table constructor", name),
           .location = item.value->location,
-          .label = "expected `{ name = oxygen.param.<type> { ... } }`",
+          .label = is_message
+            ? "expected `{ name = { value = oxygen.param.<type> { ... } } }`"
+            : "expected `{ name = oxygen.param.<type> { ... } }`",
           .help = {},
           .note = "declarations are read without running the script",
         });
         continue;
       }
-      ExtractParams(*params);
+      if (name == kParamsField) {
+        found_.params = ExtractValues(*values, "parameter");
+      } else if (name == kStateField) {
+        found_.state = ExtractValues(*values, "state");
+      } else if (name == kHearsField) {
+        for (const auto& message : values->items) {
+          heard_at_.push_back(message.key != nullptr ? message.key->location
+                                                     : message.value->location);
+        }
+        found_.hears = ExtractMessages(*values);
+      } else {
+        found_.says = ExtractMessages(*values);
+      }
     }
   }
 
-  auto Extractor::ExtractParams(const Luau::AstExprTable& params) -> void
+  auto Extractor::AddDeclaredTwice(const std::string_view name,
+    const Luau::Location& second, const Luau::Location& first) -> void
   {
-    for (const auto& item : params.items) {
+    AddWithSecondary(
+      {
+        .code = DiagnosticCode::kDuplicateParam,
+        .message = fmt::format("`{}` is declared twice", name),
+        .location = second,
+        .label = "declared again here",
+        .help = {},
+        .note = {},
+      },
+      first, "first declared here");
+  }
+
+  auto Extractor::ExtractMessages(const Luau::AstExprTable& table)
+    -> std::vector<ScriptMessageDeclaration>
+  {
+    auto messages = std::vector<ScriptMessageDeclaration> {};
+    auto places = std::map<std::string_view, Luau::Location> {};
+    for (const auto& item : table.items) {
+      const auto* const key = item.key == nullptr
+        ? nullptr
+        : item.key->as<Luau::AstExprConstantString>();
+      const auto* const values = item.value->as<Luau::AstExprTable>();
+      if (item.kind != Luau::AstExprTable::Item::Kind::Record || key == nullptr
+        || values == nullptr) {
+        Add({
+          .code = DiagnosticCode::kDeclarationNotTable,
+          .message = "a message must be written `name = { ... }`",
+          .location = item.value->location,
+          .label = "expected `name = { value = oxygen.param.<type> { ... } }`",
+          .help = "a message without values is `name = {}`",
+          .note = {},
+        });
+        continue;
+      }
+      const auto name = AsStringView(key->value);
+      auto declared = ScriptMessageDeclaration {
+        .name = std::string(name),
+        .values = ExtractValues(*values, "value"),
+        .span = Span(key->location),
+      };
+      const auto [previous, is_new] = places.try_emplace(name, key->location);
+      if (!is_new) {
+        AddDeclaredTwice(name, key->location, previous->second);
+        continue;
+      }
+      messages.push_back(std::move(declared));
+    }
+    return messages;
+  }
+
+  //! Each message that is heard needs its function, which is no hook. And what
+  //! the engine puts into `self` cannot be one of the functions.
+  auto Extractor::CheckHeard(
+    Luau::AstStatBlock& root, const Luau::AstLocal& script) -> void
+  {
+    auto collector = MethodCollector { script };
+    root.visit(&collector);
+    const auto& methods = collector.Methods();
+    for (const auto& method : methods) {
+      if (std::ranges::contains(kMembersOfSelf, method.name)) {
+        Add({
+          .code = DiagnosticCode::kReservedMember,
+          .message = fmt::format(
+            "`{}` is given to every script by the engine", method.name),
+          .location = method.place,
+          .label = "cannot be a member of the script",
+          .help = "choose another name",
+          .note = {},
+        });
+      }
+    }
+    // With a wrong message, the names and their places are not the same ones.
+    if (heard_at_.size() != found_.hears.size()) {
+      return;
+    }
+    for (std::size_t i = 0; i < heard_at_.size(); ++i) {
+      const auto& name = found_.hears.at(i).name;
+      const auto& location = heard_at_.at(i);
+      if (std::ranges::contains(kHookNames, name)) {
+        Add({
+          .code = DiagnosticCode::kReservedMessageName,
+          .message = fmt::format("a message cannot be called `{}`", name),
+          .location = location,
+          .label = fmt::format("`on_{}` is called by the engine", name),
+          .help = "choose another name",
+          .note = {},
+        });
+        continue;
+      }
+      const auto function = fmt::format("on_{}", name);
+      if (!std::ranges::contains(
+            methods, function, &MethodCollector::Method::name)) {
+        Add({
+          .code = DiagnosticCode::kMessageWithoutFunction,
+          .message = fmt::format(
+            "the script hears `{}` and has no `{}`", name, function),
+          .location = location,
+          .label = "no function for it",
+          .help = fmt::format("write `function {}:{}({}) ... end`",
+            script.name.value, function, name),
+          .note = {},
+        });
+      }
+    }
+  }
+
+  auto Extractor::ExtractValues(const Luau::AstExprTable& table,
+    const std::string_view noun) -> std::vector<ScriptParamDeclaration>
+  {
+    auto values = std::vector<ScriptParamDeclaration> {};
+    auto places = std::map<std::string_view, Luau::Location> {};
+    for (const auto& item : table.items) {
       const auto* const key = item.key == nullptr
         ? nullptr
         : item.key->as<Luau::AstExprConstantString>();
@@ -605,25 +826,37 @@ namespace {
         || key == nullptr) {
         Add({
           .code = DiagnosticCode::kParamNotDeclared,
-          .message = "parameters must be written `name = oxygen.param.<type> "
-                     "{ ... }`",
+          .message
+          = fmt::format("a {} must be written `name = oxygen.param.<type> "
+                        "{{ ... }}`",
+            noun),
           .location
           = item.key != nullptr ? item.key->location : item.value->location,
-          .label = "expected a named parameter",
+          .label = fmt::format("expected a {} with a name", noun),
           .help = {},
           .note = {},
         });
         continue;
       }
-      ExtractParam(AsStringView(key->value), key->location, *item.value);
+      const auto name = AsStringView(key->value);
+      auto declared = ExtractValue(name, key->location, *item.value, noun);
+      if (!declared) {
+        continue;
+      }
+      const auto [previous, is_new] = places.try_emplace(name, key->location);
+      if (!is_new) {
+        AddDeclaredTwice(name, key->location, previous->second);
+        continue;
+      }
+      values.push_back(std::move(*declared));
     }
+    return values;
   }
 
-  auto Extractor::ExtractParam(const std::string_view name,
-    const Luau::Location& name_span, const Luau::AstExpr& value) -> void
+  auto Extractor::ExtractValue(const std::string_view name,
+    const Luau::Location& name_span, const Luau::AstExpr& value,
+    const std::string_view noun) -> std::optional<ScriptParamDeclaration>
   {
-    const auto previous
-      = std::ranges::find(declarations_, name, &ScriptParamDeclaration::name);
     const auto* const call = value.as<Luau::AstExprCall>();
     const auto type_name
       = call != nullptr ? ParamTypeName(*call) : std::nullopt;
@@ -631,14 +864,14 @@ namespace {
       Add({
         .code = DiagnosticCode::kParamNotDeclared,
         .message = fmt::format(
-          "parameter `{}` must be declared with `oxygen.param.<type>`", name),
+          "{} `{}` must be declared with `oxygen.param.<type>`", noun, name),
         .location = value.location,
-        .label = "not a parameter declaration",
+        .label = fmt::format("not the declaration of a {}", noun),
         .help = fmt::format(
           "for example `{} = oxygen.param.float {{ default = 1 }}`", name),
         .note = {},
       });
-      return;
+      return std::nullopt;
     }
 
     const auto type = std::ranges::find_if(
@@ -654,7 +887,7 @@ namespace {
         .help = "use bool, int, float, string, vec2, vec3, vec4, asset or node",
         .note = {},
       });
-      return;
+      return std::nullopt;
     }
 
     const auto* const fields = call->args.size == 1
@@ -670,13 +903,14 @@ namespace {
         .help = {},
         .note = {},
       });
-      return;
+      return std::nullopt;
     }
 
     auto declaration = ScriptParamDeclaration {
       .name = std::string(name),
       .type = type->type,
       .default_value = ZeroValue(*type),
+      .has_default = false,
       .min = std::nullopt,
       .max = std::nullopt,
       .step = std::nullopt,
@@ -731,27 +965,11 @@ namespace {
     }
     // Cross-field checks only make sense once every field was valid.
     if (diagnostics_->size() != errors_before) {
-      return;
+      return std::nullopt;
     }
+    declaration.has_default = default_location.has_value();
     CheckConsistency(declaration, *type, *call, default_location);
-
-    if (previous != declarations_.end()) {
-      AddWithSecondary(
-        {
-          .code = DiagnosticCode::kDuplicateParam,
-          .message = fmt::format("parameter `{}` is declared twice", name),
-          .location = name_span,
-          .label = "declared again here",
-          .help = {},
-          .note = {},
-        },
-        name_locations_.at(
-          static_cast<std::size_t>(previous - declarations_.begin())),
-        "first declared here");
-      return;
-    }
-    declarations_.push_back(std::move(declaration));
-    name_locations_.push_back(name_span);
+    return declaration;
   }
 
   auto Extractor::ApplyField(ScriptParamDeclaration& declaration,

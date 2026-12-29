@@ -16,8 +16,8 @@
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/Import/Internal/ScriptSource.h>
 #include <Oxygen/Cooker/test/Support/Diagnostics.h>
-#include <Oxygen/Data/PakFormat_scripting.h>
-#include <Oxygen/Scripting/Analysis/ScriptAnalyzer.h>
+#include <Oxygen/Data/AssetType.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::content::import::test {
@@ -27,7 +27,7 @@ namespace {
 
   auto Analyze(
     const std::string_view source, std::vector<ImportDiagnostic>& diagnostics)
-    -> std::optional<std::vector<scripting::ScriptParamDeclaration>>
+    -> std::optional<data::ScriptDeclarations>
   {
     return AnalyzeScriptDeclarations(std::as_bytes(std::span(source)),
       "Scripts/orbit.luau", "input/orbit.luau", diagnostics);
@@ -43,6 +43,8 @@ namespace {
     orb = oxygen.param.asset { kind = "material" },
     target = oxygen.param.node {},
   },
+  state = { angle = oxygen.param.float {} },
+  says = { round = {} },
 }
 return Orbit
 )lua",
@@ -50,14 +52,23 @@ return Orbit
 
     ASSERT_HAS_VALUE(declarations) << DiagnosticSummary(diagnostics);
     EXPECT_TRUE(diagnostics.empty());
-    ASSERT_EQ(declarations->size(), 3U);
-    EXPECT_EQ(declarations->at(0).name, "speed");
-    EXPECT_EQ(
-      declarations->at(0).type, data::pak::scripting::ScriptParamType::kFloat);
-    EXPECT_EQ(declarations->at(1).name, "orb");
-    EXPECT_EQ(
-      declarations->at(1).type, data::pak::scripting::ScriptParamType::kAsset);
-    EXPECT_EQ(declarations->at(2).name, "target");
+    const auto expected = data::ScriptDeclarations {
+      .params = {
+        { "speed", 1.5F },
+        {
+          "orb",
+          data::ScriptAssetParam {
+            .key = {},
+            .asset_type = data::AssetType::kMaterial,
+          },
+        },
+        { "target", data::ScriptNodeParam {} },
+      },
+      .state = { { "angle", 0.0F } },
+      .hears = {},
+      .says = { { .name = "round", .values = {} } },
+    };
+    EXPECT_EQ(*declarations, expected);
   }
 
   NOLINT_TEST(ScriptDeclarationsTest, AScriptWithoutDeclarationDeclaresNothing)
@@ -67,7 +78,7 @@ return Orbit
     const auto declarations = Analyze("return 'module'", diagnostics);
 
     ASSERT_HAS_VALUE(declarations) << DiagnosticSummary(diagnostics);
-    EXPECT_TRUE(declarations->empty());
+    EXPECT_EQ(*declarations, data::ScriptDeclarations {});
   }
 
   NOLINT_TEST(ScriptDeclarationsTest, RefusesADeclarationWithErrorsAndLocatesIt)

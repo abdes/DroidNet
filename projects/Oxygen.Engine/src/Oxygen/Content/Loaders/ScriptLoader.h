@@ -76,12 +76,11 @@ inline auto LoadScriptAsset(const LoaderContext& context)
     reader.Seek(*base_pos), "script asset", "Seek(descriptor records)");
   const auto records = reader.ReadBlob(desc.header.strings.offset);
   CheckLoaderResult(records, "script asset", "ReadBlob(descriptor records)");
-  const auto declared_params
-    = data::ReadScriptParamDeclarations(*records, desc.params);
+  const auto rows = data::ReadScriptDeclarations(*records, desc.declarations);
   SkipDescriptorStrings(reader, *base_pos, desc.header);
-  auto params = data::ScriptParameters {};
+  auto declarations = data::ScriptDeclarations {};
   try {
-    params = data::DecodeScriptParameters(declared_params, strings);
+    declarations = data::DecodeScriptDeclarations(rows, strings);
   } catch (const std::invalid_argument& error) {
     throw ContentLoadError(ContentLoadFailure::kContentInvalid, error.what());
   }
@@ -115,7 +114,7 @@ inline auto LoadScriptAsset(const LoaderContext& context)
   }
 
   auto script = std::make_unique<data::ScriptAsset>(context.current_asset_key,
-    desc, std::move(params),
+    desc, std::move(declarations),
     ResolveDescriptorString(
       strings, desc.external_source_path_offset, "external source path"),
     data::SourceOrigin {

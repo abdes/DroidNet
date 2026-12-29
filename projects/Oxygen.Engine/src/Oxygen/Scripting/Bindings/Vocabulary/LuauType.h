@@ -15,7 +15,7 @@ namespace oxygen::scripting::api {
 
  ```cpp
  inline constexpr LuauType kEmitOptions {
-   .name = "EventEmitOptions",
+   .name = "EventSendOptions",
    .definition = "{ phase: string? }",
  };
  ```

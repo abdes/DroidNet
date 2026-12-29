@@ -102,6 +102,22 @@ inline constexpr auto kSceneSetActiveCamera
       .comment = "Shows the scene through the camera of a node. Refused when it has none.",
     };
 
+inline constexpr auto kSceneOn
+  = FunctionNames<For<const oxygen::scripting::api::Scene &>(&oxygen::scripting::api::On)> {
+      .name = "on",
+      .full_name = "Scene:on",
+      .parameters = { "self", "message", "callback", "options" },
+      .comment = "Calls `callback` when anything in the scene says this. It gets the values of the message, and the node that has said it.",
+    };
+
+inline constexpr auto kSceneOnce
+  = FunctionNames<For<const oxygen::scripting::api::Scene &>(&oxygen::scripting::api::Once)> {
+      .name = "once",
+      .full_name = "Scene:once",
+      .parameters = { "self", "message", "callback", "options" },
+      .comment = "Calls `callback` the next time that anything in the scene says this, and never again.",
+    };
+
 inline constexpr auto kSceneGetEnvironment
   = FunctionNames<For<const oxygen::scripting::api::Scene &>(&oxygen::scripting::api::GetEnvironment)> {
       .name = "environment",
@@ -121,6 +137,8 @@ struct SceneScene {
     Function<kSceneQuery> {},
     Property<kSceneGetActiveCamera> {},
     Function<kSceneSetActiveCamera> {},
+    Function<kSceneOn> {},
+    Function<kSceneOnce> {},
     Property<kSceneGetEnvironment> {},
   };
 };

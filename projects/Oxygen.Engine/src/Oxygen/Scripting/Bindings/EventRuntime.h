@@ -20,6 +20,7 @@
 #include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
+#include <Oxygen/Scripting/api_export.h>
 
 struct lua_State;
 
@@ -32,9 +33,23 @@ namespace oxygen::scripting::bindings {
 //! Zero denotes listeners registered by the global module environment.
 using EventOwnerId = std::uint64_t;
 
+//! What an event is. Names of one kind have nothing to do with the same names
+//! of another.
+enum class EventKind : std::uint8_t {
+  //! The engine tells it to everybody.
+  kEverybody,
+  //! Somebody has told a thing something, and its script has a function for it.
+  kTold,
+  //! A thing has said something about itself.
+  kSaid,
+  //! The state of a thing has changed.
+  kChanged,
+};
+
 //! An error that a listener raised.
 struct EventListenerFailure {
   EventOwnerId owner { 0 };
+  EventKind kind { EventKind::kEverybody };
   std::string event_name;
   //! The error of Luau, and the functions that ran.
   std::string error;
@@ -79,6 +94,13 @@ private:
 };
 
 struct EventListenerOptions {
+  EventKind kind { EventKind::kEverybody };
+  //! The number of the node that it listens to, or 0 for no node in particular:
+  //! an event for everybody, or anything that is said in the scene.
+  std::uint64_t thing { 0 };
+  //! Whether the node still exists. What listens to one that is gone is
+  //! forgotten. Empty when there is no node.
+  std::function<bool()> is_there;
   //! The only phase in which the listener is called. Without one, it is called
   //! in whichever phase the event is heard.
   std::optional<core::PhaseId> phase;
@@ -100,6 +122,20 @@ auto AddEventListener(lua_State* state, std::string_view event_name,
   int callback_index, const EventListenerOptions& options)
   -> std::optional<std::uint64_t>;
 
+//! Something for the scripts of a thing, or for those who listen to it.
+struct QueuedMessage {
+  EventKind kind { EventKind::kSaid };
+  std::string name;
+  //! Those of whom it is told, by their numbers, in this order.
+  std::vector<std::uint64_t> things;
+  //! In which phase it is heard.
+  std::string_view phase;
+  //! Pushes two values for the listeners: what is told, and a node.
+  std::function<void(lua_State*)> push_values;
+  //! Whether a script that hears it has still to start. Then it waits.
+  std::function<bool()> is_awaited;
+};
+
 //! The functions that listen to events, by the number that `AddEventListener`
 //! has given.
 class EventListeners {
@@ -117,9 +153,22 @@ public:
   [[nodiscard]] auto Has(std::uint64_t listener) const -> bool;
   auto Remove(std::uint64_t listener) const -> void;
 
+  //! Sends a message to those who listen: see `QueueMessage`.
+  auto Queue(QueuedMessage message) const -> void;
+  //! The phase that runs, as scripts call it.
+  [[nodiscard]] auto Phase() const -> std::string_view;
+
 private:
   lua_State* state_;
 };
+
+//! Whether anybody listens to this name of the thing.
+auto IsListenedTo(lua_State* state, EventKind kind, std::string_view name,
+  std::uint64_t thing) -> bool;
+
+//! Has a message heard when its phase comes. A change of the same state that
+//! waits already is replaced: only the last one counts.
+auto QueueMessage(lua_State* state, QueuedMessage message) -> void;
 
 auto CountEventListeners(lua_State* state, std::string_view event_name)
   -> std::size_t;
@@ -132,22 +181,25 @@ struct ListenerOverview {
 };
 
 struct EventOverview {
+  EventKind kind { EventKind::kEverybody };
   std::string name;
   //! In the order in which they are called.
   std::vector<ListenerOverview> listeners;
   EventStats stats;
 };
 
-//! Every event that somebody listened to or that was heard, by name.
-auto ListEvents(lua_State* state) -> std::vector<EventOverview>;
+//! Every event that somebody listened to or that was heard, by name. The
+//! listeners of all things are together.
+OXGN_SCRP_NDAPI auto ListEvents(lua_State* state) -> std::vector<EventOverview>;
 
 auto QueueEngineEvent(lua_State* state, std::string_view event_name,
   std::string_view phase_name) -> void;
-auto QueueEngineEventWithPayload(lua_State* state, std::string_view event_name,
-  std::string_view phase_name, int payload_index) -> void;
+OXGN_SCRP_API auto QueueEngineEventWithPayload(lua_State* state,
+  std::string_view event_name, std::string_view phase_name, int payload_index)
+  -> void;
 
 auto SetActiveEventPhase(lua_State* state, std::string_view phase_name) -> void;
-auto GetActiveEventPhase(lua_State* state) -> std::string_view;
+OXGN_SCRP_NDAPI auto GetActiveEventPhase(lua_State* state) -> std::string_view;
 
 //! Who watches the calls into scripts, or null.
 auto SetCallMonitor(lua_State* state, observer_ptr<ScriptCallMonitor> monitor)

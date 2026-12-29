@@ -75,7 +75,8 @@ namespace {
     -> std::shared_ptr<const data::ScriptAsset>
   {
     auto script = std::make_shared<data::ScriptAsset>(data::AssetKey {},
-      data::pak::scripting::ScriptAssetDesc {}, declarations);
+      data::pak::scripting::ScriptAssetDesc {},
+      data::ScriptDeclarations { .params = declarations });
     script->SetAssetName(std::string { kScriptName });
     return script;
   }

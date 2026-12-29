@@ -22,7 +22,8 @@
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 
 //! \file
-//! How a script gives a value to a parameter of another one.
+//! How a script gives a value to another one, or shows it: a parameter, a
+//! state, or a part of a message.
 
 namespace oxygen::scripting::api::scene {
 
@@ -57,6 +58,20 @@ struct SlotValue {
   //! For a parameter that is a node.
   std::optional<oxygen::scene::SceneNode> node;
 };
+
+//! What a value gets that is like \p declared. A value of another kind is
+//! a mistake. \p owner is the node that has the script.
+auto Fit(const data::ScriptParam& declared, const GivenValue& given,
+  const oxygen::scene::SceneNode& owner) -> Result<SlotValue, Mistake>;
+
+//! The values of a message, by name, as those who hear it get them.
+using MessageValues = std::vector<std::pair<std::string, SlotValue>>;
+
+//! What a message of this declaration has. A value that is not declared is a
+//! mistake, and so is one that is missing and has no default.
+auto ToMessageValues(const data::ScriptMessage& declared,
+  const GivenParams& given, const oxygen::scene::SceneNode& owner)
+  -> Result<MessageValues, Mistake>;
 
 //! What the parameter of this name gets. A name that the script does not
 //! declare is a mistake, and so is a value of another kind. \p owner is the

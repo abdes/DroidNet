@@ -22,7 +22,7 @@ inline constexpr auto kEventsOn
       .name = "on",
       .full_name = "oxygen.events.on",
       .type = "(event: string, callback: (payload: any) -> (), options: EventListenOptions?) -> EventConnection",
-      .comment = "Calls `callback` with each event that has this name.",
+      .comment = "Calls `callback` with each event of the engine that has this name, such as `frame.start`. What a script says is heard with `node:on`.",
     };
 
 inline constexpr auto kEventsOnce
@@ -30,15 +30,7 @@ inline constexpr auto kEventsOnce
       .name = "once",
       .full_name = "oxygen.events.once",
       .type = "(event: string, callback: (payload: any) -> (), options: EventListenOptions?) -> EventConnection",
-      .comment = "Calls `callback` with the next event that has this name, and never again.",
-    };
-
-inline constexpr auto kEventsEmit
-  = LuauFunctionNames<&oxygen::scripting::api::events::Emit> {
-      .name = "emit",
-      .full_name = "oxygen.events.emit",
-      .type = "(event: string, payload: any?, options: EventEmitOptions?) -> ()",
-      .comment = "Tells all listeners of this name, the next time that the phase comes.",
+      .comment = "Calls `callback` with the next event of the engine that has this name, and never again.",
     };
 
 inline constexpr auto kEventsListenerCount
@@ -78,11 +70,10 @@ struct CoreEvents {
   static constexpr const char* kPath = "events";
   static constexpr auto kMembers = std::tuple {
     TypeAlias<oxygen::scripting::api::events::kEventListenOptions> {},
-    TypeAlias<oxygen::scripting::api::events::kEventEmitOptions> {},
+    TypeAlias<oxygen::scripting::api::events::kEventSendOptions> {},
     TypeAlias<oxygen::scripting::api::events::kEventStats> {},
     LuauFunction<kEventsOn> {},
     LuauFunction<kEventsOnce> {},
-    LuauFunction<kEventsEmit> {},
     LuauFunction<kEventsListenerCount> {},
     LuauFunction<kEventsStats> {},
     Property<kEventsEventConnectionGetConnected> {},

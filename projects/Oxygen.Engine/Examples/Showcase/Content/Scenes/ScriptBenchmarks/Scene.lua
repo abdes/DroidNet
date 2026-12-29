@@ -2,20 +2,26 @@ local script = oxygen.script {
   params = {
     count = oxygen.param.float { default = 1, description = "Only to be read and set" },
   },
+  state = { count = oxygen.param.float { description = "Only to be read and set" } },
+  hears = { ping = { count = oxygen.param.float {} } },
+  says = { pong = { count = oxygen.param.float {} } },
 }
 
 local benchmarks = {}
 local lamp, dark, light, other, search, camera, box, paint, everything
 local place, turn, step, one, still
-local me
+local me, own
 
--- Adds `run(count)`, which does something `count` times.
-local function bench(name, run)
-  table.insert(benchmarks, { name = name, run = run })
+-- Adds `run(count)`, which does something `count` times. With `per_frame`, only so many
+-- calls are made in each frame, because the frame has to clear away what they leave.
+local function bench(name, run, per_frame)
+  table.insert(benchmarks, { name = name, run = run, per_frame = per_frame })
 end
 
+function script.on_ping(_self, _ping) end
+
 function script.on_start(self)
-  me = self.script
+  me, own = self.script, self
   lamp = oxygen.scene:query("Lamp"):first()
   dark = oxygen.scene:query("Dark"):first()
   light = lamp.light
@@ -31,8 +37,8 @@ function script.on_start(self)
   step = vector.create(0, 0, 0)
   one = vector.create(1, 1, 1)
   still = oxygen.math.quat_from_euler_xyz(0, 0, 0)
-  oxygen.events.emit("bench.add", { module = "Scene", benchmarks = benchmarks },
-    { phase = "gameplay" })
+  _G.benchmarks = _G.benchmarks or {}
+  _G.benchmarks.Scene = benchmarks
 end
 
 -- The scene, nodes, lights and cameras so far. The rest follows as it is migrated.
@@ -333,5 +339,38 @@ bench("attach_point_light(), detach_light()", function(count)
     dark:detach_light()
   end
 end)
+bench("SceneNode.state.n", function(count)
+  local node = me.node
+  for _ = 1, count do
+    local _ = node.state.count
+  end
+end)
+bench("self.state.n", function(count)
+  for _ = 1, count do
+    local _ = own.state.count
+  end
+end)
+bench("self.state.n = n", function(count)
+  for index = 1, count do
+    own.state.count = index
+  end
+end)
+bench("SceneNode:nearest_with(state)", function(count)
+  local node = me.node
+  for _ = 1, count do
+    node:nearest_with("count")
+  end
+end)
+bench("SceneNode:tell(message, values), heard", function(count)
+  local node = me.node
+  for _ = 1, count do
+    node:tell("ping", { count = 1 })
+  end
+end, 2000)
+bench("self:say(message, values)", function(count)
+  for _ = 1, count do
+    own:say("pong", { count = 1 })
+  end
+end, 2000)
 
 return script

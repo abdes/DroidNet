@@ -832,6 +832,17 @@ public:
   OXGN_SCN_API auto ReplaceSlotAsset(const Slot& slot,
     std::shared_ptr<const data::ScriptAsset> asset) noexcept -> bool;
 
+  //! Changes what the script of a slot shows of itself; see
+  //! ScriptingComponent::SetState().
+  OXGN_SCN_API auto SetState(
+    const Slot& slot, const Slot::StateEntry& entry) noexcept -> bool;
+
+  //! Gives a slot the state that its script starts with.
+  OXGN_SCN_API auto ResetState(const Slot& slot) noexcept -> bool;
+
+  //! Takes the state of a slot away, because its script has failed.
+  OXGN_SCN_API auto EndState(const Slot& slot) noexcept -> bool;
+
   //! Binds a node parameter of a slot to a node of the same scene.
   OXGN_SCN_API auto BindNodeParameter(const Slot& slot, std::string_view name,
     const SceneNode& target) noexcept -> bool;

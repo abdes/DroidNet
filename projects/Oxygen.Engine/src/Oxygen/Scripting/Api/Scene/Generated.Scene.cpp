@@ -70,6 +70,26 @@ static_assert(bridge::IsParameter<api::kSceneSetActiveCamera, 1>,
   "'node' of SetActiveCamera is a SceneNode, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSetActiveCamera>,
   "SetActiveCamera returns a Result<void, Refusal>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOn, 0>,
+  "'self' of On is a Scene, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOn, 1>,
+  "'message' of On is a std::string, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOn, 2>,
+  "'callback' of On is a MessageCallback, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOn, 3>,
+  "'options' of On is a std::optional<ListenOptions>, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneOn>,
+  "On returns a Result<events::EventConnection, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOnce, 0>,
+  "'self' of Once is a Scene, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOnce, 1>,
+  "'message' of Once is a std::string, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOnce, 2>,
+  "'callback' of Once is a MessageCallback, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneOnce, 3>,
+  "'options' of Once is a std::optional<ListenOptions>, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneOnce>,
+  "Once returns a Result<events::EventConnection, Mistake>, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneGetEnvironment, 0>,
   "'self' of GetEnvironment is a Scene, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneGetEnvironment>,

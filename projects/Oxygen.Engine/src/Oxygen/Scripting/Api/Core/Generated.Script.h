@@ -21,8 +21,8 @@ inline constexpr auto kScript
   = LuauFunctionNames<&oxygen::scripting::api::Script> {
       .name = "script",
       .full_name = "oxygen.script",
-      .type = "<P>(declaration: { read params: P? }) -> OxygenScript<P>",
-      .comment = "Declares a script and its parameters. The file returns what this returns.",
+      .type = "<P, S>(declaration: { read params: P?, read state: S?, read hears: any, read says: any }) -> OxygenScript<P, S>",
+      .comment = "Declares a script: what others can set (`params`), what they can see (`state`), what they can tell it (`hears`), and what it tells (`says`). The file returns what this returns.",
     };
 
 //! What `Script.h` declares.

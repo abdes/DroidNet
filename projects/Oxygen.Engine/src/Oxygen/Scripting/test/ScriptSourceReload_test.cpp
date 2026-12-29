@@ -56,7 +56,7 @@ return script
     desc.flags = ScriptAssetFlags::kAllowExternalSource;
     return std::make_shared<data::ScriptAsset>(
       data::AssetKey::FromVirtualPath("/test/spin.oscript"), desc,
-      data::ScriptParameters { { "speed", 1.0F } },
+      data::ScriptDeclarations { .params = { { "speed", 1.0F } } },
       "/Content/" + std::string { kScriptFile });
   }
 

@@ -77,7 +77,7 @@ namespace {
     desc.source_resource_index = indices.source_index;
     desc.flags = flags;
     return std::make_shared<data::ScriptAsset>(MakeAssetKey(1U), desc,
-      data::ScriptParameters {}, std::string { external_source });
+      data::ScriptDeclarations {}, std::string { external_source });
   }
 
   auto MakeScriptResource(const std::vector<uint8_t>& bytes,

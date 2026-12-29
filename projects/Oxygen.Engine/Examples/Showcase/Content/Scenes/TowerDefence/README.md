@@ -26,6 +26,11 @@ Examples/RenderScene/Tools/play TowerDefence
 | A giant is seen behind the lighthouse, trees and towers           | `giant.silhouette = red`, once                                           |
 | A bot is frozen for a while                                       | `bot:add_script(frozen, { params = { … } })`, and `self.script:remove()` |
 | It is hit again meanwhile                                         | `bot:scripts(frozen)[1].params.seconds`, which gets larger               |
+| A tower hits whatever is in its way, and knows no bots            | `thing:tell("hit", { harm = 3 })`                                        |
+| It finds what it can hit                                          | `query:hearing("hit"):with_state("along")`                               |
+| The bot decides what that means, and shows how it is              | `function Bot:on_hit(hit)`, and `self.state.health`                      |
+| The game pays for each bot that falls                             | `field:on("fallen", function(bot) … end)`                                |
+| A barrel of powder goes up, and hits all that stand near          | `barrel.lua`. No other script was changed for it                         |
 | All stand still while the first giant has his entrance, and go on | `script.enabled = false`, and `true`                                     |
 | A line goes around the tower under the mouse                      | `tower.outline = green`, and `nil` when it is not any more               |
 | A health bar floats over a bot of any size                        | `node.world_bounds`                                                      |
@@ -65,6 +70,9 @@ makes it better, red lacks the gold, and golden is the best already.
 | Sparks | 50    | 80     | 220  | Never misses. Two and then three bots at once |
 | Cannon | 90    | 130    | 340  | Slow, and hits all bots that stand together   |
 | Frost  | 70    | 100    | 260  | Hurts little, and makes bots slow             |
+
+Barrels of powder stand beside the path. The ball of a cannon sets them off, and
+one barrel the next.
 
 Bots that fall one right after the other pay more. A wave that is over pays too,
 and brings a light back. After six waves the lighthouse turns to gold, its beam

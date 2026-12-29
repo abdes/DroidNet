@@ -9,12 +9,15 @@
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scripting/Analysis/ScriptAnalyzer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 
 namespace Luau {
+// NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor): of Luau.
 class AstStatBlock;
 class ParseError;
+struct AstLocal;
 struct Location;
 } // namespace Luau
 
@@ -23,7 +26,13 @@ namespace oxygen::scripting::detail {
 //! Declarations found in one parsed chunk.
 struct ExtractedDeclarations {
   bool has_declaration = false;
-  std::vector<ScriptParamDeclaration> declarations;
+  //! The variable that holds the script. Null without a declaration, and with
+  //! one that has errors.
+  observer_ptr<const Luau::AstLocal> script;
+  std::vector<ScriptParamDeclaration> params;
+  std::vector<ScriptParamDeclaration> state;
+  std::vector<ScriptMessageDeclaration> hears;
+  std::vector<ScriptMessageDeclaration> says;
 };
 
 //! Converts a 0-based Luau location to a 1-based diagnostic span.

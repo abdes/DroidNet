@@ -59,13 +59,14 @@ is said elsewhere:
 | ------------------------------------------------- | -------------------------------------------------------------------- |
 | [Script instances](script-instances.md)           | What a script may do, when it is called, and how it ends             |
 | [Script parameters](script-parameters.md)         | How a script says what can be set on it, and how it reads the values |
+| [What a script declares](script-declarations.md)  | How scripts see each other, and tell each other something            |
 | [Starting scripts](starting-scripts.md)           | How the scripts of a loaded scene get ready to run                   |
 | [Reloading scripts](reloading-scripts.md)         | How a saved file reaches the running game                            |
 | [Script diagnostics](script-diagnostics.md)       | How a problem of a script is told                                    |
 | [Checking scripts](checking-scripts.md)           | How a mistake is found before the script runs                        |
 | [The script API](script-api.md)                   | What all functions of `oxygen` have in common, and what is in it     |
 | [Making the script API](script-api-generation.md) | How a C++ function becomes one that scripts can call                 |
-| [Events](script-events.md)                        | How scripts tell each other something                                |
+| [Events](script-events.md)                        | When scripts are told something, and what the engine tells them      |
 | [Scripts and the scene](scene-scripting-api.md)   | What a script can do with nodes, cameras, lights and the sky         |
 | [Scripts and input](input-scripting-api.md)       | How a script hears what the player wants, and which keys count       |
 | [Scripts and content](content-scripting-api.md)   | What a script can do with materials and geometry                     |

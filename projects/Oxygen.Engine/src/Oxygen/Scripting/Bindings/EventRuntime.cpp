@@ -5,22 +5,28 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include <lua.h>
 #include <lualib.h>
 
+#include <Oxygen/Base/Hash.h>
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
@@ -57,15 +63,51 @@ namespace {
     bool connected { true };
   };
 
+  //! To what a function listens.
+  struct EventAddress {
+    EventKind kind { EventKind::kEverybody };
+    std::string name;
+    //! See `EventListenerOptions::thing`.
+    std::uint64_t thing { 0 };
+
+    auto operator==(const EventAddress&) const -> bool = default;
+  };
+
+  struct EventAddressHash {
+    auto operator()(const EventAddress& address) const noexcept -> std::size_t
+    {
+      auto seed = std::hash<std::string> {}(address.name);
+      HashCombine(seed, static_cast<std::uint8_t>(address.kind));
+      HashCombine(seed, address.thing);
+      return seed;
+    }
+  };
+
   struct EventBucket {
     std::vector<EventListener> listeners;
+    //! See `EventListenerOptions::is_there`.
+    std::function<bool()> is_there;
   };
 
   struct QueuedEvent {
+    EventKind kind { EventKind::kEverybody };
     std::string event_name;
     std::string phase_name;
+    //! Those of whom it is told. An event for everybody has the 0 only.
+    std::vector<std::uint64_t> things { 0 };
     int payload_ref { kLuaNoRef };
+    std::function<void(lua_State*)> push_values;
+    std::function<bool()> is_awaited;
   };
+
+  //! What the listeners of one event get.
+  struct EventArguments {
+    std::array<int, 2> refs { kLuaNoRef, kLuaNoRef };
+    int count { 1 };
+  };
+
+  //! So many addresses are kept before it is asked which things are gone.
+  constexpr std::size_t kLeastBucketsToSweep = 32;
 
   struct EventRuntime {
     std::uint64_t next_listener_id { 1 };
@@ -80,14 +122,19 @@ namespace {
     bool checks_phases { true };
     observer_ptr<ScriptCallMonitor> monitor;
 
-    // Primary Storage: EventName -> Bucket (Sorted Listeners)
-    std::unordered_map<std::string, EventBucket> buckets;
+    //! The listeners of each address, in the order in which they are called.
+    std::unordered_map<EventAddress, EventBucket, EventAddressHash> buckets;
+    //! When there are so many of them, those of things that are gone are swept
+    //! out.
+    std::size_t buckets_to_sweep { kLeastBucketsToSweep };
 
-    // Fast Lookup: ListenerID -> EventName
-    std::unordered_map<std::uint64_t, std::string> id_map;
+    //! Where each listener is.
+    std::unordered_map<std::uint64_t, EventAddress> id_map;
 
     std::vector<QueuedEvent> queue;
-    std::unordered_map<std::string, EventStats> stats_by_event;
+    //! By kind and name: the things have no numbers of their own.
+    std::unordered_map<EventAddress, EventStats, EventAddressHash>
+      stats_by_event;
   };
 
   auto IsValidLuaRef(const int ref) noexcept -> bool { return ref >= 0; }
@@ -206,9 +253,19 @@ namespace {
     listeners.insert(it, new_listener);
   }
 
+  auto HasListener(const EventRuntime& runtime, const EventAddress& address)
+    -> bool
+  {
+    const auto bucket = runtime.buckets.find(address);
+    return bucket != runtime.buckets.end()
+      && std::ranges::any_of(
+        bucket->second.listeners, &EventListener::connected);
+  }
+
   //! Returns the error that the listener raises, if any.
   auto InvokeListener(lua_State* state, const EventListener& listener,
-    const QueuedEvent& event) -> std::optional<EventListenerFailure>
+    const QueuedEvent& event, const EventArguments& arguments)
+    -> std::optional<EventListenerFailure>
   {
     const auto stack_guard = StackGuard { state, "InvokeListener" };
     const ScopedEventListenerOwner owner_scope(state, listener.owner);
@@ -219,19 +276,24 @@ namespace {
     detail::PushErrorFrameCollector(state, &frames);
     const auto handler_index = lua_gettop(state);
     lua_getref(state, listener.callback_ref);
-    if (IsValidLuaRef(event.payload_ref)) {
-      lua_getref(state, event.payload_ref);
-    } else {
-      lua_pushnil(state);
+    for (const auto ref : std::span(arguments.refs)
+           .first(static_cast<std::size_t>(arguments.count))) {
+      if (IsValidLuaRef(ref)) {
+        lua_getref(state, ref);
+      } else {
+        lua_pushnil(state);
+      }
     }
 
     auto failure = std::optional<EventListenerFailure> {};
-    const auto status = lua_pcall(state, 1, kLuaNoResults, handler_index);
+    const auto status
+      = lua_pcall(state, arguments.count, kLuaNoResults, handler_index);
     CHECK_F(status != LUA_ERRERR,
       "lua_pcall returned LUA_ERRERR in Events.InvokeListener");
     if (status != LUA_OK) {
       failure = EventListenerFailure {
         .owner = listener.owner,
+        .kind = event.kind,
         .event_name = event.event_name,
         .error = LuaToString(state, -1),
         .frames = std::move(frames),
@@ -240,6 +302,108 @@ namespace {
     }
     lua_pop(state, 1); // handler
     return failure;
+  }
+
+  //! Holds what the listeners get, for as long as they are called.
+  auto HoldArguments(lua_State* state, const QueuedEvent& event)
+    -> EventArguments
+  {
+    if (!event.push_values) {
+      return { .refs = { event.payload_ref, kLuaNoRef }, .count = 1 };
+    }
+    const auto stack_guard = StackGuard { state, "HoldArguments" };
+    event.push_values(state);
+    auto arguments = EventArguments { .refs = {}, .count = 2 };
+    arguments.refs.at(0) = lua_ref(state, -2);
+    arguments.refs.at(1) = lua_ref(state, -1);
+    lua_pop(state, 2);
+    return arguments;
+  }
+
+  //! Calls those who listen at one address.
+  auto CallListeners(lua_State* state, EventRuntime& runtime,
+    const EventAddress& address, const QueuedEvent& event,
+    const EventArguments& arguments, EventStats& stats,
+    std::vector<EventListenerFailure>& failures) -> void
+  {
+    const auto phase = runtime.current_phase_id;
+    auto listener_ids = std::vector<std::uint64_t> {};
+    if (const auto bucket = runtime.buckets.find(address);
+      bucket != runtime.buckets.end()) {
+      for (const auto& listener : bucket->second.listeners) {
+        if (listener.phase.value_or(phase) == phase) {
+          listener_ids.push_back(listener.id);
+        }
+      }
+    }
+    for (const auto listener_id : listener_ids) {
+      // A function that is called can add listeners, and end scripts.
+      const auto bucket = runtime.buckets.find(address);
+      if (bucket == runtime.buckets.end()) {
+        return;
+      }
+      const auto& listeners = bucket->second.listeners;
+      const auto found
+        = std::ranges::find(listeners, listener_id, &EventListener::id);
+      if (found == listeners.end() || !found->connected) {
+        continue;
+      }
+      const auto listener = *found;
+      if (StateOf(state, runtime, listener.owner)
+        != EventOwnerState::kListening) {
+        continue;
+      }
+
+      if (auto failure = InvokeListener(state, listener, event, arguments)) {
+        ++stats.errors;
+        failures.push_back(std::move(*failure));
+        // The owner's other listeners are not called any more either.
+        RetireEventListenerOwner(state, listener.owner);
+      } else {
+        ++stats.fired;
+      }
+
+      if (listener.once) {
+        UnbindListenerById(state, runtime, listener.id);
+      }
+    }
+    if (const auto bucket = runtime.buckets.find(address);
+      bucket != runtime.buckets.end()) {
+      CompactBucket(bucket->second);
+    }
+  }
+
+  //! Forgets the listeners of things that are gone. A thing can say something
+  //! and go, so those of whom something waits stay.
+  auto SweepBuckets(lua_State* state, EventRuntime& runtime) -> void
+  {
+    if (runtime.buckets.size() < runtime.buckets_to_sweep) {
+      return;
+    }
+    auto awaited = std::unordered_set<std::uint64_t> {};
+    for (const auto& event : runtime.queue) {
+      awaited.insert(event.things.begin(), event.things.end());
+    }
+    std::erase_if(runtime.buckets, [&](auto& entry) -> bool {
+      auto& [address, bucket] = entry;
+      if (address.thing == 0 || awaited.contains(address.thing)) {
+        return false;
+      }
+      const auto is_gone = bucket.is_there && !bucket.is_there();
+      for (const auto& listener : bucket.listeners) {
+        if (!listener.connected) {
+          continue;
+        }
+        if (!is_gone) {
+          return false;
+        }
+        lua_unref(state, listener.callback_ref);
+        runtime.id_map.erase(listener.id);
+      }
+      return true;
+    });
+    runtime.buckets_to_sweep
+      = std::max(kLeastBucketsToSweep, 2 * runtime.buckets.size());
   }
 
 } // namespace
@@ -301,8 +465,7 @@ auto RetireEventListenerOwner(lua_State* state, const EventOwnerId owner)
   runtime->live_owners.erase(owner);
   // Reuse identity-based disconnection. Dispatch snapshots contain IDs rather
   // than element references, so even callback-time cleanup can compact safely.
-  for (auto& [event_name, bucket] : runtime->buckets) {
-    static_cast<void>(event_name);
+  for (auto& bucket : runtime->buckets | std::views::values) {
     for (const auto& listener : bucket.listeners) {
       if (listener.owner == owner && listener.connected) {
         UnbindListenerById(state, *runtime, listener.id);
@@ -310,6 +473,9 @@ auto RetireEventListenerOwner(lua_State* state, const EventOwnerId owner)
     }
     CompactBucket(bucket);
   }
+  std::erase_if(runtime->buckets, [](const auto& entry) -> bool {
+    return entry.first.thing != 0 && entry.second.listeners.empty();
+  });
 }
 
 auto AddEventListener(lua_State* state, const std::string_view event_name,
@@ -335,9 +501,15 @@ auto AddEventListener(lua_State* state, const std::string_view event_name,
     .once = options.once,
     .connected = true,
   };
-  auto& bucket = runtime->buckets[std::string(event_name)];
+  const auto address = EventAddress {
+    .kind = options.kind,
+    .name = std::string(event_name),
+    .thing = options.thing,
+  };
+  auto& bucket = runtime->buckets[address];
+  bucket.is_there = options.is_there;
   InsertListenerSorted(bucket.listeners, listener);
-  runtime->id_map.emplace(listener.id, event_name);
+  runtime->id_map.emplace(listener.id, address);
   return listener.id;
 }
 
@@ -369,12 +541,22 @@ auto EventListeners::Has(const std::uint64_t listener) const -> bool
   return runtime != nullptr && runtime->id_map.contains(listener);
 }
 
+auto EventListeners::Queue(QueuedMessage message) const -> void
+{
+  QueueMessage(state_, std::move(message));
+}
+
+auto EventListeners::Phase() const -> std::string_view
+{
+  return GetActiveEventPhase(state_);
+}
+
 auto CountEventListeners(lua_State* state, const std::string_view event_name)
   -> std::size_t
 {
   const auto runtime = EnsureRuntime(state);
   CHECK_NOTNULL_F(runtime);
-  const auto found = runtime->buckets.find(std::string(event_name));
+  const auto found = runtime->buckets.find({ .name = std::string(event_name) });
   return found == runtime->buckets.end()
     ? 0
     : static_cast<std::size_t>(std::ranges::count(
@@ -386,7 +568,8 @@ auto GetEventStats(lua_State* state, const std::string_view event_name)
 {
   const auto runtime = EnsureRuntime(state);
   CHECK_NOTNULL_F(runtime);
-  const auto found = runtime->stats_by_event.find(std::string(event_name));
+  const auto found
+    = runtime->stats_by_event.find({ .name = std::string(event_name) });
   return found == runtime->stats_by_event.end() ? EventStats {} : found->second;
 }
 
@@ -394,23 +577,67 @@ auto ListEvents(lua_State* state) -> std::vector<EventOverview>
 {
   const auto runtime = EnsureRuntime(state);
   CHECK_NOTNULL_F(runtime);
-  auto events = std::vector<EventOverview> {};
-  for (const auto& [name, bucket] : runtime->buckets) {
-    auto event = EventOverview {
-      .name = name,
-      .listeners = {},
-      .stats = GetEventStats(state, name),
-    };
+  auto by_name = std::map<std::pair<std::string, EventKind>, EventOverview> {};
+  const auto overview_of
+    = [&by_name](const EventAddress& address) -> EventOverview& {
+    auto& event = by_name[{ address.name, address.kind }];
+    event.kind = address.kind;
+    event.name = address.name;
+    return event;
+  };
+  for (const auto& [address, stats] : runtime->stats_by_event) {
+    overview_of(address).stats = stats;
+  }
+  for (const auto& [address, bucket] : runtime->buckets) {
+    auto& event = overview_of(address);
     for (const auto& listener : bucket.listeners) {
       if (listener.connected) {
         event.listeners.push_back(
           { .owner = listener.owner, .phase = listener.phase });
       }
     }
+  }
+  auto events = std::vector<EventOverview> {};
+  for (auto& event : by_name | std::views::values) {
     events.push_back(std::move(event));
   }
-  std::ranges::sort(events, {}, &EventOverview::name);
   return events;
+}
+
+auto IsListenedTo(lua_State* state, const EventKind kind,
+  const std::string_view name, const std::uint64_t thing) -> bool
+{
+  const auto runtime = FindRuntime(state);
+  return runtime != nullptr
+    && HasListener(
+      *runtime, { .kind = kind, .name = std::string(name), .thing = thing });
+}
+
+auto QueueMessage(lua_State* state, QueuedMessage message) -> void
+{
+  const auto runtime = EnsureRuntime(state);
+  CHECK_NOTNULL_F(runtime);
+  if (message.kind == EventKind::kChanged) {
+    const auto waiting = std::ranges::find_if(
+      runtime->queue, [&message](const QueuedEvent& event) -> bool {
+        return event.kind == message.kind && event.event_name == message.name
+          && event.things == message.things
+          && event.phase_name == message.phase;
+      });
+    if (waiting != runtime->queue.end()) {
+      waiting->push_values = std::move(message.push_values);
+      return;
+    }
+  }
+  runtime->queue.push_back(QueuedEvent {
+    .kind = message.kind,
+    .event_name = std::move(message.name),
+    .phase_name = std::string(message.phase),
+    .things = std::move(message.things),
+    .payload_ref = kLuaNoRef,
+    .push_values = std::move(message.push_values),
+    .is_awaited = std::move(message.is_awaited),
+  });
 }
 
 auto QueueEngineEvent(lua_State* state, const std::string_view event_name,
@@ -423,7 +650,6 @@ auto QueueEngineEvent(lua_State* state, const std::string_view event_name,
   runtime->queue.push_back(QueuedEvent {
     .event_name = std::string(event_name),
     .phase_name = std::string(phase_name),
-    .payload_ref = kLuaNoRef,
   });
 }
 
@@ -503,7 +729,6 @@ auto DispatchEventsForPhase(lua_State* state, const std::string_view phase_name)
   CHECK_NOTNULL_F(runtime);
 
   EnterPhase(*runtime, phase_name);
-  const auto phase = runtime->current_phase_id;
 
   // Remove only this initial phase batch before invoking callbacks. Newly
   // emitted events stay queued, with their payload refs, for the next dispatch.
@@ -511,61 +736,41 @@ auto DispatchEventsForPhase(lua_State* state, const std::string_view phase_name)
   std::vector<QueuedEvent> retained;
   dispatch.reserve(runtime->queue.size());
   retained.reserve(runtime->queue.size());
+  const auto waits_for_a_script = [&runtime](const QueuedEvent& event) -> bool {
+    return event.is_awaited
+      && !HasListener(*runtime,
+        {
+          .kind = event.kind,
+          .name = event.event_name,
+          .thing = event.things.front(),
+        })
+      && event.is_awaited();
+  };
   for (auto& event : runtime->queue) {
-    auto& destination = event.phase_name == phase_name ? dispatch : retained;
-    destination.push_back(std::move(event));
+    const auto is_heard
+      = event.phase_name == phase_name && !waits_for_a_script(event);
+    (is_heard ? dispatch : retained).push_back(std::move(event));
   }
   runtime->queue.swap(retained);
 
   auto failures = std::vector<EventListenerFailure> {};
   for (const auto& queued : dispatch) {
-    auto& stats = runtime->stats_by_event[queued.event_name];
-
-    auto& bucket = runtime->buckets[queued.event_name];
-
-    std::vector<std::uint64_t> listener_ids;
-    listener_ids.reserve(bucket.listeners.size());
-    for (const auto& listener : bucket.listeners) {
-      if (listener.phase.value_or(phase) == phase) {
-        listener_ids.push_back(listener.id);
+    auto address
+      = EventAddress { .kind = queued.kind, .name = queued.event_name };
+    auto& stats = runtime->stats_by_event[address];
+    const auto arguments = HoldArguments(state, queued);
+    for (const auto thing : queued.things) {
+      address.thing = thing;
+      CallListeners(
+        state, *runtime, address, queued, arguments, stats, failures);
+    }
+    for (const auto ref : arguments.refs) {
+      if (IsValidLuaRef(ref)) {
+        lua_unref(state, ref);
       }
     }
-    for (const auto listener_id : listener_ids) {
-      const auto found
-        = std::ranges::find(bucket.listeners, listener_id, &EventListener::id);
-      if (found == bucket.listeners.end() || !found->connected) {
-        continue;
-      }
-      // Registration can reorder/reallocate this bucket inside the callback.
-      const auto listener = *found;
-      if (StateOf(state, *runtime, listener.owner)
-        != EventOwnerState::kListening) {
-        continue;
-      }
-
-      if (auto failure = InvokeListener(state, listener, queued)) {
-        ++stats.errors;
-        failures.push_back(std::move(*failure));
-        if (listener.owner != 0) {
-          // Stop this owner's remaining listeners in this batch and later
-          // phases.
-          RetireEventListenerOwner(state, listener.owner);
-        }
-      } else {
-        ++stats.fired;
-      }
-
-      if (listener.once) {
-        UnbindListenerById(state, *runtime, listener.id);
-      }
-    }
-
-    if (IsValidLuaRef(queued.payload_ref)) {
-      lua_unref(state, queued.payload_ref);
-    }
-
-    CompactBucket(bucket);
   }
+  SweepBuckets(state, *runtime);
 
   return failures;
 }
@@ -587,8 +792,7 @@ auto ShutdownEventsRuntime(lua_State* state) -> void
     return;
   }
 
-  for (auto& [event_name_ignored, bucket] : runtime->buckets) {
-    (void)event_name_ignored;
+  for (auto& bucket : runtime->buckets | std::views::values) {
     for (auto& listener : bucket.listeners) {
       if (IsValidLuaRef(listener.callback_ref)) {
         lua_unref(state, listener.callback_ref);

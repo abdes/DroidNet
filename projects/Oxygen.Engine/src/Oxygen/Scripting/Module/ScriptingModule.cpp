@@ -11,10 +11,12 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -34,11 +36,13 @@
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Console/CVar.h>
 #include <Oxygen/Console/Console.h>
+#include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Data/ScriptAsset.h>
@@ -51,9 +55,12 @@
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
+#include <Oxygen/Scripting/Analysis/ScriptAnalyzer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Analysis/ScriptGlobals.h>
+#include <Oxygen/Scripting/Analysis/SimilarName.h>
 #include <Oxygen/Scripting/Api/Scene/Handles.h> // IWYU pragma: keep
+#include <Oxygen/Scripting/Api/Scene/MessageBindings.h>
 #include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
 #include <Oxygen/Scripting/Api/Scene/ScriptParamsBindings.h>
 #include <Oxygen/Scripting/Api/Scene/Scripts.h>
@@ -69,6 +76,7 @@
 #include <Oxygen/Scripting/Bindings/StackGuard.h>
 #include <Oxygen/Scripting/Compilers/LuauScriptCompiler.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
+#include <Oxygen/Scripting/Module/DeclaredName.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
@@ -344,6 +352,99 @@ namespace {
 
   //! A slot's private environment; globals fall back to the shared global
   //! environment.
+  using NameSet = std::set<std::string, std::less<>>;
+
+  auto AddDeclaredNames(const data::ScriptAsset& script,
+    const DeclaredName kind, NameSet& names) -> void
+  {
+    const auto& declared = script.Declarations();
+    switch (kind) {
+    case DeclaredName::kHeard:
+    case DeclaredName::kSaid:
+      for (const auto& message :
+        kind == DeclaredName::kHeard ? declared.hears : declared.says) {
+        names.insert(message.name);
+      }
+      break;
+    case DeclaredName::kState:
+      for (const auto& name : declared.state | std::views::keys) {
+        names.insert(name);
+      }
+      break;
+    }
+  }
+
+  //! The names that the scripts of a scene declare, and those of the scripts
+  //! that are parameters of them.
+  auto NamesInScene(scene::Scene& scene, const DeclaredName kind,
+    const observer_ptr<content::IAssetLoader> loader) -> NameSet
+  {
+    auto names = NameSet {};
+    auto scripts = std::set<std::shared_ptr<const data::ScriptAsset>> {};
+    auto nodes = scene.GetRootNodes();
+    while (!nodes.empty()) {
+      auto node = std::move(nodes.back());
+      nodes.pop_back();
+      if (!node.IsAlive()) {
+        continue;
+      }
+      for (const auto& slot : node.GetScripting().Slots()) {
+        scripts.insert(slot.Asset());
+        for (const auto& entry : slot.Parameters()) {
+          const auto* const asset
+            = std::get_if<data::ScriptAssetParam>(&entry.value.get());
+          if (asset != nullptr && loader != nullptr
+            && asset->asset_type == data::AssetType::kScript) {
+            scripts.insert(loader->GetScriptAsset(asset->key));
+          }
+        }
+      }
+      for (auto child = node.GetFirstChild(); child.has_value();
+        child = child->GetNextSibling()) {
+        nodes.push_back(*child);
+      }
+    }
+    for (const auto& script : scripts) {
+      if (script != nullptr) {
+        AddDeclaredNames(*script, kind, names);
+      }
+    }
+    return names;
+  }
+
+  //! Why the script of a slot cannot be on its node, because one before it has
+  //! the same state.
+  auto FindStateClash(
+    const scene::SceneNode& node, const scene::ScriptingComponent::Slot& slot)
+    -> std::optional<ScriptDiagnostic>
+  {
+    const auto slots = node.GetScripting().Slots();
+    auto names = std::vector<std::string> {};
+    names.reserve(slots.size());
+    auto scripts = std::vector<ScriptOfNode> {};
+    for (const auto& other : slots) {
+      names.push_back(SlotSourceName(other));
+      auto& script = scripts.emplace_back();
+      script.name = names.back();
+      if (other.Asset() != nullptr) {
+        for (const auto& name :
+          other.Asset()->Declarations().state | std::views::keys) {
+          script.state.push_back(name);
+        }
+      }
+      if (other.Id() == slot.Id()) {
+        break;
+      }
+    }
+    const auto before = std::span(scripts).first(scripts.size() - 1);
+    const auto analyzer = ScriptAnalyzer {};
+    const auto clashes = analyzer.AnalyzeNode(scripts);
+    // A clash between two others is theirs.
+    const auto earlier = analyzer.AnalyzeNode(before).size();
+    return clashes.size() > earlier ? std::optional { clashes.back() }
+                                    : std::nullopt;
+  }
+
   auto CreateInstanceEnvironment(lua_State* state, const int global_env_ref)
     -> int
   {
@@ -462,6 +563,7 @@ auto ScriptingModule::DestroyRuntime() noexcept -> void
   active_frame_slots_.clear();
   active_slot_indices_.clear();
   active_slots_sorted_ = true;
+  known_names_.clear();
   error_frames_.clear();
   load_queue_.Clear();
 }
@@ -887,6 +989,74 @@ auto ScriptingModule::ProvideCode(
   Announce(diagnostic);
 }
 
+auto ScriptingModule::WillHear(
+  const scene::SceneNode& node, const std::string_view message) const -> bool
+{
+  return std::ranges::any_of(node.GetScripting().Slots(),
+    [this, &node, message](const auto& slot) -> bool {
+      const auto hears = slot.Asset() != nullptr
+        && std::ranges::contains(slot.Asset()->Declarations().hears, message,
+          &data::ScriptMessage::name);
+      if (!hears || !slot.IsEnabled() || slot.HasFailed()) {
+        return false;
+      }
+      const auto runtime = slot_runtimes_.find(
+        { .node_handle = node.GetHandle(), .slot_id = slot.Id() });
+      return runtime == slot_runtimes_.end()
+        || (!runtime->second.started && !runtime->second.faulted);
+    });
+}
+
+auto ScriptingModule::WarnIfUnknown(
+  const DeclaredName kind, const std::string_view name) -> void
+{
+  const auto scene = observed_scene_.lock();
+  if (!scene || !known_names_.emplace(kind, name).second) {
+    return;
+  }
+  const auto names = NamesInScene(*scene, kind, engine_->GetAssetLoader());
+  if (names.contains(name)) {
+    return;
+  }
+  const auto what = [kind] -> std::string_view {
+    switch (kind) {
+    case DeclaredName::kHeard:
+      return "hears";
+    case DeclaredName::kSaid:
+      return "says";
+    case DeclaredName::kState:
+      return "has the state";
+    }
+    return {};
+  }();
+  auto diagnostic = ScriptDiagnostic {
+    .severity = DiagnosticSeverity::kWarning,
+    .code = DiagnosticCode::kUnknownDeclaredName,
+    .message = fmt::format("no script of the game {} `{}`", what, name),
+    .labels = {},
+    .notes = {},
+    .help = std::nullopt,
+    .slot = std::nullopt,
+  };
+  if (auto place = detail::PlaceOfCall(lua_state_)) {
+    diagnostic.labels.push_back({
+      .span = std::move(*place),
+      .message = "is it misspelled?",
+      .primary = true,
+    });
+  }
+  const auto meant = FindSimilarName(
+    name, std::vector<std::string_view> { names.begin(), names.end() });
+  if (!meant.empty()) {
+    diagnostic.help = Suggestion {
+      .message = fmt::format("did you mean `{}`?", meant),
+      .span = std::nullopt,
+      .replacement = std::nullopt,
+    };
+  }
+  Announce(diagnostic);
+}
+
 auto ScriptingModule::DeliverLoads(
   const observer_ptr<engine::FrameContext> context) -> void
 {
@@ -1087,6 +1257,7 @@ auto ScriptingModule::EnsureSceneObservation(
   active_frame_slots_.clear();
   active_slot_indices_.clear();
   active_slots_sorted_ = true;
+  known_names_.clear();
   EndAllInstances();
 
   if (scene != nullptr) {
@@ -1348,6 +1519,7 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   state.source_name = SlotSourceName(slot);
   state.node_name = std::string(node.GetName());
   state.slot = slot;
+  state.node = node;
   const auto owner_impl = node.GetImpl();
   if (!owner_impl) {
     return SlotDiagnostic(
@@ -1357,6 +1529,11 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
                              .GetComponent<scene::ScriptingComponent>()
                              .IncarnationId();
   state.component_incarnation = incarnation;
+  if (auto clash = FindStateClash(node, slot)) {
+    return clash;
+  }
+  // What an instance before it has shown is over.
+  node.GetScripting().ResetState(slot);
   state.event_owner_id = bindings::CreateEventListenerOwner(lua_state_,
     [scene = observed_scene_, key, incarnation,
       executable = std::weak_ptr<const ScriptExecutable>(state.executable),
@@ -1456,15 +1633,21 @@ auto ScriptingModule::CreateInstance(const SlotRuntimeKey& key,
   bindings::PushSceneNode(lua_state_, node);
   lua_setfield(lua_state_, kLuaStackSecondTop, "node");
   using ScriptHandle = bindings::bridge::Conversion<api::scene::NodeScript>;
-  ScriptHandle::Write(lua_state_, api::scene::NodeScript { node, slot });
+  const auto script = api::scene::NodeScript { node, slot };
+  ScriptHandle::Write(lua_state_, script);
   lua_setfield(lua_state_, kLuaStackSecondTop, "script");
   bindings::PushOwnParams(lua_state_, slot, observed_scene_);
   lua_setfield(lua_state_, kLuaStackSecondTop, "params");
+  bindings::PushOwnState(lua_state_, script);
+  lua_setfield(lua_state_, kLuaStackSecondTop, "state");
+  bindings::PushSay(lua_state_, script);
+  lua_setfield(lua_state_, kLuaStackSecondTop, "say");
   lua_newtable(lua_state_); // metatable: methods resolve on the script
   lua_getref(lua_state_, state.script_ref);
   lua_setfield(lua_state_, kLuaStackSecondTop, "__index");
   lua_setmetatable(lua_state_, kLuaStackSecondTop);
   state.self_ref = lua_ref(lua_state_, kLuaStackTop);
+  bindings::ListenToWhatItHears(lua_state_, script, kLuaStackTop);
   lua_pop(lua_state_, 1); // self
   return std::nullopt;
 }
@@ -1547,6 +1730,9 @@ auto ScriptingModule::FaultInstance(SlotRuntimeState& state,
 {
   state.faulted = true;
   bindings::RetireEventListenerOwner(lua_state_, state.event_owner_id);
+  if (state.node && state.slot) {
+    state.node->GetScripting().EndState(*state.slot);
+  }
   PublishDiagnostic(state, hook_name, std::move(diagnostic), context);
 }
 
@@ -1578,7 +1764,11 @@ auto ScriptingModule::Announce(const ScriptDiagnostic& diagnostic) -> void
   if (text.ends_with('\n')) {
     text.pop_back();
   }
-  LOG_F(ERROR, "{}", text);
+  if (diagnostic.severity == DiagnosticSeverity::kError) {
+    LOG_F(ERROR, "{}", text);
+  } else {
+    LOG_F(WARNING, "{}", text);
+  }
   // A handler may add or remove handlers.
   const auto handlers = diagnostic_handlers_;
   for (const auto& handler : handlers | std::views::values) {
@@ -1644,8 +1834,10 @@ auto ScriptingModule::ReportListenerFailure(
   const observer_ptr<engine::FrameContext> context,
   const bindings::EventListenerFailure& failure) -> void
 {
-  const auto hook = fmt::format(
-    "listener of {}", input_event_bridge_.EventText(failure.event_name));
+  const auto hook = failure.kind == bindings::EventKind::kTold
+    ? "on_" + failure.event_name
+    : fmt::format(
+        "listener of {}", input_event_bridge_.EventText(failure.event_name));
   if (const auto instance = InstanceOf(failure.owner)) {
     FaultInstance(*instance, context, hook,
       DiagnosticOf(*instance, hook, failure.error, failure.frames));

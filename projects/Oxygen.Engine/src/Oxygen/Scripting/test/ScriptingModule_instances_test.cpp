@@ -118,7 +118,8 @@ return script
     auto AttachWithProbe(ScriptingModule& module) -> void
     {
       ASSERT_TRUE(
-        AttachModuleWith(module, std::make_shared<ProbeBindingPack>(log_)));
+        AttachModuleWith(module, std::make_shared<ProbeBindingPack>(log_),
+          std::make_shared<EmitForTestsPack>()));
     }
 
     [[nodiscard]] auto Log() const -> const std::vector<std::string>&
@@ -721,13 +722,13 @@ local script = oxygen.script {}
 function script.on_start(self)
   oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
     function()
-      oxygen.events.on("probe.event", function() error("listener failed") end,
+      oxygen.events.on("app.probe", function() error("listener failed") end,
         { phase = "gameplay" })
     end)
 end
 function script.on_gameplay(self, _dt)
   oxygen.events.test_probe("gameplay")
-  oxygen.events.emit("probe.event")
+  oxygen.events.test_emit("app.probe")
 end
 return script
 )lua",

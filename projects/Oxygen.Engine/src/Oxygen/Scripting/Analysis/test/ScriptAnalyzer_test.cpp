@@ -4,12 +4,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -20,16 +23,22 @@
 
 namespace {
 
+using oxygen::observer_ptr;
 using oxygen::Vec3;
 using oxygen::data::AssetType;
 using oxygen::data::ScriptAssetParam;
 using oxygen::data::ScriptNodeParam;
 using oxygen::data::pak::scripting::ScriptParamType;
 using oxygen::scripting::AnalysisLevel;
+using oxygen::scripting::DeclaredNames;
 using oxygen::scripting::DiagnosticCode;
 using oxygen::scripting::ScriptAnalysis;
 using oxygen::scripting::ScriptAnalyzer;
+using oxygen::scripting::ScriptDiagnostic;
+using oxygen::scripting::ScriptOfNode;
 using oxygen::scripting::SourcePosition;
+using testing::AllOf;
+using testing::Each;
 using testing::ElementsAre;
 using testing::HasSubstr;
 using testing::IsEmpty;
@@ -47,6 +56,24 @@ protected:
       .source = std::as_bytes(std::span(text.data(), text.size())),
       .level = AnalysisLevel::kDeclarations,
     });
+  }
+
+  //! Analyzes a script of a project whose scripts declare these names.
+  [[nodiscard]] auto Analyze(const std::string_view text,
+    const DeclaredNames& known) const -> ScriptAnalysis
+  {
+    return analyzer_.Analyze({
+      .source_name = kSourceName,
+      .source = std::as_bytes(std::span(text)),
+      .level = AnalysisLevel::kDeclarations,
+      .known_names = observer_ptr { &known },
+    });
+  }
+
+  [[nodiscard]] auto AnalyzeNode(const std::vector<ScriptOfNode>& scripts) const
+    -> std::vector<ScriptDiagnostic>
+  {
+    return analyzer_.AnalyzeNode(scripts);
   }
 
   //! Analyzes a script that declares `params_body` inside `params = { }`.
@@ -310,6 +337,270 @@ NOLINT_TEST_F(ScriptAnalyzerTest, ParameterNamesAreChecked)
   EXPECT_THAT(Codes(long_name), IsEmpty());
   ASSERT_THAT(Codes(duplicate), ElementsAre(DiagnosticCode::kDuplicateParam));
   EXPECT_THAT(duplicate.diagnostics.front().labels, SizeIs(2));
+}
+
+//! State and messages are read like parameters. A value knows whether the
+//! script gives its default, since a message must be told the others.
+NOLINT_TEST_F(ScriptAnalyzerTest, ExtractsStateAndMessages)
+{
+  const auto analysis = Analyze(R"lua(local Bot = oxygen.script {
+  state = { health = oxygen.param.float { default = 5 } },
+  hears = {
+    hit = {
+      harm = oxygen.param.float {},
+      seconds = oxygen.param.int { default = 0 },
+    },
+    stop = {},
+  },
+  says = { fallen = { by = oxygen.param.node {} } },
+}
+
+function Bot:on_hit(hit) end
+Bot.on_stop = function(self) end
+
+return Bot
+)lua");
+
+  EXPECT_THAT(analysis.diagnostics, IsEmpty());
+  EXPECT_THAT(analysis.declarations, IsEmpty());
+  ASSERT_THAT(analysis.state, SizeIs(1));
+  EXPECT_EQ(analysis.state.front().name, "health");
+  EXPECT_FLOAT_EQ(std::get<float>(analysis.state.front().default_value), 5.0F);
+
+  ASSERT_THAT(analysis.hears, SizeIs(2));
+  const auto& hit = analysis.hears.front();
+  EXPECT_EQ(hit.name, "hit");
+  EXPECT_EQ(hit.span.begin, (SourcePosition { .line = 4, .column = 5 }));
+  ASSERT_THAT(hit.values, SizeIs(2));
+  EXPECT_EQ(hit.values.front().name, "harm");
+  EXPECT_FALSE(hit.values.front().has_default);
+  EXPECT_TRUE(hit.values.back().has_default);
+  EXPECT_EQ(analysis.hears.back().name, "stop");
+  EXPECT_THAT(analysis.hears.back().values, IsEmpty());
+
+  ASSERT_THAT(analysis.says, SizeIs(1));
+  EXPECT_EQ(analysis.says.front().name, "fallen");
+  EXPECT_EQ(analysis.says.front().values.front().type, ScriptParamType::kNode);
+}
+
+//! State and messages follow the rules of parameters, and nothing is returned
+//! from a declaration with a mistake.
+NOLINT_TEST_F(ScriptAnalyzerTest, StateAndMessagesAreChecked)
+{
+  struct Case {
+    std::string_view declaration;
+    DiagnosticCode code;
+  };
+  const auto cases = std::to_array<Case>({
+    {
+      .declaration = "state = { health = 5 }",
+      .code = DiagnosticCode::kParamNotDeclared,
+    },
+    {
+      .declaration = "state = 5",
+      .code = DiagnosticCode::kDeclarationNotTable,
+    },
+    {
+      .declaration
+      = "state = { a = oxygen.param.int {}, a = oxygen.param.int {} }",
+      .code = DiagnosticCode::kDuplicateParam,
+    },
+    {
+      .declaration = "state = {}, state = {}",
+      .code = DiagnosticCode::kDuplicateParam,
+    },
+    {
+      .declaration = "says = { fallen = true }",
+      .code = DiagnosticCode::kDeclarationNotTable,
+    },
+    {
+      .declaration = "says = { 'fallen' }",
+      .code = DiagnosticCode::kDeclarationNotTable,
+    },
+    {
+      .declaration = "says = { fallen = {}, fallen = {} }",
+      .code = DiagnosticCode::kDuplicateParam,
+    },
+    {
+      .declaration = "says = { fallen = { by = 'node' } }",
+      .code = DiagnosticCode::kParamNotDeclared,
+    },
+    {
+      .declaration = "hears = { hti = {} }",
+      .code = DiagnosticCode::kMessageWithoutFunction,
+    },
+    {
+      .declaration = "hears = { gameplay = {} }",
+      .code = DiagnosticCode::kReservedMessageName,
+    },
+  });
+  for (const auto& [declaration, code] : cases) {
+    SCOPED_TRACE(declaration);
+    const auto analysis
+      = Analyze("local Bot = oxygen.script { " + std::string(declaration)
+        + " }\nfunction Bot:on_hit(hit) end\nreturn Bot\n");
+
+    EXPECT_THAT(Codes(analysis), ElementsAre(code));
+    EXPECT_THAT(analysis.state, IsEmpty());
+    EXPECT_THAT(analysis.hears, IsEmpty());
+    EXPECT_THAT(analysis.says, IsEmpty());
+  }
+}
+
+//! A script uses its state and its messages as it declares them, also when it
+//! gives them another name.
+NOLINT_TEST_F(ScriptAnalyzerTest, DeclarationsAreUsedAsDeclared)
+{
+  struct Case {
+    std::string_view code;
+    std::optional<DiagnosticCode> wrong;
+    std::string_view meant;
+  };
+  constexpr auto kUndeclared = DiagnosticCode::kUndeclaredState;
+  constexpr auto kWrong = DiagnosticCode::kWrongMessage;
+  const auto cases = std::to_array<Case>({
+    {
+      .code = "self.state.health -= hit.harm",
+      .wrong = std::nullopt,
+      .meant = "",
+    },
+    {
+      .code = "self:say('fallen', { worth = 3 })",
+      .wrong = std::nullopt,
+      .meant = "",
+    },
+    {
+      .code = "self:say('fallen', { worth = 3, by = at })",
+      .wrong = std::nullopt,
+      .meant = "",
+    },
+    {
+      .code = "self:say('fallen', message)",
+      .wrong = std::nullopt,
+      .meant = "",
+    },
+    { .code = "self:say(what, { x = 1 })", .wrong = std::nullopt, .meant = "" },
+    { .code = "at.state.helth = 1", .wrong = std::nullopt, .meant = "" },
+    { .code = "self.state.helth = 1", .wrong = kUndeclared, .meant = "health" },
+    {
+      .code = "local s = self.state; print(s.helth)",
+      .wrong = kUndeclared,
+      .meant = "health",
+    },
+    {
+      .code = "task(function() self.state.helth = 1 end)",
+      .wrong = kUndeclared,
+      .meant = "health",
+    },
+    { .code = "print(hit.hram)", .wrong = kWrong, .meant = "harm" },
+    {
+      .code = "self:say('falen', { worth = 3 })",
+      .wrong = kWrong,
+      .meant = "\"fallen\"",
+    },
+    { .code = "self:say('fallen')", .wrong = kWrong, .meant = "" },
+    {
+      .code = "self:say('fallen', { worth = 3, bye = at })",
+      .wrong = kWrong,
+      .meant = "by",
+    },
+    {
+      .code = "self:say('fallen', { worth = 'much' })",
+      .wrong = kWrong,
+      .meant = "",
+    },
+  });
+  for (const auto& [code, wrong, meant] : cases) {
+    SCOPED_TRACE(code);
+    const auto analysis = Analyze(std::string(R"lua(local Bot = oxygen.script {
+  state = { health = oxygen.param.float {} },
+  hears = { hit = { harm = oxygen.param.float {} } },
+  says = { fallen = { worth = oxygen.param.int {},
+    by = oxygen.param.string { default = "" } } },
+}
+function Bot:on_hit(hit, at)
+  )lua")
+      + std::string(code) + "\nend\nreturn Bot\n");
+
+    if (!wrong) {
+      EXPECT_THAT(analysis.diagnostics, IsEmpty());
+      continue;
+    }
+    ASSERT_THAT(Codes(analysis), ElementsAre(*wrong));
+    const auto& help = analysis.diagnostics.front().help;
+    EXPECT_EQ(help ? help->replacement.value_or("") : "", meant);
+  }
+}
+
+//! With the names of all scripts, a script is also told when nobody hears what
+//! it tells others. What an input action does is no message.
+NOLINT_TEST_F(ScriptAnalyzerTest, NamesOfOthersAreCheckedWhenTheyAreKnown)
+{
+  constexpr auto kScript = std::string_view { R"lua(
+local Tower = oxygen.script {}
+function Tower:on_gameplay()
+  local bot = self.bot
+  bot:tell("hit", {})
+  bot:tell("hti", {})
+  bot:on("fallen", print)
+  oxygen.scene:once("falen", print)
+  self.params.fire:on("triggered", print)
+  bot:on_change("health", print)
+  bot:nearest_with("helth")
+  print(bot.state.health, bot.state.helth)
+end
+return Tower
+)lua" };
+  const auto known = DeclaredNames {
+    .hears = { "hit" },
+    .says = { "fallen" },
+    .state = { "health" },
+  };
+
+  const auto alone = Analyze(kScript);
+  const auto among_others = Analyze(kScript, known);
+
+  EXPECT_THAT(alone.diagnostics, IsEmpty());
+  ASSERT_THAT(among_others.diagnostics, SizeIs(4));
+  EXPECT_THAT(Codes(among_others), Each(DiagnosticCode::kNameOfNoScript));
+  const auto& first = among_others.diagnostics.front();
+  EXPECT_EQ(first.message, "`hti` is heard by no script of the project");
+  if (!first.help) {
+    FAIL() << "it does not say what may be meant";
+  }
+  EXPECT_EQ(first.help->replacement, "\"hit\"");
+}
+
+//! What the engine puts into `self` cannot be a function of the script.
+NOLINT_TEST_F(ScriptAnalyzerTest, MembersOfSelfAreReserved)
+{
+  const auto analysis = Analyze("local Bot = oxygen.script {}\n"
+                                "function Bot:say(text) end\n"
+                                "return Bot\n");
+
+  ASSERT_THAT(Codes(analysis), ElementsAre(DiagnosticCode::kReservedMember));
+  const auto& label = analysis.diagnostics.front().labels.front();
+  EXPECT_EQ(label.span.begin, (SourcePosition { .line = 2, .column = 14 }));
+}
+
+//! A state belongs to one script of a node. The later script is the one that
+//! cannot be there, also when it is the same script again.
+NOLINT_TEST_F(ScriptAnalyzerTest, StateBelongsToOneScriptOfANode)
+{
+  const auto bot = ScriptOfNode {
+    .name = "bot",
+    .state = { "health", "speed" },
+  };
+  const auto armor = ScriptOfNode { .name = "armor", .state = { "armor" } };
+  const auto crate = ScriptOfNode { .name = "crate", .state = { "health" } };
+
+  EXPECT_THAT(AnalyzeNode({ bot, armor }), IsEmpty());
+  EXPECT_THAT(AnalyzeNode({ bot, bot }), SizeIs(2));
+  const auto found = AnalyzeNode({ bot, armor, crate });
+  ASSERT_THAT(found, SizeIs(1));
+  EXPECT_EQ(found.front().code, DiagnosticCode::kStateDeclaredTwice);
+  EXPECT_THAT(found.front().message,
+    AllOf(HasSubstr("bot"), HasSubstr("crate"), HasSubstr("health")));
 }
 
 //! Defaults must match the parameter type.

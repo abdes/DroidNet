@@ -57,6 +57,12 @@ enum class DiagnosticCode : uint16_t {
   kInvalidAssetKind = 313,
   kInvalidRange = 315,
   kFieldTypeMismatch = 316,
+  kMessageWithoutFunction = 317,
+  kReservedMessageName = 318,
+  kReservedMember = 319,
+  kUndeclaredState = 320,
+  kWrongMessage = 321,
+  kNameOfNoScript = 322,
 
   // Lint: 400 plus the Luau lint code
   kLintUnknown = 400,
@@ -107,9 +113,11 @@ enum class DiagnosticCode : uint16_t {
   kLoadFailed = 602,
   kAttachFailed = 603,
   kOverrideRejected = 604,
+  kStateDeclaredTwice = 605,
 
   // Runtime
   kRuntimeError = 701,
+  kUnknownDeclaredName = 702,
 };
 
 //! Returns the code as written in diagnostics, for example `S0302`.

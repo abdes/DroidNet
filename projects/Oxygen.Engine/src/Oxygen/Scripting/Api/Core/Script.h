@@ -17,22 +17,28 @@ namespace oxygen::scripting::api {
 //! it has. All can be left out. The type does not say so, because Luau would
 //! then not know what `self` and `dt` are in them.
 inline constexpr LuauType kOxygenScript {
-  .name = "OxygenScript<P>",
+  .name = "OxygenScript<P, S>",
   .definition = R"({
   node: SceneNode,
   script: NodeScript,
   params: P,
-  on_start: (self: OxygenScript<P>) -> (),
-  on_fixed_simulation: (self: OxygenScript<P>, dt: number) -> (),
-  on_gameplay: (self: OxygenScript<P>, dt: number) -> (),
-  on_scene_mutation: (self: OxygenScript<P>, dt: number) -> (),
-  on_destroy: (self: OxygenScript<P>) -> (),
+  state: S,
+  say: (self: OxygenScript<P, S>, message: string, values: { [string]: any }?,
+    options: EventSendOptions?) -> (),
+  on_start: (self: OxygenScript<P, S>) -> (),
+  on_fixed_simulation: (self: OxygenScript<P, S>, dt: number) -> (),
+  on_gameplay: (self: OxygenScript<P, S>, dt: number) -> (),
+  on_scene_mutation: (self: OxygenScript<P, S>, dt: number) -> (),
+  on_destroy: (self: OxygenScript<P, S>) -> (),
   [string]: any,
 })",
 };
 
-//! Declares a script and its parameters. The file returns what this returns.
-//! \luau <P>(declaration: { read params: P? }) -> OxygenScript<P>
+//! Declares a script: what others can set (`params`), what they can see
+//! (`state`), what they can tell it (`hears`), and what it tells (`says`). The
+//! file returns what this returns.
+//! \luau <P, S>(declaration: { read params: P?, read state: S?,
+//!   read hears: any, read says: any }) -> OxygenScript<P, S>
 auto Script(lua_State* state) -> int;
 
 } // namespace oxygen::scripting::api

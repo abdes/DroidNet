@@ -13,8 +13,11 @@
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scripting/Api/Core/Events.h>
 #include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
 #include <Oxygen/Scripting/Api/Scene/Queries.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/Callback.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/ListenOptions.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Names.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
@@ -121,6 +124,18 @@ auto GetActiveCamera(const Asking& now, const Scene& self)
 //! Shows the scene through the camera of a node. Refused when it has none.
 auto SetActiveCamera(const Changing& now, const Scene& self, SceneNode& node)
   -> Result<void, Refusal>;
+
+//! Calls `callback` when anything in the scene says this. It gets the values of
+//! the message, and the node that has said it.
+auto On(const Asking& now, const Scene& self, const std::string& message,
+  const MessageCallback& callback, const std::optional<ListenOptions>& options)
+  -> Result<events::EventConnection, Mistake>;
+
+//! Calls `callback` the next time that anything in the scene says this, and
+//! never again.
+auto Once(const Asking& now, const Scene& self, const std::string& message,
+  const MessageCallback& callback, const std::optional<ListenOptions>& options)
+  -> Result<events::EventConnection, Mistake>;
 
 //! What makes the sky and the air, such as the fog.
 auto GetEnvironment(const Asking& now, const Scene& self) -> SceneEnvironment;

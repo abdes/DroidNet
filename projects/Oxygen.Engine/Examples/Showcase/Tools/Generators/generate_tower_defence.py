@@ -517,7 +517,10 @@ def build() -> tuple[Scene, Json]:
     scene.bind(
         bot,
         "bot",
+        path=("node", path),
         shell=of_model("Bot", "Shell"),
+        joint=of_model("Bot", "Joint"),
+        eye=of_model("Bot", "Eye"),
         bar_good=own("BarGood"),
         bar_bad=own("BarBad"),
     )
@@ -569,12 +572,11 @@ def build() -> tuple[Scene, Json]:
         stripes=of_model("Lighthouse", "Red"),
         gold=own("Gold"),
         flame=own("Flame"),
-        shell=of_model("Bot", "Shell"),
-        joint=of_model("Bot", "Joint"),
-        eye=of_model("Bot", "Eye"),
         ice=own("Ice"),
         snow=own("Snow"),
         entrance=("asset", "entrance.oscript"),
+        barrel_script=("asset", "barrel.oscript"),
+        powder=of_model("Lighthouse", "Red"),
         toggle_build=key("ToggleBuild"),
         take_spark=key("TakeSpark"),
         take_cannon=key("TakeCannon"),
@@ -739,9 +741,10 @@ SCRIPTS = (
     "lighthouse",
     "game",
     "effects",
-    # The others put these on a bot while they play.
+    # The others put these on something while they play.
     "frozen",
     "entrance",
+    "barrel",
 )
 
 

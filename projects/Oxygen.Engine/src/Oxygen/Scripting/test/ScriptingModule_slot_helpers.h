@@ -45,8 +45,9 @@ inline auto ToBytes(const std::string_view text) -> std::vector<uint8_t>
 inline auto MakeScriptAsset(const data::ScriptParameters& declarations = {})
   -> std::shared_ptr<const data::ScriptAsset>
 {
-  return std::make_shared<data::ScriptAsset>(
-    data::AssetKey {}, data::pak::scripting::ScriptAssetDesc {}, declarations);
+  return std::make_shared<data::ScriptAsset>(data::AssetKey {},
+    data::pak::scripting::ScriptAssetDesc {},
+    data::ScriptDeclarations { .params = declarations });
 }
 
 //! A scene whose node "script-node" has one slot running `executable`.

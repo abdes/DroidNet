@@ -32,19 +32,20 @@ about a function that does exist is switched off, and does not come back.
 
 ## What happens
 
-| #   | Situation                                                           | What the person sees                                                        |
-| --- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| K1  | A name of `oxygen` is misspelled                                    | An error at this name, and which one may be meant. A tool can put it there  |
-| K2  | A text is given where a number is needed                            | An error that says what is expected                                         |
-| K3  | A variable is never used, or a loop never runs                      | A warning                                                                   |
-| K4  | The script has an `end` too few                                     | Only this. Nothing else is checked until it can be read                     |
-| K5  | The programmer writes types nowhere                                 | Errors only where there is no doubt. What `self` is in a hook is known      |
-| K6  | The programmer writes `--!strict` in the first line                 | All that Luau finds                                                         |
-| K9  | A table names a setting that does not exist, such as `rnage`        | An error at this name, as in K1                                             |
-| K10 | A script sets what can only be read                                 | An error                                                                    |
-| K11 | It uses a function of Luau that no script has, such as `loadstring` | An error                                                                    |
-| K7  | Somebody adds a function to the engine                              | It is in the list with the next build. Without its type, it cannot be added |
-| K8  | The programmer uses a code editor that knows Luau                   | It completes names of `oxygen`, and shows the same errors while they type   |
+| #   | Situation                                                           | What the person sees                                                                                           |
+| --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| K1  | A name of `oxygen` is misspelled                                    | An error at this name, and which one may be meant. A tool can put it there                                     |
+| K2  | A text is given where a number is needed                            | An error that says what is expected                                                                            |
+| K3  | A variable is never used, or a loop never runs                      | A warning                                                                                                      |
+| K4  | The script has an `end` too few                                     | Only this. Nothing else is checked until it can be read                                                        |
+| K5  | The programmer writes types nowhere                                 | Errors only where there is no doubt. What `self` is in a hook is known                                         |
+| K6  | The programmer writes `--!strict` in the first line                 | All that Luau finds                                                                                            |
+| K9  | A table names a setting that does not exist, such as `rnage`        | An error at this name, as in K1                                                                                |
+| K10 | A script sets what can only be read                                 | An error                                                                                                       |
+| K11 | It uses a function of Luau that no script has, such as `loadstring` | An error                                                                                                       |
+| K7  | Somebody adds a function to the engine                              | It is in the list with the next build. Without its type, it cannot be added                                    |
+| K8  | The programmer uses a code editor that knows Luau                   | It completes names of `oxygen`, and shows the same errors while they type                                      |
+| K12 | A script sets a state, or says a message, that it does not declare  | An error at this name, as in K1, by [the check of declarations](script-declarations.md#what-the-checker-knows) |
 
 ## The idea
 
@@ -235,7 +236,8 @@ The code departs from this design in these places:
 ## Limits
 
 - **One file at a time** is checked. What another file does to `_G` is not
-  known.
+  known. What the others declare is, when a tool
+  [hands it over](script-declarations.md#known-names).
 - **Very large scripts** can be too much for the checker. It says so, with
   `S0510`, and other type errors can be missing.
 

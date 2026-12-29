@@ -8,22 +8,19 @@
 #include <array>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <string_view>
 
 #include <fmt/format.h>
 #include <lua.h>
 
-#include <Oxygen/Core/PhaseRegistry.h>
 #include <Oxygen/Scripting/Api/Core/Events.h>
 #include <Oxygen/Scripting/Api/Core/Generated.Events.h>
 #include <Oxygen/Scripting/Api/Core/Handles.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Conversion.h>
-#include <Oxygen/Scripting/Bindings/Bridge/Listening.h>
+#include <Oxygen/Scripting/Bindings/Bridge/Listening.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
-#include <Oxygen/Scripting/Bindings/ScriptPhase.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/ListenOptions.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
 
@@ -35,9 +32,7 @@ namespace {
 
   constexpr int kEvent = 1;
   constexpr int kCallback = 2;
-  constexpr int kPayload = 2;
   constexpr int kOptions = 3;
-  constexpr int kNoPayload = 0;
 
   //! The argument \p name, which has to have \p type.
   auto CheckArgument(lua_State* state, const char* where, const int position,
@@ -64,52 +59,35 @@ namespace {
     return name;
   }
 
-  //! Checks that the options have no other names than \p known.
-  auto CheckOptions(lua_State* state, const char* where,
-    const std::span<const std::string_view> known) -> void
+  //! What a script says of itself is no event of the engine.
+  auto IsOfTheEngine(const std::string_view event) -> bool
   {
-    if (lua_isnoneornil(state, kOptions)) {
-      return;
-    }
-    CheckArgument(state, where, kOptions, "options", LUA_TTABLE, "a table");
-    lua_pushnil(state);
-    while (lua_next(state, kOptions) != 0) {
-      const auto key = bridge::StackValue { state, -2 };
-      const auto name = key.Is(LUA_TSTRING) ? key.Text() : key.TypeName();
-      if (!std::ranges::contains(known, name)) {
-        bridge::RaiseMistake(state, where,
-          bridge::Within(
-            "options", bridge::UnknownName(name, "an option", known)));
-      }
-      lua_pop(state, 1);
-    }
-  }
-
-  //! The `phase` of the options, or nothing when a script has left it out.
-  auto PhaseOption(lua_State* state, const char* where)
-    -> std::optional<core::PhaseId>
-  {
-    if (lua_isnoneornil(state, kOptions)) {
-      return std::nullopt;
-    }
-    lua_getfield(state, kOptions, "phase");
-    const auto value = bridge::StackValue { state, -1 };
-    if (value.IsNil()) {
-      lua_pop(state, 1);
-      return std::nullopt;
-    }
-    const auto phase = bridge::ReadPhase(value);
-    if (!phase) {
-      bridge::RaiseMistake(state, where,
-        bridge::Within("options", bridge::Within("phase", phase.error())));
-    }
-    lua_pop(state, 1);
-    return *phase;
+    constexpr auto kPrefixes = std::to_array<std::string_view>({
+      "app.",
+      "frame.",
+      "input.",
+      "scene.",
+      "render.",
+      "physics.",
+    });
+    return std::ranges::any_of(
+      kPrefixes, [event](const std::string_view prefix) -> bool {
+        return event.starts_with(prefix);
+      });
   }
 
   auto Listen(lua_State* state, const char* where, const bool once) -> int
   {
     const auto name = CheckEventName(state, where);
+    if (!IsOfTheEngine(name)) {
+      bridge::RaiseMistake(state, where,
+        {
+          .subject = "event",
+          .message = fmt::format("is no event of the engine: '{}'. What a "
+                                 "script says is heard with 'node:on'",
+            name),
+        });
+    }
     CheckArgument(
       state, where, kCallback, "callback", LUA_TFUNCTION, "a function");
     const auto given = bridge::Conversion<std::optional<ListenOptions>>::Read(
@@ -133,23 +111,6 @@ namespace {
     return 1;
   }
 
-  //! The engine alone tells of what happens in it.
-  auto IsOfTheEngine(const std::string_view event) -> bool
-  {
-    constexpr auto kPrefixes = std::to_array<std::string_view>({
-      "app.",
-      "frame.",
-      "input.",
-      "scene.",
-      "render.",
-      "physics.",
-    });
-    return std::ranges::any_of(
-      kPrefixes, [event](const std::string_view prefix) -> bool {
-        return event.starts_with(prefix);
-      });
-  }
-
   auto SetCount(lua_State* state, const char* field, const std::uint64_t count)
     -> void
   {
@@ -167,27 +128,6 @@ auto On(lua_State* state) -> int
 auto Once(lua_State* state) -> int
 {
   return Listen(state, kEventsOnce.full_name, true);
-}
-
-auto Emit(lua_State* state) -> int
-{
-  const auto* const where = kEventsEmit.full_name;
-  const auto name = CheckEventName(state, where);
-  if (IsOfTheEngine(name)) {
-    bridge::RaiseMistake(state, where,
-      {
-        .subject = "event",
-        .message
-        = fmt::format("cannot be '{}', which only the engine emits", name),
-      });
-  }
-  CheckOptions(state, where, std::to_array<std::string_view>({ "phase" }));
-  const auto named = PhaseOption(state, where);
-  const auto phase = named ? bindings::NameOfPhase(*named)
-                           : bindings::GetActiveEventPhase(state);
-  const int payload = lua_isnoneornil(state, kPayload) ? kNoPayload : kPayload;
-  bindings::QueueEngineEventWithPayload(state, name, phase, payload);
-  return 0;
 }
 
 auto ListenerCount(lua_State* state) -> int

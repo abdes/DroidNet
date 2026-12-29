@@ -20,6 +20,18 @@ static_assert(bridge::IsParameter<api::kSceneSceneQueryScope, 1>,
   "'node' of Scope is a OrNil<SceneNode>, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSceneQueryScope>,
   "Scope returns a SceneQuery, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneQueryHearing, 0>,
+  "'self' of Hearing is a SceneQuery, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneQueryHearing, 1>,
+  "'message' of Hearing is a std::string, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSceneQueryHearing>,
+  "Hearing returns a SceneQuery, which scripts cannot get. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneQueryWithState, 0>,
+  "'self' of WithState is a SceneQuery, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsParameter<api::kSceneSceneQueryWithState, 1>,
+  "'state' of WithState is a std::string, which scripts cannot give. Use a type that has a conversion, or write one");
+static_assert(bridge::IsAnswer<api::kSceneSceneQueryWithState>,
+  "WithState returns a SceneQuery, which scripts cannot get. Use a type that has a conversion, or write one");
 static_assert(bridge::IsParameter<api::kSceneSceneQueryFirst, 0>,
   "'self' of First is a SceneQuery, which scripts cannot give. Use a type that has a conversion, or write one");
 static_assert(bridge::IsAnswer<api::kSceneSceneQueryFirst>,

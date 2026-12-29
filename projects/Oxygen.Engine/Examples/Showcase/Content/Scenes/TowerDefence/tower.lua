@@ -3,10 +3,13 @@
 -- balls hit all that stand together. The tower of frost is one of sparks in ice, and puts
 -- the script `frozen` on what it hits.
 --
--- The game keeps the kind and the level of each tower in `_G.td.towers`, by its node.
+-- It knows nothing of bots. It aims at whatever walks along a way and can be hit, and
+-- tells it that it is. A ball tells all that stand near, whatever they are.
 
 local Tower = oxygen.script {
   params = {
+    kind = oxygen.param.string { default = "spark", options = { "spark", "cannon", "frost" } },
+    worth = oxygen.param.int { description = "What it has cost" },
     spark = oxygen.param.asset { kind = "material",
       description = "What a spark wears" },
     ball = oxygen.param.asset { kind = "material",
@@ -15,6 +18,16 @@ local Tower = oxygen.script {
       description = "What a ball of frost wears" },
     frozen = oxygen.param.asset { kind = "script",
       description = "What a ball of frost puts on a bot" },
+  },
+  state = {
+    level = oxygen.param.int { default = 1 },
+    worth = oxygen.param.int { description = "What it has cost, with all that made it better" },
+  },
+  hears = { improve = { cost = oxygen.param.int {} } },
+  says = {
+    built = {},
+    better = {},
+    blast = { place = oxygen.param.vec3 {}, radius = oxygen.param.float {} },
   },
 }
 
@@ -52,18 +65,27 @@ local SPARK_SPEED = 21.0
 local BALL = { seconds = 0.65, height = 2.6 }
 local RISE_SECONDS = 0.4
 local KICK_SECONDS = 0.18
+local THINGS = scene:query("Root/Field/*"):hearing("hit")
+local WALKERS = THINGS:with_state("along")
 
 function Tower:on_start()
   local parent = self.node.parent
   self.is_playing = parent ~= nil and parent.name == "Field"
   self.head = scene:query("**/Head"):scope(self.node):first()
   self.age, self.pause, self.spin, self.yaw = 0.0, 0.0, math.random() * 6.0, 0.0
-  self.level, self.since_level = 1, 0.0
+  self.since_level = 0.0
   self.shots = {}
+  self.state.worth = self.params.worth
+  if self.is_playing then
+    self:say("built")
+  end
 end
 
-function Tower:record()
-  return self.is_playing and _G.td and _G.td.towers[self.node]
+function Tower:on_improve(improve)
+  self.state.level += 1
+  self.state.worth += improve.cost
+  self.since_level = 0.0
+  self:say("better")
 end
 
 -- The bots that it can reach, the one that is furthest along first. Frost takes those
@@ -71,37 +93,28 @@ end
 function Tower:find_targets(kind, reach, most)
   local here = self.node.local_position
   local found = {}
-  for node, bot in _G.td.bots do
-    local seen = if bot.is_sneaky and bot.health == bot.full_health
-      then reach * SNEAKY_REACH else reach
-    if bot.health > 0.0 and node:is_alive()
-      and vector.magnitude(node.local_position - here) < seen then
-      table.insert(found, { node = node, bot = bot })
+  for _, node in WALKERS:all() do
+    local bot = node.state
+    local seen = if bot.is_hidden then reach * SNEAKY_REACH else reach
+    if bot.health > 0.0 and vector.magnitude(node.local_position - here) < seen then
+      table.insert(found, { node = node, along = bot.along, pace = bot.pace })
     end
   end
   table.sort(found, function(a, b)
-    if kind == "frost" and a.bot.pace ~= b.bot.pace then
-      return a.bot.pace > b.bot.pace
+    if kind == "frost" and a.pace ~= b.pace then
+      return a.pace > b.pace
     end
-    return a.bot.along > b.bot.along
+    return a.along > b.along
   end)
   return found, math.min(most, #found)
 end
 
-local function hurt(bot, harm)
-  bot.health -= harm
-  bot.is_hit = true
-end
-
 function Tower:on_gameplay(dt)
-  local record = self:record()
-  if not record then
+  if not self.is_playing then
     return
   end
-  if record.level ~= self.level then
-    self.level, self.since_level = record.level, 0.0
-  end
-  local can = ABILITIES[record.kind][record.level]
+  local kind, level = self.params.kind, self.state.level
+  local can = ABILITIES[kind][level]
   self.age += dt
   self.since_level += dt
   self.pause -= dt
@@ -109,13 +122,13 @@ function Tower:on_gameplay(dt)
   -- It comes out of the ground, swings a little, and grows with each level.
   local rise = math.min(1.0, self.age / RISE_SECONDS)
   local swing = 0.22 * math.exp(-6.0 * self.since_level) * math.cos(18.0 * self.since_level)
-  local size = SIZES[record.level]
+  local size = SIZES[level]
   self.node.local_scale = vec3(size * (1.0 - 0.5 * swing), size * (1.0 - 0.5 * swing),
     size * (1.0 - (1.0 - rise) ^ 3 * 0.9 + swing))
 
   local since_shot = can.pause - self.pause
   local kick = math.clamp(1.0 - since_shot / KICK_SECONDS, 0.0, 1.0)
-  if record.kind ~= "cannon" then
+  if kind ~= "cannon" then
     self.spin += dt * (if self.pause > 0.0 then 6.0 else 1.2)
     self.head.local_rotation = turned(0.0, 0.0, self.spin)
     self.head.local_scale = vector.one * (1.0 + 0.7 * kick)
@@ -154,12 +167,8 @@ function Tower:fly(spark, dt)
     return
   end
   spark.is_done = true
-  local bot = _G.td.bots[spark.target]
-  if bot then
-    hurt(bot, spark.harm)
-    if spark.kind == "frost" then
-      self:freeze(spark.target, spark.can)
-    end
+  if spark.target:tell("hit", { harm = spark.harm }) and spark.kind == "frost" then
+    self:freeze(spark.target, spark.can)
   end
 end
 
@@ -187,24 +196,23 @@ function Tower:fall(ball)
     return
   end
   ball.is_done = true
-  for node, bot in _G.td.bots do
-    if bot.health > 0.0 and node:is_alive()
-      and vector.magnitude(node.local_position - ball.goal) < ball.blast then
-      hurt(bot, ball.harm)
+  for _, thing in THINGS:all() do
+    if vector.magnitude(thing.local_position - ball.goal) < ball.blast then
+      thing:tell("hit", { harm = ball.harm })
     end
   end
-  oxygen.events.emit("td.blast", { place = ball.goal, radius = ball.blast })
+  self:say("blast", { place = ball.goal, radius = ball.blast })
 end
 
-function Tower:shoot(record, can, target)
-  local kind, size = record.kind, SIZES[record.level]
+function Tower:shoot(can, target)
+  local kind, size = self.params.kind, SIZES[self.state.level]
   local from = self.node.local_position + vec3(0.0, 0.0, LOOKS[kind].top * size)
   local shot = { kind = kind, age = 0.0, harm = can.harm, blast = can.blast, can = can,
-    target = target.node, from = from, goal = from }
+    target = target, from = from, goal = from }
   if kind == "cannon" then
     -- To where the bot is when the ball lands.
-    shot.goal = _G.td.on_path(math.min(_G.td.path_length - 0.1,
-      target.bot.along + target.bot.speed * BALL.seconds))
+    local bot = target.state
+    shot.goal = target.local_position + bot.ahead * (bot.speed * bot.pace * BALL.seconds)
     local way = shot.goal - from
     self.aim = math.atan2(way.x, -way.y)
   end
@@ -224,12 +232,12 @@ function Tower:shoot(record, can, target)
 end
 
 function Tower:on_scene_mutation()
-  local record = self:record()
-  if not record then
+  if not self.is_playing then
     return
   end
+  local kind = self.params.kind
   if not self.light then
-    self.light = self.head:attach_point_light({ color_rgb = LOOKS[record.kind].color,
+    self.light = self.head:attach_point_light({ color_rgb = LOOKS[kind].color,
       luminous_flux_lm = 0.0, range = 8.0, casts_shadows = false })
   end
   for index = #self.shots, 1, -1 do
@@ -239,10 +247,10 @@ function Tower:on_scene_mutation()
     end
   end
   if self.pause <= 0.0 and self.age > RISE_SECONDS then
-    local can = ABILITIES[record.kind][record.level]
-    local targets, count = self:find_targets(record.kind, can.reach, can.shots or 1)
+    local can = ABILITIES[kind][self.state.level]
+    local targets, count = self:find_targets(kind, can.reach, can.shots or 1)
     for index = 1, count do
-      self:shoot(record, can, targets[index])
+      self:shoot(can, targets[index].node)
     end
     if count > 0 then
       self.pause = can.pause

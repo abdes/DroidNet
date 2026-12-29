@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -170,17 +172,14 @@ namespace {
     return { .subject = {}, .message = fmt::format("must be {}", kind) };
   }
 
-  auto NotDeclared(const data::ScriptAsset& script, const std::string_view name)
-    -> Mistake
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): both are texts.
+  auto NotDeclared(const std::string_view name, const std::string_view what,
+    const std::vector<std::string_view>& declared) -> Mistake
   {
-    auto names = std::vector<std::string_view> {};
-    for (const auto entry : script.Parameters()) {
-      names.push_back(entry.key);
-    }
-    const auto meant = FindSimilarName(name, names);
+    const auto meant = FindSimilarName(name, declared);
     return {
       .subject = {},
-      .message = fmt::format("is not a parameter of the script{}",
+      .message = fmt::format("is not {}{}", what,
         meant.empty() ? "" : fmt::format(". Did you mean '{}'?", meant)),
     };
   }
@@ -192,8 +191,66 @@ auto ToSlotValue(const data::ScriptAsset& script, const std::string_view name,
 {
   const auto declared = script.TryGetParameter(name);
   if (!declared) {
-    return Err(NotDeclared(script, name));
+    auto names = std::vector<std::string_view> {};
+    for (const auto entry : script.Parameters()) {
+      names.push_back(entry.key);
+    }
+    return Err(NotDeclared(name, "a parameter of the script", names));
   }
+  return Fit(declared->get(), given, owner);
+}
+
+auto ToMessageValues(const data::ScriptMessage& declared,
+  const GivenParams& given, const SceneNode& owner)
+  -> Result<MessageValues, Mistake>
+{
+  const auto within = [](const std::string& name, Mistake mistake) -> Mistake {
+    mistake.subject = mistake.subject.empty()
+      ? "values." + name
+      : "values." + name + "." + mistake.subject;
+    return mistake;
+  };
+  for (const auto& [name, _] : given.Entries()) {
+    if (std::ranges::contains(
+          declared.values, name, &data::ScriptMessageValue::name)) {
+      continue;
+    }
+    auto names = std::vector<std::string_view> {};
+    for (const auto& value : declared.values) {
+      names.push_back(value.name);
+    }
+    return Err(within(name,
+      NotDeclared(name, fmt::format("a value of '{}'", declared.name), names)));
+  }
+  auto values = MessageValues {};
+  values.reserve(declared.values.size());
+  for (const auto& value : declared.values) {
+    const auto entry = std::ranges::find(
+      given.Entries(), value.name, &GivenParams::Entry::first);
+    if (entry == given.Entries().end()) {
+      if (!value.has_default) {
+        return Err(within(value.name,
+          {
+            .subject = {},
+            .message = fmt::format("must be given with '{}'", declared.name),
+          }));
+      }
+      values.emplace_back(
+        value.name, SlotValue { .value = value.usual, .node = {} });
+      continue;
+    }
+    auto fitting = Fit(value.usual, entry->second, owner);
+    if (!fitting) {
+      return Err(within(value.name, std::move(fitting).error()));
+    }
+    values.emplace_back(value.name, *std::move(fitting));
+  }
+  return Ok(std::move(values));
+}
+
+auto Fit(const data::ScriptParam& declared, const GivenValue& given,
+  const SceneNode& owner) -> Result<SlotValue, Mistake>
+{
   return std::visit(
     [&]<typename T>(const T& usual) -> Result<SlotValue, Mistake> {
       if constexpr (std::is_same_v<T, data::ScriptNodeParam>) {
@@ -219,7 +276,7 @@ auto ToSlotValue(const data::ScriptAsset& script, const std::string_view name,
         return Ok(SlotValue { .value = *std::move(value), .node = {} });
       }
     },
-    declared->get());
+    declared);
 }
 
 auto Assign(SceneNode& node, const SceneNode::Scripting::Slot& slot,

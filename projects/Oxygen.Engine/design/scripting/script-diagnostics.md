@@ -128,15 +128,15 @@ same script for everybody, on every machine. Lines and columns count from 1.
 
 ### The codes
 
-| Codes | Family               | Who finds it                                                                                      |
-| ----- | -------------------- | ------------------------------------------------------------------------------------------------- |
-| S01xx | Syntax               | The Luau parser                                                                                   |
-| S02xx | Compiling            | The Luau compiler, and the [service](starting-scripts.md#compiling)                               |
-| S03xx | Declarations         | The [rules for parameters](script-parameters.md#the-declaration)                                  |
-| S04xx | Advice               | The Luau linter. The last two digits are those of Luau                                            |
-| S05xx | Types                | The Luau [type checker](checking-scripts.md)                                                      |
-| S06xx | Putting it on a node | [Attachment](starting-scripts.md), a [reload](reloading-scripts.md), and the start of an instance |
-| S07xx | Running              | A hook, a listener or the file itself                                                             |
+| Codes | Family               | Who finds it                                                                                                                                                       |
+| ----- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S01xx | Syntax               | The Luau parser                                                                                                                                                    |
+| S02xx | Compiling            | The Luau compiler, and the [service](starting-scripts.md#compiling)                                                                                                |
+| S03xx | Declarations         | The [rules for parameters](script-parameters.md#the-declaration), and for [what else a script declares](script-declarations.md#the-declaration) and how it uses it |
+| S04xx | Advice               | The Luau linter. The last two digits are those of Luau                                                                                                             |
+| S05xx | Types                | The Luau [type checker](checking-scripts.md)                                                                                                                       |
+| S06xx | Putting it on a node | [Attachment](starting-scripts.md), a [reload](reloading-scripts.md), and the start of an instance                                                                  |
+| S07xx | Running              | A hook, a listener or the file itself                                                                                                                              |
 
 Every code has a title and a short explanation in the catalogue. A tool can show
 it when somebody asks "what does this mean?". A code that is not needed any more

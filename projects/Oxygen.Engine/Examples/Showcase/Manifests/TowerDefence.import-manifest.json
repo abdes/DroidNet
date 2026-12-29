@@ -233,6 +233,15 @@
       "script_storage": "external"
     },
     {
+      "id": "/Showcase/Scenes/TowerDefence/barrel.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/TowerDefence/barrel.lua",
+      "virtual_path": "/Showcase/Scenes/TowerDefence/barrel.oscript",
+      "name": "tower_defence_barrel",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
       "id": "/Showcase/Scenes/TowerDefence/tower_defence.input",
       "type": "input",
       "source": "/Showcase/Scenes/TowerDefence/tower_defence.input.json",
@@ -333,9 +342,26 @@
           "execution_order": 0,
           "params": [
             {
+              "key": "path",
+              "type": "node",
+              "value": {
+                "node": 6
+              }
+            },
+            {
               "key": "shell",
               "type": "asset",
               "value": "../../Models/TowerDefence/Bot.glb/Shell.omat"
+            },
+            {
+              "key": "joint",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Bot.glb/Joint.omat"
+            },
+            {
+              "key": "eye",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Bot.glb/Eye.omat"
             },
             {
               "key": "bar_good",
@@ -588,21 +614,6 @@
               "value": "Flame.omat"
             },
             {
-              "key": "shell",
-              "type": "asset",
-              "value": "../../Models/TowerDefence/Bot.glb/Shell.omat"
-            },
-            {
-              "key": "joint",
-              "type": "asset",
-              "value": "../../Models/TowerDefence/Bot.glb/Joint.omat"
-            },
-            {
-              "key": "eye",
-              "type": "asset",
-              "value": "../../Models/TowerDefence/Bot.glb/Eye.omat"
-            },
-            {
               "key": "ice",
               "type": "asset",
               "value": "Ice.omat"
@@ -616,6 +627,16 @@
               "key": "entrance",
               "type": "asset",
               "value": "entrance.oscript"
+            },
+            {
+              "key": "barrel_script",
+              "type": "asset",
+              "value": "barrel.oscript"
+            },
+            {
+              "key": "powder",
+              "type": "asset",
+              "value": "../../Models/TowerDefence/Lighthouse.glb/Red.omat"
             },
             {
               "key": "toggle_build",
@@ -690,6 +711,7 @@
         "/Showcase/Scenes/TowerDefence/effects.oscript",
         "/Showcase/Scenes/TowerDefence/frozen.oscript",
         "/Showcase/Scenes/TowerDefence/entrance.oscript",
+        "/Showcase/Scenes/TowerDefence/barrel.oscript",
         "/Showcase/Scenes/TowerDefence/tower_defence.input"
       ]
     }

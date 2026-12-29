@@ -9,8 +9,8 @@ local function bench(name, run, per_frame)
 end
 
 function script.on_start(_self)
-  oxygen.events.emit("bench.add", { module = "Core", benchmarks = benchmarks },
-    { phase = "gameplay" })
+  _G.benchmarks = _G.benchmarks or {}
+  _G.benchmarks.Core = benchmarks
 end
 
 bench("empty loop", function(count)
@@ -173,16 +173,16 @@ end)
 -- events, param and log
 
 local function ignore() end
-local listener = events.on("bench.heard", ignore)
+local listener = events.on("app.unheard", ignore)
 
 bench("events.listener_count(event)", function(count)
   for _ = 1, count do
-    events.listener_count("bench.heard")
+    events.listener_count("app.unheard")
   end
 end)
 bench("events.stats(event)", function(count)
   for _ = 1, count do
-    events.stats("bench.heard")
+    events.stats("app.unheard")
   end
 end)
 bench("EventConnection.connected", function(count)
@@ -190,13 +190,6 @@ bench("EventConnection.connected", function(count)
     local _ = listener.connected
   end
 end)
-bench("events.emit(event, payload, options)", function(count)
-  -- In a phase that has been, so each frame hears those of the one before.
-  local options = { phase = "frame_start" }
-  for _ = 1, count do
-    events.emit("bench.unheard", 1, options)
-  end
-end, 20000)
 bench("param.float(options)", function(count)
   local options = { default = 1 }
   for _ = 1, count do

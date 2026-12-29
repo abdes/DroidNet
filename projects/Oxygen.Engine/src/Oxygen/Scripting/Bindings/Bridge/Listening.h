@@ -47,6 +47,44 @@ template <typename Value> struct Conversion<api::Callback<Value>> {
   }
 };
 
+//! Reads a function whose arguments only the declaration of a script knows.
+template <typename CallbackType>
+auto ReadCallback(const StackValue& value) -> ReadResult<CallbackType>
+{
+  if (!value.Is(LUA_TFUNCTION)) {
+    return Err(WrongType(value, "a function"));
+  }
+  return Ok(CallbackType { value.Index() });
+}
+
+template <> struct Conversion<api::MessageCallback> {
+  static auto Read(const StackValue& value) -> ReadResult<api::MessageCallback>
+  {
+    return ReadCallback<api::MessageCallback>(value);
+  }
+
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "(message: any, who: SceneNode) -> ()";
+  }
+};
+
+template <> struct Conversion<api::ChangeCallback> {
+  static auto Read(const StackValue& value) -> ReadResult<api::ChangeCallback>
+  {
+    return ReadCallback<api::ChangeCallback>(value);
+  }
+
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "(value: any, who: SceneNode) -> ()";
+  }
+};
+
 //! Reads a phase as scripts call it, such as `gameplay`.
 inline auto ReadPhase(const StackValue& value) -> ReadResult<core::PhaseId>
 {
@@ -119,6 +157,47 @@ private:
       return std::nullopt;
     }
     return UnknownName(name, "an option", std::array { kPhase, kPriority });
+  }
+};
+
+template <> struct Conversion<api::SendOptions> {
+  static constexpr auto kPhase = std::string_view { "phase" };
+
+  static auto Read(const StackValue& value) -> ReadResult<api::SendOptions>
+  {
+    if (!value.Is(LUA_TTABLE)) {
+      return Err(WrongType(value, "a table"));
+    }
+    auto* const state = value.State();
+    auto options = api::SendOptions {};
+    lua_pushnil(state);
+    while (lua_next(state, value.Index()) != 0) {
+      const auto key = StackValue { state, -2 };
+      const auto name = key.Is(LUA_TSTRING) ? key.Text() : key.TypeName();
+      const auto phase = ReadPhase(StackValue { state, -1 });
+      auto mistake = std::optional<api::Mistake> {};
+      if (name != kPhase) {
+        mistake = UnknownName(name, "an option", std::array { kPhase });
+      } else if (!phase) {
+        mistake = Within(name, phase.error());
+      } else {
+        options.phase = *phase;
+      }
+      if (mistake) {
+        lua_pop(state, 2); // key and value
+        return Err(*std::move(mistake));
+      }
+      lua_pop(state, 1); // value
+    }
+    return Ok(options);
+  }
+
+  //! `Core/Events.h` defines it.
+  // NOLINTNEXTLINE(modernize-use-string-view): the others have to make it.
+  static auto Describe(TypeDefinitions& /*types*/, Origin /*origin*/)
+    -> std::string
+  {
+    return "EventSendOptions";
   }
 };
 

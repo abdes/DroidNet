@@ -523,6 +523,26 @@ auto ScriptingModule::RunText(const std::string& text) -> CommandResult
 
 //=== The rest of the machine ===-------------------------------------------//
 
+namespace {
+
+  //! What stands behind the name of an event that is about a thing.
+  auto HowItIsHeard(const bindings::EventKind kind) -> std::string_view
+  {
+    switch (kind) {
+    case bindings::EventKind::kEverybody:
+      return "";
+    case bindings::EventKind::kTold:
+      return " (told to a thing)";
+    case bindings::EventKind::kSaid:
+      return " (said by a thing)";
+    case bindings::EventKind::kChanged:
+      return " (a state that changes)";
+    }
+    return "";
+  }
+
+} // namespace
+
 auto ScriptingModule::EventsText(const std::string_view name) const
   -> std::string
 {
@@ -530,7 +550,8 @@ auto ScriptingModule::EventsText(const std::string_view name) const
   auto text = std::string {};
   auto rows = std::size_t { 0 };
   for (const auto& event : bindings::ListEvents(lua_state_)) {
-    const auto name_of_event = input_event_bridge_.EventText(event.name);
+    const auto name_of_event = input_event_bridge_.EventText(event.name)
+      + std::string(HowItIsHeard(event.kind));
     if (!InSmallLetters(name_of_event).contains(wanted)) {
       continue;
     }

@@ -25,6 +25,22 @@ inline constexpr auto kSceneSceneQueryScope
       .comment = "The same query, but only below `node`. More calls add more places. A node that is gone, or nil, has nothing below it.",
     };
 
+inline constexpr auto kSceneSceneQueryHearing
+  = FunctionNames<For<const oxygen::scripting::api::scene::SceneQuery &>(&oxygen::scripting::api::scene::Hearing)> {
+      .name = "hearing",
+      .full_name = "SceneQuery:hearing",
+      .parameters = { "self", "message" },
+      .comment = "The same query, but only for nodes with a script that hears this message, such as all that can be hit.",
+    };
+
+inline constexpr auto kSceneSceneQueryWithState
+  = FunctionNames<For<const oxygen::scripting::api::scene::SceneQuery &>(&oxygen::scripting::api::scene::WithState)> {
+      .name = "with_state",
+      .full_name = "SceneQuery:with_state",
+      .parameters = { "self", "state" },
+      .comment = "The same query, but only for nodes with a script that has this state.",
+    };
+
 inline constexpr auto kSceneSceneQueryFirst
   = FunctionNames<For<const oxygen::scripting::api::scene::SceneQuery &>(&oxygen::scripting::api::scene::First)> {
       .name = "first",
@@ -62,6 +78,8 @@ struct SceneQueries {
   static constexpr const char* kPath = "scene";
   static constexpr auto kMembers = std::tuple {
     Function<kSceneSceneQueryScope> {},
+    Function<kSceneSceneQueryHearing> {},
+    Function<kSceneSceneQueryWithState> {},
     Function<kSceneSceneQueryFirst> {},
     Function<kSceneSceneQueryAll> {},
     Function<kSceneSceneQueryCount> {},

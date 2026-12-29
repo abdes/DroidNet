@@ -141,12 +141,15 @@ Each hook gets the instance as `self`:
 | ------------- | --------------------------------------------------------------------------------------------------------- |
 | `self.node`   | The node that has the slot                                                                                |
 | `self.params` | The [values](script-parameters.md#reading-the-values) of its parameters, to read                          |
+| `self.state`  | What it [shows to others](script-declarations.md#state), to read and to set                               |
+| `self:say()`  | Tells about itself, to [whoever listens](script-declarations.md#saying-something)                         |
 | `self.script` | Itself, as [others have it](scene-scripting-api.md#scripts-on-nodes): `self.script:remove()` takes it off |
 | Any other     | The script's own. The engine does not look at it                                                          |
 
 ### Hooks
 
-All of them are optional.
+All of them are optional. A script also has a function `on_<name>` for each
+message that it [hears](script-declarations.md#telling-a-thing-something).
 
 | Hook                            | When                                                                           | `dt`                               |
 | ------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
@@ -285,8 +288,8 @@ The code departs from this design in these places:
   endless loop.
 - **Values that are changed** are seen when the script reads them. A script that
   copies the speed in `on_start` keeps the copy.
-- **Scripts talk** through events, and through values in `_G`. An instance has
-  no way to reach the `self` of another one.
+- **Scripts talk** through what they [declare](script-declarations.md). An
+  instance has no way to reach the `self` of another one.
 
 ## Reference
 

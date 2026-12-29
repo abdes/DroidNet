@@ -18,9 +18,10 @@ function Frozen:on_start()
 end
 
 function Frozen:on_gameplay(dt)
-  local record = _G.td.bots[self.node]
-  if record then
-    record.pace = self.params.pace
+  -- A better tower makes it slower while it is frozen.
+  if self.pace ~= self.params.pace then
+    self.pace = self.params.pace
+    self.node:tell("slow", { pace = self.pace })
   end
   self.age += dt
   if self.age >= self.params.seconds then
@@ -29,10 +30,7 @@ function Frozen:on_gameplay(dt)
 end
 
 function Frozen:on_destroy()
-  local record = _G.td.bots[self.node]
-  if record then
-    record.pace = 1.0
-  end
+  self.node:tell("slow", { pace = 1.0 })
   self.node:surfaces().tint = vector.one
 end
 

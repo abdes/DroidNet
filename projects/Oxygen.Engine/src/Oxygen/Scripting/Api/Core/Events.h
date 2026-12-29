@@ -39,8 +39,9 @@ inline constexpr LuauType kEventListenOptions {
   .definition = "{ phase: string?, priority: number? }",
 };
 
-inline constexpr LuauType kEventEmitOptions {
-  .name = "EventEmitOptions",
+//! In which phase a message is heard. Without one, it is the present phase.
+inline constexpr LuauType kEventSendOptions {
+  .name = "EventSendOptions",
   .definition = "{ phase: string? }",
 };
 
@@ -50,19 +51,17 @@ inline constexpr LuauType kEventStats {
                 "dropped: number }",
 };
 
-//! Calls `callback` with each event that has this name.
+//! Calls `callback` with each event of the engine that has this name, such as
+//! `frame.start`. What a script says is heard with `node:on`.
 //! \luau (event: string, callback: (payload: any) -> (),
 //!   options: EventListenOptions?) -> EventConnection
 auto On(lua_State* state) -> int;
 
-//! Calls `callback` with the next event that has this name, and never again.
+//! Calls `callback` with the next event of the engine that has this name, and
+//! never again.
 //! \luau (event: string, callback: (payload: any) -> (),
 //!   options: EventListenOptions?) -> EventConnection
 auto Once(lua_State* state) -> int;
-
-//! Tells all listeners of this name, the next time that the phase comes.
-//! \luau (event: string, payload: any?, options: EventEmitOptions?) -> ()
-auto Emit(lua_State* state) -> int;
 
 //! How many listeners an event has, in all phases.
 //! \luau (event: string) -> number

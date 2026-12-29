@@ -63,6 +63,39 @@ using ScriptParam = std::variant<bool, int32_t, float, Vec2, Vec3, Vec4,
 //! order.
 using ScriptParameters = std::vector<std::pair<std::string, ScriptParam>>;
 
+//! A value that belongs to a message.
+struct ScriptMessageValue {
+  std::string name;
+  //! Its type, and what it is when nobody gives it.
+  ScriptParam usual;
+  //! Without a default, the value must be given.
+  bool has_default = false;
+
+  auto operator==(const ScriptMessageValue&) const -> bool = default;
+};
+
+//! A message that a script hears or says.
+struct ScriptMessage {
+  std::string name;
+  std::vector<ScriptMessageValue> values;
+
+  auto operator==(const ScriptMessage&) const -> bool = default;
+};
+
+//! What others can do with a script, each in declaration order.
+struct ScriptDeclarations {
+  //! What others set and the script reads.
+  ScriptParameters params;
+  //! What the script sets and others read, with the value that it starts with.
+  ScriptParameters state;
+  //! What others can tell the script.
+  std::vector<ScriptMessage> hears;
+  //! What the script tells about itself.
+  std::vector<ScriptMessage> says;
+
+  auto operator==(const ScriptDeclarations&) const -> bool = default;
+};
+
 //! Returns the key of a cooked script parameter record.
 /*!
  @param strings The string table of the descriptor that holds the record.
@@ -82,7 +115,7 @@ OXGN_DATA_NDAPI auto ToScriptParam(
   const pak::scripting::ScriptParamRecord& record,
   const DescriptorStrings& strings) -> std::optional<ScriptParam>;
 
-//! Reads the parameter declarations of a cooked script descriptor.
+//! Reads the declarations of a cooked script descriptor.
 /*!
  The declarations are the last records before the descriptor's string table.
 
@@ -95,12 +128,21 @@ OXGN_DATA_NDAPI auto ToScriptParam(
    string table, `kSizeMismatch` for bytes between the records and the string
    table, or `kInvalidValue` for a declaration its format does not define.
 */
-OXGN_DATA_NDAPI auto ReadScriptParamDeclarations(
-  std::span<const std::byte> records,
+OXGN_DATA_NDAPI auto ReadScriptDeclarations(std::span<const std::byte> records,
   const pak::scripting::ScriptDataTable& table)
-  -> std::vector<pak::scripting::ScriptParamRecord>;
+  -> std::vector<pak::scripting::ScriptDeclarationRecord>;
 
-//! Decodes cooked parameter declarations.
+//! Decodes cooked declarations.
+/*!
+ @param strings The string table of the descriptor that holds the records.
+ @throw std::invalid_argument if a declaration has an invalid name or value,
+   or a value of a message follows no message.
+*/
+OXGN_DATA_NDAPI auto DecodeScriptDeclarations(
+  std::span<const pak::scripting::ScriptDeclarationRecord> records,
+  const DescriptorStrings& strings) -> ScriptDeclarations;
+
+//! Decodes the parameters that a slot sets.
 /*!
  @param strings The string table of the descriptor that holds the records.
  @throw std::invalid_argument if a declaration has an invalid key or value,
@@ -127,12 +169,12 @@ OXGN_DATA_NDAPI auto MakeScriptParamRecord(std::string_view key,
 /*!
   Represents a script asset that can be attached to scene nodes. It
   references script resources (bytecode and/or source), may expose an
-  optional external source path, and carries the parameters the script
-  declares: each parameter's key, type (the alternative held by its value,
-  plus the asset kind for asset parameters) and default value, in declaration
-  order.
+  optional external source path, and carries what the script declares: its
+  parameters, its state, and the messages that it hears and says. Each value
+  has a name, a type (the alternative that it holds, plus the asset kind for
+  assets) and a default, in declaration order.
 
-  @see ScriptAssetDesc, ScriptParamRecord, ScriptResource
+  @see ScriptAssetDesc, ScriptDeclarationRecord, ScriptResource
 */
 class ScriptAsset : public Asset {
   OXYGEN_TYPED(ScriptAsset)
@@ -143,15 +185,15 @@ public:
     std::reference_wrapper<const ScriptParam> value;
   };
 
-  //! Constructs a ScriptAsset with descriptor, declared parameters, and
-  //! resource metadata.
+  //! Constructs a ScriptAsset with descriptor, declarations, and resource
+  //! metadata.
   /*!
    @param external_source_path The external source path, empty when none.
-   @throw std::invalid_argument if a declaration has an empty key or repeats
-   a key.
+   @throw std::invalid_argument if a declaration has an empty name or repeats
+   one of its kind.
   */
   OXGN_DATA_API ScriptAsset(AssetKey asset_key,
-    pak::scripting::ScriptAssetDesc desc, ScriptParameters declared_params = {},
+    pak::scripting::ScriptAssetDesc desc, ScriptDeclarations declarations = {},
     std::string external_source_path = {}, SourceOrigin source_origin = {});
 
   ~ScriptAsset() override = default;
@@ -215,19 +257,25 @@ public:
       || GetSourceResourceIndex() != kNoResourceReference;
   }
 
-  //! A copy of this asset that declares `declared_params` instead, as after
+  //! A copy of this asset that declares `declarations` instead, as after
   //! its source changed. The key, descriptor, name, external source path and
   //! source origin are kept.
   /*!
    @throw std::invalid_argument as the constructor.
   */
   [[nodiscard]] OXGN_DATA_API auto WithDeclarations(
-    ScriptParameters declared_params) const -> std::shared_ptr<ScriptAsset>;
+    ScriptDeclarations declarations) const -> std::shared_ptr<ScriptAsset>;
+
+  //! What this script declares.
+  [[nodiscard]] auto Declarations() const noexcept -> const ScriptDeclarations&
+  {
+    return declarations_;
+  }
 
   //! Returns the number of parameters this script declares.
   [[nodiscard]] auto ParametersCount() const noexcept -> std::size_t
   {
-    return params_.size();
+    return declarations_.params.size();
   }
 
   //! True when the script declares a parameter with this key.
@@ -249,17 +297,18 @@ public:
   //! Entry references remain valid for the lifetime of this ScriptAsset.
   [[nodiscard]] auto Parameters() const
   {
-    return params_ | std::views::transform([](const auto& kv) -> auto {
-      return DefaultParameterEntry {
-        .key = kv.first,
-        .value = std::cref(kv.second),
-      };
-    });
+    return declarations_.params
+      | std::views::transform([](const auto& kv) -> auto {
+          return DefaultParameterEntry {
+            .key = kv.first,
+            .value = std::cref(kv.second),
+          };
+        });
   }
 
 private:
   pak::scripting::ScriptAssetDesc desc_ {};
-  ScriptParameters params_;
+  ScriptDeclarations declarations_;
   std::string external_source_path_;
 };
 

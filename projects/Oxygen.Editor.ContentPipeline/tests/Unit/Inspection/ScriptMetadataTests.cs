@@ -70,7 +70,8 @@ public sealed class ScriptMetadataTests
     private static string Report(string parameters)
         => $$"""
             { "schema_version": {{EngineSchemaVersions.Scripts}}, "complete": true, "scripts": [
-              { "virtual_path": "/Content/Scripts/rotate.oscript", "asset_key": "{{Key}}", "complete": true, "parameters": [ {{parameters}} ] }
+              { "virtual_path": "/Content/Scripts/rotate.oscript", "asset_key": "{{Key}}", "complete": true, "parameters": [ {{parameters}} ],
+                "state": [], "hears": [], "says": [] }
             ] }
             """;
 }

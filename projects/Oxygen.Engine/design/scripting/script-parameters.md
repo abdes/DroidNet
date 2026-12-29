@@ -17,7 +17,9 @@ the cook, the game, and a tool that shows a field for the speed. Nobody has to
 run the script for it.
 
 How the table is cooked is [cooking scripts](../cooking/scripts.md). How a scene
-sets the speed is [scripts of a scene](../cooking/scene-scripts.md).
+sets the speed is [scripts of a scene](../cooking/scene-scripts.md). What else a
+script declares, in the same way, is
+[what a script declares](script-declarations.md).
 
 ## Why
 

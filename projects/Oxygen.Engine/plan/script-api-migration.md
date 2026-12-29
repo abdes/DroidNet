@@ -169,8 +169,14 @@ A script is put on a node as an asset and not as a path
 be switched off for a while, which is new in the engine. Scripts say "script":
 the word "slot" is only in the engine.
 
+Scripts of different nodes also work together now:
+[what a script declares](../design/scripting/script-declarations.md). Others see
+its state, tell it something and hear what it says, and `oxygen.events.emit` is
+gone.
+
 **In Tower defence:** a tower of frost puts a script on bots. When the first
-giant comes, a script on him lets all others stand still, and shows him.
+giant comes, a script on him lets all others stand still, and shows him. The
+scripts share no table any more.
 
 **Proof so far**, on a Release build of 2026-12-30:
 

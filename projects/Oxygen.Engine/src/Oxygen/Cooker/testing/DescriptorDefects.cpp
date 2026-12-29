@@ -116,13 +116,13 @@ namespace {
       + (static_cast<size_t>(index) * table.entry_size);
   }
 
-  //! Where the parameter declaration `index` of `script` lies.
+  //! Where the declaration `index` of `script` lies: its value comes first.
   auto ScriptParamOffset(
     const std::span<const std::byte> script, const uint32_t index) -> size_t
   {
     const auto desc = ReadRecord<script::ScriptAssetDesc>(script, 0U);
-    const auto at = ElementOffset(desc.params, index,
-      sizeof(script::ScriptParamRecord), "parameter declaration");
+    const auto at = ElementOffset(desc.declarations, index,
+      sizeof(script::ScriptDeclarationRecord), "declaration");
     RequireInBounds(script, at, sizeof(script::ScriptParamRecord));
     return at;
   }

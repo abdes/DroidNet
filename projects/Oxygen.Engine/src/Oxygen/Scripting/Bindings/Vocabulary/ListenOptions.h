@@ -21,4 +21,10 @@ struct ListenOptions {
   int priority { 0 };
 };
 
+//! What a script can say about a message that it sends.
+struct SendOptions {
+  //! In which phase it is heard. Without one, it is the present phase.
+  std::optional<core::PhaseId> phase;
+};
+
 } // namespace oxygen::scripting::api

@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Base/Uuid.h>
@@ -132,6 +131,10 @@ auto AddScript(const Changing& now, SceneNode& self, const ScriptChoice& asset,
   if (!self.IsAlive()) {
     return Err(Failure { Refusal { .why = "the node is gone" } });
   }
+  const auto module = now.Engine().GetModule<ScriptingModule>();
+  if (!module) {
+    return Err(Failure { Refusal { .why = "the engine ends" } });
+  }
   const auto script = FindScript(now, asset);
   if (script == nullptr) {
     return Err(Failure { Refusal { .why = "the script is not loaded" } });
@@ -153,8 +156,6 @@ auto AddScript(const Changing& now, SceneNode& self, const ScriptChoice& asset,
   }
   scripting.SetSlotEnabled(slot, wanted.enabled.value_or(true));
   auto added = NodeScript { self, slot };
-  const auto module = now.Engine().GetModule<ScriptingModule>();
-  CHECK_F(module.has_value(), "a script runs without the module of scripts");
   module->get().ProvideCode(self, slot);
   return Ok(std::move(added));
 }

@@ -452,11 +452,11 @@ namespace {
     auto sealed = data::ScriptContent {
       .record = descriptor,
       .strings = {},
-      .parameters = {},
+      .declarations = {},
     };
     try {
-      sealed.parameters = data::ReadScriptParamDeclarations(
-        descriptor_records, descriptor.params);
+      sealed.declarations = data::ReadScriptDeclarations(
+        descriptor_records, descriptor.declarations);
     } catch (const data::CookedFormatError&) {
       return std::nullopt;
     }
@@ -474,7 +474,8 @@ namespace {
       return std::nullopt;
     }
     sealed.record.header.name_offset = *name;
-    for (auto& record : sealed.parameters) {
+    for (auto& declaration : sealed.declarations) {
+      auto& record = declaration.value;
       const auto key = copy(record.key_offset);
       if (!key) {
         return std::nullopt;

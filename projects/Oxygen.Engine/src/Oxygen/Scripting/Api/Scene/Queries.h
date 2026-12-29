@@ -45,17 +45,41 @@ public:
   [[nodiscard]] auto Below(const std::optional<SceneNode>& place) const
     -> SceneQuery;
 
+  //! What the scripts of a match declare.
+  struct Declared {
+    std::vector<std::string> hears;
+    std::vector<std::string> state;
+
+    auto operator==(const Declared&) const -> bool = default;
+  };
+  [[nodiscard]] auto Wanted() const -> const Declared& { return declared_; }
+
+  //! The same query, for nodes that also hear this.
+  [[nodiscard]] auto ThatHears(const std::string& message) const -> SceneQuery;
+  //! The same query, for nodes that also have this state.
+  [[nodiscard]] auto ThatHasState(const std::string& name) const -> SceneQuery;
+
   auto operator==(const SceneQuery& other) const -> bool;
 
 private:
   std::string pattern_;
   std::optional<std::vector<SceneNode>> places_;
+  Declared declared_;
 };
 
 //! The same query, but only below `node`. More calls add more places. A node
 //! that is gone, or nil, has nothing below it.
 auto Scope(const Asking& now, const SceneQuery& self,
   const OrNil<SceneNode>& node) -> SceneQuery;
+
+//! The same query, but only for nodes with a script that hears this message,
+//! such as all that can be hit.
+auto Hearing(const Asking& now, const SceneQuery& self,
+  const std::string& message) -> SceneQuery;
+
+//! The same query, but only for nodes with a script that has this state.
+auto WithState(const Asking& now, const SceneQuery& self,
+  const std::string& state) -> SceneQuery;
 
 //! The first match, or nil.
 auto First(const Asking& now, const SceneQuery& self)

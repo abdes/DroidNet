@@ -218,13 +218,8 @@ auto ScriptSourceReload::Reload(const std::shared_ptr<scene::Scene>& scene,
     }
     return false;
   }
-  auto declarations = data::ScriptParameters {};
-  declarations.reserve(analysis.declarations.size());
-  for (const auto& declaration : analysis.declarations) {
-    declarations.emplace_back(declaration.name, declaration.default_value);
-  }
   const std::shared_ptr<const data::ScriptAsset> reloaded
-    = asset->WithDeclarations(std::move(declarations));
+    = asset->WithDeclarations(analysis.Declared());
 
   const auto compile_key = ComputeScriptCompileKey(
     asset->GetAssetKey(), source, compiler_->CompileMode());

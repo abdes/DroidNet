@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,6 +39,7 @@
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
 #include <Oxygen/Scripting/Input/ActionEdges.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
+#include <Oxygen/Scripting/Module/DeclaredName.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/api_export.h>
@@ -281,6 +283,16 @@ public:
   OXGN_SCRP_API auto ProvideCode(scene::SceneNode& node,
     const scene::ScriptingComponent::Slot& slot) -> void;
 
+  //! Whether a script of the node declares that it hears this message, and has
+  //! still to start. A message for it waits.
+  OXGN_SCRP_NDAPI auto WillHear(
+    const scene::SceneNode& node, std::string_view message) const -> bool;
+
+  //! Reports a name that no script of the game declares, once. It looks at the
+  //! scripts of the scene, and at those that they have as parameters.
+  OXGN_SCRP_API auto WarnIfUnknown(DeclaredName kind, std::string_view name)
+    -> void;
+
   //! Hands a finished load to the script that asked for it, in the gameplay
   //! phase after the hooks. Safe from any thread.
   /*!
@@ -361,6 +373,7 @@ private:
     Uuid component_incarnation;
     //! The slot of the instance, for diagnostics. It has the present values.
     std::optional<scene::ScriptingComponent::Slot> slot;
+    std::optional<scene::SceneNode> node;
   };
 
   //! Per-frame instance hooks, each run in instance order.
@@ -506,6 +519,9 @@ private:
   uint64_t next_diagnostic_handler_id_ { 1 };
 
   ScriptLoadQueue load_queue_;
+
+  //! The names that `WarnIfUnknown` has looked for in the present scene.
+  std::set<std::pair<DeclaredName, std::string>, std::less<>> known_names_;
 
   std::unique_ptr<ScriptCallMonitor> monitor_;
   std::unique_ptr<ApiCallWatcher> api_calls_;

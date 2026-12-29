@@ -34,8 +34,6 @@ local SHOTS = {
   { at = 10.2, side = -3.65, pitch = 0.4, tilt = 0.3, distance = 4.7, height = 0.9 },
 }
 local FLIGHT = { there = 0.9, back = 1.1 }
-local MOUTH = 1.6 -- How far he stands from the end of the cave, so that his head is seen.
-local AHEAD = 6.0 -- Which part of the path is "in front of him", in metres.
 local PACE = 0.8 -- He takes his time.
 local ROAR_GLOW = vec3(1.6, 0.25, 0.08)
 local SWELL = 0.16
@@ -68,6 +66,8 @@ function Entrance:pause(node)
   end
 end
 
+local WALKERS = scene:query("Root/Field/*"):with_state("along")
+
 local function lantern_of(bot)
   local lantern = scene:query("**/Lantern"):scope(bot):first()
   return lantern and lantern.light
@@ -79,12 +79,11 @@ function Entrance:on_start()
   self.age, self.hop, self.shake = 0.0, 0.0, 0.0
   self.from = { place = self.view.local_position, rotation = self.view.local_rotation,
     distance = camera.local_position.y }
-  self.record, self.size = _G.td.bots[self.node], self.node.local_scale.z
+  self.size = self.node.local_scale.z
   self.color, self.node.silhouette = self.node.silhouette, nil
-  self.record.along = math.max(self.record.along, MOUTH)
-  local _, joint, eye = table.unpack(self.record.body_materials)
-  self.eyes, self.eye = self.node:surfaces(eye):all(), eye
-  self:show_eyes(joint)
+  self.body = self:script_with("eye").params
+  self.eyes = self.node:surfaces(self.body.eye):all()
+  self:show_eyes(self.body.joint)
 
   self:pause(self.view)
   self:pause(self.params.game)
@@ -93,14 +92,25 @@ function Entrance:on_start()
       self:pause(node)
     end
   end
-  for node, record in _G.td.bots do
+  for _, node in WALKERS:all() do
     if node ~= self.node then
       table.insert(self.troop, { node = node, place = node.local_position,
-        light = lantern_of(node), far = record.along })
+        light = lantern_of(node), far = node.state.along })
     end
   end
   self.light = lantern_of(self.node)
   self:show_lanterns(false)
+end
+
+-- The other script of this node: the one that has such a parameter.
+function Entrance:script_with(name)
+  for _, script in self.node:scripts() do
+    for each in script.params do
+      if each == name then
+        return script
+      end
+    end
+  end
 end
 
 function Entrance:show_eyes(material)
@@ -133,7 +143,7 @@ function Entrance:shot()
   end
   local distance = between("distance") * self.size
   local here = self.node.local_position
-  local way = _G.td.on_path(self.record.along + AHEAD) - here
+  local way = self.node.state.ahead
   return here + vec3(0.0, 0.0, between("height") * self.size),
     turned(0.0, 0.0, math.atan2(-way.x, way.y) + between("side"))
       * turned(between("pitch"), 0.0, 0.0), distance, between("tilt")
@@ -159,10 +169,14 @@ end
 
 -- He bounces a little as he walks, and is lowest when a foot comes down.
 function Entrance:walk()
-  self.record.pace = if self.age > WALK and self.age < STOP then PACE else 0.0
+  local pace = if self.age > WALK and self.age < STOP then PACE else 0.0
+  if pace ~= self.pace then
+    self.pace = pace
+    self.node:tell("slow", { pace = pace })
+  end
   local height = self.node.local_position.z
   local is_falling = self.height ~= nil and height < self.height
-  if self.is_falling and not is_falling and self.record.pace > 0.0 then
+  if self.is_falling and not is_falling and self.pace > 0.0 then
     self:stamp(HOP.step, SHAKE.step)
   end
   self.height, self.is_falling = height, is_falling
@@ -190,7 +204,7 @@ function Entrance:shake_troop(dt)
   end
   self.since_step += dt
   for _, bot in self.troop do
-    local since = self.since_step - (bot.far - self.record.along) / HOP.metres_per_second
+    local since = self.since_step - (bot.far - self.node.state.along) / HOP.metres_per_second
     if bot.node:is_alive() and since > 0.0 then
       local part = math.min(1.0, since / HOP.seconds)
       bot.node.local_position = bot.place
@@ -225,9 +239,9 @@ function Entrance:on_destroy()
   if self.node:is_alive() then
     self:show_lanterns(true)
     self.node:surfaces().glow = vector.zero
-    self:show_eyes(self.eye)
+    self:show_eyes(self.body.eye)
     self.node.silhouette = self.color
-    self.record.pace = 1.0
+    self.node:tell("slow", { pace = 1.0 })
   end
   self.params.camera.local_rotation = turned(0.0, 0.0, 0.0)
   for _, script in self.paused do

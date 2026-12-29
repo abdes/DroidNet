@@ -22,18 +22,20 @@ local CHEER = { seconds = 3.0, speed = 5.0 }
 -- What the beam does to bots, once the lighthouse is golden.
 local BURN = { harm = 16.0, half_width = 1.7 }
 local HOME = vector.create(0.0, 0.5, 0.0)
+local THINGS = oxygen.scene:query("Root/Field/*"):hearing("hit"):with_state("along")
 local WHITE = vector.create(1.0, 0.86, 0.62)
 local RED = vector.create(1.0, 0.08, 0.04)
 
 function Lighthouse:on_start()
   self.angle, self.alarm_left, self.cheer_left = 0.0, 0.0, 0.0
-  oxygen.events.on("td.cheer", function() self.cheer_left = CHEER.seconds end)
+  oxygen.scene:on("cheer", function() self.cheer_left = CHEER.seconds end)
+  self.game = oxygen.scene:query("**"):with_state("is_golden"):first()
   self.lamp = {}
   for _, surface in oxygen.scene:query("**/Lamp"):scope(self.node):first():surfaces():all() do
     self.lamp[surface] = surface.material
   end
   self:show_alarm(false)
-  oxygen.events.on("td.arrived", function()
+  oxygen.scene:on("arrived", function()
     self.alarm_left = ALARM_SECONDS
   end)
 end
@@ -53,11 +55,10 @@ end
 -- The beam goes both ways from the lamp, and burns what it passes over.
 function Lighthouse:burn(dt)
   local sin, cos = math.sin(self.angle), math.cos(self.angle)
-  for node, bot in _G.td.bots do
-    local way = node:is_alive() and node.local_position - HOME
-    if way and math.abs(way.x * cos + way.y * sin) < BURN.half_width then
-      bot.health -= BURN.harm * dt
-      bot.is_hit = true
+  for _, bot in THINGS:all() do
+    local way = bot.local_position - HOME
+    if math.abs(way.x * cos + way.y * sin) < BURN.half_width then
+      bot:tell("hit", { harm = BURN.harm * dt })
     end
   end
 end
@@ -65,12 +66,12 @@ end
 function Lighthouse:on_gameplay(dt)
   self.cheer_left -= dt
   self.angle += RADIANS_PER_SECOND * dt * (if self.cheer_left > 0.0 then CHEER.speed else 1.0)
-  if _G.td and _G.td.is_golden then
+  if self.game.state.is_golden then
     self:burn(dt)
   end
   self.params.beam.local_rotation = turned(0.0, 0.0, self.angle)
   self.alarm_left -= dt
-  local is_red = self.alarm_left > 0.0 or (_G.td ~= nil and _G.td.is_lost)
+  local is_red = self.alarm_left > 0.0 or self.game.state.is_lost
   if is_red ~= self.is_red then
     self:show_alarm(is_red)
   end

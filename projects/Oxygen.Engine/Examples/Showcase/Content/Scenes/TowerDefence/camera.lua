@@ -2,7 +2,7 @@
 -- from a distance. Moving, turning and zooming only change what is wanted, and the
 -- camera glides there. So it feels the same at any frame rate.
 --
--- The scripts of this example share one table, `_G.td`, and this one keeps `yaw` in it.
+-- Others can see how it is turned: a bar over a bot always faces the player.
 
 local View = oxygen.script {
   params = {
@@ -22,6 +22,7 @@ local View = oxygen.script {
     home = oxygen.param.asset { kind = "input_action",
       description = "Goes back to the first view: Home" },
   },
+  state = { yaw = oxygen.param.float { unit = "rad" } },
 }
 
 local turned = oxygen.math.quat_from_euler_xyz
@@ -104,10 +105,7 @@ function View:place()
   self.node.local_rotation = turned(0.0, 0.0, now.yaw) * turned(now.pitch, 0.0, 0.0)
   self.params.camera.local_position = vector.create(0.0, now.distance, 0.0)
   self.params.camera.local_rotation = turned(0.0, 0.0, 0.0)
-  local td = _G.td
-  if td then
-    td.yaw = now.yaw
-  end
+  self.state.yaw = now.yaw
 end
 
 function View:on_gameplay(dt)

@@ -48,22 +48,6 @@ namespace {
 
 } // namespace
 
-NOLINT_TEST_F(PhysicsEventsBindingsTest,
-  ExecuteScriptEventsEmitRejectsReservedPhysicsPrefix)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-oxygen.events.emit("physics.contact_begin")
-)lua" },
-    .chunk_name = ScriptChunkName { "events_reserved_physics_prefix" },
-  });
-  EXPECT_FALSE(result.ok);
-  EXPECT_EQ(result.stage, "runtime");
-}
-
 NOLINT_TEST_F(
   PhysicsEventsBindingsTest, PhysicsEventsDrainWithoutModuleReturnsEmptyTable)
 {

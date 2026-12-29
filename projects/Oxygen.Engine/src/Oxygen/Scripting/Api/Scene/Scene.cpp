@@ -12,10 +12,14 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scripting/Api/Core/Events.h>
 #include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
+#include <Oxygen/Scripting/Api/Scene/ListeningTo.h>
 #include <Oxygen/Scripting/Api/Scene/Queries.h>
 #include <Oxygen/Scripting/Api/Scene/Scene.h>
 #include <Oxygen/Scripting/Api/Scene/ShownNodes.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/Callback.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/ListenOptions.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Mistake.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
 #include <Oxygen/Scripting/Bindings/Vocabulary/Refusal.h>
@@ -181,6 +185,22 @@ auto GetEnvironment(const Asking& now, const Scene& /*self*/)
   -> SceneEnvironment
 {
   return SceneEnvironment { now.Scene() };
+}
+
+auto On(const Asking& now, const Scene& /*self*/, const std::string& message,
+  const MessageCallback& callback, const std::optional<ListenOptions>& options)
+  -> Result<events::EventConnection, Mistake>
+{
+  return scene::Listen(
+    now, { .name = message }, callback.Index(), options, false);
+}
+
+auto Once(const Asking& now, const Scene& /*self*/, const std::string& message,
+  const MessageCallback& callback, const std::optional<ListenOptions>& options)
+  -> Result<events::EventConnection, Mistake>
+{
+  return scene::Listen(
+    now, { .name = message }, callback.Index(), options, true);
 }
 
 } // namespace oxygen::scripting::api

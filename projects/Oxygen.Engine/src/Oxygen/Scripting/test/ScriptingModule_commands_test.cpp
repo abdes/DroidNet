@@ -55,7 +55,7 @@ namespace {
   protected:
     auto SetUp() -> void override
     {
-      ASSERT_TRUE(AttachModule(module_));
+      ASSERT_TRUE(AttachModuleThatEmits(module_));
       module_.RegisterCommands(observer_ptr { &FakeEngine().GetCommands() });
       module_.RegisterConsoleBindings(
         observer_ptr { &FakeEngine().GetConsole() });
@@ -339,9 +339,9 @@ NOLINT_TEST_F(ScriptCommandsTest, ShowsTheApiAndTheEvents)
   UseScript(R"lua(
 local script = oxygen.script {}
 function script.on_start(_self)
-  oxygen.events.on("crate.landed", function() end)
-  oxygen.events.emit("crate.landed")
-  oxygen.events.emit("crate.lnded")
+  oxygen.events.on("app.crate_landed", function() end)
+  oxygen.events.test_emit("app.crate_landed")
+  oxygen.events.test_emit("app.crate_lnded")
 end
 return script
 )lua");
@@ -349,10 +349,10 @@ return script
   co::Run(loop, RunFrames(2));
   const auto events = Run("scripting.events crate", 0).output;
   EXPECT_THAT(events,
-    StartsWith("crate.landed: heard 1 time(s), failed 0\n"
+    StartsWith("app.crate_landed: heard 1 time(s), failed 0\n"
                "    node \"script-node\", slot 1  "));
   EXPECT_THAT(events,
-    HasSubstr("crate.lnded: heard 0 time(s), failed 0\n"
+    HasSubstr("app.crate_lnded: heard 0 time(s), failed 0\n"
               "    nobody listens\n"));
 }
 
@@ -376,7 +376,7 @@ NOLINT_TEST_F(ScriptCommandsTest, FailingConsoleListenerHarmsNobody)
   EXPECT_THAT(errors.front().message, HasSubstr("typo"));
 
   // The console can make listeners again.
-  EXPECT_EQ(Run("scripting.run oxygen.events.on('again', function() end)"
+  EXPECT_EQ(Run("scripting.run oxygen.events.on('app.again', function() end)"
                 ".connected")
               .output,
     "true");

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -65,6 +66,16 @@ public:
     struct ParameterEntry {
       std::string_view key;
       std::reference_wrapper<const data::ScriptParam> value;
+    };
+
+    //! A value that the script shows to others.
+    struct StateEntry {
+      std::string name;
+      data::ScriptParam value;
+      //! For one that is a node.
+      std::optional<NodeHandle> node;
+
+      auto operator==(const StateEntry&) const -> bool = default;
     };
 
     class EffectiveParametersView
@@ -319,10 +330,29 @@ public:
       return it->second;
     }
 
+    //! What the script shows of itself. Empty when it has failed.
+    [[nodiscard]] auto StateEntries() const noexcept
+      -> std::span<const StateEntry>
+    {
+      return values_->state;
+    }
+
+    //! The state of this name, or null. Valid until it is set.
+    [[nodiscard]] auto FindState(const std::string_view name) const noexcept
+      -> observer_ptr<const StateEntry>
+    {
+      const auto& state = values_->state;
+      const auto it = std::ranges::find(state, name, &StateEntry::name);
+      return observer_ptr<const StateEntry> {
+        it != state.end() ? std::to_address(it) : nullptr,
+      };
+    }
+
   private:
     friend class ScriptingComponent;
 
     struct Values {
+      std::vector<StateEntry> state;
       std::vector<std::pair<std::string, data::ScriptParam>> overrides;
       //! Node parameters resolved to the nodes of the scene they attach to.
       std::vector<std::pair<std::string, NodeHandle>> node_bindings;
@@ -344,7 +374,8 @@ public:
   //! Virtual destructor.
   OXGN_SCN_API ~ScriptingComponent() override = default;
 
-  //! The slots of a copy have values of their own.
+  //! The slots of a copy have values of their own, and start with the usual
+  //! state.
   OXGN_SCN_API ScriptingComponent(const ScriptingComponent& other);
   ScriptingComponent(ScriptingComponent&&) = default;
   // To assign would change it without the scene knowing.
@@ -402,9 +433,23 @@ public:
 
   //! Gives a slot a new version of its script asset, such as one whose
   //! declarations were re-read from changed source. Overrides and node
-  //! bindings are kept; the executable is replaced separately.
+  //! bindings are kept, and the state starts again; the executable is replaced
+  //! separately.
   OXGN_SCN_API auto ReplaceSlotAsset(detail::WriteKey key, const Slot& slot,
     std::shared_ptr<const data::ScriptAsset> asset)
+    -> detail::WriteResult<detail::NotNoted>;
+
+  //! Changes what the script of a slot shows of itself.
+  OXGN_SCN_API auto SetState(detail::WriteKey key, const Slot& slot,
+    const Slot::StateEntry& entry) -> detail::WriteResult<detail::NotNoted>;
+
+  //! Gives a slot the state that its script starts with. It has it from the
+  //! moment when it is added.
+  OXGN_SCN_API auto ResetState(detail::WriteKey key, const Slot& slot)
+    -> detail::WriteResult<detail::NotNoted>;
+
+  //! Takes the state of a slot away: its script has failed, and shows nothing.
+  OXGN_SCN_API auto EndState(detail::WriteKey key, const Slot& slot)
     -> detail::WriteResult<detail::NotNoted>;
 
   //! Binds a node parameter of a slot to a scene node. A node parameter

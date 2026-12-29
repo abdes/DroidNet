@@ -49,6 +49,8 @@ auto DescribeSceneCameras()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneLights()
   -> std::span<const BindingNamespaceDescription>;
+auto DescribeSceneMessages()
+  -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneNodes()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneQueries()
@@ -88,6 +90,7 @@ inline constexpr auto kSceneAreas = std::to_array<BindingNamespace>({
   { "appearance", bridge::RegisterArea<DescribeSceneAppearance>, DescribeSceneAppearance },
   { "cameras", bridge::RegisterArea<DescribeSceneCameras>, DescribeSceneCameras },
   { "lights", bridge::RegisterArea<DescribeSceneLights>, DescribeSceneLights },
+  { "messages", bridge::RegisterArea<DescribeSceneMessages>, DescribeSceneMessages },
   { "nodes", bridge::RegisterArea<DescribeSceneNodes>, DescribeSceneNodes },
   { "queries", bridge::RegisterArea<DescribeSceneQueries>, DescribeSceneQueries },
   { "rays", bridge::RegisterArea<DescribeSceneRays>, DescribeSceneRays },

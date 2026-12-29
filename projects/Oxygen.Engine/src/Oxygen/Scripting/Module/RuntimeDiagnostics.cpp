@@ -170,6 +170,25 @@ namespace {
 
 } // namespace
 
+auto PlaceOfCall(lua_State* state) -> std::optional<SourceSpan>
+{
+  lua_Debug info {};
+  for (int level = 0; lua_getinfo(state, level, "sl", &info) != 0; ++level) {
+    const auto source = info.source != nullptr ? std::string_view(info.source)
+                                               : std::string_view {};
+    if (!source.starts_with('@') || info.currentline <= 0) {
+      continue;
+    }
+    const auto line = static_cast<std::uint32_t>(info.currentline);
+    return SourceSpan {
+      .source_name = std::string(source.substr(1)),
+      .begin = { .line = line, .column = 1 },
+      .end = { .line = line, .column = 1 },
+    };
+  }
+  return std::nullopt;
+}
+
 auto PushErrorFrameCollector(lua_State* state, std::vector<ScriptFrame>* frames)
   -> void
 {

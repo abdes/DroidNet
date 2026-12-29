@@ -92,6 +92,7 @@ set(
   "IScriptSourceResolver.h"
   "Module/RuntimeDiagnostics.h"
   "Module/ScriptSourceReload.h"
+  "Module/DeclaredName.h"
   "Module/ScriptingModule.h"
   "Resolver/EmbeddedSourceResolver.h"
   "Resolver/ExternalFileResolver.h"
@@ -110,7 +111,7 @@ list(
   FILTER _script_api_headers
   EXCLUDE
   REGEX
-    "/(Generated\\.[^/]*|Handles|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|[^/]*Bindings(Common)?|BindingPack)\\.h$"
+    "/(Generated\\.[^/]*|Handles|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|DeclaredNames|ListeningTo|[^/]*Bindings(Common)?|BindingPack)\\.h$"
 )
 set(OXYGEN_SCRIPT_API_HEADERS "Api/Generated.ScriptApi.h")
 set(OXYGEN_SCRIPT_API_SOURCES "")
@@ -149,7 +150,10 @@ set(
   ${OXYGEN_SCRIPT_API_HEADERS}
   "Api/Scene/AssetChoices.h"
   "Api/Scene/ComponentSettings.h"
+  "Api/Scene/DeclaredNames.h"
   "Api/Scene/Handles.h"
+  "Api/Scene/ListeningTo.h"
+  "Api/Scene/MessageBindings.h"
   "Api/Scene/SameNode.h"
   "Api/Scene/ScriptParamsBindings.h"
   "Api/Scene/ScriptValues.h"
@@ -236,6 +240,9 @@ set(
   "Api/Physics/PhysicsSoftBodyBindings.cpp"
   "Api/Scene/AssetChoices.cpp"
   "Api/Scene/BindingPack.cpp"
+  "Api/Scene/DeclaredNames.cpp"
+  "Api/Scene/ListeningTo.cpp"
+  "Api/Scene/MessageBindings.cpp"
   "Api/Scene/SceneBindings.cpp"
   "Api/Scene/SceneEnvironmentBindings.cpp"
   "Api/Scene/SceneNodeBindings.cpp"

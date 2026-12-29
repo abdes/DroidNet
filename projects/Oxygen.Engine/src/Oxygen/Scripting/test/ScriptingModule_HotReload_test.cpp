@@ -166,7 +166,7 @@ NOLINT_TEST_F(ScriptingAdvancedTest, MountPathResolvesInItsOwnMount)
   desc.flags
     = oxygen::data::pak::scripting::ScriptAssetFlags::kAllowExternalSource;
   oxygen::data::ScriptAsset asset(MakeAssetKey(1U), desc,
-    oxygen::data::ScriptParameters {}, "/Root2/shared.lua");
+    oxygen::data::ScriptDeclarations {}, "/Root2/shared.lua");
 
   auto result = resolver.Resolve({
     .asset = asset,
@@ -198,7 +198,7 @@ NOLINT_TEST_F(ScriptingAdvancedTest, ScriptingModuleExecutesResolvedSource)
   desc.flags
     = oxygen::data::pak::scripting::ScriptAssetFlags::kAllowExternalSource;
   oxygen::data::ScriptAsset asset(MakeAssetKey(1U), desc,
-    oxygen::data::ScriptParameters {}, "/Root1/module_test.lua");
+    oxygen::data::ScriptDeclarations {}, "/Root1/module_test.lua");
 
   auto result = resolver.Resolve({
     .asset = asset,

@@ -545,6 +545,25 @@ auto SceneNode::Scripting::ReplaceSlotAsset(const Slot& slot,
     &ScriptingComponent::ReplaceSlotAsset, slot, std::move(asset));
 }
 
+auto SceneNode::Scripting::SetState(
+  const Slot& slot, const Slot::StateEntry& entry) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::SetState, slot, entry);
+}
+
+auto SceneNode::Scripting::ResetState(const Slot& slot) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::ResetState, slot);
+}
+
+auto SceneNode::Scripting::EndState(const Slot& slot) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::EndState, slot);
+}
+
 auto SceneNode::Scripting::BindNodeParameter(const Slot& slot,
   const std::string_view name, const SceneNode& target) noexcept -> bool
 {
