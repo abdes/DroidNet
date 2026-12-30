@@ -174,8 +174,8 @@ NOLINT_TEST_F(
   SceneTransformDispatcherTest, CoalescesTransformMutationsAndTracksCounters)
 {
   const NodeHandle transform_node { 11, 1 };
-  collector_->CollectTransformChanged(transform_node);
-  collector_->CollectTransformChanged(transform_node);
+  collector_->CollectTransformChanged(transform_node, nullptr);
+  collector_->CollectTransformChanged(transform_node, nullptr);
 
   std::vector<TransformMutation> transform_notifications;
   dispatcher_->Dispatch(*collector_,

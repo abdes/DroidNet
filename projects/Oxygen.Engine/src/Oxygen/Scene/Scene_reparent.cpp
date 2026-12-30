@@ -19,6 +19,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/SettingsInterface.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/WorldPlace.h>
@@ -122,6 +123,30 @@ auto Scene::ComputeLocalPlace(
   const SceneNodeImpl& node, const WorldPlace& world) const -> LocalPlace
 {
   return ToLocal(ComputeParentPlace(node), world);
+}
+
+auto Scene::PutInWorld(const NodeHandle& node, const Vec3& position,
+  const Quat& rotation,
+  const observer_ptr<const ISceneObserver> writer) noexcept -> bool
+{
+  auto* const impl = nodes_->FindExclusive(node);
+  if (impl == nullptr) {
+    return false;
+  }
+  auto world = WorldPlace { .rotation = rotation };
+  world.matrix[3] = { position, 1.0F };
+  const auto place = ComputeLocalPlace(*impl, world);
+
+  auto& transform = impl->GetComponent<TransformComponent>();
+  const auto result = transform.SetLocalTransform(detail::WriteKey {},
+    place.position, place.rotation, transform.GetLocalScale());
+  if (const auto& refusal = result.Refusal()) {
+    return detail::RefuseEdit(impl->GetName(), *refusal, nullptr);
+  }
+  if (result.GetChange()) {
+    NoteChange(node, *impl, detail::PlaceChange { .writer = writer });
+  }
+  return true;
 }
 
 auto Scene::StandAt(SceneNodeImpl& node, const WorldPlace& world) const -> void

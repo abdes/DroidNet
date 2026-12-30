@@ -42,12 +42,16 @@ template <> struct MutationTraits<TransformMutation> {
   }
 
   //! What was moved before a teleport does not count any more, and what is
-  //! moved after it belongs to the new start.
+  //! moved after it belongs to the new start. When two have moved the node,
+  //! both are told.
   static auto Merge(TransformMutation& existing, const TransformMutation& next)
     -> void
   {
     if (next.type == TransformMutationType::kTeleported) {
       existing.type = TransformMutationType::kTeleported;
+    }
+    if (existing.writer != next.writer) {
+      existing.writer = nullptr;
     }
   }
 };

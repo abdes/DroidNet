@@ -50,8 +50,21 @@ there are:
 | 60                |                                                364 ms | 357 ms |
 | 144               |      492 ms, with places written that had not changed | 357 ms |
 
-Writing can be faster. The scene tells physics of each place that physics itself
-has written, and each body is looked up twice.
+**Then the writing was made faster.** To write one place, the engine found the
+same node several times. And the scene told physics of each place that physics
+itself had written. Now the scene
+[puts a node at a place in the world](../src/Oxygen/Scene/Scene.h) in one step,
+and tells all but who asked for it:
+
+| Pictures a second |       4,000 slide, old loop | Complete tick | With faster writing |
+| ----------------- | --------------------------: | ------------: | ------------------: |
+| 25                | 11.4 ms, with work left out |       14.2 ms |         **12.3 ms** |
+| 60                |                      6.1 ms |        6.0 ms |          **5.1 ms** |
+| 144               |                      3.4 ms |        2.5 ms |          **2.3 ms** |
+
+The goal was at most 2 ms more than the old loop at 25 pictures. It is 0.9 ms,
+with all of the work done. With 80 crates, it is faster than the old loop at
+every rate.
 
 ## Two scenes in the player
 

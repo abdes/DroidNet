@@ -573,6 +573,20 @@ public:
   // High-performance traversal access.
   OXGN_SCN_NDAPI auto Traverse() const -> SceneTraversal;
 
+  //! Puts a node at a place in the world, below the parent that it has. It
+  //! keeps its scale.
+  /*!
+   For those who compute where things are, such as a simulation, and move many
+   of them in each step.
+
+   @param writer Who does it, when it listens to the scene itself. All others
+     are told that the node has moved, and it is not. May be null.
+   @return False when the node is gone, or when the place is not finite.
+  */
+  OXGN_SCN_API auto PutInWorld(const NodeHandle& node, const Vec3& position,
+    const Quat& rotation, observer_ptr<const ISceneObserver> writer) noexcept
+    -> bool;
+
   //! Makes the changed flags effective, gives all that moved its place in the
   //! world, and all that is different another revision.
   OXGN_SCN_API auto Update() noexcept -> void;
@@ -846,8 +860,12 @@ private:
     const NodeHandle& handle, const SceneNodeImpl& impl) const -> void;
   auto NotifyObservers(SceneMutationMask mutation_type,
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id,
-    observer_ptr<const ScriptingComponent::Slot> slot, uint64_t sequence) const
-    -> void;
+    observer_ptr<const ScriptingComponent::Slot> slot, uint64_t sequence,
+    observer_ptr<const ISceneObserver> writer = {}) const -> void;
+  //! Whether somebody hears that a node has moved, now or later, besides
+  //! \p writer.
+  [[nodiscard]] auto DoOthersHearOfMoves(
+    observer_ptr<const ISceneObserver> writer) const noexcept -> bool;
   [[nodiscard]] auto ResolveScriptSlot(
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) const noexcept
     -> observer_ptr<const ScriptingComponent::Slot>;

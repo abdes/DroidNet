@@ -434,7 +434,9 @@ private:
   std::unordered_map<scene::NodeHandle, ResourceHandle>
     node_to_aggregate_binding_;
   std::unordered_map<AggregateId, ResourceHandle> aggregate_to_binding_;
-  std::unordered_set<scene::NodeHandle> expected_character_transform_updates_;
+  //! Nodes of characters that were placed while the scene was built. The scene
+  //! still reports this in its first frame.
+  std::unordered_set<scene::NodeHandle> characters_at_their_start_;
   std::unordered_set<scene::NodeHandle> pending_transform_updates_;
   std::unordered_set<scene::NodeHandle> teleported_nodes_;
   //! Nodes whose kinematic bodies have a speed.

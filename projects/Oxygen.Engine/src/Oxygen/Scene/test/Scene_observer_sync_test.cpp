@@ -12,6 +12,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Sha256.h>
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
@@ -104,10 +105,17 @@ public:
     light_changed.push_back(node_handle);
   }
 
+  auto OnTransformChanged(const NodeHandle& node_handle) noexcept
+    -> void override
+  {
+    moved.push_back(node_handle);
+  }
+
   std::vector<ScriptSlotEvent> activated;
   std::vector<ScriptSlotEvent> changed;
   std::vector<ScriptSlotEvent> deactivated;
   std::vector<NodeHandle> light_changed;
+  std::vector<NodeHandle> moved;
 };
 
 auto BuildSceneWithScriptSlot()
@@ -403,6 +411,55 @@ NOLINT_TEST(
   EXPECT_TRUE(observer.activated.empty());
   EXPECT_TRUE(observer.changed.empty());
   EXPECT_TRUE(observer.deactivated.empty());
+}
+
+//! All who listen hear that a node has moved, but not who has moved it.
+NOLINT_TEST(SceneObserverSyncTest, WriterIsNotToldOfItsOwnMove)
+{
+  const auto scene = std::make_shared<Scene>("yard");
+  auto crate = scene->CreateNode("crate");
+  TestSceneObserver simulation;
+  TestSceneObserver other;
+  const auto writer = oxygen::observer_ptr { &simulation };
+  constexpr auto kPosition = oxygen::Vec3 { 1.0F, 2.0F, 3.0F };
+  constexpr auto kStraight = oxygen::Quat { 1.0F, 0.0F, 0.0F, 0.0F };
+  ASSERT_TRUE(scene->RegisterObserver(writer));
+
+  // Nobody else listens.
+  ASSERT_TRUE(
+    scene->PutInWorld(crate.GetHandle(), kPosition, kStraight, writer));
+  scene->SyncObservers();
+  EXPECT_TRUE(simulation.moved.empty());
+
+  // Somebody else does.
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &other }));
+  ASSERT_TRUE(
+    scene->PutInWorld(crate.GetHandle(), 2.0F * kPosition, kStraight, writer));
+  scene->SyncObservers();
+  EXPECT_TRUE(simulation.moved.empty());
+  EXPECT_EQ(other.moved.size(), 1U);
+}
+
+//! When the game has moved the node as well, the writer has to know it.
+NOLINT_TEST(SceneObserverSyncTest, WriterIsToldWhenAnotherHasMovedTheNodeToo)
+{
+  const auto scene = std::make_shared<Scene>("yard");
+  auto crate = scene->CreateNode("crate");
+  TestSceneObserver simulation;
+  TestSceneObserver other;
+  const auto writer = oxygen::observer_ptr { &simulation };
+  constexpr auto kPosition = oxygen::Vec3 { 1.0F, 2.0F, 3.0F };
+  constexpr auto kStraight = oxygen::Quat { 1.0F, 0.0F, 0.0F, 0.0F };
+  ASSERT_TRUE(scene->RegisterObserver(writer));
+  ASSERT_TRUE(scene->RegisterObserver(oxygen::observer_ptr { &other }));
+
+  ASSERT_TRUE(
+    scene->PutInWorld(crate.GetHandle(), kPosition, kStraight, writer));
+  ASSERT_TRUE(crate.GetTransform().SetLocalPosition(2.0F * kPosition));
+  scene->SyncObservers();
+
+  EXPECT_EQ(simulation.moved.size(), 1U);
+  EXPECT_EQ(other.moved.size(), 1U);
 }
 
 } // namespace

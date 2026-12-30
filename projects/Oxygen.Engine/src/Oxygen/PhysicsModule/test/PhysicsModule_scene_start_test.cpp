@@ -333,8 +333,8 @@ NOLINT_TEST_F(SceneStartTest, SceneIsStillWhereItWasBuiltInItsFirstFrame)
   yard_scene_->CollectMutationsEnd();
   SetActiveScene(yard_scene_);
   RunFrameStart();
-  RunPhysicsStep();
   yard_scene_->SyncObservers();
+  RunPhysicsStep();
   yard_scene_->Update();
 
   EXPECT_EQ(FakeState().bodies.size(), 6U);

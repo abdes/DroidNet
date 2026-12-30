@@ -452,20 +452,8 @@ auto PhysicsModule::ApplyWorldPoseToNode(const scene::NodeHandle& node_handle,
   if (!observed_owner || observed_owner.get() != observed_scene_.get()) {
     return false;
   }
-  auto node = observed_owner->GetNode(node_handle);
-  if (!node.has_value() || !node->IsValid()) {
-    return false;
-  }
-  if (node_to_character_binding_.contains(node_handle)) {
-    expected_character_transform_updates_.insert(node_handle);
-  }
-
-  auto transform = node->GetTransform();
-  const auto place
-    = transform.ComputeLocalPlace(world_position, world_rotation);
-  return place
-    && transform.SetLocalTransform(
-      place->position, place->rotation, place->scale);
+  return observed_owner->PutInWorld(
+    node_handle, world_position, world_rotation, observer_ptr { this });
 }
 
 auto PhysicsModule::ConsumeSceneEvents() -> std::vector<ScenePhysicsEvent>
@@ -812,7 +800,7 @@ auto PhysicsModule::OnPhysicsStep(
     PullSoftBodies(*scene);
   }
   DrainPhysicsEvents();
-  expected_character_transform_updates_.clear();
+  characters_at_their_start_.clear();
 
   co_return;
 }
@@ -839,34 +827,20 @@ auto PhysicsModule::PullRigidBodies(scene::Scene& scene) -> void
     diagnostics_.scene_pull_attempts += 1;
 
     const auto& transform = active_transforms[index];
-    const auto body_type = GetBodyTypeForBodyId(transform.body_id);
-    if (!body_type.has_value() || *body_type != body::BodyType::kDynamic) {
-      diagnostics_.scene_pull_skipped_non_dynamic += 1;
-      continue;
-    }
-
-    const auto node_handle = GetNodeForBodyId(transform.body_id);
-    if (!node_handle.has_value()) {
+    const auto it = body_to_binding_.find(transform.body_id);
+    const auto* const binding = it != body_to_binding_.end()
+      ? bindings_.FindExclusive(it->second)
+      : nullptr;
+    if (binding == nullptr) {
       diagnostics_.scene_pull_skipped_unmapped += 1;
       continue;
     }
-
-    auto node = scene.GetNode(*node_handle);
-    if (!node.has_value() || !node->IsValid()) {
-      diagnostics_.scene_pull_skipped_missing_node += 1;
+    if (binding->body_type != body::BodyType::kDynamic) {
+      diagnostics_.scene_pull_skipped_non_dynamic += 1;
       continue;
     }
-    if (node_to_character_binding_.contains(*node_handle)) {
-      expected_character_transform_updates_.insert(*node_handle);
-    }
-
-    auto node_transform = node->GetTransform();
-    const auto place = node_transform.ComputeLocalPlace(
-      transform.position, transform.rotation);
-    const auto is_done = place
-      && node_transform.SetLocalTransform(
-        place->position, place->rotation, place->scale);
-    if (!is_done) {
+    if (!scene.PutInWorld(binding->node_handle, transform.position,
+          transform.rotation, observer_ptr { this })) {
       diagnostics_.scene_pull_skipped_missing_node += 1;
       continue;
     }
@@ -954,7 +928,7 @@ auto PhysicsModule::IsWriteToCharacter(
   const scene::NodeHandle& node_handle) const noexcept -> bool
 {
   const auto is_write = node_to_character_binding_.contains(node_handle)
-    && !expected_character_transform_updates_.contains(node_handle);
+    && !characters_at_their_start_.contains(node_handle);
   DCHECK_F(!is_write,
     "Character authority contract violated: scene transform writes on "
     "character-managed nodes are not allowed. Use "
@@ -968,8 +942,7 @@ auto PhysicsModule::OnTransformChanged(
   if (IsWriteToCharacter(node_handle)) {
     return;
   }
-  // Only what the game moves follows its node. Most reports are of bodies that
-  // the simulation has moved, and that are where their nodes are.
+  // Only what the game moves follows its node.
   const auto it = node_to_binding_.find(node_handle);
   const auto* const binding = it != node_to_binding_.end()
     ? bindings_.FindExclusive(it->second)
@@ -1008,7 +981,7 @@ auto PhysicsModule::OnNodeDestroyed(
   pending_transform_updates_.erase(node_handle);
   teleported_nodes_.erase(node_handle);
   moving_kinematic_nodes_.erase(node_handle);
-  expected_character_transform_updates_.erase(node_handle);
+  characters_at_their_start_.erase(node_handle);
 
   const auto aggregate_it = node_to_aggregate_binding_.find(node_handle);
   if (aggregate_it != node_to_aggregate_binding_.end()) {
@@ -1068,7 +1041,7 @@ auto PhysicsModule::StartScenePhysics(scene::Scene& scene,
   }
   // The scene still has to report the places that its nodes got while it was
   // built. The characters started there, so nobody has moved them since.
-  expected_character_transform_updates_.insert_range(
+  characters_at_their_start_.insert_range(
     node_to_character_binding_ | std::views::keys);
   const auto& asset = physics.Asset();
   LOG_F(INFO,
@@ -1110,7 +1083,7 @@ auto PhysicsModule::ReleaseScene() -> void
   teleported_nodes_.clear();
   moving_kinematic_nodes_.clear();
   steps_until_arrival_ = 0U;
-  expected_character_transform_updates_.clear();
+  characters_at_their_start_.clear();
   soft_body_sync_logged_.clear();
   soft_body_initial_center_of_mass_.clear();
   soft_body_motion_confirmed_logged_.clear();
