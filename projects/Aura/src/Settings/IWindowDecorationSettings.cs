@@ -36,6 +36,14 @@ public interface IWindowDecorationSettings
     public WindowDecorationOptions GetEffectiveDecoration(WindowCategory category);
 
     /// <summary>
+    /// Sets the decoration that the application gives to a window category. It comes after a persisted override and before the
+    /// built-in defaults, and it is not persisted.
+    /// </summary>
+    /// <param name="category">The window category.</param>
+    /// <param name="options">The decoration options of the category.</param>
+    public void SetApplicationDefault(WindowCategory category, WindowDecorationOptions options);
+
+    /// <summary>
     /// Sets a persisted override for a window category, replacing any existing override.
     /// </summary>
     /// <param name="category">The window category to override.</param>

@@ -150,6 +150,33 @@ public sealed partial class WindowDecorationSettingsTests : IDisposable
     }
 
     [TestMethod]
+    public void GetEffectiveDecoration_ReturnsApplicationDefaultWhenNoOverride()
+    {
+        this.harness = CreateHarness();
+        WindowCategory category = new("workspace");
+
+        this.harness.Service.SetApplicationDefault(category, WindowDecorationBuilder.ForMainWindow().WithMenu("App.MainMenu").Build());
+
+        var effective = this.harness.Service.GetEffectiveDecoration(category);
+        _ = effective.Category.Should().Be(category);
+        _ = effective.Menu!.MenuProviderId.Should().Be("App.MainMenu");
+        _ = this.harness.Service.CategoryOverrides.Should().BeEmpty();
+        _ = this.harness.Service.IsDirty.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void GetEffectiveDecoration_PrefersOverrideToApplicationDefault()
+    {
+        this.harness = CreateHarness();
+        WindowCategory category = new("workspace");
+        this.harness.Service.SetApplicationDefault(category, WindowDecorationBuilder.ForMainWindow().WithBackdrop(BackdropKind.Mica).Build());
+
+        this.harness.Service.SetCategoryOverride(category, WindowDecorationBuilder.ForMainWindow().WithBackdrop(BackdropKind.Acrylic).Build());
+
+        _ = this.harness.Service.GetEffectiveDecoration(category).Backdrop.Should().Be(BackdropKind.Acrylic);
+    }
+
+    [TestMethod]
     public void GetEffectiveDecoration_IsCaseInsensitive()
     {
         this.harness = CreateHarness();

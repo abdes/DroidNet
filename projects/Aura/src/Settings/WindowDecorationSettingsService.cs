@@ -71,6 +71,7 @@ public sealed partial class WindowDecorationSettingsService(SettingsManager mana
         },
     };
 
+    private readonly Dictionary<WindowCategory, WindowDecorationOptions> applicationDefaults = [];
     private Dictionary<WindowCategory, WindowDecorationOptions> categoryOverrides = [];
 
     /// <summary>
@@ -105,6 +106,12 @@ public sealed partial class WindowDecorationSettingsService(SettingsManager mana
             return overrideOptions;
         }
 
+        // Then what the application gives to the category
+        if (this.applicationDefaults.TryGetValue(category, out var applicationDefault))
+        {
+            return applicationDefault;
+        }
+
         // Fall back to code-defined default for the category
         if (Defaults.TryGetValue(category, out var defaultOptions))
         {
@@ -113,6 +120,16 @@ public sealed partial class WindowDecorationSettingsService(SettingsManager mana
 
         // Final fallback: return the "Unknown" category default
         return Defaults[WindowCategory.System];
+    }
+
+    /// <inheritdoc/>
+    public void SetApplicationDefault(WindowCategory category, WindowDecorationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var normalized = EnsureCategory(options, category);
+        normalized.Validate();
+        this.applicationDefaults[category] = normalized;
     }
 
     /// <summary>

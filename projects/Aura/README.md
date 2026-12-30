@@ -270,6 +270,9 @@ Aura/
 - **Adaptive Layouts** - Responsive design that adapts to window size
 - **Menu Integration** - Built-in menu bar and flyout support
 - **Drag Regions** - Proper window dragging areas
+- **Decorations of your own categories** - Give a window category its decoration
+  at startup with `IWindowDecorationSettings.SetApplicationDefault`. An override
+  in the user's settings still comes first.
 
 ### 🪟 Window Management & Lifecycle
 

@@ -54,6 +54,10 @@ public sealed class WindowDecorationSettings : IWindowDecorationSettings
         => throw new InvalidOperationException("Use the service `Settings` property to call methods.");
 
     /// <inheritdoc/>
+    public void SetApplicationDefault(WindowCategory category, WindowDecorationOptions options)
+        => throw new InvalidOperationException("Use the service `Settings` property to call methods.");
+
+    /// <inheritdoc/>
     public void SetCategoryOverride(WindowCategory category, WindowDecorationOptions options)
         => throw new InvalidOperationException("Use the service `Settings` property to call methods.");
 
