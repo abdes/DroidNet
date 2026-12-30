@@ -290,7 +290,6 @@ CommandQueue::~CommandQueue() noexcept
 
 #ifdef OXYGEN_WITH_TRACY
   if (tracy_context_ != nullptr) {
-    oxygen::tracy::d3d12::AdvanceContextFrame(tracy_context_);
     oxygen::tracy::d3d12::CollectContext(tracy_context_);
     oxygen::tracy::d3d12::DestroyContext(tracy_context_);
     tracy_context_ = nullptr;
@@ -508,7 +507,6 @@ auto CommandQueue::BeginProfilingFrame() const -> void
 {
 #ifdef OXYGEN_WITH_TRACY
   if (tracy_context_ != nullptr) {
-    oxygen::tracy::d3d12::AdvanceContextFrame(tracy_context_);
     oxygen::tracy::d3d12::CollectContext(tracy_context_);
   }
 #endif
