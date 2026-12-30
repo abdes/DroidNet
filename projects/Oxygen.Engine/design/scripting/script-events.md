@@ -145,13 +145,14 @@ there. If this phase of the frame is over, it is the one of the next frame.
 **A listener may name one too.** Then it hears only what is heard in this phase.
 Without it, it hears the event whenever it comes.
 
-The phases are `frame_start`, `fixed_simulation`, `gameplay`, `scene_mutation`
-and `frame_end`. In a frame without a fixed step, nothing is heard in
-`fixed_simulation`, and what waits for it goes on waiting. In a frame with
-several, it is heard after the hooks of each step.
+The phases are `frame_start`, `fixed_simulation`, `fixed_scene_mutation`,
+`gameplay`, `scene_mutation` and `frame_end`. The two that are `fixed` belong to
+the tick. In a frame without a tick, nothing is heard in them, and what waits
+for them goes on waiting. In a frame with several, it is heard after the hooks
+of each.
 
-**While the game is paused**, there is no fixed step and no gameplay. What waits
-for them is heard when the game goes on. The other three phases go on.
+**While the game is paused**, there is no tick and no gameplay. What waits for
+them is heard when the game goes on. The other three phases go on.
 
 ### Events of the engine
 

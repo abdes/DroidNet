@@ -166,12 +166,13 @@ return script
     std::vector<MaterialCallback> pending_;
   };
 
-  //! Runs the frame start and the gameplay of one frame.
+  //! Runs the frame start, the rules of one tick and the gameplay of a frame.
   auto RunGameplayFrame(ScriptingModule& module, engine::FrameContext& frame)
     -> void
   {
     co::testing::TestEventLoop loop;
     module.OnFrameStart(observer_ptr { &frame });
+    co::Run(loop, module.OnFixedSimulation(observer_ptr { &frame }));
     co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
   }
 
@@ -194,8 +195,8 @@ return script
 
 } // namespace
 
-//! Instances start before any on_gameplay of the phase, and every hook runs
-//! by execution order, then node order, then slot position.
+//! Instances start before the rules of any of them, and every hook runs by
+//! execution order, then node order, then slot position.
 NOLINT_TEST_F(ScriptInstanceTest, HooksRunInExecutionNodeAndSlotOrder)
 {
   auto module = MakeModule();
@@ -209,6 +210,7 @@ local function log(what, self)
 end
 function script.on_start(self) log("start", self) end
 function script.on_fixed_simulation(self, _dt) log("fixed", self) end
+function script.on_fixed_scene_mutation(self, _dt) log("nodes", self) end
 function script.on_gameplay(self, _dt) log("gameplay", self) end
 function script.on_scene_mutation(self, _dt) log("mutation", self) end
 return script
@@ -225,9 +227,7 @@ return script
 
   engine::FrameContext frame;
   frame.SetScene(observer_ptr { scene.get() });
-  co::testing::TestEventLoop loop;
   for (int i = 0; i < 2; ++i) {
-    co::Run(loop, module.OnFixedSimulation(observer_ptr { &frame }));
     RunSlotHooks(module, frame);
   }
 
@@ -235,15 +235,91 @@ return script
   ExpectLua(module, R"lua(
 local expected = table.concat({
   "start:first", "start:second", "start:late",
+  "fixed:first", "fixed:second", "fixed:late",
+  "nodes:first", "nodes:second", "nodes:late",
   "gameplay:first", "gameplay:second", "gameplay:late",
   "mutation:first", "mutation:second", "mutation:late",
   "fixed:first", "fixed:second", "fixed:late",
+  "nodes:first", "nodes:second", "nodes:late",
   "gameplay:first", "gameplay:second", "gameplay:late",
   "mutation:first", "mutation:second", "mutation:late",
 }, ",")
 local actual = table.concat(_G.__log, ",")
 assert(actual == expected, actual)
 )lua");
+}
+
+//! A script begins with a tick, however many pictures come before it, and has
+//! no other hook until then.
+NOLINT_TEST_F(ScriptInstanceTest, ScriptBeginsInTheRulesOfATick)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto executable = CompileSlotExecutable(R"lua(
+local script = oxygen.script {
+  params = { tag = oxygen.param.string {} },
+}
+function script.on_start(_self) table.insert(_G.__log, "start") end
+function script.on_fixed_simulation(_self, _dt) table.insert(_G.__log, "rules") end
+function script.on_gameplay(_self, _dt) table.insert(_G.__log, "show") end
+return script
+)lua",
+    SlotTestHash(3));
+  ASSERT_NE(executable, nullptr);
+  auto scene = std::make_shared<scene::Scene>("begin");
+  auto node = scene->CreateNode("node");
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "a", executable));
+  ExpectLua(module, "_G.__log = {}");
+
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  co::testing::TestEventLoop loop;
+  co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
+  co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
+  RunSlotHooks(module, frame);
+
+  EXPECT_FALSE(frame.HasErrors());
+  ExpectLua(module, R"lua(
+local actual = table.concat(_G.__log, ",")
+assert(actual == "start,rules,show", actual)
+)lua");
+}
+
+//! A tower decides in the rules to fire, and the bullet is there in the same
+//! tick. In the rules themselves, no node can be made.
+NOLINT_TEST_F(ScriptInstanceTest, NodeIsMadeInTheTickInWhichItWasDecided)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto executable = CompileSlotExecutable(R"lua(
+local script = oxygen.script {
+  params = { tag = oxygen.param.string {} },
+}
+function script.on_fixed_simulation(self, _dt)
+  self.is_firing = true
+  assert(not pcall(function() oxygen.scene:create("too early") end))
+end
+function script.on_fixed_scene_mutation(self, dt)
+  assert(self.is_firing and dt > 0)
+  _G.__bullet = oxygen.scene:create("bullet")
+end
+return script
+)lua",
+    SlotTestHash(6));
+  ASSERT_NE(executable, nullptr);
+  auto scene = std::make_shared<scene::Scene>("tower");
+  auto node = scene->CreateNode("tower");
+  ASSERT_TRUE(AddTaggedSlot(node, 0, "a", executable));
+
+  engine::FrameContext frame;
+  frame.SetScene(observer_ptr { scene.get() });
+  co::testing::TestEventLoop loop;
+  co::Run(loop, module.OnFixedSimulation(observer_ptr { &frame }));
+  co::Run(loop, module.OnFixedSceneMutation(observer_ptr { &frame }));
+
+  EXPECT_FALSE(frame.HasErrors())
+    << (frame.HasErrors() ? frame.GetErrors().front().message : "");
+  ExpectLua(module, "assert(_G.__bullet:is_alive())");
 }
 
 //! Removing a script leaves the other ones of its node running: they are not

@@ -93,21 +93,21 @@ time by the backend, because C++ code can also be wrong.
 
 ### When what is allowed
 
-| What                                                            | Phases                               |
-| --------------------------------------------------------------- | ------------------------------------ |
-| Questions, and reading a body                                   | All                                  |
-| Put a body or a character on a node, take it off, make a shape  | Gameplay, scene mutation             |
-| Push, and set a speed                                           | Fixed step, gameplay, scene mutation |
-| Walk, drive, teleport, joints, groups, vehicles and soft bodies | Gameplay, scene mutation             |
+| What                                                           | Phases                                    |
+| -------------------------------------------------------------- | ----------------------------------------- |
+| Questions, and reading a body                                  | All                                       |
+| Put a body or a character on a node, take it off, make a shape | The rules, gameplay, both scene mutations |
+| Push, and set a speed                                          | The same                                  |
+| Walk, drive, joints, groups, vehicles and soft bodies          | The same                                  |
 
 **In gameplay and in scene mutation**, a script can give all orders. The steps
 of this frame are over, and physics takes what waits
 [right before the next one](../physics/scene-and-simulation.md#one-frame). So
-this step finds everything complete. **In the fixed step**, a script can only
-push and ask (P11). Its hook runs before the physics module computes the step,
-so nothing moves while it asks. It sees the bodies as the last step has left
-them, and its push works in the step that follows at once. When a frame has
-three steps, this happens three times.
+this step finds everything complete. **In the rules of a tick**, a script can
+give all orders too (P11). The step has a phase of its own after them, so
+nothing moves while a script asks. It sees the bodies as the last step has left
+them, and its push works in the step of this tick. When a frame has three ticks,
+this happens three times.
 
 ### Bodies
 
@@ -310,16 +310,6 @@ The code departs from this design in these places:
   backend refuses a soft body without. `vehicle.create` wants bytes of the
   physics engine that no script can have
   ([#269](https://github.com/abdes/DroidNet/issues/269)).
-- **Nothing is allowed in the fixed step** (P11). Pushes and questions are
-  refused there, so a script cannot give a steady force
-  ([#274](https://github.com/abdes/DroidNet/issues/274)).
-- **In scene mutation, a script can only put a body or a character on a node and
-  make shapes.** All other orders are refused there. Walking needs more than
-  leaving out this check: physics forgets in its own turn of this phase that it
-  has moved the node of the character itself. It then takes this for a wrong
-  write, and a debug build stops. It has to
-  [compare the place](../physics/scene-and-simulation.md#the-game-writes-the-place-of-a-crate)
-  instead ([#180](https://github.com/abdes/DroidNet/issues/180)).
 - **A wrong phase is an answer, and not an error.**
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **There is no teleport**

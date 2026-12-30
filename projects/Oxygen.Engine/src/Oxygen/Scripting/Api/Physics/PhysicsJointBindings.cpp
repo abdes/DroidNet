@@ -24,38 +24,15 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(
-      WARNING, "physics.joint.{} rejected during fixed_simulation", op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
-  auto RejectFixedSimulationWithBool(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(
-      WARNING, "physics.joint.{} rejected during fixed_simulation", op_name);
-    lua_pushboolean(state, 0);
-    return true;
-  }
-
   auto RejectMutationOutsideGameplayWithNil(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.joint.{} rejected outside gameplay phase (active_phase='{}')",
+      "physics.joint.{} rejected in a phase that does not change the game "
+      "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushnil(state);
     return true;
@@ -64,11 +41,12 @@ namespace {
   auto RejectMutationOutsideGameplayWithBool(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.joint.{} rejected outside gameplay phase (active_phase='{}')",
+      "physics.joint.{} rejected in a phase that does not change the game "
+      "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushboolean(state, 0);
     return true;
@@ -193,9 +171,6 @@ namespace {
 
   auto LuaJointCreate(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "create")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
@@ -217,9 +192,6 @@ namespace {
 
   auto LuaJointDestroy(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "destroy")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
@@ -237,9 +209,6 @@ namespace {
 
   auto LuaJointSetEnabled(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "set_enabled")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "set_enabled")) {
       return 1;
     }

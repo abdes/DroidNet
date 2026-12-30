@@ -162,7 +162,7 @@ protected:
   }
 
   //! Runs the hooks of the frame, with this many fixed steps.
-  auto RunFrame(const int steps = 0) -> void
+  auto RunFrame(const int steps = 1) -> void
   {
     auto frame = engine::FrameContext {};
     frame.SetScene(observer_ptr { scene_.get() });

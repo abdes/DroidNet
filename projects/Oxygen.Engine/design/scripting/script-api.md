@@ -253,22 +253,24 @@ Within a phase, the modules have their turn in the order of their priority.
 Scripts are among the first, and physics is among the last. From this follows
 what a script may do:
 
-| What                                        | Frame start, end | Fixed step | Gameplay | Scene mutation |
-| ------------------------------------------- | ---------------- | ---------- | -------- | -------------- |
-| Read a node, find nodes                     | Yes              | Yes        | Yes      | Yes            |
-| Place and turn a node, change what is on it | No               | Yes        | Yes      | Yes            |
-| Make, remove or hang nodes elsewhere        | No               | No         | No       | Yes            |
-| Ask physics                                 | Yes              | Yes        | Yes      | Yes            |
-| Put a body on a node                        | No               | No         | Yes      | Yes            |
-| Push a body, set its speed                  | No               | Yes        | Yes      | Yes            |
-| Teleport, move a character, change joints   | No               | No         | Yes      | Yes            |
-| Load, make a material, send an event, log   | Yes              | Yes        | Yes      | Yes            |
+| What                                                              | Frame start, end | Rules | Nodes in the tick | Gameplay | Scene mutation |
+| ----------------------------------------------------------------- | ---------------- | ----- | ----------------- | -------- | -------------- |
+| Read a node, find nodes                                           | Yes              | Yes   | Yes               | Yes      | Yes            |
+| Place and turn a node, change what is on it                       | No               | Yes   | Yes               | Yes      | Yes            |
+| Make, remove or hang nodes elsewhere                              | No               | No    | Yes               | No       | Yes            |
+| Ask physics                                                       | Yes              | Yes   | Yes               | Yes      | Yes            |
+| Order from physics: a body, a push, a speed, a character, a joint | No               | Yes   | Yes               | Yes      | Yes            |
+| Load, make a material, send an event, log                         | Yes              | Yes   | Yes               | Yes      | Yes            |
+
+_Rules_ is `on_fixed_simulation`, and _nodes in the tick_ is
+`on_fixed_scene_mutation`.
 
 [places]: scene-scripting-api.md#where-a-node-is
 
-A script that notices in gameplay that it needs a new crate remembers it, and
-makes the crate in its next `on_scene_mutation`, which comes in the same frame.
-There, it can also give the crate a body and throw it at once. Physics takes
+A script that notices in the rules that it needs a new crate remembers it, and
+makes the crate in its next `on_fixed_scene_mutation`, which comes in the same
+tick. From gameplay, it is `on_scene_mutation`, in the same frame. There, it can
+also give the crate a body and throw it at once. Physics takes
 [all orders right before its next step](physics-scripting-api.md#when-what-is-allowed),
 so it makes no difference in which of the two hooks they were given.
 
@@ -358,9 +360,6 @@ The code departs from this design in these places:
   engine loop
   [allows no change of the game](../../src/Oxygen/Core/PhaseRegistry.h)
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
-- **Physics takes fewer orders than the table says**: no push in the fixed step,
-  and in scene mutation only a new body, character or shape. What is missing is
-  listed in [scripts and physics](physics-scripting-api.md#what-is-not-so-yet).
 - **Physics has no definitions.** It is declared `any`, so nothing is checked
   before the script runs ([#270](https://github.com/abdes/DroidNet/issues/270)).
 

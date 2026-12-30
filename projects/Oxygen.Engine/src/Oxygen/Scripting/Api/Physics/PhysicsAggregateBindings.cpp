@@ -26,38 +26,14 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.aggregate.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
-  auto RejectFixedSimulationWithBool(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.aggregate.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushboolean(state, 0);
-    return true;
-  }
-
   auto RejectMutationOutsideGameplayWithNil(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.aggregate.{} rejected outside gameplay phase "
+      "physics.aggregate.{} rejected in a phase that does not change the game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushnil(state);
@@ -67,11 +43,11 @@ namespace {
   auto RejectMutationOutsideGameplayWithBool(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.aggregate.{} rejected outside gameplay phase "
+      "physics.aggregate.{} rejected in a phase that does not change the game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushboolean(state, 0);
@@ -80,9 +56,6 @@ namespace {
 
   auto LuaAggregateCreate(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "create")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
@@ -105,9 +78,6 @@ namespace {
 
   auto LuaAggregateDestroy(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "destroy")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
@@ -126,9 +96,6 @@ namespace {
 
   auto LuaAggregateAddMemberBody(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "add_member_body")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "add_member_body")) {
       return 1;
     }
@@ -148,9 +115,6 @@ namespace {
 
   auto LuaAggregateRemoveMemberBody(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "remove_member_body")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "remove_member_body")) {
       return 1;
     }
@@ -170,10 +134,6 @@ namespace {
 
   auto LuaAggregateGetMemberBodies(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_member_bodies")) {
-      return 1;
-    }
-
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -211,9 +171,6 @@ namespace {
 
   auto LuaAggregateFlushStructuralChanges(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "flush_structural_changes")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(
           state, "flush_structural_changes")) {
       return 1;

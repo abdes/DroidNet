@@ -233,7 +233,7 @@ function on_frame_start()
   local node = oxygen.scene:query("Lantern"):first()
   assert(node.light == nil)
   refuses("SceneNode:attach_spot_light: not allowed in frame_start, only in "
-    .. "fixed_simulation, gameplay, scene_mutation",
+    .. "fixed_simulation, fixed_scene_mutation, gameplay, scene_mutation",
     function() node:attach_spot_light() end)
 end
 )lua",

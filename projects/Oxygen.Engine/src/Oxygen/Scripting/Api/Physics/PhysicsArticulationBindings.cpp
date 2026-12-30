@@ -28,38 +28,15 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.articulation.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
-  auto RejectFixedSimulationWithBool(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.articulation.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushboolean(state, 0);
-    return true;
-  }
-
   auto RejectMutationOutsideGameplayWithNil(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.articulation.{} rejected outside gameplay phase "
+      "physics.articulation.{} rejected in a phase that does not change the "
+      "game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushnil(state);
@@ -69,11 +46,12 @@ namespace {
   auto RejectMutationOutsideGameplayWithBool(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.articulation.{} rejected outside gameplay phase "
+      "physics.articulation.{} rejected in a phase that does not change the "
+      "game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushboolean(state, 0);
@@ -115,9 +93,6 @@ namespace {
 
   auto LuaArticulationCreate(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "create")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
@@ -140,9 +115,6 @@ namespace {
 
   auto LuaArticulationDestroy(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "destroy")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
@@ -160,9 +132,6 @@ namespace {
 
   auto LuaArticulationAddLink(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "add_link")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "add_link")) {
       return 1;
     }
@@ -181,9 +150,6 @@ namespace {
 
   auto LuaArticulationRemoveLink(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "remove_link")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "remove_link")) {
       return 1;
     }
@@ -202,9 +168,6 @@ namespace {
 
   auto LuaArticulationGetRootBody(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_root_body")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -222,9 +185,6 @@ namespace {
 
   auto LuaArticulationGetLinkBodies(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_link_bodies")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -262,9 +222,6 @@ namespace {
 
   auto LuaArticulationGetAuthority(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_authority")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -284,9 +241,6 @@ namespace {
 
   auto LuaArticulationFlushStructuralChanges(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "flush_structural_changes")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(
           state, "flush_structural_changes")) {
       return 1;

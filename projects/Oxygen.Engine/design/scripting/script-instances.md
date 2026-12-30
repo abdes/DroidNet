@@ -151,19 +151,23 @@ Each hook gets the instance as `self`:
 All of them are optional. A script also has a function `on_<name>` for each
 message that it [hears](script-declarations.md#telling-a-thing-something).
 
-| Hook                            | When                                                                           | `dt`                               |
-| ------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
-| `on_start(self)`                | Once, in the first gameplay phase in which the slot has code                   |                                    |
-| `on_fixed_simulation(self, dt)` | In every step of the fixed simulation: never, once or several times in a frame | The length of a step               |
-| `on_gameplay(self, dt)`         | Once in each frame                                                             | The game time since the last frame |
-| `on_scene_mutation(self, dt)`   | Once in each frame, after gameplay, when the scene is being changed            | The same                           |
-| `on_destroy(self)`              | Once, when a started instance ends                                             |                                    |
+| Hook                                | When                                                                                          | `dt`                               |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `on_start(self)`                    | Once, in the rules of the first tick in which the slot has code. No other hook runs before it |                                    |
+| `on_fixed_simulation(self, dt)`     | The rules: in every tick, so never, once or several times in a frame                          | The length of a tick               |
+| `on_fixed_scene_mutation(self, dt)` | In every tick, after the rules of all scripts and before the physics. Nodes can come and go   | The same                           |
+| `on_gameplay(self, dt)`             | Once in each frame, after its ticks                                                           | The game time since the last frame |
+| `on_scene_mutation(self, dt)`       | Once in each frame, after gameplay, when the scene is being changed                           | The same                           |
+| `on_destroy(self)`                  | Once, when a started instance ends                                                            |                                    |
 
-- In the first frame of an instance, there is no fixed step for it. The fixed
-  simulation is over when gameplay starts it.
+- **What decides the game belongs in the tick**, in the two hooks with `fixed`
+  in their name. There, it is the same however many pictures there are. A bullet
+  that is made and thrown in `on_fixed_scene_mutation` flies in the same tick.
+- An instance begins with a tick, so in the same one at any number of pictures.
+  This is 17 ms after its code is there, at most.
 - In `on_destroy`, the node may be gone already. `self.node:is_alive()` tells.
-- A paused game has no fixed steps and no gameplay. `on_scene_mutation` still
-  runs, and its `dt` is zero.
+- A paused game has no ticks and no gameplay, so nothing begins either.
+  `on_scene_mutation` still runs for what has begun, and its `dt` is zero.
 
 ### Order
 
@@ -178,9 +182,9 @@ time. For nodes that are made while the game runs, only the first is a promise:
 a new node can take the place of one that was destroyed. Who depends on an order
 sets the number.
 
-All instances that start in one phase are started before any of them gets
-`on_gameplay`. So a crane can find in its first frame what the harbour master
-has prepared in `on_start`.
+All instances that start in one tick are started before any of them gets another
+hook. So a crane can find in its first rules what the harbour master has
+prepared in `on_start`.
 
 ### Listeners
 
@@ -240,7 +244,7 @@ sequenceDiagram
   module->>events: 9. Forget its listeners
 ```
 
-1. The crane's slot has its code. The module sees it in the next gameplay phase.
+1. The crane's slot has its code. The module sees it in the next tick.
 2. It runs the file, makes `self`, and calls `on_start`.
 3. The crane listens to the horn. The listener is noted under this instance.
 4. In a later frame, the player presses the key.
@@ -293,8 +297,8 @@ The code departs from this design in these places:
 
 ## Reference
 
-The hooks run in these [phases](../engine/frame.md#the-phases):
-`on_fixed_simulation` in the fixed simulation, `on_start` and `on_gameplay` in
-gameplay, `on_scene_mutation` in scene mutation. The module has the priority
-`kScriptingModulePriority`, so it runs in each phase before what depends on
-scripts.
+The hooks run in these [phases](../engine/frame.md#the-phases): `on_start` and
+`on_fixed_simulation` in the fixed simulation, `on_fixed_scene_mutation` in the
+scene mutation of the tick, `on_gameplay` in gameplay, `on_scene_mutation` in
+scene mutation. The module has the priority `kScriptingModulePriority`, so it
+runs in each phase before what depends on scripts.

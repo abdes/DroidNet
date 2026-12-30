@@ -122,11 +122,13 @@ inline auto CompileSlotExecutable(
   return std::make_shared<const CompiledScriptExecutable>(std::move(bytecode));
 }
 
-//! Runs one frame's Gameplay and Scene Mutation phases.
+//! Runs a frame with one tick, as far as scripts have hooks in it.
 inline auto RunSlotHooks(ScriptingModule& module, engine::FrameContext& frame)
   -> void
 {
   co::testing::TestEventLoop loop;
+  co::Run(loop, module.OnFixedSimulation(observer_ptr { &frame }));
+  co::Run(loop, module.OnFixedSceneMutation(observer_ptr { &frame }));
   co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
   co::Run(loop, module.OnSceneMutation(observer_ptr { &frame }));
 }

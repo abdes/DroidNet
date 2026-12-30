@@ -190,34 +190,13 @@ namespace {
   auto RejectCommandOutsideGameplay(lua_State* state, const char* op_name)
     -> bool
   {
-    if (IsCommandAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.body.{} rejected outside gameplay phase (active_phase='{}')",
+      "physics.body.{} rejected in a phase that does not change the game "
+      "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
-    return true;
-  }
-
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.body.{} rejected during fixed_simulation", op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
-  auto RejectFixedSimulationWithBool(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.body.{} rejected during fixed_simulation", op_name);
-    lua_pushboolean(state, 0);
     return true;
   }
 
@@ -233,12 +212,9 @@ namespace {
 
   auto LuaBodyAttach(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "attach")) {
-      return 1;
-    }
-    if (!IsAttachAllowed(state)) {
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.body.attach rejected outside gameplay/scene_mutation "
+        "physics.body.attach rejected in a phase that does not change the game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushnil(state);
@@ -277,9 +253,6 @@ namespace {
 
   auto LuaBodyGet(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get")) {
-      return 1;
-    }
     const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
@@ -307,18 +280,12 @@ namespace {
 
   auto LuaBodyHandleGetId(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_id")) {
-      return 1;
-    }
     const auto& handle = CheckBodyHandle(state, 1);
     return PushBodyId(state, handle.body_id);
   }
 
   auto LuaBodyHandleGetBodyType(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_body_type")) {
-      return 1;
-    }
     const auto& handle = CheckBodyHandle(state, 1);
     lua_pushstring(state, physics::body::to_string(handle.body_type));
     return 1;
@@ -326,9 +293,6 @@ namespace {
 
   auto LuaBodyHandleGetPosition(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_position")) {
-      return 1;
-    }
     const auto& handle = CheckBodyHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -342,9 +306,6 @@ namespace {
 
   auto LuaBodyHandleGetRotation(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_rotation")) {
-      return 1;
-    }
     const auto& handle = CheckBodyHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -363,9 +324,6 @@ namespace {
 
   auto LuaBodyHandleGetLinearVelocity(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_linear_velocity")) {
-      return 1;
-    }
     const auto& handle = CheckBodyHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -379,9 +337,6 @@ namespace {
 
   auto LuaBodyHandleGetAngularVelocity(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_angular_velocity")) {
-      return 1;
-    }
     const auto& handle = CheckBodyHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -414,9 +369,6 @@ namespace {
 
   auto LuaBodyHandleSetLinearVelocity(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "set_linear_velocity")) {
-      return 1;
-    }
     if (RejectCommandOutsideGameplay(state, "set_linear_velocity")) {
       lua_pushboolean(state, 0);
       return 1;
@@ -438,9 +390,6 @@ namespace {
 
   auto LuaBodyHandleSetAngularVelocity(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "set_angular_velocity")) {
-      return 1;
-    }
     if (RejectCommandOutsideGameplay(state, "set_angular_velocity")) {
       lua_pushboolean(state, 0);
       return 1;
@@ -462,9 +411,6 @@ namespace {
 
   auto LuaBodyHandleAddForce(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "add_force")) {
-      return 1;
-    }
     if (RejectCommandOutsideGameplay(state, "add_force")) {
       lua_pushboolean(state, 0);
       return 1;
@@ -486,9 +432,6 @@ namespace {
 
   auto LuaBodyHandleAddImpulse(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "add_impulse")) {
-      return 1;
-    }
     if (RejectCommandOutsideGameplay(state, "add_impulse")) {
       lua_pushboolean(state, 0);
       return 1;
@@ -510,9 +453,6 @@ namespace {
 
   auto LuaBodyHandleAddTorque(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "add_torque")) {
-      return 1;
-    }
     if (RejectCommandOutsideGameplay(state, "add_torque")) {
       lua_pushboolean(state, 0);
       return 1;
@@ -534,12 +474,10 @@ namespace {
 
   auto LuaBodyHandleAddShape(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "add_shape")) {
-      return 1;
-    }
-    if (!IsAttachAllowed(state)) {
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.body.add_shape rejected outside gameplay/scene_mutation "
+        "physics.body.add_shape rejected in a phase that does not change the "
+        "game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushnil(state);
@@ -574,12 +512,10 @@ namespace {
 
   auto LuaBodyHandleRemoveShape(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "remove_shape")) {
-      return 1;
-    }
-    if (!IsAttachAllowed(state)) {
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.body.remove_shape rejected outside gameplay/scene_mutation "
+        "physics.body.remove_shape rejected in a phase that does not change "
+        "the game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushboolean(state, 0);

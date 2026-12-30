@@ -27,6 +27,7 @@ inline constexpr LuauType kOxygenScript {
     options: EventSendOptions?) -> (),
   on_start: (self: OxygenScript<P, S>) -> (),
   on_fixed_simulation: (self: OxygenScript<P, S>, dt: number) -> (),
+  on_fixed_scene_mutation: (self: OxygenScript<P, S>, dt: number) -> (),
   on_gameplay: (self: OxygenScript<P, S>, dt: number) -> (),
   on_scene_mutation: (self: OxygenScript<P, S>, dt: number) -> (),
   on_destroy: (self: OxygenScript<P, S>) -> (),

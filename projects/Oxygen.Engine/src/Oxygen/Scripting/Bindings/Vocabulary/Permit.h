@@ -99,15 +99,18 @@ private:
 };
 
 //! To read, to find and to load. All phases in which scripts run allow it.
-using Asking = Permit<core::PhaseId::kFrameStart,
-  core::PhaseId::kFixedSimulation, core::PhaseId::kGameplay,
-  core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>;
+using Asking
+  = Permit<core::PhaseId::kFrameStart, core::PhaseId::kFixedSimulation,
+    core::PhaseId::kFixedSceneMutation, core::PhaseId::kGameplay,
+    core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>;
 
 //! To move a node, and to change what is on it.
-using Changing = Permit<core::PhaseId::kFixedSimulation,
-  core::PhaseId::kGameplay, core::PhaseId::kSceneMutation>;
+using Changing
+  = Permit<core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation,
+    core::PhaseId::kGameplay, core::PhaseId::kSceneMutation>;
 
 //! To make nodes, to remove them, and to hang them elsewhere.
-using ChangingTree = Permit<core::PhaseId::kSceneMutation>;
+using ChangingTree
+  = Permit<core::PhaseId::kFixedSceneMutation, core::PhaseId::kSceneMutation>;
 
 } // namespace oxygen::scripting::api

@@ -159,9 +159,10 @@ private:
   Each ready slot is one script instance. Its chunk returns the table made by
   `oxygen.script`; the instance `self` indexes that table and carries
   `self.node` and the read-only `self.params`. Hooks are optional methods:
-  `on_start(self)` runs once in the first Gameplay phase after the slot is
-  ready, before any `on_gameplay` of that phase; `on_fixed_simulation`,
-  `on_gameplay` and `on_scene_mutation` receive `(self, dt)`; and
+  `on_start(self)` runs once in the rules of the first tick after the slot is
+  ready, before any `on_fixed_simulation` of that tick, and no other hook runs
+  before it; `on_fixed_simulation`, `on_fixed_scene_mutation`, `on_gameplay` and
+  `on_scene_mutation` receive `(self, dt)`; and
   `on_destroy(self)` runs when a started instance ends (slot removed, node
   destroyed, scene changed, executable changed or module shut down). Within a
   phase, instances run by execution order, then node order, then slot
@@ -223,8 +224,9 @@ public:
     -> engine::ModulePhaseMask override
   {
     return engine::MakeModuleMask<core::PhaseId::kFrameStart,
-      core::PhaseId::kFixedSimulation, core::PhaseId::kGameplay,
-      core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>();
+      core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation,
+      core::PhaseId::kGameplay, core::PhaseId::kSceneMutation,
+      core::PhaseId::kFrameEnd>();
   }
 
   OXGN_SCRP_NDAPI auto OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
@@ -244,6 +246,8 @@ public:
   OXGN_SCRP_API auto OnFrameStart(observer_ptr<engine::FrameContext> context)
     -> void override;
   OXGN_SCRP_API auto OnFixedSimulation(
+    observer_ptr<engine::FrameContext> context) -> co::Co<> override;
+  OXGN_SCRP_API auto OnFixedSceneMutation(
     observer_ptr<engine::FrameContext> context) -> co::Co<> override;
   OXGN_SCRP_API auto OnGameplay(observer_ptr<engine::FrameContext> context)
     -> co::Co<> override;
@@ -375,6 +379,7 @@ private:
   //! Per-frame instance hooks, each run in instance order.
   enum class InstanceHook : uint8_t {
     kFixedSimulation,
+    kFixedSceneMutation,
     kGameplay,
     kSceneMutation,
   };

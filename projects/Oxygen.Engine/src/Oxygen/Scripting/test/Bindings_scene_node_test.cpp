@@ -166,17 +166,19 @@ end
     RunIn::kSceneMutation);
 }
 
-//! A node can be moved in gameplay, but the tree changes only in scene
-//! mutation.
+//! A node can be moved in gameplay, but the tree changes only in the scene
+//! mutations of the tick and of the frame.
 NOLINT_TEST_F(SceneNodeBindingsTest, ChangesTheTreeOnlyInSceneMutation)
 {
   RunScript(R"lua(
 function on_gameplay()
   local lantern = oxygen.scene:query("Lantern"):first()
   lantern.local_position = vector.one
-  refuses("SceneNode:set_parent: not allowed in gameplay, only in scene_mutation",
+  refuses("SceneNode:set_parent: not allowed in gameplay, only in "
+    .. "fixed_scene_mutation, scene_mutation",
     function() lantern:set_parent(nil) end)
-  refuses("Scene:destroy: not allowed in gameplay, only in scene_mutation",
+  refuses("Scene:destroy: not allowed in gameplay, only in "
+    .. "fixed_scene_mutation, scene_mutation",
     function() oxygen.scene:destroy(lantern) end)
   assert(lantern:is_alive())
 end

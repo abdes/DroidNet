@@ -699,6 +699,7 @@ auto ScriptingModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
 auto ScriptingModule::OnFixedSimulation(
   observer_ptr<engine::FrameContext> context) -> co::Co<>
 {
+  EnsureSceneObservation(context);
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "fixed_simulation");
@@ -717,6 +718,27 @@ auto ScriptingModule::OnFixedSimulation(
     const ScopedActiveFrameContext active_context(lua_state_, context);
     DispatchEvents(context, "fixed_simulation");
     bindings::SetStepEdges(lua_state_, nullptr);
+  }
+  co_return;
+}
+
+auto ScriptingModule::OnFixedSceneMutation(
+  observer_ptr<engine::FrameContext> context) -> co::Co<>
+{
+  if (lua_state_ != nullptr) {
+    const ScopedActiveFrameContext active_context(lua_state_, context);
+    bindings::SetActiveEventPhase(lua_state_, "fixed_scene_mutation");
+  }
+
+  const auto result = InvokePhaseHook("on_fixed_scene_mutation", context);
+  if (!result.ok) {
+    ReportHookError(context, "on_fixed_scene_mutation", result);
+  }
+  RunInstances(context, InstanceHook::kFixedSceneMutation);
+
+  if (lua_state_ != nullptr) {
+    const ScopedActiveFrameContext active_context(lua_state_, context);
+    DispatchEvents(context, "fixed_scene_mutation");
   }
   co_return;
 }
@@ -1166,7 +1188,8 @@ auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
   int arg_count = 0;
   if (context != nullptr) {
     using seconds_f = std::chrono::duration<float>;
-    if (hook_name == "on_fixed_simulation") {
+    if (hook_name == "on_fixed_simulation"
+      || hook_name == "on_fixed_scene_mutation") {
       const auto dt_seconds = std::chrono::duration_cast<seconds_f>(
         context->GetFixedDeltaTime().get())
                                 .count();
@@ -1421,14 +1444,16 @@ auto ScriptingModule::RunInstances(
   }
 
   using seconds_f = std::chrono::duration<float>;
-  const auto delta = hook == InstanceHook::kFixedSimulation
-    ? context->GetFixedDeltaTime().get()
-    : context->GetGameDeltaTime().get();
+  const auto is_in_tick = hook == InstanceHook::kFixedSimulation
+    || hook == InstanceHook::kFixedSceneMutation;
+  const auto delta = is_in_tick ? context->GetFixedDeltaTime().get()
+                                : context->GetGameDeltaTime().get();
   const float dt_seconds = std::chrono::duration_cast<seconds_f>(delta).count();
   const ScopedActiveFrameContext active_context(lua_state_, context);
 
-  if (hook == InstanceHook::kGameplay) {
-    // Every instance ready this phase starts before any on_gameplay runs.
+  if (hook == InstanceHook::kFixedSimulation) {
+    // Every instance that is ready starts before the rules of any run. It is in
+    // the tick, so it is the same one however many pictures there are.
     for (const auto& key : keys) {
       const auto runtime = PrepareInstance(key, context);
       if (runtime == nullptr || runtime->started) {
@@ -1446,6 +1471,8 @@ auto ScriptingModule::RunInstances(
     switch (hook) {
     case InstanceHook::kFixedSimulation:
       return "on_fixed_simulation";
+    case InstanceHook::kFixedSceneMutation:
+      return "on_fixed_scene_mutation";
     case InstanceHook::kGameplay:
       return "on_gameplay";
     case InstanceHook::kSceneMutation:

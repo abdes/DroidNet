@@ -95,6 +95,46 @@ protected:
   std::unique_ptr<oxygen::physics::PhysicsModule> physics_module_;
 };
 
+//! Wind blows in each tick: the rules of a script put a body on a crate, push
+//! it, and look what is in the way.
+NOLINT_TEST_F(PhysicsBodyBindingsTest, RulesOfAScriptWorkWithBodies)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  SetupTestContext();
+  ASSERT_TRUE(scene_->CreateNode("Crate").IsAlive());
+  scene_->Update();
+  const auto context = observer_ptr { &context_ };
+  context_.SetCurrentPhase(core::PhaseId::kFrameStart, Tag::Get());
+  physics_module_->OnFrameStart(context);
+
+  const auto loaded = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+function on_fixed_simulation()
+  local physics = oxygen.physics
+  local crate = oxygen.scene:query("Crate"):first()
+  if physics.body.get(crate) == nil then
+    assert(physics.body.attach(crate, { body_type = "dynamic" }))
+  end
+  local body = physics.body.get(crate)
+  assert(body:add_force(vector.create(8, 0, 0)))
+  assert(body:get_linear_velocity() ~= nil)
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "wind" },
+  });
+  ASSERT_TRUE(loaded.ok) << loaded.message;
+
+  context_.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+  TestEventLoop loop;
+  oxygen::co::Run(loop, module.OnFixedSimulation(context));
+  oxygen::co::Run(loop, module.OnFixedSimulation(context));
+
+  EXPECT_FALSE(context_.HasErrors())
+    << (context_.HasErrors() ? context_.GetErrors().front().message : "");
+  EXPECT_EQ(fake_system_->State().bodies.size(), 1U);
+}
+
 NOLINT_TEST_F(
   PhysicsBodyBindingsTest, PhysicsBodyBindingsNoEngineFallbackContracts)
 {

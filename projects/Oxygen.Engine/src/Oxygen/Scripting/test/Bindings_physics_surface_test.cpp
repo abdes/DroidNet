@@ -18,18 +18,6 @@ namespace oxygen::scripting::test {
 
 class PhysicsSurfaceBindingsTest : public ScriptingModuleTest { };
 
-namespace {
-  using oxygen::co::testing::TestEventLoop;
-
-  auto RunFixedSimulationPhase(
-    ScriptingModule& module, observer_ptr<engine::FrameContext> context) -> void
-  {
-    TestEventLoop loop;
-    oxygen::co::Run(
-      loop, [&]() -> co::Co<> { co_await module.OnFixedSimulation(context); });
-  }
-} // namespace
-
 NOLINT_TEST_F(PhysicsSurfaceBindingsTest,
   ExecuteScriptPhysicsBindingsExposeV1V2PhysicsModuleSurface)
 {
@@ -147,47 +135,6 @@ end
 
   EXPECT_TRUE(result.ok) << result.message;
   EXPECT_EQ(result.stage, "ok");
-}
-
-NOLINT_TEST_F(
-  PhysicsSurfaceBindingsTest, OnFixedSimulationPhysicsApiIsFullyBlocked)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_fixed_simulation()
-  local physics = oxygen.physics
-  if physics.query.raycast({}) ~= nil then error("query.raycast must be blocked in fixed_simulation") end
-  local c, ids = physics.query.overlap({}, 8)
-  if c ~= nil or ids ~= nil then error("query.overlap must be blocked in fixed_simulation") end
-  local drained = physics.events.drain()
-  if type(drained) ~= "table" or #drained ~= 0 then error("events.drain must return empty table in fixed_simulation") end
-  if physics.aggregate.create() ~= nil then error("aggregate.create must be blocked in fixed_simulation") end
-  if physics.articulation.create({ root_body_id = 1 }) ~= nil then error("articulation.create must be blocked in fixed_simulation") end
-  if physics.joint.create({ body_a_id = 1, body_b_id = 2 }) ~= nil then error("joint.create must be blocked in fixed_simulation") end
-  if physics.joint.destroy(nil) ~= false then error("joint.destroy must be blocked in fixed_simulation") end
-  if physics.joint.set_enabled(nil, true) ~= false then error("joint.set_enabled must be blocked in fixed_simulation") end
-  if physics.vehicle.create({
-    chassis_body_id = 1,
-    wheels = {
-      { body_id = 2, axle_index = 0, side = "left" },
-      { body_id = 3, axle_index = 0, side = "right" },
-    },
-    constraint_settings_blob = "x",
-  }) ~= nil then error("vehicle.create must be blocked in fixed_simulation") end
-  if physics.soft_body.create({}) ~= nil then error("soft_body.create must be blocked in fixed_simulation") end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "physics_fixed_sim_block" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  engine::FrameContext context;
-  RunFixedSimulationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  EXPECT_FALSE(context.HasErrors());
 }
 
 } // namespace oxygen::scripting::test

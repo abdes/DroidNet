@@ -18,6 +18,7 @@ namespace oxygen::scripting::bindings {
 inline constexpr auto kScriptPhases = std::array {
   core::PhaseId::kFrameStart,
   core::PhaseId::kFixedSimulation,
+  core::PhaseId::kFixedSceneMutation,
   core::PhaseId::kGameplay,
   core::PhaseId::kSceneMutation,
   core::PhaseId::kFrameEnd,

@@ -85,6 +85,7 @@ namespace {
       const auto frame = observer_ptr { &frame_ };
       while (count-- > 0) {
         module_.OnFrameStart(frame);
+        co_await module_.OnFixedSimulation(frame);
         co_await module_.OnGameplay(frame);
         co_await module_.OnSceneMutation(frame);
         module_.OnFrameEnd(frame);

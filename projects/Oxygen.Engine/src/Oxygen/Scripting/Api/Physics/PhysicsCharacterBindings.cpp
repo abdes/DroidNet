@@ -104,36 +104,22 @@ namespace {
   auto RejectCommandOutsideGameplay(lua_State* state, const char* op_name)
     -> bool
   {
-    if (IsCommandAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.character.{} rejected outside gameplay phase "
+      "physics.character.{} rejected in a phase that does not change the game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     return true;
   }
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.character.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
   auto LuaCharacterAttach(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "attach")) {
-      return 1;
-    }
-    if (!IsAttachAllowed(state)) {
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.character.attach rejected outside gameplay/scene_mutation "
+        "physics.character.attach rejected in a phase that does not change the "
+        "game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushnil(state);
@@ -170,9 +156,6 @@ namespace {
 
   auto LuaCharacterGet(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get")) {
-      return 1;
-    }
     const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
@@ -197,9 +180,6 @@ namespace {
 
   auto LuaCharacterHandleGetId(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_id")) {
-      return 1;
-    }
     const auto& handle = CheckCharacterHandle(state, 1);
     return PushCharacterId(state, handle.character_id);
   }
@@ -208,9 +188,6 @@ namespace {
   // steps: design/proposals/player-character. Build nothing new on it.
   auto LuaCharacterHandleMove(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "move")) {
-      return 1;
-    }
     if (RejectCommandOutsideGameplay(state, "move")) {
       lua_pushnil(state);
       return 1;

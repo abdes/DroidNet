@@ -164,9 +164,9 @@ _G.steps = { function()
   bot:add_script(health)
   assert(bot:tell("hit", { harm = 1, from = tower }))
 end, function()
-  logged("")
+  logged("Bot starts")
 end, function()
-  logged("Bot starts,Bot hit at Bot by a spark")
+  logged("Bot hit at Bot by a spark")
 end }
 )lua");
     PlayAndExpectNoErrors(3);
