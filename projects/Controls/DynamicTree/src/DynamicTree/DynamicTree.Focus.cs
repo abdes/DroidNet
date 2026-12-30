@@ -5,6 +5,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using static DroidNet.Controls.DynamicTreeViewModel;
 
 namespace DroidNet.Controls;
@@ -15,6 +16,9 @@ namespace DroidNet.Controls;
 /// </summary>
 public partial class DynamicTree
 {
+    // A row is in view after one scroll, or two. One that never gets there must not keep the rename waiting for ever.
+    private const int MaxRevealAttempts = 10;
+
     // A depth, not a flag: a rename's focus and a queued focus operation can overlap, and the first to finish must not
     // re-open the GotFocus feedback loop for the other.
     private int applyingFocusDepth;
@@ -59,6 +63,31 @@ public partial class DynamicTree
 
         // We want focus visual, so we will request keyboard focus on the focused item.
         _ = this.ViewModel.EnsureFocus(RequestOrigin.KeyboardInput);
+    }
+
+    // A row that is taller than the viewport is in view when a part of it is.
+    private static bool IsInView(UIElement element, ScrollView scroller)
+    {
+        const double tolerance = 0.5;
+        var top = element.TransformToVisual(scroller).TransformPoint(default).Y;
+        var bottom = top + element.ActualSize.Y;
+        return element.ActualSize.Y > scroller.ViewportHeight
+            ? bottom > 0 && top < scroller.ViewportHeight
+            : top >= -tolerance && bottom <= scroller.ViewportHeight + tolerance;
+    }
+
+    // Completes with the next frame, when the scroll view and the repeater have settled what the last one left.
+    private static Task WaitForFrameAsync()
+    {
+        var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CompositionTarget.Rendering += OnRendering;
+        return rendered.Task;
+
+        void OnRendering(object? sender, object args)
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            _ = rendered.TrySetResult();
+        }
     }
 
     // Releases pending focus work so that nothing runs against an unloaded tree.
@@ -190,19 +219,51 @@ public partial class DynamicTree
     }
 
     /// <summary>
+    /// Brings the row of an item into view without animation, and looks whether it is there: the repeater can take back a row that
+    /// it made on request before the scroll has reached it, and the scroll view then reports a scroll that went nowhere.
+    /// </summary>
+    /// <param name="item">The item, which the tree shows.</param>
+    /// <returns>The element of the row, or <see langword="null"/> when the tree does not show the item any more.</returns>
+    private async Task<UIElement?> RevealAsync(ITreeItem item)
+    {
+        UIElement? element = null;
+        for (var attempt = 0; attempt < MaxRevealAttempts; attempt++)
+        {
+            if (!this.IsLoaded || this.itemsRepeater?.ItemsSourceView?.IndexOf(item) is not int index || index < 0)
+            {
+                return null;
+            }
+
+            // An element the repeater just created has no position until it is arranged.
+            element = this.itemsRepeater.TryGetElement(index) ?? this.itemsRepeater.GetOrCreateElement(index);
+            element.UpdateLayout();
+            if (this.scrollView is not { } scroller)
+            {
+                element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                break;
+            }
+
+            if (IsInView(element, scroller))
+            {
+                break;
+            }
+
+            await this.BringIntoViewAsync(element, scroller).ConfigureAwait(true);
+            await WaitForFrameAsync().ConfigureAwait(true);
+        }
+
+        return element;
+    }
+
+    /// <summary>
     /// Brings an element into view without animation and completes once the scroll view has moved there: a scroll view
     /// applies the offset on a later frame, after the request returns.
     /// </summary>
     /// <param name="element">The realized element.</param>
+    /// <param name="scroller">The scroll view of the tree.</param>
     /// <returns>A task that completes when the element is in view.</returns>
-    private async Task BringIntoViewAsync(UIElement element)
+    private async Task BringIntoViewAsync(UIElement element, ScrollView scroller)
     {
-        if (this.scrollView is not { } scroller)
-        {
-            element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-            return;
-        }
-
         int? correlation = null;
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnBringingIntoView(ScrollView sender, ScrollingBringingIntoViewEventArgs args) => correlation = args.CorrelationId;

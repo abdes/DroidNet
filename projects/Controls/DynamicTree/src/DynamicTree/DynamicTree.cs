@@ -78,8 +78,7 @@ public partial class DynamicTree : Control
         // Followed for the control's whole life, so a host that clears the view model also clears the rows of an
         // unloaded tree.
         this.ViewModelChanged += this.OnViewModelChanged;
-        this.Loaded += this.OnLoaded;
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.OnEntered, this.OnLeft);
     }
 
     /// <summary>Raised when a realized tree row receives a pointer or keyboard context request.</summary>
@@ -117,32 +116,13 @@ public partial class DynamicTree : Control
             return false;
         }
 
-        var index = this.itemsRepeater.ItemsSourceView?.IndexOf(item) ?? this.ViewModel.ShownIndexOf(item);
-        if (index == -1)
-        {
-            return false;
-        }
-
-        var element = this.itemsRepeater.TryGetElement(index) ?? this.itemsRepeater.GetOrCreateElement(index);
-        if (element is null)
-        {
-            return false;
-        }
-
-        // The rename popup anchors to the row's label when it opens, so the row must already be in its final,
-        // visible position: scroll without animation and let layout settle first. Otherwise a row below the
-        // viewport opens its editor at the row's old position, clamped to the edge of the pane.
-        // An element the repeater just created has no position until it is arranged; bring it into view only then.
-        element.UpdateLayout();
-        await this.BringIntoViewAsync(element).ConfigureAwait(true);
-        await this.WaitForLayoutAsync().ConfigureAwait(true);
-
-        // Ensure the element has focus before starting rename.
+        // The row gets the focus before the rename starts, and that can scroll too.
         await this.FocusRealizedItemAsync(item, FocusState.Programmatic).ConfigureAwait(true);
 
-        element = this.itemsRepeater.TryGetElement(index) ?? element;
-        var treeItem = this.GetRow(element);
-        return treeItem is not null && ReferenceEquals(treeItem.ItemAdapter, item) && treeItem.BeginRename();
+        // The rename popup anchors to the row's label when it opens, so the row must be in its final, visible position by then.
+        // Otherwise a row below the viewport opens its editor at the row's old position, clamped to the edge of the pane.
+        var row = this.GetRow(await this.RevealAsync(item).ConfigureAwait(true));
+        return row is not null && ReferenceEquals(row.ItemAdapter, item) && row.BeginRename();
     }
 
     /// <summary>Gets a snapshot of the rows the tree currently realizes.</summary>
@@ -277,7 +257,7 @@ public partial class DynamicTree : Control
         }
     }
 
-    private void OnLoaded(object? sender, RoutedEventArgs args)
+    private void OnEntered()
     {
         this.itemsRepeater?.RemoveHandler(KeyDownEvent, new KeyEventHandler(this.ItemsRepeater_OnKeyDown));
         this.itemsRepeater?.AddHandler(KeyDownEvent, new KeyEventHandler(this.ItemsRepeater_OnKeyDown), handledEventsToo: true);
@@ -286,14 +266,8 @@ public partial class DynamicTree : Control
         this.OnViewModelChanged(this, new ViewModelChangedEventArgs<DynamicTreeViewModel>(oldValue: null));
     }
 
-    private void OnUnloaded(object? sender, RoutedEventArgs args)
+    private void OnLeft()
     {
-        // A control moved within the tree may be loaded again before this late Unloaded arrives.
-        if (this.IsLoaded)
-        {
-            return;
-        }
-
         this.itemsRepeater?.RemoveHandler(KeyDownEvent, new KeyEventHandler(this.ItemsRepeater_OnKeyDown));
 
         // The repeater keeps its rows: a closing window raises Unloaded while its XAML is torn down, so nothing here

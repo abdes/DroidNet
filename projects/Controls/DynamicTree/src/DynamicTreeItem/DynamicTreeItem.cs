@@ -276,9 +276,7 @@ public partial class DynamicTreeItem : Control
     private ColumnDefinition? trailingContentColumn;
     private ContentPresenter? trailingContentPresenter;
     private Border? dropIntoIndicator;
-    private bool isPointerHandlersAttached;
     private bool isInteractivePointerActive;
-    private bool areInteractivePointerHandlersAttached;
     private bool isApplyingTrailingContent;
     private bool hasChildrenUpdatePending;
 
@@ -299,8 +297,7 @@ public partial class DynamicTreeItem : Control
     {
         this.DefaultStyleKey = typeof(DynamicTreeItem);
 
-        this.Loaded += this.OnLoaded;
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.OnEntered, this.OnLeft);
     }
 
     /// <summary>Gets the tree this row is realized by, or <see langword="null"/> when it is not realized by a tree.</summary>
@@ -484,26 +481,14 @@ public partial class DynamicTreeItem : Control
         }
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs args)
+    private void OnEntered()
     {
-        _ = sender; // unused
-        _ = args; // unused
-
-        if (!this.isPointerHandlersAttached)
-        {
-            this.PointerEntered += this.OnPointerEntered;
-            this.PointerExited += this.OnPointerExited;
-            this.isPointerHandlersAttached = true;
-        }
-
-        if (!this.areInteractivePointerHandlersAttached)
-        {
-            this.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(this.OnActionPointerPressed), handledEventsToo: true);
-            this.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(this.OnActionPointerEnded), handledEventsToo: true);
-            this.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(this.OnActionPointerEnded), handledEventsToo: true);
-            this.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(this.OnActionPointerEnded), handledEventsToo: true);
-            this.areInteractivePointerHandlersAttached = true;
-        }
+        this.PointerEntered += this.OnPointerEntered;
+        this.PointerExited += this.OnPointerExited;
+        this.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(this.OnActionPointerPressed), handledEventsToo: true);
+        this.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(this.OnActionPointerEnded), handledEventsToo: true);
+        this.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(this.OnActionPointerEnded), handledEventsToo: true);
+        this.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(this.OnActionPointerEnded), handledEventsToo: true);
 
         if (!this.isDetached)
         {
@@ -511,23 +496,14 @@ public partial class DynamicTreeItem : Control
         }
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void OnLeft()
     {
-        if (this.isPointerHandlersAttached)
-        {
-            this.PointerEntered -= this.OnPointerEntered;
-            this.PointerExited -= this.OnPointerExited;
-            this.isPointerHandlersAttached = false;
-        }
-
-        if (this.areInteractivePointerHandlersAttached)
-        {
-            this.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(this.OnActionPointerPressed));
-            this.RemoveHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(this.OnActionPointerEnded));
-            this.RemoveHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(this.OnActionPointerEnded));
-            this.RemoveHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(this.OnActionPointerEnded));
-            this.areInteractivePointerHandlersAttached = false;
-        }
+        this.PointerEntered -= this.OnPointerEntered;
+        this.PointerExited -= this.OnPointerExited;
+        this.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(this.OnActionPointerPressed));
+        this.RemoveHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(this.OnActionPointerEnded));
+        this.RemoveHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(this.OnActionPointerEnded));
+        this.RemoveHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(this.OnActionPointerEnded));
 
         this.ResetRecycledRowState();
         this.SetObservationSuspended(suspended: true);
