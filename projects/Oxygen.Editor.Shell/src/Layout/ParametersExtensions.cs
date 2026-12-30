@@ -8,7 +8,7 @@ using DroidNet.Routing;
 namespace Oxygen.Editor.Shell.Layout;
 
 /// <summary>
-/// Extension methods yo help converting between <see cref="IParameters">url parameters</see> and properties of docks and dockables.
+/// Reads where a panel is docked at first from the <see cref="IParameters">url parameters</see> of its route.
 /// </summary>
 internal static class ParametersExtensions
 {
@@ -20,35 +20,6 @@ internal static class ParametersExtensions
     /// <returns><see langword="true"/> if the flag is set; otherwise, <see langword="false"/>.</returns>
     internal static bool FlagIsSet(this IParameters parameters, string name)
         => parameters.TryGetValue(name, out var value) && (value is null || bool.Parse(value));
-
-    /// <summary>
-    /// Sets or unsets a flag in the parameters.
-    /// </summary>
-    /// <param name="parameters">The parameters to modify.</param>
-    /// <param name="name">The name of the flag.</param>
-    /// <param name="value">The value to set. If <see langword="true"/>, the flag is set; otherwise, it is removed.</param>
-    internal static void SetFlag(this Parameters parameters, string name, bool value)
-    {
-        if (value)
-        {
-            parameters.AddOrUpdate(name, value: null);
-        }
-        else
-        {
-            _ = parameters.Remove(name);
-        }
-    }
-
-    /// <summary>
-    /// Checks if a parameter has a specific value.
-    /// </summary>
-    /// <param name="parameters">The parameters to check.</param>
-    /// <param name="name">The name of the parameter.</param>
-    /// <param name="value">The value to check against.</param>
-    /// <returns><see langword="true"/> if the parameter has the specified value; otherwise, <see langword="false"/>.</returns>
-    internal static bool ParameterHasValue(this IParameters parameters, string name, string? value)
-        => parameters.TryGetValue(name, out var parameterValue)
-           && string.Equals(parameterValue, value, StringComparison.Ordinal);
 
     /// <summary>
     /// Gets the width from the parameters or returns a default width.

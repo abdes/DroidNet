@@ -13,7 +13,7 @@ using Oxygen.Editor.Shell.Palette;
 namespace Oxygen.Editor.Shell.Layout;
 
 /// <summary>
-/// A custom control to show the content created by the <see cref="DockingWorkspaceLayout"/>.
+/// A custom control to show the content created by the docker of a <see cref="DockingWorkspaceViewModel"/>.
 /// </summary>
 [ViewModel(typeof(DockingWorkspaceViewModel))]
 public abstract partial class DockingWorkspaceView : ContentControl
@@ -30,11 +30,11 @@ public abstract partial class DockingWorkspaceView : ContentControl
 
         this.Loaded += (_, _) =>
         {
-            Debug.Assert(this.ViewModel?.Layout != null, "The layout should be set by now");
+            Debug.Assert(this.ViewModel?.Docks is not null, "the docks should be set by now");
             var binding = new Binding
             {
-                Source = this.ViewModel.Layout,
-                Path = new PropertyPath(nameof(DockingWorkspaceLayout.Content)),
+                Source = this.ViewModel.Docks,
+                Path = new PropertyPath(nameof(WorkspaceDocks.Content)),
                 Mode = BindingMode.OneWay,
             };
             this.SetBinding(ContentControl.ContentProperty, binding);

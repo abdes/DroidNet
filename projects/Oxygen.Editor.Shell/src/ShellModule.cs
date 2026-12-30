@@ -2,10 +2,12 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using DroidNet.Aura.Decoration;
 using DroidNet.Composition;
 using DryIoc;
 using Oxygen.Editor.Shell.Desktop;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Menus;
 using Oxygen.Editor.Shell.Windows;
 
 namespace Oxygen.Editor.Shell;
@@ -36,6 +38,9 @@ public sealed class ShellModule : IScopeModule<IApplicationLayer>
         scope.RegisterMapping<ICloseAndExit, CloseAndExit>();
         scope.Register<IDocumentClosePrompt, DocumentClosePrompt>(Reuse.Singleton);
         scope.Register<IDocumentConfirmations, DocumentConfirmations>(Reuse.Singleton);
+
+        // Aura asks for the menu when it creates a window whose style names it.
+        scope.Register<IMenuProvider, MainMenuProvider>(Reuse.Singleton);
 
         // The clipboard, File Explorer and the Recycle Bin, for every window and module.
         scope.Register<IDesktopIntegration, WindowsDesktopIntegration>(Reuse.Singleton);

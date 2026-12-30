@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using DroidNet.Aura;
+using DroidNet.Aura.Docking;
 using DroidNet.Composition;
 using DroidNet.Config;
 using DroidNet.Coordinates;
@@ -137,7 +138,8 @@ public static class EditorModule
                 .WithChromeService()
                 .WithThemeModeService()
                 .WithDrag())
-            .WithSpatialMapping();
+            .WithSpatialMapping()
+            .WithAuraDocking();
         _ = container.WithSettings<IEngineStartupSettings, EngineStartupSettingsService>();
 
         // Every scope of the editor is created under the root's handle.

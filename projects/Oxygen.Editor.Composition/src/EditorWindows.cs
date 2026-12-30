@@ -4,11 +4,14 @@
 
 using System.Reactive.Linq;
 using DroidNet.Aura;
+using DroidNet.Aura.Decoration;
+using DroidNet.Aura.Settings;
 using DroidNet.Aura.Windowing;
 using DroidNet.Routing;
 using DroidNet.Routing.Events;
 using Microsoft.UI;
 using Oxygen.Editor.Projects;
+using Oxygen.Editor.Shell.Menus;
 
 namespace Oxygen.Editor;
 
@@ -52,6 +55,20 @@ public static class EditorWindows
 
     /// <summary>Gets the category of a document window: Aura's document windows, which show document tabs.</summary>
     public static WindowCategory DocumentCategory => WindowCategory.Document;
+
+    /// <summary>Gives the workspace window its style: document tabs in the title bar, and the main menu behind a button.</summary>
+    /// <param name="decorations">Aura's window styles. One that the user's settings have for the window comes first.</param>
+    public static void SetDefaultDecorations(IWindowDecorationSettings decorations)
+    {
+        ArgumentNullException.ThrowIfNull(decorations);
+        decorations.SetApplicationDefault(
+            WorkspaceCategory,
+            WindowDecorationBuilder.ForMainWindow()
+                .WithCategory(WorkspaceCategory)
+                .WithTitleBar(TitleBarOptions.Default with { WithDocumentTabs = true })
+                .WithMenu(MainMenuProvider.Id, isCompact: true)
+                .Build());
+    }
 
     /// <summary>Gets the open windows of a project session, as Aura's window manager knows them.</summary>
     /// <param name="windows">The window manager.</param>

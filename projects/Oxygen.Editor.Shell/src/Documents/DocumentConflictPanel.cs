@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using DroidNet.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -39,8 +40,7 @@ internal sealed partial class DocumentConflictPanel : UserControl
         copy.Click += (_, _) => this.ShowCopyInput();
         this.actions.Children.Add(reload);
         this.actions.Children.Add(copy);
-        this.Loaded += (_, _) => this.available = true;
-        this.Unloaded += (_, _) => this.available = false;
+        this.WhileLoaded(() => this.available = true, () => this.available = false);
         this.Refresh();
     }
 

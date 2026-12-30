@@ -14,8 +14,8 @@ namespace Oxygen.Editor.Shell.Layout;
 /// <param name="area">The window's document area.</param>
 /// <param name="docker">The window's docker.</param>
 /// <param name="contributions">The window's panels, which keep the titles their features set.</param>
-/// <param name="closedPanels">The panels closed in the window, which showing one docks back where it was.</param>
-public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, ContributionRegistry contributions, ClosedPanels closedPanels) : IPlacementService
+/// <param name="panelRoutes">The routes of the window's panels, through which a closed one is opened again.</param>
+public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, ContributionRegistry contributions, PanelRoutes panelRoutes) : IPlacementService
 {
     /// <inheritdoc/>
     public Task<DocumentPlacement> OpenDocumentAsync(AssetPath asset, WindowPlacement placement = WindowPlacement.Current, CancellationToken cancellationToken = default)
@@ -23,26 +23,25 @@ public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, 
 
     /// <inheritdoc/>
     /// <remarks>
-    ///     A closed panel is docked back where it was, with the view model the window kept; a minimized panel's dock is
-    ///     pinned; and the panel becomes the active one of its dock.
+    ///     A closed panel comes back as it was, docked or floating, with the view model the window kept; a minimized
+    ///     panel's dock is pinned; one that floats stays where it is; and the panel becomes the active one of its dock.
     /// </remarks>
     public async Task<bool> ShowPanelAsync(string panelId, WindowPlacement placement = WindowPlacement.Current)
     {
         ArgumentException.ThrowIfNullOrEmpty(panelId);
         if (docker.FindDockable(panelId) is null
-            && (contributions.FindPanel(panelId) is not { } panel || !await closedPanels.ShowAsync(panelId, panel.ViewModelType).ConfigureAwait(true)))
+            && (contributions.FindPanel(panelId) is not { } panel || !await panelRoutes.OpenAsync(panelId, panel.ViewModelType).ConfigureAwait(true)))
         {
             return false;
         }
 
-        if (docker.FindDockable(panelId) is not { Owner: { } dock } dockable)
+        if (docker.FindDockable(panelId) is not { } dockable)
         {
             return false;
         }
 
-        docker.PinDock(dock);
-        dockable.IsActive = true;
-        return true;
+        await docker.ShowAsync(dockable).ConfigureAwait(true);
+        return dockable.Owner is not null;
     }
 
     /// <inheritdoc/>
@@ -80,18 +79,10 @@ public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, 
 
     private void MoveToOwnDock(Dockable dockable)
     {
-        if (dockable.Owner is not { } shared)
-        {
-            return;
-        }
-
-        shared.DisownDockable(dockable);
-        var dock = docker.CreateDock<ToolDock>();
-        dock.AdoptDockable(dockable);
         var anchor = new Anchor(AnchorPosition.Right);
         try
         {
-            docker.Dock(dock, anchor);
+            docker.Move(new[] { dockable }, anchor);
             anchor = null;
         }
         finally

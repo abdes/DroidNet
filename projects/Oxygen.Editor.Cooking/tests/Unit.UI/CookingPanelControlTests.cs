@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using CommunityToolkit.WinUI;
 using DroidNet.Docking;
 using DroidNet.Docking.Controls;
+using DroidNet.Docking.Layouts;
 using DroidNet.Docking.Workspace;
 using DroidNet.Hosting.WinUI;
 using DroidNet.Tests;
@@ -303,7 +304,7 @@ public sealed partial class CookingPanelControlTests : VisualUserInterfaceTests
         var runs = new Mock<ICookRunService>();
         using var session = CreateSession();
         using var model = CreateModel(session, runService: runs);
-        using var docker = new Docker();
+        using var docker = new Docker(new FixedDockingHost(_ => { }));
         var dock = docker.CreateDock<ToolDock>();
         var browser = docker.CreateDockable<Dockable>("browser");
         var cooking = docker.CreateDockable<Dockable>("cooking");

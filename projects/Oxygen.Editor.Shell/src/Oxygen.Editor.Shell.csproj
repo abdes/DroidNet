@@ -24,10 +24,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Helpers/src/Controls.Helpers.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Aura/src/Aura.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Aura/Docking/src/Aura.Docking.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Composition/src/Composition.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/Banner/src/Controls.Banner.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/InPlaceEdit/src/Controls.InPlaceEdit.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Menus/src/Controls.Menus.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Docking/src/Docking.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Documents/src/Documents.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Hosting/src/Hosting.csproj" />

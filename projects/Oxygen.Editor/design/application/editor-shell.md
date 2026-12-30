@@ -2,7 +2,7 @@
 
 Status: `agreed`
 
-Last Updated: 2026-10-22
+Last Updated: 2026-12-30
 
 ## 1. Purpose
 
@@ -61,9 +61,10 @@ Not built yet:
 
 - Window kinds are keyed `Window` registrations (`wnd-pe`, `wnd-we`, `wnd-doc`)
   created through Aura's `IWindowFactory`; there are no `WindowKind`
-  descriptors, workspace presets (the workspace's initial route is fixed in
-  `WorkspaceViewModel`) or layout store, and window placement is keyed by the
-  URL of the window's navigation
+  descriptors, workspace presets, named layouts or layout store: the workspace's
+  first URL is fixed in `WorkspaceViewModel`, with the first place of each panel
+  in its route. There is no memory of what the user changes, and window
+  placement is keyed by the URL of the window's navigation
   ([#89](https://github.com/abdes/DroidNet/issues/89)).
 - `WindowPlacement` has only `Current`
   ([#90](https://github.com/abdes/DroidNet/issues/90)).
@@ -89,7 +90,8 @@ Not built yet:
    never reference the Shell.
 2. **Window kinds are descriptors.** One factory creates every window from its
    kind; no keyed window registration exists (section 5.2).
-3. **The dock layout is routed** (section 5.4).
+3. **The URL names the layout, the layout store keeps it, and the docker applies
+   it** (section 5.4).
 4. **Panels are unique by default and retained.** One view model per panel,
    shown in at most one window at a time; closing a panel keeps its state. In
    the workspace window its view model is a singleton of the window's scope
@@ -125,12 +127,12 @@ factory from its kind, so a second window of a kind (two workspaces of a
 session, several document windows) needs no new registration, and the router
 opens windows for dynamic targets created by that factory.
 
-| Kind            | Scope                   | Areas                                                | Contributed by                                              |
-| --------------- | ----------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
-| Start           | Editor, no session      | One routed page                                      | ProjectExplorer                                             |
-| Workspace       | A window of the session | Dock layout and a document area; a preset fills them | Shell (kind), composition root (the scene workspace preset) |
-| Document window | A window of the session | One document area: torn-out tabs, a material window  | Shell                                                       |
-| Panel window    | A window of the session | One floating panel (section 5.9)                     | Shell                                                       |
+| Kind            | Scope                            | Areas                                                | Contributed by                                              |
+| --------------- | -------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
+| Start           | Editor, no session               | One routed page                                      | ProjectExplorer                                             |
+| Workspace       | A window of the session          | Dock layout and a document area; a preset fills them | Shell (kind), composition root (the scene workspace preset) |
+| Document window | A window of the session          | One document area: torn-out tabs, a material window  | Shell                                                       |
+| Panel window    | A window of the workspace window | One floating dock (section 5.9)                      | Docking, through its host for Aura windows                  |
 
 A window of a session carries the session in Aura's window metadata, and its
 kind is its Aura category ([scope-topology.md](scope-topology.md) decision 10).
@@ -139,8 +141,9 @@ kind is its Aura category ([scope-topology.md](scope-topology.md) decision 10).
 
 - **Panel**: contributed by a feature as a `PanelDescriptor`. Closing it
   destroys its view and keeps its view model and state;
-  `IPlacementService.ShowPanelAsync` shows it again where it was. Its title is
-  the descriptor's until a part sets another (`SetPanelTitle`).
+  `IPlacementService.ShowPanelAsync` shows it again in its place, which the
+  docker of the window keeps. Its title is the descriptor's until a part sets
+  another (`SetPanelTitle`).
 - **Document**: one per file, with one editor and at most one tab in the
   session, in the area of one window. A kind whose descriptor allows one
   document per area (scenes) replaces the shown one, after asking about its
@@ -170,15 +173,32 @@ document editors are not panels: many exist, one per document, in any window.
 
 ### 5.4 Layout and routing
 
-**Decision: the layout is routed.** A window's content and its workspace's dock
-layout are its router URL, and panel routes resolve the panel's retained view
-model instead of creating one.
+**Decision: the URL names the layout, the layout store keeps it, and the docker
+applies it.** A workspace opens a layout with `/?layout=scene`. A layout is what
+an `IDocker` describes: the place of every panel, its size, and what is
+minimized, floats or is closed.
+
+1. The Shell reads the name and gets the layout from the store. When the store
+   has none, it is the first layout of that kind, which a workspace preset
+   brings.
+2. The open panels of the layout become routes, such as
+   `/(renderer:dx//se:se//props:props)?layout=scene`. Panel routes resolve the
+   panel's retained view model instead of creating one.
+3. When the routes are active, the docker restores the layout and puts the
+   panels in their places. A panel that no longer exists loses its place, and
+   the others are restored. A panel that is open already is kept, although
+   another name makes the router activate every route again.
+
+Moving, floating or resizing a panel changes the layout, and not the URL.
+Opening or closing one also adds or removes its route. Every change is saved
+under the layout's name. Another layout is a navigation, from `?layout=scene` to
+`?layout=material`.
 
 What routing gives the editor:
 
-- **URL as serialized state.** A window's content and a workspace's dock layout
-  are one string, so persisting and restoring them needs no other format. The
-  Content Explorer restores its panes and selection this way.
+- **Restore by a name.** A URL is enough to come back to a workspace, and it
+  stays valid when a panel is moved. The Content Explorer restores its panes and
+  selection from its own URL.
 - **History.** A sequence of URLs is a back and forward history; the Content
   Explorer keeps one for its navigation.
 - **Uniform composition.** View models are created through routes, placed in
@@ -186,19 +206,21 @@ What routing gives the editor:
 - **Addressability.** A URL names a place (a panel, a folder, a document view)
   for deep links, restore and tests.
 
-| Option                    | Layout is                                                                                | Keeps                                                         | Needs                                                                                             |
-| ------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| A: routed layout (chosen) | The window's router URL; panel routes resolve the retained panel instead of creating one | URL persistence, history, uniform composition, addressability | Dock state per `IDocker`, `[RetainedViewModel]` in routing, runtime routes found by outlet (5.11) |
-| B: shell layout model     | A shell-owned tree of areas and docks, serialized per project and window kind            | Direct ownership of panels by the registry                    | Its own serializer, its own history, a second composition path beside routing                     |
+| Option                       | Where the layout is                       | Keeps                                                                                           | Costs                                                                                                          |
+| ---------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A: the URL names it (chosen) | In the layout store, under the name       | One owner of each thing; short URLs that stay valid; navigation, composition and addressability | A URL alone does not bring the layout to another computer                                                      |
+| B: the URL contains it       | In the URL, encoded                       | One string has everything, and there is no store                                                | A URL that nobody can read, which each move and resize changes, and which has window positions of one computer |
+| C: shell layout model        | In a tree of areas and docks of the Shell | Direct ownership of panels by the registry                                                      | Its own serializer and history, and a second composition path beside routing                                   |
 
 Panel-internal navigation (the Content Explorer's panes and history) is routed
 too.
 
-A workspace preset is the initial layout of a workspace window: its initial URL.
-The layout store, on top of the editor's settings manager, keeps the layout of
-each window per project and window kind, and the panels' remembered placements
-(section 5.9). Window placement (position, size, state) is keyed by window kind
-and instance, never by URL.
+A workspace preset is the first layout of a workspace window, with its name. The
+layout store is on top of the editor's settings manager, as the other things the
+editor remembers: in its database, as JSON, for each project and window kind,
+under the name of the layout. Nothing of it goes into the project's files. A
+layout that cannot be read is reported, and the preset is used. Window placement
+(position, size, state) is keyed by window kind and instance, never by URL.
 
 ### 5.5 Contributions
 
@@ -214,7 +236,7 @@ fails.
 | `IDocumentEditorProvider` | A `DocumentEditorDescriptor`: the document kind, the editor factory, closable, pinned, pin lock, icon, one per area | The feature's session module                          |
 | `IDocumentViewModule`     | The views of a feature's document editors, in every window that shows its documents                                 | The feature, listed in the editor scope               |
 | `WindowKind`              | Frame, areas, Aura category, decoration, menu provider (section 5.2)                                                | The Shell, or the module that owns the window's page  |
-| `WorkspacePreset`         | The initial panels and their positions in a workspace window: an initial URL (section 5.4)                          | The composition root (the scene workspace)            |
+| `WorkspacePreset`         | The name of a layout, and the panels and positions it has at first (section 5.4)                                    | The composition root (the scene workspace)            |
 | `ContextMenuContribution` | A context (`scene-node`, `asset`, `folder`), a group, an order and a command id                                     | The feature that runs the command                     |
 
 A command's category is its menu in the menu bar
@@ -333,19 +355,19 @@ supports all of its cases:
 ### 5.9 Panels across windows
 
 A unique panel has exactly one view model, owned by the session, and exactly one
-view at a time, hosted by any window or floating alone. The session's
+view at a time, hosted by any window or by one that belongs to it. The session's
 `IPanelRegistry` is the only way a panel view appears.
 
-| Request                                    | Result                                                                                                                              |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Show, panel never created                  | Creates the view model and its panel scope once, then attaches a view at the resolved placement                                     |
-| Show, panel hidden                         | Attaches a new view of the retained view model at the resolved placement: the last remembered placement, else the requesting window |
-| Show, panel visible, no explicit target    | Reveals and focuses it where it is; never creates a second view                                                                     |
-| Show, panel visible, explicit target (5.8) | **Moves** it: detaches the view from the old host, attaches a new view to the target; the view model and panel scope are untouched  |
-| User closes the panel                      | Detaches and destroys the view; the view model and its state stay, and the placement is remembered                                  |
-| User undocks or docks the panel            | Same as a move, to a panel window or to another window's dock                                                                       |
-| Host window closes                         | Panels hosted there are detached as when closed; no panel is destroyed                                                              |
-| Project session closes                     | All panels are detached, then disposed by the registry in reverse creation order                                                    |
+| Request                                    | Result                                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Show, panel never created                  | Creates the view model and its panel scope once, then attaches a view at the resolved placement                                                              |
+| Show, panel hidden                         | Attaches a new view of the retained view model at the resolved placement: the last remembered placement, else the requesting window                          |
+| Show, panel visible, no explicit target    | Reveals and focuses it where it is; never creates a second view                                                                                              |
+| Show, panel visible, explicit target (5.8) | **Moves** it: detaches the view from the old host, attaches a new view to the target; the view model and panel scope are untouched                           |
+| User closes the panel                      | Detaches and destroys the view; the view model and its state stay, and the placement is remembered                                                           |
+| User floats the panel, or puts it back     | The docker shows it in a window of its own, which belongs to the workspace window, or in its place again. Its view, view model and panel scope stay the same |
+| Host window closes                         | Panels hosted there are detached as when closed; no panel is destroyed                                                                                       |
+| Project session closes                     | All panels are detached, then disposed by the registry in reverse creation order                                                                             |
 
 ```mermaid
 stateDiagram-v2
@@ -372,6 +394,9 @@ Rules:
   session part (view model, state, local router services) and a window part (the
   top-level view type and its view-only dependencies), registered into whichever
   window shows the panel.
+- **A floating panel is still the window's.** It stays in the workspace window's
+  scope and docker, the keys of the window's commands work in it, and it closes
+  with that window.
 - **The view is transient and stateless,** created by the hosting window's view
   locator from the view model.
 - **Routes name the panel, the registry owns it.** The window's routes keep
@@ -464,30 +489,30 @@ problems, and the Notification Center the history of attention requests. A
 
 ### 5.11 What the Shell needs from the libraries
 
-| Library | Property                                                                                                                                                                                            | Why                                                      |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Docking | Docks, dockables, ids and the docking maneuver per `IDocker`                                                                                                                                        | Two workspaces use the same panel ids                    |
-| Docking | A floating mode; a floating panel is a Shell panel window                                                                                                                                           | Panel windows (5.9)                                      |
-| Routing | `[RetainedViewModel]` and `RoutedViewModels.Release` in the router, outlets and Aura's `RoutedWindow`; runtime routes found by outlet; change-set deletes release; `NavigationError` per navigation | Retained panels, the routed layout, diagnosable failures |
-| Routing | Window targets created by the window-kind factory                                                                                                                                                   | Several windows of one kind (5.2)                        |
-| Aura    | Window categories, metadata and the per-window tab source; tab drag between windows (`DocumentTransfers`, `IDocumentWindowFactory`)                                                                 | Window kinds and document windows                        |
-| Aura    | A dialog gate per window                                                                                                                                                                            | A dialog in one window must not block the others         |
-| Aura    | An overlay layer in the window frame                                                                                                                                                                | Toasts                                                   |
+| Library | Property                                                                                                                                                                                            | Why                                              |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Docking | Docks, dockables, their places, ids and the docking maneuver per `IDocker`                                                                                                                          | Two workspaces use the same panel ids            |
+| Docking | Floating docks, and a host for Aura's windows (`Aura.Docking`)                                                                                                                                      | Panel windows (5.9)                              |
+| Routing | `[RetainedViewModel]` and `RoutedViewModels.Release` in the router, outlets and Aura's `RoutedWindow`; runtime routes found by outlet; change-set deletes release; `NavigationError` per navigation | Retained and routed panels, diagnosable failures |
+| Routing | Window targets created by the window-kind factory                                                                                                                                                   | Several windows of one kind (5.2)                |
+| Aura    | Window categories, metadata and the per-window tab source; tab drag between windows (`DocumentTransfers`, `IDocumentWindowFactory`)                                                                 | Window kinds and document windows                |
+| Aura    | A dialog gate per window                                                                                                                                                                            | A dialog in one window must not block the others |
+| Aura    | An overlay layer in the window frame                                                                                                                                                                | Toasts                                           |
 
 ## 6. Ownership
 
-| Folder of `Oxygen.Editor.Shell` | Owns                                                                                                       |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Contributions/`                | Feature modules, panel descriptors, editor providers, document view modules and their registry             |
-| `Documents/`                    | The document service, each window's document area and tabs, histories, closing, prompts, banners           |
-| `Commands/`                     | Command descriptors, the window's command service, key bindings and context menus                          |
-| `Palette/`                      | The command palette of a window, the lines typed before, and the port of what completes and runs them      |
-| `Windows/`                      | Window kinds and their factory, tool windows, placement, the context service, reveal ports, close and exit |
-| `Layout/`                       | The docking workspace: its routed layout, dock views, closed panels, the layout store, the Docking adapter |
-| `Panels/`                       | The panel registry and `IPanelHost`                                                                        |
-| `Activity/`                     | Long-running work and its progress                                                                         |
-| `Desktop/`                      | File Explorer, Recycle Bin, the clipboard and drag service, the external code editor                       |
-| `Notifications/`                | The notification service, result policy, toasts and Windows delivery                                       |
+| Folder of `Oxygen.Editor.Shell` | Owns                                                                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Contributions/`                | Feature modules, panel descriptors, editor providers, document view modules and their registry                          |
+| `Documents/`                    | The document service, each window's document area and tabs, histories, closing, prompts, banners                        |
+| `Commands/`                     | Command descriptors, the window's command service, key bindings and context menus                                       |
+| `Palette/`                      | The command palette of a window, the lines typed before, and the port of what completes and runs them                   |
+| `Windows/`                      | Window kinds and their factory, tool windows, placement, the context service, reveal ports, close and exit              |
+| `Layout/`                       | The docking workspace: its host, dock views and layout, the routes of its panels, the layout store, the Docking adapter |
+| `Panels/`                       | The panel registry and `IPanelHost`                                                                                     |
+| `Activity/`                     | Long-running work and its progress                                                                                      |
+| `Desktop/`                      | File Explorer, Recycle Bin, the clipboard and drag service, the external code editor                                    |
+| `Notifications/`                | The notification service, result policy, toasts and Windows delivery                                                    |
 
 The Shell's modules register into each layer: `ShellModule` (editor),
 `ShellSessionModule` (session), `ShellWindowModule` and `DockingWindowModule`
@@ -516,10 +541,10 @@ toasts and the Notification Center.
 
 ## 10. Persistence And Round Trip
 
-The layout store keeps each window's layout per project and window kind, and the
-panels' remembered placements. Window placement is kept per window kind and
-instance, and that of tool windows per kind. The code editor choice is a
-per-user setting, and so are the lines typed in the command palette.
+The layout store keeps layouts in the editor's database, per project, window
+kind and name, with the place of every panel. Window placement is kept per
+window kind and instance, and that of tool windows per kind. The code editor
+choice is a per-user setting, and so are the lines typed in the command palette.
 
 ## 11. Live Sync / Cook / Runtime Behavior
 

@@ -142,6 +142,7 @@ public sealed class TopologyTests
     private static readonly (string Service, object? Key)[] WindowDelegates =
     [
         (nameof(IContextProvider), null),
+        (nameof(DroidNet.Docking.IDockingHost), null),
         (nameof(ContributionRegistry), null),
         (nameof(DocumentArea), null),
         (nameof(IDocumentArea), null),

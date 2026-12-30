@@ -2,7 +2,8 @@
 
 - **Purpose:** A title bar with the logo, a menu bar that collapses, and a
   project switcher.
-- **Status:** Accepted. Nothing is built:
+- **Status:** Accepted. The menu button and the panels of the View menu are
+  built (decisions 2, 12 and 13), and the rest is not:
   [ED-M10A](../../../plan/ED-M10A-workspace-chrome-history-textures.md).
 - **Reviewed:** Not yet
 
@@ -123,8 +124,8 @@ What exists today:
   not exist as user actions.
 - **Panels.** `IPlacementService.ShowPanelAsync` pins and activates a panel. A
   closed panel keeps its view model in the window's scope, and `ShowPanelAsync`
-  recreates its dockable from its route, docked where `ClosedPanels` remembers
-  it was ([scope-topology.md](../../application/scope-topology.md) 5.8).
+  recreates its dockable from its route, docked or floating as `IDocker`
+  remembers it ([scope-topology.md](../../application/scope-topology.md) 5.8).
 - **Projects.** `IProjectActivationCoordinator.ActivateAsync` opens or creates a
   project: it validates and stages it, asks to save the unsaved documents of
   every window (a refusal cancels), activates it and navigates the workspace
@@ -191,12 +192,8 @@ What exists today:
   multiplicity, in registration order, with its title and icon, showing and
   activating it through `ShowPanelAsync`. View never hides a panel.
 - **13. A closed panel is recreated** by `ShowPanelAsync` from its workspace
-  route, with the view model the window kept, docked with that route's docking
-  information through the code the initial layout uses. A panel tabbed with
-  another goes back into its former dock when one of that dock's panels is
-  shown, else where the dock was anchored; when its anchor panel is closed too,
-  it docks to the root at its position, as the initial layout does for a missing
-  anchor.
+  route, with the view model the window kept, and shown by `IDocker` as it was
+  when it was closed: docked in its place, or floating where its window was.
 - **14. No keys open the bar.** F10 and Tab keep their meaning; once open, the
   bar is navigated with arrows, Enter, Esc and the mnemonics.
 

@@ -16,9 +16,10 @@ and
 | `Contributions` | Feature modules, panel descriptors, editor providers and the registry that checks them |
 | `Documents`     | The document service, each window's document area and tabs, closing, prompts, banners  |
 | `Commands`      | Command descriptors, the window's command service and its key bindings                 |
+| `Menus`         | The main menu of each workspace window, whose View menu shows its panels               |
 | `Palette`       | The command palette of each window, and the port of what completes and runs its lines  |
 | `Windows`       | Placement of documents and panels, tool windows, and the close of windows and the exit |
-| `Layout`        | The docking workspace: its routed layout, dock views and the Docking placement adapter |
+| `Layout`        | The docking workspace: its host, dock views and layout, and the routes of its panels   |
 | `Desktop`       | Clipboard, File Explorer, Recycle Bin and the external code editor                     |
 
 `ShellModule` registers the close of every window, and the prompts and
@@ -203,7 +204,9 @@ as `WindowDocumentsClose`, join while the window lives.
 ## Placement and contributions
 
 `IPlacementService` opens documents and shows panels for parts that never name a
-window; its first implementation is the docking workspace's. Panels are named by
+window; its first implementation is the docking workspace's. The window's
+`IDocker` has the place of every panel, also while it floats or is closed, and
+`PanelRoutes` gives a panel a route as long as it is open. Panels are named by
 their `PanelDescriptor`, whose title the panel's tab shows; editors come from
 each module's `IDocumentEditorProvider`. `ContributionRegistry` fails when two
 panels or two commands share an identity.

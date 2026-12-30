@@ -6,17 +6,16 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.Shell.Layout;
 
-/// <summary>
-///     Logging helpers for <see cref="DockingWorkspaceLayout" />.
-/// </summary>
+/// <content>
+///     Logs of the layout of the docks.
+/// </content>
 public sealed partial class DockingWorkspaceLayout
 {
     [LoggerMessage(
         SkipEnabledCheck = true,
-        Level = LogLevel.Debug,
-        Message = "Syncing docker workspace layout with the router...")]
-    private static partial void LogSyncWithRouter(ILogger logger);
+        Level = LogLevel.Error,
+        Message = "The routes of closed panels could not be removed.")]
+    private static partial void LogRoutesNotRemoved(ILogger logger, Exception exception);
 
-    [System.Diagnostics.Conditional("DEBUG")]
-    private void LogSyncWithRouter() => LogSyncWithRouter(this.logger);
+    private void LogRoutesNotRemoved(Exception exception) => LogRoutesNotRemoved(this.logger, exception);
 }

@@ -4,6 +4,7 @@
 
 using AwesomeAssertions;
 using DroidNet.Docking;
+using DroidNet.Docking.Layouts;
 using DroidNet.Docking.Workspace;
 using DroidNet.Routing;
 using Moq;
@@ -17,7 +18,8 @@ namespace Oxygen.Editor.Shell.Unit.Tests.Layout;
 [TestClass]
 public sealed class DockingPlacementServiceTests : IDisposable
 {
-    private readonly Docker docker = new();
+    private readonly Docker docker = new(new FixedDockingHost(_ => { }));
+    private readonly PanelRoutes panelRoutes;
     private readonly Mock<IRouter> router = new();
     private readonly List<RouteChangeItem> navigated = [];
     private readonly CookingModel retained = new();
@@ -25,7 +27,7 @@ public sealed class DockingPlacementServiceTests : IDisposable
 
     public DockingPlacementServiceTests()
     {
-        var context = Mock.Of<INavigationContext>(value => value.State == Mock.Of<IRouterState>(state => state.RootNode == Mock.Of<IActiveRoute>()));
+        var context = Mock.Of<INavigationContext>(value => value.State == Mock.Of<IRouterState>(state => state.RootNode == Mock.Of<IActiveRoute>(route => route.Children == new List<IActiveRoute>())));
 
         // As the window's routing does: the added route loads its view model into a new dockable, docked by its parameters.
         _ = this.router.Setup(value => value.NavigateAsync(It.IsAny<IList<RouteChangeItem>>(), It.IsAny<PartialNavigation>()))
@@ -38,11 +40,16 @@ public sealed class DockingPlacementServiceTests : IDisposable
             })
             .Returns(Task.CompletedTask);
         var contributions = new ContributionRegistry([new PanelDescriptor("cook", "Cooking", typeof(CookingModel))], []);
-        this.sut = new DockingPlacementService(Mock.Of<IDocumentArea>(), this.docker, contributions, new ClosedPanels(this.router.Object, context, this.docker));
+        this.panelRoutes = new PanelRoutes(this.router.Object, context, this.docker);
+        this.sut = new DockingPlacementService(Mock.Of<IDocumentArea>(), this.docker, contributions, this.panelRoutes);
     }
 
     [TestCleanup]
-    public void Dispose() => this.docker.Dispose();
+    public void Dispose()
+    {
+        this.panelRoutes.Dispose();
+        this.docker.Dispose();
+    }
 
     /// <summary>A closed panel, such as Cooking when a cook is asked for, is docked again with the view model the window kept.</summary>
     /// <returns>A task for the test.</returns>
@@ -72,6 +79,22 @@ public sealed class DockingPlacementServiceTests : IDisposable
 
         _ = this.navigated.Should().BeEmpty();
         _ = this.docker.FindDockable("cook")!.Owner!.State.Should().Be(DockingState.Pinned);
+    }
+
+    /// <summary>Two panels that share a dock are both seen: the first one gets a dock of its own.</summary>
+    /// <returns>A task for the test.</returns>
+    [TestMethod]
+    public async Task PanelsOfOneDockAreShownTogether()
+    {
+        var dock = this.docker.CreateDock<ToolDock>();
+        dock.AdoptDockable(this.docker.CreateDockable<Dockable>("cook"));
+        dock.AdoptDockable(this.docker.CreateDockable<Dockable>("log"));
+        this.docker.Dock(dock, new AnchorBottom());
+
+        _ = (await this.sut.ShowPanelsAsync(["cook", "log"]).ConfigureAwait(false)).Should().BeTrue();
+
+        _ = this.docker.FindDockable("cook")!.Owner.Should().NotBeSameAs(this.docker.FindDockable("log")!.Owner);
+        _ = this.docker.Dockables.Should().OnlyContain(panel => panel.IsActive);
     }
 
     /// <summary>A panel no feature contributes is not shown.</summary>

@@ -122,7 +122,7 @@ back to the static `UndoRedo.Default` without a scene document
 12. **Panels are retained.** In the workspace window a panel's view model is a
     singleton of the window's scope that carries `[RetainedViewModel]`: closing
     the panel destroys its dock, dockable and view and keeps the view model and
-    its state. A panel that moves between windows or floats is owned by the
+    its state. A panel that moves between workspace windows is owned by the
     session's panel registry, with its own panel scope under the session's
     ([editor-shell.md](editor-shell.md) 5.9,
     [#88](https://github.com/abdes/DroidNet/issues/88)).
@@ -421,10 +421,10 @@ Rules:
   `RoutedWindow`) disposes the view models it stops showing through one rule,
   `RoutedViewModels.Release`, which only lets go of a retained one; the window's
   scope disposes it with the window.
-- Closing a panel destroys its dock, dockable and view. `ClosedPanels` remembers
-  where it was docked, and `ShowPanelAsync` recreates its dockable from its
-  route with the retained view model, docked where it was. The View menu and an
-  explicit cook (which reopens Cooking) show panels this way.
+- Closing a panel destroys its dockable and view. The docker keeps its place,
+  and `PanelRoutes` removes its route. `ShowPanelAsync` opens it through a new
+  route with the retained view model, and it is docked in its place. The View
+  menu and an explicit cook (which reopens Cooking) show panels this way.
 - Docking state is per `IDocker`: each docker creates and finds its own docks
   and dockables and runs its own docking maneuver, so two workspaces with the
   same panel ids (during a project switch the new workspace activates before the
@@ -488,7 +488,7 @@ locator.
 | `DroidNet.Composition`      | `ScopeFactory`, `ScopeHandle`, the layers, `IScopeModule<TLayer>`, `ScopeRegistrations`, `UndeclaredShadowException`; editor-agnostic                         |
 | `Oxygen.Editor.Composition` | The module lists of every scope, the top-level routes and window targets, `ProjectSessionHost`, `ISessionWindows`, project activation, its close participants |
 | `Oxygen.Editor.Projects`    | `IProjectSessionHost`, `IProjectSession`, `ProjectContext`                                                                                                    |
-| `Oxygen.Editor.Shell`       | Its modules per layer, `CloseAndExit`, `WindowScopeClose`, the session's tabs and document service, a window's document area, placement and `ClosedPanels`    |
+| `Oxygen.Editor.Shell`       | Its modules per layer, `CloseAndExit`, `WindowScopeClose`, the session's tabs and document service, a window's document area, placement and `PanelRoutes`     |
 | `Oxygen.Editor.Routing`     | `RouterScopeModule`                                                                                                                                           |
 | `DroidNet.Routing`          | `[RetainedViewModel]` and `RoutedViewModels.Release` (`Routing.Abstractions`)                                                                                 |
 | `DroidNet.Docking`          | Docks, dockables and docking maneuvers per `IDocker`, with no process-wide registry                                                                           |

@@ -8,10 +8,8 @@ using DroidNet.Docking.Controls;
 using DroidNet.Docking.Layouts;
 using DroidNet.Mvvm.Converters;
 using DryIoc;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
+using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Documents;
 
 namespace Oxygen.Editor.Shell.Layout;
@@ -26,21 +24,24 @@ internal sealed class DockViewFactory(IResolver container) : IDockViewFactory
     /// <inheritdoc/>
     public UIElement CreateViewForDock(IDock dock)
         => dock is CenterDock
-            ? new DocumentAreaView() { ViewModel = container.Resolve<DocumentAreaViewModel>(), }
-            : new Border()
-            {
-                BorderThickness = new Thickness(0.5),
-                BorderBrush = new SolidColorBrush(Colors.Bisque),
-                Child = new DockPanel()
-                {
-                    // We explicitly set the VmToViewConverter property of the DockPanel to ensure that
-                    // its view will use our own converter, resolved through the child IoC container of
-                    // the docking workspace.
-                    VmToViewConverter = container.Resolve<ViewModelToView>(),
+            ? new DocumentAreaView { ViewModel = container.Resolve<DocumentAreaViewModel>() }
+            : this.CreatePanel(dock);
 
-                    // We manually resolve the DockPanel ViewModel, using a factory function, yo pass
-                    // the specific dock we are docking.
-                    ViewModel = container.Resolve<Func<IDock, DockPanelViewModel>>()(dock),
-                },
-            };
+    private DockPanel CreatePanel(IDock dock)
+    {
+        var panel = new DockPanel
+        {
+            // Its views are those of the window's scope, and not those of the application's converter.
+            VmToViewConverter = container.Resolve<ViewModelToView>(),
+            ViewModel = container.Resolve<Func<IDock, DockPanelViewModel>>()(dock),
+        };
+
+        // A floating dock is outside the window's frame, and the keys of the window's commands work in it too.
+        if (dock.State == DockingState.Floating)
+        {
+            CommandKeyBindings.Attach(panel, container.Resolve<ICommandService>());
+        }
+
+        return panel;
+    }
 }
