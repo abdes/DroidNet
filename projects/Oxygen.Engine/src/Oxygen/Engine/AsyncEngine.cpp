@@ -42,6 +42,7 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/AsyncEngine.h>
+#include <Oxygen/Engine/Internal/TickSequence.h>
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/ModuleManager.h>
 #include <Oxygen/Engine/Scripting/ScriptCompilationService.h>
@@ -98,6 +99,7 @@ namespace {
   using oxygen::console::CVarValueOrigin;
 
   constexpr std::string_view kCVarEngineTargetFps = "ngin.target_fps";
+  constexpr std::string_view kCVarEngineGameSeed = "ngin.game_seed";
   constexpr std::string_view kCVarGraphicsVsync = "gfx.vsync";
   constexpr std::string_view kCVarEngineScriptingHotReloadEnabled
     = "ngin.scripting.hot_reload";
@@ -164,6 +166,7 @@ AsyncEngine::AsyncEngine(std::shared_ptr<Platform> platform,
   std::weak_ptr<Graphics> graphics, PathFinder path_finder, EngineConfig config,
   const console::ConsoleStartupPlan& startup_plan) noexcept
   : config_(std::move(config))
+  , ticks_(std::make_unique<engine::internal::TickSequence>())
   , platform_(std::move(platform))
   , gfx_weak_(std::move(graphics))
   , path_finder_(std::move(path_finder))
@@ -644,13 +647,6 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
         core::PhaseId::kNetworkReconciliation, GetPhysicalClock());
       co_await PhaseNetworkReconciliation(context);
     }
-    // Random seed management for determinism (BEFORE any systems use
-    // randomness)
-    {
-      PhaseTimer timer(working_stage_timings,
-        core::PhaseId::kRandomSeedManagement, GetPhysicalClock());
-      PhaseRandomSeedManagement(context);
-    }
     // The ticks that are due: none, one or several
     co_await RunTicks(context, working_stage_timings);
     // Variable gameplay logic
@@ -954,6 +950,20 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
     },
   });
 
+  (void)console_.RegisterCVar(CVarDefinition {
+    .name = std::string(kCVarEngineGameSeed),
+    .help = "The seed for all dice of the next scene that is played. With the "
+            "same one, it is the same game again (0 = draw one)",
+    .default_value = int64_t { 0 },
+    .min_value = 0.0,
+    .max_value = {},
+  }, CVarRegistrationOptions {
+    .initial = console::StampedCVarValue {
+      .value = static_cast<int64_t>(config_.game_seed),
+      .origin = CVarValueOrigin::kAppDefault,
+    },
+  });
+
   const auto add = [this](commands::CommandDefinition definition) -> void {
     static_cast<void>(commands_.Register(std::move(definition)));
   };
@@ -1120,6 +1130,11 @@ auto AsyncEngine::ApplyEngineOwnedConsoleCVars() -> void
       LOG_F(INFO, "AsyncEngine target_fps set to {}", config_.target_fps);
     }
   }
+
+  int64_t game_seed = 0;
+  if (console_.TryGetCVarValue<int64_t>(kCVarEngineGameSeed, game_seed)) {
+    config_.game_seed = static_cast<uint64_t>(game_seed);
+  }
 }
 
 auto AsyncEngine::ApplyAllConsoleCVars() -> void
@@ -1199,6 +1214,11 @@ auto AsyncEngine::RunTicks(const observer_ptr<FrameContext> context,
 auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
   StageTimings& stage_timings) -> co::Co<>
 {
+  {
+    const PhaseTimer timer(
+      stage_timings, PhaseId::kRandomSeedManagement, GetPhysicalClock());
+    PhaseRandomSeedManagement(context);
+  }
   for (const auto phase : { PhaseId::kFixedSimulation,
          PhaseId::kFixedSceneMutation, PhaseId::kPhysicsStep }) {
     const PhaseTimer timer(stage_timings, phase, GetPhysicalClock());
@@ -1257,33 +1277,9 @@ auto AsyncEngine::PhaseRandomSeedManagement(observer_ptr<FrameContext> context)
   context->SetCurrentPhase(
     PhaseId::kRandomSeedManagement, EngineTagFactory::Get());
 
-  LOG_F(2, "[F{}][A] PhaseRandomSeedManagement", frame_number_);
-  // CRITICAL: This phase must execute BEFORE any systems that consume
-  // randomness to ensure deterministic behavior across runs and network
-  // clients.
-  //
-  // Systems that depend on deterministic randomness include:
-  // - Physics simulation (particle dynamics, soft body physics)
-  // - AI decision-making and pathfinding
-  // - Gameplay mechanics (weapon spread, critical hits, loot generation)
-  // - Procedural content generation
-  // - Animation noise and procedural animation
-  // - Particle systems
-  // - Audio variation systems
-  //
-  // Random seed advancement strategy:
-  // 1. Advance global seed based on frame index for temporal consistency
-  // 2. Branch seeds for different subsystems to avoid cross-contamination
-  // 3. Ensure seeds are synchronized across network clients after
-  // reconciliation
-
-  // TODO: Implement deterministic random seed management
-  // Real implementation would be:
-  // - globalSeed = hashFunction(frame_index_, networkSeed_);
-  // - physicsSeed = branchSeed(globalSeed, PHYSICS_STREAM);
-  // - aiSeed = branchSeed(globalSeed, AI_STREAM);
-  // - gameplaySeed = branchSeed(globalSeed, GAMEPLAY_STREAM);
-  // This is pure computation - no I/O, no waiting, deterministic timing
+  context->SetTick(ticks_->Next(context->GetScene(), config_.game_seed),
+    EngineTagFactory::Get());
+  LOG_F(2, "[F{}][A] tick {}", frame_number_, context->GetTick().number);
 }
 
 auto AsyncEngine::PhaseSceneMutation(observer_ptr<FrameContext> context)

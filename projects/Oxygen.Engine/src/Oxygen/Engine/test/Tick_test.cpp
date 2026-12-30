@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,6 +29,7 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Phase.h>
+#include <Oxygen/Core/Tick.h>
 #include <Oxygen/Core/Time/SimulationClock.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/OxCo/Co.h>
@@ -67,6 +69,7 @@ using oxygen::physics::events::PhysicsEventType;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 
+constexpr auto kGameSeed = 7U;
 constexpr auto kFiringTick = 30U;
 constexpr auto kBulletSpeed = 60.0F;
 //! Before physics, as scripts are.
@@ -81,6 +84,7 @@ struct Place {
 
 //! What the rules find at the beginning of a tick.
 struct TickRecord {
+  oxygen::engine::Tick tick;
   //! Where the bodies are, in the order in which they were made.
   std::vector<Place> bodies;
   float bullet_speed { 0.0F };
@@ -147,14 +151,14 @@ public:
   }
 
   //! The rules.
-  auto OnFixedSimulation(observer_ptr<FrameContext> /*context*/)
+  auto OnFixedSimulation(const observer_ptr<FrameContext> context)
     -> oxygen::co::Co<> override
   {
     if (tick_ == 0U) {
       MakeThings();
     }
     if (tick_ < tick_count_) {
-      Record();
+      Record(context->GetTick());
     }
     if (const auto hits = CountHitsOfBarrel(); hits > 0) {
       record_->hits_told.insert(record_->hits_told.end(), hits, tick_);
@@ -231,11 +235,11 @@ private:
     things_.push_back(Thing { .node = node, .body = *body });
   }
 
-  auto Record() -> void
+  auto Record(const oxygen::engine::Tick& tick) -> void
   {
     const auto world = physics_->GetWorldId();
     const auto& bodies = physics_->Bodies();
-    auto record = TickRecord {};
+    auto record = TickRecord { .tick = tick };
     for (auto& thing : things_) {
       auto place = Place {};
       if (!thing.is_gone) {
@@ -318,7 +322,9 @@ protected:
       }));
     AddModule(std::move(physics));
 
-    Run(TickSchedule { ticks }.MakeConfig(tick_count));
+    auto config = TickSchedule { ticks }.MakeConfig(tick_count);
+    config.game_seed = kGameSeed;
+    Run(config);
     // The modules leave before their scene does.
     DestroyEngine();
     EXPECT_EQ(record.ticks.size(), tick_count);
@@ -409,6 +415,24 @@ NOLINT_TEST_F(TickTest, SameTicksGiveTheSameGameAgain)
   // Assert
   EXPECT_EQ(first.hits_told, second.hits_told);
   EXPECT_EQ(FindFirstDifference(first, second), std::nullopt);
+}
+
+//! Ticks are counted from the beginning of the game, and no two of them throw
+//! the same dice.
+NOLINT_TEST_F(TickTest, EachTickHasItsNumberAndItsSeed)
+{
+  constexpr auto kTicks = 100U;
+
+  // Act
+  const auto game = Play(kTicksAt144, kTicks);
+
+  // Assert
+  auto seeds = std::set<std::uint64_t> {};
+  for (auto tick = 0U; tick < kTicks; ++tick) {
+    EXPECT_EQ(game.ticks[tick].tick.number, tick + 1U);
+    seeds.insert(game.ticks[tick].tick.random_seed);
+  }
+  EXPECT_EQ(seeds.size(), kTicks);
 }
 
 //! Moves a crate in gameplay and in scene mutation. At the beginning of each

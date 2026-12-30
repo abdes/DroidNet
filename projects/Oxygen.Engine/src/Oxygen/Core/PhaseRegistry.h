@@ -235,9 +235,9 @@ subsequent simulation phases observe the reconciled state.)",
       DocStrings {
         .name = R"(RandomSeedManagement)",
         .description
-        = R"(Manage deterministic RNG and per-frame seed state used by gameplay
-and simulation systems. This updates EngineState RNG bookkeeping and does
-not mutate the GameState.)",
+        = R"(Begin a tick: it gets its number, and the seed for all dice that
+decide the game. The seed comes from that of the game and the number of the
+tick, so the same tick throws the same dice wherever it runs.)",
       },
       DocStrings {
         .name = R"(FixedSimulation)",
@@ -534,7 +534,7 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .category = ExecutionModel::kEngineInternal,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
-    .rhythm = PhaseRhythm::kFrame,
+    .rhythm = PhaseRhythm::kTick,
     .turns = PhaseTurns::kEngineOnly,
   },
   PhaseDesc {

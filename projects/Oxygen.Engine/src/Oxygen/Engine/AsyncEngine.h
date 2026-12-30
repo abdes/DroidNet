@@ -39,6 +39,9 @@ class AssetLoader;
 namespace oxygen::engine {
 class EngineModule;
 class TimeManager;
+namespace internal {
+  class TickSequence;
+} // namespace internal
 } // namespace oxygen::engine
 namespace oxygen::scripting {
 class IScriptCompilationService;
@@ -239,8 +242,9 @@ private:
     -> co::Co<>; // async (simulated work)
   auto PhaseNetworkReconciliation(observer_ptr<engine::FrameContext> context)
     -> co::Co<>; // network packet application & reconciliation
+  //! A tick begins: it gets its number and its seed.
   auto PhaseRandomSeedManagement(observer_ptr<engine::FrameContext> context)
-    -> void; // synchronous random seed management for determinism
+    -> void;
   //! Adds the time of each phase to that of the ticks before it.
   using StageTimings
     = decltype(engine::FrameContext::FrameTiming::stage_timings);
@@ -347,6 +351,8 @@ private:
   co::Nursery* nursery_ { nullptr };
   frame::SequenceNumber frame_number_ { 0 };
   frame::Slot frame_slot_ { 0 };
+
+  std::unique_ptr<engine::internal::TickSequence> ticks_;
 
   engine::FrameSnapshot snapshot_ {};
   // Persistent across frames for stable view IDs

@@ -77,6 +77,7 @@ set(
   "Epoch.h"
   "FrameContext.h"
   "Phase.h"
+  "Tick.h"
   "PhaseRegistry.h"
   "Resources.h"
   "SafeCall.h"

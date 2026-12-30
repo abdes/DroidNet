@@ -61,6 +61,8 @@ set(
 set(
   OXYGEN_ENGINE_PRIVATE_SOURCES
   "AsyncEngine.cpp"
+  "Internal/TickSequence.cpp"
+  "Internal/TickSequence.h"
   "ModuleManager.cpp"
   "Scripting/ScriptCompilationService.cpp"
   "Scripting/ScriptFileChanges.cpp"

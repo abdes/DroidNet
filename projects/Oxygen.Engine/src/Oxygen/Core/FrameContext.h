@@ -66,6 +66,7 @@
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/Phase.h>
+#include <Oxygen/Core/Tick.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/Scissors.h>
@@ -777,6 +778,15 @@ public:
   OXGN_CORE_API auto SetModuleTimingData(
     const ModuleTimingData& timing, EngineTag /*unused*/) noexcept -> void;
 
+  // Engine-only: a tick begins.
+  auto SetTick(const Tick& tick, EngineTag /*unused*/) noexcept -> void
+  {
+    tick_ = tick;
+  }
+
+  //! The tick that runs, or the last one that ran.
+  [[nodiscard]] auto GetTick() const noexcept -> const Tick& { return tick_; }
+
   // Module access to timing data - clean, focused API
   OXGN_CORE_NDAPI auto GetModuleTimingData() const noexcept
     -> const ModuleTimingData&;
@@ -947,6 +957,7 @@ private:
 
   // Module-accessible timing data (clean interface)
   ModuleTimingData module_timing_ {};
+  Tick tick_;
 
   // Immutable dependencies provided at construction and valid for app lifetime
   Immutable immutable_;
