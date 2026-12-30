@@ -2,7 +2,8 @@
 
 - **Purpose:** How an author runs engine commands and changes engine variables
   from the editor, in the editor's own engine and in the running game.
-- **Status:** Proposed. [#31](https://github.com/abdes/DroidNet/issues/31)
+- **Status:** Partly built. The variables dialog and the note in the viewport
+  are missing: [#31](https://github.com/abdes/DroidNet/issues/31)
 - **Reviewed:** Not yet
 
 An author who tunes a picture or looks for a fault can reach every command and
@@ -92,7 +93,7 @@ What is there and is used as it is:
 - **Commands run in order, can take frames and can be called off**, in a
   [dispatcher](../../../../Oxygen.Engine/design/runtime/commands.md#when-it-runs).
 - **The editor talks to the game already.**
-  [`PlayerControlClient`](../../../../Oxygen.Editor.Runtime/src/Player/PlayerControlClient.cs)
+  [`RemoteControlClient`](../../../../Oxygen.Editor.Runtime/src/RemoteControl/RemoteControlClient.cs)
   calls a command by its name and gets its answer. The game tells of each
   command that has run in the topic `command` of its
   [events](../../../../Oxygen.Engine/design/runtime/remote-control.md).
@@ -190,20 +191,21 @@ What follows from it:
 
 ### Parts
 
-| Part                  | Module                                         | It decides                                                         | It refuses to                      |
-| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------- |
-| Declarations          | Engine, `Oxygen.Console` and `Oxygen.Commands` | Everything there is to know about a variable and a command         | Know who shows it                  |
-| `IEngineCommands`     | `Oxygen.Editor.Runtime`                        | How one engine is asked                                            | Know which of the two is meant     |
-| `EngineConsole`       | `Oxygen.Editor.Console`, new                   | The target; what is known of its variables; what runs              | Draw, or change the engine's words |
-| Palette               | `Oxygen.Editor.Shell`                          | When it shows, the line, the list under it, the lines typed before | Know what an entry is, or run it   |
-| Engine source         | `Oxygen.Editor.Console`                        | What completes the word at the cursor, with its value              | Decide what a line means           |
-| Tool window           | `Oxygen.Editor.Shell`, over Aura               | One of a kind for each project window, and its place               | Know its content                   |
-| Variables dialog      | `Oxygen.Editor.Console`                        | Which cards show, and in which section                             | Have controls of its own           |
-| `EngineConsoleOutput` | `Oxygen.Editor.Output`                         | How a line and its answer look in the log                          | Change the engine's words          |
+| Part               | Module                                         | It decides                                                         | It refuses to                                |
+| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| Declarations       | Engine, `Oxygen.Console` and `Oxygen.Commands` | Everything there is to know about a variable and a command         | Know who shows it                            |
+| `IEngineCommands`  | `Oxygen.Editor.Runtime`                        | How one engine is asked                                            | Know which of the two is meant               |
+| `EngineConsole`    | `Oxygen.Editor.Runtime`                        | What is known of one engine's variables; what runs in it           | Know which engine it is, or change its words |
+| `EngineConsoles`   | `Oxygen.Editor.LivePreview`                    | Which of the two engines is the target                             | Draw                                         |
+| Palette            | `Oxygen.Editor.Shell`                          | When it shows, the line, the list under it, the lines typed before | Know what an entry is, or run it             |
+| Engine source      | `Oxygen.Editor.Console`                        | What completes the word at the cursor, with its value              | Decide what a line means                     |
+| Tool window        | `Oxygen.Editor.Shell`, over Aura               | One of a kind for each project window, and its place               | Know its content                             |
+| Variables dialog   | `Oxygen.Editor.Console`                        | Which cards show, and in which section                             | Have controls of its own                     |
+| `EngineLineOutput` | `Oxygen.Editor.Output`                         | How a line and its answer look in the log                          | Change the engine's words                    |
 
 The ring in the toolbar and the note in the viewport belong to
 `Oxygen.Editor.SceneEditor`, which has the toolbar and gives the viewport what
-it shows. They read `EngineConsole`.
+it shows. They read `EngineConsoles`.
 
 ### What the engine declares
 
@@ -269,10 +271,12 @@ command has run, and
 [a frame takes its variables first](../../../../Oxygen.Engine/design/engine/frame.md).
 So the next one has the new value. A command that only asks costs one frame too.
 
-### `EngineConsole`
+### `EngineConsole` and `EngineConsoles`
 
-One for each project window. It holds the target and, for each of the two
-engines, what it knows of it.
+**`EngineConsole` is the console of one engine**, over its `IEngineCommands`. It
+knows nothing of a viewport or a game. **`EngineConsoles`** has the two of a
+project session and the target, so every window of the project types its lines
+for the same engines, a document window that was torn out too.
 
 **What it asks, and when:**
 
@@ -301,10 +305,11 @@ that follows. A request is one line, so this costs what it costs once.
   tells the default with the variable, so it is always the one of the engine
   that runs. When a later engine has another default, the variable counts as
   changed there, and shows it.
-- **`Running`** is what has no answer yet, with the engine it runs in. An entry
-  appears after half a second, so that a ring does not blink at every line.
-- **`Changed`** is computed from what is known. It leaves out what is a setting
-  of the viewports (below).
+- **`Running`** is what has no answer yet; `EngineConsoles` has those of both
+  engines, each with the engine it runs in. An entry appears after half a
+  second, so that a ring does not blink at every line.
+- **`Changed`** is computed from what is known. For the editor's engine,
+  `EngineConsoles` leaves out what is a setting of the viewports (below).
 
 **VSync and the frame rate** are settings of the viewports, kept per project by
 [`PreviewSettingsService`](../../../../Oxygen.Editor.LivePreview/src/Settings/PreviewSettingsService.cs).
@@ -330,28 +335,51 @@ The palette is a part of the Shell, one for each window, with the command
 works in text fields too, which is new in `CommandKeyGesture`: a key with Ctrl
 that types nothing takes nothing from the text.
 
+**The key belongs to the editor's windows.** Many programs open their palette
+with Ctrl+Shift+P. So the editor takes it only as a key that a window of its own
+receives, on the frame of that window, as it does for every command. It never
+asks Windows for a key of the whole system, and does not listen to the keyboard
+beside its windows. While another program is in front, the key is that
+program's, and nothing happens in the editor. The same holds for the running
+game: it is a program of its own, and there the key opens the game's palette.
+
 It lies over the window, at the top, where it hides sky and not ground. It has a
 line, and under it a list of entries. An entry is a name and a short text at its
 end: for a variable its value. What it is for comes in a tooltip, for the
 pointer and for the row that the arrow keys have reached, and as the help text
-of the row for a screen reader. With an empty line, the list has the last lines
-typed. They are kept with the editor's settings.
+of the row for a screen reader.
 
-It knows nothing of engines. A feature contributes a source to it:
+With an empty line, the list has the last five lines typed, then everything that
+the source knows, so an author who knows no name yet can look through them. Down
+goes into the list, where Enter runs a line typed before and completes a name.
+Up brings the lines typed before into the line, one after the other. They are
+kept with the editor's settings.
+
+It knows nothing of engines. The project session has a source for it:
 
 ```csharp
 public interface IPaletteSource
 {
     event EventHandler? Changed;
-    IReadOnlyList<PaletteEntry> Complete(string line, int cursor);
+    string Prompt { get; }
+    bool TakesLines { get; }
+    IDisposable Open();
+    UIElement? CreateHeader();
+    PaletteCompletion Complete(string line, int cursor);
     void Run(string line);
 }
 ```
 
-- `Complete` answers at once, from what the source knows already, with the
-  entries for the word at the cursor. It is help for typing, and decides nothing
-  about what the line means. It looks for the word at the cursor, and nothing
-  more.
+- `Complete` answers at once, from what the source knows already: which word is
+  completed, the entries for it, and a note, such as the present value and the
+  default. It is help for typing, and decides nothing about what the line means.
+  It looks for the word at the cursor, and nothing more.
+- `Prompt` and `TakesLines` say what an empty line shows, and whether a line can
+  run: an engine that has stopped takes none (S8).
+- `Open` tells that a palette shows. The source keeps where its lines go until
+  the palette goes (S13).
+- `CreateHeader` gives what stands before the line: here, the switch for the
+  target.
 - `Run` takes the whole line and returns at once. What becomes of it is the
   affair of the source.
 
@@ -359,17 +387,22 @@ After Enter there is one rule, for a good line as for a bad one: the palette
 goes, the focus is where it was, and the source runs the line. For a line to an
 engine, Output then comes forward.
 
+One command does not reach the editor's engine: `ngin.quit`. The editor owns
+that engine and the viewports that show its pictures, so it runs its own
+shutdown: the viewports let go, then the engine stops (S8). A game is a program
+of its own, and quits as it is told.
+
 The engine source completes names, then the accepted values of a variable or the
-parameters of a command, in the order of `positional`, and gives the line to
-`EngineConsole`. All names are there from the start; the parameters of a command
-come a moment after its name was typed for the first time. It also has one entry
-that is not of the engine: "Engine variables", which opens the dialog. The
-switch for the target is a small view that the source gives to the palette.
+parameters of a command, in the order of `positional`, and gives the line to the
+console of the target. All names are there from the start; the parameters of a
+command come a moment after its name was typed for the first time. It also has
+one entry that is not of the engine: "Engine variables", which opens the dialog.
 
 **The editor's own commands** can come in as a second source, over the commands
-that the Shell has already. Then each name in the list belongs to its source,
-which gets the lines that begin with it, and a line that nobody knows goes to
-the engine, which says so. Nothing has to change in the palette for it.
+that the Shell has already. Then one source joins the two: each name in the list
+belongs to one of them, which gets the lines that begin with it, and a line that
+nobody knows goes to the engine, which says so. Nothing has to change in the
+palette for it.
 
 ### The variables dialog
 
@@ -423,7 +456,10 @@ changed ones, every section with a match is open; afterwards each is as it was.
 `Oxygen.Editor.Output` puts each line and its answer into the output buffer, as
 it does with the log of the game. The line has the source of its engine and a
 `❯` before it, the answer follows in the engine's words, as an error when it
-failed. Output gets no line to type in.
+failed. A command that has worked and says nothing shows its status, such as
+`ngin.pause: Ok`. What an answer holds beside its text, such as the statistics
+of `cntt.dump_stats`, is in the details of the entry. Output gets no line to
+type in.
 
 ### Walk through: the fog on Monday
 
@@ -480,25 +516,26 @@ a line belongs to the target it was typed for.
 
 ## 7. Decisions
 
-| #   | Decision                                                                                 | Why                                                                                                                                                                                | Rejected                                                                                                                                                                                                                                                                                        |
-| --- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | One command palette for the editor, that a key brings                                    | It is needed now and then. Then it should be there at once, and otherwise take no room. Whoever has learned it for the engine has it for the editor                                | A line at the foot of Output: Output is for messages, and it would always be there. A console panel: a second log beside the first. A palette for the engine only: a second one would come beside it                                                                                            |
-| D2  | The variables have a dialog that one can move, and that does not stop the editor         | To compare, one switches several values and looks each time, so it has to stay while one works. It has as much room as somebody gives it, and is gone afterwards                   | A panel: one more tab for everybody, also for those who never touch a variable, in the little room beside the others. A dialog that stops the editor: one could not turn the camera. Only the palette: it goes after each line, and does not show what is changed                               |
-| D3  | The dialog has property sections and cards                                               | An author knows them: the bar, the reset, units, search                                                                                                                            | A table: a second look for the same thing                                                                                                                                                                                                                                                       |
-| D4  | The palette goes after every line                                                        | One rule. Who types a name that does not exist has seen an empty list before pressing Enter                                                                                        | Stay after a mistake, or while something runs: two special cases that one has to learn                                                                                                                                                                                                          |
-| D5  | Output comes forward after every line to an engine                                       | The answer is never where nobody sees it                                                                                                                                           | Only after a mistake: again a special case, and the answer to a question such as `gfx.memory.stats` would be hidden                                                                                                                                                                             |
-| D6  | A variable describes itself, with its unit                                               | Only a running engine has variables, and the editor's and the game's are not the same. So the description always fits the engine it comes from                                     | A YAML file, as for scene components. The editor needs those when it is built, and for scenes without an engine. For variables, it would be a second place to keep in step. A label for each variable beside its name: a second name to invent and to search for, when the help says it already |
-| D7  | The engine reads the line                                                                | Only the console knows what a line means, and it can change that. Nothing in the editor has to follow                                                                              | The editor takes it apart, and sends its commands: a second reader of the same grammar. It differs already: the text of `scripting.run` is code, and a `;` in it ends nothing. `exec` with a file for each line: a file for each word that somebody types                                       |
-| D8  | The editor's engine is asked through remote control                                      | One client and one contract for both engines, and every command that there is. The editor asks for it when it [starts its engine](../engine-hosting/README.md#the-editors-options) | Functions in Interop to list and set variables, or to send a command as JSON: a second way that differs from the first                                                                                                                                                                          |
-| D9  | The engine keeps changes, as it does for every program                                   | Who has found a good value has it tomorrow. The note, the filter and the reset take away the danger                                                                                | Forget them when the editor ends: a value for a slow computer would have to be typed every morning                                                                                                                                                                                              |
-| D10 | Reset sets the default that the engine tells                                             | The default is read from the engine that runs, so it is never old. When another version has another default, the variable is shown as changed, and one click takes it              | A command `cvar.reset` that also forgets what was kept: the variable would follow a new default by itself. This happens once in a long time, and the author sees it anyway                                                                                                                      |
-| D11 | Ctrl+Shift+P                                                                             | It is the key of the game's palette, and the one that people know from other editors                                                                                               | Ctrl and the key of the game's console: it would fit an engine console, and this is the palette of the editor                                                                                                                                                                                   |
-| D12 | No undo                                                                                  | It is not in a document. The default is always one click away                                                                                                                      | An entry in the history of the scene: Ctrl+Z would change the engine while somebody edits a scene                                                                                                                                                                                               |
-| D13 | A picture is drawn again after every command, and a variable read again after `cvar.set` | A frame too many costs nothing that anybody sees, and nothing old stays on the screen. The event says which variable was set                                                       | A mark in each command that says if it only asks: for one frame less, something that every command has to declare. Read all variables after each command                                                                                                                                        |
-| D14 | The palette lives in the Shell and takes its entries from sources                        | It is of the editor and not of the engine. A source is three members, and the Shell does not learn what an engine is                                                               | In the engine's project, the simplest today: the editor's commands would have to go through it                                                                                                                                                                                                  |
-| D15 | What is known of an engine is read once for each connection                              | The palette and the dialog open at once, and nobody waits for an answer. The events keep it true                                                                                   | Ask when the palette opens: the same lists, over and over                                                                                                                                                                                                                                       |
-| D16 | One connection, also for typed lines                                                     | The answer of `cmd.run` has both: the words of the console for Output, and the values                                                                                              | A second connection that asks for text: two things that can break, and must end together. Write a text from the values: words of the editor for what the engine has said                                                                                                                        |
-| D17 | Changed is what somebody has set                                                         | A program starts with values of its own, and on a normal day nothing is changed (S1)                                                                                               | Whatever is not the default: the note would say "1 engine variable changed" in a new workspace, and Reset would switch on what the editor has switched off                                                                                                                                      |
+| #   | Decision                                                                                                                                | Why                                                                                                                                                                                | Rejected                                                                                                                                                                                                                                                                                        |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | One command palette for the editor, that a key brings                                                                                   | It is needed now and then. Then it should be there at once, and otherwise take no room. Whoever has learned it for the engine has it for the editor                                | A line at the foot of Output: Output is for messages, and it would always be there. A console panel: a second log beside the first. A palette for the engine only: a second one would come beside it                                                                                            |
+| D2  | The variables have a dialog that one can move, and that does not stop the editor                                                        | To compare, one switches several values and looks each time, so it has to stay while one works. It has as much room as somebody gives it, and is gone afterwards                   | A panel: one more tab for everybody, also for those who never touch a variable, in the little room beside the others. A dialog that stops the editor: one could not turn the camera. Only the palette: it goes after each line, and does not show what is changed                               |
+| D3  | The dialog has property sections and cards                                                                                              | An author knows them: the bar, the reset, units, search                                                                                                                            | A table: a second look for the same thing                                                                                                                                                                                                                                                       |
+| D4  | The palette goes after every line                                                                                                       | One rule. Who types a name that does not exist has seen an empty list before pressing Enter                                                                                        | Stay after a mistake, or while something runs: two special cases that one has to learn                                                                                                                                                                                                          |
+| D5  | Output comes forward after every line to an engine                                                                                      | The answer is never where nobody sees it                                                                                                                                           | Only after a mistake: again a special case, and the answer to a question such as `gfx.memory.stats` would be hidden                                                                                                                                                                             |
+| D6  | A variable describes itself, with its unit                                                                                              | Only a running engine has variables, and the editor's and the game's are not the same. So the description always fits the engine it comes from                                     | A YAML file, as for scene components. The editor needs those when it is built, and for scenes without an engine. For variables, it would be a second place to keep in step. A label for each variable beside its name: a second name to invent and to search for, when the help says it already |
+| D7  | The engine reads the line                                                                                                               | Only the console knows what a line means, and it can change that. Nothing in the editor has to follow                                                                              | The editor takes it apart, and sends its commands: a second reader of the same grammar. It differs already: the text of `scripting.run` is code, and a `;` in it ends nothing. `exec` with a file for each line: a file for each word that somebody types                                       |
+| D8  | The editor's engine is asked through remote control                                                                                     | One client and one contract for both engines, and every command that there is. The editor asks for it when it [starts its engine](../engine-hosting/README.md#the-editors-options) | Functions in Interop to list and set variables, or to send a command as JSON: a second way that differs from the first                                                                                                                                                                          |
+| D9  | The engine keeps changes, as it does for every program                                                                                  | Who has found a good value has it tomorrow. The note, the filter and the reset take away the danger                                                                                | Forget them when the editor ends: a value for a slow computer would have to be typed every morning                                                                                                                                                                                              |
+| D10 | Reset sets the default that the engine tells                                                                                            | The default is read from the engine that runs, so it is never old. When another version has another default, the variable is shown as changed, and one click takes it              | A command `cvar.reset` that also forgets what was kept: the variable would follow a new default by itself. This happens once in a long time, and the author sees it anyway                                                                                                                      |
+| D11 | Ctrl+Shift+P                                                                                                                            | It is the key of the game's palette, and the one that people know from other editors                                                                                               | Ctrl and the key of the game's console: it would fit an engine console, and this is the palette of the editor. A key of the whole system, with which the editor could be reached from other programs: it would take the palette away from all of them                                           |
+| D12 | No undo                                                                                                                                 | It is not in a document. The default is always one click away                                                                                                                      | An entry in the history of the scene: Ctrl+Z would change the engine while somebody edits a scene                                                                                                                                                                                               |
+| D13 | A picture is drawn again after every command, and a variable read again after `cvar.set`                                                | A frame too many costs nothing that anybody sees, and nothing old stays on the screen. The event says which variable was set                                                       | A mark in each command that says if it only asks: for one frame less, something that every command has to declare. Read all variables after each command                                                                                                                                        |
+| D14 | The palette lives in the Shell and takes its entries from sources                                                                       | It is of the editor and not of the engine. A source is three members, and the Shell does not learn what an engine is                                                               | In the engine's project, the simplest today: the editor's commands would have to go through it                                                                                                                                                                                                  |
+| D15 | What is known of an engine is read once for each connection                                                                             | The palette and the dialog open at once, and nobody waits for an answer. The events keep it true                                                                                   | Ask when the palette opens: the same lists, over and over                                                                                                                                                                                                                                       |
+| D16 | One connection, also for typed lines                                                                                                    | The answer of `cmd.run` has both: the words of the console for Output, and the values                                                                                              | A second connection that asks for text: two things that can break, and must end together. Write a text from the values: words of the editor for what the engine has said                                                                                                                        |
+| D17 | Changed is what somebody has set                                                                                                        | A program starts with values of its own, and on a normal day nothing is changed (S1)                                                                                               | Whatever is not the default: the note would say "1 engine variable changed" in a new workspace, and Reset would switch on what the editor has switched off                                                                                                                                      |
+| D18 | The console of one engine is in Runtime, the choice between the two in LivePreview, and their UI in a feature project that uses Runtime | A console needs an engine and does not care whose it is; Runtime has the connection to both. Only LivePreview knows that there are two. A UI project holds no service              | All of it in `Oxygen.Editor.Console`: Output and the scene editor would refer to another feature. All of it in LivePreview: a console would know who uses it. The UI reaching Runtime's types through LivePreview without a reference: a dependency that nobody sees                            |
 
 ## 8. Limits
 
@@ -525,31 +562,33 @@ a line belongs to the target it was typed for.
 | #   | Given, when, then                                                                                                                                                                                                                   | How                              |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | S1  | Given a new workspace, then no part of this shows                                                                                                                                                                                   | UI test, Console                 |
-| S2  | Given "contact" typed, when Tab, "false" and Enter, then the source gets the full line, and the palette is gone                                                                                                                     | UI test, Shell                   |
+| S2  | Given "contact" typed, when Tab, "false" and Enter, then the source gets the full line, and the palette is gone                                                                                                                     | Unit test, Shell                 |
 | S3  | Given the dialog with "shadow", then the cards are those whose name or help has it; when one is switched, then it has bar and reset; given it was moved and closed, when it opens, then it is there                                 | UI test, Console and Aura        |
-| S4  | Given a game, when it starts, then the target is Game and there is a switch; when it ends, then it is Editor and there is none                                                                                                      | Unit test, Console               |
+| S4  | Given a game, when it starts, then the target is Game and there is a switch; when it ends, then it is Editor and there is none                                                                                                      | Unit test, LivePreview           |
 | S5  | Given two kept values, when the engine is ready, then the note says two; when both are reset and the engine starts again, then none                                                                                                 | Integration test with the engine |
 | S5  | Given a variable with the origin `AppDefault` and a value that is not its default, then it does not count as changed                                                                                                                | Unit test, Console               |
-| S6  | Given an engine that knows no `foobar`, when `vtx.occlusion.enable false; foobar` runs, then the line was sent once, as it was typed, and Output has the error of the engine                                                        | Unit test, Console and Output    |
-| S7  | Given `ngin.step 600`, when it is called off, then `rpc.cancel` was sent, the answer says so, and `Running` is empty                                                                                                                | Unit test, Runtime and Console   |
+| S6  | Given an engine that knows no `foobar`, when `vtx.occlusion.enable false; foobar` runs, then the line was sent once, as it was typed, and Output has the error of the engine                                                        | Unit test, Runtime and Output    |
+| S7  | Given `ngin.step 600`, when it is called off, then `rpc.cancel` was sent, the answer says so, and `Running` is empty                                                                                                                | Unit test, Runtime               |
 | S8  | Given no engine, then the dialog has Retry; when the engine is back, then its variables are                                                                                                                                         | UI test, Console                 |
 | S9  | Given a line that runs in the game, when the connection ends, then it has its end and is not sent again                                                                                                                             | Unit test, LivePreview           |
-| S10 | Given `cvar.set` from somebody else, when it has run, then this variable is read once and has the new value                                                                                                                         | Unit test, Console               |
-| S11 | Given the cursor in a text field, when Ctrl+Shift+P, then the palette is open; when Esc, then the field has the cursor                                                                                                              | UI test, Shell                   |
-| S12 | Given an open palette with a line, when Esc or Ctrl+Shift+P, then no source got it                                                                                                                                                  | UI test, Shell                   |
-| S13 | Given a line for the editor, when a game starts and Enter follows, then the editor's engine gets it                                                                                                                                 | Unit test, Console               |
+| S10 | Given `cvar.set` from somebody else, when it has run, then this variable is read once and has the new value                                                                                                                         | Unit test, Runtime               |
+| S11 | Given the cursor in a text field, when Ctrl+Shift+P, then the palette is open; when Esc, then the field has the cursor                                                                                                              | By hand                          |
+| S11 | Given two windows with a palette each, when the key comes to one, then only its palette opens; given that another program is in front, then none does                                                                               | By hand                          |
+| S12 | Given an open palette with a line, when Esc or Ctrl+Shift+P, then no source got it                                                                                                                                                  | Unit test, Shell                 |
+| S13 | Given a line for the editor, when a game starts and Enter follows, then the editor's engine gets it                                                                                                                                 | Unit test, LivePreview           |
 | S14 | Given nine changed, when "Reset all" is confirmed, then each was reset once, and those of the other engine were not                                                                                                                 | Unit test, Console               |
 | S15 | Given VSync on, when `gfx.vsync false` has run, then the viewport setting is off, and nothing counts as changed                                                                                                                     | Unit test, LivePreview           |
 | S16 | Given a variable of an unknown domain with unit and help, then its card shows them                                                                                                                                                  | UI test, Console                 |
 | S17 | Given an open dialog, when it is asked for again, then there is one, in front                                                                                                                                                       | UI test, Shell                   |
 | S18 | Given an open dialog, when its window is minimized or closed, then so is the dialog                                                                                                                                                 | UI test, Aura; by hand           |
-| S19 | Given a line with three commands of which the second fails, when it has run, then Output has the answer of the first and the error of the second. That nothing runs after it, and what `;` and quotes mean, is tested in the engine | Unit test, Console and Output    |
+| S19 | Given a line with three commands of which the second fails, when it has run, then Output has the answer of the first and the error of the second. That nothing runs after it, and what `;` and quotes mean, is tested in the engine | Unit test, Runtime and Output    |
 
 Also: given `gfx.memory.stats`, then Output has the text of the console, and not
-JSON (unit test, Output); given a viewport at rest, after `cvar.set` it shows
-the new value without any input (integration test); given an open palette and
-dialog, when they are closed and opened again, then nothing was asked of the
-engine (unit test, Console); every unit that a variable names is in the list (it
+JSON (unit test, Output); given a command that has run in the editor's engine,
+then every pane is asked for once (unit test, Runtime), and the viewport shows
+the new value without any input (by hand); given an open palette and dialog,
+when they are closed and opened again, then nothing was asked of the engine
+(unit test, Console); every unit that a variable names is in the list (it
 compiles); the dialog is drawn beside the Scene Inspector and compared by eye.
 
 ## 10. Impact
@@ -558,16 +597,16 @@ compiles); the dialog is drawn beside the Scene Inspector and compared by eye.
   are there.
 - **Editor, scene schema:** the generator gives a unit by its id.
 - **Editor, Interop and Runtime:** a call that draws every pane in the next
-  frame. `PlayerControlClient`, `PlayerControlEndpoint`, `PlayerEvent` and
-  `PlayerCommandException` serve two engines now, and lose the player in their
-  names.
+  frame. The client of remote control serves two engines now, and has no player
+  in its names.
 - **Editor, closing:** whether a window is the last one counts the windows
   without an owner only.
 - **Editor:** in the Shell the palette with its sources, the tool window, and a
   key gesture that works in text; the new project `Oxygen.Editor.Console`, with
   its row in the [project layout](../../../PROJECT_LAYOUT.md); `IEngineCommands`
-  in Runtime; `Description` in `PropertyCard`; the ring in the toolbar, the note
-  in the viewport and an entry in its settings.
+  and `EngineConsole` in Runtime; `EngineConsoles` in LivePreview; `Description`
+  in `PropertyCard`; the ring in the toolbar, the note in the viewport and an
+  entry in its settings.
 - **Other designs:** [viewport and tools](../../scenes/viewport-and-tools.md)
   that a command draws the panes, and
   [editor shell](../../application/editor-shell.md) the palette, which leaves

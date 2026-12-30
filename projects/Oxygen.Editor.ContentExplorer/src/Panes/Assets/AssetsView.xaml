@@ -8,7 +8,6 @@
     xmlns:dnc="using:DroidNet.Controls"
     xmlns:local="using:Oxygen.Editor.ContentExplorer"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     mc:Ignorable="d">
 
     <!--
@@ -22,6 +21,7 @@
         Background="{ThemeResource LayerFillColorDefaultBrush}">
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -414,42 +414,29 @@
                 </DropDownButton>
             </Grid>
 
-            <muxc:InfoBar
-                Title="{x:Bind ViewModel.OperationResultTitle, Mode=OneWay}"
+            <dnc:Banner
+                Title="Cooked content needs upgrading"
                 Grid.Row="1"
                 Margin="8,0,8,8"
-                IsClosable="True"
-                IsOpen="{x:Bind ViewModel.IsOperationResultVisible, Mode=TwoWay}"
+                ActionCommand="{x:Bind ViewModel.CookProjectCommand}"
+                ActionLabel="Cook project"
+                Message="{x:Bind ViewModel.OutdatedPublicationReason, Mode=OneWay}"
+                Severity="Warning"
+                Visibility="{x:Bind ViewModel.IsPublicationOutdated, Mode=OneWay}" />
+
+            <dnc:Banner
+                Title="{x:Bind ViewModel.OperationResultTitle, Mode=OneWay}"
+                Grid.Row="2"
+                Margin="8,0,8,8"
+                ActionCommand="{x:Bind ViewModel.DismissOperationResultCommand}"
+                ActionLabel="Toast me!"
                 Message="{x:Bind ViewModel.OperationResultMessage, Mode=OneWay}"
-                Severity="{x:Bind ViewModel.OperationResultSeverity, Mode=OneWay}">
-                <muxc:InfoBar.ActionButton>
-                    <Button
-                        Command="{x:Bind ViewModel.CookProjectCommand}"
-                        Content="Cook project"
-                        Visibility="{x:Bind ViewModel.IsPublicationOutdated, Mode=OneWay}" />
-                </muxc:InfoBar.ActionButton>
-                <muxc:InfoBar.Content>
-                    <StackPanel
-                        Margin="0,0,0,12"
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        Visibility="{x:Bind ViewModel.IsHistoryAvailable, Mode=OneWay}">
-                        <Button
-                            Command="{x:Bind ViewModel.UndoRelocationCommand}"
-                            Content="Undo"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.UndoToolTip, Mode=OneWay}"
-                            Visibility="{x:Bind ViewModel.IsUndoAvailable, Mode=OneWay}" />
-                        <Button
-                            Command="{x:Bind ViewModel.RedoRelocationCommand}"
-                            Content="Redo"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.RedoToolTip, Mode=OneWay}"
-                            Visibility="{x:Bind ViewModel.IsRedoAvailable, Mode=OneWay}" />
-                    </StackPanel>
-                </muxc:InfoBar.Content>
-            </muxc:InfoBar>
+                More="{x:Bind HistoryActionsFor(ViewModel.IsHistoryAvailable), Mode=OneWay}"
+                Severity="{x:Bind ViewModel.OperationResultSeverity, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsOperationResultVisible, Mode=OneWay}" />
 
             <!--  The context menu mirrors the toolbar for the right-clicked selection or the folder.  -->
-            <Grid Grid.Row="2" Background="Transparent">
+            <Grid Grid.Row="3" Background="Transparent">
                 <Grid.ContextFlyout>
                     <MenuFlyout>
                         <MenuFlyoutItem

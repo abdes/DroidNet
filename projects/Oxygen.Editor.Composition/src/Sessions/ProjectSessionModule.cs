@@ -7,6 +7,7 @@ using DroidNet.Storage;
 using DryIoc;
 using Microsoft.Extensions.Logging;
 using Oxygen.Editor.Assets;
+using Oxygen.Editor.Console;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.Data;
 using Oxygen.Editor.Documents;
@@ -14,9 +15,9 @@ using Oxygen.Editor.Input;
 using Oxygen.Editor.LivePreview;
 using Oxygen.Editor.LivePreview.Content;
 using Oxygen.Editor.MaterialEditor;
-using Oxygen.Editor.ModelEditor;
 using Oxygen.Editor.Materials;
 using Oxygen.Editor.Materials.Documents;
+using Oxygen.Editor.ModelEditor;
 using Oxygen.Editor.Models.Documents;
 using Oxygen.Editor.Problems;
 using Oxygen.Editor.Projects;
@@ -52,7 +53,7 @@ public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
     private static readonly Type[] Activated = [typeof(PreviewContentDemand)];
 
     /// <inheritdoc />
-    public IReadOnlyCollection<Type> Shadows => [typeof(PersistentState)];
+    public IReadOnlyCollection<Type> Shadows => (Type[])[typeof(PersistentState)];
 
     /// <inheritdoc />
     public IReadOnlyList<Type> Activation => Activated;
@@ -60,18 +61,20 @@ public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
     /// <summary>Gets the modules of a project session's scope.</summary>
     /// <returns>The modules, in registration and activation order.</returns>
     /// <remarks>
-    ///     The automatic cook listens to the catalog, then the engine preview and the Play session are created, then the
-    ///     preview content demand. The problem sources are listed in registration order: scripts, input, then Play.
+    ///     The automatic cook listens to the catalog, then the engine preview, the Play session and the consoles of
+    ///     their engines are created, then the preview content demand. The problem sources are listed in registration
+    ///     order: scripts, input, then Play.
     /// </remarks>
     public static IReadOnlyList<IScopeModule<ISessionLayer>> Compose()
         =>
-        [
+        (IScopeModule<ISessionLayer>[])[
             new ShellSessionModule(),
             new ContentPipelineSessionModule(),
             new AssetsSessionModule(),
             new ScriptingSessionModule(),
             new InputSessionModule(),
             new LivePreviewSessionModule(),
+            new ConsoleSessionModule(),
             new ProblemsSessionModule(),
             new MaterialsSessionModule(),
             new ScenesSessionModule(),
@@ -93,7 +96,7 @@ public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
         // shows it.
         scope.RegisterDelegate(
             resolver => new OpenDocuments(
-                [resolver.Resolve<SceneDocumentKind>(), resolver.Resolve<MaterialDocumentKind>(), resolver.Resolve<ModelDocumentKind>()],
+                (IDocumentKind[])[resolver.Resolve<SceneDocumentKind>(), resolver.Resolve<MaterialDocumentKind>(), resolver.Resolve<ModelDocumentKind>()],
                 resolver.Resolve<IAtomicFileStore>(),
                 resolver.Resolve<ILoggerFactory>()),
             Reuse.Singleton);

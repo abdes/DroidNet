@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Oxygen.Editor.Shell.Commands;
+using Oxygen.Editor.Shell.Palette;
 
 namespace Oxygen.Editor.Shell.Layout;
 
@@ -39,9 +40,10 @@ public abstract partial class DockingWorkspaceView : ContentControl
             this.SetBinding(ContentControl.ContentProperty, binding);
 
             // The workspace is the window's frame: its keys run the window's commands, wherever the focus is in it.
-            if (!this.commandsBound && this.ViewModel.Commands is { } commands)
+            if (!this.commandsBound && this.ViewModel is { Commands: { } commands, Palette: { } palette })
             {
                 CommandKeyBindings.Attach(this, commands);
+                PalettePopup.Attach(this, palette);
                 this.commandsBound = true;
             }
         };

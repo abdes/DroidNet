@@ -9,7 +9,7 @@ using Oxygen.Editor.LivePreview.Scenes;
 
 namespace Oxygen.Editor.SceneEditor.Unit.Tests;
 
-/// <summary>Checks that a scene editor builds its panes however it learns that its scene is in the engine.</summary>
+/// <content>Checks that the editor builds its panes once, when the engine shows its scene.</content>
 internal sealed partial class SceneEditorConflictTests
 {
     /// <summary>An editor created after its scene finished synchronizing builds its panes at once.</summary>
@@ -45,6 +45,19 @@ internal sealed partial class SceneEditorConflictTests
         RaiseReady(fixture, DocumentId.New());
 
         _ = fixture.Editor.Viewports.Should().BeEmpty();
+    }
+
+    /// <summary>An engine that runs again shows the scene again: the panes stay, with what the author has set in them.</summary>
+    /// <returns>The test task.</returns>
+    [TestMethod]
+    public async Task ReadinessAgainKeepsThePanes()
+    {
+        using var fixture = await Fixture.CreateAsync(this.TestContext, active: true, synchronized: true).ConfigureAwait(false);
+        var pane = fixture.Editor.Viewports.Should().ContainSingle().Subject;
+
+        RaiseReady(fixture, fixture.Tab.DocumentId);
+
+        _ = fixture.Editor.Viewports.Should().ContainSingle().Which.Should().BeSameAs(pane);
     }
 
     // The preview raises readiness on the document's owner thread, which is the test's thread here.

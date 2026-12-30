@@ -6,7 +6,7 @@ using System.Collections.Immutable;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Retains output ownership through native refresh, suspension and teardown.</summary>
+/// <content>Mounts, suspends and resumes the project's cooked content.</content>
 public sealed partial class EngineService
 {
     private readonly List<IDisposable> cookedContentReaders = [];

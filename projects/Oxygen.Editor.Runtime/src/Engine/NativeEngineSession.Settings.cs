@@ -7,22 +7,14 @@ using Oxygen.Managed.Core.Compatibility;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Creates native settings only after entering the native session.</summary>
+/// <content>Builds the configuration of the engine and changes its settings while it runs.</content>
 internal sealed partial class NativeEngineSession
 {
     /// <inheritdoc />
     public override int LoggingVerbosity
     {
         get => this.Runner.GetLoggingConfig(this.context).Verbosity;
-        set
-        {
-            var config = this.Runner.GetLoggingConfig(this.context);
-            config.Verbosity = value;
-            if (!this.Runner.ConfigureLogging(config))
-            {
-                throw new InvalidOperationException("Failed to configure native engine logging verbosity.");
-            }
-        }
+        set => this.SetLoggingVerbosity(value);
     }
 
     /// <inheritdoc />
@@ -46,6 +38,9 @@ internal sealed partial class NativeEngineSession
             throw new InvalidOperationException("The native editor module is unavailable.");
         }
     }
+
+    /// <inheritdoc />
+    public override void RenderPanesOnce() => _ = this.Runner.TryRenderPanesOnce(this.context);
 
     /// <inheritdoc />
     public override void SetGroundGrid(GroundGridSettings settings)
@@ -90,5 +85,15 @@ internal sealed partial class NativeEngineSession
         config.RemoteControl = true;
         config.Engine.EnableAssetLoader = true;
         return config;
+    }
+
+    private void SetLoggingVerbosity(int value)
+    {
+        var config = this.Runner.GetLoggingConfig(this.context);
+        config.Verbosity = value;
+        if (!this.Runner.ConfigureLogging(config))
+        {
+            throw new InvalidOperationException("Failed to configure native engine logging verbosity.");
+        }
     }
 }

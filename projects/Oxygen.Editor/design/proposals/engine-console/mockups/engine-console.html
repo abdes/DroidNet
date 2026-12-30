@@ -1199,21 +1199,22 @@
           ${s.menu === "reset" ? `<div class="pop" style="right:8px;top:116px;padding:12px;width:260px">Reset ${count} variable${count > 1 ? "s" : ""} of the ${s.target === "game" ? "game" : "editor"} to ${count > 1 ? "their defaults" : "its default"}?<div style="margin-top:10px"><button class="accent" data-do="reset">Reset all</button></div></div>` : ""}`;
       }
 
+      const names = () => [
+        ["engine variables…", "dialog", ""],
+        ...commands().map((command) => [command[0], "command", command[1]]),
+        ...LISTS[s.target].map((entry) => [
+          entry[0],
+          shown(value(entry[0])),
+          entry[1],
+        ]),
+      ];
       function candidates() {
         const part = s.line.slice(s.line.lastIndexOf(";") + 1).trimStart();
         const space = part.indexOf(" ");
         if (!part) return { list: [] };
         if (space < 0) {
           const what = part.toLowerCase();
-          const all = [
-            ["engine variables…", "dialog", ""],
-            ...commands().map((command) => [command[0], "command", command[1]]),
-            ...LISTS[s.target].map((entry) => [
-              entry[0],
-              shown(value(entry[0])),
-              entry[1],
-            ]),
-          ];
+          const all = names();
           const starts = all
             .filter((one) => one[0].startsWith(what))
             .sort(byName);
@@ -1274,12 +1275,14 @@
               `<div class="${kind}"><span>${time}</span><span>${who}</span><span>${esc(message)}</span></div>`,
           )
           .join("");
-      // Under the command line: names while somebody types, else the last lines.
+      // Under the command line: names while somebody types, else the last lines and every name.
       function below() {
         const list = completion();
         if (list || s.line || !running()) return list;
         const recent = [...new Set([...s.history].reverse())].slice(0, 5);
-        return `<div id="complete">${recent.map((line) => `<div data-again="${esc(line)}"><span class="mono">${esc(line)}</span><span>recent</span></div>`).join("")}<div data-do="open"><span>Engine variables…</span><span>dialog</span></div></div>`;
+        const sel = (index) => (index === s.pick ? 'class="sel"' : "");
+        const all = names().sort(byName);
+        return `<div id="complete">${recent.map((line, index) => `<div data-again="${esc(line)}" ${sel(index)}><span class="mono">${esc(line)}</span><span>recent</span></div>`).join("")}${all.map((one, index) => `<div data-take="${one[0]}" ${one[2] ? `data-tip="${one[0]}"` : ""} ${sel(recent.length + index)}><span class="mono">${one[0]}</span><span>${one[1]}</span></div>`).join("")}</div>`;
       }
       function palette() {
         const ready = running();
@@ -1551,7 +1554,11 @@
         }
         if (event.target.id !== "line") return;
         const list = s.open ? candidates().list : [];
+        const rows = s.line
+          ? []
+          : [...document.querySelectorAll("#complete > div")];
         if (event.key === "Enter") {
+          if (s.pick >= 0 && rows.length) return rows[s.pick].click();
           if (s.pick >= 0) return take(list[s.pick][0]);
           const line = s.line.trim();
           if (!line) return;
@@ -1564,7 +1571,9 @@
         } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           const step = event.key === "ArrowDown" ? 1 : -1;
-          if (list.length) s.pick = (s.pick + step + list.length) % list.length;
+          const count =
+            list.length || (s.pick >= 0 || step > 0 ? rows.length : 0);
+          if (count) s.pick = (s.pick + step + count) % count;
           else {
             s.at = Math.min(s.history.length, Math.max(0, s.at + step));
             s.line = s.history[s.at] ?? "";

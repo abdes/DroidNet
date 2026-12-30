@@ -191,6 +191,9 @@ public sealed partial class CookedInspectionViewModel(IContentPipelineService pi
         _ = this.cancelInspection?.Invoke();
     }
 
+    private static InspectionAssetRow CreateAssetRow(CookedRootReport root, CookedAssetEntry asset)
+        => new(root, asset, root.Provenance.FirstOrDefault(origin => string.Equals(origin.CookedAssetUri.VirtualPath, asset.VirtualPath, StringComparison.Ordinal)));
+
     partial void OnSearchTextChanged(string value) => this.Filter();
 
     private bool CanInspect() => this.scope is not null && !this.closed && !this.IsBusy;
@@ -227,8 +230,8 @@ public sealed partial class CookedInspectionViewModel(IContentPipelineService pi
         {
             if (uri is not null && !this.closed)
             {
-                this.Message = await showAsset(uri).ConfigureAwait(true)
-                    ? string.Empty : "This source is no longer available in the Content Explorer.";
+                var isShown = await showAsset(uri).ConfigureAwait(true);
+                this.Message = isShown ? string.Empty : "This source is no longer available in the Content Explorer.";
             }
         }
         catch (Exception exception)
@@ -236,6 +239,9 @@ public sealed partial class CookedInspectionViewModel(IContentPipelineService pi
             this.Message = exception.Message;
         }
     }
+
+    [RelayCommand]
+    private void DismissMessage() => this.Message = string.Empty;
 
     private Task RequestInspectionAsync(bool validate)
     {
@@ -342,7 +348,8 @@ public sealed partial class CookedInspectionViewModel(IContentPipelineService pi
     {
         var project = session.Context;
         return project.ProjectId == request.Project.ProjectId && project.ProjectRoot == request.Project.ProjectRoot
-            ? project : throw new OperationCanceledException("The inspection's project was closed or replaced.");
+            ? project
+            : throw new OperationCanceledException("The inspection's project was closed or replaced.");
     }
 
     private async Task<AssetEntry?> ResolveInspectedAssetAsync(AssetPath identity, CookedInspectionScope request, CancellationToken cancellationToken)
@@ -357,14 +364,10 @@ public sealed partial class CookedInspectionViewModel(IContentPipelineService pi
     private void ApplyReport(CookedOutputReport report)
     {
         this.Report = report;
-        this.allAssets = [.. report.Roots.SelectMany(root => root.Inspection.Assets.Select(asset => this.CreateAssetRow(root, asset)))];
+        this.allAssets = [.. report.Roots.SelectMany(root => root.Inspection.Assets.Select(asset => CreateAssetRow(root, asset)))];
         this.allFiles = [.. report.Roots.SelectMany(root => root.Inspection.Files.Select(file => new InspectionFileRow(root.Name, root.Inspection.CookedRoot, file)))];
-        this.Issues = [.. report.Roots.SelectMany(root => root.Inspection.Diagnostics.Concat(root.Validation?.Diagnostics ?? []).Select(issue => new InspectionIssueRow(root.Name, issue)))];
-        this.StatusText = report.Roots.Any(static root => !root.Inspection.Succeeded || root.Validation?.Succeeded == false)
-                || this.Issues.Any(static issue => issue.Diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Fatal) ? "Inspection has errors"
-            : this.ScopedAsset is { IsPackaged: true } && this.allAssets.Length == 0 ? this.ScopedAsset.PrimaryBadge
-            : !report.Roots.Any(static root => root.IsPresent) ? "No cooked output"
-            : report.Roots.Any(static root => root.Validation is not null) ? "Output validated" : "Output inspected";
+        this.Issues = (InspectionIssueRow[])[.. report.Roots.SelectMany(root => root.Inspection.Diagnostics.Concat(root.Validation?.Diagnostics ?? []).Select(issue => new InspectionIssueRow(root.Name, issue)))];
+        this.StatusText = this.DescribeStatus(report);
         this.Summary = this.ScopedAsset is { IsPackaged: true } && report.Roots.Count == 0
             ? report.CapturedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
             : string.Create(CultureInfo.CurrentCulture, $"{this.allAssets.Length:N0} assets · {this.allFiles.Length:N0} root files · {report.CapturedAt.ToLocalTime():g}");
@@ -375,17 +378,33 @@ public sealed partial class CookedInspectionViewModel(IContentPipelineService pi
         }
     }
 
+    private string DescribeStatus(CookedOutputReport report)
+    {
+        if (report.Roots.Any(static root => !root.Inspection.Succeeded || root.Validation?.Succeeded == false)
+            || this.Issues.Any(static issue => issue.Diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Fatal))
+        {
+            return "Inspection has errors";
+        }
+
+        if (this.ScopedAsset is { IsPackaged: true } packaged && this.allAssets.Length == 0)
+        {
+            return packaged.PrimaryBadge;
+        }
+
+        if (!report.Roots.Any(static root => root.IsPresent))
+        {
+            return "No cooked output";
+        }
+
+        return report.Roots.Any(static root => root.Validation is not null) ? "Output validated" : "Output inspected";
+    }
+
     private void Filter()
     {
         var selected = this.SelectedAsset?.Key;
         var search = this.SearchText.Trim();
-        this.Assets = [.. this.allAssets.Where(asset => asset.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || asset.Asset.VirtualPath.Contains(search, StringComparison.OrdinalIgnoreCase))];
-        this.Files = [.. this.allFiles.Where(file => file.Name.Contains(search, StringComparison.OrdinalIgnoreCase))];
+        this.Assets = (InspectionAssetRow[])[.. this.allAssets.Where(asset => asset.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || asset.Asset.VirtualPath.Contains(search, StringComparison.OrdinalIgnoreCase))];
+        this.Files = (InspectionFileRow[])[.. this.allFiles.Where(file => file.Name.Contains(search, StringComparison.OrdinalIgnoreCase))];
         this.SelectedAsset = this.Assets.FirstOrDefault(asset => string.Equals(asset.Key, selected, StringComparison.Ordinal)) ?? (this.Assets.Count > 0 ? this.Assets[0] : null);
-    }
-
-    private InspectionAssetRow CreateAssetRow(CookedRootReport root, CookedAssetEntry asset)
-    {
-        return new(root, asset, root.Provenance.FirstOrDefault(origin => string.Equals(origin.CookedAssetUri.VirtualPath, asset.VirtualPath, StringComparison.Ordinal)));
     }
 }

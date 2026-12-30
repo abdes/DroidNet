@@ -10,7 +10,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Oxygen.Editor.Runtime.Player;
+namespace Oxygen.Editor.Runtime.RemoteControl;
 
 /// <summary>
 /// A JSON-RPC 2.0 connection to an Oxygen host application's control server: one JSON object per line over
@@ -20,7 +20,7 @@ namespace Oxygen.Editor.Runtime.Player;
 /// <see cref="EventReceived"/> and <see cref="Disconnected"/> are raised on the connection's reader task, in the
 /// order the server sent them.
 /// </remarks>
-public sealed partial class PlayerControlClient : IAsyncDisposable
+public sealed partial class RemoteControlClient : IAsyncDisposable
 {
     private const string EventMethod = "rpc.event";
 
@@ -37,7 +37,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     private long nextId;
     private int closed;
 
-    private PlayerControlClient(TcpClient connection, ILogger logger)
+    private RemoteControlClient(TcpClient connection, ILogger logger)
     {
         this.connection = connection;
         this.stream = connection.GetStream();
@@ -45,7 +45,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     }
 
     /// <summary>Occurs when the server publishes an event to a subscribed topic.</summary>
-    public event EventHandler<PlayerEventReceivedEventArgs>? EventReceived;
+    public event EventHandler<RemoteEventReceivedEventArgs>? EventReceived;
 
     /// <summary>Occurs once when the connection closes, from either side.</summary>
     public event EventHandler? Disconnected;
@@ -61,9 +61,9 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">Cancels the connection.</param>
     /// <returns>The connected client.</returns>
-    /// <exception cref="PlayerLaunchException">The server refused the client or did not grant ownership.</exception>
-    public static async Task<PlayerControlClient> ConnectAsync(
-        PlayerControlEndpoint endpoint,
+    /// <exception cref="RemoteControlException">The server refused the client or did not grant ownership.</exception>
+    public static async Task<RemoteControlClient> ConnectAsync(
+        RemoteControlEndpoint endpoint,
         string clientName,
         bool owner,
         ILogger? logger,
@@ -71,11 +71,11 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var tcp = new TcpClient();
-        PlayerControlClient? client = null;
+        RemoteControlClient? client = null;
         try
         {
             await tcp.ConnectAsync(IPAddress.Loopback, endpoint.Port, cancellationToken).ConfigureAwait(false);
-            client = new PlayerControlClient(tcp, logger ?? NullLogger.Instance);
+            client = new RemoteControlClient(tcp, logger ?? NullLogger.Instance);
             client.reading = Task.Run(client.ReadAsync, CancellationToken.None);
             var hello = await client.RequestAsync(
                 "rpc.hello",
@@ -83,15 +83,15 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
                 cancellationToken).ConfigureAwait(false);
             if (owner && hello?["owner"]?.GetValue<bool>() != true)
             {
-                throw new PlayerLaunchException("Another client already owns the player.");
+                throw new RemoteControlException("Another client already owns the program.");
             }
 
             return client;
         }
-        catch (Exception exception) when (exception is SocketException or IOException or PlayerCommandException)
+        catch (Exception exception) when (exception is SocketException or IOException or EngineCommandException)
         {
             await DisposeAsync(client, tcp).ConfigureAwait(false);
-            throw new PlayerLaunchException("The editor could not connect to the player: " + exception.Message, exception);
+            throw new RemoteControlException("The connection was refused: " + exception.Message, exception);
         }
         catch
         {
@@ -99,7 +99,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
             throw;
         }
 
-        static async Task DisposeAsync(PlayerControlClient? client, TcpClient tcp)
+        static async Task DisposeAsync(RemoteControlClient? client, TcpClient tcp)
         {
             if (client is not null)
             {
@@ -115,35 +115,28 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     /// <summary>Runs a command and waits for its reply.</summary>
     /// <param name="method">The command name, such as <c>ngin.session.begin</c>.</param>
     /// <param name="parameters">The command's arguments, or <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Stops waiting; the command keeps running in the player.</param>
+    /// <param name="cancellationToken">Calls the command off, and stops waiting for it.</param>
     /// <returns>The values of the command's answer.</returns>
-    /// <exception cref="PlayerCommandException">The command failed, or the connection closed first.</exception>
-    public async Task<JsonNode?> RequestAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+    /// <exception cref="EngineCommandException">The command failed, or the connection closed first.</exception>
+    public Task<JsonNode?> RequestAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+        => this.SendAsync(method, parameters, awaitCalledOff: false, cancellationToken);
+
+    /// <summary>Runs a command and gives its answer, whether it worked or not.</summary>
+    /// <param name="method">The command name, such as <c>cmd.run</c>.</param>
+    /// <param name="parameters">The command's arguments, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Calls the command off; the answer then says so.</param>
+    /// <returns>The answer.</returns>
+    /// <exception cref="EngineCommandException">The connection closed before the answer.</exception>
+    /// <exception cref="OperationCanceledException">The command was called off before it was sent.</exception>
+    public async Task<EngineAnswer> RunAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrEmpty(method);
-        var id = Interlocked.Increment(ref this.nextId);
-        var reply = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        this.pending[id] = reply;
         try
         {
-            var request = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
-            if (parameters is not null)
-            {
-                request["params"] = parameters;
-            }
-
-            this.LogRequest(method, id);
-            await this.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-            if (this.IsClosed)
-            {
-                throw ConnectionClosed();
-            }
-
-            return await reply.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new EngineAnswer(await this.SendAsync(method, parameters, awaitCalledOff: true, cancellationToken).ConfigureAwait(false), Error: null);
         }
-        finally
+        catch (EngineCommandException exception) when (exception.Code != EngineCommandException.ConnectionClosedCode)
         {
-            _ = this.pending.TryRemove(id, out _);
+            return new EngineAnswer(Result: null, new EngineError(exception.Code, exception.Message, exception.ErrorData));
         }
     }
 
@@ -152,7 +145,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     /// <param name="parameters">The command's arguments, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>A task that completes when the notification is sent.</returns>
-    /// <exception cref="PlayerCommandException">The connection is closed.</exception>
+    /// <exception cref="EngineCommandException">The connection is closed.</exception>
     public Task NotifyAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(method);
@@ -177,14 +170,14 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
     /// <param name="topics">The topics to read.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The events in sequence order.</returns>
-    public async Task<IReadOnlyList<PlayerEvent>> ReadEventsAsync(long since, IEnumerable<string> topics, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RemoteEvent>> ReadEventsAsync(long since, IEnumerable<string> topics, CancellationToken cancellationToken)
     {
         var result = await this.RequestAsync(
             "rpc.events",
             new JsonObject { ["since"] = since, ["limit"] = MaxEvents, ["topics"] = new JsonArray([.. topics.Select(static topic => (JsonNode)topic)]) },
             cancellationToken).ConfigureAwait(false);
         return result?["events"] is JsonArray events
-            ? [.. events.OfType<JsonObject>().Select(ToEvent).OfType<PlayerEvent>()]
+            ? (RemoteEvent[])[.. events.OfType<JsonObject>().Select(ToEvent).OfType<RemoteEvent>()]
             : [];
     }
 
@@ -207,13 +200,69 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
         this.writeGate.Dispose();
     }
 
-    private static PlayerEvent? ToEvent(JsonObject envelope)
+    private static RemoteEvent? ToEvent(JsonObject envelope)
         => envelope["topic"]?.GetValue<string>() is { } topic && envelope["data"] is JsonObject data
-            ? new PlayerEvent(envelope["seq"]?.GetValue<long>() ?? 0, topic, (JsonObject)data.DeepClone())
+            ? new RemoteEvent(envelope["seq"]?.GetValue<long>() ?? 0, topic, (JsonObject)data.DeepClone())
             : null;
 
-    private static PlayerCommandException ConnectionClosed()
-        => new(PlayerCommandException.ConnectionClosedCode, "The player connection closed.", data: null);
+    private static EngineCommandException ConnectionClosed()
+        => new(EngineCommandException.ConnectionClosedCode, "The engine has closed the connection.", data: null);
+
+    // A reply that comes after its request was given up finds nobody waiting, and is dropped.
+    private async Task<JsonNode?> SendAsync(string method, JsonObject? parameters, bool awaitCalledOff, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(method);
+        var id = Interlocked.Increment(ref this.nextId);
+        var reply = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        this.pending[id] = reply;
+        try
+        {
+            var request = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
+            if (parameters is not null)
+            {
+                request["params"] = parameters;
+            }
+
+            this.LogRequest(method, id);
+            await this.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+            if (this.IsClosed)
+            {
+                throw ConnectionClosed();
+            }
+
+            if (awaitCalledOff)
+            {
+                await using var callOff = cancellationToken.Register(() => _ = this.CallOffAsync(id)).ConfigureAwait(false);
+                return await reply.Task.ConfigureAwait(false);
+            }
+
+            try
+            {
+                return await reply.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await this.CallOffAsync(id).ConfigureAwait(false);
+                throw;
+            }
+        }
+        finally
+        {
+            _ = this.pending.TryRemove(id, out _);
+        }
+    }
+
+    private async Task CallOffAsync(long id)
+    {
+        try
+        {
+            await this.NotifyAsync("rpc.cancel", new JsonObject { ["id"] = id }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is EngineCommandException or ObjectDisposedException)
+        {
+            // The connection closed, which ends the request too.
+        }
+    }
 
     private async Task WriteAsync(JsonObject message, CancellationToken cancellationToken)
     {
@@ -221,7 +270,8 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
         await this.writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await this.stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            // A message goes out whole: half a line would spoil the next one.
+            await this.stream.WriteAsync(bytes, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
@@ -278,7 +328,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
                     var code = error["code"]?.GetValue<int>() ?? 0;
                     var text = error["message"]?.GetValue<string>() ?? "The command failed.";
                     this.LogRequestFailed(id, code, text);
-                    _ = reply.TrySetException(new PlayerCommandException(code, text, error["data"]?.DeepClone()));
+                    _ = reply.TrySetException(new EngineCommandException(code, text, error["data"]?.DeepClone()));
                 }
                 else
                 {
@@ -293,7 +343,7 @@ public sealed partial class PlayerControlClient : IAsyncDisposable
             && message["params"] is JsonObject parameters
             && ToEvent(parameters) is { } received)
         {
-            this.EventReceived?.Invoke(this, new PlayerEventReceivedEventArgs(received));
+            this.EventReceived?.Invoke(this, new RemoteEventReceivedEventArgs(received));
         }
     }
 

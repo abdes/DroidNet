@@ -20,6 +20,10 @@ public static class CommandKeyBindings
     /// Adds a keyboard accelerator to a window frame for each key gesture of each command; a gesture that comes after the
     /// focused part runs from the keys the parts leave unhandled.
     /// </summary>
+    /// <remarks>
+    /// The keys are those that the frame's own window receives. Nothing is registered with Windows, so a key that is
+    /// pressed while another program is in front stays with that program.
+    /// </remarks>
     /// <param name="frame">The window's frame, the element that holds every part of the window.</param>
     /// <param name="commands">The window's commands.</param>
     public static void Attach(UIElement frame, ICommandService commands)
@@ -40,7 +44,7 @@ public static class CommandKeyBindings
                 }
 
                 var accelerator = new KeyboardAccelerator { Key = gesture.Key, Modifiers = gesture.Modifiers };
-                accelerator.Invoked += (_, args) => OnInvoked(frame, work, commands, command.Id, args);
+                accelerator.Invoked += (_, args) => OnInvoked(frame, work, commands, command.Id, gesture, args);
                 frame.KeyboardAccelerators.Add(accelerator);
             }
         }
@@ -51,13 +55,13 @@ public static class CommandKeyBindings
         }
     }
 
-    // Text entry undoes its own text, and a menu or flyout that has the focus keeps the keys while it is open. Otherwise
-    // the command goes to the part the user last worked in.
-    private static void OnInvoked(UIElement frame, WorkTracker work, ICommandService commands, string commandId, KeyboardAcceleratorInvokedEventArgs args)
+    // Text entry undoes its own text, so only a gesture that works in text runs from there. A menu or flyout that has the
+    // focus keeps the keys while it is open. Otherwise the command goes to the part the user last worked in.
+    private static void OnInvoked(UIElement frame, WorkTracker work, ICommandService commands, string commandId, CommandKeyGesture gesture, KeyboardAcceleratorInvokedEventArgs args)
     {
         var root = frame.XamlRoot;
         var focus = root is not null ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
-        if (IsTextEntry(focus) || (root is not null && IsInOpenPopup(focus, root)))
+        if ((IsTextEntry(focus) && !gesture.WorksInText) || (root is not null && IsInOpenPopup(focus, root)))
         {
             return;
         }

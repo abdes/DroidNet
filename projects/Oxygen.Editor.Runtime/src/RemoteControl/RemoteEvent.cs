@@ -4,17 +4,20 @@
 
 using System.Text.Json.Nodes;
 
-namespace Oxygen.Editor.Runtime.Player;
+namespace Oxygen.Editor.Runtime.RemoteControl;
 
 /// <summary>
-/// One event the player published to a topic the client subscribed to, as <c>oxygen.player-protocol.schema.json</c>
-/// and the control server's README define it.
+/// One event that a program published to a topic the client subscribed to, as the control server's README and, for the
+/// player's own topics, <c>oxygen.player-protocol.schema.json</c> define it.
 /// </summary>
 /// <param name="Sequence">The event's number, increasing by one per event across all topics.</param>
 /// <param name="Topic">The topic: <c>lifecycle</c>, <c>log</c>, <c>diagnostic</c> and others.</param>
 /// <param name="Data">The topic's data.</param>
-public sealed record PlayerEvent(long Sequence, string Topic, JsonObject Data)
+public sealed record RemoteEvent(long Sequence, string Topic, JsonObject Data)
 {
+    /// <summary>The topic of the commands that have run, whoever sent them.</summary>
+    public const string CommandTopic = "command";
+
     /// <summary>The lifecycle topic.</summary>
     public const string LifecycleTopic = "lifecycle";
 

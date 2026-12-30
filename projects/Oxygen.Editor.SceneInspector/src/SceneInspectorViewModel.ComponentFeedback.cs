@@ -6,7 +6,7 @@ using Oxygen.Editor.SceneInspector.Editing;
 
 namespace Oxygen.Editor.SceneInspector;
 
-/// <summary>Keeps component feedback discoverable independently of the visible property section.</summary>
+/// <content>Shows the validation problems of each component in the component filter.</content>
 public sealed partial class SceneInspectorViewModel
 {
     private readonly List<(InspectorFieldDiagnostics Source, EventHandler Handler)> feedbackSubscriptions = [];

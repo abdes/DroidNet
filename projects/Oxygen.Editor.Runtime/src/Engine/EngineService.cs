@@ -7,6 +7,7 @@ using DroidNet.Config;
 using DroidNet.Hosting.WinUI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Managed.Core.Compatibility;
 using Oxygen.Managed.Core.Diagnostics;
 
@@ -82,6 +83,7 @@ public sealed partial class EngineService : IEngineService
         this.engineSettingsService = engineSettings;
         this.engineSettings = engineSettings?.Settings ?? new EngineStartupSettings();
         this.logger = loggerFactory?.CreateLogger<EngineService>() ?? NullLogger<EngineService>.Instance;
+        this.commands = new EngineCommands(this.QuitAsync);
     }
 
     /// <inheritdoc/>
@@ -96,30 +98,7 @@ public sealed partial class EngineService : IEngineService
     public int EngineLoggingVerbosity
     {
         get => this.EnsureIsReadyOrRunning().LoggingVerbosity;
-
-        set
-        {
-            if (value is < EngineConstants.MinLoggingVerbosity or > EngineConstants.MaxLoggingVerbosity)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(value),
-                    value,
-                    string.Create(CultureInfo.InvariantCulture, $"Logging verbosity must be between {EngineConstants.MinLoggingVerbosity} and {EngineConstants.MaxLoggingVerbosity}."));
-            }
-
-            var runner = this.EnsureIsReadyOrRunning();
-            try
-            {
-                runner.LoggingVerbosity = value;
-
-                this.LogLoggingVerbositySet(value);
-            }
-            catch (Exception ex)
-            {
-                this.LogSetLoggingVerbosityFailed(value, ex);
-                throw;
-            }
-        }
+        set => this.SetLoggingVerbosity(value);
     }
 
     /// <inheritdoc/>
@@ -129,14 +108,7 @@ public sealed partial class EngineService : IEngineService
     public uint TargetFps
     {
         get => this.EnsureIsRunning().TargetFps;
-
-        set
-        {
-            var runner = this.EnsureIsRunning();
-            var clamped = Math.Clamp(value, 0, this.MaxTargetFps);
-            runner.TargetFps = clamped;
-            this.LogTargetFpsSet(value, clamped);
-        }
+        set => this.SetTargetFps(value);
     }
 
     /// <inheritdoc/>
@@ -184,7 +156,7 @@ public sealed partial class EngineService : IEngineService
             if (!string.Equals(artifacts.GetPath(NativeArtifactInventory.InteropId), interopPath, StringComparison.OrdinalIgnoreCase))
             {
                 throw new NativeCompatibilityException(
-                [
+                (DiagnosticRecord[])[
                     new DiagnosticRecord
                     {
                         OperationId = Guid.NewGuid(),
@@ -241,5 +213,37 @@ public sealed partial class EngineService : IEngineService
         {
             throw new InvalidOperationException("Engine operations must be performed on the UI dispatcher thread.");
         }
+    }
+
+    private void SetLoggingVerbosity(int value)
+    {
+        if (value is < EngineConstants.MinLoggingVerbosity or > EngineConstants.MaxLoggingVerbosity)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                string.Create(CultureInfo.InvariantCulture, $"Logging verbosity must be between {EngineConstants.MinLoggingVerbosity} and {EngineConstants.MaxLoggingVerbosity}."));
+        }
+
+        var runner = this.EnsureIsReadyOrRunning();
+        try
+        {
+            runner.LoggingVerbosity = value;
+
+            this.LogLoggingVerbositySet(value);
+        }
+        catch (Exception ex)
+        {
+            this.LogSetLoggingVerbosityFailed(value, ex);
+            throw;
+        }
+    }
+
+    private void SetTargetFps(uint value)
+    {
+        var runner = this.EnsureIsRunning();
+        var clamped = Math.Clamp(value, 0, this.MaxTargetFps);
+        runner.TargetFps = clamped;
+        this.LogTargetFpsSet(value, clamped);
     }
 }

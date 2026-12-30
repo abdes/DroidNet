@@ -6,7 +6,7 @@ using System.Collections.Concurrent;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Relays the transform gizmo's interactions from the engine thread, in order.</summary>
+/// <content>Relays the interactions with the transform gizmo from the engine thread, in order.</content>
 public sealed partial class EngineService
 {
     private readonly ConcurrentQueue<RuntimeGizmoEvent> gizmoEvents = new();

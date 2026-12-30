@@ -106,6 +106,9 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
     /// <summary>Gets the preview settings the toolbar's Settings flyout edits.</summary>
     public PreviewSettingsViewModel PreviewSettingsPanel { get; }
 
+    // The authoring of the document's current content; a reload replaces it.
+    private SceneAuthoring? Authoring => (this.Document.Content as SceneContent)?.Authoring;
+
     /// <inheritdoc/>
     public void AttachWindow(DocumentWindowServices window)
     {
@@ -198,7 +201,7 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
             this.Viewports.Clear();
 
             // The document's viewports are owned by its id; the engine drops whatever surface is left of them.
-            _ = this.services.Engine.ReleaseOwnerSurfacesAsync(new SurfaceOwnerId(this.Document.Id.Value));
+            _ = this.services.Engine.ReleaseOwnerSurfacesAsync(new SurfaceOwnerId(this.Document.Id.Value)).AsTask();
         }
     }
 
@@ -299,12 +302,12 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
             OperationKind = SceneOperationKinds.Save,
             Status = OperationStatus.Failed,
             Severity = DiagnosticSeverity.Error,
-            Title = code == "Conflict" ? "Scene changed outside this document" : "Scene was not saved",
+            Title = string.Equals(code, "Conflict", StringComparison.Ordinal) ? "Scene changed outside this document" : "Scene was not saved",
             Message = message,
             AffectedScope = this.SceneScope(),
             CompletedAt = DateTimeOffset.UtcNow,
             Diagnostics =
-            [
+            (DiagnosticRecord[])[
                 new DiagnosticRecord
                 {
                     OperationId = operationId,
@@ -393,19 +396,31 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
                 SceneId = this.scene?.Id,
                 SceneName = this.scene?.Name,
             },
-            Diagnostics = [diagnostic],
+            Diagnostics = (DiagnosticRecord[])[diagnostic],
         });
     }
 
-    /// <summary>Builds the panes when the engine shows this document's scene and no restoration is under way.</summary>
+    /// <summary>
+    /// Builds the panes when the engine shows this document's scene and no restoration is under way. When the panes are
+    /// there, the engine is a new one, and it is told what is selected.
+    /// </summary>
     private void OnPreviewReadyChanged(object? sender, ScenePreviewEventArgs args)
     {
         _ = sender;
-        if (!this.isDisposed && args.Document == this.Document.Id && !this.sceneReady && !this.viewportRestorePending
-            && this.services.ScenePreview.IsReady(args.Document) && this.scene is { } readyScene)
+        if (this.isDisposed || args.Document != this.Document.Id || this.viewportRestorePending
+            || !this.services.ScenePreview.IsReady(args.Document) || this.scene is not { } readyScene)
         {
-            this.OnSceneReady(readyScene);
+            return;
         }
+
+        if (this.sceneReady)
+        {
+            this.UpdateSelectionOutline(this.SelectionService.GetContext(this.Document.Id));
+            this.UpdateTransformGizmo();
+            return;
+        }
+
+        this.OnSceneReady(readyScene);
     }
 
     private void OnSceneReady(Oxygen.Editor.World.Scene readyScene)
@@ -421,7 +436,4 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
 
         this.UpdateTransformGizmo();
     }
-
-    // The authoring of the document's current content; a reload replaces it.
-    private SceneAuthoring? Authoring => (this.Document.Content as SceneContent)?.Authoring;
 }

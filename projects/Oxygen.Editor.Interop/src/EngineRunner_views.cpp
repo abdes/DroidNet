@@ -810,6 +810,24 @@ namespace Oxygen::Interop {
     return true;
   }
 
+  auto EngineRunner::TryRenderPanesOnce(EngineContext^ ctx) -> bool
+  {
+    if (ctx == nullptr) {
+      throw gcnew ArgumentNullException("ctx");
+    }
+    if (disposed_) {
+      return false;
+    }
+
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
+      return false;
+    }
+
+    editor_module->RenderPanesOnce();
+    return true;
+  }
+
   auto EngineRunner::TrySetGroundGridConfig(EngineContext^ ctx,
     GroundGridConfigManaged^ config) -> bool
   {

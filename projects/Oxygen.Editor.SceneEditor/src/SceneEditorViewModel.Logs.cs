@@ -10,7 +10,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>Structured scene-editor lifecycle logging.</summary>
+/// <content>Logs saves, viewport restoration, nodes that are added, and requests that the engine rejected.</content>
 public partial class SceneEditorViewModel
 {
     [LoggerMessage(

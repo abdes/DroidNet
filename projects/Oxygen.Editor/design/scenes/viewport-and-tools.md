@@ -129,6 +129,10 @@ panes. ED-M02 validated one pane; ED-M08.V1 qualifies every variant.
 
 - Each pane holds one surface lease and one engine view. A layout change creates
   and releases only the panes that change and keeps the surviving panes' state.
+- The lease and the view belong to the engine that runs. When it ends, the pane
+  forgets both and asks that engine nothing more. When an engine runs again and
+  has the pane's scene, the pane takes new ones from it, and its cameras are as
+  they were. Before that, the engine refuses a view.
 - Panes are independent: editor camera, view preset, orthographic size, camera
   control mode and viewed scene camera are per pane. A camera piloted in one
   pane moves live wherever it is shown; one pane at a time pilots a given
@@ -223,6 +227,8 @@ ED-M02 commands and service calls:
 | Restore/change layout     | `SceneEditorViewModel` | create/remove viewport VMs.                       |
 | Viewport loaded           | `Viewport` control     | attach surface lease, create engine view, resize. |
 | Viewport unloaded/removed | `Viewport` control     | destroy engine view, dispose lease.               |
+| Engine ended              | `ViewportViewModel`    | forget engine view and lease.                     |
+| Scene in a new engine     | `ViewportViewModel`    | attach surface lease, create engine view, resize. |
 | Pane/window resized       | `Viewport` control     | debounce and resize surface lease.                |
 | Camera preset selected    | `ViewportViewModel`    | call `SetViewCameraPresetAsync`.                  |
 | FPS changed               | scene editor UI        | write `IEngineService.TargetFps`.                 |
@@ -665,7 +671,8 @@ and the vector fields.
 
 - **Panes render on demand; the user owns the frame clock.** A pane renders when
   an event may have changed what it shows: a scene-changing command, a completed
-  load, newly resident renderer content, input or a move of its camera. An idle
+  load, newly resident renderer content, input or a move of its camera, or a
+  command that somebody has run in the engine, which every pane follows. An idle
   pane keeps its last image and costs no rendering, composition or present.
   VSync and the frame-rate cap are engine-wide settings in the scene editor's
   Settings flyout; the editor imposes no rate of its own, and each frame has

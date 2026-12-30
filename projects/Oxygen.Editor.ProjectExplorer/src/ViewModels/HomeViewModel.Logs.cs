@@ -7,9 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.ProjectExplorer.ViewModels;
 
-/// <summary>
-///     Logging methods for the <see cref="HomeViewModel"/> class.
-/// </summary>
+/// <content>Logs projects that are created or opened, and the updates of the recent projects.</content>
 public partial class HomeViewModel
 {
     [LoggerMessage(

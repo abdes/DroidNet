@@ -6,10 +6,7 @@ using Oxygen.Editor.Scripting;
 
 namespace Oxygen.Editor.Workspace;
 
-/// <summary>
-/// Script and input authoring services of the workspace: the script and input facts, the code editor and project
-/// tooling.
-/// </summary>
+/// <content>Starts the project's script and input tooling when the workspace opens.</content>
 public partial class WorkspaceViewModel
 {
     private ProjectScriptTooling? scriptTooling;

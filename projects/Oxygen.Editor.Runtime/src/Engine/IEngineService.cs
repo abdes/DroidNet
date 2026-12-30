@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using Microsoft.UI.Xaml.Controls;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
 
@@ -108,6 +109,12 @@ public interface IEngineService : IAsyncDisposable
 
     /// <summary>Gets managed viewport input commands with run and view-generation validation.</summary>
     public IRuntimeInputCommands InputCommands { get; }
+
+    /// <summary>
+    /// Gets the engine's own commands. They are available a moment after the engine runs, until it ends; every viewport is
+    /// drawn again after a command has run.
+    /// </summary>
+    public IEngineCommands Commands { get; }
 
     /// <summary>Refreshes all project cooked roots and the current scene's asset bindings.</summary>
     /// <param name="bindings">The complete validated root order and owned logical mounts.</param>

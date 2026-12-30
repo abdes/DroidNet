@@ -7,9 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.Shell.Layout;
 
-/// <summary>
-///     Logging methods for <see cref="DockingWorkspaceViewModel" />.
-/// </summary>
+/// <content>Logs the content of the outlets and what could not be docked or loaded.</content>
 public partial class DockingWorkspaceViewModel
 {
     [LoggerMessage(

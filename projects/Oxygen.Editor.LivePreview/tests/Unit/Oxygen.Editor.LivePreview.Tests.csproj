@@ -12,12 +12,14 @@
     <ItemGroup>
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Managed.Assets\testing\Oxygen.Managed.Assets.Testing.csproj" />
         <ProjectReference Include="..\..\src\Oxygen.Editor.LivePreview.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Runtime\testing\Oxygen.Editor.Runtime.Testing.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Scenes\testing\Oxygen.Editor.Scenes.Testing.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Projects\testing\Oxygen.Editor.Projects.Testing.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.ContentPipeline\testing\Oxygen.Editor.ContentPipeline.Testing.csproj" />
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
         <PackageReference Include="Moq" />
         <PackageReference Include="Testably.Abstractions" />
         <PackageReference Include="Testably.Abstractions.Testing" />

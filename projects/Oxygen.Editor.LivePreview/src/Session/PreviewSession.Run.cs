@@ -8,7 +8,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.LivePreview.Session;
 
-/// <summary>Follows the engine run the session's content is mounted on, and makes the engine unavailable when it ends.</summary>
+/// <content>Follows the engine run that holds the content, and reports when it ends.</content>
 public sealed partial class PreviewSession
 {
     // The engine run the session started or found running, until it ends.
@@ -65,15 +65,23 @@ public sealed partial class PreviewSession
         if (ended.OperationResult is { } result)
         {
             var code = result.Diagnostics[0].Code;
-            this.LogEngineRunFaulted(ended.RunId, ended.State, code);
-            this.Failure = new PreviewFailure(code, result.Title, result.Message);
+            if (result.Severity == DiagnosticSeverity.Warning)
+            {
+                this.LogEngineRunStopped(ended.RunId, ended.State);
+            }
+            else
+            {
+                this.LogEngineRunFaulted(ended.RunId, ended.State, code);
+            }
+
+            this.Failure = new PreviewFailure(code, result.Severity, result.Title, result.Message);
         }
         else
         {
-            const string title = "Embedded runtime stopped";
-            const string message = "The live engine runtime was shut down while the project was open. Authoring still works.";
+            const string title = "Engine stopped";
+            const string message = "The viewports are empty until it runs again. You can keep editing.";
             this.LogEngineRunStopped(ended.RunId, ended.State);
-            this.Failure = new PreviewFailure(RuntimeDiagnosticCodes.Stopped, title, message);
+            this.Failure = new PreviewFailure(RuntimeDiagnosticCodes.Stopped, DiagnosticSeverity.Info, title, message);
             RuntimeOperationResults.PublishWarning(
                 results,
                 status,

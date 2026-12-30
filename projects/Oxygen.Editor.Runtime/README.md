@@ -180,6 +180,32 @@ control, through which the editor sends commands. The
 [design](../Oxygen.Editor/design/proposals/engine-hosting/README.md) has the
 reasons.
 
+### Commands of an engine
+
+`IEngineCommands` runs a command of an engine by its name and gives the answer,
+whether it worked or not. It also tells which commands have run, whoever sent
+them. There are two: `IEngineService.Commands` for the engine that draws the
+viewports, and the one that Play has for the running game. Both speak to their
+engine through its remote control, with the client in
+[`RemoteControl`](src/RemoteControl/RemoteControlClient.cs).
+
+The editor's engine takes commands a moment after it runs. When the connection
+fails, it draws all the same, and the log says why. After every command, each
+viewport is drawn once more, because no pane can see that a variable has
+changed.
+
+`EngineConsole` is what people type lines into: one for each engine, over its
+`IEngineCommands`. It sends a line as it was typed, hands on what the engine has
+said without changing a word, and has the lines that still run, which can be
+called off. Its `Catalog` knows the engine's commands and variables: it asks for
+them once, when the engine becomes available, and then reads only the variables
+that somebody has set.
+
+```csharp
+using var console = new EngineConsole(engine.Commands, TimeProvider.System);
+await console.RunLineAsync("vtx.local_fog.enable false");
+```
+
 ### Surface Leasing Model
 
 Viewports acquire rendering surfaces through a resource lease pattern. The

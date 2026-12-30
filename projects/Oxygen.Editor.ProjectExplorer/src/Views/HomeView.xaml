@@ -5,8 +5,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:dnc="using:DroidNet.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:pe="using:Oxygen.Editor.ProjectExplorer.Controls"
     xmlns:projects="using:Oxygen.Editor.ProjectExplorer.Projects"
     KeyDown="OnHomeViewKeyDown"
@@ -28,14 +28,15 @@
             Hello!
         </TextBlock>
 
-        <muxc:InfoBar
+        <dnc:Banner
             Title="{x:Bind ViewModel.OperationResultTitle, Mode=OneWay}"
             Grid.Row="1"
             Margin="0,0,0,12"
-            IsClosable="True"
-            IsOpen="{x:Bind ViewModel.IsOperationResultVisible, Mode=TwoWay}"
+            ActionCommand="{x:Bind ViewModel.DismissOperationResultCommand}"
+            ActionLabel="Toast me!"
             Message="{x:Bind ViewModel.OperationResultMessage, Mode=OneWay}"
-            Severity="{x:Bind ViewModel.OperationResultSeverity, Mode=OneWay}" />
+            Severity="{x:Bind ViewModel.OperationResultSeverity, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsOperationResultVisible, Mode=OneWay}" />
 
         <ScrollView Grid.Row="2">
             <Grid>

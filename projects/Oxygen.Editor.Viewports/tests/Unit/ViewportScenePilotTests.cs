@@ -172,7 +172,7 @@ internal sealed class ViewportScenePilotTests
 
     private static Mock<IEngineService> CreateEngine()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine.Setup(service => service.SetViewSceneCameraAsync(It.IsAny<RuntimeViewId>(), It.IsAny<NodeId?>())).ReturnsAsync(value: true);
         _ = engine.Setup(service => service.SetViewScenePilotAsync(It.IsAny<RuntimeViewId>(), It.IsAny<bool>())).ReturnsAsync(value: true);
         _ = engine.Setup(service => service.SetViewCameraPresetAsync(It.IsAny<RuntimeViewId>(), It.IsAny<CameraViewPreset>())).ReturnsAsync(value: true);
@@ -190,7 +190,7 @@ internal sealed class ViewportScenePilotTests
             NullLoggerFactory.Instance)
         {
             AssignedViewId = ViewId,
-            SceneCamerasProvider = () => [MainCamera],
+            SceneCamerasProvider = () => (SceneCameraChoice[])[MainCamera],
             PilotCommitDelay = TimeSpan.Zero,
             CameraPoseCommitter = (nodeId, pose) =>
             {

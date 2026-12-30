@@ -8,7 +8,10 @@ using Oxygen.Editor.Shell.Contributions;
 
 namespace Oxygen.Editor.Output;
 
-/// <summary>The Output panel: the editor's log, and the player's from the window's start.</summary>
+/// <summary>
+/// The Output panel: the editor's log, and from the window's start the player's, and the lines typed for an engine with
+/// their answers.
+/// </summary>
 public sealed class OutputModule : IFeatureModule
 {
     /// <summary>The Output panel's identity.</summary>
@@ -18,7 +21,7 @@ public sealed class OutputModule : IFeatureModule
     public const string PlayerSource = "Player";
 
     /// <inheritdoc />
-    public IReadOnlyList<PanelDescriptor> Panels { get; } = [new(PanelId, "Output", typeof(OutputViewModel))];
+    public IReadOnlyList<PanelDescriptor> Panels { get; } = (PanelDescriptor[])[new(PanelId, "Output", typeof(OutputViewModel))];
 
     /// <inheritdoc />
     public IReadOnlyList<CommandDescriptor> Commands { get; } = [];
@@ -28,9 +31,9 @@ public sealed class OutputModule : IFeatureModule
 
     /// <inheritdoc />
     /// <remarks>
-    /// The player's log reaches the buffer whether or not the panel shows.
+    /// The player's log and the lines reach the buffer whether or not the panel shows. A line brings the panel forward.
     /// </remarks>
-    public IReadOnlyList<Type> Activation { get; } = [typeof(PlayerLogOutput)];
+    public IReadOnlyList<Type> Activation { get; } = (Type[])[typeof(PlayerLogOutput), typeof(EngineLineOutput)];
 
     /// <inheritdoc />
     public void Register(IRegistrator scope)
@@ -39,5 +42,6 @@ public sealed class OutputModule : IFeatureModule
         scope.Register<OutputViewModel>(Reuse.Singleton);
         scope.Register<OutputView>(Reuse.Transient);
         scope.Register<PlayerLogOutput>(Reuse.Singleton);
+        scope.Register<EngineLineOutput>(Reuse.Singleton);
     }
 }

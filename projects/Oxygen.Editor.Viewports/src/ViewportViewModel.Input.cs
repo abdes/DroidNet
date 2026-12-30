@@ -7,12 +7,12 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>Routes input through the managed capability and the existing operation-result surface.</summary>
+/// <content>Forwards input to the engine and reports input that it refuses.</content>
 public partial class ViewportViewModel
 {
     private readonly HashSet<RuntimeMouseButton> heldButtons = [];
     private readonly HashSet<RuntimeKey> heldKeys = [];
-    private (RuntimeViewTarget target, RuntimeCommandStatus status, string? message)? lastInputFailure;
+    private (RuntimeViewTarget Target, RuntimeCommandStatus Status, string? Message)? lastInputFailure;
 
     /// <summary>Forwards input for the captured view generation and reports rejection once per failure.</summary>
     /// <param name="target">The original view generation.</param>

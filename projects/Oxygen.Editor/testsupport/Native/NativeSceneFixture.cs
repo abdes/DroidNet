@@ -82,11 +82,13 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     private readonly HostingContext hosting;
     private readonly BehaviorSubject<IReadOnlyList<Oxygen.Editor.Assets.AssetEntry>> feedAssets = new([]);
     private readonly SceneDocumentKind sceneKind;
+    private readonly DocumentScenes documentScenes;
 
     // The session's structures, which the preview reads and the lock rule looks up.
     private readonly SceneStructureStore structures = new();
     private IScenePreview? preview;
     private RuntimeSceneTarget? target;
+    private PreviewSettingsService? previewSettings;
 
     /// <summary>Initializes a new instance of the <see cref="NativeSceneFixture"/> class.</summary>
     /// <param name="automatic">Whether the scene uses automatic exposure.</param>
@@ -141,8 +143,9 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         // The scene is a document of the project, saved where the editor saves scenes.
         this.sceneKind = new SceneDocumentKind();
         this.materialKind = new MaterialDocumentKind(this.materialValidation);
-        this.OpenDocuments = new OpenDocuments([this.sceneKind, this.materialKind], new ImmediateReadFileStore(new NativeAtomicFileStore(Disk)));
+        this.OpenDocuments = new OpenDocuments((IDocumentKind[])[this.sceneKind, this.materialKind], new ImmediateReadFileStore(new NativeAtomicFileStore(Disk)));
         this.UnsavedDocuments = new UnsavedDocuments(this.OpenDocuments);
+        this.documentScenes = new DocumentScenes(this.OpenDocuments);
         this.previewResults = results;
         this.OpenScene(this.WriteScene(this.Source, layout?.Invoke(this.Source)));
     }
@@ -204,7 +207,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     /// <param name="material">The material, or <see langword="null"/> to reset to the geometry's.</param>
     /// <returns>The overrides edit.</returns>
     public static SetOverrides SetSurfaceMaterial(NodeId nodeId, SurfaceTarget target, AssetPath? material)
-        => new([nodeId], [new OverrideWrite(SceneSchema.Geometry.Surface.Material.Id, target.Part, target.LayoutRevision, material) { PartOwner = target.Geometry }], "Edit Surface Material");
+        => new((NodeId[])[nodeId], (OverrideWrite[])[new OverrideWrite(SceneSchema.Geometry.Surface.Material.Id, target.Part, target.LayoutRevision, material) { PartOwner = target.Geometry }], "Edit Surface Material");
 
     public CookingPanelViewModel CreateTimingCookingPanel(CatalogWorkloadServices services) => new(services.Runs, services.Pipeline, services.Session, Mock.Of<ICookRecovery>(), this.hosting);
 
@@ -255,7 +258,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         await using var indexLifetime = indexStream.ConfigureAwait(true);
         var cooked = LooseCookedIndex.Read(indexStream).Assets.Single(value => string.Equals(value.VirtualPath, asset.VirtualPath, StringComparison.Ordinal));
         var row = new Oxygen.Editor.Assets.AssetEntry(asset, name, Oxygen.Editor.Assets.AssetKind.Material, AssetState.Descriptor, AssetState.Cooked, AssetRuntimeAvailability.Mounted, asset.VirtualPath, SourcePath: null, path, cookedRoot.Combine("Materials").Combine($"{name}.omat"), AssetGuid: null, [], IsSelectable: true);
-        this.feedAssets.OnNext([.. this.feedAssets.Value, row]);
+        this.feedAssets.OnNext((Oxygen.Editor.Assets.AssetEntry[])[.. this.feedAssets.Value, row]);
 
         var keyBytes = new byte[16];
         cooked.AssetKey.WriteBytes(keyBytes);
@@ -311,7 +314,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     /// <param name="provider">The asset feed the demand resolves references with.</param>
     /// <returns>The demand; disposing it cancels its cooks.</returns>
     public IDisposable CreateImportedAssetDemand(CatalogWorkloadServices services, AssetFeed provider)
-        => ContentDemands.Start(this.OpenDocuments, new DocumentScenes(this.OpenDocuments), provider, services.Pipeline, services.Session);
+        => ContentDemands.Start(this.OpenDocuments, this.documentScenes, provider, services.Pipeline, services.Session);
 
     public async Task<SurfaceTarget> ReadSingleSurfaceAsync(NodeId nodeId, CancellationToken cancellationToken)
     {
@@ -362,7 +365,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         }
 
         // One preview shows a scene on an engine, as in a workspace: the fixture's starts once it initializes.
-        this.preview ??= ScenePreviews.Create(this.previewEngine, this.OpenDocuments, new DocumentScenes(this.OpenDocuments), this.Session, this.structures, operationResults: this.previewResults);
+        this.preview ??= ScenePreviews.Create(this.previewEngine, this.OpenDocuments, this.documentScenes, this.Session, this.structures, operationResults: this.previewResults);
 
         await this.SynchronizeAsync(stale: null, cancellationToken).ConfigureAwait(true);
     }
@@ -423,9 +426,11 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        this.previewSettings?.Dispose();
         this.UnsavedDocuments.Dispose();
         this.OpenDocuments.Dispose();
         (this.preview as IDisposable)?.Dispose();
+        this.documentScenes.Dispose();
         this.feedAssets.Dispose();
         try
         {
@@ -461,7 +466,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
         var settings = Mock.Of<Oxygen.Editor.Data.Services.IEditorSettingsManager>();
         var engineSettings = new Mock<ISettingsService<IEngineStartupSettings>>();
         _ = engineSettings.SetupGet(value => value.Settings).Returns(new EngineStartupSettings());
-        var previewSettings = new PreviewSettingsService(this.Runtime, settings, this.Session, publisher, reducer);
+        this.previewSettings = new PreviewSettingsService(this.Runtime, settings, this.Session, publisher, reducer);
         return new SceneEditorServices(
             this.Runtime,
             this.Preview,
@@ -475,8 +480,8 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
             new SceneSelectionService(),
             new SceneInteractionKit().Create(this.Session, publisher, reducer, this.structures),
             new SceneViews(),
-            new ViewportServices(this.Runtime, previewSettings, engineSettings.Object, publisher, reducer),
-            previewSettings,
+            new ViewportServices(this.Runtime, this.Preview, this.previewSettings, engineSettings.Object, publisher, reducer),
+            this.previewSettings,
             new ViewportStateService(this.Session, settings, publisher, reducer),
             new TransformToolSettingsService(settings: null),
             NullLoggerFactory.Instance);
@@ -566,7 +571,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     }
 
     // The session follows the fixture's scene project, whose loaded mounts an accepted mount change updates.
-    private PreviewSession CreatePreviewSession(CookPublicationService publication, IContentCookCoordinator coordinator, IProjectSession session, IAssetPublicationTarget catalog)
+    private PreviewSession CreatePreviewSession(CookPublicationService publication, IContentCookCoordinator coordinator, TestSession session, IAssetPublicationTarget catalog)
     {
         var publisher = new Mock<IOperationResultPublisher>();
         _ = publisher.Setup(value => value.Publish(It.IsAny<OperationResult>())).Callback<OperationResult>(this.Results.Enqueue);

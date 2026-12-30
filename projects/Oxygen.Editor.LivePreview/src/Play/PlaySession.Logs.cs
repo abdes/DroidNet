@@ -7,9 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
-/// <summary>
-///     Logging helpers for <see cref="PlaySession"/>.
-/// </summary>
+/// <content>Logs the steps of a play, and why one was refused or failed.</content>
 public sealed partial class PlaySession
 {
     [LoggerMessage(

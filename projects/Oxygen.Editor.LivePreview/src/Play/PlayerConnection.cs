@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.Mounting;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
@@ -21,7 +22,7 @@ namespace Oxygen.Editor.LivePreview.Play;
 internal sealed partial class PlayerConnection : IAsyncDisposable
 {
     private static readonly string[] Topics =
-        [PlayerEvent.LifecycleTopic, PlayerEvent.LogTopic, PlayerEvent.DiagnosticTopic, PlayerEvent.StatsTopic];
+        [RemoteEvent.LifecycleTopic, RemoteEvent.LogTopic, RemoteEvent.DiagnosticTopic, RemoteEvent.StatsTopic, RemoteEvent.CommandTopic];
 
     private readonly PlayerProcess process;
     private readonly OwnerThread owner;
@@ -30,7 +31,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
     private readonly TaskCompletionSource<string?> firstScene = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CookedContentMountSet mounts;
     private PlayerSettingsSync? settingsSync;
-    private List<PlayerEvent>? replayQueue = [];
+    private List<RemoteEvent>? replayQueue = [];
     private long lastSequence;
     private bool stopping;
     private bool ended;
@@ -45,7 +46,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
     }
 
     /// <summary>Occurs for each player event, in order and once.</summary>
-    public event EventHandler<PlayerEventReceivedEventArgs>? EventReceived;
+    public event EventHandler<RemoteEventReceivedEventArgs>? EventReceived;
 
     /// <summary>Occurs once when the player ended.</summary>
     public event EventHandler<PlayerEndedEventArgs>? Ended;
@@ -55,6 +56,9 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
 
     /// <summary>Gets the player's last lines of standard output and error.</summary>
     public IReadOnlyList<string> RecentOutput => this.process.RecentOutput;
+
+    /// <summary>Gets the control connection.</summary>
+    public RemoteControlClient Client => this.process.Client;
 
     /// <summary>Starts the player on a launch file and connects to it.</summary>
     /// <param name="executable">The player executable.</param>
@@ -126,7 +130,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
     /// releases the previous ones.</param>
     /// <param name="cancellationToken">Cancels the wait for the scene.</param>
     /// <returns>Null once the scene loaded, otherwise why it failed.</returns>
-    /// <exception cref="PlayerCommandException">The connection closed.</exception>
+    /// <exception cref="EngineCommandException">The connection closed.</exception>
     public async Task<string?> PlaySceneAsync(string scenePath, CookedContentMountSet newMounts, CancellationToken cancellationToken)
     {
         try
@@ -137,7 +141,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
             this.LogSessionBegan(scenePath, loaded?["data"]?["camera"]?.GetValue<string>() ?? string.Empty);
             return null;
         }
-        catch (PlayerCommandException exception) when (exception.Code != PlayerCommandException.ConnectionClosedCode)
+        catch (EngineCommandException exception) when (exception.Code != EngineCommandException.ConnectionClosedCode)
         {
             return exception.Message;
         }
@@ -176,7 +180,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
         {
             _ = await this.RequestAsync("ngin.session.end", parameters: null, cancellationToken).ConfigureAwait(true);
         }
-        catch (PlayerCommandException exception) when (exception.Code != PlayerCommandException.ConnectionClosedCode)
+        catch (EngineCommandException exception) when (exception.Code != EngineCommandException.ConnectionClosedCode)
         {
             // No session runs.
             this.LogSessionEndRefused(exception.Message);
@@ -205,7 +209,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
         }
     }
 
-    private void OnPlayerEvent(PlayerEvent received)
+    private void OnPlayerEvent(RemoteEvent received)
     {
         if (this.replayQueue is { } queue)
         {
@@ -216,7 +220,7 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
         this.Handle(received);
     }
 
-    private void Handle(PlayerEvent received)
+    private void Handle(RemoteEvent received)
     {
         if (this.ended || received.Sequence <= this.lastSequence)
         {
@@ -224,15 +228,15 @@ internal sealed partial class PlayerConnection : IAsyncDisposable
         }
 
         this.lastSequence = received.Sequence;
-        if (string.Equals(received.Topic, PlayerEvent.LifecycleTopic, StringComparison.Ordinal))
+        if (string.Equals(received.Topic, RemoteEvent.LifecycleTopic, StringComparison.Ordinal))
         {
             this.TrackLifecycle(received);
         }
 
-        this.EventReceived?.Invoke(this, new PlayerEventReceivedEventArgs(received));
+        this.EventReceived?.Invoke(this, new RemoteEventReceivedEventArgs(received));
     }
 
-    private void TrackLifecycle(PlayerEvent received)
+    private void TrackLifecycle(RemoteEvent received)
     {
         switch (received.GetString("state"))
         {

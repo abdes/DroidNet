@@ -7,9 +7,7 @@ using Oxygen.Editor.ProjectExplorer.Templates;
 
 namespace Oxygen.Editor.ProjectExplorer.ViewModels;
 
-/// <summary>
-///     Logging methods for the <see cref="NewProjectViewModel"/> class.
-/// </summary>
+/// <content>Logs project creation, and templates that could not be loaded.</content>
 public partial class NewProjectViewModel
 {
     [LoggerMessage(

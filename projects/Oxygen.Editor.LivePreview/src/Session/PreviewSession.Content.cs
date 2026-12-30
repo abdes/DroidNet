@@ -12,7 +12,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.LivePreview.Session;
 
-/// <summary>Starts the engine and mounts the project's cooked content, reporting what fails.</summary>
+/// <content>Starts the engine and mounts the project's cooked content, reporting what fails.</content>
 public sealed partial class PreviewSession
 {
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "An engine that cannot start leaves authoring working; the failure is published and can be retried.")]
@@ -65,9 +65,9 @@ public sealed partial class PreviewSession
 
     private void FailEngine(Exception? exception)
     {
-        const string title = "Embedded runtime failed to start";
+        const string title = "Engine could not start";
         var message = exception?.Message ?? "The workspace opened, but the live engine runtime could not start.";
-        this.Failure = new PreviewFailure(RuntimeDiagnosticCodes.StartFailed, title, message);
+        this.Failure = new PreviewFailure(RuntimeDiagnosticCodes.StartFailed, DiagnosticSeverity.Error, title, message);
         this.State = PreviewSessionState.EngineUnavailable;
         RuntimeOperationResults.PublishFailure(
             results,
@@ -137,7 +137,7 @@ public sealed partial class PreviewSession
                 return false;
             }
 
-            this.Failure = new PreviewFailure(AssetMountDiagnosticCodes.RefreshFailed, title, message);
+            this.Failure = new PreviewFailure(AssetMountDiagnosticCodes.RefreshFailed, DiagnosticSeverity.Error, title, message);
             this.State = PreviewSessionState.ContentUnavailable;
             return false;
         }

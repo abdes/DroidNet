@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="DroidNet.Controls.Demo.Banners.BannerDemoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:dnc="using:DroidNet.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer>
+        <StackPanel Margin="20" Spacing="12">
+            <TextBlock Text="{x:Bind ViewModel.LastChoice, Mode=OneWay}" />
+
+            <dnc:Banner
+                Title="Engine stopped"
+                ActionCommand="{x:Bind ViewModel.ChooseActionCommand}"
+                ActionLabel="Start engine"
+                Message="The viewports are empty until it runs again." />
+
+            <dnc:Banner
+                Title="Engine crashed"
+                ActionCommand="{x:Bind ViewModel.ChooseActionCommand}"
+                ActionLabel="Start engine"
+                Message="The graphics device was removed while a frame was drawn."
+                Severity="Error">
+                <dnc:Banner.More>
+                    <MenuFlyout>
+                        <MenuFlyoutItem
+                            Command="{x:Bind ViewModel.ChooseCommand}"
+                            CommandParameter="Show output"
+                            Text="Show output" />
+                    </MenuFlyout>
+                </dnc:Banner.More>
+            </dnc:Banner>
+
+            <dnc:Banner
+                Title="File changed on disk"
+                ActionCommand="{x:Bind ViewModel.ChooseActionCommand}"
+                ActionLabel="Reload"
+                Message="The file has newer content than the editor, and your changes are not saved. Saving would overwrite the file with what is here."
+                Severity="Warning">
+                <dnc:Banner.More>
+                    <MenuFlyout>
+                        <MenuFlyoutItem
+                            Command="{x:Bind ViewModel.ChooseCommand}"
+                            CommandParameter="Keep mine"
+                            Text="Keep mine" />
+                        <MenuFlyoutItem
+                            Command="{x:Bind ViewModel.ChooseCommand}"
+                            CommandParameter="Save a copy"
+                            Text="Save a copy" />
+                    </MenuFlyout>
+                </dnc:Banner.More>
+            </dnc:Banner>
+
+            <dnc:Banner
+                Title="Import finished"
+                Message="It has nothing to do, so it has no button and no menu."
+                Severity="Success" />
+
+            <dnc:Banner
+                Title="Scene unavailable"
+                Width="320"
+                HorizontalAlignment="Left"
+                ActionCommand="{x:Bind ViewModel.ChooseActionCommand}"
+                ActionLabel="Reload previous scene"
+                Message="What does not fit on one line stands under each other."
+                Severity="Error" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

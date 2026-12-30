@@ -25,7 +25,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void ViewModeGroups_ShouldOfferShadingLightingBufferAndGeometryViews()
     {
-        using var sut = CreateViewport(new Mock<IEngineService>(MockBehavior.Strict).Object);
+        using var sut = CreateViewport(RunningEngine.CreateStrict().Object);
 
         _ = sut.ViewModeGroups.Select(group => group.Title).Should().Equal(null, "Lighting", "Buffer visualization", "Geometry");
         _ = sut.ViewModeGroups.SelectMany(group => group.Options).Select(option => option.Label).Should().Equal(
@@ -49,7 +49,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public async Task ViewModeOption_ShouldApplyToThePaneViewAndPersist()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine
             .Setup(service => service.SetViewRenderOptionsAsync(It.Is<RuntimeViewId>(id => id.Value == ViewId.Value), new ViewportRenderOptions(ViewportViewMode.Roughness, ShowGrid: true, ShowSelectionOutline: true)))
             .ReturnsAsync(value: true);
@@ -71,7 +71,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void ShowGrid_ShouldSendTheGridWithTheCurrentViewMode()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine
             .Setup(service => service.SetViewRenderOptionsAsync(It.Is<RuntimeViewId>(id => id.Value == ViewId.Value), new ViewportRenderOptions(ViewportViewMode.Lit, ShowGrid: false, ShowSelectionOutline: true)))
             .ReturnsAsync(value: true);
@@ -86,7 +86,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void ShowSelectionOutline_ShouldSendTheOutlineWithTheOtherOptionsAndPersist()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine
             .Setup(service => service.SetViewRenderOptionsAsync(
                 It.Is<RuntimeViewId>(id => id.Value == ViewId.Value),
@@ -107,7 +107,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void ShowIcons_ShouldSendTheIconsWithTheOtherOptionsAndPersist()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine
             .Setup(service => service.SetViewRenderOptionsAsync(
                 It.Is<RuntimeViewId>(id => id.Value == ViewId.Value),
@@ -129,7 +129,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void ViewMode_WhenRuntimeRejectsIt_ShouldPublishWarning()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine
             .Setup(service => service.SetViewRenderOptionsAsync(It.IsAny<RuntimeViewId>(), new ViewportRenderOptions(ViewportViewMode.Wireframe, ShowGrid: true, ShowSelectionOutline: true)))
             .ReturnsAsync(value: false);
@@ -149,7 +149,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void RefreshStatistics_ShouldReportFrameRateFrameTimeAndNodeCount()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine.Setup(service => service.GetFrameStatistics()).Returns(new RuntimeFrameStatistics(59.6f, 16.78f));
         using var sut = CreateViewport(engine.Object);
         sut.NodeCountProvider = () => 42;
@@ -162,7 +162,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void RefreshStatistics_WhenEngineIsNotRunning_ShouldReportOnlyTheScene()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine.Setup(service => service.GetFrameStatistics()).Returns((RuntimeFrameStatistics?)null);
         using var sut = CreateViewport(engine.Object);
         sut.NodeCountProvider = () => 1;
@@ -175,7 +175,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void LayoutGroups_ShouldOfferEveryLayoutOnceAndMarkTheCurrentOne()
     {
-        using var sut = CreateViewport(new Mock<IEngineService>(MockBehavior.Strict).Object);
+        using var sut = CreateViewport(RunningEngine.CreateStrict().Object);
         SceneViewLayout? requested = null;
         sut.OnLayoutRequested = layout => requested = layout;
 
@@ -283,7 +283,7 @@ internal sealed class ViewportHudTests
     [TestMethod]
     public void Profile_EditingByDefault_ViewingHidesTheEditingTools()
     {
-        using var sut = CreateViewport(new Mock<IEngineService>(MockBehavior.Strict).Object);
+        using var sut = CreateViewport(RunningEngine.CreateStrict().Object);
         _ = sut.IsEditing.Should().BeTrue("a scene's viewport edits it");
 
         sut.Profile = ViewportProfile.Viewing;

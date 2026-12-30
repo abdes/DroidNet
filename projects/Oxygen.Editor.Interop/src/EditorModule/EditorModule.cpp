@@ -1027,6 +1027,9 @@ namespace oxygen::interop::module {
 
     pane_policy_.SetAlwaysRender(
       always_render_panes_.load(std::memory_order_relaxed));
+    if (render_panes_once_.exchange(false, std::memory_order_relaxed)) {
+      scene_changed = true;
+    }
     pane_policy_.BeginFrame(scene_changed);
     {
       std::lock_guard lock(picks_mutex_);
@@ -1316,6 +1319,10 @@ namespace oxygen::interop::module {
 
   void EditorModule::SetAlwaysRenderPanes(const bool always_render) noexcept {
     always_render_panes_.store(always_render, std::memory_order_relaxed);
+  }
+
+  void EditorModule::RenderPanesOnce() noexcept {
+    render_panes_once_.store(true, std::memory_order_relaxed);
   }
 
   void EditorModule::SetGroundGridConfig(

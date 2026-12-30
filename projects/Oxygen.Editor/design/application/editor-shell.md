@@ -243,11 +243,25 @@ enabled state.
 | `INotificationService`                                 | Section 5.10                                                                                                                                                                              | Editor  |
 | `IAssetReveal`, `IProblemReveal`, `ICookedInspections` | Ports the Shell declares and features implement: the Content Explorer reveals an asset, Problems a problem, the Cooked Inspector opens an inspection                                      | Window  |
 | `IDesktopIntegration`                                  | Copy text, show in File Explorer, move to the Recycle Bin                                                                                                                                 | Window  |
+| `IPaletteSource`                                       | Implemented by a feature: completes and runs the lines of the command palette                                                                                                             | Session |
 | `ICodeEditorService`                                   | Opens scripts and input files in the user's code editor, over the project folder (`IProjectFolder`)                                                                                       | Window  |
 
 A command goes from the part the user works in outwards, then to the active
 document's editor, then to the handlers registered with the window's command
 service. Text entry keeps its own Undo.
+
+**Keys belong to the editor's windows.** A window's frame binds the keys of its
+commands, and gets only what Windows sends to that window. The editor asks for
+no key of the whole system: what is pressed in another program stays there. In a
+text field, a key runs a command only when its gesture says that it works in
+text, as that of the command palette does.
+
+**The command palette** is one for each window of a session.
+`View.CommandPalette` (Ctrl+Shift+P) shows it over the window. It completes what
+is typed, keeps the lines typed before, and goes after every line. It does not
+know what a line means: the session's `IPaletteSource` completes and runs it.
+The engine's commands and variables are
+[its source](../proposals/engine-console/README.md#the-palette) today.
 
 Example: the Scene Inspector is focused and the user presses Ctrl+Z. The
 window's key binding runs `Edit.Undo`; the Inspector has no Undo handler, so the
@@ -425,6 +439,12 @@ public sealed class NotificationHandle
 User settings control the Windows notification threshold and a do-not-disturb
 mode (for example while playing a scene).
 
+**Banner or notification.** What the user should act on now, and stays true
+until they do, is a banner where it applies: the engine has stopped, a file
+changed on disk. A banner offers the next best action, and cannot be closed.
+What the user only needs to see, and can then forget, is a notification. No bar
+has a close button: needing one means that it is a notification.
+
 Operation results stay the diagnostic record of an operation, and every result
 still goes to Output. Output is the log, Problems the list of persistent
 problems, and the Notification Center the history of attention requests. A
@@ -449,6 +469,7 @@ problems, and the Notification Center the history of attention requests. A
 | `Contributions/`                | Feature modules, panel descriptors, editor providers, document view modules and their registry             |
 | `Documents/`                    | The document service, each window's document area and tabs, histories, closing, prompts, banners           |
 | `Commands/`                     | Command descriptors, the window's command service, key bindings and context menus                          |
+| `Palette/`                      | The command palette of a window, the lines typed before, and the port of what completes and runs them      |
 | `Windows/`                      | Window kinds and their factory, placement, the context service, reveal ports, close and exit               |
 | `Layout/`                       | The docking workspace: its routed layout, dock views, closed panels, the layout store, the Docking adapter |
 | `Panels/`                       | The panel registry and `IPanelHost`                                                                        |
@@ -470,20 +491,23 @@ notification request of section 5.10.
 ## 8. Commands, Services, Or Adapters
 
 `ShellCommands` declares the Shell's own commands: Undo, Redo, Cut, Copy, Paste
-and Delete (`Edit.*`). The Docking placement adapter (`DockingPlacementService`)
-implements `IPlacementService` for the workspace window, and
-`DocumentWindowPlacement` for a document window.
+and Delete (`Edit.*`), Frame Selection, Frame All and Command Palette
+(`View.*`). The Docking placement adapter (`DockingPlacementService`) implements
+`IPlacementService` for the workspace window, and `DocumentWindowPlacement` for
+a document window.
 
 ## 9. UI Surfaces
 
 The document area (`DocumentAreaView`) with its missing-file and changed-on-disk
-banners, the close prompt, panel windows, toasts and the Notification Center.
+banners, the close prompt, the command palette, panel windows, toasts and the
+Notification Center.
 
 ## 10. Persistence And Round Trip
 
 The layout store keeps each window's layout per project and window kind, and the
 panels' remembered placements. Window placement is kept per window kind and
-instance. The code editor choice is a per-user setting.
+instance. The code editor choice is a per-user setting, and so are the lines
+typed in the command palette.
 
 ## 11. Live Sync / Cook / Runtime Behavior
 
@@ -508,8 +532,9 @@ results, and presents results through the notification policy.
 ## 14. Validation Gates
 
 The Shell's unit and UI tests cover the document service, areas and tabs,
-closing and the close negotiation (`CloseAndExitTests`), commands and placement.
-The composition root's tests cover its close participants (`EditorCloseTests`).
+closing and the close negotiation (`CloseAndExitTests`), commands, the command
+palette and placement. The composition root's tests cover its close participants
+(`EditorCloseTests`).
 
 ## 15. Open Issues
 
@@ -519,4 +544,4 @@ The composition root's tests cover its close participants (`EditorCloseTests`).
 2. Notification history persistence across editor restarts.
 3. Where user notification settings live (editor settings through
    `IEditorSettingsManager`, application scope).
-4. Status bar, command palette and user key bindings are not designed.
+4. Status bar and user key bindings are not designed.

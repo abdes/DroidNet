@@ -379,6 +379,9 @@ public partial class OpenProjectViewModel : ObservableObject, IRoutingAware
     private bool CurrentFolderHasParent()
         => this.CurrentFolder is INestedItem;
 
+    [RelayCommand]
+    private void DismissOperationResult() => this.IsOperationResultVisible = false;
+
     private void ApplyOperationResult(OperationResult result)
     {
         this.OperationResultTitle = result.Title;

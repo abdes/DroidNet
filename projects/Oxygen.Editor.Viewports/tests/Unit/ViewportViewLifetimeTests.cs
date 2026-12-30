@@ -7,6 +7,7 @@ using AwesomeAssertions;
 using DroidNet.Documents;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -65,6 +66,56 @@ internal sealed class ViewportViewLifetimeTests
     }
 
     [TestMethod]
+    public async Task EngineEnds_ForgetsTheViewsAndAsksTheDeadEngineNothing()
+    {
+        var engine = new FakeEngine();
+        using var sut = CreateViewport(engine.Service.Object);
+        await sut.CreateViewAsync(Surface, "Pane", 640, 480).ConfigureAwait(false);
+        await sut.SetInsetCameraAsync(MainCamera).ConfigureAwait(false);
+
+        engine.ChangeState(EngineServiceState.Faulted);
+        await sut.ReleaseViewAsync().ConfigureAwait(false);
+
+        _ = sut.IsSceneShown.Should().BeFalse("the pane lets its surface go");
+        _ = sut.AssignedViewId.IsValid.Should().BeFalse();
+        _ = sut.AssignedInputTarget.Should().BeNull("input has nowhere to go");
+        _ = engine.Destroyed.Should().BeEmpty("the views went with their engine");
+    }
+
+    [TestMethod]
+    public async Task EngineRunsAgain_AsksForASurfaceOnceItsSceneIsShownAndKeepsItsCameras()
+    {
+        var engine = new FakeEngine();
+        var preview = new Mock<IScenePreview>();
+        using var sut = CreateViewport(engine.Service.Object, preview.Object);
+        await sut.CreateViewAsync(Surface, "Pane", 640, 480).ConfigureAwait(false);
+        await sut.RefreshEditorCameraAsync().ConfigureAwait(false);
+        await sut.SetInsetCameraAsync(MainCamera).ConfigureAwait(false);
+        var asked = new List<bool>();
+        sut.PropertyChanged += (_, args) =>
+        {
+            if (string.Equals(args.PropertyName, nameof(ViewportViewModel.IsSceneShown), StringComparison.Ordinal))
+            {
+                asked.Add(sut.IsSceneShown);
+            }
+        };
+
+        engine.ChangeState(EngineServiceState.Faulted);
+        engine.ChangeState(EngineServiceState.Running);
+        _ = asked.Should().Equal((bool[])[false], "an engine without the scene refuses a view");
+        RaiseReady(preview, DocumentId.New());
+        _ = asked.Should().Equal((bool[])[false], "that is the scene of another document");
+        RaiseReady(preview, sut.DocumentId);
+        await sut.CreateViewAsync(Surface, "Pane", 640, 480).ConfigureAwait(false);
+
+        _ = asked.Should().Equal(false, true);
+        _ = engine.Created.Should().HaveCount(4, "the new engine gets the view and its inset again");
+        _ = engine.Created[2].EditorCamera.Should().Be(MovedCamera);
+        _ = engine.Created[3].SceneCameraNodeId.Should().Be(MainCamera.NodeId);
+        _ = sut.AssignedViewId.Should().Be(engine.Ids[2]);
+    }
+
+    [TestMethod]
     public async Task InsetCamera_ShouldComposeAPreviewOverTheHostView()
     {
         var engine = new FakeEngine();
@@ -106,7 +157,7 @@ internal sealed class ViewportViewLifetimeTests
         await sut.ReleaseViewAsync().ConfigureAwait(false);
 
         _ = engine.Created.Select(config => config.InsetHost).Should().Equal(null, engine.Ids[0]);
-        _ = engine.Destroyed.Should().Equal([engine.Ids[1], engine.Ids[0]], "the inset goes before its host");
+        _ = engine.Destroyed.Should().Equal((RuntimeViewId[])[engine.Ids[1], engine.Ids[0]], "the inset goes before its host");
     }
 
     [TestMethod]
@@ -128,15 +179,22 @@ internal sealed class ViewportViewLifetimeTests
         _ = sut.IsPilotingSceneCamera.Should().BeTrue();
     }
 
-    private static ViewportViewModel CreateViewport(IEngineService engine) =>
+    private static void RaiseReady(Mock<IScenePreview> preview, DocumentId document)
+    {
+        _ = preview.Setup(value => value.IsReady(document)).Returns(value: true);
+        preview.Raise(value => value.ReadyChanged += null, preview.Object, new ScenePreviewEventArgs(document));
+    }
+
+    private static ViewportViewModel CreateViewport(IEngineService engine, IScenePreview? preview = null) =>
         new(
             DocumentId.New(),
             engine,
             Mock.Of<IOperationResultPublisher>(),
             new OperationStatusReducer(),
-            NullLoggerFactory.Instance)
+            NullLoggerFactory.Instance,
+            preview)
         {
-            SceneCamerasProvider = () => [MainCamera],
+            SceneCamerasProvider = () => (SceneCameraChoice[])[MainCamera],
             PilotCommitDelay = TimeSpan.Zero,
         };
 
@@ -145,7 +203,6 @@ internal sealed class ViewportViewLifetimeTests
     {
         public FakeEngine()
         {
-            _ = this.Service.SetupGet(service => service.State).Returns(EngineServiceState.Running);
             _ = this.Service.SetupGet(service => service.InputCommands).Returns(Mock.Of<IRuntimeInputCommands>());
             _ = this.Service.Setup(service => service.CreateViewAsync(It.IsAny<RuntimeViewConfig>()))
                 .ReturnsAsync((RuntimeViewConfig config) =>
@@ -170,12 +227,19 @@ internal sealed class ViewportViewLifetimeTests
             _ = this.Service.Setup(service => service.SetViewScenePilotAsync(It.IsAny<RuntimeViewId>(), It.IsAny<bool>())).ReturnsAsync(value: true);
         }
 
-        public Mock<IEngineService> Service { get; } = new(MockBehavior.Strict);
+        public Mock<IEngineService> Service { get; } = RunningEngine.CreateStrict();
 
         public List<RuntimeViewConfig> Created { get; } = [];
 
         public List<RuntimeViewId> Ids { get; } = [];
 
         public List<RuntimeViewId> Destroyed { get; } = [];
+
+        public void ChangeState(EngineServiceState state)
+        {
+            var previous = this.Service.Object.State;
+            _ = this.Service.SetupGet(service => service.State).Returns(state);
+            this.Service.Raise(service => service.StateChanged += null, this.Service.Object, new EngineStateChangedEventArgs(Guid.NewGuid(), previous, state));
+        }
     }
 }

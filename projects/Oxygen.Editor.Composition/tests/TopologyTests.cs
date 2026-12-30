@@ -29,6 +29,7 @@ using Oxygen.Editor.ContentPipeline.Status;
 using Oxygen.Editor.CookedInspector;
 using Oxygen.Editor.Data;
 using Oxygen.Editor.Documents;
+using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.Problems;
@@ -121,6 +122,8 @@ public sealed class TopologyTests
         (nameof(IGeometrySurfaceProvider), null),
         (nameof(IMaterialTextures), null),
         (nameof(IInstancedNodeReader), null),
+        (nameof(EngineConsoles), null),
+        (nameof(IEngineLineLog), null),
         (nameof(IScriptLibrary), null),
         (nameof(SceneNodeInteraction), null),
         (nameof(ISceneNodeInteraction), null),
@@ -161,7 +164,8 @@ public sealed class TopologyTests
     public async Task Create_SessionWindowAndExplorer_DeclareEveryShadow()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
 
         // Act: the factory refuses a scope with an undeclared shadow.
         var create = () => scopes.CreateExplorer(scopes.CreateWindow(scopes.CreateSession()));
@@ -176,7 +180,8 @@ public sealed class TopologyTests
     public async Task Activation_OfEveryModule_IsProvidedByItsScope()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -197,7 +202,8 @@ public sealed class TopologyTests
     {
         // Arrange: the prompt is the session's, so every service it uses is the session's or the editor's, never a
         // window's or a panel's.
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
 
         // Act
@@ -211,7 +217,8 @@ public sealed class TopologyTests
     public async Task Resolve_EditorSingletonFromTheExplorerFirst_ReturnsTheEditorInstance()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var explorer = scopes.CreateExplorer(window);
@@ -229,7 +236,8 @@ public sealed class TopologyTests
     public async Task Resolve_SessionSingletonFromTheExplorerFirst_ReturnsTheSessionInstance()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var explorer = scopes.CreateExplorer(window);
@@ -247,7 +255,8 @@ public sealed class TopologyTests
     public async Task Resolve_WindowSingletonFromTheExplorerFirst_ReturnsTheWindowInstance()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var explorer = scopes.CreateExplorer(window);
@@ -264,7 +273,8 @@ public sealed class TopologyTests
     public async Task Resolve_HostOpenGenericsFromTheExplorer_ResolveThroughTheChain()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var explorer = scopes.CreateExplorer(scopes.CreateWindow(scopes.CreateSession()));
 
         // Act
@@ -280,7 +290,8 @@ public sealed class TopologyTests
     public async Task Constructors_OfEveryScope_TakeNoServiceLocator()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -292,7 +303,7 @@ public sealed class TopologyTests
             .Where(static built => ScopeTopology.LocatorParameters(built.Constructor).Any())
             .Select(static built => built.Type.Name)
             .Where(static name => !Infrastructure.Contains(name))
-            .ToHashSet();
+            .ToHashSet(StringComparer.Ordinal);
 
         // Assert
         _ = locators.Should().BeEmpty("only container infrastructure locates services");
@@ -302,7 +313,8 @@ public sealed class TopologyTests
     public async Task Constructors_TakingAScopeHandle_AreTheScopeOwners()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -313,7 +325,7 @@ public sealed class TopologyTests
             .SelectMany(static scope => ScopeTopology.Built(ScopeTopology.Owned(scope)))
             .Where(static built => built.Constructor.GetParameters().Any(static parameter => parameter.ParameterType == typeof(ScopeHandle)))
             .Select(static built => built.Type.Name)
-            .ToHashSet();
+            .ToHashSet(StringComparer.Ordinal);
 
         // Assert
         _ = takers.Should().BeEquivalentTo(ScopeOwners, "a scope handle is not a service locator");
@@ -323,7 +335,8 @@ public sealed class TopologyTests
     public async Task Constructors_UnderTheEditorScope_TakeNoCollectionOfAParentService()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -343,7 +356,8 @@ public sealed class TopologyTests
     public async Task CrossLayerCollections_ProblemSourcesTakenInTheWindow_IsAViolation()
     {
         // Arrange: the session registers the problem sources; a window type that took their collection would see none.
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var window = scopes.CreateWindow(scopes.CreateSession());
         var constructor = typeof(ProblemSourcesTaker).GetConstructors().Single();
 
@@ -358,7 +372,8 @@ public sealed class TopologyTests
     public async Task Constructors_OfTheSession_TakeNoWindowBoundDependency()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
 
         // Act: a service the session builds resolves without any window, so it never holds one window's state.
@@ -376,7 +391,8 @@ public sealed class TopologyTests
     public async Task Constructors_UnderTheEditorScope_TakeNoProjectContext()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var explorer = scopes.CreateExplorer(window);
@@ -397,7 +413,8 @@ public sealed class TopologyTests
     public async Task Constructors_OfWindowAndExplorer_AreResolvable()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -407,7 +424,7 @@ public sealed class TopologyTests
         var unresolvable = Violations(window, ScopeTopology.Unresolvable)
             .Concat(Violations(documentWindow, ScopeTopology.Unresolvable))
             .Concat(Violations(explorer, ScopeTopology.Unresolvable))
-            .Except(FactoryArguments);
+            .Except(FactoryArguments, StringComparer.Ordinal);
 
         // Assert
         _ = unresolvable.Should().BeEmpty();
@@ -417,7 +434,8 @@ public sealed class TopologyTests
     public async Task Registrations_OfEveryScope_HaveNoSingletonView()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -427,7 +445,7 @@ public sealed class TopologyTests
         var views = new[] { scopes.Root, session, window, documentWindow, explorer }
             .SelectMany(static scope => ScopeTopology.SingletonViews(ScopeTopology.Owned(scope)))
             .Select(static type => type.Name)
-            .ToHashSet();
+            .ToHashSet(StringComparer.Ordinal);
 
         // Assert
         _ = views.Should().BeEquivalentTo(WindowSingletonViews.Keys, "a view cannot be shared across windows");
@@ -437,7 +455,8 @@ public sealed class TopologyTests
     public async Task Registrations_OfEveryScope_NameTheOwnerOfEachDisposableTransient()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -447,7 +466,7 @@ public sealed class TopologyTests
         var unowned = new[] { scopes.Root, session, window, documentWindow, explorer }
             .SelectMany(static scope => ScopeTopology.UnownedDisposableTransients(ScopeTopology.Owned(scope)))
             .Select(static type => type.Name)
-            .ToHashSet();
+            .ToHashSet(StringComparer.Ordinal);
 
         // Assert: the editor scope tracks disposable transients until the editor exits, and the other scopes never do.
         _ = unowned.Should().BeEmpty("a disposable transient is disposed by its scope, its outlet or the code that creates it (scope-topology.md 5.9)");
@@ -472,7 +491,8 @@ public sealed class TopologyTests
     public async Task DelegateRegistrations_OfEveryScope_AreTheReviewedOnes()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
         var session = scopes.CreateSession();
         var window = scopes.CreateWindow(session);
         var documentWindow = scopes.CreateDocumentWindow(session);
@@ -497,7 +517,8 @@ public sealed class TopologyTests
     public async Task Registrations_OfTheEditorScope_LeaveTheDockPanelsToTheWindow()
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
 
         // Act
         var window = scopes.CreateWindow(scopes.CreateSession());
@@ -506,7 +527,7 @@ public sealed class TopologyTests
         _ = ScopeRegistrations.CanProvide(scopes.Root, typeof(DroidNet.Docking.Controls.DockPanelViewModel), serviceKey: null).Should().BeFalse();
         _ = ScopeRegistrations.CanProvide(scopes.Root, typeof(DroidNet.Docking.Controls.DockPanel), serviceKey: null).Should().BeFalse();
         _ = ScopeTopology.Owned(window).Select(static registration => registration.ServiceType)
-            .Should().Contain([typeof(DroidNet.Docking.Controls.DockPanelViewModel), typeof(DroidNet.Docking.Controls.DockPanel)]);
+            .Should().Contain((Type[])[typeof(DroidNet.Docking.Controls.DockPanelViewModel), typeof(DroidNet.Docking.Controls.DockPanel)]);
     }
 
     private static IEnumerable<string> Unprovided(ScopeHandle scope, IEnumerable<Type> services)

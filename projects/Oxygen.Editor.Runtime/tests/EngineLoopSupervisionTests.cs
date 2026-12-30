@@ -57,6 +57,7 @@ public sealed class EngineLoopSupervisionTests
         _ = result.OperationId.Should().Be(runId);
         _ = result.OperationKind.Should().Be(RuntimeOperationKinds.Loop);
         _ = result.Should().BeSameAs(change.OperationResult);
+        _ = result.Severity.Should().Be(fault ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning, "an engine that was told to stop has not failed");
         _ = result.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(fault ? RuntimeDiagnosticCodes.LoopFaulted : RuntimeDiagnosticCodes.LoopExited);
         if (fault)
         {
@@ -139,7 +140,7 @@ public sealed class EngineLoopSupervisionTests
     {
         var first = new FakeEngineSession();
         var second = new FakeEngineSession();
-        var sessions = new Queue<EngineSession>([first, second]);
+        var sessions = new Queue<EngineSession>((EngineSession[])[first, second]);
         var results = new ConcurrentQueue<OperationResult>();
         var service = Create(sessions.Dequeue, Publisher(results).Object);
         await using var lifetime = service.ConfigureAwait(false);

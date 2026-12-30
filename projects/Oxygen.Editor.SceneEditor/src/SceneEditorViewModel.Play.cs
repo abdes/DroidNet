@@ -12,10 +12,7 @@ using Oxygen.Editor.World.Components;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// The scene toolbar's Play controls. Play needs a camera to view the scene through, so they follow the cameras the
-/// scene gains and loses.
-/// </summary>
+/// <content>Keeps the play controls in step with the scene's cameras.</content>
 public partial class SceneEditorViewModel
 {
     private SceneAuthoring? playAuthoring;
@@ -55,10 +52,7 @@ public partial class SceneEditorViewModel
         {
             this.StopObservingPlayScene();
             this.playAuthoring = current;
-            if (current is not null)
-            {
-                current.Changed += this.OnSceneStructureChanged;
-            }
+            current?.Changed += this.OnSceneStructureChanged;
         }
 
         this.Play?.UpdateScene(this.scene?.AllNodes.Any(static node => node.Components.OfType<CameraComponent>().Any()) == true);

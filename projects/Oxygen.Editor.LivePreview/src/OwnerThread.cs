@@ -11,7 +11,7 @@ namespace Oxygen.Editor.LivePreview;
 /// LivePreview raises its events and reads authoring state on the owner thread. A capture without a synchronization
 /// context, as in a test that installs none, runs everything inline on the calling thread.
 /// </remarks>
-internal sealed class OwnerThread
+public sealed class OwnerThread
 {
     private readonly SynchronizationContext? context;
     private readonly int threadId;

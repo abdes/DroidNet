@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Oxygen.Editor.Workspace.ContentFailureBanner"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:DroidNet.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <controls:Banner
+        Title="{x:Bind ViewModel.ContentFailureTitle, Mode=OneWay}"
+        ActionCommand="{x:Bind ViewModel.RetryContentCommand, Mode=OneWay}"
+        ActionLabel="{x:Bind ViewModel.RetryContentLabel, Mode=OneWay}"
+        AutomationProperties.AutomationId="WorkspaceContentFailure"
+        Message="{x:Bind ViewModel.ContentFailureMessage, Mode=OneWay}"
+        More="{x:Bind MoreActionsFor(ViewModel.ContentFailureSeverity), Mode=OneWay}"
+        Severity="{x:Bind ViewModel.ContentFailureSeverity, Mode=OneWay}"
+        Visibility="{x:Bind ViewModel.HasContentFailure, Mode=OneWay, FallbackValue=Collapsed}" />
+</UserControl>

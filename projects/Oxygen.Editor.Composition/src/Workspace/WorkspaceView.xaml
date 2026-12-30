@@ -16,18 +16,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <InfoBar
-                    Title="{Binding ViewModel.ContentFailureTitle, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
-                    AutomationProperties.AutomationId="WorkspaceContentFailure"
-                    IsClosable="False"
-                    IsOpen="{Binding ViewModel.HasContentFailure, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
-                    Message="{Binding ViewModel.ContentFailureMessage, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
-                    Severity="Error">
-                    <InfoBar.ActionButton>
-                        <Button Command="{Binding ViewModel.RetryContentCommand, RelativeSource={RelativeSource TemplatedParent}}" Content="Retry" />
-                    </InfoBar.ActionButton>
-                    <HyperlinkButton Command="{Binding ViewModel.ShowContentFailureDetailsCommand, RelativeSource={RelativeSource TemplatedParent}}" Content="Details" />
-                </InfoBar>
+                <local:ContentFailureBanner ViewModel="{Binding ViewModel, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" />
                 <ContentPresenter
                     Grid.Row="1"
                     HorizontalContentAlignment="Stretch"

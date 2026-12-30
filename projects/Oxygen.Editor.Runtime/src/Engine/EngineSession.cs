@@ -4,6 +4,7 @@
 
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
 
@@ -53,6 +54,15 @@ internal abstract class EngineSession
     /// <summary>Chooses whether every visible viewport pane renders each frame.</summary>
     /// <param name="alwaysRender">Whether idle panes render too.</param>
     public abstract void SetAlwaysRenderPanes(bool alwaysRender);
+
+    /// <summary>Renders every visible viewport pane once, in the next frame; an engine that is ending draws no more.</summary>
+    public abstract void RenderPanesOnce();
+
+    /// <summary>Connects to the remote control of the engine that runs.</summary>
+    /// <param name="cancellationToken">Cancels the connection.</param>
+    /// <returns>The connection, which the caller closes.</returns>
+    /// <exception cref="RemoteControlException">The engine cannot be reached.</exception>
+    public abstract Task<RemoteControlClient> ConnectAsync(CancellationToken cancellationToken);
 
     /// <summary>Sets how every viewport draws the ground grid.</summary>
     /// <param name="settings">The grid settings.</param>

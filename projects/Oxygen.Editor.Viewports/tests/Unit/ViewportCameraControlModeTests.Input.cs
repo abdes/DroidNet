@@ -28,7 +28,7 @@ public sealed partial class ViewportCameraControlModeTests
                 requests.Add(request);
                 return new RuntimeCommandResult(request.OperationId, request.Target.RunId, status, "Controlled input result");
             });
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine.SetupGet(value => value.InputCommands).Returns(input.Object);
         var results = new CapturingOperationResultPublisher();
         using var sut = CreateViewportViewModel(engine.Object, results);

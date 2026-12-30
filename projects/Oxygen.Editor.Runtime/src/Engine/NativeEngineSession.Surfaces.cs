@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Releases WinUI's swap-chain references before native device teardown.</summary>
+/// <content>Detaches the WinUI panels from their swap chains before the native device is destroyed.</content>
 internal sealed partial class NativeEngineSession
 {
     private void DetachSurfacePanel(Guid viewportId)

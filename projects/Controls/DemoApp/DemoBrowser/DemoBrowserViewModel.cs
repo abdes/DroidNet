@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DroidNet.Controls.Demo.Banners;
 using DroidNet.Controls.Demo.InPlaceEdit;
 using DroidNet.Controls.Demo.Menus;
 using DroidNet.Controls.Demo.OutputConsole;
@@ -66,6 +67,7 @@ public partial class DemoBrowserViewModel(IRouter router)
         new("menuitem", "MenuItem Demo", typeof(MenuItemDemoViewModel)),
         new("tabstrip", "TabStrip Demo", typeof(TabStripDemoViewModel)),
         new("toolbar", "ToolBar Demo", typeof(ToolBarDemoViewModel)),
+        new("banner", "Banner", typeof(BannerDemoViewModel)),
     ];
 
     /// <summary>
@@ -153,7 +155,7 @@ public partial class DemoBrowserViewModel(IRouter router)
     /// </summary>
     /// <param name="match">The predicate to match the navigation item.</param>
     /// <returns>A tuple containing the index and the matched navigation item, or <see langword="null"/> if no match is found.</returns>
-    private (int index, NavigationItem? item) FindNavigationItem(Predicate<NavigationItem> match)
+    private (int Index, NavigationItem? Item) FindNavigationItem(Predicate<NavigationItem> match)
     {
         for (var index = 0; index < this.AllItems.Count; ++index)
         {

@@ -9,9 +9,7 @@ using Oxygen.Editor.Runtime.Engine;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>
-///     Logging helpers for <see cref="Viewport"/>.
-/// </summary>
+/// <content>Logs the loading of the control, and the attachment and resizing of its surface.</content>
 public sealed partial class Viewport
 {
     [LoggerMessage(

@@ -4,18 +4,15 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
-using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
-/// <summary>
-/// The player's events: lifecycle drives the status, the log is raised as <see cref="LogReceived"/>, and script
-/// diagnostics and scene issues become runtime problems.
-/// </summary>
+/// <content>Turns the player's events into the play status, log lines and runtime problems.</content>
 public sealed partial class PlaySession
 {
-    private void OnPlayerEvent(object? sender, PlayerEventReceivedEventArgs args)
+    private void OnPlayerEvent(object? sender, RemoteEventReceivedEventArgs args)
     {
         if (!ReferenceEquals(sender, this.player))
         {
@@ -26,17 +23,20 @@ public sealed partial class PlaySession
 
         switch (received.Topic)
         {
-            case PlayerEvent.LifecycleTopic:
+            case RemoteEvent.LifecycleTopic:
                 this.OnLifecycle(received);
                 break;
-            case PlayerEvent.LogTopic:
+            case RemoteEvent.LogTopic:
                 this.AppendLog(received);
                 break;
-            case PlayerEvent.DiagnosticTopic when this.reader is { } diagnostics:
+            case RemoteEvent.DiagnosticTopic when this.reader is { } diagnostics:
                 this.AddRuntimeProblem(diagnostics.Read(received.Data));
                 break;
-            case PlayerEvent.StatsTopic when this.Status.IsRunning:
+            case RemoteEvent.StatsTopic when this.Status.IsRunning:
                 this.Status = this.Status with { FramesPerSecond = received.Data["fps"]?.GetValue<int>() };
+                break;
+            case RemoteEvent.CommandTopic:
+                this.commands.Observe(received);
                 break;
             default:
                 break;
@@ -44,7 +44,7 @@ public sealed partial class PlaySession
     }
 
     // While Play is on its way, it sets the status itself; otherwise a session began or ended from the player.
-    private void OnLifecycle(PlayerEvent received)
+    private void OnLifecycle(RemoteEvent received)
     {
         var state = received.GetString("state");
         this.LogLifecycle(state, received.GetString("scene"));
@@ -93,6 +93,7 @@ public sealed partial class PlaySession
         }
 
         this.player = null;
+        this.commands.Disconnect();
         if (this.Status.IsBusy)
         {
             return;
@@ -126,7 +127,7 @@ public sealed partial class PlaySession
         }
     }
 
-    private void AppendLog(PlayerEvent received)
+    private void AppendLog(RemoteEvent received)
     {
         var channel = received.GetString("severity") switch
         {

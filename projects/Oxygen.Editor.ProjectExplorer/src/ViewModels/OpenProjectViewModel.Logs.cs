@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.ProjectExplorer.ViewModels;
 
-/// <summary>Logging helpers for <see cref="OpenProjectViewModel"/>.</summary>
+/// <content>Logs known locations, projects that do not open, and the column widths and order of the file list.</content>
 public partial class OpenProjectViewModel
 {
     [LoggerMessage(

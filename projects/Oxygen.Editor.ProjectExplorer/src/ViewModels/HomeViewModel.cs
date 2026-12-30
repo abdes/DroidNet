@@ -23,9 +23,11 @@ namespace Oxygen.Editor.ProjectExplorer.ViewModels;
 /// <summary>
 ///     ViewModel for the Home view in the Oxygen Editor's Project Explorer.
 /// </summary>
+/// <param name="hostingContext">The application's hosting context.</param>
 /// <param name="router">The router for navigating between views.</param>
 /// <param name="templateService">The service for managing project templates.</param>
 /// <param name="projectExplorer">The service for managing projects.</param>
+/// <param name="activationCoordinator">Opens and creates projects, and reports how it went.</param>
 /// <param name="loggerFactory">
 ///     The <see cref="ILoggerFactory" /> used to obtain an <see cref="ILogger" />. If the logger
 ///     cannot be obtained, a <see cref="NullLogger" /> is used silently.
@@ -261,6 +263,9 @@ public partial class HomeViewModel(
 
         this.LogCompletedLoadingRecentProjects(this.RecentProjects.Count);
     }
+
+    [RelayCommand]
+    private void DismissOperationResult() => this.IsOperationResultVisible = false;
 
     private void ApplyOperationResult(OperationResult result)
     {

@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
@@ -84,7 +85,7 @@ internal sealed partial class PlayerSettingsSync : IDisposable
     /// <returns>The variables with their values.</returns>
     public static IReadOnlyList<KeyValuePair<string, string>> StartVariables(PlaySettings settings)
         =>
-        [
+        (KeyValuePair<string, string>[])[
             new(VSyncCVar, settings.VSync ? "true" : "false"),
             new(TargetFrameRateCVar, settings.FrameCap.ToString(CultureInfo.InvariantCulture)),
         ];
@@ -179,13 +180,13 @@ internal sealed partial class PlayerSettingsSync : IDisposable
             await this.request(method, parameters, this.lifetime.Token).ConfigureAwait(true);
             return true;
         }
-        catch (PlayerCommandException exception) when (exception.Code != PlayerCommandException.ConnectionClosedCode)
+        catch (EngineCommandException exception) when (exception.Code != EngineCommandException.ConnectionClosedCode)
         {
             this.LogSettingRefused(setting, exception.Message);
             this.reportRefusal($"The player did not apply the {setting}: {exception.Message}");
             return true;
         }
-        catch (PlayerCommandException)
+        catch (EngineCommandException)
         {
             return false;
         }

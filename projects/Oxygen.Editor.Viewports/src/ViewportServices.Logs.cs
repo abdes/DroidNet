@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>Logging for <see cref="ViewportServices"/>.</summary>
+/// <content>Logs outline and gizmo requests that the engine rejected.</content>
 public sealed partial class ViewportServices
 {
     [LoggerMessage(

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Oxygen.Editor.Console.EngineTargetSwitch"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:seg="using:CommunityToolkit.WinUI.Controls"
+    IsTabStop="False"
+    Visibility="{x:Bind Consoles.HasGame, Mode=OneWay}"
+    mc:Ignorable="d">
+
+    <!--  Without a game there is nothing to choose.  -->
+    <seg:Segmented
+        x:Name="Targets"
+        AutomationProperties.Name="Which engine"
+        SelectionChanged="OnSelectionChanged">
+        <seg:SegmentedItem Content="Editor" ToolTipService.ToolTip="The engine that draws the viewports" />
+        <seg:SegmentedItem Content="Game" ToolTipService.ToolTip="The running game" />
+    </seg:Segmented>
+</UserControl>

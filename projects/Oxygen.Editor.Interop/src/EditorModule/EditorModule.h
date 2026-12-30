@@ -260,6 +260,11 @@ namespace oxygen::interop::module {
     //! content may have changed. Callable from any thread.
     void SetAlwaysRenderPanes(bool always_render) noexcept;
 
+    //! Renders every visible pane once, in the next frame: for a change that
+    //! no pane can see, such as that of a console variable. Callable from any
+    //! thread.
+    void RenderPanesOnce() noexcept;
+
     //! Sets how every view draws the ground grid; applied at the next scene
     //! mutation phase, and every pane renders again.
     void SetGroundGridConfig(const vortex::GroundGridConfig& config);
@@ -407,6 +412,7 @@ namespace oxygen::interop::module {
     //! Which panes render; see PaneRenderPolicy. Engine thread only.
     PaneRenderPolicy pane_policy_;
     std::atomic<bool> always_render_panes_ { false };
+    std::atomic<bool> render_panes_once_ { false };
     //! Set by anything that changes what every pane shows since the last
     //! publication: scene commands, completed loads, cooked content.
     bool scene_changed_ { true };

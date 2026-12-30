@@ -7,7 +7,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.Workspace;
 
-/// <summary>Logging helpers for <see cref="WorkspaceViewModel"/>.</summary>
+/// <content>Logs an initial scene or a preview that could not be opened.</content>
 public partial class WorkspaceViewModel
 {
     [LoggerMessage(

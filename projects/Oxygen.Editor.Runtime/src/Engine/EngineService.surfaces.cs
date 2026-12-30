@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Serializes surface operations with engine teardown.</summary>
+/// <content>Attaches, resizes and releases the surfaces that viewports present on.</content>
 public sealed partial class EngineService
 {
     private readonly ConcurrentDictionary<Guid, byte> orphanedViewportIds = new();

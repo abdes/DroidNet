@@ -2,10 +2,12 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DroidNet.Hosting.WinUI;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Interop;
 using Oxygen.Managed.Core.Compatibility;
 
@@ -70,6 +72,15 @@ internal sealed partial class NativeEngineSession(HostingContext hostingContext,
     /// <inheritdoc/>
     public override Task WaitForStartupAsync()
         => this.startup ?? throw new InvalidOperationException("The engine loop has not started.");
+
+    /// <inheritdoc/>
+    /// <remarks>The engine runs in this process, so its discovery file is the one of this process.</remarks>
+    public override async Task<RemoteControlClient> ConnectAsync(CancellationToken cancellationToken)
+    {
+        using var process = Process.GetCurrentProcess();
+        var endpoint = await RemoteControlEndpoint.WaitForAsync(process, EngineConstants.RemoteControlTimeout, cancellationToken).ConfigureAwait(false);
+        return await RemoteControlClient.ConnectAsync(endpoint, EngineConstants.ApplicationName, owner: false, logger: null, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <inheritdoc/>
     public override void Stop()

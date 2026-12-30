@@ -180,7 +180,7 @@ and never sees the other. So the editor needs no option for them.
 
 **The editor asks for remote control because it is its client.** It connects as
 it connects to the game that Play starts, with
-[`PlayerControlClient`](../../../../Oxygen.Editor.Runtime/src/Player/PlayerControlClient.cs),
+[`RemoteControlClient`](../../../../Oxygen.Editor.Runtime/src/RemoteControl/RemoteControlClient.cs),
 over the file that carries the number of the process and the secret. What it
 does there is said in [commands and variables](../engine-console/README.md). It
 does not claim to be the owner: its engine ends with the editor anyway, and

@@ -8,13 +8,12 @@ using Oxygen.Editor.World;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// Viewport selection for the scene: applying the panes' picks to the shared selection, outlining
-/// the selection in every editing view, and framing nodes requested by other panels.
-/// </summary>
+/// <content>Applies picks to the shared selection, and outlines and frames selected nodes.</content>
 public partial class SceneEditorViewModel
 {
     private const string ViewportSelectionSource = "Viewport";
+
+    private ISceneSelectionService SelectionService => this.services.Selection;
 
     /// <summary>Frames nodes in the focused viewport; no nodes frame the whole scene.</summary>
     /// <param name="nodes">The nodes to frame.</param>
@@ -29,8 +28,6 @@ public partial class SceneEditorViewModel
         await viewport.FrameAsync(nodes).ConfigureAwait(true);
         return true;
     }
-
-    private ISceneSelectionService SelectionService => this.services.Selection;
 
     private void AttachSelectionServices(ViewportViewModel viewport)
     {

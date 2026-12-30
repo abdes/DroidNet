@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using DroidNet.Aura;
 using DroidNet.Bootstrap;
 using DroidNet.Config;
+using DroidNet.Controls.Demo.Banners;
 using DroidNet.Controls.Demo.DemoBrowser;
 using DroidNet.Controls.Demo.InPlaceEdit;
 using DroidNet.Controls.Demo.Menus;
@@ -185,11 +186,13 @@ public static partial class Program
         container.Register<TabStripDemoViewModel>(Reuse.Transient);
         container.Register<ToolBarDemoView>(Reuse.Transient);
         container.Register<ToolBarDemoViewModel>(Reuse.Transient);
+        container.Register<BannerDemoView>(Reuse.Transient);
+        container.Register<BannerDemoViewModel>(Reuse.Transient);
     }
 
     [SuppressMessage("Design", "MA0051:Method is too long", Justification = "methoid gains in clarity iof all routes are together")]
     private static Routes MakeRoutes() => new(
-    [
+    (Route[])[
         new Route
         {
             // We want the shell view to be loaded no matter what absolute URL we are navigating to.
@@ -199,14 +202,14 @@ public static partial class Program
             MatchMethod = PathMatch.Prefix,
             ViewModelType = typeof(MainShellViewModel),
             Children = new Routes(
-            [
+            (Route[])[
                 new Route
                 {
                     Path = "demos",
                     MatchMethod = PathMatch.Prefix,
                     ViewModelType = typeof(DemoBrowserViewModel),
                     Children = new Routes(
-                    [
+                    (Route[])[
                         new Route()
                         {
                             Path = "output-console",
@@ -261,6 +264,11 @@ public static partial class Program
                         {
                             Path = "toolbar",
                             ViewModelType = typeof(ToolBarDemoViewModel),
+                        },
+                        new Route()
+                        {
+                            Path = "banner",
+                            ViewModelType = typeof(BannerDemoViewModel),
                         },
                     ]),
                 },

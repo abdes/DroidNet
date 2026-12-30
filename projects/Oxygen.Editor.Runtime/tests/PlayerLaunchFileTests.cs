@@ -6,6 +6,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Json.Schema;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.Runtime.Tests;
 
@@ -25,7 +26,7 @@ public sealed class PlayerLaunchFileTests
         try
         {
             var launch = new PlayerLaunchFile(
-                [@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b"],
+                (string[])[@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b"],
                 "/Content/Scenes/Level.oscene",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Content"] = @"C:\Project\Content" },
                 new PlayerLaunchWindow("Level - Oxygen Player", PlayerWindowMode.Borderless, 1600, 900));
@@ -59,6 +60,7 @@ public sealed class PlayerLaunchFileTests
     }
 
     /// <summary>The player refuses any other version, so an engine that moves on fails here and not at Play.</summary>
+    /// <returns>A task that represents the test.</returns>
     [TestMethod]
     public async Task Version_IsTheOneOfTheInstalledPlayer()
     {
@@ -77,17 +79,17 @@ public sealed class PlayerLaunchFileTests
         try
         {
             var path = Path.Combine(folder, "4242.json");
-            _ = PlayerControlEndpoint.TryRead(path).Should().BeNull("the server has not written it yet");
+            _ = RemoteControlEndpoint.TryRead(path).Should().BeNull("the server has not written it yet");
 
             File.WriteAllText(path, """{ "protocol": 1, "pid": 4242, "po""");
-            _ = PlayerControlEndpoint.TryRead(path).Should().BeNull("the server is still writing it");
+            _ = RemoteControlEndpoint.TryRead(path).Should().BeNull("the server is still writing it");
 
             File.WriteAllText(path, """{ "protocol": 1, "pid": 4242, "port": 50513, "token": "abc" }""");
-            _ = PlayerControlEndpoint.TryRead(path).Should().Be(new PlayerControlEndpoint(50513, "abc"));
+            _ = RemoteControlEndpoint.TryRead(path).Should().Be(new RemoteControlEndpoint(50513, "abc"));
 
             File.WriteAllText(path, """{ "protocol": 2, "pid": 4242, "port": 50513, "token": "abc" }""");
-            var read = () => PlayerControlEndpoint.TryRead(path);
-            _ = read.Should().Throw<PlayerLaunchException>().WithMessage("*protocol 2*");
+            var read = () => RemoteControlEndpoint.TryRead(path);
+            _ = read.Should().Throw<RemoteControlException>().WithMessage("*protocol 2*");
         }
         finally
         {

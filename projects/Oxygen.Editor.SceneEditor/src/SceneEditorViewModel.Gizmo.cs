@@ -19,11 +19,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// The transform gizmo and scene helpers of the scene's selection: which nodes they act on, and
-/// applying their drags through the authoring commands so a drag previews live, commits one undo
-/// entry and cancels exactly.
-/// </summary>
+/// <content>Applies drags of the transform gizmo and the scene helpers to the selected nodes.</content>
 /// <remarks>
 /// The engine hit tests and drags the gizmo and the light helpers' handles, and reports each drag's
 /// new local transforms or light value; this view model is the only writer of the authored scene.
@@ -126,7 +122,7 @@ public partial class SceneEditorViewModel
                 transaction.Viewport.UpdateGizmoDrag(gizmoEvent);
                 if (gizmoEvent.Representable)
                 {
-                    this.QueueGizmoEdits(transaction, TransformEdits(transaction.Tool, gizmoEvent.Targets));
+                    QueueGizmoEdits(transaction, TransformEdits(transaction.Tool, gizmoEvent.Targets));
                 }
 
                 break;
@@ -164,8 +160,8 @@ public partial class SceneEditorViewModel
         var targets = selected
             .Where(node => !(interaction.GetAncestors(scene, node) ?? []).Any(selected.Contains) && !interaction.GetLock(scene, node).Protects)
             .ToList();
-        activeNode = context.PrimaryNode is { } primary && targets.Contains(primary) ? primary
-            : targets.Count > 0 ? targets[^1] : null;
+        var last = targets.Count > 0 ? targets[^1] : null;
+        activeNode = context.PrimaryNode is { } primary && targets.Contains(primary) ? primary : last;
         return targets;
     }
 
@@ -188,6 +184,39 @@ public partial class SceneEditorViewModel
             _ => "Move",
         };
         return count == 1 ? verb : string.Create(CultureInfo.InvariantCulture, $"{verb} {count} nodes");
+    }
+
+    private static async Task PumpGizmoTargetsAsync(GizmoTransaction transaction)
+    {
+        try
+        {
+            while (transaction.Pending is { } edits)
+            {
+                transaction.Pending = null;
+                transaction.Gesture ??= transaction.Authoring.BeginNodeGestureAsync(
+                    (NodeReference[])[.. edits.Edits.Keys],
+                    (PropertyId[])[.. edits.Edits.Values.SelectMany(static edit => edit.Ids).Distinct()],
+                    edits.Label);
+                transaction.Applied = edits;
+                var gesture = await transaction.Gesture.ConfigureAwait(true);
+                _ = await gesture.PreviewAsync(edits.Edits).ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            transaction.IsPumping = false;
+        }
+    }
+
+    private static void QueueGizmoEdits(GizmoTransaction transaction, GizmoEdits edits)
+    {
+        // Latest wins: while one preview applies, newer results replace the pending one.
+        transaction.Pending = edits;
+        if (!transaction.IsPumping)
+        {
+            transaction.IsPumping = true;
+            transaction.Pump = PumpGizmoTargetsAsync(transaction);
+        }
     }
 
     private void InitializeTransformTools()
@@ -237,7 +266,7 @@ public partial class SceneEditorViewModel
                 transaction.Viewport.UpdateHelperDrag(gizmoEvent);
                 if (this.HelperEdits(gizmoEvent) is { } edits)
                 {
-                    this.QueueGizmoEdits(transaction, edits);
+                    QueueGizmoEdits(transaction, edits);
                 }
 
                 break;
@@ -260,8 +289,8 @@ public partial class SceneEditorViewModel
             && gizmoEvent.Node is { } node
             && scene.Holds(node)
             && BuildHelperEdit(gizmoEvent.Light, gizmoEvent.HelperHandle, gizmoEvent.Value) is { } edit
-            ? new(new Dictionary<NodeReference, PropertyEdit> { [node] = edit }, HelperLabel(gizmoEvent.HelperHandle), [])
-            : null;
+                ? new(new Dictionary<NodeReference, PropertyEdit> { [node] = edit }, HelperLabel(gizmoEvent.HelperHandle), [])
+                : null;
 
     private void OnTransformToolsChanged(object? sender, EventArgs e) => this.UpdateTransformGizmo();
 
@@ -309,8 +338,8 @@ public partial class SceneEditorViewModel
         var selected = this.SelectionService.GetContext(this.Document.Id).SelectedNodes;
         IReadOnlyList<NodeReference> locked = this.scene is not { } scene
             ? []
-            : [.. selected.Where(node => scene.Holds(node) && interaction.GetLock(scene, node).Protects)];
-        var helpers = new RuntimeSceneHelpers([.. interaction.HiddenNodes()], locked, displayScale);
+            : (NodeReference[])[.. selected.Where(node => scene.Holds(node) && interaction.GetLock(scene, node).Protects)];
+        var helpers = new RuntimeSceneHelpers((NodeReference[])[.. interaction.HiddenNodes()], locked, displayScale);
         try
         {
             if (!await this.services.Engine.SetSceneHelpersAsync(helpers).ConfigureAwait(true))
@@ -358,50 +387,15 @@ public partial class SceneEditorViewModel
 
         var selected = nodeIds.ToHashSet();
         var byId = this.scene.AllNodes.Where(node => selected.Contains(node.Id)).ToDictionary(static node => node.Id);
-        return [.. nodeIds.Distinct()
-            .Select(id => byId.GetValueOrDefault(id))
-            .OfType<SceneNode>()
-            .Where(node => !node.Ancestors().Any(ancestor => selected.Contains(ancestor.Id)))];
-    }
-
-    private void QueueGizmoEdits(GizmoTransaction transaction, GizmoEdits edits)
-    {
-        // Latest wins: while one preview applies, newer results replace the pending one.
-        transaction.Pending = edits;
-        if (!transaction.IsPumping)
-        {
-            transaction.IsPumping = true;
-            transaction.Pump = this.PumpGizmoTargetsAsync(transaction);
-        }
-    }
-
-    private async Task PumpGizmoTargetsAsync(GizmoTransaction transaction)
-    {
-        try
-        {
-            while (transaction.Pending is { } edits)
-            {
-                transaction.Pending = null;
-                transaction.Gesture ??= transaction.Authoring.BeginNodeGestureAsync(
-                    [.. edits.Edits.Keys],
-                    [.. edits.Edits.Values.SelectMany(static edit => edit.Ids).Distinct()],
-                    edits.Label);
-                transaction.Applied = edits;
-                var gesture = await transaction.Gesture.ConfigureAwait(true);
-                _ = await gesture.PreviewAsync(edits.Edits).ConfigureAwait(true);
-            }
-        }
-        finally
-        {
-            transaction.IsPumping = false;
-        }
+        var nodes = nodeIds.Distinct().Select(id => byId.GetValueOrDefault(id)).OfType<SceneNode>();
+        return [.. nodes.Where(node => !node.Ancestors().Any(ancestor => selected.Contains(ancestor.Id)))];
     }
 
     private async Task CompleteGizmoTransactionAsync(GizmoTransaction transaction, bool commit, GizmoEdits? final)
     {
         if (commit && final is { Edits.Count: > 0 })
         {
-            this.QueueGizmoEdits(transaction, final);
+            QueueGizmoEdits(transaction, final);
         }
         else
         {
@@ -432,7 +426,7 @@ public partial class SceneEditorViewModel
             var transforms = applied.Targets.ToDictionary(
                 static target => target.Node.Node,
                 static target => new TransformData { Name = "Transform", Position = target.Position, Rotation = target.Rotation, Scale = target.Scale });
-            await this.DuplicateInPlaceAsync(transaction.Authoring, [.. transforms.Keys], transforms).ConfigureAwait(true);
+            await this.DuplicateInPlaceAsync(transaction.Authoring, (NodeId[])[.. transforms.Keys], transforms).ConfigureAwait(true);
         }
     }
 
@@ -453,7 +447,7 @@ public partial class SceneEditorViewModel
                 var roots = this.FindSelectionRoots(selected);
                 if (roots.Count > 0 && this.Authoring is { } authoring)
                 {
-                    await this.DuplicateInPlaceAsync(authoring, [.. roots.Select(static node => node.Id)], transforms: null).ConfigureAwait(true);
+                    await this.DuplicateInPlaceAsync(authoring, (NodeId[])[.. roots.Select(static node => node.Id)], transforms: null).ConfigureAwait(true);
                 }
 
                 break;

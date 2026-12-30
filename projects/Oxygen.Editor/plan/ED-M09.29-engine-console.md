@@ -4,7 +4,8 @@
   [the editor's engine on the host](../design/proposals/engine-hosting/README.md)
   and
   [the command palette and engine variables](../design/proposals/engine-console/README.md).
-- **Status:** Active on the branch `feature/engine-console`. S2 is next.
+- **Status:** Active on the branch `feature/engine-console`. S2 is done, and S3
+  is next.
 - **Reviewed:** Not yet
 
 At the end, an author presses Ctrl+Shift+P, runs any command of the engine that
@@ -45,7 +46,7 @@ once in one process.
 | Slice             | Result                                                                     | Needs | Size      | State       | Proof                                                                                                                                               |
 | ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S1                | The editor's engine runs on the host, and a program can send it commands   | -     | 1 session | Done        | Engine 98/98, Schema generator 33/33, Runtime 116/116, Interop 37/37 and native 151/151, LivePreview 186/186 and integration 5/5, Composition 85/85 |
-| S2                | The palette runs commands in the editor's engine and in the game           | S1    | 1 session | Not started | -                                                                                                                                                   |
+| S2                | The palette runs commands in the editor's engine and in the game           | S1    | 1 session | Done        | Unit: Runtime 132/132, LivePreview 190/190, Shell 137/137, Console 10/10, Output 20/20, Viewports 90/90, SceneEditor 28/28                          |
 | S3                | The dialog shows and changes the variables, and the viewport tells of them | S2    | 1 session | Not started | -                                                                                                                                                   |
 | Full verification | Once, for the whole feature                                                | S3    | -         | Not started | -                                                                                                                                                   |
 
@@ -119,16 +120,18 @@ for the palette and Output. What S4, S8 and S10 say of the dialog is in S3.
 
 - `Oxygen.Editor.Runtime`: `IEngineCommands` with its implementation over the
   client of remote control, which sends `rpc.cancel`. `EngineService` connects
-  when the engine runs. The client and what belongs to it lose the player in
-  their names.
+  when the engine runs. `EngineConsole` for one engine: lines go to it as they
+  were typed, with `cmd.run`. The client and what belongs to it lose the player
+  in their names.
 - `Oxygen.Editor.Interop`: a call that draws every pane in the next frame.
 - `Oxygen.Editor.LivePreview`: `PlaySession` gives `IEngineCommands` of the
-  game, and follows the topic `command`.
-- `Oxygen.Editor.Console`, new: `EngineConsole` and the source of the palette.
-  Lines go to the engine as they were typed, with `cmd.run`.
+  game, and follows the topic `command`. `EngineConsoles` has the consoles of
+  the two engines, and the target.
+- `Oxygen.Editor.Console`, new: the source of the palette, and the switch for
+  the target.
 - `Oxygen.Editor.Shell`: the palette with `IPaletteSource`,
   `View.CommandPalette`, and a key gesture that works in text.
-- `Oxygen.Editor.Output`: `EngineConsoleOutput`.
+- `Oxygen.Editor.Output`: `EngineLineOutput`.
 - `Oxygen.Editor.SceneEditor`: the ring in the toolbar.
 
 **Deletes:** the names of the client that have the player in them. Nothing else
@@ -136,9 +139,10 @@ is replaced.
 
 **Tests:** those that the
 [proof](../design/proposals/engine-console/README.md#9-proof) names for these
-situations, in the unit tests of Console, Runtime and Output, the UI tests of
-Shell, and the unit tests of LivePreview. One integration test: a viewport at
-rest shows a new value after `cvar.set`.
+situations, in the unit tests of Runtime, LivePreview, Console, Output and
+Shell. One integration test, `EngineCommandsEngineTests`: the real engine takes
+a typed line, answers it and tells that it has run. That every pane is drawn
+after a command is a unit test of Runtime; no test can see what a pane shows.
 
 **Documents:** the [editor shell](../design/application/editor-shell.md), the
 [viewports](../design/scenes/viewport-and-tools.md), the

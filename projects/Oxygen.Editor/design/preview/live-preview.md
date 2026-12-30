@@ -156,10 +156,12 @@ Actors:
    (Runtime applies the engine startup settings, decision 10), mounts the
    publication, implements the publication preview and applies mount changes.
    Engine or content failure is observable state (`PreviewSessionState`,
-   `PreviewFailure`) with `RetryAsync`, which the workspace displays. The start
-   scene opens through the Shell's document service even when the engine or
-   content is unavailable, so authoring still works. The session lives in the
-   Project Session scope, one per open project.
+   `PreviewFailure`) with `RetryAsync`, which the workspace displays in one row
+   above the panels: what is missing, and one button that brings it back. It is
+   red only when something has failed. The start scene opens through the Shell's
+   document service even when the engine or content is unavailable, so authoring
+   still works. The session lives in the Project Session scope, one per open
+   project.
 5. **The scene editor keeps Runtime for viewports.** Surfaces, views, input and
    picking need the `SwapChainPanel` and are UI by the runtime LLD. LivePreview
    uses no WinUI type, though it targets the Windows framework through Runtime,
@@ -299,7 +301,7 @@ One per open project.
 public sealed partial class PreviewSession : ObservableObject, IContentMountChanges, IAsyncDisposable
 {
     public PreviewSessionState State { get; }   // NotStarted, Starting, Ready, EngineUnavailable, ContentUnavailable
-    public PreviewFailure? Failure { get; }     // Code, Title, Message
+    public PreviewFailure? Failure { get; }     // Code, Severity, Title, Message
 
     public Task<bool> StartAsync(CancellationToken cancellationToken = default);
     public Task<bool> RetryAsync(CancellationToken cancellationToken = default);
@@ -322,13 +324,14 @@ public sealed partial class PreviewSession : ObservableObject, IContentMountChan
   leaves `Running` after the start, the engine is unavailable: a fault keeps the
   engine service's published result (`RuntimeDiagnosticCodes.LoopFaulted` or
   `LoopExited`) and uses its code as `Failure.Code`; a shutdown of the run
-  publishes a warning with `RuntimeDiagnosticCodes.Stopped`. Both set
-  `EngineUnavailable` and log the transition. A run that ends while the
-  session's own start mounts content is reported when the mount finishes.
-  Notifications of other runs, and those of the session's own start, change
-  nothing. The session never restarts the engine by itself: the user retries.
-  Closing the project disposes the session before the editor shuts the engine
-  down, so exiting reports nothing.
+  publishes a warning with `RuntimeDiagnosticCodes.Stopped`. `LoopExited` is a
+  warning too: the engine has stopped in order, for example when another program
+  told it to quit, and nothing has failed. All of them set `EngineUnavailable`
+  and log the transition. A run that ends while the session's own start mounts
+  content is reported when the mount finishes. Notifications of other runs, and
+  those of the session's own start, change nothing. The session never restarts
+  the engine by itself: the user retries. Closing the project disposes the
+  session before the editor shuts the engine down, so exiting reports nothing.
 - `RetryAsync` reruns engine startup and mounting when `EngineUnavailable`, or
   cooked-root mounting when `ContentUnavailable`; a new run needs the content
   mounted again, and the scene preview resumes the shown scene on it. A
@@ -478,7 +481,7 @@ the component's own overrides survive any replacement.
 - `ScenePreviewEventArgs(DocumentId)`;
   `SkyLightObservation(bool Observed, bool Enabled, SkyLightUnavailableReason UnavailableReason, bool EmptyCapture)`.
 - `PreviewSessionState`;
-  `PreviewFailure(string Code, string Title, string Message)`.
+  `PreviewFailure(string Code, DiagnosticSeverity Severity, string Title, string Message)`.
 - `PlayStatus` (activity, scene document, scene name, failure), `PlayActivity`,
   `PlayFailure`, `PlayStage`,
   `PlayerLogEventArgs(Timestamp, Level, Channel, Message, Clear)`.

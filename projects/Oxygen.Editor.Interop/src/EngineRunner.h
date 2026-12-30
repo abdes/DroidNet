@@ -327,6 +327,12 @@ namespace Oxygen::Interop {
     auto TrySetAlwaysRenderPanes(EngineContext^ ctx, bool alwaysRender) -> bool;
 
     /// <summary>
+    /// Renders every visible viewport pane once, in the next frame, for a
+    /// change that no pane can see, such as that of a console variable.
+    /// </summary>
+    auto TryRenderPanesOnce(EngineContext^ ctx) -> bool;
+
+    /// <summary>
     /// Sets how every view draws the ground grid. The engine applies it at its
     /// next frame and every pane renders again; a view's own grid toggle still
     /// hides it in that view.

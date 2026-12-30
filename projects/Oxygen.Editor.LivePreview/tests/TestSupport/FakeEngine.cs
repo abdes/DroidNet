@@ -4,6 +4,7 @@
 
 using Microsoft.UI.Xaml.Controls;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -115,6 +116,9 @@ internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.R
 
     /// <inheritdoc/>
     public IRuntimeInputCommands InputCommands => throw new NotSupportedException("LivePreview sends no input.");
+
+    /// <inheritdoc/>
+    public IEngineCommands Commands { get; set; } = new EngineCommands();
 
     /// <summary>Moves the engine to a state and raises <see cref="StateChanged"/>, as the engine service does.</summary>
     /// <param name="next">The new state.</param>
@@ -239,7 +243,11 @@ internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.R
     }
 
     /// <inheritdoc/>
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        this.starting?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     /// <inheritdoc/>
     public ValueTask<IViewportSurfaceLease> AttachViewportAsync(ViewportSurfaceRequest request, SwapChainPanel panel, CancellationToken cancellationToken = default) => throw Viewports();

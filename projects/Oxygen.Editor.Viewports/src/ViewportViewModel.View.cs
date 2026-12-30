@@ -2,6 +2,9 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using CommunityToolkit.Mvvm.ComponentModel;
+using Oxygen.Editor.LivePreview;
+using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.Runtime.Diagnostics;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.Viewports.Settings;
@@ -9,15 +12,13 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>
-/// The pane's engine view lifetime. The pane keeps its camera state while it has no view (dock
-/// move, document switch, maximize) and recreates the view with it, so the view is correct on its
-/// first presented frame. It also owns the camera preview inset composed over its view.
-/// </summary>
+/// <content>Creates the pane's engine view and camera inset, and keeps the camera while there is no view.</content>
 public partial class ViewportViewModel
 {
     private const string ViewPurpose = "Viewport";
     private const string InsetPurpose = "CameraPreview";
+
+    private readonly OwnerThread owner = OwnerThread.Capture();
 
     // View creation, release and inset changes run one at a time, in request order.
     private Task viewWork = Task.CompletedTask;
@@ -26,6 +27,14 @@ public partial class ViewportViewModel
     private RuntimeViewId insetViewId = RuntimeViewId.Invalid;
     private SceneCameraChoice? insetCamera;
     private SceneCameraChoice? requestedInsetCamera;
+
+    /// <summary>
+    /// Gets a value indicating whether the engine that runs has been shown this pane's scene. The pane's surface and view
+    /// go with their engine. The engine that runs next gives new ones only once it has the scene: it refuses a view
+    /// before.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsSceneShown { get; private set; }
 
     /// <summary>
     /// Gets the editor camera state this pane last read from its view, which a recreated view starts
@@ -61,6 +70,7 @@ public partial class ViewportViewModel
     public void RestoreState(ViewportPaneState state, SceneCameraChoice? sceneCamera)
     {
         this.CameraType = state.CameraType;
+
         // A mode this editor no longer offers, such as the former Fly, restores as Turntable.
         this.CameraControlMode = Enum.IsDefined(state.ControlMode) ? state.ControlMode : CameraControlMode.OrbitTurntable;
         this.EditorCamera = state.EditorCamera?.ToRuntime();
@@ -142,12 +152,58 @@ public partial class ViewportViewModel
         await work().ConfigureAwait(true);
     }
 
+    private void OnEngineStateChanged(object? sender, EngineStateChangedEventArgs args)
+        => this.owner.Post(() => this.FollowEngine(args.State));
+
+    private void FollowEngine(EngineServiceState state)
+    {
+        if (this.isDisposed || state == EngineServiceState.Running)
+        {
+            return;
+        }
+
+        // The views went with their engine: there is nothing left to release.
+        this.AssignedViewId = RuntimeViewId.Invalid;
+        this.AssignedInputTarget = null;
+        this.surfaceId = null;
+        this.insetViewId = RuntimeViewId.Invalid;
+        this.insetCamera = null;
+        this.IsSceneShown = false;
+    }
+
+    // While another document shows, this pane's scene is not ready, and its view stays as it is.
+    private void OnPreviewReadyChanged(object? sender, ScenePreviewEventArgs args)
+    {
+        if (!this.isDisposed && args.Document == this.DocumentId && this.preview!.IsReady(args.Document))
+        {
+            this.IsSceneShown = true;
+        }
+    }
+
     private Task RunViewWorkAsync(Func<Task> work)
     {
         var run = RunAfterAsync(this.viewWork, work);
         this.viewWork = run;
         return run;
     }
+
+    private RuntimeViewConfig ConfigOf(Guid surface, string name, uint width, uint height)
+        => new()
+        {
+            Name = name,
+            Purpose = ViewPurpose,
+            CompositingTarget = surface,
+            Width = width,
+            Height = height,
+            ClearColor = this.ClearColor,
+            CameraPreset = ToPreset(this.CameraType),
+            EditorCamera = this.EditorCamera,
+            SceneCameraNodeId = this.SceneCamera?.NodeId,
+            ViewMode = this.ViewMode,
+            ShowGrid = this.ShowGrid,
+            ShowSelectionOutline = this.ShowSelectionOutline,
+            ShowIcons = this.ShowIcons,
+        };
 
     private async Task CreateViewCoreAsync(Guid surface, string name, uint width, uint height)
     {
@@ -158,22 +214,7 @@ public partial class ViewportViewModel
 
         try
         {
-            var created = await this.EngineService.CreateViewAsync(new RuntimeViewConfig
-            {
-                Name = name,
-                Purpose = ViewPurpose,
-                CompositingTarget = surface,
-                Width = width,
-                Height = height,
-                ClearColor = this.ClearColor,
-                CameraPreset = ToPreset(this.CameraType),
-                EditorCamera = this.EditorCamera,
-                SceneCameraNodeId = this.SceneCamera?.NodeId,
-                ViewMode = this.ViewMode,
-                ShowGrid = this.ShowGrid,
-                ShowSelectionOutline = this.ShowSelectionOutline,
-                ShowIcons = this.ShowIcons,
-            }).ConfigureAwait(true);
+            var created = await this.EngineService.CreateViewAsync(this.ConfigOf(surface, name, width, height)).ConfigureAwait(true);
             if (!created.IsValid)
             {
                 this.PublishRuntimeFailure(
@@ -285,13 +326,20 @@ public partial class ViewportViewModel
         }
     }
 
+    // The inset shows the requested camera, unless the pane itself looks through it.
+    private SceneCameraChoice? InsetCameraToShow()
+    {
+        if (!this.AssignedViewId.IsValid || this.surfaceId is null || !this.ShowCameraPreview)
+        {
+            return null;
+        }
+
+        return this.requestedInsetCamera is { } requested && this.SceneCamera?.NodeId != requested.NodeId ? requested : null;
+    }
+
     private async Task ReconcileInsetCoreAsync()
     {
-        var desired = this.AssignedViewId.IsValid && this.surfaceId is not null && this.ShowCameraPreview
-            && this.requestedInsetCamera is { } requested && this.SceneCamera?.NodeId != requested.NodeId
-            ? requested
-            : null;
-        if (desired is null)
+        if (this.InsetCameraToShow() is not { } desired)
         {
             await this.DestroyInsetCoreAsync().ConfigureAwait(true);
             return;

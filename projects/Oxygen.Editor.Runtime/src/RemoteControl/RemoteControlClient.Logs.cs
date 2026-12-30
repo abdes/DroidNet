@@ -4,15 +4,15 @@
 
 using Microsoft.Extensions.Logging;
 
-namespace Oxygen.Editor.Runtime.Player;
+namespace Oxygen.Editor.Runtime.RemoteControl;
 
-/// <summary>Logging helpers for <see cref="PlayerControlClient"/>.</summary>
-public sealed partial class PlayerControlClient
+/// <content>Logs requests, their failures and the end of the connection.</content>
+public sealed partial class RemoteControlClient
 {
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Debug,
-        Message = "Player request {Id}: {Method}.")]
+        Message = "Request {Id}: {Method}.")]
     private static partial void LogRequest(ILogger logger, string method, long id);
 
     [System.Diagnostics.Conditional("DEBUG")]
@@ -20,17 +20,18 @@ public sealed partial class PlayerControlClient
 
     [LoggerMessage(
         SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Player request {Id} failed with code {Code}: {Message}")]
+        Level = LogLevel.Debug,
+        Message = "Request {Id} failed with code {Code}: {Message}")]
     private static partial void LogRequestFailed(ILogger logger, long id, int code, string message);
 
+    [System.Diagnostics.Conditional("DEBUG")]
     private void LogRequestFailed(long id, int code, string message)
         => LogRequestFailed(this.logger, id, code, message);
 
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Error,
-        Message = "A message from the player could not be handled.")]
+        Message = "A message of remote control could not be handled.")]
     private static partial void LogMessageFailed(ILogger logger, Exception exception);
 
     private void LogMessageFailed(Exception exception)
@@ -39,7 +40,7 @@ public sealed partial class PlayerControlClient
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Information,
-        Message = "The player connection closed.")]
+        Message = "The remote control connection closed.")]
     private static partial void LogDisconnected(ILogger logger);
 
     private void LogDisconnected()

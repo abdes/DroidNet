@@ -44,4 +44,7 @@ public static class EngineConstants
 
     /// <summary>The maximum number of composition surfaces a single owner may keep alive.</summary>
     public const int MaxSurfacesPerOwner = 4;
+
+    /// <summary>How long the engine may take to open its remote control once it runs.</summary>
+    public static readonly TimeSpan RemoteControlTimeout = TimeSpan.FromSeconds(10);
 }

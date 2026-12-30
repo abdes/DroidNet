@@ -4,39 +4,39 @@
 
 using System.Text.Json.Nodes;
 
-namespace Oxygen.Editor.Runtime.Player;
+namespace Oxygen.Editor.Runtime.RemoteControl;
 
-/// <summary>A player command failed, or the connection closed before it replied.</summary>
-public sealed class PlayerCommandException : Exception
+/// <summary>A command of an engine failed, or the connection closed before it replied.</summary>
+public sealed class EngineCommandException : Exception
 {
     /// <summary>The code used when the connection closed before the reply.</summary>
     public const int ConnectionClosedCode = -1;
 
-    /// <summary>Initializes a new instance of the <see cref="PlayerCommandException"/> class.</summary>
-    public PlayerCommandException()
+    /// <summary>Initializes a new instance of the <see cref="EngineCommandException"/> class.</summary>
+    public EngineCommandException()
     {
     }
 
-    /// <summary>Initializes a new instance of the <see cref="PlayerCommandException"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="EngineCommandException"/> class.</summary>
     /// <param name="message">The failure.</param>
-    public PlayerCommandException(string message)
+    public EngineCommandException(string message)
         : base(message)
     {
     }
 
-    /// <summary>Initializes a new instance of the <see cref="PlayerCommandException"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="EngineCommandException"/> class.</summary>
     /// <param name="message">The failure.</param>
     /// <param name="innerException">The cause.</param>
-    public PlayerCommandException(string message, Exception innerException)
+    public EngineCommandException(string message, Exception innerException)
         : base(message, innerException)
     {
     }
 
-    /// <summary>Initializes a new instance of the <see cref="PlayerCommandException"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="EngineCommandException"/> class.</summary>
     /// <param name="code">The JSON-RPC error code.</param>
     /// <param name="message">The failure the command reported.</param>
     /// <param name="data">The command's error data, such as its output and scene issues.</param>
-    public PlayerCommandException(int code, string message, JsonNode? data)
+    public EngineCommandException(int code, string message, JsonNode? data)
         : base(message)
     {
         this.Code = code;

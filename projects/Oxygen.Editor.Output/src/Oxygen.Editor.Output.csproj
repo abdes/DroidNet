@@ -7,7 +7,7 @@
         <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Output</Title>
-        <Description>The Output panel: the editor's log and the player's, over the output buffer.</Description>
+        <Description>The Output panel: the editor's log, the player's, and the lines typed for an engine with their answers, over the output buffer.</Description>
         <PackageTags>oxygen;gameengine</PackageTags>
         <RootNamespace>Oxygen.Editor.Output</RootNamespace>
         <AssemblyName>$(MSBuildProjectName)</AssemblyName>

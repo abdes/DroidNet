@@ -3,6 +3,7 @@
     x:Class="Oxygen.Editor.Shell.Documents.DocumentAreaView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:DroidNet.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -14,58 +15,37 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <InfoBar
-            x:Name="MissingOnDiskBar"
+        <controls:Banner
             Title="File missing on disk"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.IsActiveDocumentMissingOnDisk, Mode=OneWay}"
+            ActionCommand="{x:Bind ViewModel.SaveActiveDocumentCommand}"
+            ActionLabel="Save"
+            AutomationProperties.AutomationId="MissingOnDisk"
             Message="{x:Bind ViewModel.MissingOnDiskNotice, Mode=OneWay}"
-            Severity="Warning">
-            <InfoBar.Content>
-                <StackPanel
-                    Margin="0,0,0,12"
-                    Orientation="Horizontal"
-                    Spacing="8">
-                    <Button
-                        AutomationProperties.AutomationId="MissingOnDiskSave"
-                        Command="{x:Bind ViewModel.SaveActiveDocumentCommand}"
-                        Content="Save" />
-                    <Button
-                        AutomationProperties.AutomationId="MissingOnDiskClose"
-                        Command="{x:Bind ViewModel.CloseActiveDocumentCommand}"
-                        Content="Close" />
-                </StackPanel>
-            </InfoBar.Content>
-        </InfoBar>
+            Severity="Warning"
+            Visibility="{x:Bind ViewModel.IsActiveDocumentMissingOnDisk, Mode=OneWay}">
+            <controls:Banner.More>
+                <MenuFlyout>
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.CloseActiveDocumentCommand}" Text="Close" />
+                </MenuFlyout>
+            </controls:Banner.More>
+        </controls:Banner>
 
-        <InfoBar
-            x:Name="ChangedOnDiskBar"
+        <controls:Banner
             Title="File changed on disk"
             Grid.Row="1"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.IsActiveDocumentChangedOnDisk, Mode=OneWay}"
+            ActionCommand="{x:Bind ViewModel.ReloadActiveDocumentCommand}"
+            ActionLabel="Reload"
+            AutomationProperties.AutomationId="ChangedOnDisk"
             Message="{x:Bind ViewModel.ChangedOnDiskNotice, Mode=OneWay}"
-            Severity="Warning">
-            <InfoBar.Content>
-                <StackPanel
-                    Margin="0,0,0,12"
-                    Orientation="Horizontal"
-                    Spacing="8">
-                    <Button
-                        AutomationProperties.AutomationId="ChangedOnDiskReload"
-                        Command="{x:Bind ViewModel.ReloadActiveDocumentCommand}"
-                        Content="Reload" />
-                    <Button
-                        AutomationProperties.AutomationId="ChangedOnDiskKeepMine"
-                        Command="{x:Bind ViewModel.KeepMineCommand}"
-                        Content="Keep Mine" />
-                    <Button
-                        AutomationProperties.AutomationId="ChangedOnDiskSaveCopy"
-                        Command="{x:Bind ViewModel.SaveActiveDocumentCopyCommand}"
-                        Content="Save a Copy" />
-                </StackPanel>
-            </InfoBar.Content>
-        </InfoBar>
+            Severity="Warning"
+            Visibility="{x:Bind ViewModel.IsActiveDocumentChangedOnDisk, Mode=OneWay}">
+            <controls:Banner.More>
+                <MenuFlyout>
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.KeepMineCommand}" Text="Keep Mine" />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.SaveActiveDocumentCopyCommand}" Text="Save a Copy" />
+                </MenuFlyout>
+            </controls:Banner.More>
+        </controls:Banner>
 
         <ContentControl
             Grid.Row="2"

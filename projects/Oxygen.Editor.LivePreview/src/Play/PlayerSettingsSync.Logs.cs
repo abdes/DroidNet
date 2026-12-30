@@ -6,9 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
-/// <summary>
-///     Logging helpers for <see cref="PlayerSettingsSync"/>.
-/// </summary>
+/// <content>Logs settings that the player did not apply.</content>
 internal sealed partial class PlayerSettingsSync
 {
     [LoggerMessage(

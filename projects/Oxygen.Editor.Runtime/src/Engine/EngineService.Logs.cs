@@ -4,10 +4,11 @@
 
 using Microsoft.Extensions.Logging;
 using Oxygen.Managed.Core;
+using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Logging helpers for <see cref="EngineService"/>.</summary>
+/// <content>Logs engine runs, settings, and requests for surfaces and views.</content>
 public sealed partial class EngineService
 {
     [LoggerMessage(
@@ -69,8 +70,23 @@ public sealed partial class EngineService
         Message = "Engine run {RunId} terminated unexpectedly: {Reason}")]
     private static partial void LogLoopTerminated(ILogger logger, Guid runId, string reason, Exception? exception);
 
-    private void LogLoopTerminated(Guid runId, string reason, Exception? exception)
-        => LogLoopTerminated(this.logger, runId, reason, exception);
+    [LoggerMessage(
+        SkipEnabledCheck = true,
+        Level = LogLevel.Warning,
+        Message = "Engine run {RunId} has ended: {Reason}")]
+    private static partial void LogLoopStopped(ILogger logger, Guid runId, string reason);
+
+    private void LogLoopEnded(Guid runId, OperationResult result, Exception? exception)
+    {
+        if (result.Severity == DiagnosticSeverity.Warning)
+        {
+            LogLoopStopped(this.logger, runId, result.Message);
+        }
+        else
+        {
+            LogLoopTerminated(this.logger, runId, result.Message, exception);
+        }
+    }
 
     [LoggerMessage(
         SkipEnabledCheck = true,
@@ -257,6 +273,24 @@ public sealed partial class EngineService
     [System.Diagnostics.Conditional("DEBUG")]
     private void LogSetViewCameraControlMode(RuntimeViewId viewId, CameraControlMode mode)
         => LogSetViewCameraControlMode(this.logger, viewId.Value, mode);
+
+    [LoggerMessage(
+        SkipEnabledCheck = true,
+        Level = LogLevel.Information,
+        Message = "The engine takes commands.")]
+    private static partial void LogCommandsConnected(ILogger logger);
+
+    private void LogCommandsConnected()
+        => LogCommandsConnected(this.logger);
+
+    [LoggerMessage(
+        SkipEnabledCheck = true,
+        Level = LogLevel.Warning,
+        Message = "The engine runs, but takes no commands.")]
+    private static partial void LogCommandsUnavailable(ILogger logger, Exception exception);
+
+    private void LogCommandsUnavailable(Exception exception)
+        => LogCommandsUnavailable(this.logger, exception);
 
     [LoggerMessage(
         SkipEnabledCheck = true,

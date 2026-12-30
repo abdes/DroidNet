@@ -5,6 +5,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using DroidNet.Aura.Dialogs;
 using DroidNet.Documents;
 using DroidNet.Hosting.WinUI;
@@ -89,7 +90,7 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
 
     // The document that edits the active scene; selection and scene lifetime messages name it.
     private DocumentId? activeDocumentId;
-    private int pendingLiveSyncEditCount;
+    private bool isPendingLiveSyncNoticeDismissed;
 
     // The classified row-kind context of the latest selection: the node list alone cannot say
     // whether the author selected the root, folders, or a mixed batch.
@@ -337,25 +338,22 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
     /// <summary>
     /// Gets the number of scene property edits buffered until the runtime can replay them.
     /// </summary>
-    public int PendingLiveSyncEditCount
-    {
-        get => this.pendingLiveSyncEditCount;
-        private set
-        {
-            if (!this.SetProperty(ref this.pendingLiveSyncEditCount, value))
-            {
-                return;
-            }
-
-            this.OnPropertyChanged(nameof(this.HasPendingLiveSyncEdits));
-            this.OnPropertyChanged(nameof(this.PendingLiveSyncMessage));
-        }
-    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingLiveSyncEdits))]
+    [NotifyPropertyChangedFor(nameof(PendingLiveSyncMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowsPendingLiveSyncNotice))]
+    public partial int PendingLiveSyncEditCount { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether the editor should show the pending live-sync banner.
+    /// Gets a value indicating whether edits wait for the runtime.
     /// </summary>
     public bool HasPendingLiveSyncEdits => this.PendingLiveSyncEditCount > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether the pending live-sync banner shows. A dismissed one comes back when the number of
+    /// waiting edits changes.
+    /// </summary>
+    public bool ShowsPendingLiveSyncNotice => this.HasPendingLiveSyncEdits && !this.isPendingLiveSyncNoticeDismissed;
 
     /// <summary>
     /// Gets the title displayed in the pending live-sync banner.
@@ -473,6 +471,19 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
     internal Task RedoAsync() => this.AuthoringOf() is { } authoring ? authoring.RedoAsync() : Task.CompletedTask;
 
     // Shows the current nodes: follows their property changes, and shows the sections that apply to them.
+    partial void OnPendingLiveSyncEditCountChanged(int value)
+    {
+        _ = value;
+        this.isPendingLiveSyncNoticeDismissed = false;
+    }
+
+    [RelayCommand]
+    private void DismissPendingLiveSyncNotice()
+    {
+        this.isPendingLiveSyncNoticeDismissed = true;
+        this.OnPropertyChanged(nameof(this.ShowsPendingLiveSyncNotice));
+    }
+
     private void ShowItems()
     {
         this.ObserveNodes(this.items);
@@ -572,7 +583,7 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
         this.ReconcileComponentFilters();
         if (this.selectedComponentType is { } selected)
         {
-            keysToCheck.IntersectWith([selected]);
+            keysToCheck.IntersectWith((Type[])[selected]);
         }
 
         if (this.items.Count == 0 || this.ShowsModelCard)
@@ -628,7 +639,7 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
 
     // Ctrl+B's navigation: the Content Explorer shows and selects the asset.
     private async Task RevealAssetAsync(AssetPath asset)
-        => _ = await this.assetReveal.RevealAsync([asset]).ConfigureAwait(true);
+        => _ = await this.assetReveal.RevealAsync((AssetPath[])[asset]).ConfigureAwait(true);
 
     // Selects a node of the inspected scene, such as the ancestor an inherited node flag comes from.
     private void SelectNode(NodeId nodeId)
@@ -639,7 +650,7 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
             return;
         }
 
-        this.sceneSelectionService.SetSelection(documentId, [NodeReference.To(node.Id)], InspectorSelectionSource);
+        this.sceneSelectionService.SetSelection(documentId, (NodeReference[])[NodeReference.To(node.Id)], InspectorSelectionSource);
     }
 
     private async Task InspectAtmosphereSource(NodeId nodeId)
@@ -658,7 +669,7 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
         // The Explorer reveals and focuses the row for a selection written by this source; the selection may reach the
         // inspector later, through its dispatcher.
         this.pendingAtmosphereSource = node.Id;
-        this.sceneSelectionService.SetSelection(documentId, [NodeReference.To(node.Id)], InspectorSelectionSource);
+        this.sceneSelectionService.SetSelection(documentId, (NodeReference[])[NodeReference.To(node.Id)], InspectorSelectionSource);
         this.ApplyPendingAtmosphereFilter();
     }
 
@@ -707,7 +718,6 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
         {
             return;
         }
-
 
         // A fresh document session hydrates the authoritative typed context for that
         // document: a folder selection reopens as the grouping summary, not scene properties.

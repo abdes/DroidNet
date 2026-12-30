@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Project Sdk="MSTest.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
+        <RootNamespace>Oxygen.Editor.Console.Unit.Tests</RootNamespace>
+        <AssemblyName>$(MSBuildProjectName)</AssemblyName>
+        <DroidNetTestTier>Unit</DroidNetTestTier>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/Oxygen.Editor.Console.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Runtime/testing/Oxygen.Editor.Runtime.Testing.csproj" />
+    </ItemGroup>
+
+</Project>

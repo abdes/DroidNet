@@ -6,7 +6,7 @@ using System.ComponentModel;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Engine-wide presentation and logging settings applied to the running native session.</summary>
+/// <content>Applies the settings that concern the whole engine to the running session.</content>
 public sealed partial class EngineService
 {
     /// <inheritdoc/>

@@ -6,6 +6,7 @@ using DroidNet.Config;
 using DroidNet.Documents;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.World;
@@ -18,6 +19,7 @@ namespace Oxygen.Editor.Viewports;
 /// selection in the engine's views, without reaching the engine themselves.
 /// </summary>
 /// <param name="engine">The embedded engine, whose views the viewports draw.</param>
+/// <param name="preview">Tells when the engine shows a document's scene, which is when it can draw it.</param>
 /// <param name="previewSettings">The project's preview preferences, which the toolbar's Settings flyout edits.</param>
 /// <param name="engineSettings">The engine's startup settings, whose log verbosity the Settings flyout edits.</param>
 /// <param name="operationResults">Publishes what the engine refuses or fails.</param>
@@ -25,6 +27,7 @@ namespace Oxygen.Editor.Viewports;
 /// <param name="loggerFactory">The optional logger factory.</param>
 public sealed partial class ViewportServices(
     IEngineService engine,
+    IScenePreview preview,
     PreviewSettingsService previewSettings,
     ISettingsService<IEngineStartupSettings> engineSettings,
     IOperationResultPublisher operationResults,
@@ -37,7 +40,7 @@ public sealed partial class ViewportServices(
     /// <param name="document">The document whose scene the viewport draws.</param>
     /// <returns>The viewport's view model; its owner disposes it.</returns>
     public ViewportViewModel CreateViewport(DocumentId document)
-        => new(document, engine, operationResults, statusReducer, loggerFactory);
+        => new(document, engine, operationResults, statusReducer, loggerFactory, preview);
 
     /// <summary>Creates what the toolbar's Settings flyout edits: the preview preferences, shared by every editor.</summary>
     /// <returns>The flyout's view model.</returns>

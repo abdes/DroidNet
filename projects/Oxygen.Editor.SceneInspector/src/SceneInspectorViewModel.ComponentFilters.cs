@@ -10,7 +10,7 @@ using Oxygen.Editor.World.Components;
 
 namespace Oxygen.Editor.SceneInspector;
 
-/// <summary>Owns component filtering without changing authored selection or properties.</summary>
+/// <content>Limits the panel to the sections of one component.</content>
 public sealed partial class SceneInspectorViewModel
 {
     private readonly HashSet<ComponentPropertyEditor> boundEditors = [];
@@ -39,7 +39,8 @@ public sealed partial class SceneInspectorViewModel
 
     /// <summary>Gets the explanation shown instead of an empty property pane.</summary>
     public string UnavailableComponentEditorMessage => this.HasUnavailableComponentEditor
-        ? $"A property editor is not available for {ComponentLabel(this.selectedComponentType!)} yet." : string.Empty;
+        ? $"A property editor is not available for {ComponentLabel(this.selectedComponentType!)} yet."
+        : string.Empty;
 
     /// <summary>Selects a component type, toggling an already selected type back to All.</summary>
     /// <param name="componentType">The component type, or null to show all components.</param>
@@ -152,10 +153,12 @@ public sealed partial class SceneInspectorViewModel
 
             var presentCount = this.items.Count(node => node.Components.Any(component => component.GetType() == type));
             option.IsAvailable = presentCount == this.items.Count;
-            option.UnavailableReason = !option.IsAvailable ? "This component is not present on every selected node."
-                : !this.propertyEditorFactories.ContainsKey(type) ? "A property editor is not available for this component yet." : string.Empty;
-            option.StatusLabel = !option.IsAvailable ? string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{presentCount}/{this.items.Count}")
-                : !this.propertyEditorFactories.ContainsKey(type) ? "No editor" : string.Empty;
+            (option.UnavailableReason, option.StatusLabel) = (option.IsAvailable, HasEditor: this.propertyEditorFactories.ContainsKey(type)) switch
+            {
+                (false, _) => ("This component is not present on every selected node.", string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{presentCount}/{this.items.Count}")),
+                (_, false) => ("A property editor is not available for this component yet.", "No editor"),
+                _ => (string.Empty, string.Empty),
+            };
         }
 
         this.SetComponentFilter(this.ComponentFilters.Any(option => option.ComponentType == selectedType && option.IsAvailable) ? selectedType : null);

@@ -216,7 +216,7 @@ They are listed in the order of work. The ones of the engine are in its
 | 39    | #99   | Inspector unit strings are hard-coded and disagree with the schema                                                                                      |
 | 40    | #31   | No editor UI for console commands and CVars                                                                                                             |
 | 44    | #91   | No activity, clipboard and drag services, context-menu contributions or per-window dialogs                                                              |
-| 45    | #92   | No notifications: failures shown only in Output go unnoticed                                                                                            |
+| 45    | #92   | No notifications: failures shown only in Output go unnoticed. Replace every banner whose action is "Toast me!" by a toast                               |
 | 46    | #89   | Window kinds are keyed registrations; no presets or layout store                                                                                        |
 | 47    | #90   | Documents and panels open only in the requesting window                                                                                                 |
 | 48    | #88   | Panels cannot leave the workspace window                                                                                                                |
