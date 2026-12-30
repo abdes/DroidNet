@@ -3,7 +3,7 @@
 - **Purpose:** How a script that is saved gets into the running game.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-23
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -157,10 +157,6 @@ The code departs from this design in these places:
 - **A file that is created is not noticed (S7).** The crane starts only when the
   file is saved a second time
   ([#244](https://github.com/abdes/DroidNet/issues/244)).
-- **Scripts that a script has put on a node are mixed up.** If the file of one
-  is saved, all of them get its code
-  ([more about them](script-instances.md#what-is-not-so-yet))
-  ([#240](https://github.com/abdes/DroidNet/issues/240)).
 
 ## Decisions
 

@@ -269,6 +269,10 @@ public:
   {
     return looks_.Last();
   }
+  [[nodiscard]] auto GetEffectRevision() const noexcept -> EffectRevision
+  {
+    return effects_.Last();
+  }
   [[nodiscard]] auto GetPlaceRevision() const noexcept -> PlaceRevision
   {
     return places_.Last();
@@ -741,6 +745,8 @@ private:
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::LookChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
+    detail::EffectChange change) -> void;
+  auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     const detail::LightChange& change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     const detail::SlotChange& change) -> void;
@@ -762,6 +768,7 @@ private:
   auto UpdatePlaces(const LiveNode& changed) -> void;
   auto CountNoted(const LiveNode& node) -> void;
   auto CountLook(SceneNodeImpl& node) -> void;
+  auto CountEffect(SceneNodeImpl& node) -> void;
   auto CountPlace(SceneNodeImpl& node) -> void;
   auto CountStart(SceneNodeImpl& node) -> void;
   auto CountLight(SceneNodeImpl& node) -> void;
@@ -800,6 +807,7 @@ private:
   std::vector<LiveNode> waiting_nodes_;
 
   detail::RevisionCounter<LookRevision> looks_;
+  detail::RevisionCounter<EffectRevision> effects_;
   detail::RevisionCounter<PlaceRevision> places_;
   detail::RevisionCounter<StartRevision> starts_;
   detail::CountersByType<LightRevision> lights_;

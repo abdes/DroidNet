@@ -36,7 +36,6 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local log = oxygen.log
 local omath = oxygen.math
 local scene = oxygen.scene
@@ -45,7 +44,7 @@ local scene = oxygen.scene
 -- count, not from a sum, so the picture after a round is the one before it.
 local FRAMES_PER_ROUND = 120
 local METRES_PER_PIXEL = 0.01
-local MARKER_PLACE = omath.vec3(0.0, 0.0, 2.6)
+local MARKER_PLACE = vector.create(0.0, 0.0, 2.6)
 local MARKER_SIZE = 0.4
 local GROWTH_PER_NOTCH = 0.25
 
@@ -53,32 +52,28 @@ local function say(text)
   log.info("[validation] " .. text)
 end
 
-local function on_pressed(action, handler)
-  input.on_action(action, input.edges.triggered, handler)
-end
-
 local function place_marker(self)
   local size = MARKER_SIZE * (1.0 + GROWTH_PER_NOTCH * self.notches)
-  self.params.marker:set_local_position(omath.vec3(
+  self.params.marker.local_position = vector.create(
     MARKER_PLACE.x + self.drag_x * METRES_PER_PIXEL, MARKER_PLACE.y,
-    MARKER_PLACE.z - self.drag_y * METRES_PER_PIXEL))
-  self.params.marker:set_local_scale(omath.vec3(size, size, size))
+    MARKER_PLACE.z - self.drag_y * METRES_PER_PIXEL)
+  self.params.marker.local_scale = vector.create(size, size, size)
 end
 
 local function change_camera(self)
   self.is_at_side = not self.is_at_side
   local camera = self.is_at_side and self.params.side_camera
     or self.params.front_camera
-  if scene.set_active_camera(camera) then
-    say("camera " .. camera:get_name())
+  if scene:set_active_camera(camera) then
+    say("camera " .. camera.name)
   end
 end
 
 local function set_menu(self, open)
   local from = open and self.params.play_context or self.params.menu_context
   local to = open and self.params.menu_context or self.params.play_context
-  input.deactivate_context(from)
-  if input.activate_context(to) then
+  from:deactivate()
+  if to:activate() then
     say(open and "menu open" or "menu closed")
   end
 end
@@ -90,34 +85,35 @@ function script.on_start(self)
   self.drag_x, self.drag_y, self.notches = 0.0, 0.0, 0.0
   place_marker(self)
 
-  on_pressed(self.params.change_camera, function() change_camera(self) end)
-  on_pressed(self.params.open_menu, function() set_menu(self, true) end)
-  on_pressed(self.params.close_menu, function() set_menu(self, false) end)
-  on_pressed(self.params.turn, function()
+  local params = self.params
+  params.change_camera:on("triggered", function() change_camera(self) end)
+  params.open_menu:on("triggered", function() set_menu(self, true) end)
+  params.close_menu:on("triggered", function() set_menu(self, false) end)
+  params.turn:on("triggered", function()
     self.is_turning = not self.is_turning
     say(self.is_turning and "turning" or "not turning")
   end)
-  on_pressed(self.params.left_button, function() say("left button") end)
-  on_pressed(self.params.middle_button, function() say("middle button") end)
+  params.left_button:on("triggered", function() say("left button") end)
+  params.middle_button:on("triggered", function() say("middle button") end)
   say("ready")
 end
 
 function script.on_gameplay(self, _dt_seconds)
   if self.is_turning then
     self.turned_frames = (self.turned_frames + 1) % FRAMES_PER_ROUND
-    self.params.turner:set_local_rotation(omath.quat_from_euler_xyz(0.0, 0.0,
-      self.turned_frames * 2.0 * math.pi / FRAMES_PER_ROUND))
+    self.params.turner.local_rotation = omath.quat_from_euler_xyz(0.0, 0.0,
+      self.turned_frames * 2.0 * math.pi / FRAMES_PER_ROUND)
   end
 
-  local drag = input.value(self.params.drag)
-  if drag ~= nil and (drag.x ~= 0.0 or drag.y ~= 0.0) then
+  local drag = self.params.drag.value
+  if drag.x ~= 0.0 or drag.y ~= 0.0 then
     self.drag_x, self.drag_y = self.drag_x + drag.x, self.drag_y + drag.y
     place_marker(self)
     say(string.format("drag %g %g", drag.x, drag.y))
   end
 
-  local wheel = input.value(self.params.wheel)
-  if wheel ~= nil and wheel ~= 0.0 then
+  local wheel = self.params.wheel.value
+  if wheel ~= 0.0 then
     self.notches = self.notches + wheel
     place_marker(self)
     say(string.format("wheel %g", wheel))

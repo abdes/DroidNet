@@ -21,6 +21,7 @@
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
 #include <Oxygen/Scene/Types/Revisions.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Scene/api_export.h>
 
 namespace oxygen::data {
@@ -74,6 +75,16 @@ public:
     -> void
   {
     look_revision_ = revision;
+  }
+  //! Another one when an effect changes, and nothing else of the look.
+  [[nodiscard]] auto GetEffectRevision() const noexcept -> EffectRevision
+  {
+    return effect_revision_;
+  }
+  auto SetEffectRevision(
+    WriteKey /*key*/, const EffectRevision revision) noexcept -> void
+  {
+    effect_revision_ = revision;
   }
   [[nodiscard]] auto GetPlaceRevision() const noexcept -> PlaceRevision
   {
@@ -179,6 +190,18 @@ public:
   OXGN_SCN_API auto ClearCastsShadowsOverride(
     WriteKey key, data::SurfaceId surface) noexcept -> WriteResult<LookChange>;
 
+  //! Lays an effect over the material of `surface`. It stays when the surface
+  //! gets another material.
+  OXGN_SCN_API auto SetEffect(WriteKey key, data::SurfaceId surface,
+    const SurfaceEffect& effect) -> WriteResult<EffectChange>;
+  //! Empty when the geometry does not declare the surface.
+  OXGN_SCN_NDAPI auto GetEffect(data::SurfaceId surface) const noexcept
+    -> std::optional<SurfaceEffect>;
+  //! The effect of the surface bound to the submesh. The neutral one for a
+  //! submesh the geometry does not have.
+  OXGN_SCN_NDAPI auto GetSubmeshEffect(data::LodIndex lod,
+    data::SubmeshIndex submesh) const noexcept -> SurfaceEffect;
+
   //! Whether the surface bound to the submesh is visible; false for a submesh
   //! the geometry does not have.
   OXGN_SCN_NDAPI auto IsSubmeshVisible(
@@ -204,6 +227,7 @@ public:
     auto copy = std::make_unique<RenderableComponent>(*this);
     // The scene of the copy counts anew.
     copy->look_revision_ = {};
+    copy->effect_revision_ = {};
     copy->place_revision_ = {};
     copy->start_revision_ = {};
     return copy;
@@ -235,6 +259,7 @@ private:
     std::shared_ptr<const data::MaterialAsset> material;
     std::optional<bool> visible;
     std::optional<bool> casts_shadows;
+    SurfaceEffect effect;
   };
 
   //! What drawing reads for one submesh, resolved from its surface.
@@ -242,6 +267,7 @@ private:
     bool visible { true };
     bool casts_shadows { true };
     std::shared_ptr<const data::MaterialAsset> override_material;
+    SurfaceEffect effect;
   };
 
   void RebuildLocalBoundsCache();
@@ -256,12 +282,17 @@ private:
   [[nodiscard]] auto FindSubmeshState(
     data::LodIndex lod, data::SubmeshIndex submesh) const noexcept
     -> observer_ptr<const SubmeshState>;
-  //! Gives one of the overrides of a surface another value.
-  template <typename Value>
+  //! Where the surface is in the inventory. Empty when it is not.
+  [[nodiscard]] auto IndexOf(data::SurfaceId surface) const noexcept
+    -> std::optional<std::size_t>;
+  //! Gives one of the overrides of a surface another value. The scene notes it
+  //! as `Noted`.
+  template <typename Noted, typename Value>
   auto Override(data::SurfaceId surface, Value SurfaceOverrides::* which,
-    Value value) noexcept -> WriteResult<LookChange>;
+    Value value) noexcept -> WriteResult<Noted>;
 
   LookRevision look_revision_;
+  EffectRevision effect_revision_;
   PlaceRevision place_revision_;
   StartRevision start_revision_;
 

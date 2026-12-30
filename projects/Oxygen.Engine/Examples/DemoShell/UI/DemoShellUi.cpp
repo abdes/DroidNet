@@ -122,11 +122,13 @@ struct DemoShellUi::Impl {
       Register(camera_panel);
     }
 
-    if (panel_config.content_loader && content_settings && file_browser) {
+    if (panel_config.cooked_content && content_settings && file_browser) {
       const auto asset_loader = engine ? engine->GetAssetLoader()
                                        : observer_ptr<content::IAssetLoader> {};
       content_vm = std::make_shared<ContentVm>(
         content_settings, file_browser, asset_loader);
+    }
+    if (panel_config.content_loader && content_vm) {
       content_panel = std::make_shared<ContentLoaderPanel>(
         observer_ptr { content_vm.get() }, commands);
       Register(content_panel);

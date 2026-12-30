@@ -95,6 +95,7 @@ set(
   "Types/Frame.h"
   "Types/Frustum.h"
   "Types/PostProcess.h"
+  "Types/Ray.h"
   "Types/ResolvedView.h"
   "Types/Scissors.h"
   "Types/ShaderRequestRules.h"

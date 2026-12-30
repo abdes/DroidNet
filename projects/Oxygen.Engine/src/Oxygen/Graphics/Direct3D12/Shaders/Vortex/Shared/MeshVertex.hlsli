@@ -50,7 +50,7 @@ static inline uint ResolveDrawIndex(uint start_instance, uint instance_id)
 
 static uint ResolveVertexIndex(DrawRow draw, uint vertex_id)
 {
-    if (draw.is_indexed == 0u) {
+    if (draw.index_count == 0u) {
         return vertex_id + (uint)draw.base_vertex;
     }
     Buffer<uint> indices = ResourceDescriptorHeap[draw.index_buffer_index];

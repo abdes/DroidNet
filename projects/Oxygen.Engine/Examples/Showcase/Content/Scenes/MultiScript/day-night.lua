@@ -34,28 +34,24 @@ local function find_sun_node()
   if valid(cached_sun_node) then
     return cached_sun_node
   end
-  cached_sun_node = scene.find_one("**/Sun")
+  cached_sun_node = scene:query("**/Sun"):first()
   return cached_sun_node
 end
 
-local function apply_sun_node_settings(sun_node, azimuth_deg, elevation_deg, color_rgb, lux)
+local function apply_sun_node_settings(sun_node, azimuth_deg, elevation_deg, color_rgb, lux, shines)
   if not valid(sun_node) then
     return
   end
 
-  local values = {
+  local sun = sun_node.light or sun_node:attach_directional_light()
+  local accepted = sun ~= nil and sun:set({
+    affects_world = shines,
     casts_shadows = true,
     atmosphere_light_slot = "primary",
     intensity_lux = lux,
     color_rgb = color_rgb,
     angular_size_radians = 0.00935,
-  }
-  local accepted
-  if sun_node:has_light() then
-    accepted = sun_node:light_update(values)
-  else
-    accepted = sun_node:attach_directional_light(values)
-  end
+  })
   if not accepted then
     log.error("Day-night light update rejected")
     return
@@ -65,15 +61,11 @@ local function apply_sun_node_settings(sun_node, azimuth_deg, elevation_deg, col
   -- tilts that ray down, so the sun stands above the horizon.
   local pitch = math.rad(elevation_deg)
   local yaw = math.rad(azimuth_deg)
-  sun_node:set_local_rotation(omath.quat_from_euler_xyz(pitch, 0.0, yaw))
+  sun_node.local_rotation = omath.quat_from_euler_xyz(pitch, 0.0, yaw)
 end
 
 local function apply_environment_settings(azimuth_deg, elevation_deg, color_rgb, lux, day01, sun_disk_enabled)
-  local env = scene.ensure_environment()
-  if env == nil then
-    return
-  end
-
+  local env = scene.environment
   local sky_atmo = env:ensure_sky_atmosphere()
   if sky_atmo ~= nil then
     sky_atmo:set({ sun_disk_enabled = sun_disk_enabled })
@@ -82,7 +74,7 @@ local function apply_environment_settings(azimuth_deg, elevation_deg, color_rgb,
   local clouds = env:ensure_clouds()
   if clouds ~= nil then
     local coverage = lerp(0.22, 0.48, 0.5 + 0.5 * math.sin((elapsed_seconds * 0.17) + 0.35))
-    local wind_dir = omath.vec3(math.cos(elapsed_seconds * 0.07), math.sin(elapsed_seconds * 0.07), 0.0)
+    local wind_dir = vector.create(math.cos(elapsed_seconds * 0.07), math.sin(elapsed_seconds * 0.07), 0.0)
     clouds:set({
       coverage = coverage,
       wind_direction_ws = wind_dir,
@@ -119,15 +111,13 @@ function script.on_gameplay(self, dt_seconds)
   local color_r = lerp(0.24, warm_r, day01)
   local color_g = lerp(0.32, warm_g, day01)
   local color_b = lerp(0.55, warm_b, day01)
-  local color_rgb = omath.vec3(color_r, color_g, color_b)
+  local color_rgb = vector.create(color_r, color_g, color_b)
 
   local lux = lerp(0.001, 25000.0, sun_above_horizon * sun_above_horizon)
 
   local sun_node = find_sun_node()
-  if valid(sun_node) then
-    sun_node:light_set_affects_world(sun_above_horizon > 0.01)
-  end
-  apply_sun_node_settings(sun_node, azimuth_deg, elevation_deg, color_rgb, lux)
+  apply_sun_node_settings(sun_node, azimuth_deg, elevation_deg, color_rgb, lux,
+    sun_above_horizon > 0.01)
   apply_environment_settings(
     azimuth_deg, elevation_deg, color_rgb, lux, day01, sun_disk_enabled)
 end

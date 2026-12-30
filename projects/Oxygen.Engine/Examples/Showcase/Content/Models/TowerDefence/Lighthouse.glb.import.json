@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Lighthouse.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c14e-e5df-7000-9a91-bc5f9eb51500",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Joint",
+            "surface_id": "c7583456-def7-919b-156e-c5215d125863"
+          },
+          {
+            "declaration_key": "Red",
+            "surface_id": "32e50c82-40c6-2f1e-0fd2-a80a8fb121ee"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "624a627f-69f8-ccdb-0d59-6c087f287f8b"
+          },
+          {
+            "declaration_key": "White",
+            "surface_id": "c816a4c3-bb47-bec3-fa87-e4869ceb022e"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "6d60a04e-159a-4f38-6c8e-133e441ea000"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "2e72abb0-0390-ea2d-c136-7e19c726ab45"
+          }
+        ],
+        "geometry_asset_key": "284e1b03-6768-739e-e219-1e0d514ac6f4",
+        "layout_revision": "adf0b2e11d8768fa312cdc6fc8ce8354d077a202a704d6df614daab01aba3d0e",
+        "source_geometry_anchor": "Building",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "4b2ddb36-320d-8727-2e44-3de0d3d73ec5",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "624a627f-69f8-ccdb-0d59-6c087f287f8b"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "f910f819-5bd8-d31b-0060-8fd55f963129",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "White",
+            "surface_id": "c816a4c3-bb47-bec3-fa87-e4869ceb022e"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "58487f91-4cb3-aace-fb46-1ee82cbd69fb",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Red",
+            "surface_id": "32e50c82-40c6-2f1e-0fd2-a80a8fb121ee"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "3afa8bba-d06a-ed3f-4d4a-3d33e46c8340",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "c7583456-def7-919b-156e-c5215d125863"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "4284bdbc-8478-0d08-3ad5-ff6ed267f449",
+                "lod_index": 0,
+                "submesh_index": 4
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "2e72abb0-0390-ea2d-c136-7e19c726ab45"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "88fc3c32-d52e-e02f-9865-07462b19216f",
+                "lod_index": 0,
+                "submesh_index": 5
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "6d60a04e-159a-4f38-6c8e-133e441ea000"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Flame",
+            "surface_id": "9a027d52-dc6f-90e1-0245-321ab08a814e"
+          }
+        ],
+        "geometry_asset_key": "7df01ada-5d15-f601-b3be-9b1ca79c14bb",
+        "layout_revision": "26d97296735fb395324ef7854b07f97014d8def6ce57fa212161b00bbb623de1",
+        "source_geometry_anchor": "Lamp",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "b593cd82-b4ee-20c0-4ff3-3f6fff0236f1",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Flame",
+            "surface_id": "9a027d52-dc6f-90e1-0245-321ab08a814e"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Lighthouse",
+      "node_id": "c54ef718-7e41-8e37-8332-dab9b9e25971"
+    },
+    {
+      "anchor": "Lighthouse/Building",
+      "node_id": "bc68348e-4447-3450-b7ed-1c954747239c"
+    },
+    {
+      "anchor": "Lighthouse/Lamp",
+      "node_id": "0445cff5-800a-fcea-eb1e-597e3e411475"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 177716,
+    "sha256": "95e445b41e9d8865a0c71c6b663d2f6e43f2bf95780aa179ce81ec3a48edfad9",
+    "files": []
+  }
+}

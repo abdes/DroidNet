@@ -116,6 +116,11 @@ sequenceDiagram
   frame that their triggers accept: `GetValue()` is the whole-frame delta, at
   any frame rate. Rejected input never reaches the value: a look gated by a
   right-button chord reads zero while the button is up.
+- **The mouse.** `InputSnapshot::GetMouse()` says where it is in its window,
+  until it leaves, and whether a UI layer has it. What a UI layer takes never
+  reaches an action. It arrives as a `MouseOverUiEvent`, which only says where
+  the mouse is. Which UI it is makes no difference: it is whoever answers
+  `Platform::RegisterUiEventFilter`.
 - **Context deactivation.** `DeactivateMappingContext` stops routing at once and
   cancels the context's active bindings at the start of the next `kInput`, so
   the Canceled edge is visible to gameplay. `RemoveMappingContext` cancels

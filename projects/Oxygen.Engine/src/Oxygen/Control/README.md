@@ -31,6 +31,18 @@ object a line:
 {"jsonrpc":"2.0","id":4,"method":"ngin.step","params":{"frames":3}}
 ```
 
+A program in which people type does not have to understand what they type:
+`cmd.run` takes the line, and answers with what each of its commands has said.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "cmd.run",
+  "params": { "line": "ngin.pause; gfx.vsync false" }
+}
+```
+
 With `json`, answers have their values in `data`. Without it, they have their
 text in `output`. A command that has nothing to tell answers with neither.
 

@@ -23,6 +23,8 @@ struct DrawTraits {
   //! Whether its place turns it into its mirror image.
   bool mirrored { false };
   bool is_static { false };
+  //! Whether pixels of it are left out, whatever its material says.
+  bool dissolves { false };
 };
 
 //! The passes that draw a part with this material, and the state that its

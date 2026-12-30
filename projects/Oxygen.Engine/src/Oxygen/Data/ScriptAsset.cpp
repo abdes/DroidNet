@@ -10,6 +10,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -86,18 +88,18 @@ auto ToScriptParam(const pak::scripting::ScriptParamRecord& record,
   return std::nullopt;
 }
 
-auto ReadScriptParamDeclarations(const std::span<const std::byte> records,
+auto ReadScriptDeclarations(const std::span<const std::byte> records,
   const pak::scripting::ScriptDataTable& table)
-  -> std::vector<pak::scripting::ScriptParamRecord>
+  -> std::vector<pak::scripting::ScriptDeclarationRecord>
 {
   using pak::scripting::ScriptAssetDesc;
-  using pak::scripting::ScriptParamRecord;
+  using pak::scripting::ScriptDeclarationRecord;
 
-  auto declarations = std::vector<ScriptParamRecord> {};
+  auto declarations = std::vector<ScriptDeclarationRecord> {};
   if (table.count == 0U) {
     if (table.offset != 0U) {
       throw CookedFormatError(CookedDefect::kInconsistent,
-        "Empty script parameter declarations have nonzero offset");
+        "Empty script declarations have nonzero offset");
     }
     if (records.size() != sizeof(ScriptAssetDesc)) {
       throw CookedFormatError(CookedDefect::kSizeMismatch,
@@ -105,26 +107,25 @@ auto ReadScriptParamDeclarations(const std::span<const std::byte> records,
     }
     return declarations;
   }
-  if (table.entry_size != sizeof(ScriptParamRecord)) {
+  if (table.entry_size != sizeof(ScriptDeclarationRecord)) {
     throw CookedFormatError(CookedDefect::kWrongRowSize,
-      "Script parameter declarations have the wrong entry size");
+      "Script declarations have the wrong entry size");
   }
   if (table.offset < sizeof(ScriptAssetDesc)) {
     throw CookedFormatError(CookedDefect::kOutOfBounds,
-      "Script parameter declarations start inside the descriptor");
+      "Script declarations start inside the descriptor");
   }
-  const auto size = uint64_t { table.count } * sizeof(ScriptParamRecord);
+  const auto size = uint64_t { table.count } * sizeof(ScriptDeclarationRecord);
   const auto fits
     = table.offset <= records.size() && size <= records.size() - table.offset;
   if (!fits) {
     throw CookedFormatError(CookedDefect::kTruncated,
-      "Script parameter declarations run into the string table");
+      "Script declarations run into the string table");
   }
   const auto ends_at_strings = table.offset + size == records.size();
   if (!ends_at_strings) {
     throw CookedFormatError(CookedDefect::kSizeMismatch,
-      "Script parameter declarations do not end where the string table "
-      "starts");
+      "Script declarations do not end where the string table starts");
   }
 
   serio::ReadOnlyMemoryStream stream(
@@ -135,8 +136,75 @@ auto ReadScriptParamDeclarations(const std::span<const std::byte> records,
   for (auto& declaration : declarations) {
     if (!reader.ReadInto(declaration)) {
       throw CookedFormatError(CookedDefect::kInvalidValue,
-        "Script parameter declaration holds values its format does not "
+        "Script declaration holds values its format does not "
         "define");
+    }
+  }
+  return declarations;
+}
+
+auto DecodeScriptDeclarations(
+  const std::span<const pak::scripting::ScriptDeclarationRecord> records,
+  const DescriptorStrings& strings) -> ScriptDeclarations
+{
+  using pak::scripting::ScriptDeclarationRole;
+
+  const auto name_of
+    = [&strings](const pak::scripting::ScriptParamRecord& record) -> auto {
+    const auto name = TryGetScriptParamKey(record, strings);
+    if (!name) {
+      throw std::invalid_argument(
+        "script declaration has an empty or invalid name");
+    }
+    return std::string(*name);
+  };
+  const auto value_of
+    = [&strings](const std::string& name,
+        const pak::scripting::ScriptParamRecord& record) -> ScriptParam {
+    auto value = ToScriptParam(record, strings);
+    if (!value) {
+      throw std::invalid_argument(
+        "script declaration '" + name + "' has an invalid value");
+    }
+    return std::move(*value);
+  };
+
+  auto declarations = ScriptDeclarations {};
+  // The list that the last message is in. Its values follow it.
+  std::vector<ScriptMessage>* messages = nullptr;
+  for (const auto& record : records) {
+    auto name = name_of(record.value);
+    switch (record.role) {
+    case ScriptDeclarationRole::kParameter:
+    case ScriptDeclarationRole::kState: {
+      auto& values = record.role == ScriptDeclarationRole::kState
+        ? declarations.state
+        : declarations.params;
+      auto value = value_of(name, record.value);
+      values.emplace_back(std::move(name), std::move(value));
+      messages = nullptr;
+      break;
+    }
+    case ScriptDeclarationRole::kHears:
+    case ScriptDeclarationRole::kSays:
+      messages = record.role == ScriptDeclarationRole::kHears
+        ? &declarations.hears
+        : &declarations.says;
+      messages->push_back({ .name = std::move(name), .values = {} });
+      break;
+    case ScriptDeclarationRole::kMessageValue: {
+      if (messages == nullptr) {
+        throw std::invalid_argument(
+          "script declaration '" + name + "' belongs to no message");
+      }
+      auto value = value_of(name, record.value);
+      messages->back().values.push_back({
+        .name = std::move(name),
+        .usual = std::move(value),
+        .has_default = record.has_default != 0U,
+      });
+      break;
+    }
     }
   }
   return declarations;
@@ -229,32 +297,54 @@ auto MakeScriptParamRecord(const std::string_view key, const ScriptParam& value,
 static_assert(std::is_trivially_copyable_v<pak::scripting::ScriptAssetDesc>,
   "ScriptAssetDesc must be trivially copyable");
 
+namespace {
+
+  //! Refuses a name that is empty or stands in `items` twice.
+  auto CheckNames(const std::ranges::forward_range auto& items,
+    const std::string_view noun, const auto& name_of) -> void
+  {
+    auto names = std::set<std::string_view> {};
+    for (const auto& item : items) {
+      const std::string_view name = std::invoke(name_of, item);
+      if (name.empty()) {
+        throw std::invalid_argument(
+          "script " + std::string(noun) + " declaration has an empty name");
+      }
+      if (!names.insert(name).second) {
+        throw std::invalid_argument("script " + std::string(noun) + " '"
+          + std::string(name) + "' is declared twice");
+      }
+    }
+  }
+
+} // namespace
+
 ScriptAsset::ScriptAsset(AssetKey asset_key,
-  pak::scripting::ScriptAssetDesc desc, ScriptParameters declared_params,
+  pak::scripting::ScriptAssetDesc desc, ScriptDeclarations declarations,
   std::string external_source_path, SourceOrigin source_origin)
   : Asset(asset_key, source_origin)
   , desc_(desc)
+  , declarations_(std::move(declarations))
   , external_source_path_(std::move(external_source_path))
 {
-  params_.reserve(declared_params.size());
-  for (auto& [key, value] : declared_params) {
-    if (key.empty()) {
-      throw std::invalid_argument(
-        "script parameter declaration has an empty key");
+  const auto first
+    = [](const auto& entry) -> const std::string& { return entry.first; };
+  CheckNames(declarations_.params, "parameter", first);
+  CheckNames(declarations_.state, "state", first);
+  for (const auto* const messages :
+    { &declarations_.hears, &declarations_.says }) {
+    CheckNames(*messages, "message", &ScriptMessage::name);
+    for (const auto& message : *messages) {
+      CheckNames(message.values, "message value", &ScriptMessageValue::name);
     }
-    if (HasParameter(key)) {
-      throw std::invalid_argument(
-        "script parameter '" + key + "' is declared twice");
-    }
-    params_.emplace_back(std::move(key), std::move(value));
   }
 }
 
-auto ScriptAsset::WithDeclarations(ScriptParameters declared_params) const
+auto ScriptAsset::WithDeclarations(ScriptDeclarations declarations) const
   -> std::shared_ptr<ScriptAsset>
 {
   auto asset = std::make_shared<ScriptAsset>(GetAssetKey(), desc_,
-    std::move(declared_params), external_source_path_, GetSourceOrigin());
+    std::move(declarations), external_source_path_, GetSourceOrigin());
   asset->SetAssetName(std::string { GetAssetName() });
   return asset;
 }
@@ -275,9 +365,10 @@ auto ScriptAsset::HasParameter(std::string_view key) const noexcept -> bool
 auto ScriptAsset::TryGetParameter(std::string_view key) const noexcept
   -> std::optional<std::reference_wrapper<const ScriptParam>>
 {
-  const auto it = std::ranges::find(params_, key,
+  const auto& params = declarations_.params;
+  const auto it = std::ranges::find(params, key,
     [](const auto& entry) -> std::string_view { return entry.first; });
-  if (it != params_.end()) {
+  if (it != params.end()) {
     return std::cref(it->second);
   }
   return std::nullopt;

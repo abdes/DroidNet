@@ -112,11 +112,11 @@ namespace {
     },
     {
       .code = DiagnosticCode::kParamNotDeclared,
-      .title = "a parameter is not declared with `oxygen.param`",
+      .title = "a value is not declared with `oxygen.param`",
       .explanation
-      = "Each entry of `params` must be written `name = "
-        "oxygen.param.<type> { ... }` so its type is known without running "
-        "the script.",
+      = "Each entry of `params` and `state`, and each value of a message, must "
+        "be written `name = oxygen.param.<type> { ... }` so its type is known "
+        "without running the script.",
     },
     {
       .code = DiagnosticCode::kUnknownParamType,
@@ -127,10 +127,10 @@ namespace {
     },
     {
       .code = DiagnosticCode::kDuplicateParam,
-      .title = "a parameter is declared twice",
+      .title = "a name is declared twice",
       .explanation
-      = "Each parameter name appears once in `params`. Remove or rename one of "
-        "them.",
+      = "Each name appears once in its part of the declaration. Remove or "
+        "rename one of them.",
     },
     {
       .code = DiagnosticCode::kDefaultTypeMismatch,
@@ -167,6 +167,55 @@ namespace {
       .explanation
       = "Each declaration field expects one kind of value, such as a string "
         "for `unit` or a number for `step`.",
+    },
+    {
+      .code = DiagnosticCode::kMessageWithoutFunction,
+      .title = "a message that the script hears has no function",
+      .explanation
+      = "Each name in `hears` needs a function of the script that is called "
+        "when the message arrives: `hit` needs `function Script:on_hit(hit)`. "
+        "Write the function, or remove the name.",
+    },
+    {
+      .code = DiagnosticCode::kReservedMessageName,
+      .title = "a message has the name of a hook",
+      .explanation
+      = "A message `start` would call `on_start`, which the engine calls "
+        "itself. The names of the hooks cannot be used: start, "
+        "fixed_simulation, gameplay, scene_mutation and destroy.",
+    },
+    {
+      .code = DiagnosticCode::kReservedMember,
+      .title = "a script gives itself a member that the engine sets",
+      .explanation
+      = "`self.node`, `self.script`, `self.params`, `self.state` and "
+        "`self:say` are there in every script. A function of the script with "
+        "one of these names could never be called.",
+    },
+    {
+      .code = DiagnosticCode::kUndeclaredState,
+      .title = "a script uses a state that it does not declare",
+      .explanation
+      = "`self.state` has only what stands in `state` of the declaration. Add "
+        "it there, or correct the name. What nobody else needs to see can be a "
+        "field of `self`.",
+    },
+    {
+      .code = DiagnosticCode::kWrongMessage,
+      .title = "a message is not used as it is declared",
+      .explanation
+      = "`self:say` takes the messages in `says`, with all of their values "
+        "that have no default. The function for a message that the script "
+        "hears "
+        "gets the values that stand in `hears`.",
+    },
+    {
+      .code = DiagnosticCode::kNameOfNoScript,
+      .title = "no script of the project declares this name",
+      .explanation
+      = "The script tells others something that none of them hears, listens to "
+        "something that none of them says, or reads a state that none of them "
+        "has. The name is probably misspelled.",
     },
     {
       .code = DiagnosticCode::kLintUnknown,
@@ -482,11 +531,27 @@ namespace {
         "Update the scene after changing the script's declarations.",
     },
     {
+      .code = DiagnosticCode::kStateDeclaredTwice,
+      .title = "two scripts of a node declare the same state",
+      .explanation
+      = "Others read the state of a node by its name, so each name belongs to "
+        "one script of the node. Rename one of them, remove one of the "
+        "scripts, or let one script tell the other what to change.",
+    },
+    {
       .code = DiagnosticCode::kRuntimeError,
       .title = "the script raised an error",
       .explanation
       = "A hook raised a Lua error at the marked line. The instance stops and "
         "receives no further hooks until its script changes.",
+    },
+    {
+      .code = DiagnosticCode::kUnknownDeclaredName,
+      .title = "no script of the game declares this name",
+      .explanation
+      = "A thing can be told something that it does not hear, and nothing "
+        "happens. But no script that is loaded declares this name at all, so "
+        "it is probably misspelled. It is reported once.",
     },
   });
 

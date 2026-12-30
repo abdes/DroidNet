@@ -152,7 +152,6 @@ namespace {
 constexpr std::string_view kCVarVerifyContentHashes
   = "cntt.verify_content_hashes";
 constexpr std::string_view kCVarTelemetryEnabled = "cntt.telemetry_enabled";
-constexpr std::string_view kCVarLastStats = "cntt.last_stats";
 constexpr std::string_view kCommandTrimCache = "cntt.trim_cache";
 constexpr std::string_view kCommandDumpStats = "cntt.dump_stats";
 constexpr std::string_view kCommandResetStats = "cntt.reset_stats";
@@ -1025,41 +1024,6 @@ auto AssetLoader::SetTelemetryEnabled(const bool enabled) -> void
 auto AssetLoader::IsTelemetryEnabled() const noexcept -> bool
 {
   return telemetry_stats_.telemetry_enabled;
-}
-
-auto AssetLoader::UpdateTelemetrySummaryCVar() -> void
-{
-  if (console_ == nullptr) {
-    return;
-  }
-  const auto stats = GetTelemetryStats();
-  const auto requests = TypedLoadMetric::kRequests;
-  const auto cache_hits = TypedLoadMetric::kCacheHits;
-  const auto summary = fmt::format(
-    "cache_entries={},consumed_budget={},over_budget={},"
-    "asset_requests={},resource_requests={},asset_hits={},resource_hits={}",
-    stats.cache.entries, stats.cache.consumed_budget,
-    stats.cache.over_budget ? 1 : 0,
-    stats.material_assets[requests] + stats.geometry_assets[requests]
-      + stats.scene_assets[requests] + stats.physics_scene_assets[requests]
-      + stats.script_assets[requests] + stats.input_action_assets[requests]
-      + stats.input_mapping_context_assets[requests]
-      + stats.collision_shape_assets[requests],
-    stats.texture_resources[requests] + stats.buffer_resources[requests]
-      + stats.script_resources[requests] + stats.physics_resources[requests],
-    stats.material_assets[cache_hits] + stats.geometry_assets[cache_hits]
-      + stats.scene_assets[cache_hits] + stats.physics_scene_assets[cache_hits]
-      + stats.script_assets[cache_hits] + stats.input_action_assets[cache_hits]
-      + stats.input_mapping_context_assets[cache_hits]
-      + stats.collision_shape_assets[cache_hits],
-    stats.texture_resources[cache_hits] + stats.buffer_resources[cache_hits]
-      + stats.script_resources[cache_hits]
-      + stats.physics_resources[cache_hits]);
-  (void)console_->SetCVarFromText({ .name = kCVarLastStats, .text = summary },
-    {
-      .source = commands::CommandSource::kAutomation,
-      .shipping_build = false,
-    });
 }
 
 AssetLoader::~AssetLoader()
@@ -2038,15 +2002,6 @@ auto AssetLoader::RegisterConsoleBindings(
     .default_value = telemetry_stats_.telemetry_enabled,
     .flags = console::CVarFlags::kDevOnly,
   });
-  (void)console->RegisterCVar(console::CVarDefinition {
-    .name = std::string(kCVarLastStats),
-    .help = "AssetLoader telemetry summary snapshot",
-    .default_value = std::string {},
-    .flags = console::CVarFlags::kDevOnly,
-    .min_value = std::nullopt,
-    .max_value = std::nullopt,
-  });
-  UpdateTelemetrySummaryCVar();
 }
 
 namespace {
@@ -2217,7 +2172,6 @@ auto AssetLoader::RegisterCommands(
           + stats.buffer_resources.at(TypedLoadMetric::kRequests)
           + stats.script_resources.at(TypedLoadMetric::kRequests)
           + stats.physics_resources.at(TypedLoadMetric::kRequests));
-      UpdateTelemetrySummaryCVar();
       return commands::CommandResult {
         .status = commands::ExecutionStatus::kOk,
         .output = output,
@@ -2234,7 +2188,6 @@ auto AssetLoader::RegisterCommands(
     .handler = [this](const commands::CommandArgs&,
                  const commands::CommandContext&) -> commands::CommandResult {
       ResetTelemetryStats();
-      UpdateTelemetrySummaryCVar();
       return commands::CommandResult {
         .status = commands::ExecutionStatus::kOk,
         .output = "AssetLoader telemetry reset",

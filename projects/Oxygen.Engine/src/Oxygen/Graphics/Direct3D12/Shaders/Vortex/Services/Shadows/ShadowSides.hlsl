@@ -117,7 +117,7 @@ void ShadowSidesFindCS(uint3 dispatch_id : SV_DispatchThreadID)
         pairs[at] = pair;
         // Vertices, instances, first vertex, first instance. The vertex shader
         // finds its pair by the first instance.
-        commands[at] = uint4(caster.is_indexed != 0u ? caster.index_count
+        commands[at] = uint4(caster.index_count != 0u ? caster.index_count
                                                      : caster.vertex_count,
             1u, 0u, at);
     }

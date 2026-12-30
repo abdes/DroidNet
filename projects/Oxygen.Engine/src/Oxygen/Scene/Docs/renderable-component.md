@@ -47,6 +47,12 @@ scene schema's asset-sourced properties:
 | CastsShadows | `SetCastsShadowsOverride` / `ClearCastsShadowsOverride`      | Casts when the node casts and the surface shows |
 | LOD policy   | `SetLodPolicyOverride(LodPolicy)` / `ClearLodPolicyOverride` | Replaces the geometry's default policy          |
 
+A surface also has an
+[effect](../../../../design/vortex/object-effects/README.md) (`SetEffect`): a
+tint, a glow and an opacity that lie over its material, whatever that is. It is
+no override, since it takes the place of nothing. It has a revision of its own,
+and otherwise follows the surface as the overrides do.
+
 Surface overrides are keyed by `SurfaceId`. Edits and geometry replacement
 resolve them into an indexed per-submesh state (`IsSubmeshVisible`,
 `SubmeshCastsShadows`, `ResolveSubmeshMaterial`), so drawing never looks up an

@@ -173,8 +173,8 @@ namespace {
     {
       if (const auto& slot = diagnostic_->slot; slot.has_value()) {
         Note("note",
-          fmt::format("in {}, node \"{}\", slot {}", slot->hook, slot->node,
-            slot->slot_index + 1));
+          fmt::format(
+            "in {}, {}", slot->hook, FormatSlot(slot->node, slot->slot_index)));
       }
       for (const auto& note : diagnostic_->notes) {
         Note("note", note);

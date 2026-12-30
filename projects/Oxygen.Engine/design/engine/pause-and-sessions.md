@@ -43,7 +43,7 @@ who owns it:
 | P3  | A step is asked for                        | The harbour moves on by one step of the physics, and stands still again          |
 | P4  | A step is asked for while the game runs    | It is paused first, then makes the step                                          |
 | P5  | 100 steps are asked for, and then to go on | The steps that are left are forgotten. The game runs                             |
-| P6  | A key is pressed during the pause          | [Scripts](../scripting/script-events.md#input) do not hear of it, also not later |
+| P6  | A key is pressed during the pause          | [Scripts](../scripting/input-scripting-api.md) do not hear of it, also not later |
 | P7  | A key is pressed, and then a step is made  | What reads keys in fixed steps finds it in this step                             |
 | P8  | A game with a pause menu                   | The module of the menu goes on. It has said that it wants to                     |
 | P9  | A session begins                           | Game time is 0, and each module prepares itself. One can refuse                  |

@@ -145,7 +145,7 @@ list `triggers`, with their fields:
 | Trigger                    | Fields                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------- |
 | `hold`, `hold_and_release` | `hold_time`                                                                       |
-| `tap`                      | `tap_time`, the longest press that counts                                         |
+| `tap`                      | `hold_time`, the longest press that counts                                        |
 | `pulse`                    | `interval`                                                                        |
 | `chord`                    | `linked_action`, which must be active                                             |
 | `action_chain`             | `linked_action`, which must come first; `max_delay`; `require_prerequisite_held`  |

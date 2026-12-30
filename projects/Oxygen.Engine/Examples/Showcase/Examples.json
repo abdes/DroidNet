@@ -45,6 +45,12 @@
       "tags": ["showcase", "models"]
     },
     {
+      "name": "InputMachines",
+      "description": "Ten machines, one for each kind of input trigger, and a rover with a set of keys of its own.",
+      "scenes": ["InputMachines"],
+      "tags": ["showcase", "scripting", "input"]
+    },
+    {
       "name": "Instancing",
       "description": "Many instances of one geometry and material.",
       "scenes": ["InstancingTestScene"],
@@ -117,6 +123,12 @@
       "tags": ["models", "scripting"]
     },
     {
+      "name": "ScriptBenchmarks",
+      "description": "Measures what each function of the script API costs, and ends. Has no picture.",
+      "scenes": ["ScriptBenchmarks"],
+      "tags": ["validation", "scripting"]
+    },
+    {
       "name": "SdkMaterials",
       "description": "Marble and wood materials on four cubes.",
       "scenes": ["SdkMaterials"],
@@ -139,6 +151,12 @@
       "description": "One 16-bit ramp cooked to RGBA8 above and to RGBA16 below: eight bits band it, sixteen keep it smooth.",
       "scenes": ["TexturePrecision"],
       "tags": ["textures", "validation"]
+    },
+    {
+      "name": "TowerDefence",
+      "description": "A small tower defence at night: scripts copy, paint, ghost, hide and measure whole things.",
+      "scenes": ["TowerDefence"],
+      "tags": ["showcase", "scripting", "input"]
     },
     {
       "name": "VsmBug1Flat",

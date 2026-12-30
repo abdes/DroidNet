@@ -117,6 +117,13 @@ public:
   [[nodiscard]] OXGN_NPUT_API auto GetMappingContextByKey(
     const data::AssetKey& key) const
     -> std::shared_ptr<input::InputMappingContext>;
+  //! All contexts, active or not, from the lowest priority to the highest. For
+  //! tools that show what the keys do.
+  [[nodiscard]] auto GetMappingContexts() const noexcept
+    -> const std::list<InputMappingContextEntry>&
+  {
+    return mapping_contexts_;
+  }
   //! Actions and mapping contexts added, active or not.
   [[nodiscard]] auto GetActionCount() const noexcept -> std::size_t
   {
@@ -132,6 +139,10 @@ public:
   OXGN_NPUT_API void DeactivateMappingContext(
     const std::shared_ptr<input::InputMappingContext>& context);
 
+  //! Whether input is routed to the context. False for one that is not added.
+  [[nodiscard]] OXGN_NPUT_API auto IsMappingContextActive(
+    const data::AssetKey& key) const -> bool;
+
   // Accessor used by the engine coordinator after kInput to publish the
   // snapshot into FrameContext. Returns nullptr if no snapshot is available.
   [[nodiscard]] auto GetCurrentSnapshot() const
@@ -142,6 +153,8 @@ public:
 
 private:
   auto DrainPendingInputEvents() -> void;
+  //! Remembers where the mouse is and who has it, also while input is off.
+  auto FollowMouse(const platform::InputEvent& event) -> void;
   //! Route one event to the active contexts; returns the slot it was routed
   //! on, or nothing if no slot reads it.
   auto RouteInputEvent(const platform::InputEvent& event)
@@ -173,6 +186,7 @@ private:
   bool input_enabled_ { true };
   bool was_enabled_ { true };
   bool log_events_ { false };
+  input::MouseState mouse_;
   // Frozen per-frame snapshot at end of kInput; shared so the engine can
   // publish it into FrameContext for early access and later freezing.
   std::shared_ptr<const input::InputSnapshot> current_snapshot_;

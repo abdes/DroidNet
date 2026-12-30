@@ -9,7 +9,6 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local log = oxygen.log
 local omath = oxygen.math
 
@@ -17,7 +16,7 @@ local kSpeedStep = 0.25
 
 local function on_triggered(action, handler)
   if action ~= nil then
-    input.on_action(action, input.edges.triggered, handler)
+    action:on("triggered", handler)
   end
 end
 

@@ -87,6 +87,9 @@ checks what a scene sets.
 - **Its parameters**: for each one the name, the kind and the usual value. A
   parameter that is an asset has the kind of asset instead of a value, since
   only a scene can choose one. One that is a node has none.
+- **What else it declares**: its state, and the messages that it hears and says,
+  with their values. For each value of a message, it says whether there is a
+  usual one.
 - **The path of its file**, if it is external. It is a
   [mount path](source-mounts.md), so it means the right file on every machine
   that has the mount.
@@ -158,14 +161,17 @@ The records are in
 [PakFormat_scripting.h](../../src/Oxygen/Data/PakFormat_scripting.h):
 
 ```text
-ScriptAssetDesc       78 bytes
-ScriptParamRecord     25 bytes, for each parameter
-text                  names, values that are texts, the path of the file
+ScriptAssetDesc           78 bytes
+ScriptDeclarationRecord   27 bytes, one row for each parameter, state, message
+                          and value of a message: a ScriptParamRecord, what the
+                          row is, and whether it has a usual value.
+                          The values of a message follow its row
+text                      names, values that are texts, the path of the file
 
-ScriptResourceDesc    47 bytes, one row for each payload:
-                      where it is, its size, whether it is bytecode or text,
-                      and its SHA-256
+ScriptResourceDesc        47 bytes, one row for each payload:
+                          where it is, its size, whether it is bytecode or text,
+                          and its SHA-256
 ```
 
-`ScriptParamRecord` is also used in scenes, for the values that they set. There,
-a node is a real one, and an asset has a key.
+`ScriptParamRecord`, of 25 bytes, is also used in scenes, for the values that
+they set. There, a node is a real one, and an asset has a key.

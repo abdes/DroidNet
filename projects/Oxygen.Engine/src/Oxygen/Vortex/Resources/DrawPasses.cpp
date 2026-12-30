@@ -104,6 +104,11 @@ auto PassesOf(const data::MaterialAsset* const material,
 {
   auto passes = ApplyShadowCasterPassRouting(
     ClassifyMaterialPassMask(material), traits.casts_shadows);
+  if (traits.dissolves && passes.IsSet(PassMaskBit::kOpaque)) {
+    // Its pipeline has to be one that can leave out pixels.
+    passes.Unset(PassMaskBit::kOpaque);
+    passes.Set(PassMaskBit::kMasked);
+  }
   if (traits.mirrored) {
     passes.Set(PassMaskBit::kReverseWinding);
   }

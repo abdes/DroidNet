@@ -146,6 +146,52 @@ static_assert(offsetof(ScriptParamRecord, value) == 8);
   return true;
 }
 
+//! What a row of a script's declarations says.
+enum class ScriptDeclarationRole : uint8_t {
+  //! A value that others set and the script reads.
+  kParameter = 0,
+  //! A value that the script sets and others read.
+  kState = 1,
+  //! A message that others tell the script. Its values are the rows after it.
+  kHears = 2,
+  //! A message that the script tells about itself, like `kHears`.
+  kSays = 3,
+  //! A value of the message before it.
+  kMessageValue = 4,
+};
+OXGN_DATA_NDAPI auto to_string(ScriptDeclarationRole value) noexcept
+  -> std::string_view;
+
+//! One row of what a script declares.
+/*!
+ `value` has the name, the type and the default. A message has only its name,
+ and the type `kNone`. `has_default` is 0 or 1: whether the script gives the
+ default itself. A value of a message without one must be told.
+*/
+#pragma pack(push, 1)
+struct ScriptDeclarationRecord {
+  ScriptParamRecord value {};
+  ScriptDeclarationRole role = ScriptDeclarationRole::kParameter;
+  uint8_t has_default = 0;
+};
+#pragma pack(pop)
+static_assert(sizeof(ScriptDeclarationRecord) == 27);
+static_assert(offsetof(ScriptDeclarationRecord, value) == 0);
+
+//! Whether `record` is a row that its role allows.
+[[nodiscard]] inline auto IsValidScriptDeclaration(
+  const ScriptDeclarationRecord& record) -> bool
+{
+  if (record.role > ScriptDeclarationRole::kMessageValue
+    || record.has_default > 1U) {
+    return false;
+  }
+  const auto is_message = record.role == ScriptDeclarationRole::kHears
+    || record.role == ScriptDeclarationRole::kSays;
+  const auto has_type = record.value.type != ScriptParamType::kNone;
+  return has_type != is_message && HasValidScriptParamValues(record.value);
+}
+
 //! Scripting component slot in a scene.
 #pragma pack(push, 1)
 // NOLINTNEXTLINE(*-type-member-init) - MUST be initialized by users
@@ -206,8 +252,8 @@ using ScriptDataTable = world::SceneDataTable;
 
 //! Script Asset Descriptor.
 /*!
- `params` locates the script's parameter declarations, one ScriptParamRecord
- per declared parameter, at a descriptor-relative offset after this struct.
+ `declarations` locates what the script declares, as ScriptDeclarationRecord
+ rows at a descriptor-relative offset after this struct.
  Authoring hints (range, unit, description, options, color) are not cooked.
  `external_source_path_offset` is in the descriptor string table, which follows
  the declarations; it holds the source's mount path, `/<Mount>/<path in
@@ -220,7 +266,7 @@ struct ScriptAssetDesc {
   ResourceReferenceIndex source_resource_index = kNoResourceReference;
   ScriptAssetFlags flags = ScriptAssetFlags::kNone;
   core::StringTableOffsetT external_source_path_offset = 0;
-  ScriptDataTable params {};
+  ScriptDataTable declarations {};
 };
 #pragma pack(pop)
 static_assert(sizeof(ScriptAssetDesc) == 78);

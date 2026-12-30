@@ -30,21 +30,22 @@ built. And when the program is closed in these two seconds, it crashes.
 
 ## What happens
 
-| #   | Situation                                               | What happens                                                                                               |
-| --- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| H1  | A program starts                                        | It calls one function, and gets its exit code from it                                                      |
-| H2  | The window is made larger                               | The next frame has the new size. No module has to know                                                     |
-| H3  | The last window is closed                               | The program ends as if somebody had typed `ngin.quit`                                                      |
-| H4  | A scene is built while another is shown                 | The old one is shown until the new one is finished. It then changes between two frames                     |
-| H5  | A module that the program needs does not start          | The log names it, everything is brought down, the exit code says that it failed                            |
-| H6  | The graphics cannot be loaded                           | The same                                                                                                   |
-| H7  | A program shows a map beside the harbour                | It gives two views, and says which one is the main one                                                     |
-| H8  | A view cannot be drawn                                  | The window says which one. The others are shown                                                            |
-| H9  | The program is started twice                            | Both run. Only the first one saves its settings                                                            |
-| H10 | An option contradicts another, or has a senseless value | The program does not start, and says why                                                                   |
-| H11 | Somebody wants a picture of a view                      | They get it as a file, exactly as the renderer has drawn it, or in any [view mode](debug-ui.md#view-modes) |
-| H12 | A program wants to play the game                        | It presses the keys and moves the mouse with [commands](#keys-and-mouse-for-a-program)                     |
-| H13 | A scene uses the mouse, which the program uses too      | The scene has it. With the next scene, the program [has it back](#the-keys-of-a-scene)                     |
+| #   | Situation                                               | What happens                                                                                                          |
+| --- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| H1  | A program starts                                        | It calls one function, and gets its exit code from it                                                                 |
+| H2  | The window is made larger                               | The next frame has the new size. No module has to know                                                                |
+| H3  | The last window is closed                               | The program ends as if somebody had typed `ngin.quit`                                                                 |
+| H4  | A scene is built while another is shown                 | The old one is shown until the new one is finished. It then changes between two frames                                |
+| H5  | A module that the program needs does not start          | The log names it, everything is brought down, the exit code says that it failed                                       |
+| H6  | The graphics cannot be loaded                           | The same                                                                                                              |
+| H7  | A program shows a map beside the harbour                | It gives two views, and says which one is the main one                                                                |
+| H8  | A view cannot be drawn                                  | The window says which one. The others are shown                                                                       |
+| H9  | The program is started twice                            | Both run. Only the first one saves its settings                                                                       |
+| H10 | An option contradicts another, or has a senseless value | The program does not start, and says why                                                                              |
+| H11 | Somebody wants a picture of a view                      | They get it as a file, exactly as the renderer has drawn it, or in any [view mode](debug-ui.md#view-modes)            |
+| H12 | A program wants to play the game                        | It presses the keys and moves the mouse with [commands](#keys-and-mouse-for-a-program)                                |
+| H14 | A tool draws scenes in its own windows                  | It runs the host [on a thread of its own](#a-program-inside-another-one), without a window, and ends it when it likes |
+| H13 | A scene uses the mouse, which the program uses too      | The scene has it. With the next scene, the program [has it back](#the-keys-of-a-scene)                                |
 
 ## The idea
 
@@ -148,6 +149,40 @@ in through this door finds everything in place.
 A closed window is a command like any other (H3): the host gives `ngin.quit`,
 and it stands in the [events](remote-control.md#following) that a person has
 closed it. Whoever is connected gets the last events before the connection ends.
+
+### A program inside another one
+
+A tool shows harbours in windows of its own (H14). It needs the engine and the
+graphics card, but no window of the engine, and the engine must not hold up the
+tool. So it calls the host on a second thread, and says so in the configuration:
+
+```cpp
+config.platform.headless = true;
+config.lifetime = {
+  .stop = stop_source.get_token(),
+  .on_started = [&] { tool.EngineIsThere(); },
+  .on_stopping = [&] { tool.LetGoOfTheEngine(); },
+  .on_failed = [&](std::string_view reason) { tool.Say(reason); },
+};
+```
+
+- **`stop`** ends the program from any thread, at any time. When it comes while
+  the graphics are still loading, the host waits for them, adds nothing more,
+  and releases what is there. The program has then never started, and this is no
+  failure.
+- **`on_started`** comes when all modules are there, and the door for other
+  programs is open if it was asked for.
+- **`on_stopping`** comes once after `on_started`, however the program ends, and
+  before anything is released. Who has kept a part of the engine lets go of it.
+- **`on_failed`** has the reason that is in the log. Everything is released by
+  then, so the tool can start another program at once.
+
+All three come on the thread that has called the host, which is the one of the
+engine.
+
+**Without a window is not without a graphics card.** `platform.headless` means
+that there is no window, and so no debug UI. The graphics are what `backend`
+says. `--headless` on the command line leaves out both.
 
 ### The window
 
@@ -328,6 +363,8 @@ free again.
 | H-D9  | Another mode is drawn as a second view, not switched for all | The person at the window sees nothing of it, and all pictures of a paused frame fit onto each other | Switch the main view, take the picture, switch it back. The window flickers, and the history of the view is that of a mode                       |
 | H-D10 | Keys of a program go in where those of the window go in      | The whole way from the key to the script is the real one                                            | Set the actions directly, or write into the input of the game. The first does not try the bindings, the second leaves out what the platform does |
 | H-D11 | Each scene begins with an empty input                        | What the program and the scene want is said once, and nothing of the scene before can be left       | Each scene takes back what it did. The first one that forgets it takes the mouse from all that follow                                            |
+| H-D13 | A tool runs the host on its own thread, in one call          | One place knows the order, and one thread owns everything                                           | A function to create and one to run. Each program would have to pair them, and clean up when it fails between the two                            |
+| H-D14 | No window and no graphics card are two settings              | A tool has a graphics card and no window                                                            | One setting for both. A tool would need a third kind of it                                                                                       |
 | H-D12 | Two ways in: the platform, and the queue of the input system | One is a person at the machine, the other drives the game exactly. No single way is both            | One command that chooses. Nobody would know what it did                                                                                          |
 
 ## Limits

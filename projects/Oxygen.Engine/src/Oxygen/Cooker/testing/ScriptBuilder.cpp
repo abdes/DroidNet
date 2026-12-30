@@ -40,7 +40,7 @@ namespace {
     const std::optional<ResourceIndexT> bytecode,
     const std::optional<ResourceIndexT> source,
     const std::string& external_source, const scripting::ScriptAssetFlags flags,
-    const data::ScriptParameters& parameters) -> Encoded
+    const data::ScriptDeclarations& declarations) -> Encoded
   {
     auto content = data::ScriptContent {};
     content.record.flags = flags;
@@ -55,17 +55,14 @@ namespace {
       content.record.source_resource_index
         = references.AddResource(data::ResourceKind::kScript, *source);
     }
-    for (const auto& [key, value] : parameters) {
-      const auto record
-        = data::MakeScriptParamRecord(key, value, content.strings);
-      if (!record.has_value()) {
-        auto message = std::string { "the script '" };
-        message.append(name).append("' has an invalid parameter '");
-        message.append(key).append("'");
-        throw std::invalid_argument(message);
-      }
-      content.parameters.push_back(*record);
+    auto rows = data::EncodeScriptDeclarations(declarations, content.strings);
+    if (!rows.has_value()) {
+      auto message = std::string { "the script '" };
+      message.append(name).append("' has an invalid declaration '");
+      message.append(rows.error()).append("'");
+      throw std::invalid_argument(message);
     }
+    content.declarations = std::move(*rows);
     if (!external_source.empty()) {
       content.record.external_source_path_offset
         = content.strings.Add(external_source);
@@ -113,14 +110,21 @@ auto ScriptBuilder::Flags(const scripting::ScriptAssetFlags flags)
 auto ScriptBuilder::Parameters(data::ScriptParameters parameters)
   -> ScriptBuilder&
 {
-  parameters_ = std::move(parameters);
+  declarations_.params = std::move(parameters);
+  return *this;
+}
+
+auto ScriptBuilder::Declarations(data::ScriptDeclarations declarations)
+  -> ScriptBuilder&
+{
+  declarations_ = std::move(declarations);
   return *this;
 }
 
 auto ScriptBuilder::Bytes() const -> std::vector<std::byte>
 {
-  auto encoded
-    = Encode(name_, bytecode_, source_, external_source_, flags_, parameters_);
+  auto encoded = Encode(
+    name_, bytecode_, source_, external_source_, flags_, declarations_);
   detail::CheckWithLoader("script '" + name_ + "'", encoded.bytes,
     encoded.references, content::loaders::LoadScriptAsset);
   return std::move(encoded.bytes);
@@ -129,7 +133,7 @@ auto ScriptBuilder::Bytes() const -> std::vector<std::byte>
 auto ScriptBuilder::References() const -> data::AssetReferences
 {
   return Encode(
-    name_, bytecode_, source_, external_source_, flags_, parameters_)
+    name_, bytecode_, source_, external_source_, flags_, declarations_)
     .references;
 }
 

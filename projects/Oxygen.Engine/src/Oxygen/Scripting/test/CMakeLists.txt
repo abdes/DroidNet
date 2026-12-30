@@ -44,6 +44,7 @@ m_gtest_program(
     "ScriptingModule_scene_observer_test.cpp"
     "ScriptingModule_instances_test.cpp"
     "ScriptingModule_diagnostics_test.cpp"
+    "ScriptingModule_commands_test.cpp"
 )
 
 m_gtest_program(CompilationService SOURCES "ScriptCompilationService_test.cpp")
@@ -95,6 +96,15 @@ m_gtest_program(
     "Bindings_physics_articulation_test.cpp"
     "Bindings_physics_vehicle_test.cpp"
     "Bindings_physics_soft_body_test.cpp"
+    "Bindings_scene_appearance_test.cpp"
+    "Bindings_scene_camera_test.cpp"
+    "Bindings_scene_light_test.cpp"
+    "Bindings_scene_node_test.cpp"
+    "Bindings_scene_object_test.cpp"
+    "PlayedScene_test_fixture.h"
+    "Bindings_messages_test.cpp"
+    "Bindings_scene_scripts_test.cpp"
+    "ScriptApiTest.h"
     "Bindings_scene_test.cpp"
     "Bindings_content_test.cpp"
     "Bindings_definitions_test.cpp"

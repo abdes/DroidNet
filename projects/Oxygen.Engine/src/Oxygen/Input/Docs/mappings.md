@@ -53,14 +53,21 @@ the samples of the current frame that the triggers accept; see
 On each update the mapping evaluates its triggers and contributes one result to
 its action:
 
-- If any explicit trigger exists, at least one must trigger in this update.
-- Every implicit trigger must be satisfied: time and value implicits (Hold,
-  Tap...) must trigger in this update; a Chain is satisfied while armed
-  (triggered or ongoing).
+- **Some triggers drive the binding, and the others gate it.** Explicit triggers
+  drive. Without any, the implicit ones do, so a trigger that stands alone does
+  the same whether it is explicit or not. A Chain or a Chord speaks of another
+  action, and drives only when there is nothing else.
+- Of explicit drivers, at least one must trigger in this update. Of implicit
+  ones, all must.
+- Every gate must be satisfied: time and value gates (Hold, Tap...) must trigger
+  in this update; a Chain is satisfied while armed (triggered or ongoing).
 - Any triggered blocker suppresses the result.
-- The binding is ongoing while an explicit trigger is ongoing and the implicits
-  are satisfied.
-- A trigger that reports Canceled cancels the binding's activation.
+- The binding is ongoing while a driver is ongoing and the gates are satisfied.
+  A Chain that waits for its turn is no activation: it fires in an instant, like
+  a press.
+- A driver that reports Canceled ends the binding's activation, when no other
+  driver goes on. It is canceled, or completed if it has triggered before: one
+  shot of an auto-fire is a success.
 - The contributed value is the binding's value while it is triggered or ongoing,
   and zero otherwise; a relative binding contributes the motion accepted in the
   current frame
@@ -69,13 +76,22 @@ its action:
 Implicit and blocker triggers are evaluated on every update, without fresh
 input, so they react to time and to other actions. Chain triggers are also
 evaluated while the binding has no input at all, so their delay window runs from
-the moment the prerequisite triggers.
+the moment the prerequisite triggers. A Combo is evaluated without input too,
+because it is made of other actions.
+
+A binding sees what other actions have done in the same pass only if theirs come
+first: earlier in the same context, or in one with a higher priority. So put a
+Combo after its steps, and what a Chord or Chain is linked to before it.
 
 ### Updates and time
 
 The input system updates every active context once per frame with the frame's
 physical delta (the time pass), then once per event with zero delta. Platform
 event timestamps are not used.
+
+**A key that the keyboard repeats is not pressed again.** Such events reach no
+binding. How often an action fires while a key is held is said by its triggers:
+Down, Pulse, or a Hold that is not one-shot.
 
 ### Cancel and deactivate
 
@@ -91,6 +107,12 @@ event timestamps are not used.
 A context is an ordered list of mappings, identified by its key like an action
 (see [Actions](actions.md#identity)); its name is a label. The input system
 holds contexts with a priority and an active flag.
+
+### Priority
+
+The context with the higher priority is evaluated first. Of two with the same
+priority, it is the one that was added first, which says little to a reader:
+give different numbers to contexts that share keys.
 
 ### Routing
 
@@ -147,7 +169,11 @@ after it. Place exclusive bindings earlier, or in a higher-priority context.
   `kInput` every binding of the context is deactivated, so actions they held end
   with a Canceled edge that gameplay can observe. Reactivating in the same frame
   withdraws the pending deactivation.
+- `IsMappingContextActive` says whether input is routed to a context.
 - `RemoveMappingContext` deactivates the bindings immediately.
+
+**A key that is held while contexts change counts in the new one once it is
+pressed again.** Who gets into a vehicle with W held presses W again to drive.
 
 Example — hold Shift to sprint, open the pause menu, release Shift in the menu,
 close it: Sprint is canceled when the menu opens and stays idle afterwards

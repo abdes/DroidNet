@@ -12,19 +12,19 @@ and a remote client can run the same command. A command posted from a panel
 applies at the next frame start. `find <prefix>` lists a group and
 `help <command>` shows its parameters.
 
-| Prefix           | Panel or example                                                            |
-| ---------------- | --------------------------------------------------------------------------- |
-| `demo.camera.*`  | Camera: mode (`orbit`, `fly`, `drone`), projection, lens, drone path, axes. |
-| `demo.content.*` | Content Loader: mount list, scene loading, model import and its settings.   |
-| `demo.diag.*`    | Diagnostics: frame diagnostics, GPU draw bounds, wireframe color.           |
-| `demo.env.*`     | Environment: profile, sun, sky atmosphere, sky sphere, sky light, fog.      |
-| `demo.grid.*`    | Ground grid.                                                                |
-| `pp.*`           | Post Process: the post-process commands below.                              |
-| `async.*`        | Async: tour playback, lighting preset, animation, spotlight.                |
-| `input.swimming` | InputSystem: swimming mode.                                                 |
-| `lightbench.*`   | LightBench: presets, settings file, test object and lights.                 |
-| `multiview.*`    | MultiView: scenario, step of its story, a single view.                      |
-| `physics.*`      | Physics: launch, reset, launch impulse.                                     |
+| Prefix           | Panel or example                                                             |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `demo.camera.*`  | Camera: mode (`orbit`, `fly`, `drone`), projection, lens, drone path, axes.  |
+| `demo.content.*` | Content Loader: mount list, scene loading, model import and its settings.    |
+| `demo.diag.*`    | Diagnostics: frame diagnostics, GPU draw bounds, wireframe color.            |
+| `demo.env.*`     | Environment: profile, sun, sky atmosphere, sky sphere, sky light, fog.       |
+| `demo.grid.*`    | Ground grid.                                                                 |
+| `pp.*`           | Post Process: the post-process commands below.                               |
+| `async.*`        | Async: tour playback, lighting preset, animation, spotlight.                 |
+| `inputdemo.*`    | InputSystem: press the keys of an action, the state of all actions and sets. |
+| `lightbench.*`   | LightBench: presets, settings file, test object and lights.                  |
+| `multiview.*`    | MultiView: scenario, step of its story, a single view.                       |
+| `physics.*`      | Physics: launch, reset, launch impulse.                                      |
 
 Content's cache trim runs the engine's `cntt.trim_cache`. The view mode, show
 flags, stats and GPU work overlay belong to the host's toolbar and its `host.*`

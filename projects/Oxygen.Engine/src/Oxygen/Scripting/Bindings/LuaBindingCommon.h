@@ -20,6 +20,10 @@ namespace oxygen {
 class IAsyncEngine;
 }
 
+namespace oxygen::scripting::input {
+class StepEdges;
+} // namespace oxygen::scripting::input
+
 namespace oxygen::scripting::bindings {
 
 //=== Luau Userdata Lifecycle ===--------------------------------------------===
@@ -115,12 +119,29 @@ inline constexpr int kTagEventRuntime = 12;
 inline constexpr int kTagVec4 = 20;
 inline constexpr int kTagQuat = 21;
 inline constexpr int kTagMat4 = 22;
+inline constexpr int kTagUuid = 23;
+inline constexpr int kTagHash = 24;
+inline constexpr int kTagEventConnection = 25;
+inline constexpr int kTagTime = 26;
+inline constexpr int kTagApp = 27;
 inline constexpr int kTagSceneNode = 30;
 inline constexpr int kTagSceneQuery = 31;
 inline constexpr int kTagSceneEnvironment = 32;
+inline constexpr int kTagSceneLight = 33;
+inline constexpr int kTagScene = 34;
+inline constexpr int kTagSceneCamera = 35;
+inline constexpr int kTagSceneSurfaceSelection = 36;
+inline constexpr int kTagSceneSurface = 37;
+inline constexpr int kTagRay = 38;
+inline constexpr int kTagMouse = 39;
 inline constexpr int kTagTextureResource = 40;
 inline constexpr int kTagBufferResource = 41;
 inline constexpr int kTagAsset = 42;
+inline constexpr int kTagInputAction = 43;
+inline constexpr int kTagInputContext = 44;
+inline constexpr int kTagNodeScript = 45;
+inline constexpr int kTagNodeState = 46;
+inline constexpr int kTagOwnState = 47;
 
 OXGN_SCRP_API auto SetActiveFrameContext(lua_State* state,
   observer_ptr<engine::FrameContext> frame_context) noexcept -> void;
@@ -133,6 +154,12 @@ OXGN_SCRP_API auto SetActiveEngine(
 
 OXGN_SCRP_NDAPI auto GetActiveEngine(lua_State* state) noexcept
   -> observer_ptr<IAsyncEngine>;
+
+//! What the present fixed step sees of the input. Null in all other phases.
+auto SetStepEdges(lua_State* state,
+  observer_ptr<const input::StepEdges> edges) noexcept -> void;
+[[nodiscard]] auto GetStepEdges(lua_State* state) noexcept
+  -> observer_ptr<const scripting::input::StepEdges>;
 
 OXGN_SCRP_NDAPI auto PushScriptParam(
   lua_State* state, const data::ScriptParam& param) -> int;

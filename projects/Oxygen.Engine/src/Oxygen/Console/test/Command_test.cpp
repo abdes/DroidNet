@@ -88,6 +88,33 @@ NOLINT_TEST_F(ConsoleCommandTest, LineRunsCommandWithTypedArguments)
   EXPECT_EQ(named.output, "xxx");
 }
 
+//! Code arrives as it was typed, also after another command.
+NOLINT_TEST_F(ConsoleCommandTest, VerbatimParameterTakesTheLineAsTyped)
+{
+  auto command = EchoCommand();
+  command.params = {
+    CommandParam {
+      .name = "text",
+      .type = ParamType::kString,
+      .required = true,
+      .verbatim = true,
+    },
+  };
+  command.handler
+    = [](const CommandArgs& args, const CommandContext&) -> CommandResult {
+    return CommandResult::Success(args.GetString("text"));
+  };
+  ASSERT_NE(registry_.Register(std::move(command)).get(), 0U);
+
+  const auto code = console_.Execute("  test.echo  text=\"a;b\"; #c 'd'  ");
+  const auto second = console_.Execute("cvar.list; test.echo f(\"x\")");
+  const auto missing = console_.Execute("test.echo");
+
+  EXPECT_EQ(code.output, "text=\"a;b\"; #c 'd'");
+  EXPECT_EQ(second.output, "f(\"x\")");
+  EXPECT_EQ(missing.status, ExecutionStatus::kInvalidArguments);
+}
+
 //! Bad arguments, unknown names and handler failures are reported as results.
 NOLINT_TEST_F(ConsoleCommandTest, ReportsFailures)
 {
@@ -133,6 +160,29 @@ NOLINT_TEST_F(ConsoleCommandTest, VariableShorthandUsesCVarCommands)
   ASSERT_HAS_VALUE(parsed);
   ASSERT_EQ(parsed->size(), 1U);
   EXPECT_EQ(parsed->front().name, "cvar.set");
+}
+
+//! `cvar.get` tells the unit of a variable that has one.
+NOLINT_TEST_F(ConsoleCommandTest, AVariableTellsItsUnit)
+{
+  ASSERT_TRUE(console_
+      .RegisterCVar(CVarDefinition {
+        .name = "test.distance",
+        .help = "A distance",
+        .unit = "metre",
+        .default_value = 4.0,
+      })
+      .IsValid());
+  ASSERT_TRUE(console_
+      .RegisterCVar(CVarDefinition {
+        .name = "test.count",
+        .help = "A count",
+        .default_value = int64_t { 4 },
+      })
+      .IsValid());
+
+  EXPECT_EQ(console_.Execute("cvar.get test.distance").data["unit"], "metre");
+  EXPECT_FALSE(console_.Execute("cvar.get test.count").data.contains("unit"));
 }
 
 //! `cvar.list` is for finding a variable: names and what they are for, in

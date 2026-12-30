@@ -34,6 +34,7 @@ replaced is in [`replaced/`](replaced). Decided and not built:
 - [Depth prepass](depth-prepass.md)
 - [Diagnostics](diagnostics-service.md)
 - [Editor rendering extension](editor-rendering.md)
+- [Effects of one object](object-effects/README.md)
 - [Exposure model and integration](exposure.md)
 - [GPU scene](gpu-scene/README.md)
 - [GPU work summary](gpu-work-summary.md)

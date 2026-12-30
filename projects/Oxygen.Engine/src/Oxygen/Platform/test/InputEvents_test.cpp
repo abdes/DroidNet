@@ -7,8 +7,12 @@
 #include <chrono>
 #include <cstddef>
 #include <memory>
+#include <string>
+#include <variant>
+#include <vector>
 
 #include "../../OxCo/test/Utils/OxCoTestFixture.h"
+#include <fmt/format.h>
 
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Composition/TypeQueries.h>
@@ -17,8 +21,11 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/Run.h>
+#include <Oxygen/Platform/Input.h>
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Platform/Platform.h>
+#include <Oxygen/Platform/Types.h>
+#include <Oxygen/Platform/UiEvent.h>
 #include <Oxygen/Testing/GTest.h>
 
 using oxygen::Platform;
@@ -121,6 +128,113 @@ NOLINT_TEST_F(InputEventsTest, PlatformShutdownClosesInputEndpoints)
       co_return oxygen::co::kJoin;
     };
   });
+}
+
+//! What reaches the input of the engine, in short, when these events happen in
+//! a window.
+auto Deliver(Platform& platform,
+  const std::vector<std::shared_ptr<oxygen::platform::InputEvent>>& events)
+  -> std::vector<std::string>
+{
+  using oxygen::Is;
+  auto reader = platform.Input().ForRead();
+  auto seen = std::vector<std::string> {};
+  co::Run(platform.Async().IoContext(), [&]() -> co::Co<> {
+    OXCO_WITH_NURSERY(n)
+    {
+      co_await n.Start(&Platform::ActivateAsync, &platform);
+      platform.Run();
+      for (const auto& event : events) {
+        platform.Events().Post(*event);
+      }
+      while (platform.Events().PollOne()) {
+        co_await platform.Async().SleepFor(1ms);
+      }
+      while (const auto event = reader.TryReceive()) {
+        if (Is<oxygen::platform::MouseOverUiEvent>(*event)) {
+          const auto position
+            = static_cast<const oxygen::platform::MouseOverUiEvent&>(*event)
+                .GetPosition();
+          seen.push_back(fmt::format("over UI {} {}", position.x, position.y));
+        } else if (Is<oxygen::platform::MouseLeaveEvent>(*event)) {
+          seen.emplace_back("left");
+        } else if (Is<oxygen::platform::MouseMotionEvent>(*event)) {
+          seen.emplace_back("moved");
+        } else if (Is<oxygen::platform::MouseButtonEvent>(*event)) {
+          seen.emplace_back("clicked");
+        }
+      }
+      co_return co::kCancel;
+    };
+  });
+  return seen;
+}
+
+auto MouseMovesTo(const float x, const float y)
+  -> std::shared_ptr<oxygen::platform::InputEvent>
+{
+  return std::make_shared<oxygen::platform::MouseMotionEvent>(
+    oxygen::time::PhysicalTime {}, oxygen::platform::kInvalidWindowId,
+    oxygen::SubPixelPosition { .x = x, .y = y },
+    oxygen::SubPixelMotion { .dx = 1.0F, .dy = 0.0F });
+}
+
+auto MouseClicksAt(const float x, const float y)
+  -> std::shared_ptr<oxygen::platform::InputEvent>
+{
+  return std::make_shared<oxygen::platform::MouseButtonEvent>(
+    oxygen::time::PhysicalTime {}, oxygen::platform::kInvalidWindowId,
+    oxygen::SubPixelPosition { .x = x, .y = y },
+    oxygen::platform::MouseButton::kLeft,
+    oxygen::platform::ButtonState::kPressed);
+}
+
+//! A click on a button of a panel is for the button. The game only learns
+//! where the mouse is.
+NOLINT_TEST_F(InputEventsTest, WhatAUiLayerTakesOnlySaysWhereTheMouseIs)
+{
+  Platform platform(config_);
+  auto clicks_on_the_panel = 0;
+  platform.RegisterUiEventFilter(
+    [&](const oxygen::platform::UiEvent& event) -> bool {
+      if (const auto* const click
+        = std::get_if<oxygen::platform::UiMouseButtonEvent>(&event)) {
+        const auto is_on_panel = click->position.x < 100.0F;
+        clicks_on_the_panel += is_on_panel ? 1 : 0;
+        return is_on_panel;
+      }
+      const auto* const motion
+        = std::get_if<oxygen::platform::UiMouseMotionEvent>(&event);
+      return motion != nullptr && motion->position.x < 100.0F;
+    });
+
+  const auto seen = Deliver(platform,
+    {
+      MouseMovesTo(30.0F, 40.0F),
+      MouseClicksAt(30.0F, 40.0F),
+      MouseMovesTo(200.0F, 40.0F),
+      MouseClicksAt(200.0F, 40.0F),
+    });
+
+  EXPECT_EQ(seen,
+    (std::vector<std::string> {
+      "over UI 30 40", "over UI 30 40", "moved", "clicked" }));
+  EXPECT_EQ(clicks_on_the_panel, 1);
+}
+
+//! The windows and the input both need to know it, whoever comes first.
+NOLINT_TEST_F(InputEventsTest, TheInputLearnsThatTheMouseHasLeft)
+{
+  Platform platform(config_);
+
+  const auto seen = Deliver(platform,
+    {
+      MouseMovesTo(30.0F, 40.0F),
+      std::make_shared<oxygen::platform::MouseLeaveEvent>(
+        oxygen::time::PhysicalTime {}, oxygen::platform::kInvalidWindowId),
+    });
+
+  EXPECT_EQ(seen, (std::vector<std::string> { "moved", "left" }));
 }
 
 // NOLINTNEXTLINE

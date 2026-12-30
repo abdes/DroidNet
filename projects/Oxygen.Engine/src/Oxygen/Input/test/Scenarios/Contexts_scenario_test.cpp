@@ -82,6 +82,94 @@ NOLINT_TEST_F(ContextScenario, SprintDoesNotStickAfterPauseMenu)
   });
 }
 
+//! Tab opens the menu, and in the menu Tab closes it. Who holds Tab down opens
+//! it, however often the keyboard repeats the key.
+NOLINT_TEST_F(ContextScenario, HeldKeyDoesNotSwitchBackAndForth)
+{
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    auto open = MakeAction("OpenMenu", ActionValueType::kBool);
+    auto close = MakeAction("CloseMenu", ActionValueType::kBool);
+    auto gameplay = MakeContext("gameplay", 0);
+    Map(*gameplay, open, InputSlots::Tab, Explicit<ActionTriggerPressed>());
+    auto menu = MakeContext("menu", kOverlayPriority);
+    Map(*menu, close, InputSlots::Tab, Explicit<ActionTriggerPressed>());
+    System().DeactivateMappingContext(menu);
+    EXPECT_TRUE(System().IsMappingContextActive(gameplay->GetAssetKey()));
+    EXPECT_FALSE(System().IsMappingContextActive(menu->GetAssetKey()));
+
+    SendKeyEvent(Key::kTab, ButtonState::kPressed);
+    co_await Frame();
+    EXPECT_TRUE(open->WasTriggeredThisFrame());
+    System().DeactivateMappingContext(gameplay);
+    System().ActivateMappingContext(menu);
+    EXPECT_TRUE(System().IsMappingContextActive(menu->GetAssetKey()));
+
+    for (int repeat = 0; repeat < 3; ++repeat) {
+      SendKeyEvent(Key::kTab, ButtonState::kPressed, true);
+      co_await Frame();
+      EXPECT_FALSE(close->WasTriggeredThisFrame());
+    }
+    SendKeyEvent(Key::kTab, ButtonState::kReleased);
+    SendKeyEvent(Key::kTab, ButtonState::kPressed);
+    co_await Frame();
+    EXPECT_TRUE(close->WasTriggeredThisFrame());
+  });
+}
+
+//! The press that opens the menu switches off the set of keys that it belongs
+//! to. It has done what it should, so it is completed, and not canceled as
+//! well.
+NOLINT_TEST_F(ContextScenario, PressThatSwitchesItsContextOffIsCompleted)
+{
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    auto open = MakeAction("OpenMenu", ActionValueType::kBool);
+    auto gameplay = MakeContext("gameplay", 0);
+    Map(*gameplay, open, InputSlots::Tab, Explicit<ActionTriggerPressed>());
+
+    SendKeyEvent(Key::kTab, ButtonState::kPressed);
+    co_await Frame();
+    EXPECT_TRUE(open->WasTriggeredThisFrame());
+    System().DeactivateMappingContext(gameplay);
+
+    co_await Frame();
+    EXPECT_TRUE(open->WasCompletedThisFrame());
+    EXPECT_FALSE(open->WasCanceledThisFrame());
+
+    co_await Frame();
+    EXPECT_FALSE(open->WasCompletedThisFrame());
+    EXPECT_FALSE(open->WasCanceledThisFrame());
+  });
+}
+
+//! W is held while the player gets into the vehicle. It means something else
+//! there, so it counts there once it is pressed again.
+NOLINT_TEST_F(ContextScenario, HeldKeyNeedsANewPressInAnotherContext)
+{
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    auto walk = MakeAction("Walk", ActionValueType::kBool);
+    auto drive = MakeAction("Drive", ActionValueType::kBool);
+    auto on_foot = MakeContext("on foot", 0);
+    Map(*on_foot, walk, InputSlots::W, Explicit<ActionTriggerDown>());
+    auto vehicle = MakeContext("vehicle", 0);
+    Map(*vehicle, drive, InputSlots::W, Explicit<ActionTriggerDown>());
+    System().DeactivateMappingContext(vehicle);
+
+    SendKeyEvent(Key::kW, ButtonState::kPressed);
+    co_await Frame();
+    System().DeactivateMappingContext(on_foot);
+    System().ActivateMappingContext(vehicle);
+    SendKeyEvent(Key::kW, ButtonState::kPressed, true);
+    co_await Frame();
+    EXPECT_FALSE(walk->IsOngoing());
+    EXPECT_FALSE(drive->IsOngoing());
+
+    SendKeyEvent(Key::kW, ButtonState::kReleased);
+    SendKeyEvent(Key::kW, ButtonState::kPressed);
+    co_await Frame();
+    EXPECT_TRUE(drive->IsOngoing());
+  });
+}
+
 //! Deactivating and re-activating a context within the same frame keeps it
 //! active: the deferred cancel is withdrawn.
 NOLINT_TEST_F(ContextScenario, ReactivationInSameFrameKeepsAction)

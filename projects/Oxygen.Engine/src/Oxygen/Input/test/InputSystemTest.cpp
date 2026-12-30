@@ -49,14 +49,14 @@ void InputSystemTest::TearDown()
   frame_context_.reset();
 }
 
-void InputSystemTest::SendKeyEvent(
-  oxygen::platform::Key key, oxygen::platform::ButtonState state)
+void InputSystemTest::SendKeyEvent(oxygen::platform::Key key,
+  oxygen::platform::ButtonState state, const bool is_repeat)
 {
   using oxygen::platform::KeyEvent;
   using oxygen::platform::kInvalidWindowId;
   using oxygen::platform::input::KeyInfo;
 
-  auto key_info = KeyInfo(key, false); // Not a repeat
+  auto key_info = KeyInfo(key, is_repeat);
 
   auto event
     = std::make_shared<KeyEvent>(Now(), kInvalidWindowId, key_info, state);
@@ -91,6 +91,29 @@ void InputSystemTest::SendMouseMotion(
   auto& writer = input_channel_->ForWrite();
   bool sent = writer.TrySend(event);
   ASSERT_TRUE(sent) << "Failed to send mouse motion event to broadcast channel";
+}
+
+void InputSystemTest::SendMouseOverUi(const oxygen::SubPixelPosition position)
+{
+  using oxygen::platform::kInvalidWindowId;
+  using oxygen::platform::MouseOverUiEvent;
+
+  auto& writer = input_channel_->ForWrite();
+  const bool sent = writer.TrySend(
+    std::make_shared<MouseOverUiEvent>(Now(), kInvalidWindowId, position));
+  ASSERT_TRUE(sent)
+    << "Failed to send mouse over UI event to broadcast channel";
+}
+
+void InputSystemTest::SendMouseLeave()
+{
+  using oxygen::platform::kInvalidWindowId;
+  using oxygen::platform::MouseLeaveEvent;
+
+  auto& writer = input_channel_->ForWrite();
+  const bool sent = writer.TrySend(
+    std::make_shared<MouseLeaveEvent>(Now(), kInvalidWindowId));
+  ASSERT_TRUE(sent) << "Failed to send mouse leave event to broadcast channel";
 }
 
 void InputSystemTest::SendMouseWheel(

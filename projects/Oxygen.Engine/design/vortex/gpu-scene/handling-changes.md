@@ -117,9 +117,9 @@ For the renderer, three things follow from it:
   is drawn in the next frame.
 - **Only what is different has another number.** A crate that was set to the
   place where it stands already is not sent again.
-- **There is one more number for all looks, for all places, for all that start
-  anew, and for all lights of each kind.** When it is the one of the last time,
-  nothing of this kind has to be compared.
+- **There is one more number for all looks, for all effects, for all places, for
+  all that start anew, and for all lights of each kind.** When it is the one of
+  the last time, nothing of this kind has to be compared.
 
 ### In the renderer
 
@@ -161,24 +161,25 @@ does not know the residencies, and the textures do not know the materials.
 The stages compare in the order in which scene preparation runs. Each compares
 only what it writes, or decides about:
 
-| What changed                                  | Who finds it            | What is written                                                                                         |
-| --------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| The place of a shape                          | `TransformResolveStage` | Its row in `ShapeRows`                                                                                  |
-| It was teleported                             | `TransformResolveStage` | Its row in `ShapeRows`, [without a motion](#the-last-place)                                             |
-| It stopped, and nothing about it is new       | `TransformResolveStage` | Its row in `ShapeRows`: [the last place](#the-last-place)                                               |
-| Its place, so that it became its mirror image | `EmitPerVisibleSubmesh` | The rows of its draws, which go to [another bin](README.md#drawbins), since they need another pipeline  |
-| Its look                                      | `EmitPerVisibleSubmesh` | The rows of its draws, [at the indices that they have](README.md#drawrows). New rows only for new parts |
-| A view shows another LOD                      | `EmitPerVisibleSubmesh` | Rows in `DrawRows`, when this LOD has none                                                              |
-| Its mesh, or the kind of a material           | `EmitPerVisibleSubmesh` | The same                                                                                                |
-| The values of a material                      | `MaterialResidency`     | The material. No draw                                                                                   |
-| The same, of a material with holes            | `EmitPerVisibleSubmesh` | No row. The shape goes into [`ChangedShapes`](#telling-others), since its outline is another one        |
-| A light                                       | `LightResolveStage`     | Its row in `LightRows`, and its entry in the list of active ones when it was switched                   |
-| A shape or a light is gone                    | Who writes its rows     | Nothing. Its rows are released                                                                          |
+| What changed                                                          | Who finds it            | What is written                                                                                         |
+| --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| The place of a shape                                                  | `TransformResolveStage` | Its row in `ShapeRows`                                                                                  |
+| It was teleported                                                     | `TransformResolveStage` | Its row in `ShapeRows`, [without a motion](#the-last-place)                                             |
+| It stopped, and nothing about it is new                               | `TransformResolveStage` | Its row in `ShapeRows`: [the last place](#the-last-place)                                               |
+| Its place, so that it became its mirror image                         | `EmitPerVisibleSubmesh` | The rows of its draws, which go to [another bin](README.md#drawbins), since they need another pipeline  |
+| Its look                                                              | `EmitPerVisibleSubmesh` | The rows of its draws, [at the indices that they have](README.md#drawrows). New rows only for new parts |
+| An [effect](../object-effects/README.md) that lies over its materials | `UpdateEffects`         | The record of the effect. When it is the first or the last one, or begins to dissolve: as for its look  |
+| A view shows another LOD                                              | `EmitPerVisibleSubmesh` | Rows in `DrawRows`, when this LOD has none                                                              |
+| Its mesh, or the kind of a material                                   | `EmitPerVisibleSubmesh` | The same                                                                                                |
+| The values of a material                                              | `MaterialResidency`     | The material. No draw                                                                                   |
+| The same, of a material with holes                                    | `EmitPerVisibleSubmesh` | No row. The shape goes into [`ChangedShapes`](#telling-others), since its outline is another one        |
+| A light                                                               | `LightResolveStage`     | Its row in `LightRows`, and its entry in the list of active ones when it was switched                   |
+| A shape or a light is gone                                            | Who writes its rows     | Nothing. Its rows are released                                                                          |
 
-- **Looks, places, starts, lights, meshes and materials** have one more revision
-  each, for all of them together. Only when this one is new, the single ones are
-  compared. Lights have one for each kind, and `LightRows` has point and spot
-  lights. So in a scene that stands still, seven numbers are compared.
+- **Looks, effects, places, starts, lights, meshes and materials** have one more
+  revision each, for all of them together. Only when this one is new, the single
+  ones are compared. Lights have one for each kind, and `LightRows` has point
+  and spot lights. So in a scene that stands still, eight numbers are compared.
 - **What stopped** has no new revision, so no comparison finds it. But it moved
   when the scene was last drawn, so it is in [`ChangedShapes`](#telling-others).
   The run for the scene goes over the shapes in there.

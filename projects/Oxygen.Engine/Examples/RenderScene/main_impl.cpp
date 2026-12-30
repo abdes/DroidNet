@@ -16,10 +16,11 @@
 #include <utility>
 
 #include "DemoShell/Runtime/DemoMain.h"
+#include "DemoShell/Runtime/RuntimePaths.h"
+#include "DemoShell/Runtime/SceneDemoModule.h"
 #include "DemoShell/Services/SettingsService.h"
 #include "DemoShell/UI/EnvironmentVm.h"
 #include "RenderScene/MainModule.h"
-#include "RenderScene/RuntimePaths.h"
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Clap/CommandLineContext.h>
@@ -67,7 +68,7 @@ struct DeveloperOptions {
   std::string directional_shadows { "conventional" };
 };
 
-auto MakeEnvironmentOptions(render_scene::StartupOptions& startup,
+auto MakeEnvironmentOptions(examples::SceneDemoOptions& startup,
   std::string& environment_profile) -> oxygen::clap::Options::Ptr
 {
   using oxygen::clap::Option;
@@ -91,7 +92,7 @@ auto MakeEnvironmentOptions(render_scene::StartupOptions& startup,
   return options;
 }
 
-auto MakeDeveloperOptions(render_scene::StartupOptions& startup,
+auto MakeDeveloperOptions(examples::SceneDemoOptions& startup,
   DeveloperOptions& developer) -> oxygen::clap::Options::Ptr
 {
   using oxygen::clap::Option;
@@ -141,7 +142,7 @@ auto MakeDeveloperOptions(render_scene::StartupOptions& startup,
 //! Fills in what the command line has left to the settings.
 auto ReadStartupSettings(const oxygen::clap::CommandLineContext& context,
   const examples::SettingsService& settings,
-  render_scene::StartupOptions& startup) -> void
+  examples::SceneDemoOptions& startup) -> void
 {
   const auto frame = [&settings](const char* key) -> std::uint32_t {
     return static_cast<std::uint32_t>(
@@ -160,7 +161,7 @@ auto ReadStartupSettings(const oxygen::clap::CommandLineContext& context,
 }
 
 //! Where the files of this program are, in the source tree or in an SDK.
-auto MakePaths(const render_scene::RuntimePaths& runtime_paths)
+auto MakePaths(const examples::RuntimePaths& runtime_paths)
   -> oxygen::PathFinderConfig
 {
   auto paths = oxygen::PathFinderConfig::Create()
@@ -180,9 +181,9 @@ auto MakePaths(const render_scene::RuntimePaths& runtime_paths)
 
 extern "C" auto MainImpl(std::span<const char*> args) -> int
 {
-  const auto runtime_paths = render_scene::ResolveRuntimePaths();
+  const auto runtime_paths = examples::ResolveRuntimePaths();
 
-  auto startup = render_scene::StartupOptions {};
+  auto startup = examples::SceneDemoOptions {};
   std::string environment_profile;
   auto developer = DeveloperOptions {};
   auto renderer_config = oxygen::RendererConfig {};

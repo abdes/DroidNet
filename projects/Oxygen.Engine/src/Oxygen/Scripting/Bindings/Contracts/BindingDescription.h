@@ -27,13 +27,26 @@ struct BindingFunction {
   const char* name = nullptr;
   LuaFunction function = nullptr;
   std::string_view signature;
+  //! What the definitions say about it. Paragraphs are apart by an empty
+  //! line.
+  std::string_view comment;
 };
 
 //! A non-function member with its Luau type: a constant, a nested record, or
 //! a property a userdata resolves through `__index`.
+/*!
+ `read` and `write` are only for a property that the bridge resolves. Without
+ `write`, scripts can only read it, and without `read` they can only set it.
+*/
 struct BindingField {
   std::string_view name;
   std::string_view type;
+  //! What the definitions say about it.
+  std::string_view comment;
+  LuaFunction read = nullptr;
+  LuaFunction write = nullptr;
+  //! What a script can set it to, when this is not what it reads.
+  std::string_view written_type;
 };
 
 //! A named Luau type a pack declares, such as an options record or a table a
@@ -57,6 +70,8 @@ struct BindingClass {
   //! Operators as Luau extern-type metamethods, such as `__mul`; signatures
   //! leave out `self`.
   std::span<const BindingFunction> metamethods;
+  //! Makes the metatable, when the bridge owns it. Null when it is there.
+  void (*create_metatable)(lua_State*) = nullptr;
 };
 
 //! What one registration adds under `oxygen`.

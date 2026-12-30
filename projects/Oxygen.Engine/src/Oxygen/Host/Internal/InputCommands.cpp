@@ -497,8 +497,11 @@ namespace {
         player.WindowId(), platform::input::KeyInfo(*key, repeat), state()));
     }
 
-    const auto position
-      = SubPixelPosition { .x = number("x"), .y = number("y") };
+    const auto here = player.MousePosition().value_or(SubPixelPosition {});
+    const auto position = SubPixelPosition {
+      .x = args.Has("x") ? number("x") : here.x,
+      .y = args.Has("y") ? number("y") : here.y,
+    };
     if (kind == kMouseButtonEvent) {
       if (auto wrong
         = CheckFields(args, kind, { "button", "state" }, { "x", "y" })) {
@@ -580,9 +583,9 @@ namespace {
         number("dy", "mouse_motion: down, in pixels; mouse_wheel: away from "
                      "the user, in notches; 0 when not given"),
         number("x", "Mouse events: where the mouse is, from the left edge of "
-                    "the window; 0 when not given"),
+                    "the window; where it really is when not given"),
         number("y", "Mouse events: where the mouse is, from the top edge of "
-                    "the window; 0 when not given"),
+                    "the window; where it really is when not given"),
       },
       .async_handler = [player](
                          CommandArgs args, CommandContext) -> co::Co<CommandResult> {

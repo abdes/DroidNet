@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Tree.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c14e-e1b3-7000-8b9f-70521b88e761",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Bark",
+            "surface_id": "b84eb3e9-955c-de98-ee70-27bcc6912bbf"
+          },
+          {
+            "declaration_key": "Needles",
+            "surface_id": "8f4eb9b5-3fd2-d478-684a-66e4c828b48b"
+          }
+        ],
+        "geometry_asset_key": "599c96a6-0829-7f56-e269-79c232c08c73",
+        "layout_revision": "0d1e1d663c752de84bf10345765695eb992fd686b7bae86667eb28500ba05d75",
+        "source_geometry_anchor": "Tree",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "f3f76660-e80c-0ac8-3b9f-3ddb19fbb2a8",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Bark",
+            "surface_id": "b84eb3e9-955c-de98-ee70-27bcc6912bbf"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "d259831a-40ae-d774-fbcf-d61bbe14f717",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Needles",
+            "surface_id": "8f4eb9b5-3fd2-d478-684a-66e4c828b48b"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Tree",
+      "node_id": "846eac8c-7ebc-745f-2546-d9f86e3b4b83"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 8752,
+    "sha256": "c2a4d7bc18b18015c2ac5d03f849ee2ed231bb67508c96950517cc261a77e677",
+    "files": []
+  }
+}

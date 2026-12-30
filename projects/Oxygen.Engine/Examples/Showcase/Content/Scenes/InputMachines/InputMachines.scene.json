@@ -1,0 +1,2629 @@
+{
+  "schema_version": 16,
+  "name": "InputMachines",
+  "starting_camera": {
+    "node": 1
+  },
+  "starting_input_contexts": [
+    {
+      "context_ref": "input_machines.input/Modifiers.oimap",
+      "priority": 1000
+    },
+    {
+      "context_ref": "input_machines.input/Machines.oimap",
+      "priority": 100
+    }
+  ],
+  "nodes": [
+    {
+      "id": "0cde2bf5-af08-5540-85d9-6db96aa39075",
+      "name": "Root",
+      "transform": {
+        "translation": [0, 0, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      }
+    },
+    {
+      "id": "0ec50dfc-ba89-5255-81cf-2ad6d71efd3a",
+      "name": "Camera",
+      "transform": {
+        "translation": [0, -12.5, 7.6],
+        "rotation": [0.0, 0.25614715478347516, 0.9666377993314406, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "597467fa-fa78-5427-a4b0-459669a2b534",
+      "name": "Key light",
+      "transform": {
+        "translation": [0, 0, 12],
+        "rotation": [
+          0.13790498747706323, 0.41371496243118966, 0.8537212249092553,
+          0.28457374163641846
+        ],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "f0ef85dd-7890-5f0c-88b5-253000206949",
+      "name": "Fill light",
+      "transform": {
+        "translation": [0, 0, 12],
+        "rotation": [
+          -0.13547484185967748, 0.2444301639088671, 0.8397936442799947,
+          -0.46545364669481903
+        ],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "c44028cc-2b63-541f-9436-09cfb39c7789",
+      "name": "Floor",
+      "transform": {
+        "translation": [0, 0.4, -0.1],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [60.0, 40.0, 0.2]
+      },
+      "parent": 0
+    },
+    {
+      "id": "fccbdcf4-1494-5deb-a6b8-5643e4c6d5ee",
+      "name": "Step",
+      "transform": {
+        "translation": [0, 3.4, 0.45],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [15.0, 2.5, 0.9]
+      },
+      "parent": 0
+    },
+    {
+      "id": "a550871a-ab3e-5129-af59-a6c70116c889",
+      "name": "Pressed",
+      "transform": {
+        "translation": [-5.5, -0.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "63fbee9f-289a-5eff-ae88-951326f59563",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 6
+    },
+    {
+      "id": "728b95c4-baee-5271-8b1d-09052e936ff3",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 6,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "cd0579ee-342c-5cbd-be6f-efd76c9fe8a4",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 6
+    },
+    {
+      "id": "a2ef346a-2835-5f90-9453-f2f9d1f14ce3",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "b58d80dd-3652-5f76-9363-8a64eb3e25c9",
+      "name": "Released",
+      "transform": {
+        "translation": [-2.75, -0.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "0ec37a9f-147b-5a56-bbe8-cf1b9e514088",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 11
+    },
+    {
+      "id": "702c0a41-e0b7-51a3-acf6-b55ffe9f1a7b",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 11,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "45a02356-ba09-5618-a95d-3af0b0d079ae",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 11
+    },
+    {
+      "id": "ccd188f9-00d0-5702-bc08-710b2e91f547",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 11
+    },
+    {
+      "id": "83854ef3-e7e8-5824-a616-ff48344201d8",
+      "name": "Down",
+      "transform": {
+        "translation": [0.0, -0.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "7cc4fcca-c45b-52bc-acf2-475ccc61e5e1",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 16
+    },
+    {
+      "id": "bd36c0e3-47b1-5129-90a5-9f38852fb892",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 16,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "79eb50ef-c2dd-5025-9d71-c782ed2691c2",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 16
+    },
+    {
+      "id": "1ff2ffd4-089f-5824-924e-8ec866452e36",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 16
+    },
+    {
+      "id": "d3a7f48a-7fac-5ae5-868b-da0f4d5b9a90",
+      "name": "Hold",
+      "transform": {
+        "translation": [2.75, -0.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "c6551a54-d8e6-54fc-ba5f-05ca6bca1d80",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 21
+    },
+    {
+      "id": "1c25a8af-7d40-5c06-9e5d-72e9db0ef0fa",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 21,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "dc36dc23-b23f-54b1-93d8-5995299edc48",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 21
+    },
+    {
+      "id": "aca5af62-10e6-5c42-ad03-52249ec7a5ec",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 21
+    },
+    {
+      "id": "7d3ffb7a-9a90-522c-b6d8-2746a312d11e",
+      "name": "HoldAndRelease",
+      "transform": {
+        "translation": [5.5, -0.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "1386a84c-82a8-555d-9e1e-973a5be2c466",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 26
+    },
+    {
+      "id": "11be2000-1640-5e92-875f-a8376a11e6bb",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 26,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "5da3a3b1-e62c-5f52-b28f-a6e6fe893e68",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 26
+    },
+    {
+      "id": "10c5a48b-ce66-5dba-93ee-7e2dc3867384",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 26
+    },
+    {
+      "id": "7f09b998-6369-532d-b22b-0bc5c144d13d",
+      "name": "Pulse",
+      "transform": {
+        "translation": [-5.5, 3.3, 0.9],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "e211e691-274b-55d5-a0dc-a06c0a507a79",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 31
+    },
+    {
+      "id": "e49638c4-9714-56a5-83f3-3b43f2cd9a3a",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 31,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "258bf6c2-de66-598e-ac77-31faf99db51d",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 31
+    },
+    {
+      "id": "db02ed3c-08b1-58a8-a0c5-62873fa9978f",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 31
+    },
+    {
+      "id": "63161057-4963-5731-af3d-da9dd51b5ee0",
+      "name": "Tap",
+      "transform": {
+        "translation": [-2.75, 3.3, 0.9],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "381bc081-d72b-5938-a3e9-8a3829130606",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 36
+    },
+    {
+      "id": "f11d1bf4-24a8-5db3-83a0-e646446e0e6d",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 36,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "099f3a1a-b4a8-5ab6-8e95-893a24a8044f",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 36
+    },
+    {
+      "id": "03175b8e-c842-5cab-919f-9f701e62e45c",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 36
+    },
+    {
+      "id": "b6d37c9e-3147-5a52-a94e-0ae2caf971ca",
+      "name": "Chord",
+      "transform": {
+        "translation": [0.0, 3.3, 0.9],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "11235153-8e87-5487-a5ba-983481174b76",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 41
+    },
+    {
+      "id": "8f13596a-5a6e-5ca0-88fb-764b79d7203c",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 41,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "74ad3cd1-66d2-5e43-98ea-567cce925304",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 41
+    },
+    {
+      "id": "f991bcec-e823-5926-be00-4b32035b8f35",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 41
+    },
+    {
+      "id": "64af9b25-cae2-5f14-92c4-9fa401e33f83",
+      "name": "Chain",
+      "transform": {
+        "translation": [2.75, 3.3, 0.9],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "3f311b83-6402-553f-b029-00ddf9e8b751",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 46
+    },
+    {
+      "id": "ece61d3a-dead-5199-adfc-943d663df817",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 46,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "63842ea9-744a-5c46-8ab3-817f487853af",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 46
+    },
+    {
+      "id": "e71ebf1a-a747-54e3-91cc-9cad1ca52034",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 46
+    },
+    {
+      "id": "17471170-b061-5304-9e4f-d3d6d1832ff0",
+      "name": "Combo",
+      "transform": {
+        "translation": [5.5, 3.3, 0.9],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "4d76baa3-7890-5248-89be-e7ff8e34e30e",
+      "name": "Base",
+      "transform": {
+        "translation": [0, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.6, 0.24]
+      },
+      "parent": 51
+    },
+    {
+      "id": "a0695e15-b430-5386-a774-c2fd14c7deb4",
+      "name": "Sign",
+      "transform": {
+        "translation": [0, -0.96, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 51,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "54918205-d1de-501c-ad80-80e65ef8d59b",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.72, -0.55, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 51
+    },
+    {
+      "id": "b71d47ba-fff4-5500-b025-aca2aeafb08e",
+      "name": "Top",
+      "transform": {
+        "translation": [0, 0, 0.24],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 51
+    },
+    {
+      "id": "46571a2c-f9ca-534d-b235-81a50d47677e",
+      "name": "Ball",
+      "transform": {
+        "translation": [0, 0, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.68, 0.68, 0.68]
+      },
+      "parent": 10
+    },
+    {
+      "id": "1bb3973c-6282-507d-a175-04bd543ac735",
+      "name": "Spring",
+      "transform": {
+        "translation": [0, 0, 0.55],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 15
+    },
+    {
+      "id": "b91569b6-93c3-56f3-88f4-50584a1050ae",
+      "name": "Rod",
+      "transform": {
+        "translation": [0, 0, -0.28],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.14, 0.14, 0.56]
+      },
+      "parent": 57
+    },
+    {
+      "id": "ff8980fa-ce0f-57d2-bf7c-65bc9e8300d1",
+      "name": "Plate",
+      "transform": {
+        "translation": [0, 0, 0.04],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.9, 0.9, 0.09]
+      },
+      "parent": 57
+    },
+    {
+      "id": "79ee8250-cca7-5019-a14e-91af798cf042",
+      "name": "Ball",
+      "transform": {
+        "translation": [0, 0, 0.88],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.48, 0.48, 0.48]
+      },
+      "parent": 15
+    },
+    {
+      "id": "6c7f58fe-8347-5876-9488-9e4b192f6a72",
+      "name": "Post",
+      "transform": {
+        "translation": [0, 0.12, 0.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.14, 0.14, 1.0]
+      },
+      "parent": 20
+    },
+    {
+      "id": "cb3a5d6e-f7bf-5b83-a8da-9cc98bcac50f",
+      "name": "Fan",
+      "transform": {
+        "translation": [0, -0.05, 1.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 20
+    },
+    {
+      "id": "2fb89e39-f953-5f68-ade3-07885e0ed56e",
+      "name": "Hub",
+      "transform": {
+        "translation": [0, 0, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.24, 0.24, 0.24]
+      },
+      "parent": 62
+    },
+    {
+      "id": "985c1f60-c105-59ee-a4d2-9cd29f3dfd37",
+      "name": "Blade",
+      "transform": {
+        "translation": [0.36, 0, 0.0],
+        "rotation": [0.0, -0.0, 0.0, 1.0],
+        "scale": [0.62, 0.05, 0.24]
+      },
+      "parent": 62
+    },
+    {
+      "id": "2fb39d33-ad0f-538b-9a92-03a1ca99057d",
+      "name": "Blade",
+      "transform": {
+        "translation": [-0.18, 0, 0.312],
+        "rotation": [0.0, -0.866025, 0.0, 0.5],
+        "scale": [0.62, 0.05, 0.24]
+      },
+      "parent": 62
+    },
+    {
+      "id": "22cd8ec3-01cf-51af-af7b-225efb3421f5",
+      "name": "Blade",
+      "transform": {
+        "translation": [-0.18, 0, -0.312],
+        "rotation": [0.0, -0.866025, 0.0, -0.5],
+        "scale": [0.62, 0.05, 0.24]
+      },
+      "parent": 62
+    },
+    {
+      "id": "816c849e-b028-523e-be5f-7a8dc2519928",
+      "name": "Treasure",
+      "transform": {
+        "translation": [0, 0.3, 0.42],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.5, 0.06, 0.8]
+      },
+      "parent": 25
+    },
+    {
+      "id": "95392228-e006-51f0-9b67-954531445bfe",
+      "name": "Left door",
+      "transform": {
+        "translation": [-0.23, 0, 0.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.45, 0.12, 1.0]
+      },
+      "parent": 25
+    },
+    {
+      "id": "5bea3759-1c7f-50b3-a28c-17b82f65e805",
+      "name": "Right door",
+      "transform": {
+        "translation": [0.23, 0, 0.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.45, 0.12, 1.0]
+      },
+      "parent": 25
+    },
+    {
+      "id": "fb7f9815-58ea-5590-9da5-c60b90160e49",
+      "name": "Gauge",
+      "transform": {
+        "translation": [0, -0.42, 0.05],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 0.1, 0.1]
+      },
+      "parent": 25
+    },
+    {
+      "id": "6a2277e4-1942-56db-870f-260c58f4deeb",
+      "name": "Pad",
+      "transform": {
+        "translation": [0.1, 0, 0.06],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.62, 0.62, 0.12]
+      },
+      "parent": 30
+    },
+    {
+      "id": "fe8dc136-d1d2-5a7a-b36f-4b02479325a7",
+      "name": "Rocket",
+      "transform": {
+        "translation": [0.1, 0, 0.12],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 30
+    },
+    {
+      "id": "963e57bf-9a54-5c91-8ffa-38663b461443",
+      "name": "Body",
+      "transform": {
+        "translation": [0, 0, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.6]
+      },
+      "parent": 72
+    },
+    {
+      "id": "a691e1c3-01a9-54f2-af57-2b0063442897",
+      "name": "Nose",
+      "transform": {
+        "translation": [0, 0, 0.78],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.28, 0.28, 0.28]
+      },
+      "parent": 72
+    },
+    {
+      "id": "50a53f51-76b8-563e-bed0-766c6a777919",
+      "name": "Fire",
+      "transform": {
+        "translation": [0, 0, -0.12],
+        "rotation": [1.0, 0.0, 0.0, 0.0],
+        "scale": [0.22, 0.22, 0.4]
+      },
+      "parent": 72,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "1bea1fdf-8db6-53b3-bfa3-17805e360aef",
+      "name": "Gauge",
+      "transform": {
+        "translation": [-0.55, 0, 0.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.12, 0.12, 1.0]
+      },
+      "parent": 30
+    },
+    {
+      "id": "d4465d5e-5afd-5107-aa25-37d854fc3e92",
+      "name": "Drum",
+      "transform": {
+        "translation": [0, 0, 0.18],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.86, 0.86, 0.36]
+      },
+      "parent": 35
+    },
+    {
+      "id": "b5cd5df5-3d32-5282-afcb-15d7803e0334",
+      "name": "Rings",
+      "transform": {
+        "translation": [0, 0, 0.4],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 35
+    },
+    {
+      "id": "1eb55050-2767-55cf-aadc-24c6ca8ed80f",
+      "name": "Post",
+      "transform": {
+        "translation": [0, 0, 0.35],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.14, 0.14, 0.7]
+      },
+      "parent": 40
+    },
+    {
+      "id": "7eb64292-f960-59f7-acef-229887929b8e",
+      "name": "Bulb",
+      "transform": {
+        "translation": [0, 0, 0.94],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.6, 0.6, 0.6]
+      },
+      "parent": 40
+    },
+    {
+      "id": "18a24dcf-3334-5b41-811a-5fd3c6495277",
+      "name": "Shine",
+      "transform": {
+        "translation": [0, -0.2, 1.3],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 40,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "c16426a4-0081-542c-9c66-135720422e3f",
+      "name": "Shift half",
+      "transform": {
+        "translation": [-0.6, 0, 0.42],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.46, 0.46, 0.46]
+      },
+      "parent": 45
+    },
+    {
+      "id": "43225957-2c66-513e-a60f-d2bac15719c2",
+      "name": "Key half",
+      "transform": {
+        "translation": [0.6, 0, 0.42],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.46, 0.46, 0.46]
+      },
+      "parent": 45
+    },
+    {
+      "id": "297afd3b-42fa-57a8-ae1d-398c8ca10092",
+      "name": "Bow",
+      "transform": {
+        "translation": [-0.35, 0, 0.62],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 50
+    },
+    {
+      "id": "180dd396-2e7a-5567-8122-246fa3dfd973",
+      "name": "Upper limb",
+      "transform": {
+        "translation": [-0.09, 0, 0.21],
+        "rotation": [0.0, -0.200629, 0.0, 0.979667],
+        "scale": [0.07, 0.07, 0.47]
+      },
+      "parent": 84
+    },
+    {
+      "id": "99954a8d-37b8-58c2-b3c4-a437a67265fa",
+      "name": "Lower limb",
+      "transform": {
+        "translation": [-0.09, 0, -0.21],
+        "rotation": [0.0, 0.200629, 0.0, 0.979667],
+        "scale": [0.07, 0.07, 0.47]
+      },
+      "parent": 84
+    },
+    {
+      "id": "907bc081-3559-5993-992b-8093f904d891",
+      "name": "Upper string",
+      "transform": {
+        "translation": [-0.18, 0, 0.21],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.03, 0.03, 0.42]
+      },
+      "parent": 84
+    },
+    {
+      "id": "9b400c37-ad30-5129-9ea9-2f2a0cd7bd81",
+      "name": "Lower string",
+      "transform": {
+        "translation": [-0.18, 0, -0.21],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.03, 0.03, 0.42]
+      },
+      "parent": 84
+    },
+    {
+      "id": "91ef9380-d75e-5bc4-9eb2-7b0b0626d1ef",
+      "name": "Arrow",
+      "transform": {
+        "translation": [-0.18, 0, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 84
+    },
+    {
+      "id": "edf2a1f6-8ae7-5c9b-9f94-5ac2da9cbaf5",
+      "name": "Shaft",
+      "transform": {
+        "translation": [0.33, 0, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.66, 0.04, 0.04]
+      },
+      "parent": 89
+    },
+    {
+      "id": "71942ddf-ae44-5046-a047-f52a06cd08b5",
+      "name": "Head",
+      "transform": {
+        "translation": [0.74, 0, 0],
+        "rotation": [0.0, 0.707107, 0.0, 0.707107],
+        "scale": [0.13, 0.13, 0.18]
+      },
+      "parent": 89
+    },
+    {
+      "id": "6b7d0f52-8d9b-571d-a701-4e01957603b3",
+      "name": "Post",
+      "transform": {
+        "translation": [0.8, 0.05, 0.3],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.08, 0.08, 0.6]
+      },
+      "parent": 50
+    },
+    {
+      "id": "51a64791-0589-53ed-8911-6193b4a2690f",
+      "name": "Target",
+      "transform": {
+        "translation": [0.8, 0, 0.62],
+        "rotation": [0.424264, -0.565685, 0.0, 0.707107],
+        "scale": [0.7, 0.7, 0.08]
+      },
+      "parent": 50
+    },
+    {
+      "id": "44f3983d-4b86-5174-832c-845b42cfc47d",
+      "name": "Ring",
+      "transform": {
+        "translation": [0.8, 0, 0.62],
+        "rotation": [0.424264, -0.565685, 0.0, 0.707107],
+        "scale": [0.46, 0.46, 0.1]
+      },
+      "parent": 50
+    },
+    {
+      "id": "4c0534c6-6492-5702-a8d6-776363fab86b",
+      "name": "Middle",
+      "transform": {
+        "translation": [0.8, 0, 0.62],
+        "rotation": [0.424264, -0.565685, 0.0, 0.707107],
+        "scale": [0.2, 0.2, 0.12]
+      },
+      "parent": 50
+    },
+    {
+      "id": "9fd3f729-f170-57e7-a09f-c6a1b800e487",
+      "name": "BlockJ",
+      "transform": {
+        "translation": [0, 0, 0.2],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.42, 0.42, 0.34]
+      },
+      "parent": 55,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "3731dfc6-3437-5a79-b12f-4980a3dfa9b0",
+      "name": "BlockK",
+      "transform": {
+        "translation": [0, 0, 0.58],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.42, 0.42, 0.34]
+      },
+      "parent": 55,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "243f3a63-cd9e-525e-8f33-cec4d7a654e8",
+      "name": "BlockL",
+      "transform": {
+        "translation": [0, 0, 0.96],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.42, 0.42, 0.34]
+      },
+      "parent": 55,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "2a050be0-d11d-5a22-b527-e4c83f23011c",
+      "name": "Rover",
+      "transform": {
+        "translation": [0, -3.3, 0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "9f26157a-9822-5c4c-ad94-3f598d16286d",
+      "name": "Body",
+      "transform": {
+        "translation": [0, 0, 0.3],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.85, 1.3, 0.3]
+      },
+      "parent": 99
+    },
+    {
+      "id": "b8cddc45-2c65-5912-94a7-624c60b224ed",
+      "name": "Cabin",
+      "transform": {
+        "translation": [0, -0.12, 0.58],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.62, 0.62, 0.28]
+      },
+      "parent": 99
+    },
+    {
+      "id": "f85a558e-3432-5d9e-8ced-6fb6217126f0",
+      "name": "Wheel",
+      "transform": {
+        "translation": [-0.46, -0.42, 0.2],
+        "rotation": [0.0, 0.707107, 0.0, 0.707107],
+        "scale": [0.4, 0.4, 0.14]
+      },
+      "parent": 99
+    },
+    {
+      "id": "89bfa65f-d664-5770-8de1-f1fd19a47bf7",
+      "name": "Wheel",
+      "transform": {
+        "translation": [-0.46, 0.42, 0.2],
+        "rotation": [0.0, 0.707107, 0.0, 0.707107],
+        "scale": [0.4, 0.4, 0.14]
+      },
+      "parent": 99
+    },
+    {
+      "id": "3a35536f-74e9-5eb8-8704-5b91860924db",
+      "name": "Wheel",
+      "transform": {
+        "translation": [0.46, -0.42, 0.2],
+        "rotation": [0.0, 0.707107, 0.0, 0.707107],
+        "scale": [0.4, 0.4, 0.14]
+      },
+      "parent": 99
+    },
+    {
+      "id": "5548fffe-ee3d-596e-b1c6-b318d870e141",
+      "name": "Wheel",
+      "transform": {
+        "translation": [0.46, 0.42, 0.2],
+        "rotation": [0.0, 0.707107, 0.0, 0.707107],
+        "scale": [0.4, 0.4, 0.14]
+      },
+      "parent": 99
+    },
+    {
+      "id": "17739f3e-3bea-5405-88f2-d084bc36f72c",
+      "name": "Stop light",
+      "transform": {
+        "translation": [0, -0.67, 0.34],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.6, 0.04, 0.08]
+      },
+      "parent": 99,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "6e0412f9-86a1-5422-a74a-63cbd4ef8766",
+      "name": "Headlight",
+      "transform": {
+        "translation": [0, 0.72, 0.42],
+        "rotation": [0.0, 0.14521314468540478, 0.9894003954974829, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 99,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "202c2dbb-76f6-51d6-b770-9f79d8448db7",
+      "name": "Compass",
+      "transform": {
+        "translation": [5.0, -3.4, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "7eb18c28-0697-54e1-83a8-c5e7c726a770",
+      "name": "Plate",
+      "transform": {
+        "translation": [0, 0, 0.05],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.9, 1.9, 0.1]
+      },
+      "parent": 108
+    },
+    {
+      "id": "bce92ffd-f6cb-5a8d-bbb7-5eeafb4c589b",
+      "name": "Strongest",
+      "transform": {
+        "translation": [0, 0, 0.16],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.42, 0.42, 0.16]
+      },
+      "parent": 108
+    },
+    {
+      "id": "37778626-b856-5ab9-b15a-b1e85cb33265",
+      "name": "Sum",
+      "transform": {
+        "translation": [0, 0, 0.27],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [0.22, 0.22, 0.22]
+      },
+      "parent": 108
+    },
+    {
+      "id": "e44f9514-a4af-5c4e-a44d-cd2701f18232",
+      "name": "Drive sign",
+      "transform": {
+        "translation": [0, -4.85, 0.19],
+        "rotation": [-0.342898, 0.0, 0.0, 0.939373],
+        "scale": [2.1, 1.0, 0.46]
+      },
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    }
+  ],
+  "renderables": [
+    {
+      "node": 4,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Floor.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 5,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Step.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 7,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 8,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignPressed.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 9,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 12,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 13,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignReleased.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 14,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 17,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 18,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignDown.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 19,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 22,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 23,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignHold.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 24,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 27,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 28,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignHoldAndRelease.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 29,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 32,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 33,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignPulse.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 34,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 37,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 38,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignTap.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 39,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 42,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 43,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignChord.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 44,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 47,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 48,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignChain.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 49,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 52,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 53,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignCombo.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 54,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 56,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Orange.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 58,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 59,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 60,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Orange.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 61,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 63,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 64,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 65,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 66,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 67,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Warm.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 68,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 69,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 70,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Ongoing.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 71,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 73,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 74,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cone.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Red.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 75,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cone.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Warm.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 76,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Ongoing.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 77,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 79,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 80,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 82,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 83,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 85,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Orange.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 86,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Orange.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 87,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 88,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 90,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 91,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cone.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 92,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 93,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 94,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Red.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 95,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 96,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Orange.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 97,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Teal.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 98,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 100,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Orange.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 101,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Cream.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 102,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 103,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 104,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 105,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Dark.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 106,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cube.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Canceled.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 109,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Cylinder.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Stone.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 110,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Ongoing.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 111,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Sphere.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Triggered.omat"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node": 112,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Quad.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "SignDrive.omat"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cameras": {
+    "perspective": [
+      {
+        "node": 1,
+        "fov_y": 0.62,
+        "aspect_ratio": 1.777778,
+        "aspect_mode": "auto",
+        "near_plane": 0.1,
+        "far_plane": 300.0
+      }
+    ]
+  },
+  "lights": {
+    "directional": [
+      {
+        "node": 2,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.94, 0.86],
+          "casts_shadows": true
+        },
+        "angular_size_radians": 0.03,
+        "intensity_lux": 11.0,
+        "max_shadow_distance": 60.0
+      },
+      {
+        "node": 3,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [0.55, 0.7, 1.0],
+          "casts_shadows": false
+        },
+        "intensity_lux": 3.0
+      }
+    ],
+    "point": [
+      {
+        "node": 81,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.74, 0.42],
+          "casts_shadows": false
+        },
+        "range": 5.0,
+        "luminous_flux_lm": 180.0
+      }
+    ],
+    "spot": [
+      {
+        "node": 107,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.92, 0.75],
+          "casts_shadows": true
+        },
+        "range": 9.0,
+        "inner_cone_angle_radians": 0.3,
+        "outer_cone_angle_radians": 0.55,
+        "luminous_flux_lm": 900.0
+      }
+    ]
+  },
+  "environment": {
+    "sky_sphere": {
+      "enabled": true,
+      "source": 1,
+      "solid_color_rgb": [0.1, 0.14, 0.2],
+      "intensity": 1.0,
+      "rotation_radians": 0.0,
+      "tint_rgb": [1.0, 1.0, 1.0]
+    },
+    "sky_light": {
+      "enabled": true,
+      "source": 0,
+      "intensity": 1.0,
+      "tint_rgb": [0.75, 0.85, 1.0],
+      "diffuse_intensity": 1.0,
+      "specular_intensity": 0.6,
+      "lower_hemisphere_color": [0.03, 0.035, 0.045],
+      "volumetric_scattering_intensity": 1.0,
+      "affect_reflections": true
+    },
+    "post_process_volume": {
+      "enabled": true,
+      "exposure_enabled": true,
+      "exposure_mode": 0,
+      "manual_exposure_ev": 1.6,
+      "bloom_intensity": 0.5,
+      "bloom_threshold": 1.0
+    }
+  },
+  "references": {
+    "materials": [
+      "Floor.omat",
+      "Step.omat",
+      "Stone.omat",
+      "Dark.omat",
+      "Orange.omat",
+      "Teal.omat",
+      "Cream.omat",
+      "Red.omat",
+      "Ongoing.omat",
+      "Triggered.omat",
+      "Completed.omat",
+      "Canceled.omat",
+      "Warm.omat",
+      "SignPressed.omat",
+      "SignReleased.omat",
+      "SignDown.omat",
+      "SignHold.omat",
+      "SignHoldAndRelease.omat",
+      "SignPulse.omat",
+      "SignTap.omat",
+      "SignChord.omat",
+      "SignChain.omat",
+      "SignCombo.omat",
+      "SignDrive.omat"
+    ]
+  }
+}

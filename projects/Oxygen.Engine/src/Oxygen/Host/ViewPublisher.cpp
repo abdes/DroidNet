@@ -217,6 +217,7 @@ auto ViewPublisher::Publish(
   engine::FrameContext& context, const HostViews& views) -> void
 {
   layers_.clear();
+  context.SetMainPicture(std::nullopt);
   if (!ResolveRenderer()) {
     return;
   }
@@ -250,8 +251,13 @@ auto ViewPublisher::Publish(
       .opacity = view.opacity,
     });
     PublishView(context, view, *camera, viewport);
-    if (views.main == view.id && main_view_ready_) {
-      main_view_ready_(view.id, *camera, viewport);
+    if (views.main == view.id) {
+      // The bars around a Fixed camera are not a part of the picture.
+      context.SetMainPicture(
+        vortex::ResolveCameraContentRect(*camera, viewport));
+      if (main_view_ready_) {
+        main_view_ready_(view.id, *camera, viewport);
+      }
     }
   }
   // An offscreen view may be exposed as a shown one, so it comes after them.

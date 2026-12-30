@@ -17,7 +17,6 @@
 #include <fmt/format.h>
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Base/NoStd.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Resource.h>
 #include <Oxygen/Base/ResourceHandle.h>
@@ -197,6 +196,25 @@ auto SceneNode::NodeFlags::Get() const noexcept -> std::optional<Flags>
 /*!
  @return True if the flag was set, false if the node is no longer valid.
 */
+auto SceneNode::NodeFlags::GetCurrentValue(
+  const SceneNodeFlags flag) const noexcept -> std::optional<bool>
+{
+  auto node = *owner_;
+  while (const auto data = node.Read<detail::NodeData>()) {
+    const auto& flags = data->get().GetFlags();
+    if (!flags.IsInherited(flag)) {
+      return flags.IsDirty(flag) ? flags.GetPendingValue(flag)
+                                 : flags.GetEffectiveValue(flag);
+    }
+    auto parent = node.GetParent();
+    if (!parent) {
+      return SceneNodeImpl::kDefaultRootFlags.GetEffectiveValue(flag);
+    }
+    node = *std::move(parent);
+  }
+  return std::nullopt;
+}
+
 auto SceneNode::NodeFlags::SetLocalValue(
   const SceneNodeFlags flag, const bool value) noexcept -> bool
 {
@@ -493,6 +511,13 @@ auto SceneNode::Scripting::RemoveSlot(const Slot& slot) noexcept -> bool
     &ScriptingComponent::RemoveSlot, slot);
 }
 
+auto SceneNode::Scripting::SetSlotEnabled(
+  const Slot& slot, const bool enabled) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::SetSlotEnabled, slot, enabled);
+}
+
 auto SceneNode::Scripting::Slots() const noexcept -> std::span<const Slot>
 {
   const auto scripts = owner_->Read<ScriptingComponent>();
@@ -518,6 +543,25 @@ auto SceneNode::Scripting::ReplaceSlotAsset(const Slot& slot,
 {
   return Write(owner_->MustHave<ScriptingComponent>(),
     &ScriptingComponent::ReplaceSlotAsset, slot, std::move(asset));
+}
+
+auto SceneNode::Scripting::SetState(
+  const Slot& slot, const Slot::StateEntry& entry) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::SetState, slot, entry);
+}
+
+auto SceneNode::Scripting::ResetState(const Slot& slot) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::ResetState, slot);
+}
+
+auto SceneNode::Scripting::EndState(const Slot& slot) noexcept -> bool
+{
+  return Write(owner_->MustHave<ScriptingComponent>(),
+    &ScriptingComponent::EndState, slot);
 }
 
 auto SceneNode::Scripting::BindNodeParameter(const Slot& slot,

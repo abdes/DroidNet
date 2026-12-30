@@ -115,9 +115,10 @@ No CMake list, tool or test changes. The SDK ships the examples tagged
   is never edited for one example; a variation is a copy in the example's
   folder.
 - **Generators are tools.** `Tools/Generators/generate_city.py` rewrites
-  `CityEnvironmentValidation`, `generate_lamp_quay.py` `LampQuay`; `UvProbe.py`,
-  `PrecisionRamp.py`, `SurfaceCar.py` and `Vehicle.py` (Blender) write raw
-  media.
+  `CityEnvironmentValidation`, `generate_lamp_quay.py` `LampQuay`,
+  `generate_input_machines.py` `InputMachines` and `generate_tower_defence.py`
+  `TowerDefence`; `UvProbe.py`, `PrecisionRamp.py`, `SurfaceCar.py`,
+  `Vehicle.py` and `TowerDefence.py` (Blender) write raw media.
 - **Model naming.** A model's products are named under its identity
   (`/Showcase/Models/chest.glb/chest.oscene`) with their authored names; only
   characters a path segment refuses are replaced, and names that collide after

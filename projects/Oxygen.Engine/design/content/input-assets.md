@@ -155,12 +155,12 @@ nobody runs on after a menu has opened.
 
 ### Who starts a context
 
-| Who              | When                                 | Priority                    |
-| ---------------- | ------------------------------------ | --------------------------- |
-| The program      | When a scene is shown                | Its own choice              |
-| The scene        | When it is shown (S1)                | The one in the scene's list |
-| A script         | `oxygen.input.activate_context` (S2) | The one of the context      |
-| Code of the game | Whenever it likes                    | Its own choice              |
+| Who              | When                                                                  | Priority                    |
+| ---------------- | --------------------------------------------------------------------- | --------------------------- |
+| The program      | When a scene is shown                                                 | Its own choice              |
+| The scene        | When it is shown (S1)                                                 | The one in the scene's list |
+| A script         | [`activate()`](../scripting/input-scripting-api.md#sets-of-keys) (S2) | The one of the context      |
+| Code of the game | Whenever it likes                                                     | Its own choice              |
 
 All of them count until the next scene is shown. That one
 [begins with an empty input](../runtime/host.md#the-keys-of-a-scene).

@@ -224,7 +224,8 @@ INSTANTIATE_TEST_SUITE_P( // NOLINT
     EditDistanceTestParam { .left = "", .right = "range", .distance = 5 },
     EditDistanceTestParam { .left = "range", .right = "range", .distance = 0 },
     EditDistanceTestParam { .left = "rang", .right = "range", .distance = 1 },
-    EditDistanceTestParam { .left = "rnage", .right = "range", .distance = 2 },
+    EditDistanceTestParam { .left = "rnage", .right = "range", .distance = 1 },
+    EditDistanceTestParam { .left = "arneg", .right = "range", .distance = 2 },
     EditDistanceTestParam { .left = "Range", .right = "range", .distance = 1 },
     EditDistanceTestParam {
       .left = "kitten", .right = "sitting", .distance = 3 }));

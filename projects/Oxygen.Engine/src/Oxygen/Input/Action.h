@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/ActionState.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -125,6 +126,14 @@ public:
   //! motion, wheel) hold the sum of the current frame's motion.
   [[nodiscard]] auto GetValue() const -> const ActionValue& { return value_; }
 
+  //! How long the present activation has lasted, in the time that the player
+  //! feels. It can still be read in the frame in which the activation ends, and
+  //! is zero after that.
+  [[nodiscard]] auto GetElapsedTime() const noexcept -> time::CanonicalDuration
+  {
+    return elapsed_;
+  }
+
   //! True if the value was written at least once in the current frame.
   OXGN_NPUT_NDAPI auto WasValueUpdatedThisFrame() const -> bool;
 
@@ -156,7 +165,7 @@ public:
     return frame_transitions_;
   }
 
-  //! True if the action transitioned Idle->Ongoing in this frame
+  //! True if an activation began in this frame, whichever trigger began it
   OXGN_NPUT_NDAPI auto WasStartedThisFrame() const -> bool;
 
   //! True if any transition in this frame included the Triggered edge
@@ -219,6 +228,9 @@ private:
   //! that triggered in the previous frame with a Completed edge.
   OXGN_NPUT_API void BeginFrameTracking();
 
+  //! Let time pass for an activation that lasts.
+  OXGN_NPUT_API void AdvanceTime(time::CanonicalDuration delta_time);
+
   //! End a frame. Level state persists; transitions stay readable until the
   //! next BeginFrameTracking().
   OXGN_NPUT_API void EndFrameTracking();
@@ -239,6 +251,7 @@ private:
   ActionAccumulation accumulation_ { ActionAccumulation::kHighestAbsolute };
 
   State state_ {};
+  time::CanonicalDuration elapsed_;
   std::vector<FrameTransition> frame_transitions_;
   bool value_updated_this_frame_ { false };
 

@@ -39,14 +39,14 @@ namespace oxygen::content::inspection {
 
 namespace {
 
-  //! One declared parameter: its name, type, and the default or asset kind
-  //! the cooked declaration carries. Node parameters have neither.
-  auto ToJson(const data::ScriptAsset::DefaultParameterEntry& entry)
+  //! One declared value: its name, type, and the default or asset kind the
+  //! cooked declaration carries. Nodes have neither.
+  auto ToJson(const std::string& name, const data::ScriptParam& declared)
     -> nlohmann::json
   {
     using nlohmann::json;
     auto row = json {
-      { "name", std::string(entry.key) },
+      { "name", name },
     };
     std::visit(
       [&row]<typename T>(const T& value) -> void {
@@ -79,8 +79,42 @@ namespace {
           row["type"] = "node";
         }
       },
-      entry.value.get());
+      declared);
     return row;
+  }
+
+  auto ToJson(const data::ScriptParameters& values) -> nlohmann::json
+  {
+    auto rows = nlohmann::json::array();
+    for (const auto& [name, value] : values) {
+      rows.push_back(ToJson(name, value));
+    }
+    return rows;
+  }
+
+  //! Messages, each with its values. A value that must be given says so, and
+  //! has no default.
+  auto ToJson(const std::vector<data::ScriptMessage>& messages)
+    -> nlohmann::json
+  {
+    using nlohmann::json;
+    auto rows = json::array();
+    for (const auto& message : messages) {
+      auto values = json::array();
+      for (const auto& value : message.values) {
+        auto row = ToJson(value.name, value.usual);
+        row["required"] = !value.has_default;
+        if (!value.has_default) {
+          row.erase("default");
+        }
+        values.push_back(std::move(row));
+      }
+      rows.push_back({
+        { "name", message.name },
+        { "values", std::move(values) },
+      });
+    }
+    return rows;
   }
 
 } // namespace
@@ -108,7 +142,7 @@ auto BuildScriptMetadataCommand(ScriptMetadataOptions& options)
                         .StoreTo(&options.virtual_path)
                         .Build();
   return clap::CommandBuilder("scripts")
-    .About("Inspect the parameters cooked scripts declare.")
+    .About("Inspect what cooked scripts declare.")
     .WithPositionalArguments(root)
     .WithOption(std::move(output))
     .WithOption(std::move(virtual_path));
@@ -142,6 +176,9 @@ auto RunScriptMetadataReport(const ScriptMetadataOptions& options)
       { "asset_key", nostd::to_string(entry.key) },
       { "complete", false },
       { "parameters", json::array() },
+      { "state", json::array() },
+      { "hears", json::array() },
+      { "says", json::array() },
     };
     try {
       const auto bytes = content.Descriptor(entry.key);
@@ -158,11 +195,11 @@ auto RunScriptMetadataReport(const ScriptMetadataOptions& options)
         .parse_only = true,
       };
       const auto script = loaders::LoadScriptAsset(context);
-      auto parameters = json::array();
-      for (const auto& parameter : script->Parameters()) {
-        parameters.push_back(ToJson(parameter));
-      }
-      row.at("parameters") = std::move(parameters);
+      const auto& declarations = script->Declarations();
+      row.at("parameters") = ToJson(declarations.params);
+      row.at("state") = ToJson(declarations.state);
+      row.at("hears") = ToJson(declarations.hears);
+      row.at("says") = ToJson(declarations.says);
       row.at("complete") = true;
     } catch (const std::exception& error) {
       row["diagnostic"] = error.what();

@@ -48,9 +48,10 @@ protected:
 
   void TearDown() override;
 
-  //! Helper to send a keyboard input event through the broadcast channel
-  void SendKeyEvent(
-    oxygen::platform::Key key, oxygen::platform::ButtonState state);
+  //! Helper to send a keyboard input event through the broadcast channel. A
+  //! repeat is what the keyboard sends while a key stays down.
+  void SendKeyEvent(oxygen::platform::Key key,
+    oxygen::platform::ButtonState state, bool is_repeat = false);
 
   //! Helper to send a mouse button event through the broadcast channel
   void SendMouseButtonEvent(oxygen::platform::MouseButton button,
@@ -60,6 +61,12 @@ protected:
   //! Helper to send a mouse motion event through the broadcast channel
   void SendMouseMotion(float dx, float dy,
     oxygen::SubPixelPosition position = { .x = 0.0F, .y = 0.0F });
+
+  //! Helper to tell that a UI layer has taken what the mouse did there
+  void SendMouseOverUi(oxygen::SubPixelPosition position);
+
+  //! Helper to tell that the mouse has left the window
+  void SendMouseLeave();
 
   //! Helper to send a mouse wheel event through the broadcast channel
   void SendMouseWheel(float dx, float dy,

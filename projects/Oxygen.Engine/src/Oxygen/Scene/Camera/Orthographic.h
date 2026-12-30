@@ -16,9 +16,11 @@
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/CameraAspectMode.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Detail/CameraSettingsOwner.h>
+#include <Oxygen/Scene/Detail/CameraSight.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
@@ -28,17 +30,26 @@ namespace oxygen::scene {
 //! What an author says about an orthographic camera: the box that it sees, in
 //! view space, and how.
 struct OrthographicCameraSettings {
+  //! Where the box begins on the left of the camera, in metres. What is on the
+  //! left has a negative place.
   float left = -1.0F;
+  //! Where the box ends on the right of the camera, in metres.
   float right = 1.0F;
+  //! Where the box begins below the camera, in metres. What is below has a
+  //! negative place.
   float bottom = -1.0F;
+  //! Where the box ends above the camera, in metres.
   float top = 1.0F;
+  //! What is closer than this is not drawn, in metres.
   float near_plane = 0.1F;
+  //! What is farther than this is not drawn, in metres.
   float far_plane = 1000.0F;
 
   //! Fixed keeps left and right. Auto keeps the height and the middle, and
   //! derives the width from the shape of the target.
   CameraAspectMode aspect_mode = CameraAspectMode::kAuto;
 
+  //! How bright the picture becomes, as with a real camera.
   CameraExposure exposure {};
 
   //! The part of the target that it fills; empty for the whole.
@@ -143,14 +154,16 @@ public:
     return GetSettings().viewport;
   }
 
-  //! Maps a screen-space point (in pixels) to a world-space position at the
-  //! near plane.
-  OXGN_SCN_NDAPI auto ScreenToWorld(const Vec2& p, const Vec4& viewport) const
-    -> Vec2;
+  //! The ray from the near plane through a point of the picture, in pixels
+  //! from the top left. The camera is where the last update has put it.
+  OXGN_SCN_NDAPI auto ScreenPointToRay(
+    const Vec2& point, const ViewPort& picture) const -> Ray;
 
-  //! Projects a world-space position to screen-space (pixels).
-  OXGN_SCN_NDAPI auto WorldToScreen(const Vec2& p, const Vec4& viewport) const
-    -> Vec2;
+  //! Where a position is in the picture: x and y in pixels from the top
+  //! left, and how far ahead of the camera it is. It can be beside the
+  //! picture. Nothing for what is behind the camera.
+  OXGN_SCN_NDAPI auto WorldToScreen(
+    const Vec3& position, const ViewPort& picture) const -> std::optional<Vec3>;
 
   //! Returns the set viewport, or a default rectangle if unset.
   OXGN_SCN_NDAPI auto ActiveViewport() const -> ViewPort;
@@ -175,6 +188,10 @@ private:
   //! Returns (left, right, bottom, top) after applying the framing policy.
   [[nodiscard]] auto ResolveExtents(const ViewPort& target) const
     -> std::array<float, 4>;
+
+  //! What the camera sees in this picture, or in its part of it.
+  [[nodiscard]] auto SightIn(const ViewPort& picture) const
+    -> detail::CameraSight;
 
   detail::TransformComponent* transform_ { nullptr };
 };

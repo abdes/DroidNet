@@ -24,6 +24,9 @@ NOLINT_TEST_F(
 local c = oxygen.conventions
 local eps = 0.0001
 
+if pcall(function() c.world.up = vector.zero end) then
+  error("a convention cannot be changed")
+end
 if c.handedness ~= "right_handed" then
   error("handedness mismatch")
 end

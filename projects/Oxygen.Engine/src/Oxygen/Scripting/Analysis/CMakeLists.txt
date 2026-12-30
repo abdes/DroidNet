@@ -57,11 +57,17 @@ set(
   "LuauCompiler.h"
   "ScriptAnalyzer.h"
   "ScriptDiagnostic.h"
+  "ScriptGlobals.h"
+  "SimilarName.h"
 )
 set(
   OXYGEN_SCRIPTING_ANALYSIS_PRIVATE_SOURCES
+  "ApiUse.cpp"
+  "ApiUse.h"
   "DeclarationExtractor.cpp"
   "DeclarationExtractor.h"
+  "DeclarationUse.cpp"
+  "DeclarationUse.h"
   "DiagnosticCatalog.cpp"
   "DiagnosticJson.cpp"
   "DiagnosticRenderer.cpp"
@@ -70,6 +76,7 @@ set(
   "LuauCompiler.cpp"
   "ScriptAnalyzer.cpp"
   "ScriptDiagnostic.cpp"
+  "SimilarName.cpp"
 )
 
 target_sources(

@@ -172,6 +172,22 @@ auto oxygen::data::pak::scripting::to_string(
 }
 
 auto oxygen::data::pak::scripting::to_string(
+  const oxygen::data::pak::scripting::ScriptDeclarationRole value) noexcept
+  -> std::string_view
+{
+  switch (value) {
+    // clang-format off
+    case ScriptDeclarationRole::kParameter:    return "Parameter";
+    case ScriptDeclarationRole::kState:        return "State";
+    case ScriptDeclarationRole::kHears:        return "Hears";
+    case ScriptDeclarationRole::kSays:         return "Says";
+    case ScriptDeclarationRole::kMessageValue: return "MessageValue";
+    // clang-format on
+  }
+  return "__NotSupported__";
+}
+
+auto oxygen::data::pak::scripting::to_string(
   const oxygen::data::pak::scripting::ScriptLanguage value) noexcept
   -> std::string_view
 {

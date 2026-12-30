@@ -12,20 +12,14 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local log = oxygen.log
 local vehicle_api = oxygen.physics.vehicle
 
 local TAG = "[vehicle] "
 local LOG_INTERVAL_SECONDS = 1.0
-local NO_DRIVE = oxygen.math.vec3(0.0, 0.0, 0.0)
 
 local since_log = 0.0
 local was_driven = false
-
-local function pressed(action)
-  return (action ~= nil and input.value(action)) or 0.0
-end
 
 function script.on_gameplay(self, dt)
   -- Without its physics, the scene has no vehicle to drive.
@@ -35,12 +29,12 @@ function script.on_gameplay(self, dt)
   end
 
   local params = self.params
-  local drive = input.value(params.drive) or NO_DRIVE
+  local drive = params.drive.value
   local control = {
     forward = math.clamp(drive.y, -1.0, 1.0),
     steering = math.clamp(drive.x, -1.0, 1.0),
-    brake = pressed(params.brake),
-    hand_brake = pressed(params.hand_brake),
+    brake = params.brake.value,
+    hand_brake = params.hand_brake.value,
   }
   if not vehicle_api.set_control_input(vehicle, control) then
     log.warn(TAG .. "the vehicle refused its controls")
@@ -54,7 +48,7 @@ function script.on_gameplay(self, dt)
     since_log = 0.0
     local state = vehicle_api.get_state(vehicle)
     if state ~= nil then
-      local place = self.node:get_local_position()
+      local place = self.node.local_position
       log.info(string.format(
         "%sforward=%.0f steering=%.0f brake=%.0f hand_brake=%.0f speed=%.2f "
           .. "grounded=%s at=(%.2f, %.2f, %.2f)",

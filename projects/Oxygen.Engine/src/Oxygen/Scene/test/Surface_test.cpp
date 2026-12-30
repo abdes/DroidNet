@@ -21,10 +21,12 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Data/Vertex.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
+#include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -274,6 +276,77 @@ NOLINT_TEST(SurfaceTest, ReplacementKeepsVisibilityOverridesBySurface)
     renderable.IsSubmeshVisible(LodIndex { 0U }, SubmeshIndex { 0U }));
   EXPECT_TRUE(
     renderable.IsSubmeshVisible(LodIndex { 0U }, SubmeshIndex { 1U }));
+}
+
+//! A bot is frozen, then hit, then painted. The effects are of one surface at
+//! all LODs, lie on top of each other, and stay when the material changes.
+NOLINT_TEST(SurfaceTest, EffectsLieOnTopOfTheMaterial)
+{
+  using oxygen::scene::SurfaceEffect;
+
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
+  auto node = scene->CreateNode("node");
+  const auto ids = Surfaces();
+  const auto key = AssetKey::FromVirtualPath("/mesh.ogeo");
+  auto renderable = node.GetRenderable();
+  renderable.SetGeometry(MakeGeometry(key, ids));
+  const auto effect_at = [&](const unsigned lod, const unsigned submesh) {
+    return node.GetImpl()
+      ->get()
+      .GetComponent<oxygen::scene::detail::RenderableComponent>()
+      .GetSubmeshEffect(LodIndex { lod }, SubmeshIndex { submesh });
+  };
+  EXPECT_TRUE(effect_at(0U, 1U).IsNeutral());
+
+  auto frozen = SurfaceEffect { .tint = { 0.3F, 0.5F, 1.0F } };
+  ASSERT_TRUE(renderable.SetEffect(ids.at(1), frozen));
+  frozen.glow = { 2.0F, 2.0F, 2.0F };
+  ASSERT_TRUE(renderable.SetEffect(ids.at(1), frozen));
+  ASSERT_TRUE(
+    renderable.SetMaterialOverride(ids.at(1), MaterialAsset::CreateDebug()));
+
+  EXPECT_EQ(effect_at(0U, 1U), frozen);
+  EXPECT_EQ(effect_at(1U, 1U), frozen);
+  EXPECT_TRUE(effect_at(0U, 0U).IsNeutral()) << "the other surface";
+  EXPECT_EQ(renderable.GetEffect(ids.at(1)), frozen);
+
+  // A new version of the model keeps it, another model does not.
+  const std::array reordered { ids.at(1), ids.at(0) };
+  renderable.SetGeometry(MakeGeometry(key, reordered));
+  EXPECT_EQ(effect_at(0U, 0U), frozen);
+  renderable.SetGeometry(
+    MakeGeometry(AssetKey::FromVirtualPath("/other.ogeo"), ids));
+  EXPECT_TRUE(effect_at(0U, 1U).IsNeutral());
+}
+
+NOLINT_TEST(SurfaceTest, AnEffectOutOfItsRangeIsRefused)
+{
+  using oxygen::scene::EditError;
+  using oxygen::scene::SurfaceEffect;
+
+  auto scene = std::make_shared<oxygen::scene::Scene>("surfaces");
+  auto node = scene->CreateNode("node");
+  const auto ids = Surfaces();
+  auto renderable = node.GetRenderable();
+  renderable.SetGeometry(
+    MakeGeometry(AssetKey::FromVirtualPath("/mesh.ogeo"), ids));
+
+  auto why = EditError {};
+  EXPECT_FALSE(
+    renderable.SetEffect(ids.at(0), { .tint = { 1.0F, -0.1F, 1.0F } }, &why));
+  EXPECT_EQ(why.field, "tint");
+  EXPECT_FALSE(renderable.SetEffect(ids.at(0), { .opacity = 1.5F }, &why));
+  EXPECT_EQ(why.field, "opacity");
+  EXPECT_FALSE(
+    renderable.SetEffect(ids.at(0), { .glow = { -1.0F, 0.0F, 0.0F } }, &why));
+  EXPECT_EQ(why.field, "glow");
+  EXPECT_TRUE(
+    renderable.SetEffect(ids.at(0), { .glow = { 9.0F, 0.0F, 0.0F } }));
+  EXPECT_FALSE(renderable.SetEffect(
+    SurfaceId::FromStableIdentity("surface-test/unknown"), {}, &why));
+  EXPECT_EQ(
+    renderable.GetEffect(SurfaceId::FromStableIdentity("surface-test/unknown")),
+    std::nullopt);
 }
 
 //! The LOD policy is the override, else the geometry's default, else the

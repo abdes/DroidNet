@@ -4,7 +4,7 @@
   game or made on the spot.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-24
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -72,11 +72,11 @@ flowchart LR
 
 ### Parts
 
-| Part                                                                                       | It decides                                        | It refuses to                      |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------- | ---------------------------------- |
-| [Asset loader](../content/asset-loader.md)                                                 | What is loaded, and how long it stays             | Know who asks                      |
-| [Content functions](../../src/Oxygen/Scripting/Bindings/Packs/Content/ContentBindings.cpp) | How a script asks, and in which moment it is told | Load by themselves                 |
-| [Simple forms](../../src/Oxygen/Data/ProceduralMeshes.h)                                   | The points and triangles of a sphere or a box     | Correct a size that makes no sense |
+| Part                                                                            | It decides                                        | It refuses to                      |
+| ------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------- |
+| [Asset loader](../content/asset-loader.md)                                      | What is loaded, and how long it stays             | Know who asks                      |
+| [Content functions](../../src/Oxygen/Scripting/Api/Content/ContentBindings.cpp) | How a script asks, and in which moment it is told | Load by themselves                 |
+| [Simple forms](../../src/Oxygen/Data/ProceduralMeshes.h)                        | The points and triangles of a sphere or a box     | Correct a size that makes no sense |
 
 ### What comes with the scene
 
@@ -97,10 +97,7 @@ local Crate = oxygen.script {
 }
 
 function Crate:apply(material)
-  local surfaces = self.node:renderable_get_surface_ids()
-  if surfaces then
-    self.node:renderable_set_material_override(surfaces[1], material)
-  end
+  self.node:surfaces().material = material
 end
 
 function Crate:repaint(reference)
@@ -131,9 +128,11 @@ return Crate
 - It [belongs to the script](script-api.md#functions-that-are-called-later)
   (M5).
 
-This works for materials, geometry, collision shapes, scripts, input actions and
-input contexts. A scene is not loaded, but
-[placed](scene-scripting-api.md#hiding-and-instances).
+This works for materials, geometry, collision shapes and scripts. A scene is not
+loaded, but [placed](scene-scripting-api.md#hiding-and-instances). What the
+player does is not loaded either:
+[actions and sets of keys](input-scripting-api.md) are parameters, and come with
+the scene.
 
 ### How long it stays
 
@@ -176,7 +175,7 @@ a `half_height` of `height / 2 - radius`.
 **Two forms are different things**, also when they are made with the same words
 (M8). A script that needs the same box a hundred times makes it once, and gives
 it to a hundred nodes. The short words of
-[`renderable_set_geometry`](scene-scripting-api.md#what-a-node-shows) do this by
+[`node.geometry`](scene-scripting-api.md#what-a-node-shows) do this by
 themselves: there is one sphere for all.
 
 `create_material_with_base_color` makes a plain material with a colour.
@@ -224,10 +223,6 @@ asset is missing.
 
 The code departs from this design in these places:
 
-- **An input action is not loaded by itself.** Only one that is in memory
-  already is handed over, for example because a context that uses it is loaded.
-  Otherwise the function gets `nil`
-  ([#261](https://github.com/abdes/DroidNet/issues/261)).
 - **An unknown setting of a form is skipped**, and an unknown form is `nil`
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **A script can change which content there is**: `add_pak_file`,

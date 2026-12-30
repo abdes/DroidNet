@@ -425,21 +425,26 @@ NOLINT_TEST_P(PakToolScriptSealingTest, RejectsMissingScriptInBoundMount)
     content_root, "paktool.script_seal.external_source_unresolvable");
 }
 
-//! Sealing keeps the script's parameter declarations and their strings.
+//! Sealing keeps all that the script declares, and its strings.
 NOLINT_TEST_P(PakToolScriptSealingTest, SealedScriptKeepsItsDeclarations)
 {
   const auto content_root = Root() / "Content";
   WriteTextFile(content_root / "declared.lua", "return 3");
-  const auto parameters = oxygen::data::ScriptParameters {
-    { "speed", 2.0F },
-    { "label", std::string("fast") },
+  const auto declarations = oxygen::data::ScriptDeclarations {
+    .params = { { "speed", 2.0F }, { "label", std::string("fast") } },
+    .state = { { "health", 5.0F } },
+    .hears = { {
+      .name = "hit",
+      .values = { { .name = "by", .usual = std::string("a spark") } },
+    }, },
+    .says = { { .name = "fallen", .values = {} } },
   };
   auto script = ScriptBuilder { "declared" };
   script.Flags(ScriptAssetFlags::kAllowExternalSource)
     .ExternalSource("/Content/declared.lua")
-    .Parameters(parameters);
+    .Declarations(declarations);
   auto embedded = ScriptBuilder { "declared" };
-  embedded.Source(oxygen::ResourceIndexT { 1U }).Parameters(parameters);
+  embedded.Source(oxygen::ResourceIndexT { 1U }).Declarations(declarations);
 
   const auto sealed = SealOneScript(
     script.Bytes(), script.References(), "declared", content_root);

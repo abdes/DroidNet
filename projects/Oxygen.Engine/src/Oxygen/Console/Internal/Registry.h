@@ -145,6 +145,16 @@ private:
   //! commands first, each kind by name. Hidden variables are not among them.
   [[nodiscard]] auto FindSymbols(const std::string& pattern) const
     -> commands::CommandResult;
+
+  //! A line whose command takes the rest of it as it was typed.
+  struct VerbatimLine {
+    std::string command;
+    std::string parameter;
+    std::string text;
+  };
+
+  [[nodiscard]] auto FindVerbatim(std::string_view line) const
+    -> std::optional<VerbatimLine>;
   void RegisterBuiltinCommands();
   //! The answer to a change that is not allowed; nothing when it is.
   [[nodiscard]] auto RefuseChange(const CVarDefinition& definition,

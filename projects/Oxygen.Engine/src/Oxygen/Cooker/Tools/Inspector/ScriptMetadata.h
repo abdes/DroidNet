@@ -18,7 +18,7 @@ class Command;
 namespace oxygen::content::inspection {
 
 //! Version of the `oxygen.cooked-scripts` report.
-inline constexpr int kScriptMetadataSchemaVersion = 2;
+inline constexpr int kScriptMetadataSchemaVersion = 3;
 
 struct ScriptMetadataOptions {
   std::string cooked_root;

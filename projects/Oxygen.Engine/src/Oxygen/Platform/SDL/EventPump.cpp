@@ -61,9 +61,10 @@ auto ModifierOf(const Key key) -> SDL_Keymod
 }
 
 //! The character that a key types; 0 when it types none.
-auto CharacterOf(
-  const Key key, const SDL_Keycode code, const SDL_Keymod modifiers) -> char
+auto CharacterOf(const Key key, const SDL_KeyboardEvent& native) -> char
 {
+  const auto code = native.key;
+  const auto modifiers = native.mod;
   constexpr auto kNoText = SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI;
   if ((modifiers & kNoText) != 0U) {
     return 0;
@@ -135,9 +136,10 @@ auto EventPump::Post(const InputEvent& event) -> void
     const auto& key_event = static_cast<const KeyEvent&>(event);
     const auto key = key_event.GetKeyCode();
     const auto is_down = key_event.GetKeyState() == ButtonState::kPressed;
-    const auto modifier = ModifierOf(key);
-    posted_modifiers_ = static_cast<std::uint16_t>(
-      is_down ? posted_modifiers_ | modifier : posted_modifiers_ & ~modifier);
+    const std::uint32_t modifier = ModifierOf(key);
+    const std::uint32_t others = posted_modifiers_ & ~modifier;
+    posted_modifiers_
+      = static_cast<std::uint16_t>(is_down ? others | modifier : others);
 
     SDL_Event native {};
     native.key.type = is_down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
@@ -148,8 +150,7 @@ auto EventPump::Post(const InputEvent& event) -> void
     native.key.down = is_down;
     sdl::PushEvent(&native);
 
-    if (const auto character
-      = CharacterOf(key, native.key.key, posted_modifiers_);
+    if (const auto character = CharacterOf(key, native.key);
       is_down && character != 0) {
       SDL_Event text {};
       text.text.type = SDL_EVENT_TEXT_INPUT;
@@ -194,6 +195,12 @@ auto EventPump::Post(const InputEvent& event) -> void
     native.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
     native.wheel.mouse_x = wheel.GetPosition().x;
     native.wheel.mouse_y = wheel.GetPosition().y;
+    sdl::PushEvent(&native);
+  } else if (Is<MouseLeaveEvent>(event)) {
+    SDL_Event native {};
+    native.window.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    native.window.timestamp = timestamp;
+    native.window.windowID = window_id;
     sdl::PushEvent(&native);
   } else {
     LOG_F(WARNING, "an input event of an unknown kind is not posted");

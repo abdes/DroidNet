@@ -99,8 +99,9 @@ local Crane = oxygen.script {
 
 The [rules](../scripting/script-parameters.md#the-declaration) are made so that
 a parser can read this. The analyser gives name, kind and usual value of each
-parameter. These are cooked. What only helps a person, such as the unit, is not:
-a tool reads it from the text.
+parameter, and what else the script
+[declares](../scripting/script-declarations.md). These are cooked. What only
+helps a person, such as the unit, is not: a tool reads it from the text.
 
 A fault is reported as `script.` and the code that the
 [analyser](../scripting/script-diagnostics.md) gives it, with file, line and

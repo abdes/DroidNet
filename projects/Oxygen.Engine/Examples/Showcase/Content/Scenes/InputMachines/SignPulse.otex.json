@@ -1,0 +1,11 @@
+{
+  "$schema": "oxygen.texture-descriptor.schema.json",
+  "source": "../../SourceMedia/Images/InputMachines/SignPulse.png",
+  "intent": "albedo",
+  "decode": {
+    "color_space": "srgb"
+  },
+  "output": {
+    "format": "rgba8_srgb"
+  }
+}

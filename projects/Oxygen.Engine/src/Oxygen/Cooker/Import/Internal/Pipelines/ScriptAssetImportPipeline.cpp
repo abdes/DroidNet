@@ -145,7 +145,7 @@ namespace {
     return true;
   }
 
-  //! Reads the script's parameter declarations into cooked records.
+  //! Reads the script's declarations into cooked records.
   /*!
    Reports every analysis diagnostic. Fails when the script has errors, so a
    script whose declaration is invalid never cooks.
@@ -167,14 +167,11 @@ namespace {
       return false;
     }
 
-    context.content.parameters.reserve(declarations->size());
-    for (const auto& declaration : *declarations) {
-      const auto record = data::MakeScriptParamRecord(
-        declaration.name, declaration.default_value, context.content.strings);
-      // The analysis found every declaration encodable.
-      CHECK_F(record.has_value());
-      context.content.parameters.push_back(*record);
-    }
+    auto rows
+      = data::EncodeScriptDeclarations(*declarations, context.content.strings);
+    // The analysis found every declaration encodable.
+    CHECK_F(rows.has_value());
+    context.content.declarations = std::move(*rows);
     return true;
   }
 

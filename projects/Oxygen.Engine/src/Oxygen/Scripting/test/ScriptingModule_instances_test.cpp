@@ -117,9 +117,9 @@ return script
   protected:
     auto AttachWithProbe(ScriptingModule& module) -> void
     {
-      ASSERT_TRUE(AttachModule(module));
       ASSERT_TRUE(
-        module.RegisterBindingPack(std::make_shared<ProbeBindingPack>(log_)));
+        AttachModuleWith(module, std::make_shared<ProbeBindingPack>(log_),
+          std::make_shared<EmitForTestsPack>()));
     }
 
     [[nodiscard]] auto Log() const -> const std::vector<std::string>&
@@ -311,7 +311,7 @@ local script = oxygen.script {
   },
 }
 function script:describe()
-  return self.node:get_name()
+  return self.node.name
 end
 function script.on_start(self)
   assert(self:describe() == "script-node", "self.node is not the owner")
@@ -320,6 +320,7 @@ function script.on_start(self)
     "asset override is not its key")
   assert(not pcall(function() self.params.speed = 2 end),
     "self.params is writable")
+  assert(self.script.node == self.node and self.script.params.speed == 1.5)
   self.started = true
 end
 function script.on_gameplay(self, _dt)
@@ -384,8 +385,7 @@ return script
   const auto potion_code = CompileSlotExecutable(R"lua(
 local script = oxygen.script {}
 function script.on_scene_mutation(_self, _dt)
-  local slot = _G.__runner:scripting_slots()[1]
-  assert(_G.__runner:scripting_set_param(slot, "speed", 3), "not set")
+  _G.__runner:scripts()[1].params.speed = 3
 end
 return script
 )lua",
@@ -434,7 +434,7 @@ local script = oxygen.script {
   },
 }
 function script.on_start(self)
-  assert(self.params.target:get_name() == "target-node",
+  assert(self.params.target.name == "target-node",
     "the node parameter is not its bound node")
   assert(self.params.unbound == nil, "an unbound node parameter is not nil")
   _G.__node_checked = true
@@ -685,8 +685,8 @@ local script = oxygen.script {}
 function script.on_start(self)
   oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
     function()
-      assert(oxygen.time.delta_seconds() ~= nil)
-      assert(oxygen.scene.find_one("script-node") ~= nil, "no scene")
+      assert(oxygen.time.delta_seconds ~= nil)
+      assert(oxygen.scene:query("script-node"):first() ~= nil, "no scene")
       oxygen.events.test_probe("loaded")
     end)
 end
@@ -722,13 +722,13 @@ local script = oxygen.script {}
 function script.on_start(self)
   oxygen.assets.load_material_async("01234567-89ab-cdef-0123-456789abcdef",
     function()
-      oxygen.events.on("probe.event", function() error("listener failed") end,
+      oxygen.events.on("app.probe", function() error("listener failed") end,
         { phase = "gameplay" })
     end)
 end
 function script.on_gameplay(self, _dt)
   oxygen.events.test_probe("gameplay")
-  oxygen.events.emit("probe.event")
+  oxygen.events.test_emit("app.probe")
 end
 return script
 )lua",

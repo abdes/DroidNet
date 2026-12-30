@@ -185,9 +185,9 @@ namespace {
     },
     {
       .importer = Importer::kScriptAsset,
-      .revision = 5,
+      .revision = 6,
       .digest
-      = "353ba50bfa45e69b6790f674a896c771b200d248eac35529e8eb81c23b0cbb91",
+      = "c17f76c451d4429a56f255fcaa85f535dc40bc273fdd84fc59e0b6aa8e59bf72",
     },
     {
       .importer = Importer::kScriptingSidecar,

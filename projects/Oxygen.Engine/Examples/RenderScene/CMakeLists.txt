@@ -29,9 +29,6 @@ add_executable(
   ${META_MODULE_TARGET}
   "main_impl.cpp"
   "MainModule.h"
-  "MainModule.cpp"
-  "RuntimePaths.h"
-  "RuntimePaths.cpp"
 )
 
 if(OXYGEN_BUILD_UI_TESTS)

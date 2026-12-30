@@ -44,8 +44,8 @@ static inline float4 LoadWireframeColor()
 static inline void ClipMaskedGeometry(BasePassGBufferVSOutput input)
 {
 #if defined(ALPHA_TEST)
-    ApplyMaskedAlphaClip(
-        EvaluateMaskedAlphaTest(input.uv, input.draw_index));
+    ClipInPicture(EvaluateMaskedAlphaTest(input.uv, input.draw_index),
+        input.position);
 #endif
 }
 

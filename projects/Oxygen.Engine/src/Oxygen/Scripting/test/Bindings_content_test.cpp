@@ -28,9 +28,8 @@ local expected = {
   "available", "enabled",
   "has_texture", "get_texture", "has_buffer", "get_buffer",
   "has_material", "get_material", "has_geometry", "get_geometry", "has_collision_shape", "get_collision_shape", "has_script", "get_script",
-  "has_input_action", "get_input_action", "has_input_mapping_context", "get_input_mapping_context",
   "load_texture_async", "load_buffer_async", "load_material_async", "load_geometry_async", "load_collision_shape_async",
-  "load_script_async", "load_input_action_async", "load_input_mapping_context_async",
+  "load_script_async",
   "trim_cache",
   "mint_synthetic_texture_key", "mint_synthetic_buffer_key",
   "add_pak_file", "add_loose_cooked_root", "clear_mounts",
@@ -154,7 +153,7 @@ NOLINT_TEST_F(
   const auto result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
 local assets = oxygen.assets
-if oxygen.content ~= nil then
+if pcall(function() return oxygen.content end) then
   error("legacy oxygen.content namespace must not exist")
 end
 

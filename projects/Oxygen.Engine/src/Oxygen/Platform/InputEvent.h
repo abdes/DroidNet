@@ -36,7 +36,7 @@ namespace input {
 
   private:
     WindowIdType window_id_ { kInvalidWindowId };
-    time::PhysicalTime time_ {};
+    time::PhysicalTime time_;
   };
 
   class EventPositionComponent final : public Component {
@@ -92,7 +92,7 @@ namespace input {
     [[nodiscard]] auto GetKeyInfo() const { return key_info_; }
 
   private:
-    KeyInfo key_info_ {};
+    KeyInfo key_info_;
   };
 
   class MouseButtonComponent final : public Component {
@@ -253,6 +253,44 @@ public:
   [[nodiscard]] auto GetMotion() const
   {
     return GetComponent<input::MouseMotionComponent>().GetMotion();
+  }
+};
+
+//! The mouse is not over the window any more.
+class MouseLeaveEvent : public InputEvent {
+  OXYGEN_TYPED(MouseLeaveEvent)
+public:
+  MouseLeaveEvent(const time::PhysicalTime& time, const WindowIdType window_id)
+    : InputEvent(time, window_id)
+  {
+  }
+
+  ~MouseLeaveEvent() override = default;
+
+  OXYGEN_DEFAULT_COPYABLE(MouseLeaveEvent)
+  OXYGEN_DEFAULT_MOVABLE(MouseLeaveEvent)
+};
+
+//! The mouse did something, and a UI layer over the scene has taken it. It only
+//! says where the mouse is.
+class MouseOverUiEvent : public InputEvent {
+  OXYGEN_TYPED(MouseOverUiEvent)
+public:
+  MouseOverUiEvent(const time::PhysicalTime& time, const WindowIdType window_id,
+    SubPixelPosition position)
+    : InputEvent(time, window_id)
+  {
+    AddComponent<input::EventPositionComponent>(position);
+  }
+
+  ~MouseOverUiEvent() override = default;
+
+  OXYGEN_DEFAULT_COPYABLE(MouseOverUiEvent)
+  OXYGEN_DEFAULT_MOVABLE(MouseOverUiEvent)
+
+  [[nodiscard]] auto GetPosition() const
+  {
+    return GetComponent<input::EventPositionComponent>().GetPosition();
   }
 };
 

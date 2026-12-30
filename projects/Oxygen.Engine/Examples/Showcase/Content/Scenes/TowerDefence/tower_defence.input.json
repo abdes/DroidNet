@@ -1,0 +1,367 @@
+{
+  "actions": [
+    {
+      "name": "Move",
+      "type": "axis2d",
+      "consumes_input": true,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "Turn",
+      "type": "axis1d",
+      "consumes_input": true,
+      "accumulation": "cumulative"
+    },
+    {
+      "name": "HoldLook",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Look",
+      "type": "axis2d",
+      "consumes_input": true
+    },
+    {
+      "name": "HoldDrag",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Drag",
+      "type": "axis2d",
+      "consumes_input": true
+    },
+    {
+      "name": "Zoom",
+      "type": "axis1d",
+      "consumes_input": true
+    },
+    {
+      "name": "Hurry",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "GoHome",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "ToggleBuild",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "TakeSpark",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "TakeCannon",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "TakeFrost",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Place",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Cancel",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Use",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Sell",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "NextWave",
+      "type": "bool",
+      "consumes_input": true
+    },
+    {
+      "name": "Watch",
+      "type": "bool",
+      "consumes_input": true
+    }
+  ],
+  "contexts": [
+    {
+      "name": "Looking",
+      "priority": 100,
+      "mappings": [
+        {
+          "action": "Move",
+          "slot": "W",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [0.0, 1.0]
+        },
+        {
+          "action": "Move",
+          "slot": "S",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [0.0, -1.0]
+        },
+        {
+          "action": "Move",
+          "slot": "A",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [-1.0, 0.0]
+        },
+        {
+          "action": "Move",
+          "slot": "D",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [1.0, 0.0]
+        },
+        {
+          "action": "Move",
+          "slot": "Up",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [0.0, 1.0]
+        },
+        {
+          "action": "Move",
+          "slot": "Down",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [0.0, -1.0]
+        },
+        {
+          "action": "Move",
+          "slot": "Left",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [-1.0, 0.0]
+        },
+        {
+          "action": "Move",
+          "slot": "Right",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [1.0, 0.0]
+        },
+        {
+          "action": "Turn",
+          "slot": "Q",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [1.0, 1.0]
+        },
+        {
+          "action": "Turn",
+          "slot": "E",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ],
+          "scale": [-1.0, -1.0]
+        },
+        {
+          "action": "HoldLook",
+          "slot": "RightMouseButton",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Look",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            },
+            {
+              "type": "action_chain",
+              "behavior": "implicit",
+              "linked_action": "HoldLook",
+              "require_prerequisite_held": true
+            }
+          ]
+        },
+        {
+          "action": "HoldDrag",
+          "slot": "MiddleMouseButton",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "Drag",
+          "slot": "MouseXY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            },
+            {
+              "type": "action_chain",
+              "behavior": "implicit",
+              "linked_action": "HoldDrag",
+              "require_prerequisite_held": true
+            }
+          ]
+        },
+        {
+          "action": "Zoom",
+          "slot": "MouseWheelY",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit",
+              "actuation_threshold": 0.0
+            }
+          ]
+        },
+        {
+          "action": "Hurry",
+          "slot": "LeftShift",
+          "triggers": [
+            {
+              "type": "down",
+              "behavior": "explicit"
+            }
+          ]
+        },
+        {
+          "action": "GoHome",
+          "slot": "Home",
+          "trigger": "pressed"
+        }
+      ]
+    },
+    {
+      "name": "Playing",
+      "priority": 110,
+      "mappings": [
+        {
+          "action": "ToggleBuild",
+          "slot": "B",
+          "trigger": "pressed"
+        },
+        {
+          "action": "TakeSpark",
+          "slot": "1",
+          "trigger": "pressed"
+        },
+        {
+          "action": "TakeCannon",
+          "slot": "2",
+          "trigger": "pressed"
+        },
+        {
+          "action": "TakeFrost",
+          "slot": "3",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Use",
+          "slot": "LeftMouseButton",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Sell",
+          "slot": "X",
+          "triggers": [
+            {
+              "type": "hold",
+              "behavior": "explicit",
+              "hold_time": 0.5
+            }
+          ]
+        },
+        {
+          "action": "NextWave",
+          "slot": "N",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Watch",
+          "slot": "P",
+          "trigger": "pressed"
+        }
+      ]
+    },
+    {
+      "name": "Building",
+      "priority": 120,
+      "mappings": [
+        {
+          "action": "Place",
+          "slot": "LeftMouseButton",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Cancel",
+          "slot": "Escape",
+          "trigger": "pressed"
+        }
+      ]
+    }
+  ]
+}

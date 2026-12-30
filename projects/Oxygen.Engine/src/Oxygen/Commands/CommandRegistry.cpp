@@ -238,6 +238,10 @@ auto CommandRegistry::Describe(const CommandDefinition& command,
   const CommandContext& context) const -> nlohmann::json
 {
   const auto availability = Availability(command, context);
+  auto positional = json::array();
+  for (const auto& param : command.params) {
+    positional.push_back(param.name);
+  }
   auto description = json {
     { "name", command.name },
     { "label", command.label },
@@ -245,6 +249,8 @@ auto CommandRegistry::Describe(const CommandDefinition& command,
     { "flags", to_string(command.flags) },
     { "async", static_cast<bool>(command.async_handler) },
     { "params", ParamsSchema(command.params) },
+    // An object has no order, and the words of a console line have one.
+    { "positional", std::move(positional) },
     { "enabled", availability.enabled },
   };
   if (!availability.enabled) {

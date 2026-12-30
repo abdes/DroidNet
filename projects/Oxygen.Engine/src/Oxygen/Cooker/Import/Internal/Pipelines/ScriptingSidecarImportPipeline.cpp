@@ -47,6 +47,7 @@
 #include <Oxygen/Cooker/Import/Internal/LooseCookedIndexRegistry.h>
 #include <Oxygen/Cooker/Import/Internal/Pipelines/ScriptingSidecarImportPipeline.h>
 #include <Oxygen/Cooker/Import/Internal/SceneScripts.h>
+#include <Oxygen/Cooker/Import/Internal/ScriptSource.h>
 #include <Oxygen/Cooker/Import/Internal/ScriptingSidecarSource.h>
 #include <Oxygen/Cooker/Import/Internal/SidecarSceneResolver.h>
 #include <Oxygen/Cooker/Import/Internal/Utils/MountedCookedSources.h>
@@ -64,6 +65,8 @@
 #include <Oxygen/Data/StableId.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Nursery.h>
+#include <Oxygen/Scripting/Analysis/ScriptAnalyzer.h>
+#include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Serio/MemoryStream.h>
 #include <Oxygen/Serio/Reader.h>
 
@@ -147,9 +150,15 @@ namespace {
     data::AssetType asset_type = data::AssetType::kUnknown;
   };
 
-  //! The parameter declarations of a script, or why they cannot be read.
-  using ScriptDeclarations
-    = std::expected<std::vector<ScriptDeclaration>, std::string>;
+  //! What a scene has to know of a script.
+  struct DeclaredScript final {
+    std::vector<ScriptDeclaration> params;
+    //! The names of its state.
+    std::vector<std::string> state;
+  };
+
+  //! The declarations of a script, or why they cannot be read.
+  using ScriptDeclarations = std::expected<DeclaredScript, std::string>;
 
   //! The declarations of each mounted script a sidecar references or a slot
   //! of an instanced scene runs. A script that is not mounted is absent.
@@ -180,9 +189,8 @@ namespace {
     return std::nullopt;
   }
 
-  //! Reads the parameter declarations of the mounted script `mounted`
-  //! through the runtime's parse-only loader, which owns the descriptor's
-  //! format.
+  //! Reads the declarations of the mounted script `mounted` through the
+  //! runtime's parse-only loader, which owns the descriptor's format.
   auto ReadScriptDeclarations(const MountedAsset& mounted) -> ScriptDeclarations
   {
     const auto& entry = *mounted.entry;
@@ -210,7 +218,11 @@ namespace {
       return std::unexpected(std::string(error.what()));
     }
 
-    auto declarations = std::vector<ScriptDeclaration> {};
+    auto declared = DeclaredScript {};
+    for (const auto& name :
+      script_asset->Declarations().state | std::views::keys) {
+      declared.state.push_back(name);
+    }
     for (const auto& [key, value] : script_asset->Parameters()) {
       // The record a declaration is cooked as names the kind of its value.
       auto strings = data::DescriptorStringsBuilder {};
@@ -221,14 +233,14 @@ namespace {
           "its parameter '" + std::string(key) + "' has no cooked form");
       }
       const auto is_asset = record->type == script::ScriptParamType::kAsset;
-      declarations.push_back(ScriptDeclaration {
+      declared.params.push_back(ScriptDeclaration {
         .key = std::string(key),
         .type = record->type,
         .asset_type = is_asset ? record->value.as_asset.asset_type
                                : data::AssetType::kUnknown,
       });
     }
-    return declarations;
+    return declared;
   }
 
   //! Adds the declarations of the script `key`, or why they cannot be read,
@@ -365,6 +377,8 @@ namespace {
 
       auto incoming_bindings
         = std::map<uint32_t, std::vector<SlotWithParams>> {};
+      auto scripts_of_nodes
+        = std::map<uint32_t, std::vector<scripting::ScriptOfNode>> {};
       for (const auto& row : parsed_->rows) {
         const auto location = JsonPointer {} / "bindings" / row.source_index;
         if (row.node_index >= node_count_) {
@@ -403,10 +417,14 @@ namespace {
         if (declared == nullptr) {
           continue;
         }
-        auto params = ValidateOverrides(row, location, *declared);
+        auto params = ValidateOverrides(row, location, declared->params);
         if (!params) {
           continue;
         }
+        scripts_of_nodes[row.node_index].push_back({
+          .name = row.script_virtual_path,
+          .state = { declared->state.begin(), declared->state.end() },
+        });
 
         auto payload = SlotWithParams {};
         payload.slot.slot_id = row.slot_id;
@@ -418,6 +436,7 @@ namespace {
         payload.params = std::move(*params);
         incoming_bindings[row.node_index].push_back(std::move(payload));
       }
+      CheckScriptsOfNodes(scripts_of_nodes);
 
       if (session_->HasErrors()) {
         return std::nullopt;
@@ -445,6 +464,24 @@ namespace {
     }
 
   private:
+    //! Reports the scripts that cannot be on one node together.
+    auto CheckScriptsOfNodes(
+      const std::map<uint32_t, std::vector<scripting::ScriptOfNode>>& nodes)
+      -> void
+    {
+      const auto analyzer = scripting::ScriptAnalyzer {};
+      for (const auto& [node_index, scripts] : nodes) {
+        for (const auto& found : analyzer.AnalyzeNode(scripts)) {
+          AddDiagnosticAtPath(*session_, *request_,
+            ToImportSeverity(found.severity),
+            std::string(import_codes::kScriptCodePrefix)
+              + scripting::to_string(found.code),
+            "Node " + std::to_string(node_index) + ": " + found.message,
+            JsonPointer {} / "bindings");
+        }
+      }
+    }
+
     [[nodiscard]] auto IsInstanceRoot(const uint32_t node_index) const -> bool
     {
       return scene_->FindComponent<world::SceneInstanceRecord>(node_index)
@@ -634,7 +671,7 @@ namespace {
           = ReadableDeclarations(slot->script, script_name, location);
         if (declared == nullptr
           || !CheckInstanceDeclaration(
-            change.param, *declared, script_name, location)) {
+            change.param, declared->params, script_name, location)) {
           valid = false;
         }
       }
@@ -727,7 +764,7 @@ namespace {
     //! reporting at `location` why they cannot be read.
     auto ReadableDeclarations(const data::AssetKey& script,
       const std::string& script_name, const JsonPointer& location)
-      -> const std::vector<ScriptDeclaration>*
+      -> const DeclaredScript*
     {
       const auto declared = declarations_->find(script);
       CHECK_F(declared != declarations_->end(),
@@ -738,9 +775,8 @@ namespace {
       }
       AddDiagnosticAtPath(*session_, *request_, ImportSeverity::kError,
         std::string(import_codes::kScriptSidecarScriptDeclarationsUnreadable),
-        "The parameter declarations of script '" + script_name
-          + "' cannot be read: " + declared->second.error()
-          + "; recook the script",
+        "The declarations of script '" + script_name + "' cannot be read: "
+          + declared->second.error() + "; recook the script",
         location);
       return nullptr;
     }

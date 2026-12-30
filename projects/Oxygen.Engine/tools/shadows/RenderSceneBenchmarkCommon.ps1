@@ -162,7 +162,7 @@ function Get-LastSceneBuild {
     return $null
   }
 
-  $searchResults = @(Select-String -Path $Path -Pattern 'RenderScene: Scene build staged successfully')
+  $searchResults = @(Select-String -Path $Path -Pattern 'SceneDemo: Scene build staged successfully')
   if ($searchResults.Count -eq 0) {
     return $null
   }

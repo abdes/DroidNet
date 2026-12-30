@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "script-api-codegen"
+version = "0.1.0"
+description = "Names of the Oxygen script API, read from its C++ declarations"
+authors = [ {name = "Oxygen Dev"} ]
+readme = "README.md"
+license = { text = "BSD-3-Clause" }
+requires-python = ">=3.11"
+dependencies = ["oxygen-tools[codemod]"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+script_api_codegen = "script_api_codegen.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+script_api_codegen = ["py.typed"]

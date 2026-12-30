@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,6 +27,9 @@ struct ScriptFrame {
   uint32_t line = 0;
   std::string function; //!< Empty when Luau knows no name.
 };
+
+//! Where the script stands that calls into the engine now, or nothing.
+auto PlaceOfCall(lua_State* state) -> std::optional<SourceSpan>;
 
 //! Pushes a `lua_pcall` message handler that records the script frames.
 /*!

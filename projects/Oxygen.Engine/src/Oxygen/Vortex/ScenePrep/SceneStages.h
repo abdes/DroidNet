@@ -65,6 +65,8 @@ struct DeformedShape {
 
 struct OutdatedShapes {
   std::vector<OutdatedShape> different;
+  //! Prepared before, and with other effects now. Perhaps also `different`.
+  std::vector<OutdatedShape> with_other_effects;
   std::vector<PreparedShape> gone;
   //! Each once. Also those that are not deformed any more, without a swing.
   std::vector<DeformedShape> deformed;
@@ -123,6 +125,18 @@ OXGN_VRTX_NDAPI auto TransformResolveStage(const SceneFrame& frame,
 OXGN_VRTX_API auto UpdateLodInputs(const OutdatedShapes& outdated,
   const PreparedShapes& prepared, const ShapeRows& rows, LodInputs& lod_inputs)
   -> void;
+
+//! Gives the draws of shapes their other effects.
+/*!
+ Mostly, only the rows of the effects are written.
+
+ \param changed Gets the shapes whose shadow is lighter or darker now.
+ \return The shapes that have draws which are not right any more, since their
+ own rows have to change too.
+*/
+OXGN_VRTX_NDAPI auto UpdateEffects(std::span<const OutdatedShape> shapes,
+  const ShapeRows& rows, PreparedShapes& prepared, DrawRows& draws,
+  ChangedShapes& changed) -> std::vector<scene::NodeHandle>;
 
 //! Lets go the draws of shapes that are gone.
 OXGN_VRTX_API auto ReleaseGoneDraws(

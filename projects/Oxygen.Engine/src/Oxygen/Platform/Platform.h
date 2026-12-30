@@ -136,7 +136,8 @@ namespace platform {
      in upper case while a posted shift key is down, and any other key the
      character that it is named after.
 
-     \param event A key, mouse button, mouse motion or mouse wheel event.
+     \param event A key, mouse button, mouse motion, mouse wheel or mouse leave
+       event.
     */
     OXGN_PLAT_API auto Post(const InputEvent& event) -> void;
 
@@ -306,8 +307,6 @@ namespace platform {
       return event_pump_ != nullptr && event_pump_->IsRunning();
     };
 
-    [[nodiscard]] auto WindowFromId(WindowIdType window_id) const -> Window&;
-
     auto ReleaseAllWindows() -> void
     {
       LOG_SCOPE_FUNCTION(1);
@@ -422,7 +421,8 @@ public:
   }
 
   //! Receives UI events ahead of the standard platform processors and returns
-  //! `true` when it consumed the event, so that nothing else sees it.
+  //! `true` when it consumed the event, so that nothing else sees it. For the
+  //! mouse, the input still learns where it is, in a `MouseOverUiEvent`.
   using UiEventFilter = std::function<bool(const platform::UiEvent&)>;
 
   //! Registers the single UI event filter. Only one filter is supported;

@@ -4,7 +4,7 @@
   values while it runs.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-23
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -17,7 +17,9 @@ the cook, the game, and a tool that shows a field for the speed. Nobody has to
 run the script for it.
 
 How the table is cooked is [cooking scripts](../cooking/scripts.md). How a scene
-sets the speed is [scripts of a scene](../cooking/scene-scripts.md).
+sets the speed is [scripts of a scene](../cooking/scene-scripts.md). What else a
+script declares, in the same way, is
+[what a script declares](script-declarations.md).
 
 ## Why
 
@@ -154,13 +156,13 @@ and refuses, so this happens only when the script was changed after the scene.
 
 `self.params` has one field for each parameter:
 
-| Kind                             | In the script                                                              |
-| -------------------------------- | -------------------------------------------------------------------------- |
-| `bool`, `int`, `float`, `string` | The value                                                                  |
-| `vec2`, `vec3`                   | A Luau `vector`. A `vec2` has 0 as its third number                        |
-| `vec4`                           | A list of four numbers                                                     |
-| `asset`                          | Its key as a text, which `oxygen.assets` and `oxygen.input.on_action` take |
-| `node`                           | The node, or `nil` if none was chosen                                      |
+| Kind                             | In the script                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `bool`, `int`, `float`, `string` | The value                                                                                                                      |
+| `vec2`, `vec3`                   | A Luau `vector`. A `vec2` has 0 as its third number                                                                            |
+| `vec4`                           | A list of four numbers                                                                                                         |
+| `asset`                          | Its key as a text, which `oxygen.assets` takes. An input action or a set of keys is [the thing itself](input-scripting-api.md) |
+| `node`                           | The node, or `nil` if none was chosen                                                                                          |
 
 A script reads the value that the slot has at that moment, so a value that is
 changed while the script runs is there the next time. When the slot is gone,

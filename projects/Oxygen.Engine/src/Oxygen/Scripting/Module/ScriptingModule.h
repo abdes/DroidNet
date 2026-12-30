@@ -12,6 +12,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -35,7 +37,9 @@
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
+#include <Oxygen/Scripting/Input/ActionEdges.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
+#include <Oxygen/Scripting/Module/DeclaredName.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/api_export.h>
@@ -46,11 +50,19 @@ namespace oxygen {
 class IAsyncEngine;
 }
 
+namespace oxygen::commands {
+class CommandArgs;
+struct CommandResult;
+}
+
 namespace oxygen::scripting {
 
 namespace bindings {
-  struct EventDispatchStatus;
+  struct EventListenerFailure;
 }
+
+class ApiCallWatcher;
+class ScriptCallMonitor;
 
 struct ScriptExecutionResult {
   bool ok { false };
@@ -257,10 +269,29 @@ public:
   //! For testing only. Should never be used for engine runtime.
   OXGN_SCRP_NDAPI auto ExecuteScript(const ScriptExecutionRequest& request)
     -> ScriptExecutionResult;
+  //! Adds functions to what scripts can call. False once the module is
+  //! attached: all scripts share the API, so it is closed when it starts. The
+  //! default packs are only added when there is no other, so whoever adds one
+  //! adds those as well.
   OXGN_SCRP_NDAPI auto RegisterBindingPack(
     bindings::contracts::ScriptBindingPackPtr pack) -> bool;
   OXGN_SCRP_NDAPI auto UnregisterBindingPack(std::string_view pack_name)
     -> bool;
+
+  //! Gives a slot that was added while the scene runs its code, as the slots
+  //! of a scene get it. When there is none, the slot fails with a diagnostic.
+  OXGN_SCRP_API auto ProvideCode(scene::SceneNode& node,
+    const scene::ScriptingComponent::Slot& slot) -> void;
+
+  //! Whether a script of the node declares that it hears this message, and has
+  //! still to start. A message for it waits.
+  OXGN_SCRP_NDAPI auto WillHear(
+    const scene::SceneNode& node, std::string_view message) const -> bool;
+
+  //! Reports a name that no script of the game declares, once. It looks at the
+  //! scripts of the scene, and at those that they have as parameters.
+  OXGN_SCRP_API auto WarnIfUnknown(DeclaredName kind, std::string_view name)
+    -> void;
 
   //! Hands a finished load to the script that asked for it, in the gameplay
   //! phase after the hooks. Safe from any thread.
@@ -337,9 +368,12 @@ private:
     //! changes.
     bool faulted { false };
     uint64_t event_owner_id { 0 };
+    //! Where Luau counts the memory of its script.
+    uint8_t memory_category { 0 };
     Uuid component_incarnation;
     //! The slot of the instance, for diagnostics. It has the present values.
     std::optional<scene::ScriptingComponent::Slot> slot;
+    std::optional<scene::SceneNode> node;
   };
 
   //! Per-frame instance hooks, each run in instance order.
@@ -348,6 +382,47 @@ private:
     kGameplay,
     kSceneMutation,
   };
+
+  //! A command that waits for a frame, and those who wait for its result.
+  struct PendingCommand;
+  using PendingCommandPtr = std::shared_ptr<PendingCommand>;
+  using InstanceMap
+    = std::unordered_map<SlotRuntimeKey, SlotRuntimeState, SlotRuntimeKeyHash>;
+
+  // The commands are in ScriptingModuleCommands.cpp.
+  auto RegisterMaintenanceCommands(commands::CommandRegistry& registry) -> void;
+  auto RegisterInstanceCommands(commands::CommandRegistry& registry) -> void;
+  auto RegisterApiCommands(commands::CommandRegistry& registry) -> void;
+  auto RegisterMeasuringCommands(commands::CommandRegistry& registry) -> void;
+  //! Runs \p command in the next gameplay phase, where scripts may do most.
+  auto InGameplay(std::function<commands::CommandResult()> command)
+    -> co::Co<commands::CommandResult>;
+  //! Calls \p finish after some frames. Only one can measure at a time.
+  auto AfterFrames(int64_t frames, const std::function<void()>& start,
+    std::function<commands::CommandResult()> finish)
+    -> co::Co<commands::CommandResult>;
+  static auto ResultOf(PendingCommandPtr command)
+    -> co::Co<commands::CommandResult>;
+  auto RunGameplayCommands() -> void;
+  auto AdvanceMeasurement() -> void;
+  auto CancelPendingCommands() -> void;
+  //! The instances whose node has this name, or else those whose node or script
+  //! has it as a part. An empty text is for all of them.
+  [[nodiscard]] auto FindInstances(std::string_view text) const
+    -> std::vector<SlotRuntimeKey>;
+  [[nodiscard]] auto NoInstance(std::string_view text) const
+    -> commands::CommandResult;
+  auto RunText(const std::string& text) -> commands::CommandResult;
+  auto RestartInstances(std::string_view text) -> commands::CommandResult;
+  //! Whether the slot is there, and not switched off.
+  [[nodiscard]] auto IsEnabled(const SlotRuntimeKey& key) const -> bool;
+  //! Ends the measuring of so many frames, and tells what each script took.
+  [[nodiscard]] auto ListInstances(int64_t frames) -> commands::CommandResult;
+  [[nodiscard]] auto InstanceText(const SlotRuntimeState& state) -> std::string;
+  [[nodiscard]] auto EventsText(std::string_view name) const -> std::string;
+  [[nodiscard]] auto TellMemory(bool collect) const -> commands::CommandResult;
+  //! Ends the profiling of so many frames, and tells where the time went.
+  [[nodiscard]] auto TellProfile(int64_t frames) -> commands::CommandResult;
 
   auto InitializeSandbox() -> ScriptExecutionResult;
   //! Creates the Lua state, registers the binding packs and builds the
@@ -370,13 +445,17 @@ private:
   //! Calls an optional hook; returns the diagnostic of an error it raised.
   auto CallInstanceHook(SlotRuntimeState& state, std::string_view hook_name,
     std::optional<float> dt_seconds) -> std::optional<ScriptDiagnostic>;
+  //! The diagnostic of the error on the top of the Lua stack.
   auto RuntimeDiagnostic(const SlotRuntimeState& state,
-    std::string_view hook_name) -> ScriptDiagnostic;
+    std::string_view hook_name) const -> ScriptDiagnostic;
+  [[nodiscard]] auto DiagnosticOf(const SlotRuntimeState& state,
+    std::string_view hook_name, std::string_view error,
+    std::span<const detail::ScriptFrame> frames) const -> ScriptDiagnostic;
   auto FaultInstance(SlotRuntimeState& state,
     observer_ptr<engine::FrameContext> context, std::string_view hook_name,
     ScriptDiagnostic diagnostic) -> void;
-  //! Reports a diagnostic of a script source reload, which has no slot.
-  auto PublishSourceDiagnostic(const ScriptDiagnostic& diagnostic) -> void;
+  //! Writes a diagnostic to the log, and tells the handlers.
+  auto Announce(const ScriptDiagnostic& diagnostic) -> void;
   auto PublishDiagnostic(const SlotRuntimeState& state,
     std::string_view hook_name, ScriptDiagnostic diagnostic,
     observer_ptr<engine::FrameContext> context) -> void;
@@ -396,6 +475,9 @@ private:
   auto DeliverLoads(observer_ptr<engine::FrameContext> context) -> void;
   auto CallLoadFunction(const SlotRuntimeState& state,
     const ScriptLoadCallback& load) -> std::optional<ScriptDiagnostic>;
+  //! The instance with this event owner, or null. It may have failed.
+  [[nodiscard]] auto InstanceOf(uint64_t event_owner_id)
+    -> observer_ptr<SlotRuntimeState>;
   //! The running instance with this event owner, or null.
   [[nodiscard]] auto FindInstance(uint64_t event_owner_id)
     -> observer_ptr<SlotRuntimeState>;
@@ -403,9 +485,11 @@ private:
   auto ReportHookError(observer_ptr<engine::FrameContext> context,
     std::string_view hook_name, const ScriptExecutionResult& result) const
     -> void;
-  auto ReportEventDispatchErrors(observer_ptr<engine::FrameContext> context,
-    std::string_view phase, const bindings::EventDispatchStatus& status)
-    -> void;
+  //! Calls the listeners that wait for a phase, and reports those that fail.
+  auto DispatchEvents(
+    observer_ptr<engine::FrameContext> context, std::string_view phase) -> void;
+  auto ReportListenerFailure(observer_ptr<engine::FrameContext> context,
+    const bindings::EventListenerFailure& failure) -> void;
 
   lua_State* lua_state_ { nullptr };
   int runtime_env_ref_ { -1 };
@@ -417,9 +501,9 @@ private:
   int input_bridge_log_verbosity_ { 2 };
   std::vector<bindings::contracts::ScriptBindingPackPtr> binding_packs_;
   input::InputScriptEventBridge input_event_bridge_ {};
+  input::StepEdges step_edges_;
   std::unique_ptr<ScriptSourceReload> source_reload_;
-  std::unordered_map<SlotRuntimeKey, SlotRuntimeState, SlotRuntimeKeyHash>
-    slot_runtimes_;
+  InstanceMap slot_runtimes_;
   //! Active slots in instance order once sorted: execution order, then node
   //! order, then slot position.
   std::vector<ActiveScriptSlot> active_frame_slots_;
@@ -435,6 +519,19 @@ private:
   uint64_t next_diagnostic_handler_id_ { 1 };
 
   ScriptLoadQueue load_queue_;
+
+  //! The names that `WarnIfUnknown` has looked for in the present scene.
+  std::set<std::pair<DeclaredName, std::string>, std::less<>> known_names_;
+
+  std::unique_ptr<ScriptCallMonitor> monitor_;
+  std::unique_ptr<ApiCallWatcher> api_calls_;
+  //! What the console has defined. The globals of the scripts are behind it.
+  int console_env_ref_ { -1 };
+  //! Who has the listeners that the console makes. Without one of its own, a
+  //! mistake in such a listener would count as a failure of this module.
+  uint64_t console_owner_id_ { 0 };
+  std::vector<PendingCommandPtr> gameplay_commands_;
+  PendingCommandPtr measurement_;
 };
 
 } // namespace oxygen::scripting

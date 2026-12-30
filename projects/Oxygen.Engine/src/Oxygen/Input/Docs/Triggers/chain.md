@@ -12,7 +12,10 @@ It resets whenever the prerequisite goes Idle.
   at least once. While prerequisite is Idle, Chain is Idle.
 - Local condition: While armed, Chain fires on a rising edge of its own input
   value (press) that meets its actuation threshold. It does not auto-repeat
-  while held.
+  while held. A key that is already down when Chain is armed does not fire: it
+  is let go and pressed again.
+- One press for each arming: once it has fired, the prerequisite must trigger
+  again.
 - Max delay (optional): If enabled, the arm expires after the configured time
   window unless the local condition fires. When expired, Chain will not re-arm
   until the prerequisite returns to Idle and triggers again.
@@ -21,6 +24,21 @@ It resets whenever the prerequisite goes Idle.
 
 Default configuration: no max delay window, prerequisite-held requirement
 disabled.
+
+## Example: a bow
+
+Draw is a Hold of 0.6 s on one key. Shoot is a Chain on another, linked to Draw.
+
+| The player                             | Shoot                         |
+| -------------------------------------- | ----------------------------- |
+| Presses Shoot without drawing          | Nothing                       |
+| Presses it before the bow is drawn     | Nothing, also if held further |
+| Presses it once the bow is drawn       | Triggers once                 |
+| Presses it again without drawing again | Nothing                       |
+
+A [Chord](chord.md) would shoot from the moment Draw is ongoing, and again with
+each press. For steps that are over before the next one begins, there is
+[Combo](combo.md).
 
 ## Lifecycle and states
 
@@ -162,7 +180,9 @@ chain.RequirePrerequisiteHeld(true); // prereq must be Ongoing at press time
 - States:
   - Idle: no prerequisite activity or post-expiry waiting for idle.
   - Ongoing: armed and evaluating the local condition.
-  - Completed: not applicable; chains are instantaneous triggers.
+  - Completed: not applicable; chains are instantaneous triggers. The action is
+    triggered and completes in the next frame, like that of a press. While the
+    chain only waits, its action is idle.
 - Edge cases:
   - No trigger before prerequisite Triggered.
   - The max-delay window runs from the moment the prerequisite arms the chain,

@@ -24,7 +24,6 @@
 #include <Oxygen/Config/PathFinder.h>
 #include <Oxygen/Core/Scripting/ScriptExecutable.h>
 #include <Oxygen/Core/Types/AssetKey.h>
-#include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
 #include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
@@ -33,6 +32,7 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Analysis/ScriptAnalyzer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
+#include <Oxygen/Scripting/Attachment/ScriptName.h>
 #include <Oxygen/Scripting/Attachment/ScriptOverrideCheck.h>
 #include <Oxygen/Scripting/Compilers/ScriptCompileKey.h>
 #include <Oxygen/Scripting/Execution/CompiledScriptExecutable.h>
@@ -118,7 +118,7 @@ namespace {
             .code = DiagnosticCode::kOverrideRejected,
             .message = std::move(*rejection),
             .labels = {},
-            .notes = {},
+            .notes = { "script: " + ScriptName(*asset) },
             .help = std::nullopt,
             .slot = SlotContext {
               .node = std::string(node.GetName()),
@@ -218,13 +218,8 @@ auto ScriptSourceReload::Reload(const std::shared_ptr<scene::Scene>& scene,
     }
     return false;
   }
-  auto declarations = data::ScriptParameters {};
-  declarations.reserve(analysis.declarations.size());
-  for (const auto& declaration : analysis.declarations) {
-    declarations.emplace_back(declaration.name, declaration.default_value);
-  }
   const std::shared_ptr<const data::ScriptAsset> reloaded
-    = asset->WithDeclarations(std::move(declarations));
+    = asset->WithDeclarations(analysis.Declared());
 
   const auto compile_key = ComputeScriptCompileKey(
     asset->GetAssetKey(), source, compiler_->CompileMode());

@@ -40,6 +40,7 @@
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
+#include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/Scripting/IScriptCompiler.h>
 #include <Oxygen/Engine/Scripting/ScriptBytecodeBlob.h>
 #include <Oxygen/Engine/Scripting/ScriptCompilationService.h>
@@ -661,6 +662,7 @@ auto ScriptCompilationService::RegisterConsoleBindings(
   (void)console->RegisterCVar(console::CVarDefinition {
     .name = "scripting.cache_budget_mb",
     .help = "Script bytecode L1 memory cache budget in MB",
+    .unit = std::string(data::units::kMebibyte),
     .default_value = static_cast<int64_t>(kL1ByteBudget / kBytesPerMebibyte),
     .flags = console::CVarFlags::kArchive,
   });

@@ -8,9 +8,12 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <string>
+#include <string_view>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Types/Geometry.h>
@@ -44,11 +47,34 @@ struct HostWindowConfig {
   bool fullscreen { false };
 };
 
+//! For a program that runs `RunHost` on a thread of its own: how another thread
+//! ends it, and what it is told.
+/*!
+ The calls come on the thread that has called `RunHost`. They must not throw.
+*/
+struct HostLifetime {
+  //! Ends the program from any thread, at any time. When this is asked for
+  //! before the start is over, the program ends without having started, and
+  //! this is no failure.
+  std::stop_token stop;
+  //! All modules are there, and remote control is open if it was asked for.
+  std::function<void()> on_started;
+  //! Comes once after `on_started`, however the program ends, and before
+  //! anything is released. Who has kept a part of the engine gives it back
+  //! here.
+  std::function<void()> on_stopping;
+  //! Why the program could not start, or has ended with a failure; the reason
+  //! is the one in the log. Everything is released already.
+  std::function<void(std::string_view reason)> on_failed;
+};
+
 //! Everything `RunHost` needs to start the platform, graphics and engine.
 /*!
  `engine.graphics` carries the graphics tooling, vsync and frame capture
- options. `platform.headless` selects a headless run: `RunHost` then uses the
- headless backend, sets `engine.graphics.headless` and creates no ImGui module.
+ options. `platform.headless` means a program without a window: `RunHost` then
+ sets `engine.graphics.headless` and creates no ImGui module. Such a program can
+ still draw with the graphics card. One that shall not names the headless
+ `backend` as well.
 */
 struct HostConfig {
   EngineConfig engine;
@@ -58,6 +84,7 @@ struct HostConfig {
   console::ConsoleStartupPlan startup_cvars;
   //! Starts the JSON-RPC control server when set.
   std::optional<control::ControlServerConfig> control;
+  HostLifetime lifetime;
 };
 
 //! Runtime state shared by the host and the modules it registers.

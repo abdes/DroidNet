@@ -84,6 +84,8 @@ m_gtest_program(
     "ViewModeCatalog_test.cpp"
 )
 
+m_gtest_program(Highlights SOURCES "Highlights_test.cpp")
+
 m_gtest_program(RenderContext SOURCES "RenderContext_test.cpp")
 
 m_gtest_program(ViewPickPass SOURCES "Passes/ViewPickPass_test.cpp")
@@ -571,6 +573,7 @@ if(WIN32)
       "Exposure/Masks_test.cpp"
       "Exposure/MaterialTextures_test.cpp"
       "Exposure/Metering_test.cpp"
+      "Exposure/ObjectEffects_test.cpp"
       "Exposure/PrecisionLifecycle_test.cpp"
       "Exposure/ProducerComposition_test.cpp"
       "Exposure/ProducerMaximum_test.cpp"

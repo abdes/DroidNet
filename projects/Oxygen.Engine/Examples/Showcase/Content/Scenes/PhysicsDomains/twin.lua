@@ -8,7 +8,7 @@ local script = oxygen.script {
 }
 
 local quat_from_euler_xyz = oxygen.math.quat_from_euler_xyz
-local vec3 = oxygen.math.vec3
+local vec3 = vector.create
 
 local time = 0.0
 local start = nil
@@ -19,9 +19,9 @@ function script.on_gameplay(self, dt)
     self.node:rotate(quat_from_euler_xyz(0.0, 0.0, dt * 2.0))
     return
   end
-  start = start or self.node:get_local_position()
-  self.node:set_local_position(
-    vec3(start.x, start.y, start.z + 0.5 * math.sin(time * 3.0)))
+  start = start or self.node.local_position
+  self.node.local_position =
+    vec3(start.x, start.y, start.z + 0.5 * math.sin(time * 3.0))
 end
 
 return script

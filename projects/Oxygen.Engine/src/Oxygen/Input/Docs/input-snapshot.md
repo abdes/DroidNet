@@ -46,6 +46,8 @@ FrameContext and should be queried from there when needed.
 
 ## API overview
 
+The snapshot answers like the action itself: both read the same transitions.
+
 Level queries (final snapshot):
 
 - GetActionStateFlags(key) → ActionState
@@ -56,18 +58,20 @@ Level queries (final snapshot):
 - IsActionCanceled(key) → bool
 - IsActionIdle(key) → bool
 - GetActionValue(key) → ActionValue
+- GetActionElapsedTime(key) → CanonicalDuration
+  - How long the activation has lasted; still there in the frame of its end.
 
 Edge queries (per-frame transitions):
 
 - DidActionStart(key) → bool
-  - Start = either None→Triggered this frame, or an Ongoing edge occurred and a
-    Triggered transition happened later within the same frame.
+  - An activation began: the action was neither ongoing nor triggered, and
+    became one of them. A hold starts long before it triggers.
 - DidActionTrigger(key) → bool
   - Any transition this frame whose to_state contains kTriggered.
 - DidActionComplete(key) → bool
-  - Matches Ongoing→Completed or Triggered→Completed in this frame.
+  - Any transition this frame whose to_state contains kCompleted.
 - DidActionCancel(key) → bool
-  - Matches Ongoing→Canceled or Triggered→Canceled in this frame.
+  - Any transition this frame whose to_state contains kCanceled.
 - DidActionRelease(key) → bool
   - Any transition Ongoing→not Ongoing in this frame (release edge).
 - DidActionValueUpdate(key) → bool

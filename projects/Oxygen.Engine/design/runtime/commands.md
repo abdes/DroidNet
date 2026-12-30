@@ -199,6 +199,11 @@ the other, and each is a command of its own: it can wait for frames, and leaves
 its event. The first that fails ends the file, and the answer says which line it
 was. Who calls the file off calls off the line that is running.
 
+A program in which people type sends the line as it is, with `cmd.run`. It does
+not have to know what `;` or a quote means, and the commands do what they do in
+the console. Each is a command of its own, as in a file. The answer has what
+each of them has said.
+
 `gfx.vsync false` is short for `cvar.set gfx.vsync false`. So a variable is
 changed by a command, with everything that this brings: limits, answer, trace.
 
@@ -251,16 +256,17 @@ were called off. In the events it finds the click.
 
 ## Decisions
 
-| #     | Decision                                                     | Why                                                                                                   | Rejected                                                                                                                  |
-| ----- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| RC-D2 | Commands start at the start of a frame, whoever sends them   | One order and one place for all                                                                       | Run a click at once and a request later. The same action would behave in two ways                                         |
-| RC-D5 | Commands are a module of their own. The console uses them    | Buttons, games and programs need commands without a console, and a console that ships must stay small | The console holds the commands, and gives them a text. Everybody would have to write texts, and read texts                |
-| RC-D7 | The engine only holds the list. Running them is another part | Every module adds commands, so the list must be the engine's. Nothing else must                       | The engine runs them too. It would have to know jobs, events and programs                                                 |
-| RC-D8 | Buttons and keys call the dispatcher directly                | A click needs no socket and no JSON                                                                   | Everything through the server. A program without a server could then not be used                                          |
-| RC-D9 | They take effect in the order in which they came             | Who sends "step" and then "go on" gets what was meant                                                 | Start all at once. Which one came first would depend on how often each waits inside                                       |
-| X-D1  | The answer comes with the effect                             | Whoever drives the program never has to guess or to wait a second to be sure                          | "Accepted", the simplest. Each script would be full of pauses                                                             |
-| X-D2  | A command says what it takes, and gets it checked            | One place for limits, and one text for each mistake                                                   | A list of words that each command reads itself. This is what most consoles do, and no program can find out what they want |
-| X-D3  | A line is read whole before it runs                          | A mistake at the end does not leave half of it done                                                   | Read and run one after the other                                                                                          |
+| #     | Decision                                                     | Why                                                                                                     | Rejected                                                                                                                  |
+| ----- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| RC-D2 | Commands start at the start of a frame, whoever sends them   | One order and one place for all                                                                         | Run a click at once and a request later. The same action would behave in two ways                                         |
+| RC-D5 | Commands are a module of their own. The console uses them    | Buttons, games and programs need commands without a console, and a console that ships must stay small   | The console holds the commands, and gives them a text. Everybody would have to write texts, and read texts                |
+| RC-D7 | The engine only holds the list. Running them is another part | Every module adds commands, so the list must be the engine's. Nothing else must                         | The engine runs them too. It would have to know jobs, events and programs                                                 |
+| RC-D8 | Buttons and keys call the dispatcher directly                | A click needs no socket and no JSON                                                                     | Everything through the server. A program without a server could then not be used                                          |
+| RC-D9 | They take effect in the order in which they came             | Who sends "step" and then "go on" gets what was meant                                                   | Start all at once. Which one came first would depend on how often each waits inside                                       |
+| X-D1  | The answer comes with the effect                             | Whoever drives the program never has to guess or to wait a second to be sure                            | "Accepted", the simplest. Each script would be full of pauses                                                             |
+| X-D2  | A command says what it takes, and gets it checked            | One place for limits, and one text for each mistake                                                     | A list of words that each command reads itself. This is what most consoles do, and no program can find out what they want |
+| X-D4  | A program can send a line                                    | Only the console knows what a line means. A second reader would differ from it, and nobody would notice | The program takes the line apart. A command whose text is code, such as a script, would be cut at its first `;`           |
+| X-D3  | A line is read whole before it runs                          | A mistake at the end does not leave half of it done                                                     | Read and run one after the other                                                                                          |
 
 ## Limits
 
@@ -277,21 +283,22 @@ How a command is written, and all kinds of parameters and statuses, is in the
 README of [Commands](../../src/Oxygen/Commands/README.md). These are always
 there:
 
-| Command                                     | What it does                                                                                                |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `help`, `find`                              | For people: what there is                                                                                   |
-| `cmd.list`                                  | The names of all commands, and what each does. Short, so that a program can read it whole                   |
-| `cmd.describe`                              | For programs: everything of one command, with the schemas of what it takes and gives, and if it can run now |
-| `cvar.list`                                 | The names of all variables, and what each is for. As short                                                  |
-| `cvar.get`, `cvar.set`                      | One variable: its value, with its type, limits and allowed values, and setting it                           |
-| `exec`                                      | Runs a file of lines                                                                                        |
-| `cmd.jobs`, `cmd.cancel`                    | What is running, and calling it off                                                                         |
-| `ngin.pause`, `ngin.resume`, `ngin.step`    | [Pause and steps](../engine/pause-and-sessions.md). `ngin.step` answers when its frames have run            |
-| `ngin.session.end`                          | Ends the game, and answers when it has ended                                                                |
-| `ngin.quit`                                 | Ends the program                                                                                            |
-| `host.window.…`, `host.snapshot`, `input.…` | The window, pictures of a view, and the keys and the mouse: [host](host.md#reference)                       |
-| `ui.console`, `ui.palette`                  | Shows and hides them                                                                                        |
-| `gfx.capture.…`                             | Takes a [frame capture](host.md#command-line) for RenderDoc or PIX                                          |
+| Command                                     | What it does                                                                                                                                       |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `help`, `find`                              | For people: what there is                                                                                                                          |
+| `cmd.list`                                  | The names of all commands, and what each does. Short, so that a program can read it whole                                                          |
+| `cmd.describe`                              | For programs: everything of one command, with the schemas of what it takes and gives, the order of its parameters in a line, and if it can run now |
+| `cvar.list`                                 | The names of all variables, and what each is for. As short                                                                                         |
+| `cvar.get`, `cvar.set`                      | One variable: its value, with its type, unit, limits and allowed values, and setting it                                                            |
+| `cmd.run`                                   | Runs a line as the console would                                                                                                                   |
+| `exec`                                      | Runs a file of lines                                                                                                                               |
+| `cmd.jobs`, `cmd.cancel`                    | What is running, and calling it off                                                                                                                |
+| `ngin.pause`, `ngin.resume`, `ngin.step`    | [Pause and steps](../engine/pause-and-sessions.md). `ngin.step` answers when its frames have run                                                   |
+| `ngin.session.end`                          | Ends the game, and answers when it has ended                                                                                                       |
+| `ngin.quit`                                 | Ends the program                                                                                                                                   |
+| `host.window.…`, `host.snapshot`, `input.…` | The window, pictures of a view, and the keys and the mouse: [host](host.md#reference)                                                              |
+| `ui.console`, `ui.palette`                  | Shows and hides them                                                                                                                               |
+| `gfx.capture.…`                             | Takes a [frame capture](host.md#command-line) for RenderDoc or PIX                                                                                 |
 
 The names begin with the part that they belong to: `ngin`, `gfx`, `cntt` for
 content, `scripting`, `host`, `ui`. `ngin.session.begin` comes from the

@@ -101,8 +101,8 @@ BasePassVelocityAuxVSOutput BasePassVelocityAuxVS(
 float2 BasePassVelocityAuxPS(BasePassVelocityAuxVSOutput input) : SV_Target0
 {
 #if defined(ALPHA_TEST)
-    ApplyMaskedAlphaClip(
-        EvaluateMaskedAlphaTest(input.uv, input.draw_index));
+    ClipInPicture(EvaluateMaskedAlphaTest(input.uv, input.draw_index),
+        input.position);
 #endif
 
     const float2 base_current_ndc = ClipToNdc(input.base_current_clip_position);

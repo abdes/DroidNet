@@ -1635,7 +1635,6 @@ private:
   auto RecordStorePressureEvent(std::string_view trigger, bool forced) -> void;
   auto RecordTrimAttempt(std::string_view trigger, bool automatic) -> void;
   auto RecordEviction(EvictionReason reason) noexcept -> void;
-  auto UpdateTelemetrySummaryCVar() -> void;
   [[nodiscard]] auto MutableAssetTelemetry(data::AssetType type) noexcept
     -> TypedLoadTelemetry*;
   [[nodiscard]] auto MutableResourceTelemetry(TypeId type_id) noexcept

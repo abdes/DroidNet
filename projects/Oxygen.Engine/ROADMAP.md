@@ -46,6 +46,7 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
 | [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
+| VX-MATERIAL-03     | ✅  | Done             | One object stands out: it has a tint, a glow or an opacity of its own, an outline, or a silhouette behind what hides it                       | [Effects of one object][VX-MATERIAL-03]   |
 
 1. The editor waits for it to hide objects in a viewport.
 2. It needs only the new format of materials, so it can start before CP-01 is
@@ -125,14 +126,16 @@ the loader, dependencies and memory.
 
 The scene while it runs: nodes, transforms, components and their life.
 
-| Milestone |     | State | What it brings                                                                                                            | Where to read about it |
-| --------- | --- | ----- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| [SN-01] ¹ | ⬜  | Later | Positions in double precision, in the scene, in physics and in the file                                                   | [Plan][SN-01]          |
-| [SN-02]   | ✅  | Done  | Whatever changes in a scene is noted, and C++ refuses any other way. Who keeps something made from it compares one number | [Plan][SN-02]          |
+| Milestone |     | State | What it brings                                                                                                                                                                                             | Where to read about it |
+| --------- | --- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| [SN-01] ¹ | ⬜  | Later | Positions in double precision, in the scene, in physics and in the file                                                                                                                                    | [Plan][SN-01]          |
+| [SN-02]   | ✅  | Done  | Whatever changes in a scene is noted, and C++ refuses any other way. Who keeps something made from it compares one number                                                                                  | [Plan][SN-02]          |
+| [SN-03] ² | ⬜  | Later | The scene says why it refuses something, in one way: `Result` with a reason, for nodes, lights, cameras, fog and the environment. A script then gets this reason, where it reads `NOT IMPLEMENTED YET` now | [#282]                 |
 
 1. It waits for visibility (VX-VIS-01), for a renderer that is precise far from
    the origin (VX-VIEW-03), and for the new format of materials and geometry
    (CP-01).
+2. It comes after the script API (SR-02).
 
 Smaller work, in its issue: the SDK installs headers that are internal to the
 scene ([#103]).
@@ -152,10 +155,13 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 The loop that runs a game, its host and its player, and how an installed engine
 finds its files.
 
-| Milestone |     | State | What it brings                                                                                                                                 | Where to read about it                              |
-| --------- | --- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| RT-07     | ✅  | Done  | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work     | [Commands](design/runtime/commands.md#when-it-runs) |
-| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK | [#78], then [#18]                                   |
+| Milestone |     | State | What it brings                                                                                                                                                                 | Where to read about it                              |
+| --------- | --- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| RT-07     | ✅  | Done  | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work                                     | [Commands](design/runtime/commands.md#when-it-runs) |
+| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK                                 | [#78], then [#18]                                   |
+| [RT-08] ¹ | ⬜  | Later | Pointing at the world: what is under the mouse, a ray from the picture into the scene, and the place of a thing in the picture. One way for scripts, the player and the editor | [In full][RT-08]                                    |
+
+1. Its part for scripts comes after the script API (SR-02).
 
 Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
 
@@ -163,14 +169,16 @@ Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
 
 Lua scripts: their API, their life and their errors.
 
-| Milestone |     | State            | What it brings                                                                                                                                                                                                                                                    | Where to read about it |
-| --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| [SR-01]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                                       | [In full][SR-01]       |
-| SR-02     | ⏩  | Next             | Scripting is designed again from the start, and rebuilt on the new design                                                                                                                                                                                         | -                      |
-| [SR-03]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. A script can read a value now; the value in the callback and the vehicle remain | [#102], then [#101]    |
+| Milestone |     | State            | What it brings                                                                                                                                                                                                                              | Where to read about it                                                                    |
+| --------- | --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [SR-01]   | ✅  | Done             | No script and no script file can end the game or the engine                                                                                                                                                                                 | [In full][SR-01]                                                                          |
+| SR-02     | 🚧  | In&nbsp;progress | Scripting is designed again from the start, and rebuilt on the new design. The script API is made from C++ declarations. Its rules, `Core`, nodes, queries, lights and cameras are there; the other areas move one by one                   | [Design](design/scripting/script-api-generation.md), [plan](plan/script-api-migration.md) |
+| [SR-03]   | 🚧  | In&nbsp;progress | A script reads the value of an input action, not only that it changed. The vehicle of the physics demo proves it, with smooth controls that no longer share keys with the camera. The value and the callback are there; the vehicle remains | [#101]                                                                                    |
+| [SR-04]   | ⬜  | Later            | Answers that come later, for scripts: one way for all that takes time, such as loading a material                                                                                                                                           | [In full][SR-04]                                                                          |
+| [SR-05]   | ⬜  | Later            | Working with the scripts of a running game: Luau in the console, breakpoints, what happens when a script fails, and logs of their own                                                                                                       | [In full][SR-05]                                                                          |
+| [SR-06]   | ⬜  | Later            | Changes over time, for scripts: one way for a fade, a door and a light that pulses                                                                                                                                                          | [In full][SR-06]                                                                          |
 
-SR-02 comes before every other open milestone of the engine. It starts with its
-design.
+SR-02 comes before every other open milestone of the engine.
 
 Smaller work, in its issue: the clang-tidy findings of the test that reloads
 scripts ([#43]).
@@ -222,7 +230,6 @@ link named "Design" leads to it.
 | Item               |     | Kind         | What it is                                      |
 | ------------------ | --- | ------------ | ----------------------------------------------- |
 | [VX-GEOMETRY-01]   | 💤  | Put&nbsp;off | Geometry-free renderables                       |
-| [VX-MATERIAL-03]   | 💤  | Put&nbsp;off | Independent material edits                      |
 | [VX-OCC-05]        | 💤  | Put&nbsp;off | Cluster culling                                 |
 | [VX-OCC-06]        | 💤  | Put&nbsp;off | Mesh-shader raster path                         |
 | [VX-TRANS-01]      | 💤  | Put&nbsp;off | Extended translucency                           |
@@ -457,9 +464,6 @@ Lua scripts: their API, their life and their errors.
 | Item   |     | Kind | What it is                                                                        |
 | ------ | --- | ---- | --------------------------------------------------------------------------------- |
 | [#236] | 🐞  | Bug  | An external script starts with the parameters of its last cook                    |
-| [#237] | 🐞  | Bug  | Removing a script from a node stops another one                                   |
-| [#239] | 🐞  | Bug  | An error in an event listener is not a diagnostic                                 |
-| [#240] | 🐞  | Bug  | A script that a script adds to a node never runs                                  |
 | [#241] | 🐞  | Bug  | A script cannot load a second file                                                |
 | [#242] | 🐞  | Bug  | The bytecode of every script is hashed several times in each frame                |
 | [#244] | 🐞  | Bug  | A script file that is created is noticed at its second save                       |
@@ -467,10 +471,8 @@ Lua scripts: their API, their life and their errors.
 | [#246] | 🐞  | Bug  | Diagnostics name the same script in two ways                                      |
 | [#247] | 🐞  | Bug  | Two script messages name things of one tool                                       |
 | [#248] | 🐞  | Bug  | The type definitions allow `min` and `max` for vectors, and the cook refuses them |
-| [#261] | 🐞  | Bug  | A script cannot load an input action by itself                                    |
 | [#263] | 🐞  | Bug  | Mistakes in a script are answered instead of raised                               |
 | [#264] | 🐞  | Bug  | Any text is taken for a material                                                  |
-| [#265] | 🐞  | Bug  | An event listener is deaf in every phase but one                                  |
 | [#270] | 🐞  | Bug  | Physics has no type definitions                                                   |
 | [#271] | 🐞  | Bug  | A script cannot hide a node, make it a root or place an instance                  |
 | [#272] | 🐞  | Bug  | Scripts can change the content of the game                                        |
@@ -491,12 +493,9 @@ has no project either, and is named here only because one issue holds both.
 
 Keys, mouse and devices, and the actions made of them.
 
-| Item                                |     | Kind         | What it is                                                                    |
-| ----------------------------------- | --- | ------------ | ----------------------------------------------------------------------------- |
-| [Input documents and code disagree] | 🐞  | Fault        | The threshold of a trigger.                                                   |
-| [#222]                              | 🐞  | Bug          | A mapping with only implicit triggers never makes its action ongoing          |
-| [#223]                              | 🐞  | Bug          | The input snapshot misses the end of an action that was ongoing and triggered |
-| [What input cannot do yet]          | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves.              |
+| Item                       |     | Kind         | What it is                                                       |
+| -------------------------- | --- | ------------ | ---------------------------------------------------------------- |
+| [What input cannot do yet] | 💤  | Put&nbsp;off | Gamepads and other devices, with dead zones and response curves. |
 
 ### Open items of the graphics backend
 
@@ -536,6 +535,83 @@ bytes for the physics engine. The loader compares prepared data with its hash.
 
 Belongs to: Scripting, with parts in the scene and in physics
 
+### SR-04
+
+**Answers that come later.** A script asks for a material, and goes on. The
+answer is there some frames later. Loading works like this today, with functions
+written by hand for eight kinds of assets: each takes a function of the script,
+and calls it in a later gameplay phase, unless the instance has ended.
+
+The [declared script API](design/scripting/script-api-generation.md) has a name
+for such a function, `Later<T>`, and no design. Without it, content cannot be
+declared, and neither can anything else that takes time, such as [pointing at
+the world][RT-08].
+
+**What the design has to settle:**
+
+- how a script writes it: with a function that is called, as today, or in a
+  coroutine that waits, so that the next line has the answer. Luau has both, and
+  the error, the end of the instance and a pause mean something else in each;
+- what a script gets when it fails, and how it hears why;
+- whether it can be given up, and what happens to an answer that nobody wants
+  any more;
+- in which phase the answer arrives, when several arrive at once, and in which
+  order;
+- what several scripts share that ask for the same thing;
+- how the definitions describe it, so that the checker knows the type of the
+  answer;
+- who may answer, and from which thread.
+
+**It is done when** the functions that load assets are declared in the script
+API like all others, and no area needs a mechanism of its own.
+
+Belongs to: Scripting ·
+[Functions that are called later](design/scripting/script-api.md#functions-that-are-called-later)
+· [Scripts and content](design/scripting/content-scripting-api.md)
+
+### SR-05
+
+**Working with the scripts of a running game.** Four proposals are written, and
+belong together:
+
+- [Talking to a running game](design/proposals/script-api-generation/console.md):
+  the console gets few words, and Luau does the rest;
+- [Debugging a running game](design/proposals/script-api-generation/debugger.md):
+  a program stops the game at the frame that it is looking for;
+- [When a script fails](design/proposals/script-api-generation/failures.md): who
+  hears of it, and who decides what it means;
+- [The logs of scripts](design/proposals/script-api-generation/logs.md): each
+  author gets their own lines.
+
+**To settle before they start:**
+
+- [RT-02] and [RT-03] describe scripts that a program sends to a paused game.
+  The debugger and the console answer the same need, so one of them owns it;
+- `logs.md` keeps the logs of the last ten runs. The
+  [workspace](design/runtime/workspace.md#decisions) writes a log only when
+  somebody asks for it (W-D11). What somebody needs who makes a game decides.
+
+Belongs to: Scripting + Runtime
+
+### SR-06
+
+**Changes over time.** A thing fades out in half a second, a door opens, a light
+pulses. Each script does this by hand today: it keeps the time that has passed,
+computes a value in each frame, and has to stop in the right moment.
+
+**What the design has to settle:**
+
+- what can change like this: fields of nodes, lights and cameras, and the values
+  of materials ([VX-MATERIAL-03]);
+- how it runs: straight, or softly at its begin and end;
+- what happens when the thing goes, the script ends, or a second change of the
+  same field begins;
+- whether a script can wait for the end, which is the same question as in
+  [SR-04];
+- what it does in a pause, and with the time scale.
+
+Belongs to: Scripting · [Hooks](design/scripting/script-instances.md#hooks)
+
 ### PH-01
 
 **A scene has its physics in every program that plays it:**
@@ -557,6 +633,73 @@ Belongs to: Physics ·
 [Design](design/physics/scene-and-simulation.md#beginning-and-end) ·
 [Physics scene](design/physics/physics-scene.md). The original plan is in Git:
 `git show fd7811cd5:projects/Oxygen.Engine/design/physics/softbody-vehicle-remediation-plan.md`.
+
+### RT-08
+
+**Pointing at the world.** A person points at the picture, and the program has
+to know what is there. Almost every game needs this, and every tool:
+
+| Who         | Does                                                               | Needs                                                  |
+| ----------- | ------------------------------------------------------------------ | ------------------------------------------------------ |
+| A player    | Clicks a crate, selects ships, says where the crane shall build    | What is under the mouse, and where                     |
+| A player    | Aims with a cross in the middle, or with the mouse                 | A ray into the scene, for physics                      |
+| A game      | Writes a name over a sailor, points an arrow at a ship out of view | Where a thing is in the picture                        |
+| A game      | Shows what can be used, as soon as the mouse is over it            | What is under the mouse, in each frame, and an outline |
+| A developer | Clicks a node in the player to look at it in the console           | The same, and the node by its path                     |
+| A program   | Asks what is at a place of a picture that it has taken             | The same, by command                                   |
+| An editor   | Selects, draws a frame around many, drags the arrows of a gizmo    | All of this, in each of its views                      |
+
+**What is there:**
+
+- **The renderer finds what is seen at a place**, exact to the pixel: the node,
+  its surface, and the point in the world. It answers some frames later. It can
+  also draw an outline around nodes. Both are only for a program that shows the
+  views in its own window (`RequestPublishedRuntimeViewPick`,
+  `FindPublishedRuntimeViewOutline`).
+- **Physics finds what a ray hits**, at once, for scripts too. It knows bodies
+  only.
+- **The way from the picture into the scene and back**, for both kinds of
+  cameras (`ScreenPointToRay`, `WorldToScreen`), for scripts too. The frame
+  knows where the picture of the main view is in the window.
+- **Where the mouse is**, for scripts, in the picture of the main view. The
+  [design](design/scripting/scene-scripting-api.md#between-the-picture-and-the-scene)
+  says how they use it.
+
+**What is missing:**
+
+- **One way for tools.** A tool that needs a ray still computes its own.
+- **Which view the mouse is over**, and where in it: a picture can have several,
+  some are smaller than the window, and a user interface can lie on top.
+- **Picking in the player**, and for scripts.
+
+**What it brings:**
+
+1. Tools use the way between the picture and the scene that the cameras have,
+   for each of their views.
+2. For scripts: what is seen under the mouse. An outline around it comes with
+   [VX-MATERIAL-03].
+3. For the player: the node under the mouse gets an outline when a developer
+   asks for it, a click takes it, and a command does the same for programs.
+4. For editors: the same functions, for each of their views. Nothing that they
+   have today gets worse.
+
+**What the design has to settle first:**
+
+- when a script asks the renderer, and when physics. The renderer is exact and
+  late, physics is at once and knows only bodies. They can disagree, and an
+  author has to know which one answers;
+- how a script gets an answer that comes later, and what it is worth when the
+  thing under the mouse has moved in the meantime;
+- what it costs to ask in each frame, for what follows the mouse;
+- what cannot be seen, such as lamps, sounds and empty nodes.
+
+**It is done when** each row of the first table works, in a view that fills the
+window and in one that does not, with a perspective camera and one without.
+
+Belongs to: Runtime + Vortex + Input + Scripting ·
+[Pick](src/Oxygen/Vortex/Types/ViewPick.h) ·
+[Outline](src/Oxygen/Vortex/Types/ViewOutline.h) ·
+[Cameras](src/Oxygen/Scene/Camera/Perspective.h)
 
 ### VX-SCENE-01
 
@@ -617,14 +760,6 @@ extending the mesh extractor to non-mesh items.
 
 Belongs to: Scene preparation ·
 [Prefilter](src/Oxygen/Vortex/ScenePrep/SceneStages.cpp)
-
-### VX-MATERIAL-03
-
-**Independent material edits.** Add per-object/per-instance material overrides;
-preserve asset identity and independent edits.
-
-Belongs to: Materials / authoring ·
-[Boundary](src/Oxygen/Vortex/Resources/MaterialResidency.h)
 
 ### VX-OCC-05
 
@@ -1103,16 +1238,11 @@ always 1 (`SceneLoaderService.cpp:1516`).
 
 Gamepads and other devices, with dead zones and response curves. Input for each
 player. Changing keys while the game runs. A chain of modifiers: negate,
-swizzle, dead zone, smoothing. The [input README](src/Oxygen/Input/README.md)
-describes each.
-
-### Input documents and code disagree
-
-- The pages of the [triggers](src/Oxygen/Input/Docs/Triggers) say that an input
-  counts at or above the threshold. The code asks for above it
-  (`ActionValue.h:128`).
-
-Say which side is right, and the other is corrected.
+swizzle, dead zone, smoothing. Options that a trigger has in the engine and an
+input file cannot say: a pulse that fires at once, or only so many times, and a
+hold that goes on firing. The steps of a combo say what completes them with a
+number, and need words. The [input README](src/Oxygen/Input/README.md) describes
+each.
 
 ### VX-OVERLAY-01
 
@@ -1207,9 +1337,7 @@ not have:
 - the scripts that run, on which node and in which state, and the fields of
   their `self`;
 - everything that is on a node;
-- the node at a point of the picture. The renderer can find it already, for
-  tools that show its picture in their own window
-  (`RequestPublishedRuntimeViewPick`);
+- the node at a point of the picture. This comes with [RT-08];
 - the times of the processor, by phase. They are only drawn in the
   [overlay](design/runtime/debug-ui.md#times).
 
@@ -1460,7 +1588,7 @@ original text is in Git:
 [VX-SHADOW-01]: plan/VX-SHADOW-01-virtual-shadow-maps.md
 [VX-GEOMETRY-01]: #vx-geometry-01
 [#111]: https://github.com/abdes/DroidNet/issues/111
-[VX-MATERIAL-03]: #vx-material-03
+[VX-MATERIAL-03]: design/vortex/object-effects/README.md
 [VX-OCC-05]: #vx-occ-05
 [VX-OCC-06]: #vx-occ-06
 [VX-TRANS-01]: #vx-trans-01
@@ -1503,7 +1631,6 @@ original text is in Git:
 [Half of a physics material is ignored]: #half-of-a-physics-material-is-ignored
 [Two fields of a soft body do nothing]: #two-fields-of-a-soft-body-do-nothing
 [What input cannot do yet]: #what-input-cannot-do-yet
-[Input documents and code disagree]: #input-documents-and-code-disagree
 [VX-OVERLAY-01]: #vx-overlay-01
 [VX-VIEW-02]: #vx-view-02
 [VX-RECORD-01]: #vx-record-01
@@ -1536,9 +1663,13 @@ original text is in Git:
 [RT-04]: #rt-04
 [RT-05]: #rt-05
 [RT-06]: #rt-06
+[RT-08]: #rt-08
 [PH-01]: #ph-01
 [SR-01]: #sr-01
 [SR-03]: https://github.com/abdes/DroidNet/issues/102
+[SR-04]: #sr-04
+[SR-05]: #sr-05
+[SR-06]: #sr-06
 [VX-VIS-01]: plan/VX-VIS-01-visibility.md
 [#18]: https://github.com/abdes/DroidNet/issues/18
 [#20]: https://github.com/abdes/DroidNet/issues/20
@@ -1548,7 +1679,6 @@ original text is in Git:
 [#78]: https://github.com/abdes/DroidNet/issues/78
 [#100]: https://github.com/abdes/DroidNet/issues/100
 [#101]: https://github.com/abdes/DroidNet/issues/101
-[#102]: https://github.com/abdes/DroidNet/issues/102
 [#103]: https://github.com/abdes/DroidNet/issues/103
 [#109]: https://github.com/abdes/DroidNet/issues/109
 [#116]: https://github.com/abdes/DroidNet/issues/116
@@ -1556,6 +1686,7 @@ original text is in Git:
 [CL-01]: plan/CL-01-parallel-loading.md
 [SN-01]: plan/SN-01-double-precision-world.md
 [SN-02]: plan/SN-02-scene-changes.md
+[SN-03]: https://github.com/abdes/DroidNet/issues/282
 [#66]: https://github.com/abdes/DroidNet/issues/66
 [#57]: https://github.com/abdes/DroidNet/issues/57
 [#128]: https://github.com/abdes/DroidNet/issues/128
@@ -1633,8 +1764,6 @@ original text is in Git:
 [#219]: https://github.com/abdes/DroidNet/issues/219
 [#220]: https://github.com/abdes/DroidNet/issues/220
 [#221]: https://github.com/abdes/DroidNet/issues/221
-[#222]: https://github.com/abdes/DroidNet/issues/222
-[#223]: https://github.com/abdes/DroidNet/issues/223
 [#224]: https://github.com/abdes/DroidNet/issues/224
 [#225]: https://github.com/abdes/DroidNet/issues/225
 [#226]: https://github.com/abdes/DroidNet/issues/226
@@ -1648,9 +1777,6 @@ original text is in Git:
 [#234]: https://github.com/abdes/DroidNet/issues/234
 [#235]: https://github.com/abdes/DroidNet/issues/235
 [#236]: https://github.com/abdes/DroidNet/issues/236
-[#237]: https://github.com/abdes/DroidNet/issues/237
-[#239]: https://github.com/abdes/DroidNet/issues/239
-[#240]: https://github.com/abdes/DroidNet/issues/240
 [#241]: https://github.com/abdes/DroidNet/issues/241
 [#242]: https://github.com/abdes/DroidNet/issues/242
 [#243]: https://github.com/abdes/DroidNet/issues/243
@@ -1671,10 +1797,8 @@ original text is in Git:
 [#258]: https://github.com/abdes/DroidNet/issues/258
 [#259]: https://github.com/abdes/DroidNet/issues/259
 [#260]: https://github.com/abdes/DroidNet/issues/260
-[#261]: https://github.com/abdes/DroidNet/issues/261
 [#263]: https://github.com/abdes/DroidNet/issues/263
 [#264]: https://github.com/abdes/DroidNet/issues/264
-[#265]: https://github.com/abdes/DroidNet/issues/265
 [#267]: https://github.com/abdes/DroidNet/issues/267
 [#268]: https://github.com/abdes/DroidNet/issues/268
 [#269]: https://github.com/abdes/DroidNet/issues/269
@@ -1686,6 +1810,7 @@ original text is in Git:
 [#276]: https://github.com/abdes/DroidNet/issues/276
 [#279]: https://github.com/abdes/DroidNet/issues/279
 [#281]: https://github.com/abdes/DroidNet/issues/281
+[#282]: https://github.com/abdes/DroidNet/issues/282
 [#138]: https://github.com/abdes/DroidNet/issues/138
 [#139]: https://github.com/abdes/DroidNet/issues/139
 [#137]: https://github.com/abdes/DroidNet/issues/137

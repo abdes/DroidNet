@@ -7,9 +7,14 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
+#include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
@@ -21,6 +26,15 @@ class InputEvent; // forward decl kept for compatibility if needed elsewhere
 } // namespace oxygen::platform
 
 namespace oxygen::input {
+
+//! Where the mouse is, and who has it.
+struct MouseState {
+  //! In its window, in pixels from the top left. Nothing when it has left the
+  //! window, or has not moved over it yet.
+  std::optional<SubPixelPosition> position;
+  //! Whether a UI layer over the scene takes what the mouse does.
+  bool is_over_ui { false };
+};
 
 //! Consolidated input snapshot capturing all frame activity
 /*!
@@ -42,9 +56,10 @@ public:
   //! Construct snapshot from current action states
   /*!
    @param actions All actions managed by the InputSystem
+   @param mouse Where the mouse is, and who has it
   */
   OXGN_NPUT_API explicit InputSnapshot(
-    const std::vector<std::shared_ptr<Action>>& actions);
+    const std::vector<std::shared_ptr<Action>>& actions, MouseState mouse = {});
 
   // -- Action state queries ---------------------------------------------------
 
@@ -81,9 +96,13 @@ public:
   [[nodiscard]] OXGN_NPUT_API auto GetActionValue(
     const data::AssetKey& action) const -> ActionValue;
 
+  //! How long the activation has lasted; see `Action::GetElapsedTime`.
+  [[nodiscard]] OXGN_NPUT_API auto GetActionElapsedTime(
+    const data::AssetKey& action) const -> time::CanonicalDuration;
+
   // -- Transition queries for animations --------------------------------------
 
-  //! Check if action transitioned from idle/none to triggered this frame
+  //! EDGE: Did an activation of the action begin in this frame
   [[nodiscard]] OXGN_NPUT_API auto DidActionStart(
     const data::AssetKey& action) const -> bool;
 
@@ -117,9 +136,25 @@ public:
     const data::AssetKey& action) const
     -> std::span<const Action::FrameTransition>;
 
+  //! Whether the snapshot has this action.
+  [[nodiscard]] OXGN_NPUT_API auto HasAction(const data::AssetKey& action) const
+    -> bool;
+
   //! Keys of the actions in this snapshot, in insertion order.
   [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionKeys() const
     -> std::vector<data::AssetKey>;
+
+  //! What a person calls the action, or an empty text if there is none.
+  [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionName(
+    const data::AssetKey& action) const -> std::string_view;
+
+  // -- The mouse --------------------------------------------------------------
+
+  //! Where the mouse was at the end of the input of this frame.
+  [[nodiscard]] auto GetMouse() const noexcept -> const MouseState&
+  {
+    return mouse_;
+  }
 
   // -- Raw event access -------------------------------------------------------
   // Intentionally omitted: raw input events are not part of the snapshot.
@@ -131,8 +166,10 @@ private:
   //! Frozen copy of one action at snapshot time.
   struct Entry {
     data::AssetKey asset_key;
+    std::string name;
     Action::State state {};
     ActionValue value;
+    time::CanonicalDuration elapsed;
     bool value_updated { false };
     std::vector<Action::FrameTransition> transitions;
   };
@@ -144,6 +181,7 @@ private:
   // Value copies: the snapshot does not depend on Action lifetime or on
   // later frames mutating the actions.
   std::vector<Entry> actions_;
+  MouseState mouse_;
 };
 
 } // namespace oxygen::input

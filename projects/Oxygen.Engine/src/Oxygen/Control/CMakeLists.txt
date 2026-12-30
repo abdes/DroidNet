@@ -71,6 +71,8 @@ set(
   "Internal/JobRunner.h"
   "Internal/JsonRpc.cpp"
   "Internal/JsonRpc.h"
+  "Internal/LineCommand.cpp"
+  "Internal/LineCommand.h"
   "Internal/ParamsReader.cpp"
   "Internal/ParamsReader.h"
   "Internal/RunStateCommands.cpp"

@@ -52,6 +52,9 @@ public:
   //! The declared parameters and their defaults.
   auto Parameters(data::ScriptParameters parameters) -> ScriptBuilder&;
 
+  //! All that the script declares, its parameters included.
+  auto Declarations(data::ScriptDeclarations declarations) -> ScriptBuilder&;
+
   [[nodiscard]] auto Name() const noexcept -> const std::string&
   {
     return name_;
@@ -73,7 +76,7 @@ private:
   std::string external_source_;
   data::pak::scripting::ScriptAssetFlags flags_
     = data::pak::scripting::ScriptAssetFlags::kNone;
-  data::ScriptParameters parameters_;
+  data::ScriptDeclarations declarations_;
 };
 
 } // namespace oxygen::cooker::testing

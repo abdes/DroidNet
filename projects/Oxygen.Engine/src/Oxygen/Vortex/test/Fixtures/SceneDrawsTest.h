@@ -25,6 +25,7 @@
 #include <Oxygen/Data/SurfaceId.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
@@ -48,10 +49,9 @@ protected:
   using Material = std::shared_ptr<const data::MaterialAsset>;
 
   //! What tells one draw from another, without the row that it has.
-  using DrawValues
-    = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::int32_t,
-      std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
-      std::uint32_t, std::uint32_t, float, float, float, float, float, float>;
+  using DrawValues = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t,
+    std::int32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
+    std::uint32_t, std::uint32_t, float, float, float, float, float, float>;
 
   struct Pane {
     ViewId view;
@@ -108,6 +108,13 @@ protected:
     -> std::set<DrawIndex>;
   //! As the GPU has it.
   [[nodiscard]] auto RowOf(DrawIndex draw) const -> DrawRow;
+  //! What lies over the material of a draw, as the GPU has it.
+  [[nodiscard]] auto EffectOf(DrawIndex draw) const -> scene::SurfaceEffect;
+  //! Effects that the last frame wrote.
+  [[nodiscard]] auto WrittenEffects() const -> std::uint32_t
+  {
+    return written_effects_;
+  }
   //! Draws that the last frame wrote.
   [[nodiscard]] auto WrittenRows() const -> std::uint32_t
   {
@@ -147,6 +154,7 @@ private:
   GpuRows gpu_;
   std::set<ViewId> drawn_views_;
   std::uint32_t written_rows_ { 0U };
+  std::uint32_t written_effects_ { 0U };
   std::uint32_t frame_ { 0U };
 };
 

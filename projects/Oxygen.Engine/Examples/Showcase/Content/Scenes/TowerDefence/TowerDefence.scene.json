@@ -1,0 +1,1732 @@
+{
+  "schema_version": 16,
+  "name": "TowerDefence",
+  "starting_camera": {
+    "node": 2
+  },
+  "starting_input_contexts": [
+    {
+      "context_ref": "tower_defence.input/Looking.oimap",
+      "priority": 100
+    },
+    {
+      "context_ref": "tower_defence.input/Playing.oimap",
+      "priority": 110
+    }
+  ],
+  "nodes": [
+    {
+      "id": "23133af8-a954-58f5-a698-cf1769274a84",
+      "name": "Root",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      }
+    },
+    {
+      "id": "bca9eb3d-1769-5029-917a-8c185eb9e171",
+      "name": "View",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "432d8c7b-cabb-596c-a6d7-db864c982f7b",
+      "name": "Camera",
+      "transform": {
+        "translation": [0.0, 44.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 1
+    },
+    {
+      "id": "335f2f6b-d9b8-5de0-8fe3-7bfd90e8f848",
+      "name": "Moon",
+      "transform": {
+        "translation": [0.0, 0.0, 30.0],
+        "rotation": [
+          0.12101512690846804, 0.36304538072540415, 0.8764690819041744,
+          0.29215636063472483
+        ],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "46fcfaac-c5ed-5114-a0bc-82b21944ab70",
+      "name": "Sea",
+      "transform": {
+        "translation": [0.0, 0.0, -1.1],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [900.0, 900.0, 1.0]
+      },
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "be8cb7df-67be-569c-aee7-6db7148e39d8",
+      "name": "Island",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Island.glb/Island.oscene"
+      }
+    },
+    {
+      "id": "93c843f7-7c9a-537b-9ded-d489e5e60b13",
+      "name": "Path",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "a81ce7f8-89e2-5e45-8454-91b041f9a252",
+      "name": "Point00",
+      "transform": {
+        "translation": [-22.0, 9.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "6deb27f6-940f-5454-aec0-4d2524fd8bde",
+      "name": "Point01",
+      "transform": {
+        "translation": [-15.0, 12.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "35d4d193-3d41-52a9-82e6-a2a228cef1c7",
+      "name": "Point02",
+      "transform": {
+        "translation": [-6.0, 15.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "dbd28cde-7c5f-582d-9ecd-5607f27ce0fa",
+      "name": "Point03",
+      "transform": {
+        "translation": [5.0, 15.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "3fbb4773-1452-56c2-bfe6-a8de4e8de960",
+      "name": "Point04",
+      "transform": {
+        "translation": [14.0, 11.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "96aaefe1-cd1b-57ac-833e-db0d40ecac40",
+      "name": "Point05",
+      "transform": {
+        "translation": [18.5, 3.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "a0fdb6f3-4c3d-51af-9c23-4bf6208f275c",
+      "name": "Point06",
+      "transform": {
+        "translation": [17.0, -6.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "b4a436b3-453c-5d3d-85d0-f21062e05e48",
+      "name": "Point07",
+      "transform": {
+        "translation": [10.0, -12.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "837f0226-1e5e-54bd-93b3-b46ef1e6a511",
+      "name": "Point08",
+      "transform": {
+        "translation": [0.0, -14.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "71102e3c-f50a-5879-bd77-4c314a14db3e",
+      "name": "Point09",
+      "transform": {
+        "translation": [-10.0, -12.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "9b264853-bdc0-5d96-9c9a-2b718cef3ed9",
+      "name": "Point10",
+      "transform": {
+        "translation": [-15.0, -5.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "309aa50b-9729-59cb-8292-a5ac0efd47c5",
+      "name": "Point11",
+      "transform": {
+        "translation": [-13.0, 3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "68b75fdc-b342-54b8-85dd-0f35c5f1024d",
+      "name": "Point12",
+      "transform": {
+        "translation": [-6.0, 8.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "4995c3e4-7195-5d6f-b5cc-277f0e1407a5",
+      "name": "Point13",
+      "transform": {
+        "translation": [3.0, 8.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "84a79d82-660f-550c-9211-43576daa3c0c",
+      "name": "Point14",
+      "transform": {
+        "translation": [9.0, 3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "66820f84-21b8-58c5-bd0e-10350beb9664",
+      "name": "Point15",
+      "transform": {
+        "translation": [8.5, -3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "dda1b0de-df14-5273-960c-3c25e5db7bb4",
+      "name": "Point16",
+      "transform": {
+        "translation": [2.5, -6.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "8059bb49-f632-53eb-a7f2-b7bb8ac942b4",
+      "name": "Point17",
+      "transform": {
+        "translation": [-3.5, -4.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "8ae85cb8-3dbc-5018-bc63-2cddf067ee45",
+      "name": "Point18",
+      "transform": {
+        "translation": [-3.2, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 6
+    },
+    {
+      "id": "9abdb2e1-390d-55a3-a7fa-902348fee3e5",
+      "name": "Trees",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "f2328916-1c26-511d-a267-2f7e54d8c100",
+      "name": "Tree00",
+      "transform": {
+        "translation": [-10.616, -17.192, 0.0],
+        "rotation": [0.0, 0.0, 0.820961, -0.570985],
+        "scale": [1.236, 1.236, 1.236]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "2a36b822-b01c-5b7b-b469-848e03894101",
+      "name": "Tree01",
+      "transform": {
+        "translation": [25.097, 6.465, 0.0],
+        "rotation": [0.0, 0.0, 0.47484, 0.880072],
+        "scale": [1.119, 1.119, 1.119]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "2f1d76ae-bad2-53b9-8df3-4f0cd828fbc7",
+      "name": "Tree02",
+      "transform": {
+        "translation": [18.372, 8.728, 0.0],
+        "rotation": [0.0, 0.0, 0.660524, 0.750805],
+        "scale": [0.939, 0.939, 0.939]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0b31e5b7-af06-53da-8b72-20e6d72c8163",
+      "name": "Tree03",
+      "transform": {
+        "translation": [-6.128, 19.238, 0.0],
+        "rotation": [0.0, 0.0, 0.001712, 0.999999],
+        "scale": [1.258, 1.258, 1.258]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "6830879d-b700-5fde-b203-86ed899987b9",
+      "name": "Tree04",
+      "transform": {
+        "translation": [-5.539, -17.932, 0.0],
+        "rotation": [0.0, 0.0, 0.641022, -0.767523],
+        "scale": [1.128, 1.128, 1.128]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0531f3fb-bb8f-5467-b804-bfc7282a9934",
+      "name": "Tree05",
+      "transform": {
+        "translation": [-20.709, -3.328, 0.0],
+        "rotation": [0.0, 0.0, 0.749685, 0.661795],
+        "scale": [0.878, 0.878, 0.878]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "d4902fa4-1aec-57d1-884e-508afa7dc5ad",
+      "name": "Tree06",
+      "transform": {
+        "translation": [7.659, -16.786, 0.0],
+        "rotation": [0.0, 0.0, 0.620926, 0.783869],
+        "scale": [1.344, 1.344, 1.344]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "d1eab24a-a794-50e4-88ec-e96d15e4e236",
+      "name": "Tree07",
+      "transform": {
+        "translation": [-22.134, 3.475, 0.0],
+        "rotation": [0.0, 0.0, 0.949802, -0.31285],
+        "scale": [0.896, 0.896, 0.896]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "e4d7ebcf-cdec-51a6-9d6d-7d981738db0a",
+      "name": "Tree08",
+      "transform": {
+        "translation": [-17.127, -14.526, 0.0],
+        "rotation": [0.0, 0.0, 0.541644, -0.840608],
+        "scale": [1.295, 1.295, 1.295]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "05cdb458-b404-5531-95e0-c939757a4249",
+      "name": "Tree09",
+      "transform": {
+        "translation": [-13.527, -13.028, 0.0],
+        "rotation": [0.0, 0.0, 0.186132, -0.982525],
+        "scale": [1.194, 1.194, 1.194]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "98c48af5-87e4-54f9-8a38-68dbddb4245f",
+      "name": "Tree10",
+      "transform": {
+        "translation": [20.638, 4.348, 0.0],
+        "rotation": [0.0, 0.0, 0.320467, 0.94726],
+        "scale": [1.003, 1.003, 1.003]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "4eb5ccfb-08ca-54cc-96f5-e67a819d042b",
+      "name": "Tree11",
+      "transform": {
+        "translation": [-17.482, -5.511, 0.0],
+        "rotation": [0.0, 0.0, 0.401694, 0.915774],
+        "scale": [1.093, 1.093, 1.093]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "4a697f1a-3878-548f-8916-c2088e7ab93a",
+      "name": "Tree12",
+      "transform": {
+        "translation": [22.151, 8.441, 0.0],
+        "rotation": [0.0, 0.0, 0.066738, 0.997771],
+        "scale": [1.328, 1.328, 1.328]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "49b15e2e-eeeb-5f43-bbb1-0066e02f9f5e",
+      "name": "Tree13",
+      "transform": {
+        "translation": [-22.936, 1.936, 0.0],
+        "rotation": [0.0, 0.0, 0.308432, -0.951246],
+        "scale": [1.192, 1.192, 1.192]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "723439aa-472c-582b-aa9e-616a75b3f51f",
+      "name": "Tree14",
+      "transform": {
+        "translation": [22.41, -6.223, 0.0],
+        "rotation": [0.0, 0.0, 0.306518, -0.951865],
+        "scale": [1.161, 1.161, 1.161]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "51f90a06-34aa-5158-bf13-d9973cbeddc7",
+      "name": "Tree15",
+      "transform": {
+        "translation": [20.039, -3.48, 0.0],
+        "rotation": [0.0, 0.0, 0.415883, -0.909418],
+        "scale": [1.224, 1.224, 1.224]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "bfa82240-f479-5e9e-bead-7f7e10173b7f",
+      "name": "Tree16",
+      "transform": {
+        "translation": [20.509, 9.585, 0.0],
+        "rotation": [0.0, 0.0, 0.73955, -0.673101],
+        "scale": [0.983, 0.983, 0.983]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "519dbab1-ad08-5d62-abc0-444917f7be9f",
+      "name": "Tree17",
+      "transform": {
+        "translation": [-19.662, -1.897, 0.0],
+        "rotation": [0.0, 0.0, 0.509938, -0.860211],
+        "scale": [0.765, 0.765, 0.765]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "9f7278f5-84e1-5794-a0b8-57d756a8ac8d",
+      "name": "Tree18",
+      "transform": {
+        "translation": [-14.18, -15.083, 0.0],
+        "rotation": [0.0, 0.0, 0.918774, -0.394783],
+        "scale": [0.778, 0.778, 0.778]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0fdeb8b0-e02b-58dd-806f-07294060c196",
+      "name": "Tree19",
+      "transform": {
+        "translation": [12.008, -15.544, 0.0],
+        "rotation": [0.0, 0.0, 0.923219, -0.384274],
+        "scale": [1.022, 1.022, 1.022]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "a42f8a7e-df7a-51e4-b833-82222ec0d287",
+      "name": "Tree20",
+      "transform": {
+        "translation": [25.777, 1.552, 0.0],
+        "rotation": [0.0, 0.0, 0.844992, 0.534779],
+        "scale": [1.224, 1.224, 1.224]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "060004ee-9ac2-51e7-94d8-e5d2c7a74708",
+      "name": "Tree21",
+      "transform": {
+        "translation": [-8.181, -17.524, 0.0],
+        "rotation": [0.0, 0.0, 0.98754, -0.157371],
+        "scale": [1.015, 1.015, 1.015]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "e76c76bb-6967-5965-9d5a-7fe57b41b0e4",
+      "name": "Tree22",
+      "transform": {
+        "translation": [14.485, -0.527, 0.0],
+        "rotation": [0.0, 0.0, 0.199885, 0.979819],
+        "scale": [1.235, 1.235, 1.235]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "8035c8a6-c0c8-5c72-8e72-fe71c0b39178",
+      "name": "Tree23",
+      "transform": {
+        "translation": [16.192, -13.738, 0.0],
+        "rotation": [0.0, 0.0, 0.618092, -0.786106],
+        "scale": [0.951, 0.951, 0.951]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "ed0cb78a-fc83-5b9a-9b0f-fbf03017e315",
+      "name": "Tree24",
+      "transform": {
+        "translation": [-15.755, 14.732, 0.0],
+        "rotation": [0.0, 0.0, 0.997105, -0.076035],
+        "scale": [1.331, 1.331, 1.331]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0195ea35-f077-549b-83b0-919d1f4a6b93",
+      "name": "Tree25",
+      "transform": {
+        "translation": [6.366, 17.861, 0.0],
+        "rotation": [0.0, 0.0, 0.639144, -0.769087],
+        "scale": [0.828, 0.828, 0.828]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "057997ed-6662-5bd1-8bf4-6bf51bc2098a",
+      "name": "Tree26",
+      "transform": {
+        "translation": [21.745, -7.733, 0.0],
+        "rotation": [0.0, 0.0, 0.240261, -0.970708],
+        "scale": [0.939, 0.939, 0.939]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "d4ce6bb5-4bda-5691-8a9b-59223266a32d",
+      "name": "Tree27",
+      "transform": {
+        "translation": [-17.035, -12.436, 0.0],
+        "rotation": [0.0, 0.0, 0.030464, -0.999536],
+        "scale": [1.254, 1.254, 1.254]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "c1cce0bb-7c51-5083-8832-98d99e407c8b",
+      "name": "Tree28",
+      "transform": {
+        "translation": [0.678, -20.352, 0.0],
+        "rotation": [0.0, 0.0, 0.58344, -0.812156],
+        "scale": [1.286, 1.286, 1.286]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "149e8aaa-2766-58f8-b666-704387c2e043",
+      "name": "Tree29",
+      "transform": {
+        "translation": [11.052, 15.151, 0.0],
+        "rotation": [0.0, 0.0, 0.955339, 0.295512],
+        "scale": [1.128, 1.128, 1.128]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "da8cf864-1051-5d3f-8c35-51f5efc3a4f8",
+      "name": "Tree30",
+      "transform": {
+        "translation": [16.46, -10.153, 0.0],
+        "rotation": [0.0, 0.0, 0.719361, -0.694637],
+        "scale": [1.297, 1.297, 1.297]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "90fc0c0f-34c6-54d1-83fb-c158a16c3a8a",
+      "name": "Tree31",
+      "transform": {
+        "translation": [15.011, 13.215, 0.0],
+        "rotation": [0.0, 0.0, 0.319321, -0.947646],
+        "scale": [0.993, 0.993, 0.993]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "f6d80783-6d6a-5a33-bd29-664b93e92b86",
+      "name": "Tree32",
+      "transform": {
+        "translation": [-8.547, -1.309, 0.0],
+        "rotation": [0.0, 0.0, 0.906542, -0.422115],
+        "scale": [0.963, 0.963, 0.963]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "a4e903d4-7ea5-5ece-94d9-15955b3d87de",
+      "name": "Tree33",
+      "transform": {
+        "translation": [-6.713, -16.865, 0.0],
+        "rotation": [0.0, 0.0, 0.292108, -0.956385],
+        "scale": [0.901, 0.901, 0.901]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0bfdcb8d-22cc-59eb-9d50-95bb7c69417d",
+      "name": "Tree34",
+      "transform": {
+        "translation": [5.267, 10.888, 0.0],
+        "rotation": [0.0, 0.0, 0.481565, 0.87641],
+        "scale": [1.308, 1.308, 1.308]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "954d834b-c144-5fae-be05-53a2b7647ef8",
+      "name": "Tree35",
+      "transform": {
+        "translation": [24.045, -3.33, 0.0],
+        "rotation": [0.0, 0.0, 0.953139, -0.302532],
+        "scale": [1.066, 1.066, 1.066]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "c4fa7999-0cbb-5034-9c2b-f95c03e9c76d",
+      "name": "Tree36",
+      "transform": {
+        "translation": [-11.723, -14.997, 0.0],
+        "rotation": [0.0, 0.0, 0.758412, -0.651776],
+        "scale": [0.965, 0.965, 0.965]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "a96ea99a-612d-59ec-a267-086999b90e2e",
+      "name": "Tree37",
+      "transform": {
+        "translation": [4.54, 17.19, 0.0],
+        "rotation": [0.0, 0.0, 0.334821, 0.942282],
+        "scale": [0.772, 0.772, 0.772]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "08f2fb48-8f24-552f-bea0-25072812aff0",
+      "name": "Tree38",
+      "transform": {
+        "translation": [-0.939, -11.718, 0.0],
+        "rotation": [0.0, 0.0, 0.584176, -0.811627],
+        "scale": [1.319, 1.319, 1.319]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "c45041da-df82-5cd8-a9b8-ed83e875c0d8",
+      "name": "Tree39",
+      "transform": {
+        "translation": [-18.527, -7.484, 0.0],
+        "rotation": [0.0, 0.0, 0.399322, -0.916811],
+        "scale": [0.906, 0.906, 0.906]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "023c07a8-4fa4-55d9-8568-776dd02831be",
+      "name": "Tree40",
+      "transform": {
+        "translation": [17.622, -12.247, 0.0],
+        "rotation": [0.0, 0.0, 0.996749, -0.080566],
+        "scale": [1.076, 1.076, 1.076]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "5446d5a2-b9af-5cfc-8172-015e18e0711c",
+      "name": "Tree41",
+      "transform": {
+        "translation": [3.462, -1.76, 0.0],
+        "rotation": [0.0, 0.0, 0.589182, -0.808],
+        "scale": [1.345, 1.345, 1.345]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0a880867-a3c9-5775-ad47-3ab95a5094c9",
+      "name": "Tree42",
+      "transform": {
+        "translation": [-9.224, 18.021, 0.0],
+        "rotation": [0.0, 0.0, 0.993264, 0.115873],
+        "scale": [0.967, 0.967, 0.967]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "98ade119-1674-537c-b50a-4a1a39dfd295",
+      "name": "Tree43",
+      "transform": {
+        "translation": [-12.724, 17.192, 0.0],
+        "rotation": [0.0, 0.0, 0.542412, -0.840112],
+        "scale": [1.345, 1.345, 1.345]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "06b45d98-0e8c-52cb-b430-0db6d56fd0d4",
+      "name": "Tree44",
+      "transform": {
+        "translation": [5.481, -15.849, 0.0],
+        "rotation": [0.0, 0.0, 0.787411, 0.616428],
+        "scale": [1.245, 1.245, 1.245]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "bfa00ca8-ec81-5e56-9532-53383d06dd6d",
+      "name": "Tree45",
+      "transform": {
+        "translation": [2.584, -17.797, 0.0],
+        "rotation": [0.0, 0.0, 0.536007, 0.844214],
+        "scale": [0.769, 0.769, 0.769]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "80333793-2b7f-513b-ab7b-e76e317ec6c4",
+      "name": "Tree46",
+      "transform": {
+        "translation": [9.234, -14.921, 0.0],
+        "rotation": [0.0, 0.0, 0.950966, -0.309296],
+        "scale": [1.326, 1.326, 1.326]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "95ab85da-0483-5f0d-88f7-c15fb3d04b5f",
+      "name": "Tree47",
+      "transform": {
+        "translation": [21.883, 1.091, 0.0],
+        "rotation": [0.0, 0.0, 0.977417, 0.211317],
+        "scale": [1.065, 1.065, 1.065]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "24760500-c6d8-52ff-918b-ec30b26e5acd",
+      "name": "Tree48",
+      "transform": {
+        "translation": [5.046, -18.068, 0.0],
+        "rotation": [0.0, 0.0, 0.986149, 0.165865],
+        "scale": [0.825, 0.825, 0.825]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "4321c47a-9813-5294-be5a-ac8ddc021f69",
+      "name": "Tree49",
+      "transform": {
+        "translation": [-20.315, 1.579, 0.0],
+        "rotation": [0.0, 0.0, 0.001811, 0.999998],
+        "scale": [1.321, 1.321, 1.321]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "c9c56605-ebce-58e7-b184-6e9c3d6544a9",
+      "name": "Tree50",
+      "transform": {
+        "translation": [-15.849, -8.595, 0.0],
+        "rotation": [0.0, 0.0, 0.31857, -0.947899],
+        "scale": [1.304, 1.304, 1.304]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "d2dab32c-10cd-547c-8ca8-9ceb6e0450f5",
+      "name": "Tree51",
+      "transform": {
+        "translation": [8.748, 16.147, 0.0],
+        "rotation": [0.0, 0.0, 0.65894, 0.752195],
+        "scale": [1.104, 1.104, 1.104]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "b88a7aba-d1da-539b-bfdf-b890113636bd",
+      "name": "Tree52",
+      "transform": {
+        "translation": [-10.75, 17.923, 0.0],
+        "rotation": [0.0, 0.0, 0.764137, 0.645054],
+        "scale": [1.15, 1.15, 1.15]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "d82a74f0-8422-5b11-9a78-0aca921a8f2a",
+      "name": "Tree53",
+      "transform": {
+        "translation": [-14.007, 16.384, 0.0],
+        "rotation": [0.0, 0.0, 0.943949, 0.330091],
+        "scale": [0.835, 0.835, 0.835]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "a7a10bf1-ebc1-5106-8bd1-0222a3ae0364",
+      "name": "Tree54",
+      "transform": {
+        "translation": [-2.076, 18.163, 0.0],
+        "rotation": [0.0, 0.0, 0.871798, 0.489865],
+        "scale": [0.968, 0.968, 0.968]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "36279074-5c70-5ee6-b402-fc6bcc0a34a1",
+      "name": "Tree55",
+      "transform": {
+        "translation": [25.987, 4.658, 0.0],
+        "rotation": [0.0, 0.0, 0.953974, 0.299889],
+        "scale": [0.774, 0.774, 0.774]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "13e037bb-1638-5841-a510-6e091006256e",
+      "name": "Tree56",
+      "transform": {
+        "translation": [-18.853, 4.006, 0.0],
+        "rotation": [0.0, 0.0, 0.971672, 0.236335],
+        "scale": [0.937, 0.937, 0.937]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "fd228266-49a1-51a4-865a-b791af85fe14",
+      "name": "Tree57",
+      "transform": {
+        "translation": [-19.052, -12.398, 0.0],
+        "rotation": [0.0, 0.0, 0.784797, -0.619753],
+        "scale": [0.918, 0.918, 0.918]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "4773989b-2428-5249-b542-9cd5058c411c",
+      "name": "Tree58",
+      "transform": {
+        "translation": [14.0, 14.394, 0.0],
+        "rotation": [0.0, 0.0, 0.977621, -0.210376],
+        "scale": [1.247, 1.247, 1.247]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "79971a2f-9e1f-5857-beb2-f87e4f0363b2",
+      "name": "Tree59",
+      "transform": {
+        "translation": [17.874, 12.652, 0.0],
+        "rotation": [0.0, 0.0, 0.926208, 0.377014],
+        "scale": [0.825, 0.825, 0.825]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "ef96f149-1853-5d88-8b14-58ed7b2e9da4",
+      "name": "Tree60",
+      "transform": {
+        "translation": [-20.512, -7.138, 0.0],
+        "rotation": [0.0, 0.0, 0.991073, -0.133319],
+        "scale": [0.766, 0.766, 0.766]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "5115f7b7-5f3a-5f50-906a-cd792e4ae8ab",
+      "name": "Tree61",
+      "transform": {
+        "translation": [16.226, 14.225, 0.0],
+        "rotation": [0.0, 0.0, 0.942659, 0.333756],
+        "scale": [0.92, 0.92, 0.92]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "5a6ea643-a6b1-5ffb-af08-baa4f4b39dc5",
+      "name": "Tree62",
+      "transform": {
+        "translation": [3.658, -16.206, 0.0],
+        "rotation": [0.0, 0.0, 0.827366, -0.561663],
+        "scale": [1.252, 1.252, 1.252]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "68023d1c-0269-5e20-89cc-4413d4402c15",
+      "name": "Tree63",
+      "transform": {
+        "translation": [19.173, 11.374, 0.0],
+        "rotation": [0.0, 0.0, 0.291969, -0.956428],
+        "scale": [1.08, 1.08, 1.08]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "018dd708-d9f3-53c6-a5a8-90d9648b2a08",
+      "name": "Tree64",
+      "transform": {
+        "translation": [-2.786, -18.304, 0.0],
+        "rotation": [0.0, 0.0, 0.773096, 0.63429],
+        "scale": [1.001, 1.001, 1.001]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "3df59d57-44f7-5444-b43f-c2680bb8dff4",
+      "name": "Tree65",
+      "transform": {
+        "translation": [-23.406, -1.586, 0.0],
+        "rotation": [0.0, 0.0, 0.882194, -0.470886],
+        "scale": [0.991, 0.991, 0.991]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "63dec0d5-86d8-5e8c-b309-0dad7a0d7c88",
+      "name": "Tree66",
+      "transform": {
+        "translation": [-18.698, 13.374, 0.0],
+        "rotation": [0.0, 0.0, 0.785105, -0.619363],
+        "scale": [1.191, 1.191, 1.191]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "22ac563d-c249-5026-acaf-7949272250fd",
+      "name": "Tree67",
+      "transform": {
+        "translation": [-18.546, 1.305, 0.0],
+        "rotation": [0.0, 0.0, 0.810412, 0.58586],
+        "scale": [0.816, 0.816, 0.816]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "0172396f-98bc-5f27-8039-c7a704b6ea9a",
+      "name": "Tree68",
+      "transform": {
+        "translation": [-12.915, -16.307, 0.0],
+        "rotation": [0.0, 0.0, 0.858796, 0.512318],
+        "scale": [1.301, 1.301, 1.301]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "13506f6f-a314-5da3-a85a-935f66e81ea5",
+      "name": "Tree69",
+      "transform": {
+        "translation": [24.108, 2.852, 0.0],
+        "rotation": [0.0, 0.0, 0.297453, -0.954736],
+        "scale": [1.051, 1.051, 1.051]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "90dbe7e9-8c0d-5110-80b7-f308e700f003",
+      "name": "Tree70",
+      "transform": {
+        "translation": [-1.491, -19.682, 0.0],
+        "rotation": [0.0, 0.0, 0.926888, 0.375338],
+        "scale": [1.009, 1.009, 1.009]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "18ac3493-a692-5998-b895-c66ce8bbf3a9",
+      "name": "Tree71",
+      "transform": {
+        "translation": [9.416, 17.983, 0.0],
+        "rotation": [0.0, 0.0, 0.827847, -0.560954],
+        "scale": [1.046, 1.046, 1.046]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "00ac6e18-2275-54a9-99a9-8881d891372f",
+      "name": "Tree72",
+      "transform": {
+        "translation": [13.086, -14.007, 0.0],
+        "rotation": [0.0, 0.0, 0.593172, 0.805076],
+        "scale": [1.101, 1.101, 1.101]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "2355d5d0-0a7d-56f9-b045-7065840f139f",
+      "name": "Tree73",
+      "transform": {
+        "translation": [22.12, -1.857, 0.0],
+        "rotation": [0.0, 0.0, 0.664421, 0.747359],
+        "scale": [1.042, 1.042, 1.042]
+      },
+      "parent": 26,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
+      }
+    },
+    {
+      "id": "9cc2d9da-9129-587e-bd2a-e8d3e31d3617",
+      "name": "House",
+      "transform": {
+        "translation": [0.0, 0.5, 0.0],
+        "rotation": [0.0, 0.0, -0.663135, 0.748499],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Lighthouse.glb/Lighthouse.oscene"
+      }
+    },
+    {
+      "id": "cb0e10ec-8c27-584b-bd62-7438ae05267e",
+      "name": "Beam",
+      "transform": {
+        "translation": [0.0, 0.5, 8.62],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "c76519b4-933c-5d74-80a4-2750f0633eea",
+      "name": "Ray",
+      "transform": {
+        "translation": [0.0, -1.5, 0.0],
+        "rotation": [0.19750682822707502, 0.0, 0.0, 0.9803015111707626],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 102
+    },
+    {
+      "id": "a2222b81-5dc8-5912-bace-6dcd8a2b5230",
+      "name": "Ray",
+      "transform": {
+        "translation": [0.0, 1.5, 0.0],
+        "rotation": [0.0, 0.19750682822707502, 0.9803015111707626, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 102
+    },
+    {
+      "id": "f79197c9-f35f-5018-9147-d3e34ebca0e6",
+      "name": "Shafts",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 102,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "6f4c276f-a2ef-5871-8c6d-225b2de18494",
+      "name": "Shaft",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.19750682822707502, 0.0, 0.0, 0.9803015111707626],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 105,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      },
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Shaft.glb/Shaft.oscene"
+      }
+    },
+    {
+      "id": "7b4691db-ae96-5a99-9ca9-a7bf0563fe5f",
+      "name": "Shaft",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.19750682822707502, 0.9803015111707626, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 105,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      },
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Shaft.glb/Shaft.oscene"
+      }
+    },
+    {
+      "id": "8366326f-1df1-59d0-94e5-890b0502b7eb",
+      "name": "Mist",
+      "transform": {
+        "translation": [-22.0, 9.0, 0.4],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [6.0, 6.0, 6.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "384be88f-66c6-5946-b9c9-0f97b0db6289",
+      "name": "Mist",
+      "transform": {
+        "translation": [20.0, 13.0, -0.4],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [9.0, 9.0, 9.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "7627ad1c-db72-582d-8fe7-abf7d02e07d8",
+      "name": "Mist",
+      "transform": {
+        "translation": [-20.0, -12.0, -0.4],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [9.0, 9.0, 9.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "4d4295a4-e440-5114-8320-0fdb837b10be",
+      "name": "Mist",
+      "transform": {
+        "translation": [23.0, -10.0, -0.6],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [8.0, 8.0, 8.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "0e1929d1-0f65-59ac-a3b2-cd4143495e14",
+      "name": "Mist",
+      "transform": {
+        "translation": [2.0, 21.0, -0.6],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [9.0, 9.0, 9.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "90b3cfef-c19f-5de5-9029-9c06415101eb",
+      "name": "Mist",
+      "transform": {
+        "translation": [-4.0, -20.5, -0.6],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [8.0, 8.0, 8.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "93d2deb4-1f27-56c1-994d-d884d8a2f133",
+      "name": "Pieces",
+      "transform": {
+        "translation": [0.0, 0.0, -60.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0,
+      "flags": {
+        "visible": "hidden",
+        "casts_shadows": "off",
+        "receives_shadows": "off"
+      }
+    },
+    {
+      "id": "9dd67347-b0fd-5409-ab86-728bdb28d4da",
+      "name": "Bot",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 114,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Bot.glb/Bot.oscene"
+      }
+    },
+    {
+      "id": "aab9cf8d-5d00-5c2d-93d3-c6a7e4441c0f",
+      "name": "Tower",
+      "transform": {
+        "translation": [3.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 114,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Tower.glb/Tower.oscene"
+      }
+    },
+    {
+      "id": "9d90f26a-4ce1-580d-9a92-0999ef8c5ddf",
+      "name": "Cannon",
+      "transform": {
+        "translation": [6.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 114,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Cannon.glb/Cannon.oscene"
+      }
+    },
+    {
+      "id": "7108c001-df29-5fd1-9e08-5076d14ab98a",
+      "name": "Field",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "649e8fb4-d490-561b-a66a-7bab6fdeecaa",
+      "name": "Effects",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "45821428-368a-5da7-9a67-58adba621d62",
+      "name": "Game",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    }
+  ],
+  "renderables": [
+    {
+      "node": 4,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Plane.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Sea.omat"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cameras": {
+    "perspective": [
+      {
+        "node": 2,
+        "fov_y": 0.7,
+        "aspect_ratio": 1.777778,
+        "aspect_mode": "auto",
+        "near_plane": 0.2,
+        "far_plane": 900.0
+      }
+    ]
+  },
+  "lights": {
+    "directional": [
+      {
+        "node": 3,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [0.55, 0.68, 1.0],
+          "casts_shadows": true
+        },
+        "angular_size_radians": 0.009,
+        "intensity_lux": 3.2,
+        "max_shadow_distance": 130.0
+      }
+    ],
+    "spot": [
+      {
+        "node": 103,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.86, 0.62],
+          "casts_shadows": true
+        },
+        "range": 60.0,
+        "inner_cone_angle_radians": 0.14,
+        "outer_cone_angle_radians": 0.24,
+        "luminous_flux_lm": 5000.0
+      },
+      {
+        "node": 104,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.86, 0.62],
+          "casts_shadows": true
+        },
+        "range": 60.0,
+        "inner_cone_angle_radians": 0.14,
+        "outer_cone_angle_radians": 0.24,
+        "luminous_flux_lm": 5000.0
+      }
+    ]
+  },
+  "environment": {
+    "sky_sphere": {
+      "enabled": true,
+      "source": 1,
+      "solid_color_rgb": [0.02, 0.034, 0.075],
+      "intensity": 1.0,
+      "rotation_radians": 0.0,
+      "tint_rgb": [1.0, 1.0, 1.0]
+    },
+    "sky_light": {
+      "enabled": true,
+      "source": 0,
+      "intensity": 1.0,
+      "tint_rgb": [0.55, 0.68, 1.0],
+      "diffuse_intensity": 1.0,
+      "specular_intensity": 0.6,
+      "lower_hemisphere_color": [0.01, 0.015, 0.03],
+      "volumetric_scattering_intensity": 1.0,
+      "affect_reflections": true
+    },
+    "fog": {
+      "enabled": true,
+      "model": 1,
+      "extinction_sigma_t_per_m": 0.006,
+      "height_falloff_per_m": 0.05,
+      "height_offset_m": 0.0,
+      "start_distance_m": 0.0,
+      "max_opacity": 1.0,
+      "single_scattering_albedo_rgb": [0.85, 0.9, 1.0],
+      "anisotropy_g": 0.45,
+      "enable_height_fog": true,
+      "enable_volumetric_fog": false,
+      "second_fog_density": 0.0,
+      "second_fog_height_falloff": 0.05,
+      "second_fog_height_offset": 0.0,
+      "fog_inscattering_luminance": [0.012, 0.02, 0.045],
+      "sky_atmosphere_ambient_contribution_color_scale": [1.0, 1.0, 1.0],
+      "inscattering_color_cubemap_angle": 0.0,
+      "inscattering_texture_tint": [1.0, 1.0, 1.0],
+      "fully_directional_inscattering_color_distance": 1000.0,
+      "non_directional_inscattering_color_distance": 100.0,
+      "directional_inscattering_luminance": [0.0, 0.0, 0.0],
+      "directional_inscattering_exponent": 4.0,
+      "directional_inscattering_start_distance": 0.0,
+      "end_distance_m": 0.0,
+      "fog_cutoff_distance_m": 0.0,
+      "volumetric_fog_scattering_distribution": 0.45,
+      "volumetric_fog_albedo": [0.85, 0.9, 1.0],
+      "volumetric_fog_emissive": [0.0, 0.0, 0.0],
+      "volumetric_fog_extinction_scale": 1.0,
+      "volumetric_fog_distance": 160.0,
+      "volumetric_fog_start_distance": 0.0,
+      "volumetric_fog_near_fade_in_distance": 2.0,
+      "volumetric_fog_static_lighting_scattering_intensity": 1.0,
+      "override_light_colors_with_fog_inscattering_colors": false,
+      "holdout": false,
+      "render_in_main_pass": true,
+      "visible_in_reflection_captures": true,
+      "visible_in_real_time_sky_captures": true
+    },
+    "post_process_volume": {
+      "enabled": true,
+      "exposure_enabled": true,
+      "exposure_mode": 0,
+      "manual_exposure_ev": 1.0,
+      "bloom_intensity": 0.6,
+      "bloom_threshold": 1.0
+    }
+  },
+  "local_fog_volumes": [
+    {
+      "node": 108,
+      "enabled": true,
+      "radial_fog_extinction": 0.1,
+      "height_fog_extinction": 0.12,
+      "height_fog_falloff": 900.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.8, 0.88, 1.0],
+      "fog_emissive": [0.01, 0.016, 0.03],
+      "sort_priority": 0
+    },
+    {
+      "node": 109,
+      "enabled": true,
+      "radial_fog_extinction": 0.1,
+      "height_fog_extinction": 0.12,
+      "height_fog_falloff": 900.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.8, 0.88, 1.0],
+      "fog_emissive": [0.01, 0.016, 0.03],
+      "sort_priority": 0
+    },
+    {
+      "node": 110,
+      "enabled": true,
+      "radial_fog_extinction": 0.1,
+      "height_fog_extinction": 0.12,
+      "height_fog_falloff": 900.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.8, 0.88, 1.0],
+      "fog_emissive": [0.01, 0.016, 0.03],
+      "sort_priority": 0
+    },
+    {
+      "node": 111,
+      "enabled": true,
+      "radial_fog_extinction": 0.1,
+      "height_fog_extinction": 0.12,
+      "height_fog_falloff": 900.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.8, 0.88, 1.0],
+      "fog_emissive": [0.01, 0.016, 0.03],
+      "sort_priority": 0
+    },
+    {
+      "node": 112,
+      "enabled": true,
+      "radial_fog_extinction": 0.1,
+      "height_fog_extinction": 0.12,
+      "height_fog_falloff": 900.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.8, 0.88, 1.0],
+      "fog_emissive": [0.01, 0.016, 0.03],
+      "sort_priority": 0
+    },
+    {
+      "node": 113,
+      "enabled": true,
+      "radial_fog_extinction": 0.1,
+      "height_fog_extinction": 0.12,
+      "height_fog_falloff": 900.0,
+      "height_fog_offset": 0.0,
+      "fog_phase_g": 0.2,
+      "fog_albedo": [0.8, 0.88, 1.0],
+      "fog_emissive": [0.01, 0.016, 0.03],
+      "sort_priority": 0
+    }
+  ],
+  "references": {
+    "materials": [
+      "Sea.omat",
+      "Gold.omat",
+      "GhostGood.omat",
+      "GhostBad.omat",
+      "GhostPoor.omat",
+      "Ring.omat",
+      "BeamWhite.omat",
+      "BeamRed.omat",
+      "Flame.omat",
+      "Alarm.omat",
+      "Spark.omat",
+      "Snow.omat",
+      "Ice.omat",
+      "BarGood.omat",
+      "BarBad.omat"
+    ]
+  }
+}

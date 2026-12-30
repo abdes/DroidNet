@@ -1,0 +1,13 @@
+{
+  "name": "Ongoing",
+  "domain": "opaque",
+  "alpha_mode": "opaque",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [1.0, 0.62, 0.08, 1.0],
+    "roughness": 0.5,
+    "emissive_color": [1.0, 0.62, 0.08],
+    "emissive_intensity": 1.7
+  }
+}

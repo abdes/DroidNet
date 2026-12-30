@@ -64,14 +64,15 @@ namespace {
   //! `target` (a node).
   auto MakeScript(const AssetKey& key) -> std::shared_ptr<data::ScriptAsset>
   {
-    const auto declarations = data::ScriptParameters {
+    const auto params = data::ScriptParameters {
       Param("speed", 1.0F),
       Param("helper",
         ScriptAssetParam { .key = {}, .asset_type = data::AssetType::kScript }),
       Param("target", ScriptNodeParam {}),
     };
-    return std::make_shared<data::ScriptAsset>(
-      key, data::pak::scripting::ScriptAssetDesc {}, declarations);
+    return std::make_shared<data::ScriptAsset>(key,
+      data::pak::scripting::ScriptAssetDesc {},
+      data::ScriptDeclarations { .params = params });
   }
 
   //! Serves the script assets a test registers.

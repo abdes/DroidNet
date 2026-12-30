@@ -12,15 +12,11 @@ asap_module_declare(
   MODULE_NAME "Oxygen.Examples.InputSystem"
   DESCRIPTION
     [=[
-An example demonstrating the Oxygen engine InputSystem: it creates and registers
-typed Actions and InputActionMappings, groups mappings into InputMappingContexts
-(modifier keys, ground movement, camera controls, swimming), uses ActionTriggers
-(Down, Tap, Chain) and trigger chains to express actuation rules and
-prerequisites, and binds engine-agnostic InputSlots (keyboard, mouse, wheel,
-MouseXY) to actions. It includes a compact ImGui debug overlay that visualises
-action state, analog values and per-action sparklines; the sample shows how
-gameplay code queries action edge events and Axis2D values to implement camera
-pan/zoom and simple movement behaviours.
+Plays a cooked scene and shows beside it what becomes of its input: the sets of
+keys that are on, and for each action when its keys were down, and when it
+started, triggered, completed or was canceled. It reads all of this from the
+input system, so it works for any scene. It can press the keys of an action by
+itself, the right way or the wrong way.
 ]=]
 )
 asap_push_module("${META_MODULE_NAME}")
@@ -38,8 +34,12 @@ asap_push_module("${META_MODULE_NAME}")
 add_executable(
   ${META_MODULE_TARGET}
   "main_impl.cpp"
-  "InputDebugPanel.h"
-  "InputDebugPanel.cpp"
+  "Gesture.h"
+  "Gesture.cpp"
+  "InputView.h"
+  "InputView.cpp"
+  "InputWatch.h"
+  "InputWatch.cpp"
   "MainModule.h"
   "MainModule.cpp"
 )
@@ -70,8 +70,10 @@ target_link_libraries(
     oxygen::graphics-direct3d12
     oxygen::vortex
     oxygen::loader
+    oxygen::physicsmodule
     oxygen::scene
-    oxygen::data
+    oxygen::scenesync
+    oxygen::scripting
 )
 
 # -- Utility to dump SDL3 code names -------------------------------------------

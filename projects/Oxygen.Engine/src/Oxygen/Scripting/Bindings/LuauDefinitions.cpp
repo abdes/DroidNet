@@ -15,15 +15,18 @@
 #include <string_view>
 #include <vector>
 
+#include <fmt/format.h>
+
 #include <Oxygen/Base/Logging.h>
+#include <Oxygen/Scripting/Api/Content/BindingPack.h>
+#include <Oxygen/Scripting/Api/Core/BindingPack.h>
+#include <Oxygen/Scripting/Api/Input/BindingPack.h>
+#include <Oxygen/Scripting/Api/Physics/BindingPack.h>
+#include <Oxygen/Scripting/Api/Scene/BindingPack.h>
 #include <Oxygen/Scripting/Bindings/Contracts/BindingDescription.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
+#include <Oxygen/Scripting/Bindings/DefinitionComment.h>
 #include <Oxygen/Scripting/Bindings/LuauDefinitions.h>
-#include <Oxygen/Scripting/Bindings/Packs/Content/ContentBindingPack.h>
-#include <Oxygen/Scripting/Bindings/Packs/Core/CoreBindingPack.h>
-#include <Oxygen/Scripting/Bindings/Packs/Input/InputBindingPack.h>
-#include <Oxygen/Scripting/Bindings/Packs/Physics/PhysicsBindingPack.h>
-#include <Oxygen/Scripting/Bindings/Packs/Scene/SceneBindingPack.h>
 
 namespace oxygen::scripting::bindings {
 
@@ -109,6 +112,40 @@ namespace {
     return text;
   }
 
+  auto CommentOf(const BindingField& property) -> std::string
+  {
+    auto comment = std::string(property.comment);
+    if (property.read != nullptr && property.write == nullptr) {
+      comment += comment.empty() ? "" : " ";
+      comment += "Can only be read.";
+    }
+    if (property.read == nullptr && property.write != nullptr) {
+      comment += comment.empty() ? "" : " ";
+      comment += "Can only be set.";
+    }
+    return comment;
+  }
+
+  //! The lines of a property. Luau can tell what is read from what is written.
+  auto PropertyText(const BindingField& property) -> std::string
+  {
+    const auto line = [&property](const std::string_view access,
+                        const std::string_view type) -> std::string {
+      return fmt::format("{}{}{}: {}\n", kIndent, access, property.name, type);
+    };
+    if (property.read != nullptr && property.write == nullptr) {
+      return line("read ", property.type);
+    }
+    if (property.read == nullptr && property.write != nullptr) {
+      return line("write ", property.type);
+    }
+    const bool has_one_type
+      = property.written_type.empty() || property.written_type == property.type;
+    return has_one_type
+      ? line("", property.type)
+      : line("read ", property.type) + line("write ", property.written_type);
+  }
+
   struct MergedClass {
     std::string name;
     bool is_table = false;
@@ -159,6 +196,9 @@ namespace {
       for (const auto& type : description.classes) {
         AddClass(type);
       }
+      if (description.functions.empty() && description.fields.empty()) {
+        return;
+      }
       auto& node = ChildFor(root_, description.path);
       for (const auto& function : description.functions) {
         CHECK_F(!ContainsName(node.functions, function.name),
@@ -181,7 +221,7 @@ namespace {
     {
       auto out = std::string(kHeader);
       for (const auto& alias : aliases_) {
-        out += "\ntype ";
+        out += "\nexport type ";
         out += alias.name;
         out += " = ";
         out += alias.definition;
@@ -246,8 +286,9 @@ namespace {
     static auto WriteClass(std::string& out, const MergedClass& type) -> void
     {
       if (type.is_table) {
-        out += "type " + type.name + " = {\n";
+        out += "export type " + type.name + " = {\n";
         for (const auto& method : type.methods) {
+          out += DefinitionComment(method.comment, kIndent);
           out += std::string(kIndent) + method.name + ": "
             + TableMethod(type.name, method) + ",\n";
         }
@@ -260,13 +301,15 @@ namespace {
       }
       out += "declare extern type " + type.name + " with\n";
       for (const auto& property : type.properties) {
-        out += std::string(kIndent) + std::string(property.name) + ": "
-          + std::string(property.type) + "\n";
+        out += DefinitionComment(CommentOf(property), kIndent);
+        out += PropertyText(property);
       }
       for (const auto& method : type.methods) {
+        out += DefinitionComment(method.comment, kIndent);
         out += std::string(kIndent) + ExternMethod(method) + "\n";
       }
       for (const auto& method : type.metamethods) {
+        out += DefinitionComment(method.comment, kIndent);
         out += std::string(kIndent) + method.name + ": "
           + std::string(method.signature) + "\n";
       }
@@ -283,10 +326,12 @@ namespace {
       const auto indent = std::string((depth + 1) * kIndent.size(), ' ');
       out += "{\n";
       for (const auto& function : node.functions) {
+        out += DefinitionComment(function.comment, indent);
         out += indent + function.name + ": " + std::string(function.signature)
           + ",\n";
       }
       for (const auto& field : node.fields) {
+        out += DefinitionComment(field.comment, indent);
         out += indent + std::string(field.name) + ": " + std::string(field.type)
           + ",\n";
       }

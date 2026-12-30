@@ -12,7 +12,7 @@ local script = oxygen.script {
       description = "Height multiplier at the grid origin" },
     height_falloff_power = oxygen.param.float { default = 2.2,
       description = "Height falloff exponent" },
-    geometry_token = oxygen.param.string { default = "proc/cube",
+    geometry_token = oxygen.param.string { default = "cube",
       description = "Procedural geometry to spawn" },
     material_guids = oxygen.param.string {
       description = "Material asset to use when use_material_guids is set" },
@@ -29,9 +29,7 @@ local script = oxygen.script {
 
 local scene = oxygen.scene
 local assets = oxygen.assets
-local omath = oxygen.math
 local log = oxygen.log
-local otime = oxygen.time
 
 local created = false
 local created_nodes = {}
@@ -44,21 +42,6 @@ local spawn_state = nil
 
 local function valid(node)
   return node ~= nil and node:is_alive()
-end
-
-local function node_tag(node)
-  if not valid(node) then
-    return "dead"
-  end
-  local id = node:runtime_id()
-  return string.format("%s[sid=%d idx=%d]", node:get_name() or "?", id.scene_id or -1, id.node_index or -1)
-end
-
--- Binds `material` to the only surface of `node`'s procedural geometry.
-local function set_surface_material(node, material)
-  local surfaces = node:renderable_get_surface_ids()
-  return surfaces ~= nil
-    and node:renderable_set_material_override(surfaces[1], material)
 end
 
 local function parse_material_guids(text)
@@ -113,11 +96,10 @@ end
 local function initialize_spawn_state(host_node, params)
   local state = {}
   state.geometry_token = params.geometry_token ~= "" and params.geometry_token
-    or "proc/cube"
+    or "cube"
   load_materials_from_param(params)
   gradient_material_cache = {}
   default_material_cache = nil
-  state.logged_geometry_error = false
 
   state.has_gradient_material_binding = type(assets.create_material_with_base_color) == "function"
   state.use_material_guids = params.use_material_guids
@@ -130,11 +112,11 @@ local function initialize_spawn_state(host_node, params)
       log.info(string.format("proc_cubes: using material_guids pool (%d entries) (use_material_guids=true)",
         #material_pool))
     elseif state.use_material_guids and #material_pool == 0 then
-      log.warning("proc_cubes: use_material_guids=true but material_guids is empty; using gradient/default materials")
+      log.warn("proc_cubes: use_material_guids=true but material_guids is empty; using gradient/default materials")
     elseif state.has_gradient_material_binding then
       log.info("proc_cubes: using per-cube gradient materials via assets.create_material_with_base_color")
     else
-      log.warning(
+      log.warn(
         "proc_cubes: assets.create_material_with_base_color not available; falling back to assets.create_default_material")
     end
     logged_material_mode = true
@@ -155,13 +137,10 @@ local function initialize_spawn_state(host_node, params)
     state.max_prepare_steps_per_frame = 1
   end
   -- seed randomness for reproducible-ish results per host
-  local seed = 1
-  if otime and otime.delta_seconds then
-    seed = math.floor((otime.delta_seconds() or 0.0) * 1000.0)
-  end
-  if valid(host_node) then
-    local id = host_node:runtime_id()
-    seed = (id.scene_id or 0) * 1000003 + (id.node_index or 0)
+  local seed = math.floor(oxygen.time.delta_seconds * 1000.0)
+  local id = host_node ~= nil and host_node.runtime_id
+  if id then
+    seed = id.scene_id * 1000003 + id.node_index
   end
   math.randomseed(seed)
 
@@ -352,22 +331,15 @@ local function spawn_batch(state, host_node)
     local pz = height * 0.5
     local chosen_guid = item.chosen_guid
 
-    local node = scene.create_node("ProcCube", host_node)
+    local node = scene:create("ProcCube", {
+      parent = host_node,
+      local_position = vector.create(px, py, pz),
+      local_scale = vector.create(footprint, footprint, height),
+      geometry = state.geometry_token,
+    })
     if not valid(node) then
-      log.warning("proc_cubes: failed to create cube node at " .. px .. "," .. py)
+      log.warn("proc_cubes: failed to create cube node at " .. px .. "," .. py)
     else
-      node:set_local_position(omath.vec3(px, py, pz))
-      node:set_local_scale(omath.vec3(footprint, footprint, height))
-      local set_ok, set_err = pcall(function()
-        return node:renderable_set_geometry(state.geometry_token)
-      end)
-      if not set_ok then
-        if not state.logged_geometry_error then
-          log.error("proc_cubes: renderable_set_geometry token failed")
-          state.logged_geometry_error = true
-        end
-      end
-
       local mat = nil
       local chosen = chosen_guid
       if type(chosen) == "string" then
@@ -381,7 +353,7 @@ local function spawn_batch(state, host_node)
             assets.load_material_async(chosen, function(m)
               pending_material_guids[chosen] = nil
               if m ~= nil and valid(node) then
-                set_surface_material(node, m)
+                node:surfaces().material = m
               end
             end)
           end
@@ -407,7 +379,7 @@ local function spawn_batch(state, host_node)
             end
           end
           if mat == nil then
-            log.warning("proc_cubes: create_material_with_base_color returned nil; using default material")
+            log.warn("proc_cubes: create_material_with_base_color returned nil; using default material")
           end
         end
         if mat == nil then
@@ -419,9 +391,7 @@ local function spawn_batch(state, host_node)
       end
 
       if mat ~= nil then
-        if not set_surface_material(node, mat) then
-          log.error("proc_cubes: set_surface_material returned false for node " .. node_tag(node))
-        end
+        node:surfaces().material = mat
       end
 
       table.insert(created_nodes, node)

@@ -56,7 +56,9 @@ const auto handle = registry.Register(CommandDefinition {
 Parameter types are `kBool`, `kInt`, `kDouble`, `kString`, `kEnum`
 (`allowed_values`), `kPath` and `kScalar` (any scalar, interpreted by the
 handler). Each may be `required`, have a `default_value` and `min_value` /
-`max_value`; the last string parameter may take the `rest_of_line`.
+`max_value`; the last string parameter may take the `rest_of_line`. A command
+whose only parameter is code makes it `verbatim`: it gets the line as it was
+typed.
 
 - `BindText(name, tokens)`: console tokens, positional in declaration order, or
   `param=value`.
@@ -64,8 +66,9 @@ handler). Each may be `required`, have a `default_value` and `min_value` /
 
 Both produce the same `CommandArgs` and the same errors, so text and JSON
 callers see one validation. `Describe` returns a command's label, help, flags,
-generated parameter JSON Schema (`additionalProperties: false`), result schema
-and current availability.
+generated parameter JSON Schema (`additionalProperties: false`), the names of
+its parameters in the order of a console line (`positional`), result schema and
+current availability.
 
 ## Running
 

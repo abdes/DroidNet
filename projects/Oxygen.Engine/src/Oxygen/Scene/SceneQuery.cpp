@@ -21,7 +21,6 @@
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/SceneQuery.h>
-#include <Oxygen/Scene/SceneTraversal.h>
 #include <Oxygen/Scene/Types/Traversal.h>
 
 using oxygen::scene::ConstVisitedNode;
@@ -29,7 +28,6 @@ using oxygen::scene::QueryResult;
 using oxygen::scene::Scene;
 using oxygen::scene::SceneNode;
 using oxygen::scene::SceneQuery;
-using oxygen::scene::SceneTraversal;
 
 namespace oxygen::scene {
 
@@ -462,7 +460,7 @@ auto SceneQuery::ExecutePathTraversal(QueryResult& result,
   const -> void
 {
   auto parsed_path = detail::query::ParsePath(path_pattern);
-  if (!parsed_path.IsValid()) {
+  if (parsed_path.error_info) {
     result.error_message.emplace(parsed_path.error_info->error_message);
     return;
   }
@@ -555,6 +553,24 @@ auto SceneQuery::FindFirstByPath(
       "Unknown exception in FindFirstByPath operation");
   }
 
+  return result;
+}
+
+auto SceneQuery::CountByPath(const std::string_view path_pattern) const
+  -> QueryResult
+{
+  EnsureCanExecute(true);
+
+  QueryResult result;
+  try {
+    ExecutePathTraversal(
+      result, path_pattern, [](const ConstVisitedNode& /*visited*/) {
+        return VisitResult::kContinue;
+      });
+  } catch (const std::exception& ex) {
+    LOG_F(ERROR, "traversal failed: {}", ex.what());
+    result.error_message.emplace(ex.what());
+  }
   return result;
 }
 

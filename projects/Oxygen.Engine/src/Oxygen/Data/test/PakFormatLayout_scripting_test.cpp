@@ -4,7 +4,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "PakFormatWireBytes.h"
 
@@ -267,8 +270,29 @@ NOLINT_TEST(PakFormatLayoutScriptingTest, ScriptResourceDescWireBytes)
   EXPECT_EQ(Encoded(row), expected.Bytes());
 }
 
+//! A declaration is a parameter record, its role, and whether it has a default.
+//! It is checked when it is read, so it is not a Serio record either.
+NOLINT_TEST(PakFormatLayoutScriptingTest, ScriptDeclarationRecordWireBytes)
+{
+  auto record = ZeroedRecord<scripting::ScriptDeclarationRecord>();
+  record.value.key_offset = 0x11121314U;
+  record.value.type = scripting::ScriptParamType::kFloat;
+  record.value.value.as_float = 1.0F;
+  record.role = scripting::ScriptDeclarationRole::kMessageValue;
+  record.has_default = 1U;
+
+  const auto bytes = RawBytes(record);
+  const auto value = RawBytes(record.value);
+
+  ASSERT_EQ(bytes.size(), value.size() + 2U);
+  EXPECT_TRUE(
+    std::ranges::equal(value, std::span { bytes }.first(value.size())));
+  EXPECT_EQ(bytes.at(value.size()), std::byte { 4 });
+  EXPECT_EQ(bytes.at(value.size() + 1U), std::byte { 1 });
+}
+
 //! A script asset is its header, bytecode and source references, flags,
-//! external source path offset and parameter table.
+//! external source path offset and the table of its declarations.
 NOLINT_TEST(PakFormatLayoutScriptingTest, ScriptAssetDescWireBytes)
 {
   const auto desc = scripting::ScriptAssetDesc {
@@ -277,7 +301,7 @@ NOLINT_TEST(PakFormatLayoutScriptingTest, ScriptAssetDescWireBytes)
     .source_resource_index = ResourceReferenceIndex { 0x91929394U },
     .flags = scripting::ScriptAssetFlags::kAllowExternalSource,
     .external_source_path_offset = 0xA1A2A3A4U,
-    .params = { .offset = 0x0102030405060708U,
+    .declarations = { .offset = 0x0102030405060708U,
       .count = 0xB1B2B3B4U,
       .entry_size = 0xC1C2C3C4U, },
   };

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -19,13 +20,21 @@
 #include <Luau/FileResolver.h>
 #include <Luau/Frontend.h>
 #include <Luau/LinterConfig.h>
+#include <Luau/Module.h>
 #include <Luau/ParseOptions.h>
+#include <Luau/Scope.h>
+#include <Luau/ToString.h>
 #include <Luau/Type.h>
 #include <Luau/TypeArena.h>
+#include <Luau/TypeFwd.h>
+#include <fmt/format.h>
 
+#include <Oxygen/Scripting/Analysis/ApiUse.h>
 #include <Oxygen/Scripting/Analysis/DeclarationExtractor.h>
 #include <Oxygen/Scripting/Analysis/LuauChecks.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
+#include <Oxygen/Scripting/Analysis/ScriptGlobals.h>
+#include <Oxygen/Scripting/Analysis/SimilarName.h>
 
 namespace oxygen::scripting::detail {
 
@@ -191,17 +200,126 @@ namespace {
       kLintCodeBase + static_cast<uint16_t>(code));
   }
 
-  auto AddApiHelp(ScriptDiagnostic& diagnostic) -> void
+  //! Says how to correct a name that nobody knows. A tool can do it when there
+  //! is something to put in its place.
+  auto AddNameHelp(ScriptDiagnostic& diagnostic, const std::string_view similar,
+    const std::string_view replacement) -> void
   {
-    if (diagnostic.code == DiagnosticCode::kUnknownMember
-      || diagnostic.code == DiagnosticCode::kUnknownGlobal) {
+    if (similar.empty()) {
       diagnostic.help = Suggestion {
         .message = "check the spelling against the Oxygen API in "
                    "`Types/oxygen.d.luau`",
         .span = std::nullopt,
         .replacement = std::nullopt,
       };
+      return;
     }
+    diagnostic.help = Suggestion {
+      .message = fmt::format("did you mean `{}`?", similar),
+      .span = diagnostic.labels.front().span,
+      .replacement = std::string(replacement),
+    };
+  }
+
+  //! Leaves only the globals that a script has when it runs.
+  auto RemoveOtherGlobals(Luau::Scope& globals) -> void
+  {
+    std::erase_if(globals.bindings, [](const auto& binding) -> bool {
+      const auto name = std::string_view(binding.first.c_str());
+      // `require` has a diagnostic of its own.
+      return name != "require" && !std::ranges::contains(kScriptGlobals, name);
+    });
+  }
+
+  //! Checks each script strictly, and returns whether it asks for that itself.
+  /*!
+   In a script that is not strict, Luau does not look for members that do not
+   exist. So all are checked in the same way, and it is decided afterwards what
+   is said.
+  */
+  auto CheckStrictly(Luau::Frontend& frontend, const std::string& name) -> bool
+  {
+    frontend.parse(name);
+    auto* const script = frontend.getSourceModule(name);
+    if (script == nullptr || script->mode == Luau::Mode::NoCheck) {
+      return false;
+    }
+    const bool is_strict = script->mode == Luau::Mode::Strict;
+    script->mode = Luau::Mode::Strict;
+    return is_strict;
+  }
+
+  //! A member that an error is about, or nothing.
+  struct WrongMember {
+    Luau::TypeId owner;
+    std::string name;
+  };
+  auto MemberOf(const Luau::TypeError& error) -> std::optional<WrongMember>
+  {
+    if (const auto* const unknown = Luau::get<Luau::UnknownProperty>(error)) {
+      return WrongMember { .owner = unknown->table, .name = unknown->key };
+    }
+    if (const auto* const access
+      = Luau::get<Luau::PropertyAccessViolation>(error)) {
+      return WrongMember { .owner = access->table, .name = access->key };
+    }
+    return std::nullopt;
+  }
+
+  //! The name that may be meant by a global that no script has.
+  auto SimilarGlobal(const std::string_view name) -> std::string
+  {
+    auto known = std::vector<std::string_view> { "oxygen" };
+    known.insert(known.end(), kScriptGlobals.begin(), kScriptGlobals.end());
+    return std::string(FindSimilarName(name, known));
+  }
+
+  //! Points at the name of a member that does not exist, and says which one may
+  //! be meant. False when it exists, or nobody knows the members.
+  auto DescribeUnknownMember(ScriptDiagnostic& diagnostic,
+    const std::string_view source_name, const ApiUse& api_use,
+    const Luau::Location& error, const WrongMember& member) -> bool
+  {
+    const auto known = MembersOf(member.owner);
+    if (known.empty() || std::ranges::contains(known, member.name)) {
+      return false;
+    }
+    // Luau calls a member read-only that does not exist, when it is set.
+    diagnostic.code = DiagnosticCode::kUnknownMember;
+    diagnostic.message = fmt::format("'{}' is not a member of '{}'",
+      member.name, Luau::toString(member.owner));
+    auto similar = std::string {};
+    // Without the place of the name, nothing can be put there.
+    if (const auto written = api_use.FindMemberName(error, member.name)) {
+      diagnostic.labels.front().span = ToSpan(source_name, *written);
+      similar = FindSimilarName(member.name, known);
+    }
+    AddNameHelp(diagnostic, similar, similar);
+    return true;
+  }
+
+  auto DescribeError(const std::string_view source_name, const ApiUse& api_use,
+    const Luau::TypeError& error) -> ScriptDiagnostic
+  {
+    const auto kind = Classify(error);
+    auto diagnostic = MakeDiagnostic(source_name, kind.severity, kind.code,
+      Luau::toString(error), error.location);
+    if (const auto* const global = Luau::get<Luau::UnknownSymbol>(error)) {
+      // The names of types are others than those of values.
+      const auto similar = global->context == Luau::UnknownSymbol::Binding
+        ? SimilarGlobal(global->name)
+        : std::string {};
+      AddNameHelp(diagnostic, similar, similar);
+      return diagnostic;
+    }
+    const auto member = MemberOf(error);
+    const bool is_described = member
+      && DescribeUnknownMember(
+        diagnostic, source_name, api_use, error.location, *member);
+    if (!is_described && diagnostic.code == DiagnosticCode::kUnknownMember) {
+      AddNameHelp(diagnostic, {}, {});
+    }
+    return diagnostic;
   }
 
 } // namespace
@@ -216,7 +334,6 @@ auto RunLuauChecks(const LuauCheckRequest& request,
     = SingleSourceResolver(module_name, std::string(request.source));
 
   auto config_resolver = Luau::NullConfigResolver {};
-  config_resolver.defaultConfig.mode = Luau::Mode::Nonstrict;
   config_resolver.defaultConfig.enabledLint.setDefaults();
   if (check_types) {
     // The type checker reports unknown globals with their types.
@@ -226,14 +343,16 @@ auto RunLuauChecks(const LuauCheckRequest& request,
 
   auto options = Luau::FrontendOptions {};
   options.runLintChecks = true;
+  options.retainFullTypeGraphs = check_types;
   auto frontend = Luau::Frontend(
-    Luau::SolverMode::Old, &resolver, &config_resolver, options);
+    Luau::SolverMode::New, &resolver, &config_resolver, options);
   Luau::registerBuiltinGlobals(frontend, frontend.globals);
+  RemoveOtherGlobals(*frontend.globals.globalScope);
 
   const auto definitions
     = check_types ? request.type_definitions : kUntypedDefinitions;
   const auto loaded = frontend.loadDefinitionFile(frontend.globals,
-    frontend.globals.globalScope, definitions, "@oxygen", false, false);
+    frontend.globals.globalScope, definitions, kApiDefinitions, false, false);
   Luau::freeze(frontend.globals.globalTypes);
   if (!loaded.success) {
     auto diagnostic = ScriptDiagnostic {
@@ -257,6 +376,7 @@ auto RunLuauChecks(const LuauCheckRequest& request,
     return;
   }
 
+  const bool is_strict = CheckStrictly(frontend, module_name);
   const auto result = frontend.check(module_name);
 
   for (const auto& warning : result.lintResult.errors) {
@@ -273,15 +393,26 @@ auto RunLuauChecks(const LuauCheckRequest& request,
   if (!check_types) {
     return;
   }
-  for (const auto& error : result.errors) {
-    if (error.moduleName != module_name) {
-      continue;
+  const auto module = frontend.moduleResolver.getModule(module_name);
+  const auto* const script = frontend.getSourceModule(module_name);
+  if (module != nullptr && script != nullptr && script->root != nullptr) {
+    const auto api_use = ApiUse(*module, *script->root);
+    for (const auto& error : result.errors) {
+      const bool is_said = error.moduleName == module_name
+        && (is_strict || api_use.IsCertain(error));
+      if (is_said) {
+        diagnostics.push_back(
+          DescribeError(request.source_name, api_use, error));
+      }
     }
-    const auto kind = Classify(error);
-    auto diagnostic = MakeDiagnostic(request.source_name, kind.severity,
-      kind.code, Luau::toString(error), error.location);
-    AddApiHelp(diagnostic);
-    diagnostics.push_back(std::move(diagnostic));
+    for (const auto& setting : api_use.UnknownSettings()) {
+      auto diagnostic = MakeDiagnostic(request.source_name,
+        DiagnosticSeverity::kError, DiagnosticCode::kUnknownMember,
+        fmt::format("'{}' is not a setting here", setting.name),
+        setting.location);
+      AddNameHelp(diagnostic, setting.similar, setting.replacement);
+      diagnostics.push_back(std::move(diagnostic));
+    }
   }
   if (!result.timeoutHits.empty()) {
     diagnostics.push_back(ScriptDiagnostic {

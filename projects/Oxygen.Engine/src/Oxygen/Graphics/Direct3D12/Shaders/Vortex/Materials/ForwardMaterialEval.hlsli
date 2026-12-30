@@ -302,6 +302,12 @@ MaterialSurface EvaluateMaterialSurfaceForMaterial(
             s.emissive += grid_color.rgb * grid_color.a;
         }
 
+        // What lies over the material. Only blended surfaces read the alpha
+        // from here on; the others were dissolved before.
+        s.base_rgb *= draw_material.effect.tint;
+        s.base_a *= draw_material.effect.opacity;
+        s.emissive += draw_material.effect.glow;
+
         // Double-sided lighting: keep the surface visible (cull mode) and
         // flip the shading normal for backfaces so lights contribute on both
         // sides. This does not change geometry winding; it only affects BRDF.

@@ -58,12 +58,10 @@ using oxygen::data::ScriptParam;
 constexpr auto kScriptLeaf = "Scripts/Turret.oscript";
 constexpr auto kScriptPath = "/Content/Scripts/Turret.oscript";
 
-//! A script declaring one parameter of each kind the report distinguishes.
-auto ScriptAsset(const uint8_t version = scripting::kScriptAssetVersion)
-  -> LooseAsset
+//! One parameter of each kind the report distinguishes.
+auto Parameters() -> oxygen::data::ScriptParameters
 {
-  auto script = ScriptBuilder { "Turret" };
-  script.Parameters({
+  return {
     { "speed", ScriptParam { 2.5F } },
     { "count", ScriptParam { int32_t { 3 } } },
     { "armed", ScriptParam { true } },
@@ -77,6 +75,28 @@ auto ScriptAsset(const uint8_t version = scripting::kScriptAssetVersion)
       } },
     },
     { "target", ScriptParam { oxygen::data::ScriptNodeParam {} } },
+  };
+}
+
+auto ScriptAsset(const uint8_t version = scripting::kScriptAssetVersion)
+  -> LooseAsset
+{
+  auto script = ScriptBuilder { "Turret" };
+  script.Declarations({
+    .params = Parameters(),
+    .state = { { "health", ScriptParam { 5.0F } } },
+    .hears = { {
+      .name = "hit",
+      .values = {
+        { .name = "harm", .usual = ScriptParam { 0.0F } },
+        {
+          .name = "seconds",
+          .usual = ScriptParam { int32_t { 2 } },
+          .has_default = true,
+        },
+      },
+    }, },
+    .says = { { .name = "fallen", .values = {} } },
   });
   auto descriptor = script.Bytes();
   if (version != scripting::kScriptAssetVersion) {
@@ -153,6 +173,18 @@ NOLINT_TEST_F(InspectorScriptMetadataTest, ReportsDeclarationsInOrder)
   ])");
   static_assert(static_cast<uint8_t>(AssetType::kInputAction) == 5U);
   EXPECT_EQ(script.at("parameters"), expected);
+  EXPECT_EQ(script.at("state"), nlohmann::json::parse(R"([
+    { "name": "health", "type": "float", "default": 5.0 }
+  ])"));
+  EXPECT_EQ(script.at("hears"), nlohmann::json::parse(R"([
+    { "name": "hit", "values": [
+      { "name": "harm", "type": "float", "required": true },
+      { "name": "seconds", "type": "int32", "required": false, "default": 2 }
+    ] }
+  ])"));
+  EXPECT_EQ(script.at("says"), nlohmann::json::parse(R"([
+    { "name": "fallen", "values": [] }
+  ])"));
 }
 
 NOLINT_TEST_F(InspectorScriptMetadataTest, FiltersByNativeVirtualPath)

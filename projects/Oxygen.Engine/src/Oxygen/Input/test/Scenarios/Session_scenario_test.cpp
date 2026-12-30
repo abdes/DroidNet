@@ -21,6 +21,7 @@
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Testing/GTest.h>
 
+using oxygen::input::ActionTriggerDown;
 using oxygen::input::ActionTriggerPressed;
 using oxygen::input::ActionValueType;
 using oxygen::input::testing::ScenarioTest;
@@ -82,8 +83,10 @@ NOLINT_TEST_F(SessionScenario, KeyHeldAcrossPauseIsNotRetriggered)
 {
   oxygen::co::Run(Loop(), [&] -> oxygen::co::Co<> {
     auto fire = MakeAction("Fire", ActionValueType::kBool);
+    auto aim = MakeAction("Aim", ActionValueType::kBool);
     auto ctx = MakeContext("gameplay", 0);
     Map(*ctx, fire, InputSlots::Space, Explicit<ActionTriggerPressed>());
+    Map(*ctx, aim, InputSlots::Space, Explicit<ActionTriggerDown>());
 
     SendKeyEvent(Key::kSpace, ButtonState::kPressed);
     co_await Frame();
@@ -100,7 +103,8 @@ NOLINT_TEST_F(SessionScenario, KeyHeldAcrossPauseIsNotRetriggered)
 
     co_await Frame();
     EXPECT_FALSE(fire->WasTriggeredThisFrame());
-    EXPECT_TRUE(fire->GetValue().GetAs<bool>());
+    EXPECT_TRUE(aim->GetValue().GetAs<bool>());
+    EXPECT_FALSE(aim->WasStartedThisFrame());
   });
 }
 

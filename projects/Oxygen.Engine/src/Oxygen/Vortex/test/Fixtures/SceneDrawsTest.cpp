@@ -41,6 +41,7 @@
 #include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Vortex/Passes/RowWritePass.h>
 #include <Oxygen/Vortex/RendererTag.h>
@@ -52,6 +53,7 @@
 #include <Oxygen/Vortex/ScenePrep/MaterialRef.h>
 #include <Oxygen/Vortex/ScenePrep/PreparedScene.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
+#include <Oxygen/Vortex/Types/EffectIndex.h>
 #include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/test/Fakes/GpuRows.h>
@@ -245,6 +247,7 @@ auto SceneDrawsTest::Draw(const std::vector<Pane>& panes) -> bool
   Residency().EnsureFrameResources();
 
   written_rows_ = 0U;
+  written_effects_ = 0U;
   Gfx().command_lists_.clear();
   if (!materials_->SendChanges()) {
     return false;
@@ -295,6 +298,18 @@ auto SceneDrawsTest::RowOf(const DrawIndex draw) const -> DrawRow
   return gpu_.Read<DrawRow>(prepared_->Draws().OnGpu().GetUav(), draw.get());
 }
 
+auto SceneDrawsTest::EffectOf(const DrawIndex draw) const
+  -> scene::SurfaceEffect
+{
+  const auto index = RowOf(draw).effect_index;
+  if (index == kNoEffect) {
+    return {};
+  }
+  const auto row = gpu_.Read<EffectRow>(
+    prepared_->Draws().EffectsOnGpu().GetUav(), index.get());
+  return { .tint = row.tint, .opacity = row.opacity, .glow = row.glow };
+}
+
 auto SceneDrawsTest::CommandListCount() const -> std::size_t
 {
   return Gfx().command_lists_.size();
@@ -304,6 +319,7 @@ auto SceneDrawsTest::UavsOfLists() const -> std::vector<ShaderVisibleIndex>
 {
   auto uavs = std::vector<ShaderVisibleIndex> {
     prepared_->Draws().OnGpu().GetUav(),
+    prepared_->Draws().EffectsOnGpu().GetUav(),
   };
   for (auto bin = 0U;
     bin < static_cast<unsigned>(sceneprep::DrawBin::kTransparent); ++bin) {
@@ -325,9 +341,12 @@ auto SceneDrawsTest::WriteRows(const std::vector<ShaderVisibleIndex>& before)
     gpu_.Move(old, now);
   }
   constexpr auto kDrawWords = sizeof(DrawRow) / sizeof(std::uint32_t);
+  constexpr auto kEffectWords = sizeof(EffectRow) / sizeof(std::uint32_t);
   for (const auto& batch : gpu_.Write(Staging().Uploads())) {
     if (batch.row_words == kDrawWords) {
       written_rows_ += batch.row_count;
+    } else if (batch.row_words == kEffectWords) {
+      written_effects_ += batch.row_count;
     }
   }
 }
@@ -359,6 +378,12 @@ auto SceneDrawsTest::CheckLists() -> void
         ::testing::Contains(draw));
       EXPECT_EQ(RowOf(draw).shape_index, part.shape);
       EXPECT_EQ(RowOf(draw).lod, part.lod.get());
+      const auto node
+        = scene_->TryGetNodeImpl(prepared_->Shapes().At(part.shape).node);
+      ASSERT_NE(node, nullptr);
+      EXPECT_EQ(EffectOf(draw),
+        node->GetComponent<scene::detail::RenderableComponent>()
+          .GetSubmeshEffect(part.lod, part.submesh));
     }
     if (const auto on_gpu = prepared_->Bins().OnGpu(bin); on_gpu != nullptr) {
       EXPECT_THAT(
@@ -414,6 +439,7 @@ auto SceneDrawsTest::DrawsOfScene(const Pane& pane) -> std::multiset<DrawValues>
           .receives_shadows = flags.GetEffectiveValue(kReceivesShadows),
           .mirrored = glm::determinant(glm::mat3 { world }) < 0.0F,
           .is_static = flags.GetEffectiveValue(kStatic),
+          .dissolves = look.GetSubmeshEffect(lod, part).Dissolves(),
         };
         for (const auto& view : mesh->SubMeshes()[i].MeshViews()) {
           const auto box = resources::FindBox(view);
@@ -426,7 +452,6 @@ auto SceneDrawsTest::DrawsOfScene(const Pane& pane) -> std::multiset<DrawValues>
             resident->indices.get(),
             view.FirstIndex(),
             static_cast<std::int32_t>(view.FirstVertex()),
-            1U,
             static_cast<std::uint32_t>(view.IndexBuffer().Count()),
             0U,
             row.get(),
@@ -479,10 +504,10 @@ auto SceneDrawsTest::DrawsOfView(const Pane& pane) -> std::multiset<DrawValues>
     const auto row = RowOf(draw);
     EXPECT_EQ(row.always_visible, 0U);
     values.insert({ row.vertex_buffer_index.get(), row.index_buffer_index.get(),
-      row.first_index, row.base_vertex, row.is_indexed, row.index_count,
-      row.vertex_count, row.material_index, row.shape_index.get(),
-      row.passes.get(), row.primitive_flags, row.box_center.x, row.box_center.y,
-      row.box_center.z, row.box_extent.x, row.box_extent.y, row.box_extent.z });
+      row.first_index, row.base_vertex, row.index_count, row.vertex_count,
+      row.material_index, row.shape_index.get(), row.passes.get(),
+      row.primitive_flags, row.box_center.x, row.box_center.y, row.box_center.z,
+      row.box_extent.x, row.box_extent.y, row.box_extent.z });
   }
   return values;
 }

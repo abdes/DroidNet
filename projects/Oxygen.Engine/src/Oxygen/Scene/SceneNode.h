@@ -34,12 +34,14 @@
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
+#include <Oxygen/Scene/HighlightComponent.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scene/SettingsInterface.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Scene/Types/WorldPlace.h>
 #include <Oxygen/Scene/api_export.h>
 
@@ -128,6 +130,9 @@ public:
   //! Forward declaration for LocalFog interface.
   //! @see SceneNode::LocalFog for full documentation.
   class LocalFog;
+  //! Forward declaration for Highlight interface.
+  //! @see SceneNode::Highlight for full documentation.
+  class Highlight;
   //! Forward declaration for Instance interface.
   //! @see SceneNode::Instance for full documentation.
   class Instance;
@@ -343,6 +348,16 @@ public:
   [[nodiscard]] auto GetLocalFog() && -> LocalFog = delete;
   [[nodiscard]] auto GetLocalFog() const&& -> LocalFog = delete;
 
+  //=== Highlight ===--------------------------------------------------------//
+
+  //! Gets the interface that draws a line around the node, or shows it through
+  //! what hides it.
+  OXGN_SCN_NDAPI auto GetHighlight() & noexcept -> Highlight;
+  OXGN_SCN_NDAPI auto GetHighlight() const& noexcept -> Highlight;
+  //! A Highlight refers to its node, so it cannot come from a temporary.
+  [[nodiscard]] auto GetHighlight() && -> Highlight = delete;
+  [[nodiscard]] auto GetHighlight() const&& -> Highlight = delete;
+
   //=== Name Access ===-------------------------------------------------------//
 
   //! Gets the name of this SceneNode, or an empty string if invalid.
@@ -462,8 +477,14 @@ public:
   {
   }
 
-  //! Gets a copy of all the flags.
+  //! Gets a copy of all the flags. Their effective values are those of the
+  //! last update.
   OXGN_SCN_NDAPI auto Get() const noexcept -> std::optional<Flags>;
+
+  //! The value that a flag has with all edits so far, also those of its
+  //! parents. The next update makes it effective.
+  OXGN_SCN_NDAPI auto GetCurrentValue(SceneNodeFlags flag) const noexcept
+    -> std::optional<bool>;
 
   //! Gives the node its own value, whatever the parent has.
   OXGN_SCN_API auto SetLocalValue(SceneNodeFlags flag, bool value) noexcept
@@ -727,6 +748,16 @@ public:
   OXGN_SCN_NDAPI auto ClearCastsShadowsOverride(
     data::SurfaceId surface) noexcept -> bool;
 
+  //! Lays an effect over the material of the surface, whatever that is.
+  // The change may be all that the caller wants.
+  // NOLINTNEXTLINE(modernize-use-nodiscard)
+  OXGN_SCN_API auto SetEffect(data::SurfaceId surface,
+    const SurfaceEffect& effect, EditError* error = nullptr) noexcept -> bool;
+  //! The effect of the surface, which is the same at all LODs. Empty when the
+  //! geometry has no such surface.
+  OXGN_SCN_NDAPI auto GetEffect(data::SurfaceId surface) const noexcept
+    -> std::optional<SurfaceEffect>;
+
   OXGN_SCN_NDAPI auto IsSubmeshVisible(
     data::LodIndex lod, data::SubmeshIndex submesh) const noexcept -> bool;
   OXGN_SCN_NDAPI auto SubmeshCastsShadows(
@@ -776,6 +807,10 @@ public:
   //! Invalidates previously obtained slot references and spans.
   OXGN_SCN_API auto RemoveSlot(const Slot& slot) noexcept -> bool;
 
+  //! Switches a slot on or off; see ScriptingComponent::SetSlotEnabled().
+  OXGN_SCN_API auto SetSlotEnabled(const Slot& slot, bool enabled) noexcept
+    -> bool;
+
   //! Returns a read-only span of all active script slots.
   //! Returns an empty span if the node is invalid or has no scripting.
   OXGN_SCN_NDAPI auto Slots() const noexcept -> std::span<const Slot>;
@@ -796,6 +831,17 @@ public:
   //! ScriptingComponent::ReplaceSlotAsset().
   OXGN_SCN_API auto ReplaceSlotAsset(const Slot& slot,
     std::shared_ptr<const data::ScriptAsset> asset) noexcept -> bool;
+
+  //! Changes what the script of a slot shows of itself; see
+  //! ScriptingComponent::SetState().
+  OXGN_SCN_API auto SetState(
+    const Slot& slot, const Slot::StateEntry& entry) noexcept -> bool;
+
+  //! Gives a slot the state that its script starts with.
+  OXGN_SCN_API auto ResetState(const Slot& slot) noexcept -> bool;
+
+  //! Takes the state of a slot away, because its script has failed.
+  OXGN_SCN_API auto EndState(const Slot& slot) noexcept -> bool;
 
   //! Binds a node parameter of a slot to a node of the same scene.
   OXGN_SCN_API auto BindNodeParameter(const Slot& slot, std::string_view name,
@@ -1076,6 +1122,30 @@ public:
       },
       error);
   }
+};
+
+//==============================================================================
+// SceneNode::Highlight Declaration
+//==============================================================================
+
+//! The line around a node with all below it, and its silhouette.
+class SceneNode::Highlight : public SettingsInterface<SceneNode::Highlight,
+                               SceneNode, HighlightComponent> {
+public:
+  explicit Highlight(SceneNode& node) noexcept
+    : SettingsInterface(node)
+  {
+  }
+
+  //! Draws a line around it. None takes it away.
+  OXGN_SCN_API auto SetOutline(const std::optional<Vec3>& color,
+    EditError* error = nullptr) noexcept -> bool;
+  //! Shows it through what hides it. None takes this away.
+  OXGN_SCN_API auto SetSilhouette(const std::optional<Vec3>& color,
+    EditError* error = nullptr) noexcept -> bool;
+
+private:
+  auto Put(const Settings& settings, EditError* error) noexcept -> bool;
 };
 
 //==============================================================================

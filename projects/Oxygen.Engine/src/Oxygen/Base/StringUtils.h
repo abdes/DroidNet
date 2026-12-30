@@ -37,9 +37,9 @@ OXYGEN_BASE_API auto Utf8ToWide(std::string_view in, std::wstring& out) -> void;
 */
 OXYGEN_BASE_API auto WideToUtf8(std::wstring_view in, std::string& out) -> void;
 
-//! How many characters have to be added, removed or exchanged to turn one text
-//! into the other (Levenshtein). It finds the name that somebody meant to
-//! write.
+//! How many slips turn one text into the other: a character that is added,
+//! removed or exchanged, or two neighbours in the wrong order. It finds the
+//! name that somebody meant to write.
 /*!
  It compares bytes, so a character outside of ASCII counts as several.
 */

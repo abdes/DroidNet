@@ -1,0 +1,13 @@
+{
+  "name": "GhostPoor",
+  "domain": "alpha_blended",
+  "alpha_mode": "blended",
+  "parameters": {
+    "metalness": 0.0,
+    "ambient_occlusion": 1.0,
+    "base_color": [1.0, 0.7, 0.1, 0.35],
+    "roughness": 0.4,
+    "emissive_color": [1.0, 0.55, 0.05],
+    "emissive_intensity": 1.2
+  }
+}

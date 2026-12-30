@@ -22,41 +22,34 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
 local scene = oxygen.scene
 local log = oxygen.log
 
 local function switch_camera(self)
-  local current = scene.active_camera()
+  local current = scene.active_camera
   local target = self.params.first_camera
   if current ~= nil and target ~= nil
-    and current:get_name() == target:get_name() then
+    and current.name == target.name then
     target = self.params.second_camera
   end
-  if target ~= nil and scene.set_active_camera(target) then
-    log.info("camera_switch.lua: viewing through " .. target:get_name())
+  if target ~= nil and scene:set_active_camera(target) then
+    log.info("camera_switch.lua: viewing through " .. target.name)
   end
 end
 
 local function set_menu(self, open)
   local from = open and self.params.play_context or self.params.menu_context
   local to = open and self.params.menu_context or self.params.play_context
-  input.deactivate_context(from)
-  input.activate_context(to)
+  from:deactivate()
+  to:activate()
   log.info(open and "camera_switch.lua: menu opened"
     or "camera_switch.lua: menu closed")
 end
 
 function script.on_start(self)
-  input.on_action(self.params.next_camera, input.edges.triggered, function()
-    switch_camera(self)
-  end)
-  input.on_action(self.params.open_menu, input.edges.triggered, function()
-    set_menu(self, true)
-  end)
-  input.on_action(self.params.close_menu, input.edges.triggered, function()
-    set_menu(self, false)
-  end)
+  self.params.next_camera:on("triggered", function() switch_camera(self) end)
+  self.params.open_menu:on("triggered", function() set_menu(self, true) end)
+  self.params.close_menu:on("triggered", function() set_menu(self, false) end)
 end
 
 return script

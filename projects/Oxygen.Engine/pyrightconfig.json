@@ -4,7 +4,9 @@
   "extraPaths": [
     "src/Oxygen/Core/Tools/BindlessCodeGen/src",
     "src/Oxygen/Content/Tools/UnicodeCodeGen/src",
-    "src/Oxygen/Data/Tools/SceneSchemaCodeGen/src"
+    "src/Oxygen/Data/Tools/SceneSchemaCodeGen/src",
+    "src/Oxygen/Scripting/Tools/ScriptApiCodeGen/src",
+    "tools/oxytools/src"
   ],
   "reportOptionalCall": "none"
 }

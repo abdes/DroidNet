@@ -57,3 +57,6 @@ add_dependencies(Oxygen.Host.Host.Tests oxygen-graphics-headless)
 # Runs whole programs with the headless backend, one after the other.
 m_gtest_program(RunHost SOURCES "RunHost_test.cpp")
 add_dependencies(Oxygen.Host.RunHost.Tests oxygen-graphics-headless)
+
+m_gtest_program(WindowlessHost GPU SOURCES "WindowlessHost_test.cpp")
+add_dependencies(Oxygen.Host.WindowlessHost.Tests oxygen-graphics-direct3d12)

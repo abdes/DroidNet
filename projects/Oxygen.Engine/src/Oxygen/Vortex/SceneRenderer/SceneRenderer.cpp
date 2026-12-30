@@ -83,6 +83,7 @@
 #include <Oxygen/Vortex/Environment/Types/IblCaptureLease.h>
 #include <Oxygen/Vortex/IndirectLighting/IndirectLightingService.h>
 #include <Oxygen/Vortex/Internal/BindlessRootBindings.h>
+#include <Oxygen/Vortex/Internal/Highlights.h>
 #include <Oxygen/Vortex/Internal/PerViewScope.h>
 #include <Oxygen/Vortex/Internal/RetainedTexturePool.h>
 #include <Oxygen/Vortex/Internal/ViewportClamp.h>
@@ -92,7 +93,7 @@
 #include <Oxygen/Vortex/Lighting/Types/LightGridBuildStatus.h>
 #include <Oxygen/Vortex/Lighting/Types/LightingPreparationFailure.h>
 #include <Oxygen/Vortex/Passes/GroundGridPass.h>
-#include <Oxygen/Vortex/Passes/SelectionOutlinePass.h>
+#include <Oxygen/Vortex/Passes/HighlightPass.h>
 #include <Oxygen/Vortex/Passes/ViewOverlayPass.h>
 #include <Oxygen/Vortex/Passes/ViewPickPass.h>
 #include <Oxygen/Vortex/PostProcess/PostProcessService.h>
@@ -1249,7 +1250,7 @@ SceneRenderer::SceneRenderer(Renderer& renderer, Graphics& gfx,
   }
   if (renderer_.HasCapability(RendererCapabilityFamily::kDeferredShading)) {
     ground_grid_pass_ = std::make_unique<GroundGridPass>(renderer_);
-    selection_outline_pass_ = std::make_unique<SelectionOutlinePass>(renderer_);
+    highlight_pass_ = std::make_unique<HighlightPass>(renderer_);
     view_overlay_pass_ = std::make_unique<ViewOverlayPass>(renderer_);
     view_pick_pass_ = std::make_unique<ViewPickPass>(renderer_);
   }
@@ -3053,13 +3054,20 @@ auto SceneRenderer::RenderCurrentView(
   }
 
   // Stage 20: Editor aids, display-referred over the post-processed output in
-  // every view mode: the selection outline, the editor overlay, then any
+  // every view mode: outlines and silhouettes, the editor overlay, then any
   // pending pick.
-  if (selection_outline_pass_ != nullptr && wants_scene_lighting) {
-    if (const auto outline
+  if (highlight_pass_ != nullptr && wants_scene_lighting) {
+    const auto of_view
       = renderer_.FindPublishedRuntimeViewOutline(ctx.current_view.view_id);
-      outline != nullptr && !outline->IsEmpty()) {
-      auto inputs = SelectionOutlinePass::Inputs {
+    const auto* const frame = ctx.current_view.prepared_frame.get();
+    const auto scene = frame != nullptr && frame->scene != nullptr
+      ? frame->scene->GetScene()
+      : nullptr;
+    const auto highlights = scene != nullptr
+      ? internal::CollectHighlights(*scene, observer_ptr { of_view.get() })
+      : internal::Highlights {};
+    if (!highlights.IsEmpty()) {
+      auto inputs = HighlightPass::Inputs {
         .target = ResolveViewOutputTarget(ctx),
         .scene_depth = {},
         .scene_depth_srv = kInvalidShaderVisibleIndex,
@@ -3072,13 +3080,13 @@ auto SceneRenderer::RenderCurrentView(
           MakeSrvDesc(
             *depth, ResolveDepthSrvFormat(depth->GetDescriptor().format)));
       }
-      const auto outlined_draws
-        = selection_outline_pass_->Record(ctx, recorder, *outline, inputs);
+      const auto highlighted_draws
+        = highlight_pass_->Record(ctx, recorder, highlights, inputs);
       RecordDiagnosticsPass(renderer_,
         DiagnosticsPassRecord {
-          .name = "Vortex.Stage20.SelectionOutline",
+          .name = "Vortex.Stage20.Highlight",
           .kind = DiagnosticsPassKind::kGraphics,
-          .executed = outlined_draws > 0U,
+          .executed = highlighted_draws > 0U,
           .inputs = { "Vortex.PreparedSceneFrame", "Vortex.SceneDepth" },
           .outputs = { "Vortex.ViewOutput" },
           .missing_inputs = {},
@@ -3193,8 +3201,8 @@ void SceneRenderer::RemoveViewState(const ViewId view_id,
   if (init_views_) {
     init_views_->RemoveViewState(view_id);
   }
-  if (selection_outline_pass_) {
-    selection_outline_pass_->RemoveView(view_id);
+  if (highlight_pass_) {
+    highlight_pass_->RemoveView(view_id);
   }
   if (gpu_debug_primitive_pass_) {
     gpu_debug_primitive_pass_->RemoveView(view_id);

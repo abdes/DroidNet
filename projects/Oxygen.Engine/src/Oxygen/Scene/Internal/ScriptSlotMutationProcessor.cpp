@@ -20,7 +20,7 @@ namespace {
     -> bool
   {
     return slot.State() == ScriptingComponent::Slot::CompileState::kReady
-      && !slot.IsDisabled() && slot.Executable() != nullptr;
+      && !slot.HasFailed() && slot.Executable() != nullptr;
   }
 
   class ScriptSlotMutationProcessor final

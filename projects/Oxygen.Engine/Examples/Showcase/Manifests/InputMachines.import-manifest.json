@@ -1,0 +1,1206 @@
+{
+  "$schema": "oxygen.import-manifest.schema.json",
+  "schema_version": 2,
+  "project_root": "..",
+  "mounts": [
+    {
+      "name": "Showcase",
+      "kind": "Source",
+      "path": "Content"
+    }
+  ],
+  "max_in_flight_jobs": 1,
+  "jobs": [
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignPressed.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignPressed.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignPressed.otex",
+      "name": "SignPressed"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignReleased.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignReleased.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignReleased.otex",
+      "name": "SignReleased"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignDown.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignDown.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignDown.otex",
+      "name": "SignDown"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignHold.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignHold.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignHold.otex",
+      "name": "SignHold"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignHoldAndRelease.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignHoldAndRelease.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignHoldAndRelease.otex",
+      "name": "SignHoldAndRelease"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignPulse.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignPulse.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignPulse.otex",
+      "name": "SignPulse"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignTap.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignTap.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignTap.otex",
+      "name": "SignTap"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignChord.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignChord.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignChord.otex",
+      "name": "SignChord"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignChain.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignChain.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignChain.otex",
+      "name": "SignChain"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignCombo.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignCombo.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignCombo.otex",
+      "name": "SignCombo"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignDrive.otex",
+      "type": "texture-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignDrive.otex.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignDrive.otex",
+      "name": "SignDrive"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Floor.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Floor.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Floor.omat",
+      "name": "Floor"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Step.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Step.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Step.omat",
+      "name": "Step"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Stone.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Stone.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Stone.omat",
+      "name": "Stone"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Dark.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Dark.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Dark.omat",
+      "name": "Dark"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Orange.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Orange.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Orange.omat",
+      "name": "Orange"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Teal.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Teal.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Teal.omat",
+      "name": "Teal"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Cream.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Cream.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Cream.omat",
+      "name": "Cream"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Red.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Red.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Red.omat",
+      "name": "Red"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Ongoing.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Ongoing.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Ongoing.omat",
+      "name": "Ongoing"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Triggered.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Triggered.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Triggered.omat",
+      "name": "Triggered"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Completed.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Completed.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Completed.omat",
+      "name": "Completed"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Canceled.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Canceled.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Canceled.omat",
+      "name": "Canceled"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/Warm.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/Warm.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/Warm.omat",
+      "name": "Warm"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignPressed.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignPressed.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignPressed.omat",
+      "name": "SignPressed",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignPressed.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignReleased.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignReleased.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignReleased.omat",
+      "name": "SignReleased",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignReleased.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignDown.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignDown.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignDown.omat",
+      "name": "SignDown",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignDown.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignHold.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignHold.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignHold.omat",
+      "name": "SignHold",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignHold.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignHoldAndRelease.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignHoldAndRelease.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignHoldAndRelease.omat",
+      "name": "SignHoldAndRelease",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignHoldAndRelease.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignPulse.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignPulse.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignPulse.omat",
+      "name": "SignPulse",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignPulse.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignTap.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignTap.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignTap.omat",
+      "name": "SignTap",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignTap.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignChord.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignChord.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignChord.omat",
+      "name": "SignChord",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignChord.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignChain.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignChain.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignChain.omat",
+      "name": "SignChain",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignChain.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignCombo.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignCombo.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignCombo.omat",
+      "name": "SignCombo",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignCombo.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/SignDrive.omat",
+      "type": "material-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/SignDrive.omat.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/SignDrive.omat",
+      "name": "SignDrive",
+      "depends_on": ["/Showcase/Scenes/InputMachines/SignDrive.otex"]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/lamp.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/lamp.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/lamp.oscript",
+      "name": "input_machines_lamp",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/ball.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/ball.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/ball.oscript",
+      "name": "input_machines_ball",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/spring.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/spring.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/spring.oscript",
+      "name": "input_machines_spring",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/fan.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/fan.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/fan.oscript",
+      "name": "input_machines_fan",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/door.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/door.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/door.oscript",
+      "name": "input_machines_door",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/rocket.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/rocket.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/rocket.oscript",
+      "name": "input_machines_rocket",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/drum.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/drum.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/drum.oscript",
+      "name": "input_machines_drum",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/bulb.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/bulb.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/bulb.oscript",
+      "name": "input_machines_bulb",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/halves.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/halves.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/halves.oscript",
+      "name": "input_machines_halves",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/bow.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/bow.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/bow.oscript",
+      "name": "input_machines_bow",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/tower.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/tower.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/tower.oscript",
+      "name": "input_machines_tower",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/rover.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/rover.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/rover.oscript",
+      "name": "input_machines_rover",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/compass.oscript",
+      "type": "script",
+      "source": "/Showcase/Scenes/InputMachines/compass.lua",
+      "virtual_path": "/Showcase/Scenes/InputMachines/compass.oscript",
+      "name": "input_machines_compass",
+      "compile": false,
+      "script_storage": "external"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/input_machines.input",
+      "type": "input",
+      "source": "/Showcase/Scenes/InputMachines/input_machines.input.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/input_machines.input"
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/InputMachines.oscene",
+      "type": "scene-descriptor",
+      "source": "/Showcase/Scenes/InputMachines/InputMachines.scene.json",
+      "virtual_path": "/Showcase/Scenes/InputMachines/InputMachines.oscene",
+      "name": "InputMachines",
+      "depends_on": [
+        "/Showcase/Scenes/InputMachines/Floor.omat",
+        "/Showcase/Scenes/InputMachines/Step.omat",
+        "/Showcase/Scenes/InputMachines/Stone.omat",
+        "/Showcase/Scenes/InputMachines/Dark.omat",
+        "/Showcase/Scenes/InputMachines/Orange.omat",
+        "/Showcase/Scenes/InputMachines/Teal.omat",
+        "/Showcase/Scenes/InputMachines/Cream.omat",
+        "/Showcase/Scenes/InputMachines/Red.omat",
+        "/Showcase/Scenes/InputMachines/Ongoing.omat",
+        "/Showcase/Scenes/InputMachines/Triggered.omat",
+        "/Showcase/Scenes/InputMachines/Completed.omat",
+        "/Showcase/Scenes/InputMachines/Canceled.omat",
+        "/Showcase/Scenes/InputMachines/Warm.omat",
+        "/Showcase/Scenes/InputMachines/SignPressed.omat",
+        "/Showcase/Scenes/InputMachines/SignReleased.omat",
+        "/Showcase/Scenes/InputMachines/SignDown.omat",
+        "/Showcase/Scenes/InputMachines/SignHold.omat",
+        "/Showcase/Scenes/InputMachines/SignHoldAndRelease.omat",
+        "/Showcase/Scenes/InputMachines/SignPulse.omat",
+        "/Showcase/Scenes/InputMachines/SignTap.omat",
+        "/Showcase/Scenes/InputMachines/SignChord.omat",
+        "/Showcase/Scenes/InputMachines/SignChain.omat",
+        "/Showcase/Scenes/InputMachines/SignCombo.omat",
+        "/Showcase/Scenes/InputMachines/SignDrive.omat",
+        "/Showcase/Scenes/InputMachines/input_machines.input"
+      ]
+    },
+    {
+      "id": "/Showcase/Scenes/InputMachines/InputMachines.oscene#script-sidecar",
+      "type": "script-sidecar",
+      "name": "input_machines_sidecar",
+      "target_scene_virtual_path": "/Showcase/Scenes/InputMachines/InputMachines.oscene",
+      "bindings": [
+        {
+          "node_index": 9,
+          "slot_id": "c6d2e1d6-412d-56dc-ac73-dca185609b10",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Pressed.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 14,
+          "slot_id": "cb12f8d6-e617-5b97-9694-66f1178a096e",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Released.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 19,
+          "slot_id": "2f8f84b4-a7a1-56d1-ba1f-87c9a9b87d99",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Down.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 24,
+          "slot_id": "00c7d78e-d9e5-5ac5-a276-fdc15c18c043",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Hold.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 29,
+          "slot_id": "3a739609-deec-5b5f-9313-f43f5a52ab59",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/HoldAndRelease.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 34,
+          "slot_id": "0d092639-a642-5101-9a45-8848e7a2b944",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Pulse.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 39,
+          "slot_id": "9978cb92-9b1f-5316-9f46-7342f912c9f8",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Tap.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 44,
+          "slot_id": "562dac95-e9a8-5aa5-b670-0d19e5cb7b87",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Chord.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 49,
+          "slot_id": "7caf478d-a0ce-5913-91eb-5db5ac7206b3",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Chain.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 54,
+          "slot_id": "a63ba307-67f7-5d6b-9bfe-5d8048537bb1",
+          "script_virtual_path": "lamp.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Combo.oiact"
+            },
+            {
+              "key": "ongoing",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "triggered",
+              "type": "asset",
+              "value": "Triggered.omat"
+            },
+            {
+              "key": "completed",
+              "type": "asset",
+              "value": "Completed.omat"
+            },
+            {
+              "key": "canceled",
+              "type": "asset",
+              "value": "Canceled.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 10,
+          "slot_id": "6440b2be-9f44-5f36-86ed-2cbdf03d621d",
+          "script_virtual_path": "ball.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Pressed.oiact"
+            },
+            {
+              "key": "ball",
+              "type": "node",
+              "value": {
+                "node": 56
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 15,
+          "slot_id": "6600b6b9-a188-52c6-a125-95138ff15c3a",
+          "script_virtual_path": "spring.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Released.oiact"
+            },
+            {
+              "key": "spring",
+              "type": "node",
+              "value": {
+                "node": 57
+              }
+            },
+            {
+              "key": "ball",
+              "type": "node",
+              "value": {
+                "node": 60
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 20,
+          "slot_id": "c9755140-6442-5122-b30b-6cb71490f3f7",
+          "script_virtual_path": "fan.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Down.oiact"
+            },
+            {
+              "key": "fan",
+              "type": "node",
+              "value": {
+                "node": 62
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 25,
+          "slot_id": "66e8da96-e742-52e6-84f3-c6d21a5e4092",
+          "script_virtual_path": "door.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Hold.oiact"
+            },
+            {
+              "key": "left",
+              "type": "node",
+              "value": {
+                "node": 68
+              }
+            },
+            {
+              "key": "right",
+              "type": "node",
+              "value": {
+                "node": 69
+              }
+            },
+            {
+              "key": "gauge",
+              "type": "node",
+              "value": {
+                "node": 70
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 30,
+          "slot_id": "b2d71084-c7cd-5e9e-b9c1-3b7688e2b2ab",
+          "script_virtual_path": "rocket.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/HoldAndRelease.oiact"
+            },
+            {
+              "key": "rocket",
+              "type": "node",
+              "value": {
+                "node": 72
+              }
+            },
+            {
+              "key": "fire",
+              "type": "node",
+              "value": {
+                "node": 75
+              }
+            },
+            {
+              "key": "gauge",
+              "type": "node",
+              "value": {
+                "node": 76
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 35,
+          "slot_id": "7ac92ee5-e228-5434-a623-c5c35032bb77",
+          "script_virtual_path": "drum.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Pulse.oiact"
+            },
+            {
+              "key": "drum",
+              "type": "node",
+              "value": {
+                "node": 77
+              }
+            },
+            {
+              "key": "rings",
+              "type": "node",
+              "value": {
+                "node": 78
+              }
+            },
+            {
+              "key": "ring",
+              "type": "asset",
+              "value": "Warm.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 40,
+          "slot_id": "1fac982b-b998-5332-9f9b-cb8d867564c8",
+          "script_virtual_path": "bulb.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Tap.oiact"
+            },
+            {
+              "key": "bulb",
+              "type": "node",
+              "value": {
+                "node": 80
+              }
+            },
+            {
+              "key": "shine",
+              "type": "node",
+              "value": {
+                "node": 81
+              }
+            },
+            {
+              "key": "glow",
+              "type": "asset",
+              "value": "Warm.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 45,
+          "slot_id": "8087cf4a-a823-5ea2-a102-4368cdcbe024",
+          "script_virtual_path": "halves.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Chord.oiact"
+            },
+            {
+              "key": "shift",
+              "type": "asset",
+              "value": "input_machines.input/Shift.oiact"
+            },
+            {
+              "key": "left",
+              "type": "node",
+              "value": {
+                "node": 82
+              }
+            },
+            {
+              "key": "right",
+              "type": "node",
+              "value": {
+                "node": 83
+              }
+            },
+            {
+              "key": "glow",
+              "type": "asset",
+              "value": "Ongoing.omat"
+            },
+            {
+              "key": "whole",
+              "type": "asset",
+              "value": "Triggered.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 50,
+          "slot_id": "5f4242aa-d7ad-5664-bc47-427af67a229c",
+          "script_virtual_path": "bow.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "draw",
+              "type": "asset",
+              "value": "input_machines.input/Draw.oiact"
+            },
+            {
+              "key": "shoot",
+              "type": "asset",
+              "value": "input_machines.input/Chain.oiact"
+            },
+            {
+              "key": "arrow",
+              "type": "node",
+              "value": {
+                "node": 89
+              }
+            },
+            {
+              "key": "upper",
+              "type": "node",
+              "value": {
+                "node": 87
+              }
+            },
+            {
+              "key": "lower",
+              "type": "node",
+              "value": {
+                "node": 88
+              }
+            },
+            {
+              "key": "ready",
+              "type": "asset",
+              "value": "Warm.omat"
+            }
+          ]
+        },
+        {
+          "node_index": 55,
+          "slot_id": "bf2fc933-dee8-5a73-a1c7-0df3d1e7efe5",
+          "script_virtual_path": "tower.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "action",
+              "type": "asset",
+              "value": "input_machines.input/Combo.oiact"
+            },
+            {
+              "key": "step_j",
+              "type": "asset",
+              "value": "input_machines.input/StepJ.oiact"
+            },
+            {
+              "key": "step_k",
+              "type": "asset",
+              "value": "input_machines.input/StepK.oiact"
+            },
+            {
+              "key": "step_l",
+              "type": "asset",
+              "value": "input_machines.input/StepL.oiact"
+            },
+            {
+              "key": "block_j",
+              "type": "node",
+              "value": {
+                "node": 96
+              }
+            },
+            {
+              "key": "block_k",
+              "type": "node",
+              "value": {
+                "node": 97
+              }
+            },
+            {
+              "key": "block_l",
+              "type": "node",
+              "value": {
+                "node": 98
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 99,
+          "slot_id": "57953781-e085-5102-8652-6528886ef728",
+          "script_virtual_path": "rover.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "driving",
+              "type": "asset",
+              "value": "input_machines.input/Driving.oimap"
+            },
+            {
+              "key": "get_in",
+              "type": "asset",
+              "value": "input_machines.input/GetIn.oiact"
+            },
+            {
+              "key": "get_out",
+              "type": "asset",
+              "value": "input_machines.input/GetOut.oiact"
+            },
+            {
+              "key": "move",
+              "type": "asset",
+              "value": "input_machines.input/Move.oiact"
+            },
+            {
+              "key": "turn",
+              "type": "asset",
+              "value": "input_machines.input/Turn.oiact"
+            },
+            {
+              "key": "brake",
+              "type": "asset",
+              "value": "input_machines.input/Brake.oiact"
+            },
+            {
+              "key": "lights",
+              "type": "asset",
+              "value": "input_machines.input/Lights.oiact"
+            },
+            {
+              "key": "stop_light",
+              "type": "node",
+              "value": {
+                "node": 106
+              }
+            },
+            {
+              "key": "headlight",
+              "type": "node",
+              "value": {
+                "node": 107
+              }
+            }
+          ]
+        },
+        {
+          "node_index": 108,
+          "slot_id": "2478d799-e15d-5a9a-90a8-c578d45535c1",
+          "script_virtual_path": "compass.oscript",
+          "execution_order": 0,
+          "params": [
+            {
+              "key": "summed",
+              "type": "asset",
+              "value": "input_machines.input/Move.oiact"
+            },
+            {
+              "key": "strongest",
+              "type": "asset",
+              "value": "input_machines.input/MoveStrongest.oiact"
+            },
+            {
+              "key": "summed_dot",
+              "type": "node",
+              "value": {
+                "node": 111
+              }
+            },
+            {
+              "key": "strongest_dot",
+              "type": "node",
+              "value": {
+                "node": 110
+              }
+            }
+          ]
+        }
+      ],
+      "depends_on": [
+        "/Showcase/Scenes/InputMachines/InputMachines.oscene",
+        "/Showcase/Scenes/InputMachines/lamp.oscript",
+        "/Showcase/Scenes/InputMachines/ball.oscript",
+        "/Showcase/Scenes/InputMachines/spring.oscript",
+        "/Showcase/Scenes/InputMachines/fan.oscript",
+        "/Showcase/Scenes/InputMachines/door.oscript",
+        "/Showcase/Scenes/InputMachines/rocket.oscript",
+        "/Showcase/Scenes/InputMachines/drum.oscript",
+        "/Showcase/Scenes/InputMachines/bulb.oscript",
+        "/Showcase/Scenes/InputMachines/halves.oscript",
+        "/Showcase/Scenes/InputMachines/bow.oscript",
+        "/Showcase/Scenes/InputMachines/tower.oscript",
+        "/Showcase/Scenes/InputMachines/rover.oscript",
+        "/Showcase/Scenes/InputMachines/compass.oscript",
+        "/Showcase/Scenes/InputMachines/input_machines.input"
+      ]
+    }
+  ]
+}

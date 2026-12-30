@@ -12,6 +12,7 @@
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
 #include <Oxygen/Input/ActionValue.h>
+#include <Oxygen/Input/CodeInput.h>
 #include <Oxygen/Input/InputSnapshot.h>
 #include <Oxygen/Input/test/ActionTestAccess.h>
 #include <Oxygen/Input/test/InputTestOwner.h>
@@ -376,6 +377,8 @@ NOLINT_TEST(InputSnapshot, ActionsSharingANameStayDistinctByKey)
   EXPECT_FALSE(snap.GetActionValue(key_b).GetAs<bool>());
   EXPECT_FALSE(snap.DidActionTrigger(AssetKey {}));
   EXPECT_EQ(snap.GetActionKeys(), (std::vector { key_a, key_b }));
+  EXPECT_EQ(snap.GetActionName(key_a), "Jump");
+  EXPECT_EQ(snap.GetActionName(AssetKey {}), "");
 }
 
 } // namespace

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <exception>
 #include <string>
+#include <vector>
 
 #include "AssetDumpHelpers.h"
 #include "AssetDumper.h"
@@ -20,6 +21,7 @@
 #include <Oxygen/Content/Loaders/ScriptLoader.h>
 #include <Oxygen/Cooker/Tools/Common/EnumString.h>
 #include <Oxygen/Data/PakFormat.h>
+#include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Data/ScriptResource.h>
 #include <Oxygen/Serio/ByteReader.h>
 
@@ -47,7 +49,7 @@ public:
 
     asset_dump_helpers::PrintAssetDescriptorHexPreview(*data, ctx);
     // The runtime reads it first; a descriptor it refuses is not printed.
-    static_cast<void>(DecodeAsset(pak, entry, &loaders::LoadScriptAsset));
+    const auto script = DecodeAsset(pak, entry, &loaders::LoadScriptAsset);
     const auto desc_read = serio::CopyAt<ScriptAssetDesc>(*data);
     if (!desc_read) {
       ctx.Out() << "    ScriptAssetDesc: (insufficient data)\n\n";
@@ -71,7 +73,11 @@ public:
       PrintUtils::Field(
         ctx.Out(), "External Source Path", path.empty() ? "<none>" : path, 8);
     }
-    PrintUtils::Field(ctx.Out(), "Declared Parameters", desc.params.count, 8);
+    const auto& declarations = script->Declarations();
+    PrintUtils::Field(ctx.Out(), "Parameters", NamesOf(declarations.params), 8);
+    PrintUtils::Field(ctx.Out(), "State", NamesOf(declarations.state), 8);
+    PrintUtils::Field(ctx.Out(), "Hears", NamesOf(declarations.hears), 8);
+    PrintUtils::Field(ctx.Out(), "Says", NamesOf(declarations.says), 8);
 
     if (!ctx.verbose && !ctx.show_resource_data) {
       ctx.Out() << "\n";
@@ -160,6 +166,33 @@ public:
 
     ctx.Out() << "\n";
     co_return;
+  }
+
+private:
+  static auto NameOf(const data::ScriptParameters::value_type& value)
+    -> std::string
+  {
+    return value.first;
+  }
+
+  //! A message with its values, such as `hit(harm, seconds)`.
+  static auto NameOf(const data::ScriptMessage& message) -> std::string
+  {
+    auto names = std::string {};
+    for (const auto& value : message.values) {
+      names.append(names.empty() ? "" : ", ").append(value.name);
+    }
+    return message.name + "(" + names + ")";
+  }
+
+  template <typename T>
+  static auto NamesOf(const std::vector<T>& declared) -> std::string
+  {
+    auto names = std::string {};
+    for (const auto& item : declared) {
+      names.append(names.empty() ? "" : ", ").append(NameOf(item));
+    }
+    return names.empty() ? "<none>" : names;
   }
 };
 

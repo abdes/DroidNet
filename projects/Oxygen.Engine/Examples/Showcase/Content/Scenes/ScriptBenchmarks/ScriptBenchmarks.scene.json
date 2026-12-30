@@ -1,0 +1,93 @@
+{
+  "schema_version": 16,
+  "name": "script_benchmarks",
+  "starting_camera": {
+    "node": 0
+  },
+  "starting_input_contexts": [
+    {
+      "context_ref": "script_benchmarks.input/Steering.oimap",
+      "priority": 100
+    }
+  ],
+  "nodes": [
+    {
+      "id": "8486c769-f6fe-5e30-8c73-db642efeb665",
+      "name": "Camera",
+      "flags": {
+        "visible": "shown"
+      }
+    },
+    {
+      "id": "2bd3c2d3-2366-5679-a9bc-571190b04f08",
+      "name": "Measure",
+      "flags": {
+        "visible": "shown"
+      }
+    },
+    {
+      "id": "88bef5e2-259b-5fce-a07a-fff4dbb4ec97",
+      "name": "Core",
+      "flags": {
+        "visible": "shown"
+      }
+    },
+    {
+      "id": "31abc3d2-1bc8-513d-a839-4db52e54c954",
+      "name": "Scene",
+      "flags": {
+        "visible": "shown"
+      }
+    },
+    {
+      "id": "fb9cfeda-7367-5118-bbb2-f0faeefd5e44",
+      "name": "Lamp",
+      "flags": {
+        "visible": "shown"
+      }
+    },
+    {
+      "id": "ae1e1196-fd7f-5620-bc1c-3806b37f2aa8",
+      "name": "Dark",
+      "flags": {
+        "visible": "shown"
+      }
+    },
+    {
+      "id": "013cfde5-56e2-51cf-a43a-1f009b98f6be",
+      "name": "Input",
+      "flags": {
+        "visible": "shown"
+      }
+    }
+  ],
+  "cameras": {
+    "perspective": [
+      {
+        "node": 0,
+        "fov_y": 0.785398,
+        "aspect_ratio": 1.777778,
+        "near_plane": 0.1,
+        "far_plane": 100.0
+      }
+    ]
+  },
+  "lights": {
+    "spot": [
+      {
+        "node": 4,
+        "range": 5.0,
+        "inner_cone_angle_radians": 0.4,
+        "outer_cone_angle_radians": 0.6
+      }
+    ]
+  },
+  "references": {
+    "scripts": [
+      "measure.oscript",
+      "Core.oscript",
+      "Scene.oscript",
+      "Input.oscript"
+    ]
+  }
+}

@@ -59,6 +59,10 @@ struct PreparedSceneFrame {
   oxygen::ShaderVisibleIndex bindless_draw_rows_slot {
     oxygen::kInvalidShaderVisibleIndex
   };
+  //! The `EffectRow` of each draw that names one. Invalid when none ever did.
+  oxygen::ShaderVisibleIndex bindless_effect_rows_slot {
+    oxygen::kInvalidShaderVisibleIndex
+  };
   //! The LOD that the view shows of each shape.
   oxygen::ShaderVisibleIndex bindless_shown_lods_slot {
     oxygen::kInvalidShaderVisibleIndex

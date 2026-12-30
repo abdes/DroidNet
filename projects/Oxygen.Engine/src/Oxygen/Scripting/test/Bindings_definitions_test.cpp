@@ -21,6 +21,8 @@
 #include <vector>
 
 #include "ScriptingModule_test_fixture.h"
+#include <fmt/format.h>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <lua.h>
 
@@ -231,8 +233,8 @@ namespace {
         const auto live = LiveMethods(state, lua_gettop(state));
         for (const auto& method : live) {
           const bool infrastructure = method == "__index"
-            || method == "__newindex" || method == "__tostring"
-            || method == "__eq";
+            || method == "__newindex" || method == "__namecall"
+            || method == "__tostring" || method == "__eq";
           if (!infrastructure && !described->second.contains(method)) {
             problems_->push_back(std::string("undescribed method: ")
                 .append(name)
@@ -313,55 +315,80 @@ end
 function on_scene_mutation()
   -- math and conventions
   local up = oxygen.conventions.world.up
-  local q = oxygen.math.quat_from_euler_xyz(0, oxygen.math.deg_to_rad(90), 0)
+  local q = oxygen.math.quat_from_euler_xyz(0, math.rad(90), 0)
   local turned: vector = q * up
-  check(oxygen.math.near_equal(turned, oxygen.math.rotate_vec3(q, up)), "rotate")
+  check(oxygen.math.near_equal(turned, q * vector.create(0, 0, 1)), "rotate")
   local m = oxygen.math.mat4_trs(vector.create(1, 2, 3), q, vector.one)
   check(oxygen.math.is_finite(oxygen.math.mat4_transform_point(m, vector.zero)), "mat4")
   check(oxygen.math.vec4(1, 2, 3, 4).w == 4, "vec4")
 
   -- time, ids and events
-  local dt = oxygen.time.delta_seconds()
+  local dt = oxygen.time.delta_seconds
   check(dt >= 0, "time")
   local id = oxygen.uuid.new()
-  check(oxygen.uuid.is_valid(oxygen.uuid.to_string(id)), "uuid")
+  check(oxygen.uuid.from_string(tostring(id)) == id, "uuid")
   local h = oxygen.hash.combine64(oxygen.hash.hash64("a"), "b")
   check(tostring(h) ~= "", "hash")
-  local connection = oxygen.events.on("tour.ping", function(_payload) end)
-  check(connection:connected(), "connection")
+  local connection = oxygen.events.on("app.ping", function(_payload) end)
+  check(connection.connected, "connection")
   connection:disconnect()
-  check(oxygen.events.listener_count("tour.ping") == 0, "listeners")
+  check(oxygen.events.listener_count("app.ping") == 0, "listeners")
   oxygen.log.info("api tour", dt)
 
   -- scene graph, components and queries
-  local root = oxygen.scene.create_node("TourRoot")
+  local root = oxygen.scene:create("TourRoot")
   check(root ~= nil, "create root")
   if root == nil then
     return
   end
-  local child = oxygen.scene.create_node("TourChild", root)
+  local child = oxygen.scene:create("TourChild", { parent = root })
   check(child ~= nil and child.parent == root, "create child")
-  root:set_local_position(vector.create(0, 1, 0))
+  root.local_position = vector.create(0, 1, 0)
   root.local_scale = vector.one
   check(root:translate(vector.create(1, 0, 0), true), "translate")
-  check(root:attach_perspective_camera({ fov_y = 1.0, near_plane = 0.1 }), "camera")
-  local perspective = root:camera_get_perspective()
-  check(perspective ~= nil and perspective.aspect_mode == "auto", "perspective")
-  check(root:camera_set_exposure({ iso = 200 }), "exposure")
-  check(oxygen.scene.set_active_camera(root), "active camera")
-  if child ~= nil then
-    check(child:attach_point_light({ range = 5, color_rgb = vector.one }), "light")
-    check(child:light_type() == "point", "light type")
-    check(child:renderable_set_geometry("cube"), "geometry")
-    check(child:renderable_get_effective_lod_count() >= 1, "lods")
+  local camera = root:attach_perspective_camera({ fov_y = 1.0, near_plane = 0.1 })
+  check(camera ~= nil and camera == root.camera, "camera")
+  if camera ~= nil then
+    camera.fov_y = 2 * camera.fov_y
+    camera.exposure = { iso = 200 }
+    camera.viewport = { width = 320, height = 200 }
+    camera.viewport = nil
+    check(camera.kind == "perspective" and camera:set({ aspect_mode = "fixed" }), "camera settings")
   end
-  local found = oxygen.scene.find_one("TourRoot/TourChild")
-  check(found ~= nil, "find_one")
-  local query = oxygen.scene.query("**")
+  check(oxygen.scene:set_active_camera(root), "active camera")
+  if child ~= nil then
+    local lamp = child:attach_point_light({ range = 5, color_rgb = vector.one })
+    check(lamp ~= nil and lamp == child.light, "light")
+    if lamp ~= nil then
+      lamp.range = 2 * lamp.range
+      lamp.shadow = { bias = 0.25 }
+      check(lamp.kind == "point" and lamp:set({ shadow = { normal_bias = 0.5 } }), "light settings")
+    end
+    child.geometry = "cube"
+    child.visible = false
+    child.visible = nil
+    check(child.geometry ~= nil and child.lod_count >= 1, "geometry")
+    child.lod_policy = { kind = "fixed", index = 1 }
+    local paint = oxygen.assets.create_debug_material()
+    local surfaces = child:surfaces()
+    if paint ~= nil then
+      surfaces.material = paint
+      child:surfaces(paint).casts_shadows = false
+    end
+    surfaces.visible = true
+    for _, surface in surfaces:all() do
+      check(surface.node == child and surface.visible and #surface.id == 36, "surface")
+    end
+    local twin = oxygen.scene:copy(child, { name = "TourTwin", local_position = vector.zero })
+    check(twin ~= nil and twin.parent == root and twin.world_bounds == nil, "copy")
+  end
+  local found = oxygen.scene:query("TourRoot/TourChild"):first()
+  check(found ~= nil, "first")
+  local query = oxygen.scene:query("**")
   check(query ~= nil and query:scope(root):count() >= 1, "query")
 
   -- environment
-  local environment = oxygen.scene.ensure_environment()
+  local environment = oxygen.scene.environment
   check(environment ~= nil, "environment")
   if environment ~= nil then
     local fog = environment:ensure_fog()
@@ -377,7 +404,7 @@ function on_scene_mutation()
   end
 
   -- input and assets need no loaded content
-  check(oxygen.input.edges.triggered == "triggered", "edges")
+  check(oxygen.input.mouse.is_over_ui == false, "mouse")
   check(not oxygen.assets.has_material("00000000-0000-0000-0000-000000000000"), "assets")
   tour_done = true
 end
@@ -393,11 +420,10 @@ class BindingDefinitionsTest : public ScriptingModuleTest { };
 NOLINT_TEST_F(BindingDefinitionsTest, DescriptionsCoverTheLiveApi)
 {
   auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
   auto problems = std::vector<std::string> {};
 
-  ASSERT_TRUE(module.RegisterBindingPack(
-    std::make_shared<CoverageProbe>(Describe(), problems)));
+  ASSERT_TRUE(AttachModuleWith(
+    module, std::make_shared<CoverageProbe>(Describe(), problems)));
 
   EXPECT_TRUE(problems.empty()) << [&problems] {
     auto text = std::string {};
@@ -423,10 +449,255 @@ NOLINT_TEST_F(BindingDefinitionsTest, GeneratedDefinitionsAreValidLuau)
 NOLINT_TEST_F(BindingDefinitionsTest, MisspelledSceneMemberIsFlagged)
 {
   const auto analysis = CheckTypes(
-    "typo.lua", "local node = oxygen.scene.fnd_one(\"Player\")\nreturn node\n");
+    "typo.lua", "local node = oxygen.scene:quary(\"Player\")\nreturn node\n");
 
   ASSERT_EQ(analysis.diagnostics.size(), 1U);
   EXPECT_EQ(analysis.diagnostics.front().code, DiagnosticCode::kUnknownMember);
+}
+
+//! The kind of an asset parameter says what it is: an action and a set of keys
+//! are things with members, and other assets are texts.
+NOLINT_TEST_F(BindingDefinitionsTest, InputParametersHaveTheirMembers)
+{
+  constexpr auto kScript = std::string_view { R"lua(
+local Ship = oxygen.script {
+  params = {
+    steer = oxygen.param.asset { kind = "input_action", description = "The rudder" },
+    horn = oxygen.param.asset { kind = "input_action" },
+    wheel = oxygen.param.asset { kind = "input_mapping_context" },
+    paint = oxygen.param.asset { kind = "material" },
+  },
+}
+
+function Ship:on_start()
+  self.params.horn:on("triggered", function(value) oxygen.log.info(value) end)
+end
+
+function Ship:on_gameplay(dt)
+  local params = self.params
+  self.node:rotate(oxygen.math.quat_from_euler_xyz(0, 0, -params.steer.value * dt))
+  if params.horn.was_triggered and not params.wheel.is_active then
+    params.wheel:activate()
+    self.node:surfaces().material = params.paint
+  end
+end
+
+return Ship
+)lua" };
+  const auto analysis = CheckTypes("ship.lua", kScript);
+  EXPECT_TRUE(analysis.diagnostics.empty())
+    << FormatSummary(analysis.diagnostics.front());
+
+  auto misspelled = std::string { kScript };
+  const auto at = misspelled.find("was_triggered");
+  misspelled.replace(
+    at, std::string_view { "was_triggered" }.size(), "was_trigered");
+  const auto wrong = CheckTypes("typo.lua", misspelled);
+  ASSERT_EQ(wrong.diagnostics.size(), 1U);
+  EXPECT_EQ(wrong.diagnostics.front().code, DiagnosticCode::kUnknownMember);
+
+  const auto unknown = CheckTypes(
+    "kind.lua", "return oxygen.param.asset { kind = \"materail\" }\n");
+  EXPECT_FALSE(unknown.diagnostics.empty());
+}
+
+//! What scripts write all the time is right, also when they are strict: what is
+//! there has its type, and what a script reads is not what it may write.
+NOLINT_TEST_F(BindingDefinitionsTest, CorrectScriptChecksCleanWhenStrict)
+{
+  const auto analysis = CheckTypes("correct.lua", R"lua(--!strict
+local script = oxygen.script {
+  params = { lamp = oxygen.param.node {}, speed = oxygen.param.float { default = 1 } },
+}
+
+local selected: { [SceneNode]: boolean } = {}
+
+function script.on_gameplay(self, dt: number)
+  local node = self.node
+  node.local_position += vector.create(self.params.speed * dt, 0, 0)
+  local way = node.world_position - node.local_position
+  node.local_rotation = node.local_rotation * oxygen.math.quat_from_euler_xyz(0, 0, vector.magnitude(way))
+  selected[node] = not selected[node]
+
+  local light = node.light
+  if light ~= nil then
+    light.range *= 2
+    light.shadow = { bias = light.shadow.bias * 2 }
+    light:set({ range = 5, shadow = { bias = 0.5 } })
+  end
+  local camera = node.camera
+  if camera then
+    camera.fov_y = math.clamp(camera.fov_y, 0.1, 1.5)
+    camera.exposure = { iso = camera.exposure.iso * 2 }
+    camera.viewport = nil
+  end
+  if oxygen.time.is_paused then
+    return
+  end
+  local options: PointLightSettingsInput = { range = 5 }
+  options.source_radius = 0.1
+  local lit = assert(node:attach_point_light(options))
+  lit.range = oxygen.time.delta_seconds
+end
+
+function script.on_scene_mutation(self, _dt: number)
+  local ok, why = oxygen.scene:set_active_camera(self.node)
+  if not ok then
+    oxygen.log.info("no camera: " .. why)
+  end
+  for _, each in oxygen.scene:query("**/Crate"):all() do
+    each.name = each.name .. "!"
+  end
+end
+
+return script
+)lua");
+
+  EXPECT_THAT(TypeProblems(analysis), ::testing::IsEmpty());
+}
+
+struct HookScript {
+  std::string_view declaration;
+  //! What the hook does.
+  std::string_view line;
+};
+
+//! In a hook, `self` and its parameters are known without a word about types,
+//! also for a script that declares no parameters.
+NOLINT_TEST_F(BindingDefinitionsTest, HooksKnowTheirArguments)
+{
+  constexpr auto kHook = std::string_view { R"lua(
+function script.on_gameplay(self, dt)
+  self.node.local_position += vector.create(dt, 0, 0)
+  self.count = 1
+  {}
+end
+function script:on_start()
+  self.node.name = self.node.name .. "!"
+end
+return script
+)lua" };
+  constexpr auto kPlain
+    = std::string_view { "local script = oxygen.script {}" };
+  constexpr auto kWithSpeed = std::string_view {
+    "local script = oxygen.script { params = "
+    "{ speed = oxygen.param.float { default = 1 } } }",
+  };
+  const auto check = [&kHook](const std::string_view mode,
+                       const HookScript& script) -> std::string {
+    auto text = std::string(mode) + "\n" + std::string(script.declaration)
+      + std::string(kHook);
+    text.replace(text.find("{}\nend"), 2, script.line);
+    auto problems = std::string {};
+    for (const auto& diagnostic : CheckTypes("hook.lua", text).diagnostics) {
+      if (diagnostic.severity == DiagnosticSeverity::kError) {
+        problems += FormatSummary(diagnostic) + " "
+          + (diagnostic.help ? diagnostic.help->message : "") + "\n";
+      }
+    }
+    return problems;
+  };
+
+  for (const auto* const mode : { "--!nonstrict", "--!strict" }) {
+    EXPECT_EQ(
+      check(mode, { .declaration = kPlain, .line = "self.node.name = 'x'" }),
+      "")
+      << mode;
+    EXPECT_EQ(
+      check(
+        mode, { .declaration = kWithSpeed, .line = "dt *= self.params.speed" }),
+      "")
+      << mode;
+    EXPECT_THAT(
+      check(mode, { .declaration = kPlain, .line = "self.node.nmae = 'x'" }),
+      ::testing::HasSubstr("did you mean `name`?"))
+      << mode;
+    EXPECT_THAT(
+      check(mode,
+        { .declaration = kWithSpeed, .line = "print(self.params.speeed)" }),
+      ::testing::HasSubstr("did you mean `speed`?"))
+      << mode;
+  }
+}
+
+struct ApiMistake {
+  std::string_view line;
+  std::string_view says;
+};
+
+class ApiMistakeTest : public ::testing::TestWithParam<ApiMistake> { };
+
+//! Each of these is found before the script runs, whether it is strict or not.
+NOLINT_TEST_P(ApiMistakeTest, IsFoundBeforeTheScriptRuns)
+{
+  const auto& [line, says] = GetParam();
+  for (const auto* const mode : { "", "--!nonstrict", "--!strict" }) {
+    const auto source = fmt::format(R"lua({}
+local function run(node: SceneNode, light: Light, camera: Camera)
+  {}
+end
+return run
+)lua",
+      mode, line);
+    const auto analysis = CheckTypes("mistake.lua", source);
+
+    auto text = std::string {};
+    for (const auto& diagnostic : analysis.diagnostics) {
+      if (diagnostic.PrimarySpan() != nullptr
+        && diagnostic.PrimarySpan()->begin.line == 3U
+        && diagnostic.severity == DiagnosticSeverity::kError) {
+        text += diagnostic.message + "\n"
+          + (diagnostic.help ? diagnostic.help->message : "") + "\n";
+      }
+    }
+    EXPECT_THAT(text, ::testing::HasSubstr(says)) << mode << " " << line;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P( // NOLINT
+  Mistakes, ApiMistakeTest,
+  ::testing::Values(ApiMistake { "node.nmae = 'x'", "did you mean `name`?" },
+    ApiMistake { "print(node.nmae)", "did you mean `name`?" },
+    ApiMistake { "node:is_alife()", "did you mean `is_alive`?" },
+    ApiMistake { "print(oxygen.maths)", "did you mean `math`?" },
+    ApiMistake { "light:set({ rnage = 1 })", "did you mean `range`?" },
+    ApiMistake {
+      "light:set({ shadow = { baias = 1 } })", "did you mean `bias`?" },
+    ApiMistake { "light.shadow = { baias = 1 }", "did you mean `bias`?" },
+    ApiMistake {
+      "node:attach_point_light({ rnage = 1 })", "did you mean `range`?" },
+    ApiMistake { "oxygen.events.on('app.x', print, { pahse = 'gameplay' })",
+      "did you mean `phase`?" },
+    ApiMistake { "node.world_position = vector.one", "read-only" },
+    ApiMistake { "camera.kind = 'orthographic'", "read-only" },
+    ApiMistake { "light.atmosphere_light_slot = 'primary'", "read-only" },
+    ApiMistake { "light:set({ range = 'far' })", "number" },
+    ApiMistake { "node:translate('far')", "vector" },
+    ApiMistake { "node:translate()", "argument" },
+    ApiMistake { "camera.aspect_mode = 'fixd'", "fixd" },
+    ApiMistake { "task.wait(1)", "task" },
+    ApiMistake { "loadstring('x')", "loadstring" }));
+
+//! In a script without types, only what is certain is said.
+NOLINT_TEST_F(BindingDefinitionsTest, SaysOnlyWhatIsCertainUnlessStrict)
+{
+  constexpr auto kScript = std::string_view { R"lua(
+local crate = oxygen.scene:query("Crate"):first()
+crate.name = "x"
+local place = crate.local_position + 1
+local words = { a = 1 }
+words.b = 2
+made_here = 1
+local options = { range = 1 }
+crate:attach_point_light(options)
+print(place, words.c, made_here)
+)lua" };
+
+  EXPECT_THAT(
+    TypeProblems(CheckTypes("loose.lua", kScript)), ::testing::IsEmpty());
+  EXPECT_THAT(
+    TypeProblems(CheckTypes("strict.lua", "--!strict" + std::string(kScript))),
+    ::testing::Not(::testing::IsEmpty()));
 }
 
 //! The maintained example scripts check without type errors.

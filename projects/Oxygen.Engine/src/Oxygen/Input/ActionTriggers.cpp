@@ -121,7 +121,7 @@ auto ActionTriggerHold::DoUpdateState(const ActionValue& action_value,
     triggered_once_ = false;
   }
   ActionTriggerTimed::DoUpdateState(action_value, delta_time);
-  if (GetHeldDuration() >= hold_duration_threshold_
+  if (IsOngoing() && GetHeldDuration() >= hold_duration_threshold_
     && (!triggered_once_ || !IsOneShot())) {
     triggered_once_ = true;
     return true;
@@ -135,7 +135,8 @@ auto ActionTriggerHoldAndRelease::DoUpdateState(const ActionValue& action_value,
   const oxygen::time::CanonicalDuration delta_time) -> bool
 {
   ActionTriggerTimed::DoUpdateState(action_value, delta_time);
-  return !action_value.IsActuated(GetActuationThreshold())
+  // Only the release itself counts, and not that the key is still up later.
+  return IsIdle() && GetPreviousState() == State::kOngoing
     && GetHeldDuration() >= hold_duration_threshold_;
 }
 
@@ -144,8 +145,8 @@ auto ActionTriggerHoldAndRelease::DoUpdateState(const ActionValue& action_value,
 auto ActionTriggerPulse::DoUpdateState(const ActionValue& action_value,
   const oxygen::time::CanonicalDuration delta_time) -> bool
 {
-  // Reset counters on full idle
-  if (IsIdle() && GetPreviousState() == State::kIdle) {
+  // Each press begins anew.
+  if (IsIdle()) {
     trigger_count_ = 0;
     leftover_ = {};
     time_since_actuation_ = {};
@@ -324,10 +325,12 @@ auto ActionTriggerChain::DoUpdateState(const ActionValue& action_value,
 {
   // Chain is a gate: it becomes active only if the prerequisite
   // (linked_action_) is active. Once active, Chain evaluates its own condition
-  // (local press edge).
+  // (local press edge). It follows its own input all the time, so that a key
+  // that was already down when it was armed is not taken for a press.
+  const bool actuated = action_value.IsActuated(GetActuationThreshold());
   if (!linked_action_) {
     SetTriggerState(State::kIdle);
-    prev_actuated_ = false;
+    prev_actuated_ = actuated;
     armed_ = false;
     window_elapsed_ = {};
     disarmed_until_idle_ = false;
@@ -337,7 +340,7 @@ auto ActionTriggerChain::DoUpdateState(const ActionValue& action_value,
   // If prerequisite is idle, chain is idle and does not evaluate
   if (linked_action_->IsIdle()) {
     SetTriggerState(State::kIdle);
-    prev_actuated_ = false;
+    prev_actuated_ = actuated;
     armed_ = false;
     window_elapsed_ = {};
     disarmed_until_idle_ = false; // allow re-arming after going idle
@@ -356,7 +359,7 @@ auto ActionTriggerChain::DoUpdateState(const ActionValue& action_value,
   // If not armed yet, remain ongoing but do not evaluate local press
   SetTriggerState(State::kOngoing);
   if (!armed_) {
-    prev_actuated_ = false;
+    prev_actuated_ = actuated;
     return false;
   }
 
@@ -369,19 +372,13 @@ auto ActionTriggerChain::DoUpdateState(const ActionValue& action_value,
       // Expire armed state until prerequisite triggers again
       armed_ = false;
       disarmed_until_idle_ = true;
-      prev_actuated_ = false;
+      prev_actuated_ = actuated;
       window_elapsed_ = {};
       return false;
     }
   }
 
-  // Local condition: simple press on this action's input value. We need the
-  // value, so we cannot ignore the parameter. Re-query via a temporary; we'll
-  // accept bool axis. Note: ActionValue is a value carrier; for press detection
-  // we check actuation threshold. Since the signature ignored action_value
-  // previously, adjust to use it. We treat a rising edge as trigger, do not
-  // auto-repeat while held.
-  const bool actuated = action_value.IsActuated(GetActuationThreshold());
+  // Local condition: a press. It does not repeat while the key is held.
   bool fired = false;
   // Optional: require prerequisite to still be held at the instant of press
   if (actuated && !prev_actuated_
@@ -509,6 +506,7 @@ auto ActionTriggerCombo::DoUpdateState(const ActionValue& /*action_value*/,
     if (occurred_this_frame(action, completion_states)) {
       // Reset combo
       current_step_index_ = 0;
+      waited_time_ = {};
       break;
     }
   }
@@ -558,7 +556,7 @@ auto ActionTriggerCombo::DoUpdateState(const ActionValue& /*action_value*/,
     }
   }
 
-  SetTriggerState(State::kOngoing);
+  SetTriggerState(current_step_index_ > 0 ? State::kOngoing : State::kIdle);
   mark_seen();
   return false;
 }

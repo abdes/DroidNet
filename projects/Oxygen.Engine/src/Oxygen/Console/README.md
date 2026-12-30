@@ -104,6 +104,13 @@ Handle type:
 
 - `CVarHandle` is a strong named type (not a raw integer).
 
+A variable that is measured in something has a `unit`, the id of a unit in
+[`Generated.Units.h`](../Data/Schema/Generated.Units.h). `cvar.get` tells it, so
+that a program can show it. The console itself does not know any unit.
+
+A variable is something that can be set. What only tells how things are is the
+answer of a command.
+
 ## Commands
 
 Commands, their parameters, results and command policy belong to

@@ -25,6 +25,7 @@
 #include <Oxygen/Scene/Environment/SkyLight.h>
 #include <Oxygen/Scene/Environment/SkySphere.h>
 #include <Oxygen/Scene/Environment/VolumetricClouds.h>
+#include <Oxygen/Scene/HighlightComponent.h>
 #include <Oxygen/Scene/Internal/ComponentKinds.h>
 #include <Oxygen/Scene/Light/DirectionalLight.h>
 #include <Oxygen/Scene/Light/LightCommon.h>
@@ -166,6 +167,8 @@ template class SettingsInterface<SceneNode::Camera<OrthographicCamera>,
   SceneNode, OrthographicCamera>;
 template class SettingsInterface<SceneNode::LocalFog, SceneNode,
   environment::LocalFogVolume>;
+template class SettingsInterface<SceneNode::Highlight, SceneNode,
+  HighlightComponent>;
 template class SettingsInterface<BackgroundInterface, Scene,
   environment::Background>;
 template class SettingsInterface<FogInterface, Scene, environment::Fog>;

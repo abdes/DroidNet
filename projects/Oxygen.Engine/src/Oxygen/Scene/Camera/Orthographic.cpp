@@ -6,6 +6,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float4.hpp>
@@ -17,9 +18,11 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/CameraAspectMode.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Core/Types/ViewHelpers.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Detail/CameraSight.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 
 namespace oxygen::scene {
@@ -75,51 +78,30 @@ void OrthographicCamera::UpdateDependencies(
     get_component(detail::TransformComponent::ClassTypeId()));
 }
 
-/*!
- Maps a screen-space point (in pixels) to a world-space position at the near
- plane using the camera's projection and transform.
-
- @param p Screen-space point (pixels).
- @param viewport The viewport rectangle.
- @return World-space position at the near plane.
- @see WorldToScreen
-*/
-auto OrthographicCamera::ScreenToWorld(
-  const Vec2& p, const Vec4& viewport) const -> Vec2
+auto OrthographicCamera::SightIn(const ViewPort& picture) const
+  -> detail::CameraSight
 {
   DCHECK_NOTNULL_F(transform_);
-  const float x = (2.0F * (p.x - viewport.x) / viewport.z) - 1.0F;
-  const float y = 1.0F - (2.0F * (p.y - viewport.y) / viewport.w);
-  const glm::vec4 ndc(x, y, 1.0F, 1.0F);
-  const glm::mat4 view = transforms::NodeViewMatrix(
-    transform_->GetWorldPosition(), transform_->GetWorldRotation());
-  const Mat4 proj = ProjectionMatrix();
-  const glm::mat4 inv_vp = glm::inverse(proj * view);
-  const glm::vec4 world = inv_vp * ndc;
-  return { world.x, world.y };
+  const auto area = GetViewport().value_or(picture);
+  return detail::CameraSight {
+    .view = transforms::NodeViewMatrix(
+      transform_->GetWorldPosition(), transform_->GetWorldRotation()),
+    .projection = ProjectionMatrix(area),
+    .near_plane = GetSettings().near_plane,
+    .area = area,
+  };
 }
 
-/*!
- Projects a world-space position to screen-space (pixels) using the camera's
- projection and transform.
-
- @param p World-space position.
- @param viewport The viewport rectangle.
- @return Screen-space point (pixels).
- @see ScreenToWorld
-*/
-auto OrthographicCamera::WorldToScreen(
-  const Vec2& p, const Vec4& viewport) const -> Vec2
+auto OrthographicCamera::ScreenPointToRay(
+  const Vec2& point, const ViewPort& picture) const -> Ray
 {
-  DCHECK_NOTNULL_F(transform_);
-  const glm::vec4 world(p.x, p.y, 0.0F, 1.0F);
-  const glm::mat4 view = transforms::NodeViewMatrix(
-    transform_->GetWorldPosition(), transform_->GetWorldRotation());
-  const Mat4 proj = ProjectionMatrix();
-  const glm::vec4 clip = proj * view * world;
-  const float x = (((clip.x + 1.0F) * 0.5F) * viewport.z) + viewport.x;
-  const float y = (((1.0F - clip.y) * 0.5F) * viewport.w) + viewport.y;
-  return { x, y };
+  return SightIn(picture).ScreenPointToRay(point);
+}
+
+auto OrthographicCamera::WorldToScreen(
+  const Vec3& position, const ViewPort& picture) const -> std::optional<Vec3>
+{
+  return SightIn(picture).WorldToScreen(position);
 }
 
 /*!

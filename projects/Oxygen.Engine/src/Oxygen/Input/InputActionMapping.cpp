@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/Types/Geometry.h>
@@ -22,6 +23,8 @@
 using oxygen::Axis1D;
 using oxygen::Axis2D;
 using oxygen::input::Action;
+using oxygen::input::ActionTrigger;
+using oxygen::input::ActionTriggerType;
 using oxygen::input::ActionValue;
 using oxygen::input::ActionValueType;
 using oxygen::input::InputActionMapping;
@@ -41,6 +44,66 @@ auto ToActionValue(const Axis2D& v, const ActionValueType type) -> ActionValue
     break;
   }
   return ActionValue { v.x != 0.0F || v.y != 0.0F };
+}
+
+//! Says which triggers of a mapping drive it. The others only gate it.
+/*!
+ Explicit triggers drive. Without any, the implicit ones do, all together, so
+ that a trigger that stands alone does the same either way. A chain or a chord
+ speaks of another action, and drives only when nothing else does.
+*/
+class Drivers {
+public:
+  explicit Drivers(const std::vector<std::shared_ptr<ActionTrigger>>& triggers)
+  {
+    for (const auto& trigger : triggers) {
+      has_explicit_ |= trigger->IsExplicit();
+      if (trigger->IsImplicit()) {
+        nearest_ = std::min(nearest_, Distance(*trigger));
+      }
+    }
+  }
+
+  [[nodiscard]] auto Has(const ActionTrigger& trigger) const -> bool
+  {
+    return has_explicit_
+      ? trigger.IsExplicit()
+      : trigger.IsImplicit() && Distance(trigger) == nearest_;
+  }
+
+  //! One explicit trigger is enough. Implicit ones must all agree.
+  [[nodiscard]] auto OneIsEnough() const { return has_explicit_; }
+
+private:
+  static constexpr int kOwnInput = 0;
+  static constexpr int kOwnInputAfterAnother = 1;
+  static constexpr int kAnotherAction = 2;
+
+  //! How far what a trigger looks at is from the input of its mapping.
+  static auto Distance(const ActionTrigger& trigger) -> int
+  {
+    switch (trigger.GetType()) {
+    case ActionTriggerType::kActionChain:
+      return kOwnInputAfterAnother;
+    case ActionTriggerType::kChord:
+      return kAnotherAction;
+    default:
+      return kOwnInput;
+    }
+  }
+
+  bool has_explicit_ { false };
+  int nearest_ { kAnotherAction };
+};
+
+auto IsChain(const ActionTrigger& trigger) -> bool
+{
+  return trigger.GetType() == ActionTriggerType::kActionChain;
+}
+
+auto IsCombo(const ActionTrigger& trigger) -> bool
+{
+  return trigger.GetType() == ActionTriggerType::kCombo;
 }
 
 } // namespace
@@ -177,6 +240,7 @@ void InputActionMapping::Contribute(
     value = ToActionValue({}, type);
   }
   active_ = active;
+  has_triggered_ = active && (has_triggered_ || triggered);
   action_->Contribute(this,
     Action::State {
       .triggered = triggered,
@@ -229,6 +293,7 @@ void InputActionMapping::Deactivate()
   evaluation_ongoing_ = false;
   clear_value_after_update_ = false;
   active_ = false;
+  has_triggered_ = false;
   action_value_ = ToActionValue({}, action_->GetValueType());
   action_->RemoveContribution(this);
 }
@@ -252,54 +317,60 @@ auto InputActionMapping::DoUpdate(
     return false;
   }
   if (!evaluation_ongoing_) {
-    // Chain gates watch their prerequisite and their delay window while this
-    // binding has no input; otherwise the window would only start counting
-    // when the chained key is pressed, and could never expire.
-    for (const auto& trigger : triggers_) {
-      if (trigger->GetType() == ActionTriggerType::kActionChain) {
-        trigger->UpdateState(action_value_, delta_time);
+    // A combo is made of other actions, so it goes on without input here.
+    if (std::ranges::any_of(
+          triggers_, [](const auto& t) -> bool { return IsCombo(*t); })) {
+      StartEvaluation();
+    } else {
+      // Chain gates watch their prerequisite and their delay window while this
+      // binding has no input; otherwise the window would only start counting
+      // when the chained key is pressed, and could never expire.
+      for (const auto& trigger : triggers_) {
+        if (IsChain(*trigger)) {
+          trigger->UpdateState(action_value_, delta_time);
+        }
       }
+      return false;
     }
-    return false;
   }
 
-  // With explicit triggers, at least one of them must trigger.
-  const bool has_explicit_triggers = std::ranges::any_of(
-    triggers_, [](const auto& t) -> bool { return t->IsExplicit(); });
-
-  bool any_explicit_triggered = false;
-  bool any_explicit_ongoing = false;
-  bool blocked = false;
+  const auto drivers = Drivers { triggers_ };
+  bool any_driver_triggered = false;
+  bool all_drivers_triggered = true;
+  bool any_driver_ongoing = false;
   bool any_trigger_ongoing = false;
-  // Implicit gating: time/value implicits (Hold, Tap...) must trigger in this
-  // update; chains are prerequisite gates satisfied while armed (ongoing).
-  bool all_non_chain_implicits_triggered = true;
-  bool all_chain_implicits_ok = true;
+  bool gates_are_open = true;
+  bool blocked = false;
   bool canceled = false;
   for (const auto& trigger : triggers_) {
     // Implicit and blocker triggers are evaluated without fresh input so they
     // can react to time and to other actions' state.
+    const bool watches_other_actions = IsChain(*trigger) || IsCombo(*trigger);
     const bool should_evaluate = event_processing_ || trigger->IsOngoing()
-      || trigger->IsImplicit() || trigger->IsBlocker();
+      || trigger->IsImplicit() || trigger->IsBlocker() || watches_other_actions;
     if (!should_evaluate) {
       continue;
     }
 
     trigger->UpdateState(action_value_, delta_time);
 
-    if (trigger->IsExplicit()) {
-      any_explicit_triggered |= trigger->IsTriggered();
-      any_explicit_ongoing |= trigger->IsOngoing();
-      canceled |= trigger->IsCanceled();
-    } else if (trigger->IsImplicit()) {
-      const bool triggered = trigger->IsTriggered();
-      if (trigger->GetType() == ActionTriggerType::kActionChain) {
-        all_chain_implicits_ok &= triggered || trigger->IsOngoing();
-      } else {
-        all_non_chain_implicits_triggered &= triggered;
+    const bool triggered = trigger->IsTriggered();
+    if (trigger->IsBlocker()) {
+      blocked |= triggered;
+    } else if (drivers.Has(*trigger)) {
+      any_driver_triggered |= triggered;
+      all_drivers_triggered &= triggered;
+      // A chain fires in an instant, like a press. While it is ongoing, it only
+      // waits for its turn, and nothing has begun that could be canceled.
+      if (!IsChain(*trigger)) {
+        any_driver_ongoing |= trigger->IsOngoing();
+        canceled |= trigger->IsCanceled();
       }
-    } else if (trigger->IsBlocker()) {
-      blocked |= trigger->IsTriggered();
+    } else {
+      // Time and value gates (Hold, Tap...) must trigger in this update; a
+      // chain is open while it is armed.
+      gates_are_open
+        &= triggered || (IsChain(*trigger) && trigger->IsOngoing());
     }
     any_trigger_ongoing |= trigger->IsOngoing();
   }
@@ -307,8 +378,14 @@ auto InputActionMapping::DoUpdate(
   const bool handling_input = event_processing_;
   event_processing_ = false;
 
-  if (canceled) {
-    NotifyActionCanceled();
+  if (canceled && !any_driver_triggered && !any_driver_ongoing) {
+    if (has_triggered_) {
+      // One of the triggers has fired before, so this was a success.
+      Contribute(false, false, false);
+      evaluation_ongoing_ = false;
+    } else {
+      NotifyActionCanceled();
+    }
     return false;
   }
 
@@ -318,17 +395,18 @@ auto InputActionMapping::DoUpdate(
     return false;
   }
 
-  const bool allow_explicit = !has_explicit_triggers || any_explicit_triggered;
-  const bool implicits_ok
-    = all_non_chain_implicits_triggered && all_chain_implicits_ok;
-  const bool should_trigger = allow_explicit && implicits_ok;
-  // Ongoing only while explicit input is ongoing and the gates are satisfied.
-  const bool ongoing = any_explicit_ongoing && implicits_ok;
-
-  Contribute(should_trigger, ongoing, false);
-
+  const bool driven
+    = drivers.OneIsEnough() ? any_driver_triggered : all_drivers_triggered;
+  const bool should_trigger = driven && gates_are_open;
+  const bool ongoing = any_driver_ongoing && gates_are_open;
   if (!any_trigger_ongoing) {
     evaluation_ongoing_ = false;
   }
+  if (!handling_input && !active_ && !should_trigger && !ongoing) {
+    return false;
+  }
+
+  Contribute(should_trigger, ongoing, false);
+
   return should_trigger && handling_input && action_->ConsumesInput();
 }

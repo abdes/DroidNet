@@ -17,7 +17,7 @@ OXDAT_FORMAT_VERSION(
 OXDAT_ASSET_VERSION(kMaterialAssetVersion, kMaterial, material, 7)
 OXDAT_ASSET_VERSION(kGeometryAssetVersion, kGeometry, geometry, 8)
 OXDAT_ASSET_VERSION(kSceneAssetVersion, kScene, scene, 18)
-OXDAT_ASSET_VERSION(kScriptAssetVersion, kScript, script, 6)
+OXDAT_ASSET_VERSION(kScriptAssetVersion, kScript, script, 7)
 OXDAT_ASSET_VERSION(kInputActionAssetVersion, kInputAction, input_action, 3)
 OXDAT_ASSET_VERSION(kInputMappingContextAssetVersion, kInputMappingContext,
   input_mapping_context, 4)
@@ -45,7 +45,7 @@ OXDAT_IMPORTER_REVISION(
   kCollisionShapeDescriptor, collision_shape_descriptor, 3)
 OXDAT_IMPORTER_REVISION(kGeometryDescriptor, geometry_descriptor, 8)
 OXDAT_IMPORTER_REVISION(kSceneDescriptor, scene_descriptor, 3)
-OXDAT_IMPORTER_REVISION(kScriptAsset, script, 5)
+OXDAT_IMPORTER_REVISION(kScriptAsset, script, 6)
 OXDAT_IMPORTER_REVISION(kScriptingSidecar, script_sidecar, 3)
 OXDAT_IMPORTER_REVISION(kPhysicsSidecar, physics_sidecar, 7)
 OXDAT_IMPORTER_REVISION(kInput, input, 3)

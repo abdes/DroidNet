@@ -3,7 +3,7 @@
 - **Purpose:** What a script may do, when the engine calls it, and how it ends.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-23
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -46,6 +46,7 @@ frame behind, on some days.
 | I8  | The load that the crane points at is destroyed   | The crane still has the node, and can ask whether it is alive                                   |
 | I9  | Another scene is shown, or the session ends      | All instances end. After a session, nothing that a script has stored is left                    |
 | I10 | The game is paused                               | Nothing turns. Only [one hook](#hooks) still runs                                               |
+| I11 | A script is switched off, and on again           | It gets no hooks and hears nothing in between. Then it goes on where it was                     |
 
 ## The idea
 
@@ -61,6 +62,9 @@ stateDiagram-v2
   [*] --> Ready: slot has code
   Ready --> Started: on_start
   Started --> Started: each frame
+  Started --> Off: switched off
+  Off --> Started: switched on
+  Off --> Ended: on_destroy
   Started --> Ended: on_destroy
   Ready --> Faulted: error
   Started --> Faulted: error
@@ -87,7 +91,7 @@ stateDiagram-v2
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------ |
 | [Scripting component](../../src/Oxygen/Scene/Scripting/ScriptingComponent.h) | Which slots a node has, with their code, order and values    | Run anything                         |
 | [Scripting module](../../src/Oxygen/Scripting/Module/ScriptingModule.h)      | Which instances there are, and when each hook runs           | Know where the code came from        |
-| [Events](../../src/Oxygen/Scripting/Bindings/Packs/Core/EventsBindings.h)    | Who hears an event, and to which instance a listener belongs | Call a listener of an ended instance |
+| [Events](../../src/Oxygen/Scripting/Bindings/EventRuntime.h)                 | Who hears an event, and to which instance a listener belongs | Call a listener of an ended instance |
 | [Input bridge](../../src/Oxygen/Scripting/Input/InputScriptEventBridge.h)    | Which event an input action becomes                          | Decide who may hear it               |
 
 The component is part of the scene and knows nothing of Lua. The module follows
@@ -98,6 +102,8 @@ What they promise:
 - `on_start` runs once, before any other hook of the instance.
 - `on_destroy` runs once for each instance that started and did not fail.
 - After an instance has ended, none of its listeners is called.
+- While an instance is switched off, nothing of it runs. Only `on_destroy` is
+  still called when it ends.
 - All of this happens on the engine's main thread, one script after the other.
 
 ### What a script is
@@ -115,13 +121,12 @@ local Crane = oxygen.script {
 
 function Crane:on_start()
   self.angle = 0
-  oxygen.input.on_action(self.params.horn, oxygen.input.edges.triggered,
-    function() oxygen.log.info("Toot") end)
+  self.params.horn:on("triggered", function() oxygen.log.info("Toot") end)
 end
 
 function Crane:on_gameplay(dt)
   self.angle += self.params.speed * dt
-  self.node:set_local_rotation(oxygen.math.quat_from_euler_xyz(0, 0, self.angle))
+  self.node.local_rotation = oxygen.math.quat_from_euler_xyz(0, 0, self.angle)
 end
 
 return Crane
@@ -132,15 +137,19 @@ The file runs once for each instance. What it returns must be the table of
 
 Each hook gets the instance as `self`:
 
-| Field         | What it is                                                                       |
-| ------------- | -------------------------------------------------------------------------------- |
-| `self.node`   | The node that has the slot                                                       |
-| `self.params` | The [values](script-parameters.md#reading-the-values) of its parameters, to read |
-| Any other     | The script's own. The engine does not look at it                                 |
+| Field         | What it is                                                                                                |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| `self.node`   | The node that has the slot                                                                                |
+| `self.params` | The [values](script-parameters.md#reading-the-values) of its parameters, to read                          |
+| `self.state`  | What it [shows to others](script-declarations.md#state), to read and to set                               |
+| `self:say()`  | Tells about itself, to [whoever listens](script-declarations.md#saying-something)                         |
+| `self.script` | Itself, as [others have it](scene-scripting-api.md#scripts-on-nodes): `self.script:remove()` takes it off |
+| Any other     | The script's own. The engine does not look at it                                                          |
 
 ### Hooks
 
-All of them are optional.
+All of them are optional. A script also has a function `on_<name>` for each
+message that it [hears](script-declarations.md#telling-a-thing-something).
 
 | Hook                            | When                                                                           | `dt`                               |
 | ------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
@@ -252,17 +261,6 @@ programmer corrects the line and saves: the first crane starts anew.
 
 The code departs from this design in these places:
 
-- **Taking off one script stops others.** When a slot is removed, the slots
-  after it move up, and the module still looks for them in their old place. The
-  next one stops for good, the last one starts anew and loses what it knew, and
-  its old instance is never told
-  ([#237](https://github.com/abdes/DroidNet/issues/237)).
-- **An error in a listener is no diagnostic.** It stands in the log, and those
-  who [receive diagnostics](script-diagnostics.md#who-gets-it) hear nothing
-  ([#239](https://github.com/abdes/DroidNet/issues/239)).
-- **A script that another script puts on a node never runs.** Its slot is made,
-  and nobody gets its code
-  ([#240](https://github.com/abdes/DroidNet/issues/240)).
 - **A script cannot use a second file.** There is no way to load one
   ([#241](https://github.com/abdes/DroidNet/issues/241)).
 - **An idle script costs time.** Its whole bytecode is hashed several times in
@@ -290,8 +288,8 @@ The code departs from this design in these places:
   endless loop.
 - **Values that are changed** are seen when the script reads them. A script that
   copies the speed in `on_start` keeps the copy.
-- **Scripts talk** through events, and through values in `_G`. An instance has
-  no way to reach the `self` of another one.
+- **Scripts talk** through what they [declare](script-declarations.md). An
+  instance has no way to reach the `self` of another one.
 
 ## Reference
 

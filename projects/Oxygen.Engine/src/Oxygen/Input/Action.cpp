@@ -11,10 +11,12 @@
 #include <utility>
 
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
 #include <Oxygen/Input/ActionValue.h>
+#include <Oxygen/Input/Internal/FrameEdges.h>
 
 using oxygen::Axis1D;
 using oxygen::Axis2D;
@@ -106,6 +108,9 @@ void Action::BeginFrameTracking()
   const bool non_held_activation_ended
     = state_.triggered && !state_.ongoing && !state_.canceled;
 
+  if (IsIdle()) {
+    elapsed_ = {};
+  }
   state_.triggered = false;
   state_.completed = false;
   state_.canceled = false;
@@ -116,7 +121,16 @@ void Action::BeginFrameTracking()
   if (non_held_activation_ended) {
     state_.completed = true;
     triggered_this_activation_ = false;
+    value_ = ZeroValue();
+    value_updated_this_frame_ = true;
     RecordTransition(ActionState::kTriggered, ActionState::kCompleted, value_);
+  }
+}
+
+void Action::AdvanceTime(const time::CanonicalDuration delta_time)
+{
+  if (state_.ongoing) {
+    elapsed_ = time::CanonicalDuration { elapsed_.get() + delta_time.get() };
   }
 }
 
@@ -179,6 +193,10 @@ void Action::Recombine()
     combined.ongoing |= c.state.ongoing;
     combined.triggered |= current_frame && c.state.triggered;
     any_canceled |= current_frame && c.state.canceled;
+    if (!current_frame && !c.state.ongoing) {
+      // Its activation is over, and its value with it.
+      continue;
+    }
     switch (value_type_) {
     case ActionValueType::kBool:
       any_bool |= c.value.GetAs<bool>();
@@ -194,14 +212,20 @@ void Action::Recombine()
   }
 
   const bool active = combined.ongoing || combined.triggered;
-  combined.canceled = any_canceled && !active;
-
-  // Completed closes an activation that triggered at least once and ended
-  // without a cancel. Edges raised earlier in the frame stay visible.
   const bool was_active = state_.ongoing || state_.triggered;
-  combined.completed = state_.completed
-    || (was_active && !active && triggered_this_activation_
-      && !combined.canceled);
+  if (active && !was_active) {
+    elapsed_ = {};
+  }
+
+  // An activation ends with one edge. It is completed when it triggered at
+  // least once, and canceled when it did not, or when it was interrupted. One
+  // that is over cannot be canceled any more. Edges raised earlier in the frame
+  // stay visible.
+  const bool has_ended = was_active && !active;
+  const bool is_interrupted
+    = has_ended && (any_canceled || !triggered_this_activation_);
+  combined.canceled = !active && (state_.canceled || is_interrupted);
+  combined.completed = state_.completed || (has_ended && !is_interrupted);
   if (combined.triggered) {
     triggered_this_activation_ = true;
   } else if (!active) {
@@ -250,17 +274,12 @@ auto Action::ConsumeFixedStepTrigger() -> bool
 
 auto Action::WasStartedThisFrame() const -> bool
 {
-  return std::ranges::any_of(frame_transitions_, [](const auto& t) -> bool {
-    return !HasFlag(t.from_state, ActionState::kOngoing)
-      && HasFlag(t.to_state, ActionState::kOngoing);
-  });
+  return internal::HasStarted(frame_transitions_);
 }
 
 auto Action::WasTriggeredThisFrame() const -> bool
 {
-  return std::ranges::any_of(frame_transitions_, [](const auto& t) -> bool {
-    return HasFlag(t.to_state, ActionState::kTriggered);
-  });
+  return internal::HasReached(frame_transitions_, ActionState::kTriggered);
 }
 
 auto Action::WasValueUpdatedThisFrame() const -> bool
@@ -270,22 +289,15 @@ auto Action::WasValueUpdatedThisFrame() const -> bool
 
 auto Action::WasCompletedThisFrame() const -> bool
 {
-  return std::ranges::any_of(frame_transitions_, [](const auto& t) -> bool {
-    return HasFlag(t.to_state, ActionState::kCompleted);
-  });
+  return internal::HasReached(frame_transitions_, ActionState::kCompleted);
 }
 
 auto Action::WasCanceledThisFrame() const -> bool
 {
-  return std::ranges::any_of(frame_transitions_, [](const auto& t) -> bool {
-    return HasFlag(t.to_state, ActionState::kCanceled);
-  });
+  return internal::HasReached(frame_transitions_, ActionState::kCanceled);
 }
 
 auto Action::WasReleasedThisFrame() const -> bool
 {
-  return std::ranges::any_of(frame_transitions_, [](const auto& t) -> bool {
-    return HasFlag(t.from_state, ActionState::kOngoing)
-      && !HasFlag(t.to_state, ActionState::kOngoing);
-  });
+  return internal::HasBeenReleased(frame_transitions_);
 }

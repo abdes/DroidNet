@@ -15,7 +15,8 @@ uv run --locked --no-sync --no-active python projects/Oxygen.Engine/src/Oxygen/P
 ```
 
 Name scenarios to play only these: `console`, `mouse`, `game`, `sessions`,
-`views`, `debug-ui`, `variables`, `connection`, `statistics`, `captures`.
+`views`, `debug-ui`, `variables`, `connection`, `statistics`, `scripts`,
+`captures`.
 
 | Option                | What for                                                              |
 | --------------------- | --------------------------------------------------------------------- |

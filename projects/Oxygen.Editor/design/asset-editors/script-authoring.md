@@ -293,7 +293,7 @@ not of its nodes, as in Unreal's World Settings. The scene inspector gains a
   no-longer-camera node, or a missing context, shows as missing and fails the
   cook with Go To Property. Edits are undoable scene commands.
 
-At runtime, scripts switch cameras with `oxygen.scene.set_active_camera(node)`
+At runtime, scripts switch cameras with `oxygen.scene:set_active_camera(node)`
 and contexts with `oxygen.input.activate_context` and `deactivate_context`
 ([where the game begins](../../../Oxygen.Engine/design/runtime/scene-instantiation.md#where-the-game-begins)).
 Editor panes keep their own navigation cameras and input.

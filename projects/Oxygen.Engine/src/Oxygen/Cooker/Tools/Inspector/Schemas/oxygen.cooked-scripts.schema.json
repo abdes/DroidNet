@@ -6,14 +6,22 @@
   "additionalProperties": false,
   "required": ["schema_version", "complete", "scripts"],
   "properties": {
-    "schema_version": { "const": 2 },
+    "schema_version": { "const": 3 },
     "complete": { "type": "boolean" },
     "scripts": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["virtual_path", "asset_key", "complete", "parameters"],
+        "required": [
+          "virtual_path",
+          "asset_key",
+          "complete",
+          "parameters",
+          "state",
+          "hears",
+          "says"
+        ],
         "if": { "properties": { "complete": { "const": false } } },
         "then": { "required": ["diagnostic"] },
         "properties": {
@@ -26,8 +34,24 @@
           "complete": { "type": "boolean" },
           "diagnostic": { "type": "string", "minLength": 1 },
           "parameters": {
+            "description": "What others set and the script reads.",
             "type": "array",
             "items": { "$ref": "#/definitions/parameter" }
+          },
+          "state": {
+            "description": "What the script sets and others read.",
+            "type": "array",
+            "items": { "$ref": "#/definitions/parameter" }
+          },
+          "hears": {
+            "description": "What others can tell the script.",
+            "type": "array",
+            "items": { "$ref": "#/definitions/message" }
+          },
+          "says": {
+            "description": "What the script tells about itself.",
+            "type": "array",
+            "items": { "$ref": "#/definitions/message" }
           }
         }
       }
@@ -39,6 +63,43 @@
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },
     "number": { "type": "number" },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "values"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "values": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/message_value" }
+        }
+      }
+    },
+    "message_value": {
+      "description": "Has the fields of a parameter. A required value has no default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "required"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": {
+          "enum": [
+            "bool",
+            "int32",
+            "float",
+            "string",
+            "vec2",
+            "vec3",
+            "vec4",
+            "asset",
+            "node"
+          ]
+        },
+        "required": { "type": "boolean" },
+        "default": {},
+        "asset_type": { "type": "integer", "minimum": 0, "maximum": 255 }
+      }
+    },
     "parameter": {
       "type": "object",
       "required": ["name", "type"],

@@ -554,14 +554,14 @@ assert(oxygen.events.listener_count("frame.start") == 1, "detached listener refs
   EXPECT_TRUE(result.ok) << result.message;
 }
 
-NOLINT_TEST_F(ScriptingModuleTest,
-  SelfDetachOrDestroyRejectsListenerRegistrationBeforeObserverSync)
+NOLINT_TEST_F(
+  ScriptingModuleTest, SelfRemovalRejectsListenerRegistrationBeforeObserverSync)
 {
   const auto kSelfRemovalHash = SlotTestHash(81);
   for (const auto destroy_node : { false, true }) {
     SCOPED_TRACE(destroy_node);
     auto module = MakeModule();
-    ASSERT_TRUE(AttachModule(module));
+    ASSERT_TRUE(AttachModuleThatEmits(module));
     auto result = module.ExecuteScript(ScriptExecutionRequest {
       .source_text = ScriptSourceText { R"lua(
 oxygen.events.on("frame.start", function()
@@ -572,8 +572,8 @@ end, { phase = "frame_start" })
     });
     ASSERT_TRUE(result.ok) << result.message;
     const auto* const removal = destroy_node
-      ? "assert(oxygen.scene.destroy_node(node), 'self destroy failed')"
-      : "assert(node:detach_scripting(), 'self detach failed')";
+      ? "assert(oxygen.scene:destroy(node))"
+      : "assert(self.script:remove())";
     const auto source = std::string(R"lua(
 local script = oxygen.script {}
 local registered = false
@@ -581,13 +581,13 @@ function script.on_scene_mutation(self, _dt)
   if registered then return end
   registered = true
   local node = self.node
-  oxygen.events.on("demo.self_remove", function()
+  oxygen.events.on("app.demo_self_remove", function()
 )lua") + removal
       + R"lua(
-    oxygen.events.on("demo.retired_registration", function() end, { phase = "frame_start" })
+    oxygen.events.on("app.demo_retired_registration", function() end, { phase = "frame_start" })
     _G.__retired_registration_succeeded = true
   end, { phase = "scene_mutation" })
-  oxygen.events.emit("demo.self_remove", nil, { phase = "scene_mutation" })
+  oxygen.events.test_emit("app.demo_self_remove", nil, { phase = "scene_mutation" })
 end
 return script
 )lua";
@@ -610,8 +610,8 @@ return script
     result = module.ExecuteScript(ScriptExecutionRequest {
       .source_text = ScriptSourceText { R"lua(
 assert(_G.__retired_registration_succeeded == nil)
-assert(oxygen.events.listener_count("demo.retired_registration") == 0)
-assert(oxygen.events.listener_count("demo.self_remove") == 0)
+assert(oxygen.events.listener_count("app.demo_retired_registration") == 0)
+assert(oxygen.events.listener_count("app.demo_self_remove") == 0)
 assert(oxygen.events.listener_count("frame.start") == 1, "global owner was retired")
 assert(_G.__global_after_self_remove == 1)
 )lua" },
@@ -627,7 +627,6 @@ NOLINT_TEST_F(ScriptingModuleTest,
 {
   const auto kExecutableHash = SlotTestHash(91);
   auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
   const auto executable = CompileSlotExecutable(R"lua(
 _G.__reattach_initializations = (_G.__reattach_initializations or 0) + 1
 local script = oxygen.script {}
@@ -637,13 +636,13 @@ function script.on_scene_mutation(_self, _dt)
   if _G.__reattached_same_executable then return end
   if registered then return end
   registered = true
-  oxygen.events.on("demo.self_reattach", function()
+  oxygen.events.on("app.demo_self_reattach", function()
     assert(oxygen.events.test_reattach_same_executable(), "native self-reattach failed")
     _G.__reattached_same_executable = true
-    oxygen.events.on("demo.revived_owner", function() end)
+    oxygen.events.on("app.demo_revived_owner", function() end)
     _G.__revived_owner = true
   end, { phase = "scene_mutation" })
-  oxygen.events.emit("demo.self_reattach", nil, { phase = "scene_mutation" })
+  oxygen.events.test_emit("app.demo_self_reattach", nil, { phase = "scene_mutation" })
 end
 return script
 )lua",
@@ -666,7 +665,8 @@ return script
     .executable = executable,
   });
   ASSERT_TRUE(
-    module.RegisterBindingPack(std::make_shared<ReattachBindingPack>(fixture)));
+    AttachModuleWith(module, std::make_shared<ReattachBindingPack>(fixture),
+      std::make_shared<EmitForTestsPack>()));
   engine::FrameContext frame;
   frame.SetScene(observer_ptr<Scene> { scene.get() });
   RunSlotHooks(module, frame);
@@ -687,8 +687,8 @@ return script
     .source_text = ScriptSourceText { R"lua(
 assert(_G.__reattached_same_executable == true)
 assert(_G.__revived_owner == nil)
-assert(oxygen.events.listener_count("demo.revived_owner") == 0)
-assert(oxygen.events.listener_count("demo.self_reattach") == 0)
+assert(oxygen.events.listener_count("app.demo_revived_owner") == 0)
+assert(oxygen.events.listener_count("app.demo_self_reattach") == 0)
 )lua" },
     .chunk_name = ScriptChunkName { "verify_component_incarnation_isolation" },
   });
@@ -704,7 +704,7 @@ assert(oxygen.events.listener_count("demo.self_reattach") == 0)
     .source_text = ScriptSourceText { R"lua(
 assert(_G.__reattach_initializations == 2, "new component did not initialize exactly once")
 assert(_G.__reattach_mutation_ticks == 3, "new component hooks remained quarantined")
-assert(oxygen.events.listener_count("demo.revived_owner") == 0)
+assert(oxygen.events.listener_count("app.demo_revived_owner") == 0)
 )lua" },
     .chunk_name
     = ScriptChunkName { "verify_same_executable_incarnation_recovery" },

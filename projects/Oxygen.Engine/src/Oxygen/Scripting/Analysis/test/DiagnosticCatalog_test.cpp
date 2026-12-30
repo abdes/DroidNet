@@ -39,6 +39,12 @@ namespace {
     DiagnosticCode::kInvalidAssetKind,
     DiagnosticCode::kInvalidRange,
     DiagnosticCode::kFieldTypeMismatch,
+    DiagnosticCode::kMessageWithoutFunction,
+    DiagnosticCode::kReservedMessageName,
+    DiagnosticCode::kReservedMember,
+    DiagnosticCode::kUndeclaredState,
+    DiagnosticCode::kWrongMessage,
+    DiagnosticCode::kNameOfNoScript,
     DiagnosticCode::kLintUnknown,
     DiagnosticCode::kLintUnknownGlobal,
     DiagnosticCode::kLintDeprecatedGlobal,
@@ -83,7 +89,9 @@ namespace {
     DiagnosticCode::kLoadFailed,
     DiagnosticCode::kAttachFailed,
     DiagnosticCode::kOverrideRejected,
+    DiagnosticCode::kStateDeclaredTwice,
     DiagnosticCode::kRuntimeError,
+    DiagnosticCode::kUnknownDeclaredName,
   });
 
 } // namespace

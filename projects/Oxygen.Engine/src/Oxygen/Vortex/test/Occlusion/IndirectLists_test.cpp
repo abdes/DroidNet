@@ -136,7 +136,6 @@ protected:
       // Both ways to have vertices.
       const auto is_indexed = static_cast<std::uint32_t>(rows.size() % 2U);
       rows.push_back({
-        .is_indexed = is_indexed,
         .index_count = is_indexed != 0U ? count : 0U,
         .vertex_count = is_indexed != 0U ? 0U : count,
       });

@@ -16,7 +16,6 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Core/Transforms/IsFinite.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
@@ -36,6 +35,7 @@
 #include <Oxygen/Vortex/ScenePrep/ShapeRows.h>
 #include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/MaterialRevision.h>
+#include <Oxygen/Vortex/Types/PassMask.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -139,19 +139,29 @@ auto ExtractionPreFilter(
       if (known != nullptr) {
         met.at(handle.Index()) = true;
       }
-      if (known != nullptr && known->look == shape.GetLookRevision()
-        && HasSamePlace(*known, shape)) {
+      const auto is_different = known == nullptr
+        || known->look != shape.GetLookRevision()
+        || !HasSamePlace(*known, shape);
+      const auto has_other_effects
+        = known != nullptr && known->effects != shape.GetEffectRevision();
+      if (!is_different && !has_other_effects) {
         return;
       }
       if (!IsUpdated(node, shape)) {
         outdated.some_wait = true;
         return;
       }
-      outdated.different.push_back({
+      const auto now = OutdatedShape {
         .handle = handle,
         .node = observer_ptr { &node },
         .shape = observer_ptr { &shape },
-      });
+      };
+      if (is_different) {
+        outdated.different.push_back(now);
+      }
+      if (has_other_effects) {
+        outdated.with_other_effects.push_back(now);
+      }
     });
   for (const auto& [known, was_met] : std::views::zip(by_node, met)) {
     if (known.node.IsValid() && !was_met) {
@@ -228,6 +238,7 @@ auto TransformResolveStage(const SceneFrame& frame,
     }
     prepared.Change(now.handle, [&](PreparedShape& known_now) -> void {
       known_now.look = shape.GetLookRevision();
+      known_now.effects = shape.GetEffectRevision();
       known_now.place = shape.GetPlaceRevision();
       known_now.start = shape.GetStartRevision();
       known_now.shown = IsShown(now);
@@ -298,6 +309,50 @@ auto UpdateLodInputs(const OutdatedShapes& outdated,
       scene::MakeLodBorders(
         now.shape->GetLodPolicy(), now.shape->EffectiveLodCount()));
   }
+}
+
+auto UpdateEffects(const std::span<const OutdatedShape> shapes,
+  const ShapeRows& rows, PreparedShapes& prepared, DrawRows& draws,
+  ChangedShapes& changed) -> std::vector<scene::NodeHandle>
+{
+  auto outdated = std::vector<scene::NodeHandle> {};
+  for (const auto& now : shapes) {
+    auto has_other_rows = false;
+    auto has_other_shadow = false;
+    prepared.Change(now.handle, [&](PreparedShape& known) -> void {
+      known.effects = now.shape->GetEffectRevision();
+      for (auto& lod : known.lods) {
+        for (const auto& draw : lod.draws) {
+          const auto& on_cpu = draws.At(draw.row.index);
+          const auto step = ShadowStepOf(on_cpu.effect.opacity);
+          const auto effect
+            = now.shape->GetSubmeshEffect(lod.lod, on_cpu.part.submesh);
+          if (!draws.ChangeEffect(draw.row.index, effect)) {
+            // Its draws are made anew, and tell of the shadow themselves.
+            lod.look = {};
+            has_other_rows = true;
+            continue;
+          }
+          has_other_shadow = has_other_shadow
+            || (on_cpu.passes.IsSet(PassMaskBit::kShadowCaster)
+              && ShadowStepOf(effect.opacity) != step);
+        }
+      }
+    });
+    if (has_other_rows) {
+      outdated.push_back(now.handle);
+    }
+    if (has_other_shadow) {
+      const auto index = prepared.Find(now.handle)->row.index;
+      const auto caster = CasterOf(rows.At(index));
+      changed.Add({
+        .index = index,
+        .caster_before = caster,
+        .caster_now = caster,
+      });
+    }
+  }
+  return outdated;
 }
 
 auto ReleaseGoneDraws(const std::span<const PreparedShape> gone,

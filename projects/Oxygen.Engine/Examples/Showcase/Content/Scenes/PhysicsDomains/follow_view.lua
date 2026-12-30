@@ -19,10 +19,8 @@ local script = oxygen.script {
   },
 }
 
-local input = oxygen.input
-local oxygen_math = oxygen.math
-local quat_from_euler_xyz = oxygen_math.quat_from_euler_xyz
-local vec3 = oxygen_math.vec3
+local quat_from_euler_xyz = oxygen.math.quat_from_euler_xyz
+local vec3 = vector.create
 
 local SENSITIVITY = 0.004
 local LOWEST, HIGHEST = 0.05, 1.3
@@ -35,10 +33,10 @@ local distance = 0.0
 -- In every frame, since the shell of the examples moves the active camera too: when
 -- a camera becomes the active one, and with a mouse button that was held before.
 local function place(self)
-  self.node:set_local_rotation(oxygen_math.quat_mul(
-    quat_from_euler_xyz(0.0, 0.0, yaw), quat_from_euler_xyz(pitch, 0.0, 0.0)))
-  self.params.camera:set_local_position(vec3(0.0, distance, 0.0))
-  self.params.camera:set_local_rotation(quat_from_euler_xyz(0.0, 0.0, 0.0))
+  self.node.local_rotation = quat_from_euler_xyz(0.0, 0.0, yaw)
+    * quat_from_euler_xyz(pitch, 0.0, 0.0)
+  self.params.camera.local_position = vec3(0.0, distance, 0.0)
+  self.params.camera.local_rotation = quat_from_euler_xyz(0.0, 0.0, 0.0)
 end
 
 function script.on_start(self)
@@ -47,17 +45,12 @@ function script.on_start(self)
 end
 
 function script.on_gameplay(self, _dt)
-  local look = input.value(self.params.look)
-  local zoom = input.value(self.params.zoom)
-  if look ~= nil then
-    if self.params.turns then
-      yaw = yaw - look.x * SENSITIVITY
-    end
-    pitch = math.clamp(pitch + look.y * SENSITIVITY, LOWEST, HIGHEST)
+  local look = self.params.look.value
+  if self.params.turns then
+    yaw = yaw - look.x * SENSITIVITY
   end
-  if zoom ~= nil then
-    distance = math.clamp(distance - zoom, NEAREST, FARTHEST)
-  end
+  pitch = math.clamp(pitch + look.y * SENSITIVITY, LOWEST, HIGHEST)
+  distance = math.clamp(distance - self.params.zoom.value, NEAREST, FARTHEST)
   place(self)
 end
 

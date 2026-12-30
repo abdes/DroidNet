@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Tower.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c14e-e446-7000-bdb0-41b6f4d2f4ff",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Stone",
+            "surface_id": "29751da0-ba56-a06b-67f5-ada76de08900"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "f6ff0be8-91a1-7829-8ac8-50944de3ad0d"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "a6c75517-0d88-9328-c74f-e7a1f7464040"
+          }
+        ],
+        "geometry_asset_key": "29d0d6a5-1038-e6d0-98fe-5a6c56ab2e20",
+        "layout_revision": "6b848090463804f1bebb11008e24b26877ae578d22e8c029ae5b91d3c2ed34ae",
+        "source_geometry_anchor": "Base",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "ad7080d6-3f34-1b2c-e966-eb8fe2da2fc2",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "29751da0-ba56-a06b-67f5-ada76de08900"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "9c3fb31c-344b-579e-8e98-f64bc89947b9",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "a6c75517-0d88-9328-c74f-e7a1f7464040"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "12d37b43-5d0f-9338-3558-7d95ff1a93c6",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "f6ff0be8-91a1-7829-8ac8-50944de3ad0d"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Flame",
+            "surface_id": "fc9bf17b-0d65-46c5-8004-c252b419304a"
+          },
+          {
+            "declaration_key": "Slate",
+            "surface_id": "060d1434-8f68-770f-29f5-7b46c17653ce"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "e91dd74c-f424-e748-c99e-b1e754a2ab12"
+          }
+        ],
+        "geometry_asset_key": "6f713470-5ef3-c940-20ef-11dcdce46916",
+        "layout_revision": "d592a20ef4ba84743180054a640e664ac7ff57bdb7ce621f91de38e148195ae8",
+        "source_geometry_anchor": "Crown",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "9c3fb31c-344b-579e-8e98-f64bc89947b9",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "e91dd74c-f424-e748-c99e-b1e754a2ab12"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "337d2f24-993b-5e35-65e7-88fa7b5f91a2",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Slate",
+            "surface_id": "060d1434-8f68-770f-29f5-7b46c17653ce"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "3347ea6e-6bd2-5f91-2ef2-bd1148fdfb22",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Flame",
+            "surface_id": "fc9bf17b-0d65-46c5-8004-c252b419304a"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Crystal",
+            "surface_id": "e822978e-d3b3-b9b8-7ef1-4a0c72db5ef6"
+          }
+        ],
+        "geometry_asset_key": "ac17f7d9-01b7-5a8b-c6ef-ba8876b1f545",
+        "layout_revision": "f43f90653df4b709fddd9b6c65bf2d3b6b8eb48b02599776919398550248f544",
+        "source_geometry_anchor": "Head",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "3b3d18bf-fc28-1ae0-2b30-64a228459924",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Crystal",
+            "surface_id": "e822978e-d3b3-b9b8-7ef1-4a0c72db5ef6"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Tower",
+      "node_id": "0cead0a4-bde6-e814-95f3-75c21514bdf2"
+    },
+    {
+      "anchor": "Tower/Base",
+      "node_id": "87325700-52fa-17c7-7be1-5a670ec2bd04"
+    },
+    {
+      "anchor": "Tower/Crown",
+      "node_id": "ca0900bd-8d88-0a66-6d53-c6a82571177a"
+    },
+    {
+      "anchor": "Tower/Head",
+      "node_id": "bf40e8b7-ba7d-f2d5-2f4b-b44fbc0e1960"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 181808,
+    "sha256": "f12f60dbfe8a01b92638b00dd236ec53f8d6ea17a212622c4178597fb6e17f55",
+    "files": []
+  }
+}

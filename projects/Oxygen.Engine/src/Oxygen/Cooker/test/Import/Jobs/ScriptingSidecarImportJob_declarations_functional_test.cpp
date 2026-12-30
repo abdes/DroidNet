@@ -123,6 +123,48 @@ namespace {
     EXPECT_EQ(diagnostic->json_pointer, "/bindings/0/params/0/key");
   }
 
+  //! A state belongs to one script of a node: two that declare the same one
+  //! cannot be on it, and can be on two nodes.
+  NOLINT_TEST_F(ScriptingSidecarDeclarationsTest, StateBelongsToOneScript)
+  {
+    const ScopedTempDir temp;
+    const auto cooked_root = temp.Path() / "sidecar_state";
+    const auto cooked = CookSceneWithScript({
+      .cooked_root = cooked_root,
+      .script_text = "local Script = oxygen.script {\n"
+                     "  state = { health = oxygen.param.float {} },\n"
+                     "}\nreturn Script\n",
+      .script_file_name = "declared.luau",
+    });
+    ASSERT_HAS_VALUE(cooked.scene);
+    ASSERT_HAS_VALUE(cooked.script);
+    const auto binding = [&](const std::string_view slot) -> auto {
+      return SidecarBindingSpec {
+        .node_index = 0,
+        .slot_id = std::string(slot),
+        .script_virtual_path = SpellReference(
+          cooked.scene->virtual_path, cooked.script->virtual_path),
+        .execution_order = std::nullopt,
+        .params = nullptr,
+      };
+    };
+    const auto sidecar = cooked_root / "input" / "state.json";
+    WriteText(sidecar,
+      MakeSidecarPayload(
+        std::vector { binding(kMainSlotId), binding(kAuxSlotId) }));
+
+    const auto report = Submit(MakeSidecarRequest({
+      .source_path = sidecar,
+      .cooked_root = cooked_root,
+      .scene_virtual_path = cooked.scene->virtual_path,
+    }));
+
+    EXPECT_FALSE(report.success);
+    const auto diagnostic = FindDiagnostic(report, "script.S0605");
+    ASSERT_HAS_VALUE(diagnostic);
+    EXPECT_NE(diagnostic->message.find("health"), std::string::npos);
+  }
+
   //! An override whose type differs from the declaration fails at its type.
   NOLINT_TEST_F(ScriptingSidecarDeclarationsTest, TypeMismatchIsRejected)
   {

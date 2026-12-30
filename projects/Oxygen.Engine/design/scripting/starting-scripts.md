@@ -3,7 +3,7 @@
 - **Purpose:** How the scripts of a loaded scene get ready to run.
 - **Status:** Partly built. Where the code departs from this page,
   [the last section of the design](#what-is-not-so-yet) says so.
-- **Reviewed:** 2026-12-23
+- **Reviewed:** 2026-12-29
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
 [Terms](#terms) · [Design](#design) · [Decisions](#decisions) ·
@@ -79,12 +79,13 @@ flowchart LR
 
 ### Parts
 
-| Part                                                                                | It decides                                                          | It refuses to                |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------- |
-| [Scene attachment](../../src/Oxygen/Scripting/Attachment/SceneScriptAttachment.h)   | Which slots a node gets, with which values, and what became of each | Create nodes, or load assets |
-| [Resolver](../content/script-asset.md#choosing-what-runs)                           | Whether file, bytecode or text is taken                             | Compile                      |
-| [Compilation service](../../src/Oxygen/Engine/Scripting/ScriptCompilationService.h) | When something is compiled, and whether it has to be                | Know Lua, or a scene         |
-| [Luau compiler](../../src/Oxygen/Scripting/Compilers/LuauScriptCompiler.h)          | The bytecode, or the errors                                         | Know who asked               |
+| Part                                                                                | It decides                                                                                       | It refuses to                |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------- |
+| [Scene attachment](../../src/Oxygen/Scripting/Attachment/SceneScriptAttachment.h)   | Which slots a node gets, with which values, and what became of each                              | Create nodes, or load assets |
+| [Slot code](../../src/Oxygen/Scripting/Attachment/SlotCodeProvider.h)               | How a slot gets its code, also one that [a script adds](scene-scripting-api.md#scripts-on-nodes) | Mark a slot as failed        |
+| [Resolver](../content/script-asset.md#choosing-what-runs)                           | Whether file, bytecode or text is taken                                                          | Compile                      |
+| [Compilation service](../../src/Oxygen/Engine/Scripting/ScriptCompilationService.h) | When something is compiled, and whether it has to be                                             | Know Lua, or a scene         |
+| [Luau compiler](../../src/Oxygen/Scripting/Compilers/LuauScriptCompiler.h)          | The bytecode, or the errors                                                                      | Know who asked               |
 
 Whoever makes the nodes calls the attachment, after all nodes are there. The
 scripts are loaded by then, because the scene depends on them.

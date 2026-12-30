@@ -23,12 +23,11 @@ local script = oxygen.script {
   },
 }
 
-local omath = oxygen.math
 
 function script.on_start(self)
   self.frame_index = 0
-  self.base_position = self.node:get_local_position()
-  self.base_rotation = self.node:get_local_rotation()
+  self.base_position = self.node.local_position
+  self.base_rotation = self.node.local_rotation
 end
 
 function script.on_gameplay(self, _dt_seconds)
@@ -47,12 +46,12 @@ function script.on_gameplay(self, _dt_seconds)
   local height_angle = params.vertical_phase_radians
     + (motion_time * params.sweep_speed_radians * params.vertical_speed_ratio)
 
-  local local_offset = omath.vec3(
+  local local_offset = vector.create(
     params.lateral_amplitude * math.sin(orbit_angle),
     params.depth_amplitude * (math.cos(orbit_angle) - 1.0),
     params.height_amplitude * math.sin(height_angle))
-  self.node:set_local_position(self.base_position + local_offset)
-  self.node:set_local_rotation(self.base_rotation)
+  self.node.local_position = self.base_position + local_offset
+  self.node.local_rotation = self.base_rotation
 end
 
 return script

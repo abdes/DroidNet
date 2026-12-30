@@ -53,6 +53,17 @@ units:
   - { id: per-metre, abbreviation: 1/m, name: per metre }
   - { id: f-number, abbreviation: f/, name: f-number }
   - { id: multiplier, abbreviation: x, name: multiplier }
+  # Units that only console variables have so far.
+  - { id: kilometre, abbreviation: km, name: kilometres }
+  - { id: millisecond, abbreviation: ms, name: milliseconds }
+  - { id: mebibyte, abbreviation: MiB, name: mebibytes }
+  - { id: pixel, abbreviation: px, name: pixels }
+  - { id: frame-per-second, abbreviation: fps, name: frames per second }
+  - {
+      id: metre-per-second-squared,
+      abbreviation: m/s²,
+      name: metres per second squared,
+    }
 
 # Enumerations with their wire values. Node flag source modes: Inherit takes
 # the parent's resolved value, the others are local values.

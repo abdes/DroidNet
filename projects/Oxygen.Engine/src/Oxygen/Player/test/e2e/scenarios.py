@@ -692,6 +692,75 @@ def states(player: RemotePlayer) -> list[str]:
     ]
 
 
+# -- Scripts ----------------------------------------------------------------
+
+
+def play_scripts(player: RemotePlayer, check: Check) -> None:
+    begin(player)
+    listed = player.data("scripting.list", frames=10)
+    names = [entry["script"] for entry in listed["scripts"]]
+    check(
+        f"the scripts of the scene: {names}, {listed['ms_per_frame']:.3f} ms a frame",
+        listed["count"] == 1 and listed["scripts"][0]["state"] == "running",
+    )
+    node = listed["scripts"][0]["node"]
+
+    lines = len(player.script_lines())
+    restarted = player.data("scripting.restart", node=node)
+    wait_for(lambda: len(player.script_lines()) > lines, "the script starts again")
+    check(
+        f"the script of {node} starts anew",
+        [entry["node"] for entry in restarted] == [node]
+        and player.script_lines()[lines:] == ["ready"],
+    )
+
+    player.call("input.event", type="key", key="T", state="pressed")
+    player.call("input.event", type="key", key="T", state="released")
+    profile = player.data("scripting.profile", frames=30)
+    hot = profile["lines"][0]
+    check(
+        f"most time goes to line {hot['line']} of {hot['script']}",
+        profile["ms_per_frame"] > 0 and bool(profile["api_calls"]),
+    )
+    memory = player.data("scripting.memory", collect=True)
+    check(
+        f"scripts hold {memory['bytes'] // 1024} KiB",
+        0 < sum(entry["bytes"] for entry in memory["scripts"]) <= memory["bytes"],
+    )
+
+    found = player.data("scripting.api", text="quat_normalize")["found"]
+    check(
+        f"the script API is searched: {found[0]['name']}{found[0]['type']}",
+        found[0]["name"] == "oxygen.math.quat_normalize" and "comment" in found[0],
+    )
+    refused = player.refusal("scripting.api", text="xyzzy")
+    check(f"and has no {reason(refused)}", refused_with(refused, COMMAND_FAILED))
+
+    since = player.events("log")[1]
+    player.call(
+        "scripting.trace", function="math.normalize_angle_deg", seconds=5, lines=3
+    )
+    player.call(
+        "scripting.run",
+        text='oxygen.log.info("[validation] " .. oxygen.math.normalize_angle_deg(0))',
+    )
+    player.call("scripting.trace")
+    logged = [event["data"]["text"] for event in player.events("log", since=since)[0]]
+    check(
+        "code runs, and the trace shows its call",
+        player.script_lines()[-1] == "0"
+        and any("oxygen.math.normalize_angle_deg(0)" in text for text in logged),
+    )
+    is_told = all(
+        player.refusal(method, **values) is None
+        for method, values in (
+            ("scripting.inspect", {"node": node}),
+            ("scripting.events", {}),
+        )
+    )
+    check("a script and the events can be looked into", is_told)
+
+
 # -- Captures ---------------------------------------------------------------
 
 
@@ -809,6 +878,7 @@ SCENARIOS = (
     Scenario("variables", ("The grid appears.",), play_variables),
     Scenario("connection", ("Nothing moves.",), play_connection),
     Scenario("statistics", ("Nothing moves.",), play_statistics),
+    Scenario("scripts", ("The cube turns.",), play_scripts),
     Scenario(
         "captures",
         (

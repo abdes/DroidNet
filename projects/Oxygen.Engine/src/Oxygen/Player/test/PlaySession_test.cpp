@@ -27,6 +27,7 @@
 #include <Oxygen/Control/EventLog.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Engine/AsyncEngine.h>
+#include <Oxygen/Graphics/Common/BackendModule.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RunHost.h>
 #include <Oxygen/OxCo/Algorithms.h>
@@ -128,6 +129,7 @@ protected:
       = ScopedLogCapture { "PlaySessionTest", loguru::Verbosity_WARNING };
     auto config = HostConfig {};
     config.platform.headless = true;
+    config.backend = oxygen::graphics::BackendType::kHeadless;
     config.engine.application.name = "Player";
     config.engine.enable_asset_loader = true;
     // A story that does not end is over after a while.

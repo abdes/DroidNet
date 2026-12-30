@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -32,7 +33,6 @@
 #include <Oxygen/Vortex/ScenePrep/ViewStages.h>
 #include <Oxygen/Vortex/Types/ChangedShapes.h>
 #include <Oxygen/Vortex/Types/DrawIndex.h>
-#include <Oxygen/Vortex/Types/Generated.DrawContracts.h>
 #include <Oxygen/Vortex/Types/ShapeIndex.h>
 
 namespace oxygen::vortex::sceneprep {
@@ -90,15 +90,24 @@ auto PreparedScene::Prepare(const frame::SequenceNumber frame,
     *frame_, outdated, changed_last, prepared_, shapes_, changed_);
   UpdateLodInputs(outdated, prepared_, shapes_, lod_inputs_);
   ReleaseGoneDraws(outdated.gone, draws_, bins_);
-  outdated_draws_.append_range(DrawsPreFilter(FindShapesToCompare(outdated),
-    shapes_, content_.meshes->Meshes(), content_.materials->Materials(),
-    prepared_, bins_, changed_));
+  const auto with_other_rows = UpdateEffects(
+    outdated.with_other_effects, shapes_, prepared_, draws_, changed_);
+  auto to_compare = FindShapesToCompare(outdated);
+  for (const auto& node : with_other_rows) {
+    if (!std::ranges::contains(to_compare, node)) {
+      to_compare.push_back(node);
+    }
+  }
+  outdated_draws_.append_range(
+    DrawsPreFilter(to_compare, shapes_, content_.meshes->Meshes(),
+      content_.materials->Materials(), prepared_, bins_, changed_));
 }
 
 auto PreparedScene::FindOutdated(const scene::Scene& scene) -> OutdatedShapes
 {
   const auto now = SceneRevisions {
     .looks = scene.GetLookRevision(),
+    .effects = scene.GetEffectRevision(),
     .places = scene.GetPlaceRevision(),
     .starts = scene.GetStartRevision(),
   };
@@ -204,8 +213,8 @@ auto PreparedScene::SendChanges(RowWritePass& row_write_pass) -> bool
   }
   sent_shape_bytes_ += writes_.size() * sizeof(PlaceWrite);
   writes_.clear();
-  sent_draw_bytes_ += (draws_.UnsentCount() * sizeof(DrawRow))
-    + (bins_.UnsentCount() * sizeof(DrawIndex));
+  sent_draw_bytes_
+    += draws_.UnsentBytes() + (bins_.UnsentCount() * sizeof(DrawIndex));
   draws_.OnSent();
   bins_.OnSent();
   for (auto& [_, view] : views_) {
@@ -269,7 +278,8 @@ auto PreparedScene::GetDrawStats() const -> resources::ResidencyStats
   return {
     .ready = static_cast<std::size_t>(added - released) - coming,
     .coming = coming,
-    .bytes = draws_.OnGpu().GetSize() + bins_.GetSize(),
+    .bytes = draws_.OnGpu().GetSize() + draws_.EffectsOnGpu().GetSize()
+      + bins_.GetSize(),
     .most = draws_.RowCount(),
     .added = added,
     .evicted = released,

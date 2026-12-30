@@ -36,6 +36,10 @@ using RegisterModules = std::function<void(AsyncEngine&, HostContext&)>;
  then the application's modules; stops the engine when the last window
  closes; tears everything down in reverse order.
 
+ `config.lifetime` lets another thread end the program, and tells when it has
+ started and when it ends. A program that is stopped while it starts registers
+ nothing more, and ends with `EXIT_SUCCESS`.
+
  Exceptions, including those thrown by `register_modules`, are logged and
  turned into `EXIT_FAILURE`.
 

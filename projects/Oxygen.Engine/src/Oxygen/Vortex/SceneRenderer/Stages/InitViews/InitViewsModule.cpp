@@ -391,6 +391,7 @@ auto InitViewsModule::PublishDraws(sceneprep::PreparedScene& scene) -> void
 
     frame.bindless_shape_rows_slot = scene.Shapes().OnGpu().GetSrv();
     frame.bindless_draw_rows_slot = draws.OnGpu().GetSrv();
+    frame.bindless_effect_rows_slot = draws.EffectsOnGpu().GetSrv();
     frame.bindless_shown_lods_slot = shown.lods_on_gpu.OnGpu().GetSrv();
     frame.bindless_material_shading_slot
       = materials.GetMaterialShadingSrvIndex();

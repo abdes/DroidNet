@@ -15,7 +15,8 @@
 
 #include <Oxygen/Cooker/Import/ImportDiagnostics.h>
 #include <Oxygen/Cooker/api_export.h>
-#include <Oxygen/Scripting/Analysis/ScriptAnalyzer.h>
+#include <Oxygen/Data/ScriptAsset.h>
+#include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 
 namespace oxygen::content::import {
 
@@ -23,11 +24,11 @@ namespace oxygen::content::import {
 OXGN_COOK_NDAPI auto ToImportSeverity(scripting::DiagnosticSeverity severity)
   -> ImportSeverity;
 
-//! Reads the parameter declarations of a script's source; no cooked output.
+//! Reads the declarations of a script's source; no cooked output.
 /*!
  Reports every analysis diagnostic as `script.<code>`, with the severity the
- analyzer gave it, and refuses a script that has errors or declares a
- parameter a descriptor cannot encode (`script.asset.declaration_unencodable`).
+ analyzer gave it, and refuses a script that has errors or declares what a
+ descriptor cannot encode (`script.asset.declaration_unencodable`).
  The diagnostics are not located in a JSON document: the analyzer's own spans
  are in their messages.
 
@@ -42,6 +43,6 @@ OXGN_COOK_NDAPI auto AnalyzeScriptDeclarations(
   std::span<const std::byte> source, std::string_view source_name,
   const std::filesystem::path& source_path,
   std::vector<ImportDiagnostic>& diagnostics)
-  -> std::optional<std::vector<scripting::ScriptParamDeclaration>>;
+  -> std::optional<data::ScriptDeclarations>;
 
 } // namespace oxygen::content::import

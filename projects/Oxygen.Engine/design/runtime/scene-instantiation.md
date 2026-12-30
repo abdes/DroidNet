@@ -155,7 +155,7 @@ reported, because "first" changes when somebody adds a node.
 The scene also lists the input contexts that work from the first moment. This
 list is the only way in which a context starts by itself. Scripts turn others on
 and off, with
-[`activate_context` and `deactivate_context`](../../src/Oxygen/Scripting/Bindings/Packs/Input/InputBindings.cpp).
+[`activate()` and `deactivate()`](../scripting/input-scripting-api.md#sets-of-keys).
 
 They are given to the host and not to the input, because the scene is still
 behind the curtain, and the one that is shown has the keys. The
@@ -300,5 +300,5 @@ node ([live instances](live-instances.md)). All codes are in `issue_codes` of
 the [header](../../src/Oxygen/SceneInstantiation/SceneInstantiation.h), and in
 `CompositionIssueCode` of the [composition](scene-composition.md).
 
-In a script, `oxygen.scene.active_camera()` returns the active camera, and
-`oxygen.scene.set_active_camera(node)` returns whether it could be set.
+In a script, `oxygen.scene.active_camera` is the active camera, and
+`oxygen.scene:set_active_camera(node)` returns whether it could be set.

@@ -184,7 +184,7 @@ if ($process.ExitCode -ne 0) {
   throw "RenderScene exited with code $($process.ExitCode). See log: $benchmarkLogPath"
 }
 
-$sceneBuilds = @(Select-String -Path $stderrPath -Pattern 'RenderScene: Scene build staged successfully')
+$sceneBuilds = @(Select-String -Path $stderrPath -Pattern 'SceneDemo: Scene build staged successfully')
 $benchmarkWindowStart = 0
 if ($sceneBuilds.Count -gt 0) {
   $benchmarkWindowStart = $sceneBuilds[-1].LineNumber

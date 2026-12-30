@@ -31,6 +31,7 @@
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNodeImpl.h>
 #include <Oxygen/Scene/Types/Flags.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 #include <Oxygen/Vortex/Resources/DrawPasses.h>
 #include <Oxygen/Vortex/Resources/GeometryResidency.h>
 #include <Oxygen/Vortex/Resources/MaterialResidency.h>
@@ -141,7 +142,6 @@ namespace {
       .first_index = is_indexed ? view.FirstIndex() : 0U,
       .base_vertex
       = is_indexed ? static_cast<std::int32_t>(view.FirstVertex()) : 0,
-      .is_indexed = is_indexed ? 1U : 0U,
       .index_count = index_count,
       .vertex_count = is_indexed ? 0U : view.VertexCount(),
       .material_index = part.material.get(),
@@ -159,18 +159,19 @@ namespace {
   //! Writes the row of a draw. It is the one that the draw had before, if any,
   //! which is then taken out of `last`.
   auto WriteRow(const DrawPart& part, const DrawRow& row,
-    std::vector<PreparedDraw>& last, DrawRows& draws) -> DrawHandle
+    const scene::SurfaceEffect& effect, std::vector<PreparedDraw>& last,
+    DrawRows& draws) -> DrawHandle
   {
     const auto known
       = std::ranges::find_if(last, [&](const PreparedDraw& was) -> bool {
           return draws.At(was.row.index).part == part;
         });
     if (known == last.end()) {
-      return draws.Add(part, row);
+      return draws.Add(part, row, effect);
     }
     const auto handle = known->row;
     last.erase(known);
-    draws.Write(handle.index, row);
+    draws.Write(handle.index, row, effect);
     return handle;
   }
 
@@ -344,12 +345,14 @@ auto EmitPerVisibleSubmesh(const ResolvedMesh& mesh,
       // Its values are impossible, so shaders have no row to read.
       continue;
     }
+    const auto effect = mesh.look->GetSubmeshEffect(mesh.lod, submesh);
     const auto traits = resources::DrawTraits {
       .casts_shadows = flags.GetEffectiveValue(kCastsShadows)
         && mesh.look->SubmeshCastsShadows(mesh.lod, submesh),
       .receives_shadows = flags.GetEffectiveValue(kReceivesShadows),
       .mirrored = shape->mirrored,
       .is_static = flags.GetEffectiveValue(kStatic),
+      .dissolves = effect.Dissolves(),
     };
     const auto part = PartLook {
       .submesh = submesh,
@@ -370,7 +373,7 @@ auto EmitPerVisibleSubmesh(const ResolvedMesh& mesh,
           .submesh = submesh,
           .view = data::MeshViewIndex { i },
         },
-        MakeRow(mesh, part, views[i]), last, draws);
+        MakeRow(mesh, part, views[i]), effect, last, draws);
       bins.Remove(row.index);
       bins.Add(row.index, BinOf(part.passes));
       made.draws.push_back(

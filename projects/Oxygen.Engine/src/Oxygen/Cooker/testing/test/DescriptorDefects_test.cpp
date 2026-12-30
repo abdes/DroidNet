@@ -1055,21 +1055,21 @@ NOLINT_TEST(DescriptorDefectsTest, ScriptDefects)
       {
         .name = "declaration_size",
         .damage = EditedScript([](scripting::ScriptAssetDesc& desc) -> void {
-          desc.params.entry_size += 1U;
+          desc.declarations.entry_size += 1U;
         }),
         .defect = CookedDefect::kWrongRowSize,
       },
       {
         .name = "declarations_inside_the_record",
         .damage = EditedScript([](scripting::ScriptAssetDesc& desc) -> void {
-          desc.params.offset = 1U;
+          desc.declarations.offset = 1U;
         }),
         .defect = CookedDefect::kOutOfBounds,
       },
       {
         .name = "no_declarations_at_an_offset",
         .damage = EditedScript([](scripting::ScriptAssetDesc& desc) -> void {
-          desc.params.count = 0U;
+          desc.declarations.count = 0U;
         }),
         .defect = CookedDefect::kInconsistent,
       },

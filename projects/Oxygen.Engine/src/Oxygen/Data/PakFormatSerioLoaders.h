@@ -57,6 +57,16 @@ inline auto Load(AnyReader& reader,
 }
 
 inline auto Load(AnyReader& reader,
+  data::pak::scripting::ScriptDeclarationRecord& record) -> Result<void>
+{
+  CHECK_RESULT(LoadRecord(reader, record));
+  if (!data::pak::scripting::IsValidScriptDeclaration(record)) {
+    return ::oxygen::Err(std::errc::invalid_argument);
+  }
+  return {};
+}
+
+inline auto Load(AnyReader& reader,
   data::pak::scripting::ScriptParamOverrideRecord& record) -> Result<void>
 {
   CHECK_RESULT(LoadRecord(reader, record));

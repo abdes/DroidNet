@@ -3,7 +3,7 @@
 -- each lane, away from the camera and back, on the imported policy. Beside each lane
 -- stand one instance fixed to each LOD: green LOD 1, yellow LOD 2, red LOD 3.
 --
--- At the start it checks the imported geometry through the renderable API: three LODs
+-- At the start it checks the imported geometry through the script API: three LODs
 -- that bind the file's two materials, and the imported policy. Results are logged as
 -- `[model-lods] PASS|FAIL`.
 
@@ -30,7 +30,6 @@ local script = oxygen.script {
   },
 }
 
-local assets = oxygen.assets
 local log = oxygen.log
 local omath = oxygen.math
 
@@ -60,19 +59,11 @@ local function check(ok, what)
   end
 end
 
-local function guid_of(value)
-  if value == nil or type(value) == "string" then
-    return value
-  end
-  return value:guid()
-end
-
 local function fix_policies(p)
   for _, label in ipairs(LABELS) do
     for lod = 1, LOD_COUNT do
       local name = label .. "_lod" .. lod
-      check(p[name]:renderable_set_lod_policy_override(
-        { kind = "fixed", index = lod }), "fix " .. name)
+      p[name].lod_policy = { kind = "fixed", index = lod }
     end
   end
 end
@@ -81,17 +72,12 @@ end
 local function check_bindings(p)
   for _, label in ipairs(CHECKED_LABELS) do
     local node = p[label .. "_default"]
-    for lod = 1, LOD_COUNT do
-      for submesh, material in ipairs({ "mat1", "mat2" }) do
-        local expected = guid_of(assets.get_material(p[label .. "_" .. material]))
-        check(expected ~= nil
-            and guid_of(node:renderable_resolve_submesh_material(lod, submesh))
-              == expected,
-          string.format("%s LOD %d submesh %d binds %s", label, lod, submesh,
-            material))
-      end
+    check(node.lod_count == LOD_COUNT, label .. " has three LODs")
+    for _, material in ipairs({ "mat1", "mat2" }) do
+      check(#node:surfaces(p[label .. "_" .. material]):all() > 0,
+        string.format("%s binds %s", label, material))
     end
-    check(node:renderable_get_lod_policy().kind == "screen_space_error",
+    check(node.lod_policy.kind == "screen_space_error",
       label .. " has the imported LOD policy")
   end
 end
@@ -106,8 +92,8 @@ local function ride(self, dt)
     self.ride_seconds * SPIN_RADIANS_PER_SECOND)
   for _, label in ipairs(LABELS) do
     local node = self.params[label .. "_default"]
-    node:set_local_position(omath.vec3(LANE_X[label], y, RIDE_HOVER))
-    node:set_local_rotation(spin)
+    node.local_position = vector.create(LANE_X[label], y, RIDE_HOVER)
+    node.local_rotation = spin
   end
 end
 
@@ -116,10 +102,7 @@ local function color_fixed_lods(p)
   for _, label in ipairs(LABELS) do
     for lod = 1, LOD_COUNT do
       local node = p[label .. "_lod" .. lod]
-      local color = assets.get_material(p["color_lod" .. lod])
-      for _, surface in ipairs(node:renderable_get_surface_ids() or {}) do
-        node:renderable_set_material_override(surface, color)
-      end
+      node:surfaces().material = p["color_lod" .. lod]
     end
   end
 end

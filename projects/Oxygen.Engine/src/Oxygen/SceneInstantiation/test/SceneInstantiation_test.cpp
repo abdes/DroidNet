@@ -195,8 +195,8 @@ namespace {
       scripts_.insert_or_assign(key,
         std::make_shared<data::ScriptAsset>(key,
           data::pak::scripting::ScriptAssetDesc {},
-          data::ScriptParameters {
-            { std::string { "target" }, data::ScriptNodeParam {} },
+          data::ScriptDeclarations {
+            .params = { { "target", data::ScriptNodeParam {} } },
           }));
     }
 

@@ -106,30 +106,29 @@ public:
   //! The type of the value it holds, which selects the `GetAs` type.
   [[nodiscard]] auto GetType() const noexcept -> ActionValueType
   {
-    return std::visit(
-      [](const auto& cur) noexcept -> ActionValueType {
-        using T = std::remove_cvref_t<decltype(cur)>;
-        if constexpr (std::is_same_v<T, bool>) {
-          return ActionValueType::kBool;
-        } else if constexpr (std::is_same_v<T, Axis1D>) {
-          return ActionValueType::kAxis1D;
-        } else /* Axis2D */ {
-          return ActionValueType::kAxis2D;
-        }
-      },
-      value_);
+    if (std::holds_alternative<bool>(value_)) {
+      return ActionValueType::kBool;
+    }
+    return std::holds_alternative<Axis1D>(value_) ? ActionValueType::kAxis1D
+                                                  : ActionValueType::kAxis2D;
   }
+
+  //! Whether a component is at the threshold or beyond it. What is zero is
+  //! never actuated.
   [[nodiscard]] auto IsActuated(float threshold) const -> bool
   {
+    const auto reaches = [threshold](const float component) -> bool {
+      return component != 0.0F && std::abs(component) >= threshold;
+    };
     return std::visit(
       [&](const auto& cur) noexcept -> bool {
         using T = std::remove_cvref_t<decltype(cur)>;
         if constexpr (std::is_same_v<T, bool>) {
-          return static_cast<float>(cur) > threshold;
+          return reaches(cur ? 1.0F : 0.0F);
         } else if constexpr (std::is_same_v<T, Axis1D>) {
-          return std::abs(cur.x) > threshold;
+          return reaches(cur.x);
         } else /* Axis2D */ {
-          return (std::abs(cur.x) > threshold) || (std::abs(cur.y) > threshold);
+          return reaches(cur.x) || reaches(cur.y);
         }
       },
       value_);

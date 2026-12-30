@@ -393,13 +393,14 @@ It goes over what waits, nodes near a root first:
    places.
 3. **Revisions:**
 
-| Revision of                           | Takes the next number when it is new, or when                                                               |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| The look of a shape                   | `LookChange` was noted, or it came out differently whether it is visible, static, casts or receives shadows |
-| The place of a shape                  | Its place in the world came out differently, also because a node above it was moved                         |
-| Where a shape or a camera starts anew | It was teleported, or a node above it that it follows (S18)                                                 |
-| A light                               | `LightChange` was noted, or its place, whether it is visible, or casts shadows came out differently         |
-| An environment system                 | `EnvironmentChange` was noted for it. The scene keeps this number, also when the system is gone             |
+| Revision of                               | Takes the next number when it is new, or when                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| The look of a shape                       | `LookChange` was noted, or it came out differently whether it is visible, static, casts or receives shadows               |
+| The effects over the materials of a shape | `EffectChange` was noted. They have a number of their own, since they can change in each frame and nothing else with them |
+| The place of a shape                      | Its place in the world came out differently, also because a node above it was moved                                       |
+| Where a shape or a camera starts anew     | It was teleported, or a node above it that it follows (S18)                                                               |
+| A light                                   | `LightChange` was noted, or its place, whether it is visible, or casts shadows came out differently                       |
+| An environment system                     | `EnvironmentChange` was noted for it. The scene keeps this number, also when the system is gone                           |
 
 - **It counts what came out, and not what was tried.** A place is compared with
   the one of the last update, bit by bit. A crate that is set to the place where
@@ -418,11 +419,11 @@ It goes over what waits, nodes near a root first:
 - **A camera has no start revision** until it starts anew for the first time.
   The scene notes nothing of a camera that comes, and whoever keeps pictures of
   a camera knows which one it is.
-- **There is one more revision for all looks, for all places, for all that start
-  anew, and for all lights of each kind** in the scene. It takes the next number
-  when one of them did, or when one is gone. Whoever keeps something for the
-  whole scene looks at this one first. When it is the same, there is nothing to
-  compare.
+- **There is one more revision for all looks, for all effects, for all places,
+  for all that start anew, and for all lights of each kind** in the scene. It
+  takes the next number when one of them did, or when one is gone. Whoever keeps
+  something for the whole scene looks at this one first. When it is the same,
+  there is nothing to compare.
 - **When a shape or light was detached** before the update, there is nothing to
   count on, only the revision for all. One that is attached in its place is new.
 - **What only the update finds** also has its event: `OnLightChanged` for a

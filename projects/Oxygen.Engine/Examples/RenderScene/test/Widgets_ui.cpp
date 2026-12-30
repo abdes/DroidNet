@@ -215,13 +215,13 @@ auto MainModule::RegisterEmptySceneUiTest(ImGuiTestEngine* engine) -> void
     test->TestFunc = [](ImGuiTestContext* ctx) -> void {
       auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
       for (unsigned wait = 0U;
-        wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+        wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
         ++wait) {
         ctx->Yield();
       }
-      IM_CHECK(app.current_scene_key_ && !app.active_scene_load_key_);
-      IM_CHECK(app.active_scene_asset_pin_);
-      IM_CHECK(app.active_scene_asset_pin_->GetNodes().empty());
+      IM_CHECK(app.CurrentSceneKey() && !app.LoadingSceneKey());
+      IM_CHECK(app.CurrentSceneAsset());
+      IM_CHECK(app.CurrentSceneAsset()->GetNodes().empty());
       const auto scene = app.GetShell().TryGetScene();
       IM_CHECK(scene && scene->GetEnvironment());
       IM_CHECK(app.ResolveRenderer());
@@ -239,16 +239,16 @@ auto MainModule::RegisterModelImportRecordUiTest(ImGuiTestEngine* engine)
     test->TestFunc = [](ImGuiTestContext* ctx) -> void {
       auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
       for (unsigned wait = 0U;
-        wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+        wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
         ++wait) {
         ctx->Yield();
       }
-      IM_CHECK(app.current_scene_key_ && !app.active_scene_load_key_);
+      IM_CHECK(app.CurrentSceneKey() && !app.LoadingSceneKey());
       const ContentSettingsService settings;
       const auto records = settings.GetMountedImportRecords();
       const auto loaded = settings.GetLoadedScene();
       IM_CHECK(!records.empty() && loaded);
-      IM_CHECK(std::string(nostd::to_string(*app.current_scene_key_))
+      IM_CHECK(std::string(nostd::to_string(*app.CurrentSceneKey()))
         == loaded->scene_key);
       const auto vm = app.GetShell().GetContentVm();
       IM_CHECK(vm);
@@ -285,12 +285,12 @@ auto MainModule::RegisterIblControlsUiTest(ImGuiTestEngine* engine) -> void
   test->TestFunc = [](ImGuiTestContext* ctx) -> void {
     auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
     for (unsigned wait = 0U;
-      wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+      wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
       ++wait) {
       ctx->Yield();
     }
-    IM_CHECK(app.current_scene_key_.has_value());
-    IM_CHECK(!app.active_scene_load_key_.has_value());
+    IM_CHECK(app.CurrentSceneKey().has_value());
+    IM_CHECK(!app.LoadingSceneKey().has_value());
     SelectPanel(ctx, app.GetShell(), kEnvironmentPanel);
     ctx->Yield(3);
     SelectOutdoorProfile(ctx);
@@ -385,12 +385,12 @@ auto MainModule::RegisterIblSourceAndFogUiTest(ImGuiTestEngine* engine) -> void
   test->TestFunc = [](ImGuiTestContext* ctx) -> void {
     auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
     for (unsigned wait = 0U;
-      wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+      wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
       ++wait) {
       ctx->Yield();
     }
-    IM_CHECK(app.current_scene_key_.has_value());
-    IM_CHECK(!app.active_scene_load_key_.has_value());
+    IM_CHECK(app.CurrentSceneKey().has_value());
+    IM_CHECK(!app.LoadingSceneKey().has_value());
     SelectPanel(ctx, app.GetShell(), kEnvironmentPanel);
     ctx->Yield(3);
     SelectOutdoorProfile(ctx);
@@ -469,17 +469,17 @@ auto MainModule::RegisterIblSourceAndFogUiTest(ImGuiTestEngine* engine) -> void
 auto MainModule::RegisterStartupSkyboxUiTest(ImGuiTestEngine* engine) -> void
 {
   // Runs only when RenderScene starts with --startup-skybox <HDR image>.
-  if (!startup_.skybox_path.empty()) {
+  if (!StartupOptions().skybox_path.empty()) {
     auto* test = IM_REGISTER_TEST(engine, "renderscene", "ibl_startup_skybox");
     test->UserData = this;
     test->TestFunc = [](ImGuiTestContext* ctx) -> void {
       auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
       for (unsigned wait = 0U;
-        wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+        wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
         ++wait) {
         ctx->Yield();
       }
-      IM_CHECK(app.current_scene_key_ && !app.active_scene_load_key_);
+      IM_CHECK(app.CurrentSceneKey() && !app.LoadingSceneKey());
       const auto scene = app.GetShell().TryGetScene();
       const auto renderer = app.ResolveRenderer();
       IM_CHECK(scene && renderer);
@@ -548,11 +548,11 @@ auto MainModule::RegisterIblAppearanceUiTests(ImGuiTestEngine* engine) -> void
     test->TestFunc = [](ImGuiTestContext* ctx) -> void {
       auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
       for (unsigned wait = 0U;
-        wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+        wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
         ++wait) {
         ctx->Yield();
       }
-      IM_CHECK(app.current_scene_key_ && !app.active_scene_load_key_);
+      IM_CHECK(app.CurrentSceneKey() && !app.LoadingSceneKey());
       const auto scene = app.GetShell().TryGetScene();
       const auto renderer = app.ResolveRenderer();
       IM_CHECK(scene && renderer);
@@ -586,7 +586,7 @@ auto MainModule::RegisterIblAppearanceUiTests(ImGuiTestEngine* engine) -> void
       }
       ctx->Yield(5);
       const auto exposure = renderer->InspectExposureSettings(
-        renderer->ResolvePublishedRuntimeViewId(app.main_view_id_));
+        renderer->ResolvePublishedRuntimeViewId(app.MainViewId()));
       IM_CHECK(exposure && exposure->active_settings);
       const auto& settings = *exposure->active_settings;
       IM_CHECK(
@@ -619,7 +619,7 @@ auto MainModule::RegisterIblAppearanceUiTests(ImGuiTestEngine* engine) -> void
         / (std::string(ctx->Test->Name) + ".json"));
       IM_CHECK(record.good());
       record << nlohmann::json {
-        { "scene_key", std::string(nostd::to_string(*app.current_scene_key_)) },
+        { "scene_key", std::string(nostd::to_string(*app.CurrentSceneKey())) },
         { "ibl_enabled", enabled }, { "manual_ev", settings.manual_ev },
         { "exposure_key", settings.key },
         { "compensation_ev", settings.compensation_ev },
@@ -643,11 +643,11 @@ auto MainModule::RegisterIblPersistAndReplaceUiTest(ImGuiTestEngine* engine)
   test->TestFunc = [](ImGuiTestContext* ctx) -> void {
     auto& app = *static_cast<MainModule*>(ctx->Test->UserData);
     for (unsigned wait = 0U;
-      wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+      wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
       ++wait) {
       ctx->Yield();
     }
-    IM_CHECK(app.current_scene_key_ && !app.active_scene_load_key_);
+    IM_CHECK(app.CurrentSceneKey() && !app.LoadingSceneKey());
     const auto renderer = app.ResolveRenderer();
     IM_CHECK(renderer);
     SelectPanel(ctx, app.GetShell(), kEnvironmentPanel);
@@ -685,7 +685,7 @@ auto MainModule::RegisterIblPersistAndReplaceUiTest(ImGuiTestEngine* engine)
     const auto scenes = MountedScenes(*vm);
     const auto original
       = std::ranges::find_if(scenes, [&](const auto& entry) -> auto {
-          return entry.key == *app.current_scene_key_;
+          return entry.key == *app.CurrentSceneKey();
         });
     const auto other = std::ranges::find_if(scenes,
       [&](const auto& entry) -> auto { return entry.name == "Lantern"; });
@@ -703,14 +703,13 @@ auto MainModule::RegisterIblPersistAndReplaceUiTest(ImGuiTestEngine* engine)
       }
       for (unsigned wait = 0U; wait < 600U; ++wait) {
         const auto current = app.GetShell().TryGetScene();
-        if (app.current_scene_key_ == target.key && !app.active_scene_load_key_
+        if (app.CurrentSceneKey() == target.key && !app.LoadingSceneKey()
           && current && current->GetLifetimeId() != previous_lifetime) {
           break;
         }
         ctx->Yield();
       }
-      IM_CHECK(
-        app.current_scene_key_ == target.key && !app.active_scene_load_key_);
+      IM_CHECK(app.CurrentSceneKey() == target.key && !app.LoadingSceneKey());
       const auto current = app.GetShell().TryGetScene();
       IM_CHECK(current && current->GetLifetimeId() != previous_lifetime);
       CheckPersistedLighting(*current);
@@ -729,7 +728,7 @@ auto MainModule::RegisterIblPersistAndReplaceUiTest(ImGuiTestEngine* engine)
     std::ofstream expected(expected_path);
     IM_CHECK(expected.good());
     expected << nlohmann::json {
-      { "scene_key", std::string(nostd::to_string(*app.current_scene_key_)) },
+      { "scene_key", std::string(nostd::to_string(*app.CurrentSceneKey())) },
       { "writer_runtime_source_revision", state.published_source_revision },
       { "radiance_scale", state.source_radiance_scale },
       { "average_brightness", state.average_brightness },
@@ -753,12 +752,12 @@ auto MainModule::RegisterIblReopenUiTest(ImGuiTestEngine* engine) -> void
     IM_CHECK(expected_file.good());
     const auto expected = nlohmann::json::parse(expected_file);
     for (unsigned wait = 0U;
-      wait < 600U && (!app.current_scene_key_ || app.active_scene_load_key_);
+      wait < 600U && (!app.CurrentSceneKey() || app.LoadingSceneKey());
       ++wait) {
       ctx->Yield();
     }
-    IM_CHECK(app.current_scene_key_ && !app.active_scene_load_key_);
-    IM_CHECK(std::string(nostd::to_string(*app.current_scene_key_))
+    IM_CHECK(app.CurrentSceneKey() && !app.LoadingSceneKey());
+    IM_CHECK(std::string(nostd::to_string(*app.CurrentSceneKey()))
       == expected.at("scene_key").get<std::string>());
     const auto scene = app.GetShell().TryGetScene();
     const auto renderer = app.ResolveRenderer();

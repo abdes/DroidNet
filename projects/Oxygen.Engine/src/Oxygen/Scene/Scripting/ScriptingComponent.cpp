@@ -57,6 +57,19 @@ namespace {
       entries.emplace_back(name, std::move(value));
     }
   }
+
+  //! What a script shows of itself when it starts.
+  auto StartState(const data::ScriptAsset* const asset)
+    -> std::vector<ScriptingComponent::Slot::StateEntry>
+  {
+    auto state = std::vector<ScriptingComponent::Slot::StateEntry> {};
+    if (asset != nullptr) {
+      for (const auto& [name, value] : asset->Declarations().state) {
+        state.push_back({ .name = name, .value = value, .node = {} });
+      }
+    }
+    return state;
+  }
 } // namespace
 
 ScriptingComponent::ScriptingComponent(const ScriptingComponent& other)
@@ -67,6 +80,7 @@ ScriptingComponent::ScriptingComponent(const ScriptingComponent& other)
 {
   for (auto& slot : slots_) {
     slot.values_ = std::make_shared<Slot::Values>(*slot.values_);
+    slot.values_->state = StartState(slot.asset_.get());
   }
 }
 
@@ -79,6 +93,7 @@ auto ScriptingComponent::AddSlot(detail::WriteKey /*key*/,
   slot.slot_id_ = RuntimeScriptSlotId { next_slot_id_++ };
   slot.execution_order_ = execution_order;
   slot.asset_ = std::move(asset);
+  slot.values_->state = StartState(slot.asset_.get());
   return WriteResult<NotNoted>::Changed();
 }
 
@@ -95,6 +110,20 @@ auto ScriptingComponent::RemoveSlot(detail::WriteKey /*key*/, const Slot& slot)
   slots_.erase(it);
   return was_active ? WriteResult<SlotChange>::Changed(stopped)
                     : WriteResult<SlotChange>::Same();
+}
+
+auto ScriptingComponent::SetSlotEnabled(detail::WriteKey /*key*/,
+  const Slot& slot, const bool enabled) -> WriteResult<NotNoted>
+{
+  const auto slot_it = FindSlotById(slot.slot_id_);
+  if (slot_it == slots_.end()) {
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
+  }
+  if (slot_it->enabled_ == enabled) {
+    return WriteResult<NotNoted>::Same();
+  }
+  slot_it->enabled_ = enabled;
+  return WriteResult<NotNoted>::Changed();
 }
 
 auto ScriptingComponent::TryGetSlot(
@@ -145,6 +174,49 @@ auto ScriptingComponent::ReplaceSlotAsset(detail::WriteKey /*key*/,
     return WriteResult<NotNoted>::Refused(NoSuchSlot());
   }
   slot_it->asset_ = std::move(asset);
+  slot_it->values_->state = StartState(slot_it->asset_.get());
+  return WriteResult<NotNoted>::Changed();
+}
+
+auto ScriptingComponent::SetState(detail::WriteKey /*key*/, const Slot& slot,
+  const Slot::StateEntry& entry) -> WriteResult<NotNoted>
+{
+  const auto slot_it = FindSlotById(slot.slot_id_);
+  if (slot_it == slots_.end()) {
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
+  }
+  auto& state = slot_it->values_->state;
+  const auto it = std::ranges::find(state, entry.name, &Slot::StateEntry::name);
+  if (it == state.end()) {
+    return WriteResult<NotNoted>::Refused(
+      { .field = "name", .message = "The script declares no such state" });
+  }
+  if (*it == entry) {
+    return WriteResult<NotNoted>::Same();
+  }
+  *it = entry;
+  return WriteResult<NotNoted>::Changed();
+}
+
+auto ScriptingComponent::ResetState(detail::WriteKey /*key*/, const Slot& slot)
+  -> WriteResult<NotNoted>
+{
+  const auto slot_it = FindSlotById(slot.slot_id_);
+  if (slot_it == slots_.end()) {
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
+  }
+  slot_it->values_->state = StartState(slot_it->asset_.get());
+  return WriteResult<NotNoted>::Changed();
+}
+
+auto ScriptingComponent::EndState(detail::WriteKey /*key*/, const Slot& slot)
+  -> WriteResult<NotNoted>
+{
+  const auto slot_it = FindSlotById(slot.slot_id_);
+  if (slot_it == slots_.end()) {
+    return WriteResult<NotNoted>::Refused(NoSuchSlot());
+  }
+  slot_it->values_->state.clear();
   return WriteResult<NotNoted>::Changed();
 }
 

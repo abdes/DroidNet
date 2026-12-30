@@ -38,6 +38,7 @@
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
 #include <Oxygen/Scene/Types/RenderablePolicies.h>
+#include <Oxygen/Scene/Types/SurfaceEffect.h>
 
 using oxygen::scene::detail::RenderableComponent;
 
@@ -222,6 +223,7 @@ void RenderableComponent::ResolveSurface(const std::size_t index) noexcept
           .visible = visible,
           .casts_shadows = casts_shadows,
           .override_material = overrides.material,
+          .effect = overrides.effect,
         };
   }
 }
@@ -417,34 +419,68 @@ auto RenderableComponent::SubmeshCastsShadows(const data::LodIndex lod,
   return state != nullptr && state->casts_shadows;
 }
 
-template <typename Value>
-auto RenderableComponent::Override(const oxygen::data::SurfaceId surface,
-  Value SurfaceOverrides::* const which, Value value) noexcept
-  -> WriteResult<LookChange>
+auto RenderableComponent::IndexOf(
+  const oxygen::data::SurfaceId surface) const noexcept
+  -> std::optional<std::size_t>
 {
-  constexpr auto kField = "surface";
   if (!geometry_asset_) {
-    return WriteResult<LookChange>::Refused(
-      { .field = kField, .message = "The shape has no geometry" });
+    return std::nullopt;
   }
   const auto& surfaces = geometry_asset_->Surfaces().surfaces;
   const auto declaration
     = std::ranges::find(surfaces, surface, &data::Surface::surface_id);
   if (declaration == surfaces.end()) {
-    return WriteResult<LookChange>::Refused({
-      .field = kField,
-      .message = "The geometry has no such surface",
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(std::distance(surfaces.begin(), declaration));
+}
+
+template <typename Noted, typename Value>
+auto RenderableComponent::Override(const oxygen::data::SurfaceId surface,
+  Value SurfaceOverrides::* const which, Value value) noexcept
+  -> WriteResult<Noted>
+{
+  const auto index = IndexOf(surface);
+  if (!index) {
+    return WriteResult<Noted>::Refused({
+      .field = "surface",
+      .message = geometry_asset_ ? "The geometry has no such surface"
+                                 : "The shape has no geometry",
     });
   }
-  const auto index
-    = static_cast<std::size_t>(std::distance(surfaces.begin(), declaration));
-  auto& current = surface_overrides_.at(index).*which;
+  auto& current = surface_overrides_.at(*index).*which;
   if (current == value) {
-    return WriteResult<LookChange>::Same();
+    return WriteResult<Noted>::Same();
   }
   current = std::move(value);
-  ResolveSurface(index);
-  return WriteResult<LookChange>::Changed();
+  ResolveSurface(*index);
+  return WriteResult<Noted>::Changed();
+}
+
+auto RenderableComponent::SetEffect(
+  WriteKey /*key*/, const data::SurfaceId surface, const SurfaceEffect& effect)
+  -> WriteResult<EffectChange>
+{
+  if (auto problem = ValidateEffect(effect)) {
+    return WriteResult<EffectChange>::Refused(*std::move(problem));
+  }
+  return Override<EffectChange>(surface, &SurfaceOverrides::effect, effect);
+}
+
+auto RenderableComponent::GetEffect(
+  const data::SurfaceId surface) const noexcept -> std::optional<SurfaceEffect>
+{
+  return IndexOf(surface).transform(
+    [this](const std::size_t index) -> SurfaceEffect {
+      return surface_overrides_.at(index).effect;
+    });
+}
+
+auto RenderableComponent::GetSubmeshEffect(const data::LodIndex lod,
+  const data::SubmeshIndex submesh) const noexcept -> SurfaceEffect
+{
+  const auto state = FindSubmeshState(lod, submesh);
+  return state != nullptr ? state->effect : SurfaceEffect {};
 }
 
 auto RenderableComponent::SetMaterialOverride(WriteKey /*key*/,
@@ -452,35 +488,37 @@ auto RenderableComponent::SetMaterialOverride(WriteKey /*key*/,
   std::shared_ptr<const data::MaterialAsset> material) noexcept
   -> WriteResult<LookChange>
 {
-  return Override(surface, &SurfaceOverrides::material, std::move(material));
+  return Override<LookChange>(
+    surface, &SurfaceOverrides::material, std::move(material));
 }
 
 auto RenderableComponent::SetVisibilityOverride(
   WriteKey /*key*/, const data::SurfaceId surface, const bool visible) noexcept
   -> WriteResult<LookChange>
 {
-  return Override(
+  return Override<LookChange>(
     surface, &SurfaceOverrides::visible, std::optional { visible });
 }
 
 auto RenderableComponent::ClearVisibilityOverride(WriteKey /*key*/,
   const data::SurfaceId surface) noexcept -> WriteResult<LookChange>
 {
-  return Override(surface, &SurfaceOverrides::visible, std::optional<bool> {});
+  return Override<LookChange>(
+    surface, &SurfaceOverrides::visible, std::optional<bool> {});
 }
 
 auto RenderableComponent::SetCastsShadowsOverride(WriteKey /*key*/,
   const data::SurfaceId surface, const bool casts_shadows) noexcept
   -> WriteResult<LookChange>
 {
-  return Override(
+  return Override<LookChange>(
     surface, &SurfaceOverrides::casts_shadows, std::optional { casts_shadows });
 }
 
 auto RenderableComponent::ClearCastsShadowsOverride(WriteKey /*key*/,
   const data::SurfaceId surface) noexcept -> WriteResult<LookChange>
 {
-  return Override(
+  return Override<LookChange>(
     surface, &SurfaceOverrides::casts_shadows, std::optional<bool> {});
 }
 

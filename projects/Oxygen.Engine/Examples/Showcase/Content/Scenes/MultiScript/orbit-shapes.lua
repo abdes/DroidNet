@@ -27,8 +27,6 @@ local script = oxygen.script {
 
 local scene = oxygen.scene
 local assets = oxygen.assets
-local input = oxygen.input
-local otime = oxygen.time
 local log = oxygen.log
 local omath = oxygen.math
 
@@ -40,22 +38,11 @@ local function valid(node)
 end
 
 local function node_tag(node)
-  if not valid(node) then
+  local id = node ~= nil and node.runtime_id
+  if not id then
     return "dead"
   end
-  local id = node:runtime_id()
-  return string.format(
-    "%s[sid=%d idx=%d]",
-    node:get_name() or "?",
-    id.scene_id or -1,
-    id.node_index or -1)
-end
-
--- Binds `material` to the only surface of `node`'s procedural geometry.
-local function set_surface_material(node, material)
-  local surfaces = node:renderable_get_surface_ids()
-  return surfaces ~= nil
-    and node:renderable_set_material_override(surfaces[1], material)
+  return string.format("%s[sid=%d idx=%d]", node.name, id.scene_id, id.node_index)
 end
 
 local function apply_shape(self)
@@ -65,9 +52,7 @@ local function apply_shape(self)
     log.error("showcase: failed to create geometry for " .. shape)
     return
   end
-  if not self.node:renderable_set_geometry(geometry) then
-    log.error("showcase: renderable_set_geometry failed for " .. shape)
-  end
+  self.node.geometry = geometry
 end
 
 -- Applies `material` to `node` now, or once it has loaded.
@@ -77,7 +62,7 @@ local function apply_material(self, node, material)
   end
   local loaded = assets.get_material(material)
   if loaded ~= nil then
-    set_surface_material(node, loaded)
+    node:surfaces().material = loaded
     return
   end
   if assets.has_material(material) or self.pending_materials[material] then
@@ -89,37 +74,33 @@ local function apply_material(self, node, material)
     if mat == nil then
       log.debug("showcase: material load miss/fail " .. material)
     elseif valid(node) then
-      set_surface_material(node, mat)
+      node:surfaces().material = mat
     end
   end)
 end
 
 local function toggle_orb(self)
   if valid(self.orb) then
-    scene.destroy_node(self.orb)
+    oxygen.scene:destroy(self.orb)
     self.orb = nil
     log.info("showcase: companion orb destroyed")
     return
   end
 
-  self.orb = scene.create_node("CompanionOrb", self.node)
+  self.orb = scene:create("CompanionOrb", {
+    parent = self.node,
+    local_position = vector.create(2.0, 0.5, 0.0),
+    geometry = assets.create_procedural_geometry("sphere", {
+      latitude_segments = 12,
+      longitude_segments = 16,
+    }),
+    material = assets.create_debug_material(),
+  })
   if not valid(self.orb) then
     log.error("showcase: failed to create companion orb")
     return
   end
 
-  self.orb:set_local_position(omath.vec3(2.0, 0.5, 0.0))
-  local orb_geo = assets.create_procedural_geometry("sphere", {
-    latitude_segments = 12,
-    longitude_segments = 16,
-  })
-  if orb_geo ~= nil then
-    self.orb:renderable_set_geometry(orb_geo)
-  end
-  local orb_mat = assets.create_debug_material()
-  if orb_mat ~= nil then
-    set_surface_material(self.orb, orb_mat)
-  end
   apply_material(self, self.orb, self.params.orb_material)
   log.info("showcase: companion orb spawned orb=" .. node_tag(self.orb)
     .. " main=" .. node_tag(self.node))
@@ -127,7 +108,7 @@ end
 
 local function on_triggered(action, handler)
   if action ~= nil then
-    input.on_action(action, input.edges.triggered, handler)
+    action:on("triggered", handler)
   end
 end
 
@@ -173,7 +154,7 @@ local function pulse_scale(self, dt)
     local t = self.pulse_timer / kPulseSeconds
     s = 1.0 + math.sin((1.0 - t) * 12.0) * 0.12
   end
-  self.node:set_local_scale(omath.vec3(s, s, s))
+  self.node.local_scale = vector.create(s, s, s)
 end
 
 function script.on_start(self)
@@ -191,15 +172,14 @@ function script.on_start(self)
   log.info("showcase: host node -> " .. node_tag(self.node)
     .. " assets.available=" .. tostring(assets.available())
     .. " assets.enabled=" .. tostring(assets.enabled()))
-  if not self.node:has_renderable() then
+  if self.node.geometry == nil then
     apply_shape(self)
   end
   apply_material(self, self.node, self.params.host_material)
   wire_input(self)
 end
 
-function script.on_gameplay(self, dt_seconds)
-  local dt = otime.delta_seconds and otime.delta_seconds() or dt_seconds
+function script.on_gameplay(self, dt)
   pulse_scale(self, dt)
   if not self.moving then
     return
@@ -212,14 +192,14 @@ function script.on_gameplay(self, dt_seconds)
 
   self.bounce_phase = self.bounce_phase + dt * (1.25 + self.speed * 0.2)
   local y = math.sin(self.bounce_phase) * self.params.bounce_amplitude
-  self.node:set_local_position(omath.vec3(0.0, y, 0.0))
+  self.node.local_position = vector.create(0.0, y, 0.0)
 
   if valid(self.orb) then
     self.orb_phase = self.orb_phase + dt * 1.8
     local radius = 1.8
     local ox = math.cos(self.orb_phase) * radius
     local oz = math.sin(self.orb_phase) * radius
-    self.orb:set_local_position(omath.vec3(ox, 0.6, oz))
+    self.orb.local_position = vector.create(ox, 0.6, oz)
     self.orb:rotate(omath.quat_from_euler_xyz(angle * 0.5, -angle, 0.0), true)
   end
 end

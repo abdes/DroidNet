@@ -15,7 +15,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import changes, cpp, model
+from . import changes, cpp, model, units
 
 
 def write_if_changed(path: Path, text: str) -> bool:
@@ -49,17 +49,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         help="C++ header of the change encoder and appliers to write",
     )
+    parser.add_argument(
+        "--units-out",
+        required=True,
+        type=Path,
+        help="C++ header of the ids of the units to write",
+    )
     args = parser.parse_args(argv)
     schema_path: Path = args.schema
     json_schema: Path = args.json_schema
     cpp_out: Path = args.cpp_out
     changes_out: Path = args.changes_out
+    units_out: Path = args.units_out
 
     try:
         schema = model.load(schema_path, json_schema)
         outputs = (
             (cpp_out, cpp.render(schema, schema_path.name)),
             (changes_out, changes.render(schema, schema_path.name)),
+            (units_out, units.render(schema, schema_path.name)),
         )
     except model.SchemaError as error:
         print(f"[SceneSchemaCodeGen] {schema_path}: {error}", file=sys.stderr)
