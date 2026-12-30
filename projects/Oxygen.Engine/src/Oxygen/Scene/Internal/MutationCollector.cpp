@@ -95,7 +95,8 @@ namespace {
       });
     }
 
-    auto CollectTransformChanged(const NodeHandle& node_handle) -> void override
+    auto CollectTransformChanged(const NodeHandle& node_handle,
+      const observer_ptr<const ISceneObserver> writer) -> void override
     {
       if (!enabled_) {
         return;
@@ -103,7 +104,7 @@ namespace {
       mutations_.push_back(MutationRecord {
         .sequence = next_sequence_++,
         .payload = TransformMutation { .type = TransformMutationType::kChanged,
-          .node_handle = node_handle, },
+          .node_handle = node_handle, .writer = writer, },
       });
     }
 

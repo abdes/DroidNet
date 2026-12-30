@@ -10,8 +10,13 @@
 #include <cstdint>
 #include <variant>
 
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
+
+namespace oxygen::scene {
+class ISceneObserver;
+} // namespace oxygen::scene
 
 namespace oxygen::scene::internal {
 
@@ -44,6 +49,8 @@ enum class TransformMutationType : uint8_t {
 struct TransformMutation {
   TransformMutationType type { TransformMutationType::kChanged };
   NodeHandle node_handle;
+  //! Who did it, when it need not be told.
+  observer_ptr<const ISceneObserver> writer;
 };
 
 enum class ParentMutationType : uint8_t {

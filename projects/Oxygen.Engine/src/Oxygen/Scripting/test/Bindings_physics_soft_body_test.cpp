@@ -16,7 +16,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
@@ -42,12 +42,12 @@ namespace {
       core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
     phys_module.OnFrameStart(context);
     context->SetCurrentPhase(
-      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+      core::PhaseId::kPhysicsStep, engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnSceneMutation(context);
-      co_await module.OnSceneMutation(context);
-    });
+    oxygen::co::Run(loop, phys_module.OnPhysicsStep(context));
+    context->SetCurrentPhase(
+      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+    oxygen::co::Run(loop, module.OnSceneMutation(context));
   }
 } // namespace
 

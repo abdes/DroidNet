@@ -51,6 +51,7 @@ namespace {
   constexpr auto kHookNames = std::to_array<std::string_view>({
     "start",
     "fixed_simulation",
+    "fixed_scene_mutation",
     "gameplay",
     "scene_mutation",
     "destroy",

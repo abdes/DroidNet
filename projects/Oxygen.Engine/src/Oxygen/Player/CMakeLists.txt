@@ -33,9 +33,13 @@ add_library(
   oxygen-player-core
   STATIC
   "GameContent.h"
+  "GameRoute.cpp"
+  "GameRoute.h"
   "IPlayerListener.h"
   "LaunchFile.cpp"
   "LaunchFile.h"
+  "LoadingBar.cpp"
+  "LoadingBar.h"
   "PlaySession.cpp"
   "PlaySession.h"
   "PlayerConfig.h"
@@ -47,8 +51,12 @@ add_library(
   "Protocol/PlayCommand.h"
   "Protocol/PlayerProtocol.cpp"
   "Protocol/PlayerProtocol.h"
+  "ReplayPanel.cpp"
+  "ReplayPanel.h"
   "SceneFailure.cpp"
   "SceneFailure.h"
+  "TimelineScale.cpp"
+  "TimelineScale.h"
 )
 set_target_properties(
   oxygen-player-core
@@ -67,6 +75,7 @@ target_link_libraries(
     oxygen::engine
     oxygen::host
     oxygen::physicsmodule
+    oxygen::replay
     oxygen::sceneinstantiation
     oxygen::scripting
     oxygen::serio
@@ -112,7 +121,6 @@ target_link_libraries(
     oxygen::config
     oxygen::graphics-common
     oxygen::graphics-direct3d12
-    oxygen::scenesync
 )
 set_target_properties(
   ${META_MODULE_TARGET}

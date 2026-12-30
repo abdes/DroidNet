@@ -22,7 +22,6 @@ using ContextHandle = void*;
 OXGN_TRACY_NDAPI auto CreateContext(
   ID3D12Device* device, ID3D12CommandQueue* queue) -> ContextHandle;
 OXGN_TRACY_API auto DestroyContext(ContextHandle context) -> void;
-OXGN_TRACY_API auto AdvanceContextFrame(ContextHandle context) -> void;
 OXGN_TRACY_API auto CollectContext(ContextHandle context) -> void;
 OXGN_TRACY_API auto NameContext(ContextHandle context, std::string_view name)
   -> void;

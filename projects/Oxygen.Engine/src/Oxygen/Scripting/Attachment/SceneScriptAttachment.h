@@ -29,6 +29,10 @@ namespace oxygen::data {
 struct ComposedScene;
 } // namespace oxygen::data
 
+namespace oxygen::scene {
+class Scene;
+} // namespace oxygen::scene
+
 namespace oxygen::scripting {
 
 class IScriptCompilationService;
@@ -112,5 +116,13 @@ private:
   observer_ptr<content::IAssetLoader> loader_;
   SlotCodeProvider code_;
 };
+
+//! Whether a script of the scene is still being compiled. One that has failed
+//! is not: nobody has to wait for it.
+/*!
+ A scene that plays before that begins differently on each machine: a script
+ would start in the tick in which its code happens to be there.
+*/
+OXGN_SCRP_NDAPI auto HasScriptsInCompilation(const scene::Scene& scene) -> bool;
 
 } // namespace oxygen::scripting

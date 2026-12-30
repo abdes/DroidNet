@@ -151,36 +151,55 @@ Each hook gets the instance as `self`:
 All of them are optional. A script also has a function `on_<name>` for each
 message that it [hears](script-declarations.md#telling-a-thing-something).
 
-| Hook                            | When                                                                           | `dt`                               |
-| ------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
-| `on_start(self)`                | Once, in the first gameplay phase in which the slot has code                   |                                    |
-| `on_fixed_simulation(self, dt)` | In every step of the fixed simulation: never, once or several times in a frame | The length of a step               |
-| `on_gameplay(self, dt)`         | Once in each frame                                                             | The game time since the last frame |
-| `on_scene_mutation(self, dt)`   | Once in each frame, after gameplay, when the scene is being changed            | The same                           |
-| `on_destroy(self)`              | Once, when a started instance ends                                             |                                    |
+| Hook                                | When                                                                                          | `dt`                               |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `on_start(self)`                    | Once, in the rules of the first tick in which the slot has code. No other hook runs before it |                                    |
+| `on_fixed_simulation(self, dt)`     | The rules: in every tick, so never, once or several times in a frame                          | The length of a tick               |
+| `on_fixed_scene_mutation(self, dt)` | In every tick, after the rules of all scripts and before the physics. Nodes can come and go   | The same                           |
+| `on_gameplay(self, dt)`             | Once in each frame, after its ticks                                                           | The game time since the last frame |
+| `on_scene_mutation(self, dt)`       | Once in each frame, after gameplay, when the scene is being changed                           | The same                           |
+| `on_destroy(self)`                  | Once, when a started instance ends                                                            |                                    |
 
-- In the first frame of an instance, there is no fixed step for it. The fixed
-  simulation is over when gameplay starts it.
+- **What decides the game belongs in the tick**, in the two hooks with `fixed`
+  in their name. There, it is the same however many pictures there are. A bullet
+  that is made and thrown in `on_fixed_scene_mutation` flies in the same tick.
+- An instance begins with a tick, so in the same one at any number of pictures.
+  This is 17 ms after its code is there, at most.
 - In `on_destroy`, the node may be gone already. `self.node:is_alive()` tells.
-- A paused game has no fixed steps and no gameplay. `on_scene_mutation` still
-  runs, and its `dt` is zero.
+- A paused game has no ticks and no gameplay, so nothing begins either.
+  `on_scene_mutation` still runs for what has begun, and its `dt` is zero.
 
 ### Order
 
 Within a phase, instances run by three things, the first that differs decides:
 
 1. the **execution order** of the slot, a number that is 0 if nobody sets it;
-2. the **node**, in the order in which the scene keeps its nodes;
+2. the **age of the node**, the oldest first;
 3. the **position of the slot** on the node.
 
-So a scene that starts from the same cooked content runs in the same order each
-time. For nodes that are made while the game runs, only the first is a promise:
-a new node can take the place of one that was destroyed. Who depends on an order
-sets the number.
+So a game that begins with the same cooked content and makes the same nodes runs
+in the same order each time. What the show makes between them, such as sparks,
+does not matter.
 
-All instances that start in one phase are started before any of them gets
-`on_gameplay`. So a crane can find in its first frame what the harbour master
-has prepared in `on_start`.
+### Dice
+
+`math.random` throws two kinds of dice, by where it is called:
+
+- **In a tick**, the dice begin anew with the seed of the tick. It comes from
+  the seed of the game and the number of the tick. So the same game throws the
+  same dice, at any number of pictures and on every machine.
+- **Everywhere else**, they are different each time. However many sparks the
+  show throws, the next bot is the same.
+
+The variable `ngin.game_seed` sets the seed of the next scene that is played.
+With 0, the engine draws one, and writes it to the log. `math.randomseed` counts
+where it is called: in the tick until this tick ends, and everywhere else for
+good. So a script of the show that seeds its dice once draws the same wood each
+time.
+
+All instances that start in one tick are started before any of them gets another
+hook. So a crane can find in its first rules what the harbour master has
+prepared in `on_start`.
 
 ### Listeners
 
@@ -240,7 +259,7 @@ sequenceDiagram
   module->>events: 9. Forget its listeners
 ```
 
-1. The crane's slot has its code. The module sees it in the next gameplay phase.
+1. The crane's slot has its code. The module sees it in the next tick.
 2. It runs the file, makes `self`, and calls `on_start`.
 3. The crane listens to the horn. The listener is noted under this instance.
 4. In a later frame, the player presses the key.
@@ -278,7 +297,7 @@ The code departs from this design in these places:
 | D5  | No `on_destroy` after a fault                                | The instance is half done, and its goodbye would fail as well          | Call it always                                                                                             |
 | D6  | The engine takes the listeners away                          | A script that is forgotten cannot do it, and one that failed even less | The script does it in `on_destroy`                                                                         |
 | D7  | Events wait until the hooks are done                         | Nobody is called in the middle of their own work                       | Call the listeners at once                                                                                 |
-| D8  | The order is a number on the slot                            | It is seen in the scene, and is the same in every run                  | The order in which scripts got ready. It would depend on the disk                                          |
+| D8  | The order is a number on the slot, then the age of the node  | It is seen in the scene, and is the same in every run                  | The order in which scripts got ready. It would depend on the disk                                          |
 | D9  | A changed value reaches the running instance                 | A new start would put the crane back to where it began                 | Start the instance anew                                                                                    |
 
 ## Limits
@@ -293,8 +312,8 @@ The code departs from this design in these places:
 
 ## Reference
 
-The hooks run in these [phases](../engine/frame.md#the-phases):
-`on_fixed_simulation` in the fixed simulation, `on_start` and `on_gameplay` in
-gameplay, `on_scene_mutation` in scene mutation. The module has the priority
-`kScriptingModulePriority`, so it runs in each phase before what depends on
-scripts.
+The hooks run in these [phases](../engine/frame.md#the-phases): `on_start` and
+`on_fixed_simulation` in the fixed simulation, `on_fixed_scene_mutation` in the
+scene mutation of the tick, `on_gameplay` in gameplay, `on_scene_mutation` in
+scene mutation. The module has the priority `kScriptingModulePriority`, so it
+runs in each phase before what depends on scripts.

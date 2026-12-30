@@ -1112,6 +1112,15 @@ void AssetLoader::Stop()
 
 auto AssetLoader::IsRunning() const -> bool { return nursery_ != nullptr; }
 
+auto AssetLoader::GetLoadCounts() const noexcept -> LoadCounts
+{
+  const auto stats = in_flight_ops_->GetStats();
+  return {
+    .begun = stats.insert_calls,
+    .ended = stats.insert_calls - stats.active_operations,
+  };
+}
+
 auto AssetLoader::BeginLoadScope() -> ContentLoadScope
 {
   AssertOwningThread();

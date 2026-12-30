@@ -112,11 +112,6 @@ internal static class EngineStartupSettingsExtensions
         {
             config.PacingSafetyMargin = settings.PacingSafetyMargin.Value;
         }
-
-        if (settings.UncappedCooperativeSleep.HasValue)
-        {
-            config.UncappedCooperativeSleep = settings.UncappedCooperativeSleep.Value;
-        }
     }
 
     private static void ApplyTo(this RendererSettings settings, EngineConfig engine, RendererConfigManaged config)

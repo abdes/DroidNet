@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Cottage.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-0831-7000-bcb5-d1cdbb5e2c5f",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "DarkWindow",
+            "surface_id": "31afef9f-8cbe-27fe-7931-087dacf6da56"
+          },
+          {
+            "declaration_key": "Iron",
+            "surface_id": "9392223a-81c1-747c-7ce7-1ead81c16758"
+          },
+          {
+            "declaration_key": "Needles",
+            "surface_id": "b5846aad-69c5-46bd-6350-b35ee091cbf7"
+          },
+          {
+            "declaration_key": "Plaster",
+            "surface_id": "69d8583f-6a8c-055d-e413-a524627f641b"
+          },
+          {
+            "declaration_key": "PlasterBlue",
+            "surface_id": "1a72628a-7565-d7b1-5c82-3a35f647f36b"
+          },
+          {
+            "declaration_key": "PlasterRed",
+            "surface_id": "c0f50835-cbfa-e98e-9280-c55c171773d6"
+          },
+          {
+            "declaration_key": "Red",
+            "surface_id": "683c5195-d735-149d-dad5-d6c5288d3374"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "e15649e4-7d52-baa7-f9d4-a6b2bb6ea406"
+          },
+          {
+            "declaration_key": "Tiles",
+            "surface_id": "5d689395-537a-5a08-8592-f10d3091daac"
+          },
+          {
+            "declaration_key": "Timber",
+            "surface_id": "72d330ec-d4f3-39ef-c2a2-33afd8cca9a8"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "897c3779-211d-8574-e2bb-1e1360395dbb"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "8c606b4b-02c0-5f92-d6d4-d1fe86559369"
+          }
+        ],
+        "geometry_asset_key": "386e8178-fd26-f9fd-24b7-12447bbcd8b0",
+        "layout_revision": "843ea517a5b0cf29323e86a5e7dda0c1aca5ad4f7fbb8c33d6926845165e4394",
+        "source_geometry_anchor": "Cottage",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "6f2d75ca-b305-c9b6-3b30-71293ee76218",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "e15649e4-7d52-baa7-f9d4-a6b2bb6ea406"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "25d76a1c-fc78-5af1-0acc-894e0e3a355f",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "PlasterBlue",
+            "surface_id": "1a72628a-7565-d7b1-5c82-3a35f647f36b"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "a6a6feef-59e4-8458-b7da-9e1b7f854b20",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Tiles",
+            "surface_id": "5d689395-537a-5a08-8592-f10d3091daac"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "1ab87adb-7fe5-d81c-ccdc-2bf8c5226122",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "897c3779-211d-8574-e2bb-1e1360395dbb"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "240f6b37-48aa-ae5c-d3e7-39c47c1deccd",
+                "lod_index": 0,
+                "submesh_index": 4
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "9392223a-81c1-747c-7ce7-1ead81c16758"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "f5e23546-f0c0-c6de-55bc-2e264b675139",
+                "lod_index": 0,
+                "submesh_index": 5
+              }
+            ],
+            "display_name": "Timber",
+            "surface_id": "72d330ec-d4f3-39ef-c2a2-33afd8cca9a8"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "95df7542-588a-a7ed-64d7-070db35a2700",
+                "lod_index": 0,
+                "submesh_index": 6
+              }
+            ],
+            "display_name": "Plaster",
+            "surface_id": "69d8583f-6a8c-055d-e413-a524627f641b"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "cc3e6c05-c08e-243a-78ca-6845cb345433",
+                "lod_index": 0,
+                "submesh_index": 7
+              }
+            ],
+            "display_name": "DarkWindow",
+            "surface_id": "31afef9f-8cbe-27fe-7931-087dacf6da56"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "d8decf1c-99e3-6f0c-3e72-6ffbd611f7e6",
+                "lod_index": 0,
+                "submesh_index": 8
+              }
+            ],
+            "display_name": "PlasterRed",
+            "surface_id": "c0f50835-cbfa-e98e-9280-c55c171773d6"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "30d3330c-0266-b648-dac1-c4c7a8fa7ca2",
+                "lod_index": 0,
+                "submesh_index": 9
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "8c606b4b-02c0-5f92-d6d4-d1fe86559369"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "2ea2acf1-505a-5996-c6ba-8b72f8532afd",
+                "lod_index": 0,
+                "submesh_index": 10
+              }
+            ],
+            "display_name": "Needles",
+            "surface_id": "b5846aad-69c5-46bd-6350-b35ee091cbf7"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "ecd474f9-63e1-e329-d6b5-26a7f0171da1",
+                "lod_index": 0,
+                "submesh_index": 11
+              }
+            ],
+            "display_name": "Red",
+            "surface_id": "683c5195-d735-149d-dad5-d6c5288d3374"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Cottage",
+      "node_id": "75580a93-aabe-dfd3-5221-a3e2a13ea88d"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 202640,
+    "sha256": "68ef1f69dd20d630b5cc73a7b45854dd898d30cfc49b577d5b60467c805ce5d3",
+    "files": []
+  }
+}

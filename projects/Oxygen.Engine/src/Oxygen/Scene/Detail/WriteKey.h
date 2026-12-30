@@ -14,6 +14,7 @@
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
+#include <Oxygen/Scene/Types/WorldPlace.h>
 
 namespace oxygen::scene {
 class Scene;
@@ -51,7 +52,10 @@ struct CreatedChange { };
 struct DestroyedChange { };
 struct ParentChange { };
 struct FlagsChange { };
-struct PlaceChange { };
+struct PlaceChange {
+  //! Where it was, as seen from its parent.
+  LocalPlace before;
+};
 struct TeleportChange { };
 struct LookChange { };
 struct EffectChange { };

@@ -61,6 +61,8 @@ set(
 set(
   OXYGEN_ENGINE_PRIVATE_SOURCES
   "AsyncEngine.cpp"
+  "Internal/TickSequence.cpp"
+  "Internal/TickSequence.h"
   "ModuleManager.cpp"
   "Scripting/ScriptCompilationService.cpp"
   "Scripting/ScriptFileChanges.cpp"
@@ -102,6 +104,7 @@ target_link_libraries(
     oxygen::scripting-analysis
   PRIVATE
     oxygen::profiling-cpu
+    oxygen::scene
 )
 
 # ------------------------------------------------------------------------------
@@ -110,6 +113,9 @@ target_link_libraries(
 
 if(OXYGEN_BUILD_TESTS)
   add_subdirectory("test")
+endif()
+if(OXYGEN_BUILD_BENCHMARKS)
+  add_subdirectory("Benchmarks")
 endif()
 
 # ==============================================================================

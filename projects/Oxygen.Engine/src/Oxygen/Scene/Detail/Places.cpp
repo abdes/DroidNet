@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include <glm/common.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <glm/vec4.hpp>
@@ -74,6 +75,16 @@ auto ToLocal(const WorldPlace& parent, const WorldPlace& world) -> LocalPlace
     .rotation
     = glm::normalize(Mirrored(undo_rotation * world.rotation, parent.scale)),
     .scale = undo_scale * world.scale,
+  };
+}
+
+auto Between(const LocalPlace& from, const LocalPlace& to, const float part)
+  -> LocalPlace
+{
+  return {
+    .position = glm::mix(from.position, to.position, part),
+    .rotation = glm::normalize(glm::slerp(from.rotation, to.rotation, part)),
+    .scale = glm::mix(from.scale, to.scale, part),
   };
 }
 

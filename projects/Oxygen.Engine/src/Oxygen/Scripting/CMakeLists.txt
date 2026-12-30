@@ -90,6 +90,7 @@ set(
   "Input/ActionEdges.h"
   "Input/InputScriptEventBridge.h"
   "IScriptSourceResolver.h"
+  "Module/Dice.h"
   "Module/RuntimeDiagnostics.h"
   "Module/ScriptSourceReload.h"
   "Module/DeclaredName.h"
@@ -111,7 +112,7 @@ list(
   FILTER _script_api_headers
   EXCLUDE
   REGEX
-    "/(Generated\\.[^/]*|Handles|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|DeclaredNames|ListeningTo|[^/]*Bindings(Common)?|BindingPack)\\.h$"
+    "/(Generated\\.[^/]*|Handles|RayHandle|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|DeclaredNames|ListeningTo|[^/]*Bindings(Common)?|BindingPack)\\.h$"
 )
 set(OXYGEN_SCRIPT_API_HEADERS "Api/Generated.ScriptApi.h")
 set(OXYGEN_SCRIPT_API_SOURCES "")
@@ -152,6 +153,7 @@ set(
   "Api/Scene/ComponentSettings.h"
   "Api/Scene/DeclaredNames.h"
   "Api/Scene/Handles.h"
+  "Api/Scene/RayHandle.h"
   "Api/Scene/ListeningTo.h"
   "Api/Scene/MessageBindings.h"
   "Api/Scene/SameNode.h"
@@ -186,6 +188,7 @@ set(
   "Bindings/Vocabulary/Callback.h"
   "Bindings/Vocabulary/ListenOptions.h"
   "Bindings/Vocabulary/Refusal.h"
+  "Bindings/Vocabulary/RunCommand.h"
   "Bindings/Vocabulary/Settings.h"
   "Bindings/Vocabulary/WhileThere.h"
   "Api/Core/BindingPack.h"
@@ -252,10 +255,12 @@ set(
   "Bindings/ScriptPhase.cpp"
   "Bindings/ScriptTables.cpp"
   "Bindings/Vocabulary/Permit.cpp"
+  "Bindings/Vocabulary/RunCommand.cpp"
   "Compilers/LuauScriptCompiler.cpp"
   "Compilers/ScriptCompileKey.cpp"
   "Input/ActionEdges.cpp"
   "Input/InputScriptEventBridge.cpp"
+  "Module/Dice.cpp"
   "Module/RuntimeDiagnostics.cpp"
   "Module/ScriptSourceReload.cpp"
   "Module/ScriptingModule.cpp"

@@ -28,38 +28,14 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.soft_body.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
-  auto RejectFixedSimulationWithBool(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(WARNING, "physics.soft_body.{} rejected during fixed_simulation",
-      op_name);
-    lua_pushboolean(state, 0);
-    return true;
-  }
-
   auto RejectMutationOutsideGameplayWithNil(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.soft_body.{} rejected outside gameplay phase "
+      "physics.soft_body.{} rejected in a phase that does not change the game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushnil(state);
@@ -69,11 +45,11 @@ namespace {
   auto RejectMutationOutsideGameplayWithBool(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.soft_body.{} rejected outside gameplay phase "
+      "physics.soft_body.{} rejected in a phase that does not change the game "
       "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushboolean(state, 0);
@@ -163,9 +139,6 @@ namespace {
 
   auto LuaSoftBodyCreate(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "create")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
@@ -207,10 +180,6 @@ namespace {
 
   auto LuaSoftBodyGetExact(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_exact")) {
-      return 1;
-    }
-
     const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
@@ -230,10 +199,6 @@ namespace {
 
   auto LuaSoftBodyFindInAncestors(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "find_in_ancestors")) {
-      return 1;
-    }
-
     const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushnil(state);
@@ -264,9 +229,6 @@ namespace {
 
   auto LuaSoftBodyDestroy(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "destroy")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
@@ -284,9 +246,6 @@ namespace {
 
   auto LuaSoftBodySetMaterialParams(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "set_material_params")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "set_material_params")) {
       return 1;
     }
@@ -305,9 +264,6 @@ namespace {
 
   auto LuaSoftBodyGetState(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_state")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -331,9 +287,6 @@ namespace {
 
   auto LuaSoftBodyGetAuthority(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_authority")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -353,9 +306,6 @@ namespace {
 
   auto LuaSoftBodyFlushStructuralChanges(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "flush_structural_changes")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(
           state, "flush_structural_changes")) {
       return 1;

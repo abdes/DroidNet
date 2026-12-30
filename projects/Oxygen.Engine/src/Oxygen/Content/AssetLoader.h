@@ -300,6 +300,7 @@ public:
   OXGN_CNTT_API auto AddLooseCookedRoot(const std::filesystem::path& path)
     -> void override;
   OXGN_CNTT_NDAPI auto BeginLoadScope() -> ContentLoadScope override;
+  OXGN_CNTT_NDAPI auto GetLoadCounts() const noexcept -> LoadCounts override;
 
   OXGN_CNTT_API auto RetireLooseCookedGeneration(data::SourceKey source_key)
     -> bool override;

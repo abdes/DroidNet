@@ -464,19 +464,20 @@ Which phase allows what is decided in
 [the design](../../../../design/scripting/script-api.md#when-what-is-allowed).
 The `ScriptingModule` runs scripts in these phases:
 
-| Engine phase        | Event phase string   | Scripts executed                             | The tree of nodes can change |
-| ------------------- | -------------------- | -------------------------------------------- | ---------------------------- |
-| `OnFrameStart`      | `"frame_start"`      | Event listeners only                         | No                           |
-| `OnFixedSimulation` | `"fixed_simulation"` | `on_fixed_simulation` hook + event listeners | No                           |
-| `OnGameplay`        | `"gameplay"`         | `on_start`, `on_gameplay` + event listeners  | No                           |
-| `OnSceneMutation`   | `"scene_mutation"`   | `on_scene_mutation` + event listeners        | **Yes**                      |
-| `OnFrameEnd`        | `"frame_end"`        | Event listeners only                         | No                           |
+| Engine phase           | Event phase string       | Scripts executed                                    | The tree of nodes can change |
+| ---------------------- | ------------------------ | --------------------------------------------------- | ---------------------------- |
+| `OnFrameStart`         | `"frame_start"`          | Event listeners only                                | No                           |
+| `OnFixedSimulation`    | `"fixed_simulation"`     | `on_start`, `on_fixed_simulation` + event listeners | No                           |
+| `OnFixedSceneMutation` | `"fixed_scene_mutation"` | `on_fixed_scene_mutation` + event listeners         | **Yes**                      |
+| `OnGameplay`           | `"gameplay"`             | `on_gameplay` + event listeners                     | No                           |
+| `OnSceneMutation`      | `"scene_mutation"`       | `on_scene_mutation` + event listeners               | **Yes**                      |
+| `OnFrameEnd`           | `"frame_end"`            | Event listeners only                                | No                           |
 
 A declared function says it with its permit, such as `ChangingTree`, and the
 bridge checks it. A function by hand asks `GetActiveEventPhase` itself.
 
 Physics has its own checks on top, in `PhysicsBindingsCommon.cpp`: one for
-putting a body on a node, one for orders, and one for contacts.
+orders, and one for contacts.
 
 ### Changing a binding
 

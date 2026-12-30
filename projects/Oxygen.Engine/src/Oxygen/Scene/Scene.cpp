@@ -832,6 +832,20 @@ auto Scene::AsMutationCollector() const noexcept
   return observer_ptr<internal::IMutationCollector>(mutation_collector_.get());
 }
 
+auto Scene::DoOthersHearOfMoves(
+  const observer_ptr<const ISceneObserver> writer) const noexcept -> bool
+{
+  // While a scene is built, those who will listen are not there yet.
+  return hydration_mutation_collection_enabled_
+    || std::ranges::any_of(
+      observers_, [&](const ObserverSubscription& subscription) -> bool {
+        const auto hears_moves
+          = (subscription.mutation_mask & SceneMutationMask::kTransformChanged)
+          != SceneMutationMask::kNone;
+        return hears_moves && subscription.observer != writer;
+      });
+}
+
 auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
   const RuntimeScriptSlotId slot_id) const noexcept
   -> observer_ptr<const ScriptingComponent::Slot>
@@ -848,14 +862,14 @@ auto Scene::ResolveScriptSlot(const NodeHandle& node_handle,
 
 auto Scene::NotifyObservers(const SceneMutationMask mutation_type,
   const NodeHandle& node_handle, const RuntimeScriptSlotId slot_id,
-  observer_ptr<const ScriptingComponent::Slot> slot,
-  const uint64_t sequence) const -> void
+  observer_ptr<const ScriptingComponent::Slot> slot, const uint64_t sequence,
+  const observer_ptr<const ISceneObserver> writer) const -> void
 {
   // Who is called may let others listen, and stop to listen itself.
   // NOLINTNEXTLINE(modernize-loop-convert)
   for (std::size_t i = 0; i < observers_.size(); ++i) {
     const auto subscription = observers_[i];
-    if (subscription.observer == nullptr
+    if (subscription.observer == nullptr || subscription.observer == writer
       || sequence < subscription.first_sequence) {
       continue;
     }
@@ -946,7 +960,8 @@ auto Scene::SyncObservers() -> void
           mutation.type == internal::TransformMutationType::kTeleported
             ? SceneMutationMask::kTeleported
             : SceneMutationMask::kTransformChanged,
-          mutation.node_handle, RuntimeScriptSlotId {}, nullptr, sequence);
+          mutation.node_handle, RuntimeScriptSlotId {}, nullptr, sequence,
+          mutation.writer);
       },
       .notify_parent_mutation = [this](const internal::ParentMutation& mutation,
                                   const uint64_t sequence) -> void {

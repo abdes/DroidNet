@@ -32,7 +32,6 @@ namespace {
   struct LuaRuntimeContext {
     observer_ptr<engine::FrameContext> frame_context;
     observer_ptr<IAsyncEngine> engine;
-    observer_ptr<const input::StepEdges> step_edges;
   };
 
   void LuaRuntimeContextDtor(lua_State* /*state*/, void* p)
@@ -141,22 +140,6 @@ auto GetActiveEngine(lua_State* state) noexcept -> observer_ptr<IAsyncEngine>
     return {};
   }
   return runtime_context->engine;
-}
-
-auto SetStepEdges(lua_State* state,
-  const observer_ptr<const input::StepEdges> edges) noexcept -> void
-{
-  if (const auto runtime_context = EnsureRuntimeContext(state);
-    runtime_context != nullptr) {
-    runtime_context->step_edges = edges;
-  }
-}
-
-auto GetStepEdges(lua_State* state) noexcept
-  -> observer_ptr<const input::StepEdges>
-{
-  const auto runtime_context = FindRuntimeContext(state);
-  return runtime_context != nullptr ? runtime_context->step_edges : nullptr;
 }
 
 namespace {

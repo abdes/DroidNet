@@ -10,7 +10,7 @@
 #include <optional>
 #include <string_view>
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 
 namespace oxygen::scripting::bindings {
 
@@ -18,6 +18,7 @@ namespace oxygen::scripting::bindings {
 inline constexpr auto kScriptPhases = std::array {
   core::PhaseId::kFrameStart,
   core::PhaseId::kFixedSimulation,
+  core::PhaseId::kFixedSceneMutation,
   core::PhaseId::kGameplay,
   core::PhaseId::kSceneMutation,
   core::PhaseId::kFrameEnd,

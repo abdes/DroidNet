@@ -17,6 +17,7 @@
 #include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/InputActionMapping.h>
 #include <Oxygen/Input/InputMappingContext.h>
+#include <Oxygen/Input/InputSnapshot.h>
 #include <Oxygen/Input/test/InputSystemTest.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Input.h>
@@ -44,6 +45,7 @@ protected:
     Duration game;
     //! ModuleTimingData::physical_delta_time (the real frame time).
     Duration physical;
+    bool is_paused { false };
   };
 
   //! One engine frame with independent game and physical time deltas.
@@ -54,6 +56,9 @@ protected:
   {
     return Frame(FrameTime { .game = dt, .physical = dt });
   }
+
+  //! One tick of the present frame, and what it sees of the input.
+  auto Tick() -> co::Co<std::shared_ptr<const InputSnapshot>>;
 
   auto MakeAction(const std::string& name, ActionValueType type)
     -> std::shared_ptr<Action>;

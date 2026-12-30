@@ -30,7 +30,9 @@
 #include <Oxygen/Data/SceneIds.h>
 #include <Oxygen/Data/ScriptAsset.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
+#include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/Scripting/ScriptingComponent.h>
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Attachment/SceneScriptAttachment.h>
@@ -286,7 +288,8 @@ namespace {
     auto GiveCode(SceneScriptSlotOutcome& outcome, const Slot& slot,
       const std::shared_ptr<const data::ScriptAsset>& script) -> void
     {
-      const auto provided = code_->Provide(node_, slot, script);
+      const auto provided = code_->Provide(
+        node_, slot, script, SlotCodeProvider::When::kInTheBackground);
       if (!provided) {
         Fail(outcome, &slot, provided.error());
         return;
@@ -375,6 +378,29 @@ auto SceneScriptAttachment::ApplyParameter(const data::ComposedScene& composed,
     ++slot_index;
   }
   return result;
+}
+
+auto HasScriptsInCompilation(const scene::Scene& scene) -> bool
+{
+  auto waiting = scene.GetRootNodes();
+  while (!waiting.empty()) {
+    auto node = std::move(waiting.back());
+    waiting.pop_back();
+    if (node.HasScripting()
+      && std::ranges::any_of(node.GetScripting().Slots(),
+        [](const scene::ScriptingComponent::Slot& slot) -> bool {
+          return slot.State()
+            == scene::ScriptingComponent::Slot::CompileState::
+              kPendingCompilation;
+        })) {
+      return true;
+    }
+    for (auto child = node.GetFirstChild(); child.has_value();
+      child = child->GetNextSibling()) {
+      waiting.push_back(*child);
+    }
+  }
+  return false;
 }
 
 } // namespace oxygen::scripting

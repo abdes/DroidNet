@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Scene/SceneFlags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
@@ -76,6 +78,21 @@ public:
   }
   [[nodiscard]] auto Noted() noexcept -> NotedChanges& { return noted_; }
 
+  //! The last tick that has moved the node. Whoever moves it between two ticks
+  //! takes this back.
+  struct MoveInTick {
+    //! Zero for none.
+    std::uint64_t tick { 0 };
+    //! Where the scene has noted the move.
+    std::uint32_t index { 0 };
+    //! The scene has a drawn place for it, or for one above it.
+    bool is_drawn { false };
+  };
+  [[nodiscard]] auto LastMoveInTick() noexcept -> MoveInTick&
+  {
+    return move_in_tick_;
+  }
+
   [[nodiscard]] auto IsCloneable() const noexcept -> bool override
   {
     return true;
@@ -94,6 +111,7 @@ private:
   NodeHandle next_sibling_;
   NodeHandle prev_sibling_;
   NotedChanges noted_;
+  MoveInTick move_in_tick_;
 };
 
 } // namespace oxygen::scene::detail

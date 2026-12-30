@@ -110,13 +110,6 @@ auto DestroyContext(const ContextHandle context) -> void
   }
 }
 
-auto AdvanceContextFrame(const ContextHandle context) -> void
-{
-  if (context != nullptr) {
-    ToContext(context)->NewFrame();
-  }
-}
-
 auto CollectContext(const ContextHandle context) -> void
 {
   if (context != nullptr) {

@@ -12,7 +12,7 @@
 #include <functional>
 #include <string>
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 

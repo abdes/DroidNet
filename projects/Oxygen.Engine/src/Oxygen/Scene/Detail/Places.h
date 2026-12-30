@@ -20,4 +20,9 @@ namespace oxygen::scene::detail {
 [[nodiscard]] auto ToLocal(const WorldPlace& parent, const WorldPlace& world)
   -> LocalPlace;
 
+//! A place on the way from one to another: at 0 the first, at 1 the second. It
+//! turns the shorter way.
+[[nodiscard]] auto Between(
+  const LocalPlace& from, const LocalPlace& to, float part) -> LocalPlace;
+
 } // namespace oxygen::scene::detail

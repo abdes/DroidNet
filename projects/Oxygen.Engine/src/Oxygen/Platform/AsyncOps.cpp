@@ -90,6 +90,8 @@ auto AsyncOps::Stop() -> void
 
 auto AsyncOps::PollOne() -> size_t
 {
-  const auto result = io_.poll();
-  return result;
+  const auto handlers = io_.poll();
+  const auto waiting = static_cast<size_t>(next_turn_.ParkedCount());
+  next_turn_.UnParkAll();
+  return handlers + waiting;
 }

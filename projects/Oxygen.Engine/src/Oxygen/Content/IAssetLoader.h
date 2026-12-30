@@ -100,6 +100,21 @@ public:
   //! no state.
   [[nodiscard]] virtual auto BeginLoadScope() -> ContentLoadScope { return {}; }
 
+  //! How many loads have begun since the loader was made, each asset and each
+  //! resource for itself, and how many of them have ended.
+  /*!
+   What an asset needs is known when its file is there, so `begun` grows while a
+   scene is loaded. Whoever shows how far it is compares with an earlier count.
+  */
+  struct LoadCounts final {
+    uint64_t begun { 0 };
+    uint64_t ended { 0 };
+  };
+  [[nodiscard]] virtual auto GetLoadCounts() const noexcept -> LoadCounts
+  {
+    return {};
+  }
+
   enum class ContentSourceKind : uint8_t {
     kPak = 0,
     kLooseCooked = 1,

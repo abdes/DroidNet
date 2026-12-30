@@ -16,6 +16,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Core/Transforms/IsFinite.h>
 #include <Oxygen/Scene/Detail/RenderableComponent.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/Scene.h>
@@ -212,7 +213,11 @@ auto TransformResolveStage(const SceneFrame& frame,
     const auto index = known.row.index;
     auto& on_cpu = rows.At(index);
     const auto caster_before = CasterOf(on_cpu);
-    on_cpu.sphere = shape.GetWorldBoundingSphere(std::nullopt);
+    const auto& transform = now.node->GetComponent<TransformComponent>();
+    const auto drawn = transform.FindDrawnPlace();
+    on_cpu.sphere = drawn != nullptr
+      ? shape.ComputeBoundingSphereAt(drawn->matrix, std::nullopt)
+      : shape.GetWorldBoundingSphere(std::nullopt);
     on_cpu.casts_shadow = CastsShadow(now);
     on_cpu.has_moved = on_cpu.has_moved
       || (known.place.has_value() && known.place != shape.GetPlaceRevision());
@@ -224,8 +229,7 @@ auto TransformResolveStage(const SceneFrame& frame,
 
     auto mirrored = known.mirrored;
     if (!HasSamePlace(known, shape)) {
-      const auto& world
-        = now.node->GetComponent<TransformComponent>().GetWorldMatrix();
+      const auto& world = transform.GetDrawnPlace().matrix;
       DCHECK_F(transforms::IsFinite(world), "'{}' is at no place that exists",
         now.node->GetName());
       writes.push_back({

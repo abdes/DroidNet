@@ -54,7 +54,8 @@ end
   {
     RunScript(R"lua(
 function on_gameplay()
-  refuses("Scene:create: not allowed in gameplay, only in scene_mutation",
+  refuses("Scene:create: not allowed in gameplay, only in "
+    .. "fixed_scene_mutation, scene_mutation",
     function() oxygen.scene:create("Crate") end)
   assert(oxygen.scene:query("**"):count() == 1, "it can be asked")
 end

@@ -156,6 +156,10 @@ public:
   OXGN_SCN_NDAPI auto GetWorldBoundingSphere(
     std::optional<data::LodIndex> lod) const noexcept -> Vec4;
 
+  //! The same at another place in the world than its own.
+  OXGN_SCN_NDAPI auto ComputeBoundingSphereAt(const Mat4& world,
+    std::optional<data::LodIndex> lod) const noexcept -> Vec4;
+
   //! World AABB of a submesh of one LOD, computed on demand.
   OXGN_SCN_NDAPI auto GetWorldSubMeshBoundingBox(
     data::LodIndex lod, data::SubmeshIndex submesh) const noexcept
@@ -271,8 +275,6 @@ private:
   };
 
   void RebuildLocalBoundsCache();
-  [[nodiscard]] auto ComputeWorldBoundingSphere(
-    std::optional<data::LodIndex> lod) const noexcept -> Vec4;
   void RecomputeWorldBoundingSphere() noexcept;
   void InvalidateWorldAabbCache() const noexcept;
   void RebuildSubmeshStateCache(

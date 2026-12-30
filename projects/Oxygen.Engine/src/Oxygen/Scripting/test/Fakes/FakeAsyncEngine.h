@@ -130,6 +130,9 @@ public:
     return true;
   }
   auto EndSession() -> void override { session_ = SessionState::kNone; }
+  auto SetSeedOfNextGame(std::uint64_t /*seed*/) -> void override { }
+  auto SetRunsAhead(bool /*runs_ahead*/) -> void override { }
+  auto SetTimeScale(double /*scale*/) -> void override { }
   [[nodiscard]] auto GetSessionState() const -> SessionState override
   {
     return session_;

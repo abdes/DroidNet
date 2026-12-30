@@ -129,7 +129,7 @@ SlotCodeProvider::SlotCodeProvider(content::IAssetLoader& loader,
 }
 
 auto SlotCodeProvider::Provide(const scene::SceneNode& node, const Slot& slot,
-  const std::shared_ptr<const data::ScriptAsset>& script) const
+  const std::shared_ptr<const data::ScriptAsset>& script, const When when) const
   -> Result<Provided, std::string>
 {
   auto resolved = resolver_->Resolve(IScriptSourceResolver::ResolveRequest {
@@ -175,14 +175,24 @@ auto SlotCodeProvider::Provide(const scene::SceneNode& node, const Slot& slot,
   }
   const auto compile_key = ComputeScriptCompileKey(
     script->GetAssetKey(), source, compiler_->CompileMode());
-  (void)compiler_->AcquireForSlot(
-    IScriptCompilationService::Request {
-      .compile_key = compile_key,
-      .source = std::move(source),
-      .compile_mode = compiler_->CompileMode(),
-    },
-    MakeCallbacks(node, slot, on_late_diagnostic_));
-  return Ok(Provided::kCompiling);
+  auto request = IScriptCompilationService::Request {
+    .compile_key = compile_key,
+    .source = std::move(source),
+    .compile_mode = compiler_->CompileMode(),
+  };
+  auto callbacks = MakeCallbacks(node, slot, on_late_diagnostic_);
+  if (when == When::kInTheBackground) {
+    (void)compiler_->AcquireForSlot(std::move(request), std::move(callbacks));
+    return Ok(Provided::kCompiling);
+  }
+
+  const auto result = compiler_->CompileNow(std::move(request));
+  if (!result.success || !result.HasBytecode()) {
+    callbacks.on_failed(result.diagnostics);
+    return Ok(Provided::kFailed);
+  }
+  callbacks.on_ready(result.bytecode);
+  return Ok(Provided::kReady);
 }
 
 } // namespace oxygen::scripting

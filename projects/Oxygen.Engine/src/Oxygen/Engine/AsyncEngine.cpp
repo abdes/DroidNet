@@ -42,6 +42,7 @@
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/AsyncEngine.h>
+#include <Oxygen/Engine/Internal/TickSequence.h>
 #include <Oxygen/Engine/ModuleEvent.h>
 #include <Oxygen/Engine/ModuleManager.h>
 #include <Oxygen/Engine/Scripting/ScriptCompilationService.h>
@@ -54,6 +55,7 @@
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
+#include <Oxygen/Scene/Scene.h>
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -97,6 +99,7 @@ namespace {
   using oxygen::console::CVarValueOrigin;
 
   constexpr std::string_view kCVarEngineTargetFps = "ngin.target_fps";
+  constexpr std::string_view kCVarEngineGameSeed = "ngin.game_seed";
   constexpr std::string_view kCVarGraphicsVsync = "gfx.vsync";
   constexpr std::string_view kCVarEngineScriptingHotReloadEnabled
     = "ngin.scripting.hot_reload";
@@ -109,6 +112,15 @@ namespace {
       .source = CommandSource::kConfigFile,
       .shipping_build = false,
     };
+  }
+
+  //! Tells all who watch the scene what a phase has changed, before the next
+  //! one begins.
+  auto TellOfChanges(const FrameContext& context) -> void
+  {
+    if (const auto scene = context.GetScene(); scene != nullptr) {
+      scene->SyncObservers();
+    }
   }
 
   //! Shows a phase to the profilers, and records how long it took when it goes
@@ -130,8 +142,9 @@ namespace {
 
     ~PhaseTimer()
     {
+      // A phase of the tick can have several turns in a frame.
       (*stage_timings_)[phase_]
-        = duration_cast<microseconds>(clock_->Since(start_).get());
+        += duration_cast<microseconds>(clock_->Since(start_).get());
     }
 
     OXYGEN_MAKE_NON_COPYABLE(PhaseTimer)
@@ -153,6 +166,7 @@ AsyncEngine::AsyncEngine(std::shared_ptr<Platform> platform,
   std::weak_ptr<Graphics> graphics, PathFinder path_finder, EngineConfig config,
   const console::ConsoleStartupPlan& startup_plan) noexcept
   : config_(std::move(config))
+  , ticks_(std::make_unique<engine::internal::TickSequence>())
   , platform_(std::move(platform))
   , gfx_weak_(std::move(graphics))
   , path_finder_(std::move(path_finder))
@@ -367,6 +381,21 @@ auto AsyncEngine::IsSessionRequested() const -> bool
   return run_state_requests_.begin_session;
 }
 
+auto AsyncEngine::SetSeedOfNextGame(const std::uint64_t seed) -> void
+{
+  ticks_->SetSeedOfNextGame(seed);
+}
+
+auto AsyncEngine::SetRunsAhead(const bool runs_ahead) -> void
+{
+  runs_ahead_ = runs_ahead;
+}
+
+auto AsyncEngine::SetTimeScale(const double scale) -> void
+{
+  time_manager_->GetSimulationClock().SetTimeScale(scale);
+}
+
 auto AsyncEngine::GetSessionState() const -> SessionState
 {
   return session_state_.load();
@@ -389,6 +418,7 @@ auto AsyncEngine::ApplyRunStateRequests() -> bool
   if (requests.end_session && session_active_) {
     module_manager_->EndSession(self);
     session_active_ = false;
+    runs_ahead_ = false;
     steps_remaining_.store(frame::Count { 0U });
     clock.Reset();
     LOG_F(INFO, "Play session ended (frame {})", frame_number_);
@@ -633,19 +663,8 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
         core::PhaseId::kNetworkReconciliation, GetPhysicalClock());
       co_await PhaseNetworkReconciliation(context);
     }
-    // Random seed management for determinism (BEFORE any systems use
-    // randomness)
-    {
-      PhaseTimer timer(working_stage_timings,
-        core::PhaseId::kRandomSeedManagement, GetPhysicalClock());
-      PhaseRandomSeedManagement(context);
-    }
-    // B1: Fixed simulation deterministic state
-    {
-      PhaseTimer timer(working_stage_timings, core::PhaseId::kFixedSimulation,
-        GetPhysicalClock());
-      co_await PhaseFixedSim(context);
-    }
+    // The ticks that are due: none, one or several
+    co_await RunTicks(context, working_stage_timings);
     // Variable gameplay logic
     {
       PhaseTimer timer(
@@ -745,21 +764,19 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
       co_await PhaseFrameEnd(context);
     }
 
-    // Yield control to thread pool before pacing so any residual
-    // work doesn't skew the next frame start timestamp.
+    // A frame keeps the main thread to itself. Between two of them, all others
+    // who are ready have their turn: loading, timers, windows, and the host.
     {
-      const profiling::CpuProfileScope yield_scope("Engine.YieldToThreadPool");
-      co_await platform_->Threads().Run(
-        [](co::ThreadPool::CancelToken) -> void { });
+      const profiling::CpuProfileScope turn_scope("Engine.NextTurn");
+      co_await platform_->Async().NextTurn();
     }
 
     // Measure pacing separately
     const profiling::CpuProfileScope pacing_scope("Engine.Pacing");
     const auto pacing_start = GetPhysicalClock().Now();
 
-    // Deadline-based frame pacing for improved accuracy. Even in uncapped
-    // mode, relinquish the main thread briefly so worker completion and
-    // platform/OS servicing are not starved by a hot loop.
+    // Deadline-based frame pacing for improved accuracy. Without a limit, the
+    // next frame begins at once.
     if (config_.target_fps > 0) {
       const auto period_ns = nanoseconds(
         1'000'000'000ULL / static_cast<uint64_t>(config_.target_fps));
@@ -808,8 +825,6 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
           .count());
     } else {
       next_frame_deadline_ = t::PhysicalTime {};
-      co_await platform_->Async().SleepFor(
-        config_.timing.uncapped_cooperative_sleep);
     }
     const auto pacing_end = GetPhysicalClock().Now();
     const auto pacing_duration
@@ -947,6 +962,20 @@ auto AsyncEngine::RegisterEngineConsoleBindings() -> void
   }, CVarRegistrationOptions {
     .initial = console::StampedCVarValue {
       .value = static_cast<int64_t>(config_.target_fps),
+      .origin = CVarValueOrigin::kAppDefault,
+    },
+  });
+
+  (void)console_.RegisterCVar(CVarDefinition {
+    .name = std::string(kCVarEngineGameSeed),
+    .help = "The seed for all dice of the next scene that is played. With the "
+            "same one, it is the same game again (0 = draw one)",
+    .default_value = int64_t { 0 },
+    .min_value = 0.0,
+    .max_value = {},
+  }, CVarRegistrationOptions {
+    .initial = console::StampedCVarValue {
+      .value = static_cast<int64_t>(config_.game_seed),
       .origin = CVarValueOrigin::kAppDefault,
     },
   });
@@ -1117,6 +1146,11 @@ auto AsyncEngine::ApplyEngineOwnedConsoleCVars() -> void
       LOG_F(INFO, "AsyncEngine target_fps set to {}", config_.target_fps);
     }
   }
+
+  int64_t game_seed = 0;
+  if (console_.TryGetCVarValue<int64_t>(kCVarEngineGameSeed, game_seed)) {
+    config_.game_seed = static_cast<uint64_t>(game_seed);
+  }
 }
 
 auto AsyncEngine::ApplyAllConsoleCVars() -> void
@@ -1163,7 +1197,8 @@ auto AsyncEngine::PhaseInput(observer_ptr<FrameContext> context) -> co::Co<>
   // contract requires SetInputSnapshot to be called during kInput.
   const auto input_sys_opt = module_manager_->GetModule<InputSystem>();
   if (!input_sys_opt) {
-    throw std::logic_error("InputSystem is required during the input phase");
+    // A machine without devices, such as a server.
+    co_return;
   }
   const auto& input_sys = input_sys_opt.value().get();
   if (auto snap = input_sys.GetCurrentSnapshot()) {
@@ -1174,47 +1209,78 @@ auto AsyncEngine::PhaseInput(observer_ptr<FrameContext> context) -> co::Co<>
   }
 }
 
-auto AsyncEngine::PhaseFixedSim(observer_ptr<FrameContext> context) -> co::Co<>
+auto AsyncEngine::RunTicks(const observer_ptr<FrameContext> context,
+  StageTimings& stage_timings) -> co::Co<>
 {
-  context->SetCurrentPhase(PhaseId::kFixedSimulation, EngineTagFactory::Get());
+  const auto& timing = time_manager_->GetFrameTimingData();
+  auto module_timing = context->GetModuleTimingData();
+  module_timing.fixed_delta_time
+    = time_manager_->GetSimulationClock().GetFixedTimestep();
+  module_timing.fixed_steps_this_frame = timing.fixed_steps_executed;
+  module_timing.interpolation_alpha
+    = static_cast<float>(timing.interpolation_alpha);
+  context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
 
-  LOG_F(2, "[F{}][A] PhaseFixedSim", frame_number_);
-  // NOTE: This phase uses coroutines for cooperative parallelism within the
-  // phase. Multiple physics modules can cooperate efficiently (rigid body,
-  // particles, fluids, cloth, etc.) but the phase runs to completion before
-  // engine continues. This maintains deterministic timing while enabling
-  // modular efficiency.
-
-  // Fixed timestep migration: use SimulationClock from TimeManager
-  if (time_manager_ != nullptr) {
-    auto& sim = time_manager_->GetSimulationClock();
-    const auto timing = time_manager_->GetFrameTimingData();
-    const uint32_t steps = timing.fixed_steps_executed;
-
-    for (uint32_t s = 0; s < steps; ++s) {
-      ModuleTimingData module_timing = context->GetModuleTimingData();
-      module_timing.fixed_delta_time = sim.GetFixedTimestep();
-      module_timing.fixed_steps_this_frame = steps;
-      context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
-
-      context->SetCurrentPhase(
-        PhaseId::kFixedSimulation, EngineTagFactory::Get());
-      co_await module_manager_->ExecutePhase(
-        PhaseId::kFixedSimulation, context);
-    }
-
-    ModuleTimingData module_timing = context->GetModuleTimingData();
-    module_timing.fixed_steps_this_frame = steps;
-    module_timing.interpolation_alpha
-      = static_cast<float>(timing.interpolation_alpha);
-    context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
-
-    LOG_F(2, "[F{}][A] PhaseFixedSim completed {} substeps, alpha={:.3f}",
-      frame_number_, steps, module_timing.interpolation_alpha);
-  } else {
-    // Fallback: execute once to keep modules functional
-    co_await module_manager_->ExecutePhase(PhaseId::kFixedSimulation, context);
+  for (auto tick = 0U; tick < module_timing.fixed_steps_this_frame; ++tick) {
+    co_await RunTick(context, stage_timings);
   }
+  if (runs_ahead_) {
+    co_await RunTicksAhead(context, stage_timings);
+  }
+  LOG_F(2, "[F{}][A] {} ticks, alpha={:.3f}", frame_number_,
+    module_timing.fixed_steps_this_frame, module_timing.interpolation_alpha);
+}
+
+//! Runs ticks for a part of the frame that nobody feels, whatever the time is.
+auto AsyncEngine::RunTicksAhead(const observer_ptr<FrameContext> context,
+  StageTimings& stage_timings) -> co::Co<>
+{
+  auto& clock = time_manager_->GetSimulationClock();
+  // While a scene is loaded, there is nothing to run.
+  if (clock.IsPaused() || context->GetScene() == nullptr) {
+    co_return;
+  }
+  constexpr auto kPartOfFrame = std::chrono::milliseconds { 12 };
+  const auto end = std::chrono::steady_clock::now() + kPartOfFrame;
+  do {
+    // The clock goes on with each tick, as it does when time has passed.
+    clock.StepFixed();
+    static_cast<void>(clock.ExecuteFixedSteps(1U));
+    co_await RunTick(context, stage_timings);
+  } while (runs_ahead_ && std::chrono::steady_clock::now() < end);
+}
+
+auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
+  StageTimings& stage_timings) -> co::Co<>
+{
+  {
+    const PhaseTimer timer(
+      stage_timings, PhaseId::kRandomSeedManagement, GetPhysicalClock());
+    PhaseRandomSeedManagement(context);
+  }
+  const auto scene = context->GetScene();
+  if (scene != nullptr) {
+    scene->BeginTick();
+  }
+  for (const auto phase : { PhaseId::kFixedSimulation,
+         PhaseId::kFixedSceneMutation, PhaseId::kPhysicsStep }) {
+    const PhaseTimer timer(stage_timings, phase, GetPhysicalClock());
+    context->SetCurrentPhase(phase, EngineTagFactory::Get());
+    co_await module_manager_->ExecutePhase(phase, context);
+
+    // What the step has moved is told with the places in the world, below.
+    if (phase != PhaseId::kPhysicsStep) {
+      TellOfChanges(*context);
+    }
+  }
+
+  const PhaseTimer timer(
+    stage_timings, PhaseId::kTransformPropagation, GetPhysicalClock());
+  if (scene != nullptr) {
+    scene->EndTick();
+    scene->Update();
+  }
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhaseGameplay(observer_ptr<FrameContext> context) -> co::Co<>
@@ -1228,6 +1294,7 @@ auto AsyncEngine::PhaseGameplay(observer_ptr<FrameContext> context) -> co::Co<>
 
   // Execute module gameplay logic first
   co_await module_manager_->ExecutePhase(PhaseId::kGameplay, context);
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhaseNetworkReconciliation(observer_ptr<FrameContext> context)
@@ -1254,33 +1321,9 @@ auto AsyncEngine::PhaseRandomSeedManagement(observer_ptr<FrameContext> context)
   context->SetCurrentPhase(
     PhaseId::kRandomSeedManagement, EngineTagFactory::Get());
 
-  LOG_F(2, "[F{}][A] PhaseRandomSeedManagement", frame_number_);
-  // CRITICAL: This phase must execute BEFORE any systems that consume
-  // randomness to ensure deterministic behavior across runs and network
-  // clients.
-  //
-  // Systems that depend on deterministic randomness include:
-  // - Physics simulation (particle dynamics, soft body physics)
-  // - AI decision-making and pathfinding
-  // - Gameplay mechanics (weapon spread, critical hits, loot generation)
-  // - Procedural content generation
-  // - Animation noise and procedural animation
-  // - Particle systems
-  // - Audio variation systems
-  //
-  // Random seed advancement strategy:
-  // 1. Advance global seed based on frame index for temporal consistency
-  // 2. Branch seeds for different subsystems to avoid cross-contamination
-  // 3. Ensure seeds are synchronized across network clients after
-  // reconciliation
-
-  // TODO: Implement deterministic random seed management
-  // Real implementation would be:
-  // - globalSeed = hashFunction(frame_index_, networkSeed_);
-  // - physicsSeed = branchSeed(globalSeed, PHYSICS_STREAM);
-  // - aiSeed = branchSeed(globalSeed, AI_STREAM);
-  // - gameplaySeed = branchSeed(globalSeed, GAMEPLAY_STREAM);
-  // This is pure computation - no I/O, no waiting, deterministic timing
+  context->SetTick(ticks_->Next(context->GetScene(), config_.game_seed),
+    EngineTagFactory::Get());
+  LOG_F(2, "[F{}][A] tick {}", frame_number_, context->GetTick().number);
 }
 
 auto AsyncEngine::PhaseSceneMutation(observer_ptr<FrameContext> context)
@@ -1296,6 +1339,7 @@ auto AsyncEngine::PhaseSceneMutation(observer_ptr<FrameContext> context)
 
   // Execute module scene mutations first
   co_await module_manager_->ExecutePhase(PhaseId::kSceneMutation, context);
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhaseTransforms(observer_ptr<FrameContext> context)
@@ -1313,6 +1357,12 @@ auto AsyncEngine::PhaseTransforms(observer_ptr<FrameContext> context)
   // Execute module transform propagation first
   co_await module_manager_->ExecutePhase(
     PhaseId::kTransformPropagation, context);
+
+  if (const auto scene = context->GetScene(); scene != nullptr) {
+    scene->Update();
+    scene->UpdateDrawnPlaces(context->GetInterpolationAlpha());
+  }
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhasePublishViews(observer_ptr<FrameContext> context)

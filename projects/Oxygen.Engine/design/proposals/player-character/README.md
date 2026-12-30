@@ -263,10 +263,10 @@ Two things have to be right before characters can move in the steps:
   body goes too far when a frame has several steps
   ([#167](https://github.com/abdes/DroidNet/issues/167)). A sailor on it
   trembles, at 30 pictures a second by several centimetres.
-- **Things are drawn between two steps**
-  ([#179](https://github.com/abdes/DroidNet/issues/179)). Without it, the sailor
-  and the camera would move 60 times a second on a screen that shows 144
-  pictures.
+- **What the tick moves is drawn
+  [between two ticks](../../physics/scene-and-simulation.md#drawn-places).**
+  Without it, the sailor and the camera would move 60 times a second on a screen
+  that shows 144 pictures.
 
 Three more gaps stand in the way of a sailor that is built once and placed in
 each level:

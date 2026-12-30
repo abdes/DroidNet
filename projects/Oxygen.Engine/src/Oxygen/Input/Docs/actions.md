@@ -113,22 +113,25 @@ reports Canceled for a Pulse released between pulses even after it fired. Oxygen
 decides by outcome: the auto-fire succeeded, so it completes. Unreal's invariant
 — every triggered activation completes — is kept.
 
-## Fixed-step consumption
+## Ticks
 
-Frame edges are the wrong tool for a fixed-step simulation: a frame may run no
-substep (the edge is lost) or several (the edge is seen twice). Every rising
-Triggered edge is also latched in a counter that survives frame boundaries:
+The edges of a frame are the wrong tool for the rules of a game: a frame may
+have no tick (the edge is lost) or several (the edge is seen twice). So each
+tick has an [input snapshot](input-snapshot.md) of its own, with all that has
+happened since the tick before:
 
 ```cpp
-// In the fixed-step phase, once per substep:
-if (jump->ConsumeFixedStepTrigger()) {
+// In a phase of the tick:
+const auto input = std::static_pointer_cast<const input::InputSnapshot>(
+  context->GetInputSnapshot());
+if (input->DidActionTrigger(jump)) {
   body.ApplyJumpImpulse();
 }
 ```
 
-One press yields exactly one `true`. Two presses inside one rendered frame yield
-two. Actions that trigger every frame while held (Down, Pulse) latch one edge
-per frame in which they trigger.
+One press is seen by exactly one tick. Two presses in the time of one tick are
+seen as one; `GetActionTransitions` has both. While nothing happens, ticks share
+one snapshot.
 
 ## Frame lifecycle
 

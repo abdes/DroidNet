@@ -37,9 +37,9 @@
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
-#include <Oxygen/Scripting/Input/ActionEdges.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
 #include <Oxygen/Scripting/Module/DeclaredName.h>
+#include <Oxygen/Scripting/Module/Dice.h>
 #include <Oxygen/Scripting/Module/RuntimeDiagnostics.h>
 #include <Oxygen/Scripting/Module/ScriptSourceReload.h>
 #include <Oxygen/Scripting/api_export.h>
@@ -159,9 +159,10 @@ private:
   Each ready slot is one script instance. Its chunk returns the table made by
   `oxygen.script`; the instance `self` indexes that table and carries
   `self.node` and the read-only `self.params`. Hooks are optional methods:
-  `on_start(self)` runs once in the first Gameplay phase after the slot is
-  ready, before any `on_gameplay` of that phase; `on_fixed_simulation`,
-  `on_gameplay` and `on_scene_mutation` receive `(self, dt)`; and
+  `on_start(self)` runs once in the rules of the first tick after the slot is
+  ready, before any `on_fixed_simulation` of that tick, and no other hook runs
+  before it; `on_fixed_simulation`, `on_fixed_scene_mutation`, `on_gameplay` and
+  `on_scene_mutation` receive `(self, dt)`; and
   `on_destroy(self)` runs when a started instance ends (slot removed, node
   destroyed, scene changed, executable changed or module shut down). Within a
   phase, instances run by execution order, then node order, then slot
@@ -194,12 +195,8 @@ private:
     context: logged as rendered text and passed to the diagnostic handlers.
     Slot chunks are named `@<source>`, the script asset's source path or
     name, so runtime errors map back to source lines.
-  - **Priority Contract**: Must run before
-  `SceneObserverSyncModule` so
-    gameplay registration is complete before
-  deferred scene mutations are
-    dispatched. Use
-  `engine::kScriptingModulePriority` (near highest).
+  - **Priority Contract**: Runs before the modules of the game, so that these
+  see what scripts have done. Use `engine::kScriptingModulePriority`.
 */
 class ScriptingModule final : public engine::EngineModule,
                               public scene::ISceneObserver {
@@ -227,8 +224,9 @@ public:
     -> engine::ModulePhaseMask override
   {
     return engine::MakeModuleMask<core::PhaseId::kFrameStart,
-      core::PhaseId::kFixedSimulation, core::PhaseId::kGameplay,
-      core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>();
+      core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation,
+      core::PhaseId::kGameplay, core::PhaseId::kSceneMutation,
+      core::PhaseId::kFrameEnd>();
   }
 
   OXGN_SCRP_NDAPI auto OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
@@ -248,6 +246,8 @@ public:
   OXGN_SCRP_API auto OnFrameStart(observer_ptr<engine::FrameContext> context)
     -> void override;
   OXGN_SCRP_API auto OnFixedSimulation(
+    observer_ptr<engine::FrameContext> context) -> co::Co<> override;
+  OXGN_SCRP_API auto OnFixedSceneMutation(
     observer_ptr<engine::FrameContext> context) -> co::Co<> override;
   OXGN_SCRP_API auto OnGameplay(observer_ptr<engine::FrameContext> context)
     -> co::Co<> override;
@@ -344,6 +344,8 @@ private:
 
   struct ActiveScriptSlot {
     SlotRuntimeKey key;
+    //! Lower for an older node.
+    uint64_t node_birth { 0 };
     int32_t execution_order { 0 };
   };
 
@@ -379,6 +381,7 @@ private:
   //! Per-frame instance hooks, each run in instance order.
   enum class InstanceHook : uint8_t {
     kFixedSimulation,
+    kFixedSceneMutation,
     kGameplay,
     kSceneMutation,
   };
@@ -501,11 +504,11 @@ private:
   int input_bridge_log_verbosity_ { 2 };
   std::vector<bindings::contracts::ScriptBindingPackPtr> binding_packs_;
   input::InputScriptEventBridge input_event_bridge_ {};
-  input::StepEdges step_edges_;
+  Dice dice_;
   std::unique_ptr<ScriptSourceReload> source_reload_;
   InstanceMap slot_runtimes_;
-  //! Active slots in instance order once sorted: execution order, then node
-  //! order, then slot position.
+  //! Active slots in instance order once sorted: execution order, then the
+  //! older node, then slot position.
   std::vector<ActiveScriptSlot> active_frame_slots_;
   std::unordered_map<SlotRuntimeKey, size_t, SlotRuntimeKeyHash>
     active_slot_indices_;

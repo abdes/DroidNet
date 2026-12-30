@@ -86,16 +86,17 @@ context a **set of keys**. It adds:
 
 ### Parts
 
-| Part                                                            | It decides                                    | It refuses to                        |
-| --------------------------------------------------------------- | --------------------------------------------- | ------------------------------------ |
-| [Input system](../../src/Oxygen/Input/README.md)                | What a key does to an action, and when        | Know that there are scripts          |
-| [Input snapshot](../../src/Oxygen/Input/Docs/input-snapshot.md) | What was true of all actions in this frame    | Change during the frame              |
-| [Input functions](../../src/Oxygen/Scripting/Api/Input)         | How a script asks for it                      | Interpret it: edges are the engine's |
-| [Events](script-events.md)                                      | In which order listeners are called, and when | Know what an edge means              |
+| Part                                                            | It decides                                                   | It refuses to                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------ |
+| [Input system](../../src/Oxygen/Input/README.md)                | What a key does to an action, and when                       | Know that there are scripts          |
+| [Input snapshot](../../src/Oxygen/Input/Docs/input-snapshot.md) | What was true of all actions in this frame, or for this tick | Change afterwards                    |
+| [Input functions](../../src/Oxygen/Scripting/Api/Input)         | How a script asks for it                                     | Interpret it: edges are the engine's |
+| [Events](script-events.md)                                      | In which order listeners are called, and when                | Know what an edge means              |
 
 What they promise:
 
-- All scripts see the same input during a frame, from its first step to its end.
+- All scripts see the same input during a tick, and all see the same during the
+  rest of a frame.
 - An activation starts with one edge and ends with one: completed if it has
   triggered at least once, and canceled if it has not, or was interrupted.
 - What the keyboard repeats while a key is held is never a new press.
@@ -246,20 +247,28 @@ works at the start or not.
 | `was_started` and the other edges                     | Fixed step, gameplay, scene mutation |
 | `on`, `once`, `activate`, `deactivate`                | All                                  |
 
-**In the fixed step**, an edge is seen by exactly one step (I8, I9). A frame can
-have none, and one that is slow has several. If a script saw the frame's own
-edge there, a jump would be lost in the first case, and be three jumps in the
-second. All scripts see it in the same step. The value is the same in all steps
-of a frame, so a movement of the mouse is read in `on_gameplay`, where it is
-seen once.
+**In the tick**, an edge is seen by exactly one tick (I8, I9), in
+`on_fixed_simulation` and in `on_fixed_scene_mutation`. A frame can have none,
+and one that is slow has several. If a script saw the frame's own edge there, a
+jump would be lost in the first case, and be three jumps in the second. All
+scripts see it in the same tick. The value is the same in all ticks of a frame,
+so a movement of the mouse is read in `on_gameplay`, where it is seen once. A
+tick has a snapshot of its own, which holds all that has happened since the tick
+before.
 
-**In scene mutation**, a script can build a tower in the frame of the click: it
-asks for the edge where it may make nodes.
+**A click builds a tower** in `on_fixed_scene_mutation`: the script asks for the
+edge where it may make nodes, and the tower is part of the game from this tick
+on.
 
 ### The mouse
 
 Where the mouse is needs no action: `oxygen.input.mouse.position`, and
-`oxygen.input.mouse.is_over_ui`. What a script makes of it is in
+`oxygen.input.mouse.is_over_ui`.
+
+**What the player aims at** is `oxygen.input.mouse.ray`: the line from the
+camera of the picture through the mouse. In the tick, it is the ray of the
+click, also when the camera has turned since. So rules ask this ray, and never
+the camera, which belongs to whoever looks. What a script makes of it is in
 [scripts and the scene](scene-scripting-api.md#between-the-picture-and-the-scene).
 How far it moved is an action like any other.
 

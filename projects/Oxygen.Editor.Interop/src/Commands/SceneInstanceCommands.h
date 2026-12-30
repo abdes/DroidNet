@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 
 #include <EditorModule/EditorCommand.h>

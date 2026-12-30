@@ -4,10 +4,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <limits>
 #include <memory>
 #include <optional>
 
+#include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/quaternion_geometric.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 
@@ -209,6 +213,50 @@ NOLINT_TEST_F(WorldPlaceTest, SunShinesWhereItsNodeLooks)
     = Present(scene_->GetDirectionalLightResolver().ResolvePrimarySun());
   EXPECT_NEAR(
     glm::distance(resolved.EmittedRayDirectionWs(), forward), 0.0F, 1.0e-6F);
+}
+
+//! A crate on a ship that is turned and scaled stands where it was put, and is
+//! as large as before.
+NOLINT_TEST_F(WorldPlaceTest, NodeIsPutAtAPlaceInTheWorld)
+{
+  Add("ship",
+    {
+      .position = { 5.0F, 0.0F, 0.0F },
+      .rotation = About(kZ, 90.0F),
+      .scale = { 2.0F, 2.0F, 2.0F },
+    });
+  const auto crate = Add("crate",
+    {
+      .position = { 1.0F, 1.0F, 1.0F },
+      .rotation = About(kX, 0.0F),
+      .scale = { 3.0F, 3.0F, 3.0F },
+    });
+  constexpr auto kPosition = Vec3 { -4.0F, 7.0F, 2.0F };
+  const auto rotation = About(kX, 30.0F);
+
+  ASSERT_TRUE(
+    scene_->PutInWorld(crate.GetHandle(), kPosition, rotation, nullptr));
+
+  const auto place = PlaceOf(crate);
+  EXPECT_LT(glm::distance(place.Position(), kPosition), 1.0e-5F);
+  EXPECT_GT(glm::abs(glm::dot(place.rotation, rotation)), 0.99999F);
+  EXPECT_EQ(crate.GetTransform().GetLocalScale(), (Vec3 { 3.0F, 3.0F, 3.0F }));
+}
+
+//! Whoever computes places may be wrong about a node, and nothing breaks.
+NOLINT_TEST_F(WorldPlaceTest, NodeIsNotPutWhereItCannotBe)
+{
+  auto crate = Add(
+    "crate", { .position = kX, .rotation = About(kX, 0.0F), .scale = kOnce });
+  const auto handle = crate.GetHandle();
+  constexpr auto kNowhere
+    = Vec3 { std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F };
+
+  EXPECT_FALSE(scene_->PutInWorld(handle, kNowhere, About(kX, 0.0F), nullptr));
+  EXPECT_EQ(crate.GetTransform().GetLocalPosition(), kX);
+
+  ASSERT_TRUE(scene_->DestroyNode(crate));
+  EXPECT_FALSE(scene_->PutInWorld(handle, kX, About(kX, 0.0F), nullptr));
 }
 
 } // namespace

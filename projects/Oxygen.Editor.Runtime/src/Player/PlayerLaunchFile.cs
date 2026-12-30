@@ -28,7 +28,7 @@ public sealed record PlayerLaunchFile(
     PlayerLaunchWindow Window)
 {
     /// <summary>The launch file format version.</summary>
-    public const int Version = 5;
+    public const int Version = 6;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

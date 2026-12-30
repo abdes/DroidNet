@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Church.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-0c22-7000-819f-14c38a5bdea1",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Gold",
+            "surface_id": "85c07fd7-a3b0-3f26-705e-afee92613a80"
+          },
+          {
+            "declaration_key": "Iron",
+            "surface_id": "f0ea8387-1ce6-f4ee-fb1c-f51089069eae"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "16c198cd-411a-8f9f-6e81-f21b1bfd7b0b"
+          },
+          {
+            "declaration_key": "TilesDark",
+            "surface_id": "2ca4ab5c-5099-ecfe-2f7e-3afed9860bb5"
+          },
+          {
+            "declaration_key": "Timber",
+            "surface_id": "2bd4878f-b480-2f7c-8328-bcecaff80e6c"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "ed17cb8b-2431-e037-c751-59fc66c77681"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "e496285e-e891-9606-4101-6053d681b314"
+          }
+        ],
+        "geometry_asset_key": "e779ceb3-ea3c-5d92-c3f0-0f6306d938ce",
+        "layout_revision": "6a3adae4607348e959ae395385e92378bb7a8e57f029288d389508fa9bf19c1b",
+        "source_geometry_anchor": "Church",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "9c1cae00-4987-9866-beaf-9e01fae9ddff",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "16c198cd-411a-8f9f-6e81-f21b1bfd7b0b"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "4cb8cf17-b141-d918-8211-806fa8f5365f",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "ed17cb8b-2431-e037-c751-59fc66c77681"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "431d26e3-f501-7fa1-1bd1-bd685a7d2e20",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "TilesDark",
+            "surface_id": "2ca4ab5c-5099-ecfe-2f7e-3afed9860bb5"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "5d683805-e359-156f-cf8a-a6fb3e56d47e",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Timber",
+            "surface_id": "2bd4878f-b480-2f7c-8328-bcecaff80e6c"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "d7947279-017b-d82f-aac6-78c9a856600c",
+                "lod_index": 0,
+                "submesh_index": 4
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "f0ea8387-1ce6-f4ee-fb1c-f51089069eae"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "1a372af7-252b-2f90-1dba-8b70a19323fc",
+                "lod_index": 0,
+                "submesh_index": 5
+              }
+            ],
+            "display_name": "Gold",
+            "surface_id": "85c07fd7-a3b0-3f26-705e-afee92613a80"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "b8adbda0-98c9-c587-b90e-a07ce72b37be",
+                "lod_index": 0,
+                "submesh_index": 6
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "e496285e-e891-9606-4101-6053d681b314"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "TilesDark",
+            "surface_id": "acd5df00-9eda-60c8-559e-99706c4f71b3"
+          }
+        ],
+        "geometry_asset_key": "f31c6484-4cf7-b9a0-e215-1792cfd180fc",
+        "layout_revision": "e614561923282732ea32e0820c414f7f79c53ee1bda02ca5a2fffc1008a2c199",
+        "source_geometry_anchor": "Roof",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "431d26e3-f501-7fa1-1bd1-bd685a7d2e20",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "TilesDark",
+            "surface_id": "acd5df00-9eda-60c8-559e-99706c4f71b3"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Church",
+      "node_id": "649eeec5-e121-49e0-91a7-5c73c470f0af"
+    },
+    {
+      "anchor": "Roof",
+      "node_id": "7454a4a0-e1f4-b371-97ab-edb0e43aaaad"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 310180,
+    "sha256": "d854aa00e20eb4bbedc6ff7713eaa27606b06f69eaab3651d4c8b880d71dfcd2",
+    "files": []
+  }
+}

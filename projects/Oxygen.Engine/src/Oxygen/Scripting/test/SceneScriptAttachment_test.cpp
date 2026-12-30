@@ -268,6 +268,29 @@ NOLINT_TEST_F(SceneScriptAttachmentTest, SourceSlotCompiles)
   EXPECT_EQ(RootSlot().State(), CompileState::kReady);
 }
 
+//! A host waits while a script anywhere in the scene is being compiled. It does
+//! not wait for one that has failed.
+NOLINT_TEST_F(SceneScriptAttachmentTest, SceneWaitsForWhatIsCompiled)
+{
+  auto scene = std::make_shared<scene::Scene>("harbour");
+  auto quay = scene->CreateNode("quay");
+  auto crane = scene->CreateChildNode(quay, "crane");
+  ASSERT_TRUE(crane.has_value());
+  EXPECT_FALSE(HasScriptsInCompilation(*scene));
+
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+  ASSERT_TRUE(crane->AttachScripting());
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+  auto scripting = crane->GetScripting();
+  scripting.AddSlot(std::make_shared<data::ScriptAsset>(
+    Key("/test/Crane.oscript"), data::pak::scripting::ScriptAssetDesc {}));
+  EXPECT_TRUE(HasScriptsInCompilation(*scene));
+
+  ASSERT_TRUE(
+    scripting.MarkSlotCompilationFailed(scripting.Slots().front(), "no end"));
+  EXPECT_FALSE(HasScriptsInCompilation(*scene));
+}
+
 //! A missing script asset leaves a failed slot; the scene still attaches.
 NOLINT_TEST_F(SceneScriptAttachmentTest, MissingScriptFailsItsSlot)
 {

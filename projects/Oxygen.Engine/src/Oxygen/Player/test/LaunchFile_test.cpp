@@ -30,7 +30,7 @@ using oxygen::player::PlayerConfig;
 auto Launch(const std::string_view more = "{}") -> std::string
 {
   auto launch = json::parse(R"({
-    "schema_version": 5,
+    "schema_version": 6,
     "mounts": ["cooked"],
     "scene": "/Scenes/Harbour.oscene"
   })");
@@ -81,6 +81,36 @@ NOLINT_TEST_F(LaunchFileTest, EveryReadSeesTheFileAsItIs)
   EXPECT_EQ(content->scene, "/Scenes/Mine.oscene");
 }
 
+//! A game with one level names none, and nothing is recorded unasked.
+NOLINT_TEST_F(LaunchFileTest, NamesTheLevelsThatFollowInTheirOrder)
+{
+  const auto one = Write(Launch()).ReadContent();
+  ASSERT_HAS_VALUE(one);
+  EXPECT_TRUE(one->next_levels.empty());
+
+  const auto file = Write(Launch(R"({
+    "next_levels": [
+      { "scene": "/Scenes/Bravo.oscene" },
+      { "scene": "/Scenes/City.oscene", "loading_screen": "/Scenes/Boat.oscene" }
+    ],
+    "recording": true
+  })"));
+  const auto three = file.ReadContent();
+  ASSERT_HAS_VALUE(three);
+  using oxygen::player::Level;
+  EXPECT_EQ(three->next_levels,
+    (std::vector {
+      Level { .scene = "/Scenes/Bravo.oscene", .loading_screen = {} },
+      Level {
+        .scene = "/Scenes/City.oscene",
+        .loading_screen = "/Scenes/Boat.oscene",
+      },
+    }));
+  const auto config = file.ReadConfig();
+  ASSERT_HAS_VALUE(config);
+  EXPECT_TRUE(config->recording);
+}
+
 NOLINT_TEST_F(LaunchFileTest, SaysHowThePlayerIsSetUp)
 {
   const auto config = Write(Launch(R"({
@@ -125,7 +155,7 @@ NOLINT_TEST_F(LaunchFileTest, AWrongFileIsRefusedWithThePlace)
   };
   constexpr auto kWrong = std::array {
     Wrong {
-      .fields = R"({ "schema_version": 4 })",
+      .fields = R"({ "schema_version": 5 })",
       .place = "/schema_version",
     },
     Wrong { .fields = R"({ "mounts": [] })", .place = "/mounts" },

@@ -76,6 +76,24 @@ namespace platform {
       return *threads_;
     }
 
+    //! Suspends the caller until the loop of the program has gone around once.
+    /*!
+     All that is ready by then has its turn first: tasks that have waited for a
+     file, a time or a worker thread, and the events of the windows. It takes
+     no longer than they do.
+
+     Who works for long on the main thread without waiting for anything, as the
+     engine does in a frame, awaits this now and then.
+    */
+    [[nodiscard]] auto NextTurn() { return next_turn_.Park(); }
+
+    //! Lets everything continue whose wait is over, and then those who have
+    //! awaited `NextTurn()` before this call.
+    /*!
+     The loop of the program calls it again and again.
+
+     @return How many tasks and handlers it was.
+    */
     OXGN_PLAT_API auto PollOne() -> size_t;
 
     //! The engine thread's I/O context; the host loop polls it every
@@ -106,6 +124,7 @@ namespace platform {
     asio::io_context io_;
     asio::signal_set signals_;
     std::unique_ptr<co::ThreadPool> threads_;
+    co::ParkingLot next_turn_;
     co::Event terminate_;
     co::Nursery* nursery_ { nullptr };
   };
@@ -128,6 +147,14 @@ namespace platform {
            they are interested in.
     */
     OXGN_PLAT_API auto PollOne() -> bool;
+
+    //! Hands out the events that are there now, one after the other.
+    /*!
+     Those that come meanwhile are for the next call, so it always ends. It
+     stops early when nobody waits for an event any more, as at the end of the
+     program.
+    */
+    OXGN_PLAT_API auto PollAll() -> void;
 
     //! Adds an input event to the queue that the events of the windows come
     //! through, so that it goes the same way as theirs.
@@ -207,10 +234,6 @@ namespace platform {
     OXYGEN_COMPONENT(InputEvents)
     OXYGEN_COMPONENT_REQUIRES(AsyncOps, EventPump)
   public:
-    //! The maximum number of events buffered in the input events channel before
-    //! it starts blocking on writes.
-    static constexpr size_t kMaxBufferedEvents = 32;
-
     auto ForRead() { return channel_.ForRead(); }
     auto ForWrite() -> co::BroadcastChannel<InputEvent>::Writer&
     {
@@ -244,7 +267,9 @@ namespace platform {
       return event_pump_ != nullptr && event_pump_->IsRunning();
     };
 
-    co::BroadcastChannel<InputEvent> channel_ { kMaxBufferedEvents };
+    //! It has no limit: a writer that waits for room would miss the events that
+    //! come meanwhile, such as the release of a key.
+    co::BroadcastChannel<InputEvent> channel_;
     // NOLINTNEXTLINE(*-avoid-const-or-ref-data-members) - lifetime is linked to
     // channel_
     co::BroadcastChannel<InputEvent>::Writer& channel_writer_

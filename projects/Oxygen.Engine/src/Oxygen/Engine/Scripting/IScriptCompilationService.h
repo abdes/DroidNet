@@ -89,6 +89,13 @@ public:
 
   [[nodiscard]] virtual auto CompileAsync(Request request)
     -> co::Co<Result> = 0;
+
+  //! Has the code before it returns: from a cache, or else compiled here.
+  /*!
+   For what must be there in this tick, and not some pictures later. The caller
+   waits, so whoever loads something uses the other ways.
+  */
+  [[nodiscard]] virtual auto CompileNow(Request request) -> Result = 0;
   [[nodiscard]] virtual auto InFlightCount() const -> size_t = 0;
   [[nodiscard]] virtual auto Subscribe(CompileKey compile_key,
     CompletionSubscriber subscriber) -> SubscriptionHandle = 0;

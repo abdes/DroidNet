@@ -1,0 +1,287 @@
+{
+  "schema_version": 16,
+  "name": "Finale",
+  "starting_camera": {
+    "node": 1
+  },
+  "starting_input_contexts": [
+    {
+      "context_ref": "tower_defence.input/Looking.oimap",
+      "priority": 100
+    },
+    {
+      "context_ref": "tower_defence.input/Playing.oimap",
+      "priority": 110
+    }
+  ],
+  "nodes": [
+    {
+      "id": "4917aa5b-b310-58cf-b848-7f0a2fedd90b",
+      "name": "Root",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      }
+    },
+    {
+      "id": "1e83575e-3f1f-539e-a039-973e1880e4e6",
+      "name": "Camera",
+      "transform": {
+        "translation": [0.0, -24.0, 4.4],
+        "rotation": [0.0, 0.0, 1.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "eb1f5c01-90e2-5c14-9e7e-8be2751a805e",
+      "name": "Moon",
+      "transform": {
+        "translation": [0.0, 0.0, 30.0],
+        "rotation": [
+          0.052639190610590345, 0.2516472845855286, 0.9459134799820883,
+          0.19786472187018925
+        ],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "00523846-06a5-5a8d-8116-543ad782b0a2",
+      "name": "Lamp",
+      "transform": {
+        "translation": [-7.0, -9.0, 5.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "bc73e552-b8e1-5e0c-b02e-b713c2acc768",
+      "name": "Lamp",
+      "transform": {
+        "translation": [0.0, -9.0, 5.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "a7a11784-7509-5a2a-8136-89130107365e",
+      "name": "Lamp",
+      "transform": {
+        "translation": [7.0, -9.0, 5.5],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "8aebc92a-126e-5b8e-8f79-7cc8abaf4330",
+      "name": "Sea",
+      "transform": {
+        "translation": [0.0, 0.0, -1.1],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [900.0, 900.0, 1.0]
+      },
+      "parent": 0,
+      "flags": {
+        "visible": "shown",
+        "casts_shadows": "off",
+        "receives_shadows": "on"
+      }
+    },
+    {
+      "id": "8a22b76c-ceca-50b8-841b-d52bb5ee324a",
+      "name": "Letters",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0,
+      "instance": {
+        "scene_ref": "../../Models/TowerDefence/Finale.glb/Finale.oscene"
+      }
+    },
+    {
+      "id": "8722d2c9-7553-52c4-9aa8-26e8e7ffc001",
+      "name": "Show",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    }
+  ],
+  "renderables": [
+    {
+      "node": 6,
+      "geometry_ref": "/Engine/Generated/BasicShapes/Plane.ogeo",
+      "overrides": {
+        "parts": [
+          {
+            "kind": "surface",
+            "id": "146b1397-c3e0-bc20-fce3-c55e470b4086",
+            "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+            "values": {
+              "/material": "Sea.omat"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cameras": {
+    "perspective": [
+      {
+        "node": 1,
+        "fov_y": 0.7,
+        "aspect_ratio": 1.777778,
+        "aspect_mode": "auto",
+        "near_plane": 0.2,
+        "far_plane": 900.0
+      }
+    ]
+  },
+  "lights": {
+    "directional": [
+      {
+        "node": 2,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [0.55, 0.68, 1.0],
+          "casts_shadows": true
+        },
+        "angular_size_radians": 0.009,
+        "intensity_lux": 3.2,
+        "max_shadow_distance": 130.0
+      }
+    ],
+    "spot": [],
+    "point": [
+      {
+        "node": 3,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.8, 0.5],
+          "casts_shadows": false
+        },
+        "range": 22.0,
+        "luminous_flux_lm": 9000.0
+      },
+      {
+        "node": 4,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.8, 0.5],
+          "casts_shadows": false
+        },
+        "range": 22.0,
+        "luminous_flux_lm": 9000.0
+      },
+      {
+        "node": 5,
+        "common": {
+          "affects_world": true,
+          "color_rgb": [1.0, 0.8, 0.5],
+          "casts_shadows": false
+        },
+        "range": 22.0,
+        "luminous_flux_lm": 9000.0
+      }
+    ]
+  },
+  "environment": {
+    "sky_sphere": {
+      "enabled": true,
+      "source": 1,
+      "solid_color_rgb": [0.02, 0.034, 0.075],
+      "intensity": 1.0,
+      "rotation_radians": 0.0,
+      "tint_rgb": [1.0, 1.0, 1.0]
+    },
+    "sky_light": {
+      "enabled": true,
+      "source": 0,
+      "intensity": 1.0,
+      "tint_rgb": [0.55, 0.68, 1.0],
+      "diffuse_intensity": 1.0,
+      "specular_intensity": 0.6,
+      "lower_hemisphere_color": [0.01, 0.015, 0.03],
+      "volumetric_scattering_intensity": 1.0,
+      "affect_reflections": true
+    },
+    "fog": {
+      "enabled": true,
+      "model": 1,
+      "extinction_sigma_t_per_m": 0.006,
+      "height_falloff_per_m": 0.05,
+      "height_offset_m": 0.0,
+      "start_distance_m": 0.0,
+      "max_opacity": 1.0,
+      "single_scattering_albedo_rgb": [0.85, 0.9, 1.0],
+      "anisotropy_g": 0.45,
+      "enable_height_fog": true,
+      "enable_volumetric_fog": false,
+      "second_fog_density": 0.0,
+      "second_fog_height_falloff": 0.05,
+      "second_fog_height_offset": 0.0,
+      "fog_inscattering_luminance": [0.012, 0.02, 0.045],
+      "sky_atmosphere_ambient_contribution_color_scale": [1.0, 1.0, 1.0],
+      "inscattering_color_cubemap_angle": 0.0,
+      "inscattering_texture_tint": [1.0, 1.0, 1.0],
+      "fully_directional_inscattering_color_distance": 1000.0,
+      "non_directional_inscattering_color_distance": 100.0,
+      "directional_inscattering_luminance": [0.0, 0.0, 0.0],
+      "directional_inscattering_exponent": 4.0,
+      "directional_inscattering_start_distance": 0.0,
+      "end_distance_m": 0.0,
+      "fog_cutoff_distance_m": 0.0,
+      "volumetric_fog_scattering_distribution": 0.45,
+      "volumetric_fog_albedo": [0.85, 0.9, 1.0],
+      "volumetric_fog_emissive": [0.0, 0.0, 0.0],
+      "volumetric_fog_extinction_scale": 1.0,
+      "volumetric_fog_distance": 160.0,
+      "volumetric_fog_start_distance": 0.0,
+      "volumetric_fog_near_fade_in_distance": 2.0,
+      "volumetric_fog_static_lighting_scattering_intensity": 1.0,
+      "override_light_colors_with_fog_inscattering_colors": false,
+      "holdout": false,
+      "render_in_main_pass": true,
+      "visible_in_reflection_captures": true,
+      "visible_in_real_time_sky_captures": true
+    },
+    "post_process_volume": {
+      "enabled": true,
+      "exposure_enabled": true,
+      "exposure_mode": 0,
+      "manual_exposure_ev": 1.0,
+      "bloom_intensity": 0.6,
+      "bloom_threshold": 1.0
+    }
+  },
+  "local_fog_volumes": [],
+  "references": {
+    "materials": [
+      "CityLoading.omat",
+      "Sea.omat",
+      "Gold.omat",
+      "GhostGood.omat",
+      "GhostBad.omat",
+      "GhostPoor.omat",
+      "Ring.omat",
+      "BeamWhite.omat",
+      "BeamRed.omat",
+      "Flame.omat",
+      "Alarm.omat",
+      "Spark.omat",
+      "Snow.omat",
+      "Ice.omat",
+      "BarGood.omat",
+      "BarBad.omat"
+    ]
+  }
+}

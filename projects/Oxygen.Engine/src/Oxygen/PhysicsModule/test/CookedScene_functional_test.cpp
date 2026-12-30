@@ -34,7 +34,7 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/SceneAsset.h>
 #include <Oxygen/OxCo/Co.h>
@@ -148,11 +148,8 @@ namespace {
       for (auto index = 0U; index < count; ++index) {
         frame_.SetCurrentPhase(core::PhaseId::kFrameStart, Tag::Get());
         module_->OnFrameStart(observer_ptr { &frame_ });
-        frame_.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
-        co::Run(loop_, module_->OnFixedSimulation(observer_ptr { &frame_ }));
-        yard_.scene->SyncObservers();
-        frame_.SetCurrentPhase(core::PhaseId::kSceneMutation, Tag::Get());
-        co::Run(loop_, module_->OnSceneMutation(observer_ptr { &frame_ }));
+        frame_.SetCurrentPhase(core::PhaseId::kPhysicsStep, Tag::Get());
+        co::Run(loop_, module_->OnPhysicsStep(observer_ptr { &frame_ }));
         yard_.scene->Update();
         yard_.scene->SyncObservers();
       }

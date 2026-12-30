@@ -7,6 +7,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <mutex>
 #include <unordered_map>
@@ -94,6 +95,7 @@ public:
     data::pak::scripting::ScriptLanguage language) const -> bool override;
 
   OXGN_NGIN_NDAPI auto CompileAsync(Request request) -> co::Co<Result> override;
+  OXGN_NGIN_NDAPI auto CompileNow(Request request) -> Result override;
   OXGN_NGIN_NDAPI auto InFlightCount() const -> size_t override;
   OXGN_NGIN_NDAPI auto GetCounters() const noexcept -> Counters;
   OXGN_NGIN_NDAPI auto Subscribe(CompileKey compile_key,
@@ -135,6 +137,16 @@ private:
   OXGN_NGIN_NDAPI auto CompileOnWorkerThread(ScriptSourceBlob source,
     core::meta::scripting::ScriptCompileMode compile_mode) const
     -> co::Co<Result>;
+  //! The compiler for a language, or null.
+  [[nodiscard]] auto FindCompiler(
+    data::pak::scripting::ScriptLanguage language) const
+    -> std::shared_ptr<const IScriptCompiler>;
+  //! Looks in memory, then in the file.
+  [[nodiscard]] auto FindCompiled(CompileKey compile_key)
+    -> std::shared_ptr<const ScriptBytecodeBlob>;
+  //! Counts a finished compilation, and keeps its code or tells what is wrong.
+  auto TakeResult(CompileKey compile_key, const Result& result,
+    std::chrono::steady_clock::duration latency) -> void;
   OXGN_NGIN_API auto TryGetCachedBytecode(CompileKey compile_key)
     -> std::shared_ptr<const ScriptBytecodeBlob>;
   OXGN_NGIN_API auto StoreCachedBytecode(CompileKey compile_key,

@@ -2,8 +2,7 @@
 
 - **Purpose:** How much time a frame has for the game, how the physics gets
   equal steps out of it, and how fast frames follow each other.
-- **Status:** Partly built. Where the code departs from this page,
-  [the last section of the design](#what-is-not-so-yet) says so.
+- **Status:** Built
 - **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -163,9 +162,12 @@ command for it.
 
 ### How fast frames follow each other
 
-Without a limit, the next frame begins at once. The engine only lets go of the
-main thread for a moment, 1 ms by default, so that windows, files and other
-programs have their turn.
+Without a limit, the next frame begins at once.
+
+**Between two frames, all others who are ready have their turn**, with a limit
+or without: tasks that have waited for a file or a worker, and the events of the
+windows. For this, the engine lets the [loop of the host](../runtime/host.md) go
+around once. It waits for no time: when nobody is ready, it takes microseconds.
 
 **With a limit**, the engine keeps a beat (T6). Each frame should begin one
 period after the one before it: 16.7 ms at 60. It sleeps until shortly before
@@ -258,26 +260,19 @@ after 500 ms. The store takes 53.4 of them and is full. Four steps follow, and
 the crane also turns by 53.4 ms. The panel that shows the length of a frame
 says 500.
 
-### What is not so yet
-
-The code departs from this design in these places:
-
-- **Objects are not drawn between two steps**
-  ([#179](https://github.com/abdes/DroidNet/issues/179)), so they move unevenly
-  at 144 pictures a second.
-
 ## Decisions
 
-| #   | Decision                                            | Why                                                                                            | Rejected                                                                                                                      |
-| --- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Equal steps for physics, one gameplay in each frame | Physics needs equal steps to be stable. The game wants its turn in each picture, without delay | Everything in steps: cranes would move unevenly at 144. Everything by delta, the simplest: stacks fall over on slow computers |
-| D2  | Time that cannot be caught up is lost for both      | The crane and the crate stay together                                                          | Only for the steps. The game would be ahead after each long frame, and never come back                                        |
-| D3  | Four steps at most                                  | Real time down to 15 pictures a second. Below that, nobody can play                            | More: a computer that is too slow gets even slower. Fewer: the harbour is slow at 25                                          |
-| D4  | Slow motion changes how many steps there are        | The crate falls along the same path                                                            | Shorter steps. The same fall would end differently in slow motion                                                             |
-| D5  | Each domain has its own type                        | A mix-up is found when the program is compiled                                                 | One type for all. The fault is a number that looks right                                                                      |
-| D6  | The beat is counted from the last beat              | Short delays do not add up                                                                     | Sleep for the rest of the period. Each delay would make all later frames later                                                |
-| D7  | A frame that is much too late starts a new beat     | The player sees one long frame                                                                 | Catch up. After it comes a row of frames without any pause, or, if one waits for the old beat, a second long frame            |
-| D8  | The deltas are computed once, at the beginning      | Two modules in a frame that ask for the time get the same answer                               | Let everybody ask the clock. The one that comes later has more time                                                           |
+| #   | Decision                                                  | Why                                                                                            | Rejected                                                                                                                      |
+| --- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Equal steps for physics, one gameplay in each frame       | Physics needs equal steps to be stable. The game wants its turn in each picture, without delay | Everything in steps: cranes would move unevenly at 144. Everything by delta, the simplest: stacks fall over on slow computers |
+| D2  | Time that cannot be caught up is lost for both            | The crane and the crate stay together                                                          | Only for the steps. The game would be ahead after each long frame, and never come back                                        |
+| D3  | Four steps at most                                        | Real time down to 15 pictures a second. Below that, nobody can play                            | More: a computer that is too slow gets even slower. Fewer: the harbour is slow at 25                                          |
+| D4  | Slow motion changes how many steps there are              | The crate falls along the same path                                                            | Shorter steps. The same fall would end differently in slow motion                                                             |
+| D5  | Each domain has its own type                              | A mix-up is found when the program is compiled                                                 | One type for all. The fault is a number that looks right                                                                      |
+| D6  | The beat is counted from the last beat                    | Short delays do not add up                                                                     | Sleep for the rest of the period. Each delay would make all later frames later                                                |
+| D7  | A frame that is much too late starts a new beat           | The player sees one long frame                                                                 | Catch up. After it comes a row of frames without any pause, or, if one waits for the old beat, a second long frame            |
+| D8  | The deltas are computed once, at the beginning            | Two modules in a frame that ask for the time get the same answer                               | Let everybody ask the clock. The one that comes later has more time                                                           |
+| D9  | Between two frames, the loop of the host goes around once | All who are ready have their turn, and nobody waits                                            | Sleep for 1 ms. Windows makes 1.5 ms of it, and the graphics card has nothing to do meanwhile                                 |
 
 ## Limits
 
@@ -292,13 +287,12 @@ The code departs from this design in these places:
 
 `TimingConfig` in [EngineConfig](../../src/Oxygen/Config/EngineConfig.h):
 
-| Setting                      | Default       | Meaning                                                               |
-| ---------------------------- | ------------- | --------------------------------------------------------------------- |
-| `fixed_delta`                | 16,666,667 ns | Length of a step                                                      |
-| `max_accumulator`            | 66,666,668 ns | Size of the store. It should hold exactly `max_substeps` steps        |
-| `max_substeps`               | 4             | Steps in a frame, at most                                             |
-| `pacing_safety_margin`       | 200 µs        | How long before the beat the engine wakes up                          |
-| `uncapped_cooperative_sleep` | 1 ms          | How long the engine lets go of the main thread when there is no limit |
+| Setting                | Default       | Meaning                                                        |
+| ---------------------- | ------------- | -------------------------------------------------------------- |
+| `fixed_delta`          | 16,666,667 ns | Length of a step                                               |
+| `max_accumulator`      | 66,666,668 ns | Size of the store. It should hold exactly `max_substeps` steps |
+| `max_substeps`         | 4             | Steps in a frame, at most                                      |
+| `pacing_safety_margin` | 200 µs        | How long before the beat the engine wakes up                   |
 
 Modules read the time from the frame context: `GetGameDeltaTime`,
 `GetFixedDeltaTime`, `GetInterpolationAlpha`, `GetTimeScale`, `IsGamePaused`,

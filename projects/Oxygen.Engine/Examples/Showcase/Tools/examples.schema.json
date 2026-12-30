@@ -39,6 +39,25 @@
             },
             "uniqueItems": true
           },
+          "next_levels": {
+            "description": "For a game with several levels: the scenes that follow the first one, in their order, and what is played while one of them is loaded.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["scene"],
+              "additionalProperties": false,
+              "properties": {
+                "scene": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                },
+                "loading_screen": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                }
+              }
+            }
+          },
           "tags": {
             "description": "Free words. showcase marks what the SDK ships; validation and benchmark mark test scenes.",
             "type": "array",

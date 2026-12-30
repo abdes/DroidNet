@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "EngineLoop_fixture.h"
+#include <asio/post.hpp>
 
 #include <Oxygen/Base/EnumIndexedArray.h>
 #include <Oxygen/Base/Macros.h>
@@ -32,12 +33,13 @@
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Meta/Scripting/ScriptCompileMode.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Data/PakFormat_scripting.h>
 #include <Oxygen/Engine/Scripting/IScriptCompilationService.h>
 #include <Oxygen/Engine/Scripting/IScriptCompiler.h>
 #include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/ScopedTempDir.h>
 #include <Oxygen/Testing/TestPathFinder.h>
@@ -52,6 +54,7 @@ using oxygen::engine::FrameContext;
 using oxygen::engine::ModulePhaseMask;
 using oxygen::engine::ModulePriority;
 using std::chrono::microseconds;
+using std::chrono::steady_clock;
 
 using namespace std::chrono_literals;
 
@@ -252,6 +255,57 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, EarlyFrameWaitsForItsPeriod)
   EXPECT_GT(last_wait, kPeriod / 2);
 }
 
+//! Without a limit, a frame does not wait for any time to pass.
+NOLINT_TEST_F(EngineLoopBehaviorTest, FramesWithoutLimitFollowAtOnce)
+{
+  // Arrange
+  constexpr auto kFrames = 100U;
+  constexpr auto kShortestSleep = 1ms;
+  auto begin = steady_clock::time_point {};
+  auto end = steady_clock::time_point {};
+  AddAction({
+    .name = "watch",
+    .on_frame_start = [&](const FrameContext& context) -> void {
+      end = steady_clock::now();
+      if (FrameOf(context) == 1U) {
+        begin = end;
+      }
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .frame_count = kFrames });
+
+  // Assert: far less than if each frame had slept once.
+  EXPECT_LT(end - begin, kFrames * kShortestSleep / 2);
+}
+
+//! What is ready runs before the next frame, however fast the frames are.
+NOLINT_TEST_F(EngineLoopBehaviorTest, OthersHaveTheirTurnBetweenTwoFrames)
+{
+  // Arrange
+  constexpr auto kFrames = 50U;
+  auto begun = 0U;
+  auto done = 0U;
+  auto most_waiting = 0U;
+  AddAction({
+    .name = "busy",
+    .on_frame_start = [&](const FrameContext&) -> void {
+      most_waiting = (std::max)(most_waiting, begun - done);
+      ++begun;
+      asio::post(
+        GetPlatform().Async().IoContext(), [&done]() -> void { ++done; });
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .frame_count = kFrames });
+
+  // Assert
+  EXPECT_EQ(begun, kFrames);
+  EXPECT_EQ(most_waiting, 0U);
+}
+
 //! The time of a phase is its own: all phases together are not longer than
 //! the frame.
 NOLINT_TEST_F(EngineLoopBehaviorTest, PhaseTimesDoNotOverlap)
@@ -395,15 +449,18 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, WhoMayNotSaveRefusesTheCommandsToo)
 NOLINT_TEST_F(
   EngineLoopBehaviorTest, ModulesLeaveBeforeServicesAfterAnException)
 {
-  // Arrange: the input phase cannot run without the input system.
+  // Arrange
   auto departures = std::vector<std::string> {};
   AddAction({
     .name = "breaker",
     .on_frame_start = [this](const FrameContext& context) -> void {
       if (FrameOf(context) == 2U) {
-        Engine().UnregisterModule("InputSystem");
         EXPECT_TRUE(Engine().GetScriptCompilationService().RegisterCompiler(
           std::move(compiler_)));
+        GetPlatform().Async().Nursery().Start([] -> oxygen::co::Co<> {
+          throw std::logic_error("something beside the engine has failed");
+          co_return;
+        });
       }
     },
     .on_shutdown = [&departures] -> void { departures.emplace_back("module"); },
@@ -417,6 +474,28 @@ NOLINT_TEST_F(
 
   // Assert
   EXPECT_EQ(departures, (std::vector<std::string> { "module", "service" }));
+}
+
+//! A server has no devices, so it has no input system. Its frames and ticks run
+//! all the same, and have no input.
+NOLINT_TEST_F(EngineLoopBehaviorTest, RunsWithoutAnInputSystem)
+{
+  auto frames_without_input = 0;
+  AddAction({
+    .name = "server",
+    .on_frame_start = [this](const FrameContext& context) -> void {
+      if (FrameOf(context) == 1U) {
+        Engine().UnregisterModule("InputSystem");
+      }
+    },
+    .on_gameplay = [&](const FrameContext& context) -> void {
+      frames_without_input += context.GetInputSnapshot() == nullptr ? 1 : 0;
+    },
+  });
+
+  Run(EngineConfig { .frame_count = 3U });
+
+  EXPECT_EQ(frames_without_input, 3);
 }
 
 } // namespace

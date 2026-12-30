@@ -11,9 +11,9 @@
 
 The harbour is loaded, and its nodes are there. Now each crane gets its script:
 a slot on the node, with its order and its values, and then the code. Bytecode
-is ready at once. A text is compiled beside the game, and the crane begins to
-turn a moment later. A script that cannot be had leaves its own crane standing,
-and nothing else.
+is ready at once. A text is compiled first, and the game waits for it, as it
+waits for the files of the scene. A script that cannot be had leaves its own
+crane standing, and nothing else.
 
 What happens then is [script instances](script-instances.md). Which text or
 bytes a script runs is chosen by the [script asset](../content/script-asset.md).
@@ -35,25 +35,28 @@ compiled a hundred times.
 
 ## What happens
 
-| #   | Situation                                              | What happens                                                                                                       |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| B1  | The cooked scripts have bytecode, and no file is there | All cranes start in the next gameplay phase                                                                        |
-| B2  | The programmer works with files                        | The scene appears at once. Each crane starts when its script is compiled                                           |
-| B3  | A hundred lamps run one script                         | It is compiled once                                                                                                |
-| B4  | The game is started again, and no file has changed     | Nothing is compiled. The results of the last time are taken                                                        |
-| B5  | The script asset is missing                            | The slot fails, with a message that names the crane and the key of the script. All others run                      |
-| B6  | The file has an error                                  | As B5, with the line. It comes a moment later. The crane starts when the file is [corrected](reloading-scripts.md) |
-| B7  | A value does not fit the script any more               | The script runs with its [usual value](script-parameters.md#which-value-counts)                                    |
-| B8  | The harbour is in a scene twice                        | Each crane finds the load of its own harbour                                                                       |
-| B9  | The crane is destroyed while its script is compiled    | Nothing. The result is not used                                                                                    |
+| #   | Situation                                              | What happens                                                                                                   |
+| --- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| B1  | The cooked scripts have bytecode, and no file is there | All cranes start in the next gameplay phase                                                                    |
+| B2  | The programmer works with files                        | The scene appears when all its scripts are compiled. Then all cranes start together                            |
+| B3  | A hundred lamps run one script                         | It is compiled once                                                                                            |
+| B4  | The game is started again, and no file has changed     | Nothing is compiled. The results of the last time are taken                                                    |
+| B5  | The script asset is missing                            | The slot fails, with a message that names the crane and the key of the script. All others run                  |
+| B6  | The file has an error                                  | As B5, with the line. Nobody waits for it. The crane starts when the file is [corrected](reloading-scripts.md) |
+| B7  | A value does not fit the script any more               | The script runs with its [usual value](script-parameters.md#which-value-counts)                                |
+| B8  | The harbour is in a scene twice                        | Each crane finds the load of its own harbour                                                                   |
+| B9  | The crane is destroyed while its script is compiled    | Nothing. The result is not used                                                                                |
 
 ## The idea
 
-**Getting a script ready is a matter of one slot. The scene never waits for it,
-and never fails because of it.**
+**A scene plays when each of its scripts is ready or has failed. It never fails
+because of one.**
 
 - Each slot ends in one of three states: ready, being compiled, or failed.
 - The host gets a list of what became of each one, and can show it.
+- The host shows the scene and lets it tick only when no slot is being compiled
+  any more. Meanwhile it says that it is loading. So all scripts start in the
+  same tick, and the game begins in the same way on every machine.
 
 ```mermaid
 flowchart LR
@@ -61,7 +64,7 @@ flowchart LR
   add --> values["Check values,<br/>find nodes"]
   values --> code{"Which<br/>code?"}
   code -->|bytecode| ready(["Ready"])
-  code -->|text| compile["Compile<br/>beside the game"]
+  code -->|text| compile["Compile<br/>beside the frames"]
   code -->|none| failed(["Failed"])
   compile --> ready
   compile --> failed
@@ -116,8 +119,8 @@ For each slot, in the order of the scene:
 
 ### Compiling
 
-The service compiles on worker threads. The game goes on, and gets the results
-at the start of a frame, on the main thread.
+The service compiles on worker threads. The frames go on, so a loading screen
+can move, and the results come at the start of a frame, on the main thread.
 
 - **The same work is done once.** A job is known by the script, its text, the
   compiler and its mode. Who asks for a job that is running waits for the same
@@ -148,8 +151,8 @@ sequenceDiagram
   attach->>slot: 3. Crane 2: speed 2
   attach->>service: 4. Compile crane.lua
   Note over service: 5. One job
-  Note over slot: 6. The harbour<br/>is shown
-  service->>slot: 7. Bytecode for both
+    service->>slot: 6. Bytecode for both
+  Note over slot: 7. The harbour<br/>is shown
   Note over slot: 8. Both start
 ```
 
@@ -158,11 +161,11 @@ sequenceDiagram
 3. Crane 2 gets its slot, and the crate that hangs on it.
 4. Its script is the same text.
 5. The service sees that this is the same job.
-6. The harbour is there. The cranes stand still.
-7. A frame or two later, the bytecode comes, and both slots are ready.
-8. In the gameplay phase, both cranes start.
+6. A few frames later, the bytecode comes, and both slots are ready.
+7. No slot is being compiled any more, so the harbour is shown.
+8. In its first tick, both cranes start.
 
-**When it fails (B6).** The file has no `end`. In step 7, both slots get the
+**When it fails (B6).** The file has no `end`. In step 6, both slots get the
 error instead, with file, line and column, and the host gets a diagnostic for
 each crane. The lamps, the gate and the ships run. The programmer adds the
 `end`, saves, and both cranes start.
@@ -178,14 +181,14 @@ The code departs from this design in these places:
 
 ## Decisions
 
-| #   | Decision                                                | Why                                                                     | Rejected                                                                      |
-| --- | ------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| D1  | The engine attaches scripts                             | Every host needs it, and gets it right                                  | Each host does it. The first examples did, and each new host had to copy them |
-| D2  | A failed slot does not fail the scene                   | One crane that stands is easier to find than a level that does not load | Refuse the scene                                                              |
-| D3  | The scene does not wait for the compiler                | The programmer sees the harbour at once                                 | Compile first. With many scripts, each start would be slow                    |
-| D4  | Values are checked again, although the cook has done it | A script can be cooked, patched or edited after the scene               | Trust the cook. A text would come where the script expects a number           |
-| D5  | Failed slots stay on the node                           | Positions stay right, and a reload can repair the slot                  | Leave them out                                                                |
-| D6  | One service compiles, for scenes and for reloads        | One place knows what was compiled already                               | Compile where the text is found                                               |
+| #   | Decision                                                | Why                                                                                                                                                                                                             | Rejected                                                                                                                                     |
+| --- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | The engine attaches scripts                             | Every host needs it, and gets it right                                                                                                                                                                          | Each host does it. The first examples did, and each new host had to copy them                                                                |
+| D2  | A failed slot does not fail the scene                   | One crane that stands is easier to find than a level that does not load                                                                                                                                         | Refuse the scene                                                                                                                             |
+| D3  | A scene waits for the compiler                          | A player sees a loading screen, and never a scene that stands still or begins in pieces. The game begins in the same way on every machine. What was compiled is kept, so a programmer waits once after a change | Show the scene at once, and start each crane when its script is ready. The programmer sees the harbour sooner, but each start is another one |
+| D4  | Values are checked again, although the cook has done it | A script can be cooked, patched or edited after the scene                                                                                                                                                       | Trust the cook. A text would come where the script expects a number                                                                          |
+| D5  | Failed slots stay on the node                           | Positions stay right, and a reload can repair the slot                                                                                                                                                          | Leave them out                                                                                                                               |
+| D6  | One service compiles, for scenes and for reloads        | One place knows what was compiled already                                                                                                                                                                       | Compile where the text is found                                                                                                              |
 
 ## Limits
 
@@ -193,9 +196,9 @@ The code departs from this design in these places:
   `scripting.cache_budget_mb` says otherwise.
 - **The file with the results only grows.** Every text that was ever compiled is
   in it. It can be deleted at any time.
-- **Cranes that share a script start together, and scripts that are compiled do
-  not.** Who must wait for another script listens for an event, and does not
-  count on the first frame.
+- **Only the scripts are waited for.** The
+  [pipelines of the graphics card](../../ROADMAP.md#vx-pipeline-01) are made
+  when they are first drawn with, in the middle of a picture.
 
 ## Reference
 

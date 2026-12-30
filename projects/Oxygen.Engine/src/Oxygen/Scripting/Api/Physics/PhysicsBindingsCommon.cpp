@@ -37,6 +37,8 @@
 #include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
 #include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
+#include <Oxygen/Scripting/Bindings/ScriptPhase.h>
+#include <Oxygen/Scripting/Bindings/Vocabulary/Permit.h>
 
 namespace oxygen::scripting::bindings {
 
@@ -748,42 +750,16 @@ auto GetPhysicsWorldId(lua_State* state) -> std::optional<physics::WorldId>
   return world_id;
 }
 
-auto IsPhysicsScriptablePhase(lua_State* state) -> bool
+auto IsOrderAllowed(lua_State* state) -> bool
 {
-  return GetActiveEventPhase(state) != "fixed_simulation";
-}
-
-auto IsAttachAllowed(lua_State* state) -> bool
-{
-  if (!IsPhysicsScriptablePhase(state)) {
-    return false;
-  }
-  const auto phase = GetActiveEventPhase(state);
-  return phase == "gameplay" || phase == "scene_mutation";
-}
-
-auto IsCommandAllowed(lua_State* state) -> bool
-{
-  if (!IsPhysicsScriptablePhase(state)) {
-    return false;
-  }
-  return GetActiveEventPhase(state) == "gameplay";
-}
-
-auto IsAggregateMutationAllowed(lua_State* state) -> bool
-{
-  if (!IsPhysicsScriptablePhase(state)) {
-    return false;
-  }
-  return GetActiveEventPhase(state) == "gameplay";
+  const auto phase = FindPhase(GetActiveEventPhase(state));
+  return phase && api::Changing::Allows(*phase);
 }
 
 auto IsEventDrainAllowed(lua_State* state) -> bool
 {
-  if (!IsPhysicsScriptablePhase(state)) {
-    return false;
-  }
-  return GetActiveEventPhase(state) == "scene_mutation";
+  const auto phase = GetActiveEventPhase(state);
+  return phase == "fixed_simulation" || phase == "scene_mutation";
 }
 
 auto CheckNumberField(lua_State* state, const int table_index,

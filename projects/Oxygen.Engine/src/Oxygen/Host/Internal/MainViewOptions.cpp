@@ -70,7 +70,7 @@ auto MainViewOptions::RegisterConsoleBindings(console::Console& console) -> void
     (void)console.RegisterCVar(console::CVarDefinition {
       .name = std::string(info.cvar),
       .help = "Show " + std::string(info.label) + " in the main view",
-      .default_value = true,
+      .default_value = info.is_shown_at_first,
       .flags = console::CVarFlags::kArchive,
       .min_value = std::nullopt,
       .max_value = std::nullopt,

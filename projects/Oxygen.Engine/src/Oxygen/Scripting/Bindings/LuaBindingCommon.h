@@ -20,10 +20,6 @@ namespace oxygen {
 class IAsyncEngine;
 }
 
-namespace oxygen::scripting::input {
-class StepEdges;
-} // namespace oxygen::scripting::input
-
 namespace oxygen::scripting::bindings {
 
 //=== Luau Userdata Lifecycle ===--------------------------------------------===
@@ -142,6 +138,8 @@ inline constexpr int kTagInputContext = 44;
 inline constexpr int kTagNodeScript = 45;
 inline constexpr int kTagNodeState = 46;
 inline constexpr int kTagOwnState = 47;
+inline constexpr int kTagReplay = 48;
+inline constexpr int kTagGame = 49;
 
 OXGN_SCRP_API auto SetActiveFrameContext(lua_State* state,
   observer_ptr<engine::FrameContext> frame_context) noexcept -> void;
@@ -154,12 +152,6 @@ OXGN_SCRP_API auto SetActiveEngine(
 
 OXGN_SCRP_NDAPI auto GetActiveEngine(lua_State* state) noexcept
   -> observer_ptr<IAsyncEngine>;
-
-//! What the present fixed step sees of the input. Null in all other phases.
-auto SetStepEdges(lua_State* state,
-  observer_ptr<const input::StepEdges> edges) noexcept -> void;
-[[nodiscard]] auto GetStepEdges(lua_State* state) noexcept
-  -> observer_ptr<const scripting::input::StepEdges>;
 
 OXGN_SCRP_NDAPI auto PushScriptParam(
   lua_State* state, const data::ScriptParam& param) -> int;

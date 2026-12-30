@@ -573,9 +573,47 @@ public:
   // High-performance traversal access.
   OXGN_SCN_NDAPI auto Traverse() const -> SceneTraversal;
 
+  //! Puts a node at a place in the world, below the parent that it has. It
+  //! keeps its scale.
+  /*!
+   For those who compute where things are, such as a simulation, and move many
+   of them in each step.
+
+   @param writer Who does it, when it listens to the scene itself. All others
+     are told that the node has moved, and it is not. May be null.
+   @return False when the node is gone, or when the place is not finite.
+  */
+  OXGN_SCN_API auto PutInWorld(const NodeHandle& node, const Vec3& position,
+    const Quat& rotation, observer_ptr<const ISceneObserver> writer) noexcept
+    -> bool;
+
   //! Makes the changed flags effective, gives all that moved its place in the
   //! world, and all that is different another revision.
   OXGN_SCN_API auto Update() noexcept -> void;
+
+  //=== Ticks and Pictures ===-----------------------------------------------//
+
+  // The loop calls these three. What is moved in a tick is drawn on its way
+  // between the places that it had after the last two. So it goes evenly,
+  // though there are more pictures than ticks, or fewer. What is moved outside
+  // a tick is drawn where it is.
+
+  //! From now on, a move belongs to the tick.
+  OXGN_SCN_API auto BeginTick() -> void;
+
+  //! The tick is over, and a move is for the picture again.
+  OXGN_SCN_API auto EndTick() noexcept -> void;
+
+  //! Works out where things are in the next picture.
+  /*!
+   A node that the last tick has moved is drawn between where it was before and
+   where it is, and all below it follow. A node that is new, was teleported or
+   has another parent is drawn where it is. The places of the last `Update()`
+   stay as they are: nothing in the game sees any of this.
+
+   @param part How much of a tick has gone by since the last one, from 0 to 1.
+  */
+  OXGN_SCN_API auto UpdateDrawnPlaces(float part) -> void;
 
   //! Whether something changed that the next `Update()` has to look at.
   [[nodiscard]] auto NeedsUpdate() const noexcept -> bool
@@ -737,7 +775,14 @@ private:
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::ParentChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
-    detail::PlaceChange change) -> void;
+    const detail::PlaceChange& change) -> void;
+  //! Remembers that a node has another place, and for whom this is news.
+  auto RememberMove(const NodeHandle& handle, SceneNodeImpl& impl,
+    const detail::PlaceChange& change,
+    observer_ptr<const ISceneObserver> writer) -> void;
+  //! Remembers where a node was before the tick has moved it.
+  auto RememberMoveInTick(const NodeHandle& handle, SceneNodeImpl& impl,
+    const LocalPlace& before) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::TeleportChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
@@ -757,6 +802,7 @@ private:
   auto WaitForUpdate(const NodeHandle& handle, SceneNodeImpl& impl) -> void;
 
   auto SortChangedNodes() -> void;
+  auto SortByAncestors() -> void;
   [[nodiscard]] auto CountAncestors(const SceneNodeImpl& node) const
     -> std::size_t;
   template <typename Visit>
@@ -772,6 +818,11 @@ private:
   auto CountPlace(SceneNodeImpl& node) -> void;
   auto CountStart(SceneNodeImpl& node) -> void;
   auto CountLight(SceneNodeImpl& node) -> void;
+
+  //! Whether the last tick has moved it, and nobody since.
+  [[nodiscard]] auto IsMovedInTick(SceneNodeImpl& node) const -> bool;
+  auto DrawWithAllBelow(const LiveNode& moved, float part) -> void;
+  auto DrawWhereTheyAre() -> void;
 
   //! Where a node stands in the world, with all edits made so far.
   [[nodiscard]] auto ComputeWorldPlace(const SceneNodeImpl& node) const
@@ -796,6 +847,8 @@ private:
   //! Ends after the nodes, whose components it has.
   mutable ComponentStore node_components_;
   std::shared_ptr<NodeTable> nodes_;
+  //! How many nodes were ever made here.
+  std::uint64_t births_ { 0U };
   //!< Set of root nodes for robust, duplicate-free management.
   std::vector<NodeHandle> root_nodes_;
   //! Those that changed since the last update, each of them once.
@@ -805,6 +858,22 @@ private:
   // The update works with these, and keeps them for their memory.
   std::vector<LiveNode> sorted_nodes_;
   std::vector<LiveNode> waiting_nodes_;
+
+  //! A node that the last tick has moved.
+  struct MovedNode {
+    NodeHandle handle;
+    LocalPlace before;
+  };
+  //! A node that is drawn at another place than where it is.
+  struct DrawnNode {
+    NodeHandle handle;
+    SceneNodeImpl* impl { nullptr };
+    WorldPlace place;
+  };
+  std::uint64_t tick_ { 0 };
+  bool is_in_tick_ { false };
+  std::vector<MovedNode> moved_nodes_;
+  std::vector<DrawnNode> drawn_nodes_;
 
   detail::RevisionCounter<LookRevision> looks_;
   detail::RevisionCounter<EffectRevision> effects_;
@@ -846,8 +915,12 @@ private:
     const NodeHandle& handle, const SceneNodeImpl& impl) const -> void;
   auto NotifyObservers(SceneMutationMask mutation_type,
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id,
-    observer_ptr<const ScriptingComponent::Slot> slot, uint64_t sequence) const
-    -> void;
+    observer_ptr<const ScriptingComponent::Slot> slot, uint64_t sequence,
+    observer_ptr<const ISceneObserver> writer = {}) const -> void;
+  //! Whether somebody hears that a node has moved, now or later, besides
+  //! \p writer.
+  [[nodiscard]] auto DoOthersHearOfMoves(
+    observer_ptr<const ISceneObserver> writer) const noexcept -> bool;
   [[nodiscard]] auto ResolveScriptSlot(
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) const noexcept
     -> observer_ptr<const ScriptingComponent::Slot>;

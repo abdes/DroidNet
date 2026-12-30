@@ -148,10 +148,10 @@ auto CheckShapeInstanceId(lua_State* state, int index)
 auto GetPhysicsModule(lua_State* state) -> observer_ptr<physics::PhysicsModule>;
 auto GetPhysicsWorldId(lua_State* state) -> std::optional<physics::WorldId>;
 
-auto IsPhysicsScriptablePhase(lua_State* state) -> bool;
-auto IsAttachAllowed(lua_State* state) -> bool;
-auto IsCommandAllowed(lua_State* state) -> bool;
-auto IsAggregateMutationAllowed(lua_State* state) -> bool;
+//! Whether a script may order something from the simulation: a body, a push, a
+//! joint. It may in all phases in which it can move a node. The next step takes
+//! it.
+auto IsOrderAllowed(lua_State* state) -> bool;
 auto IsEventDrainAllowed(lua_State* state) -> bool;
 
 //! The numbers that a setting may have.

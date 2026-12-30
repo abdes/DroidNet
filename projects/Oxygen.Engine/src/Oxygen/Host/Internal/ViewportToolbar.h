@@ -79,13 +79,15 @@ public:
   /*!
    `renderer` may be null; the view-mode control then cannot label a
    renderer-global mode and the GPU work overlay draws nothing. The GPU
-   work overlay names `main_view` as the frame's main view.
+   work overlay names `main_view` as the frame's main view. Without
+   `replay`, there is no button for it.
   */
   OXGN_HOST_API auto Draw(IAsyncEngine& engine,
     const engine::FrameContext& context,
     observer_ptr<vortex::Renderer> renderer, std::optional<ViewId> main_view,
     imgui::consoleui::ConsoleUiState& console_ui,
-    const imgui::consoleui::LineRunner& run) -> void;
+    const imgui::consoleui::LineRunner& run,
+    const std::optional<imgui::ReplayControlsState>& replay) -> void;
 
   //! Releases the GPU work overlay's timeline lease; call before the
   //! renderer goes away.
@@ -107,7 +109,8 @@ private:
   auto DrawStrip(IAsyncEngine& engine,
     observer_ptr<const vortex::Renderer> renderer,
     imgui::consoleui::ConsoleUiState& console_ui,
-    const imgui::consoleui::LineRunner& run) -> void;
+    const imgui::consoleui::LineRunner& run,
+    const std::optional<imgui::ReplayControlsState>& replay) -> void;
 
   imgui::DropdownMenuState view_mode_menu_;
   imgui::DropdownMenuState show_menu_;

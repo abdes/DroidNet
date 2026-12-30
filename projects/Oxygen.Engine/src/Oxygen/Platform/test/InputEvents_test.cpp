@@ -19,6 +19,7 @@
 #include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/OxCo/EventLoop.h>
 #include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/Platform/Input.h>
@@ -35,6 +36,36 @@ using namespace std::chrono_literals;
 
 namespace co = oxygen::co;
 using co::testing::OxCoTestFixture;
+
+namespace {
+
+//! The loop of a program with windows, as the host has it.
+struct WindowLoop {
+  Platform* platform { nullptr };
+  bool is_running { false };
+};
+
+} // namespace
+
+template <> struct oxygen::co::EventLoopTraits<WindowLoop> {
+  static auto Run(WindowLoop& loop) -> void
+  {
+    loop.is_running = true;
+    while (loop.is_running) {
+      loop.platform->Async().PollOne();
+      loop.platform->Events().PollAll();
+    }
+  }
+  static auto Stop(WindowLoop& loop) -> void { loop.is_running = false; }
+  static auto IsRunning(const WindowLoop& loop) -> bool
+  {
+    return loop.is_running;
+  }
+  static auto EventLoopId(WindowLoop& loop) -> EventLoopID
+  {
+    return EventLoopID(&loop);
+  }
+};
 
 class InputEventsTest : public OxCoTestFixture {
 protected:
@@ -189,6 +220,48 @@ auto MouseClicksAt(const float x, const float y)
     oxygen::platform::ButtonState::kPressed);
 }
 
+//! How many events have reached the input after each turn of the loop, when
+//! `count` of them happen at once.
+auto CountInEachTurn(Platform& platform, const std::size_t count,
+  const std::size_t turns) -> std::vector<std::size_t>
+{
+  auto reader = platform.Input().ForRead();
+  auto arrived = std::vector<std::size_t> {};
+  auto loop = WindowLoop { .platform = &platform };
+  co::Run(loop, [&]() -> co::Co<> {
+    OXCO_WITH_NURSERY(n)
+    {
+      co_await n.Start(&Platform::ActivateAsync, &platform);
+      platform.Run();
+      // From here on, this runs in a turn of the loop, as a frame does.
+      co_await platform.Async().NextTurn();
+      for (std::size_t i = 0U; i < count; ++i) {
+        platform.Events().Post(*MouseMovesTo(static_cast<float>(i), 0.0F));
+      }
+      for (std::size_t turn = 0U; turn < turns; ++turn) {
+        co_await platform.Async().NextTurn();
+        auto in_this_turn = std::size_t { 0U };
+        while (reader.TryReceive() != nullptr) {
+          ++in_this_turn;
+        }
+        arrived.push_back(in_this_turn);
+      }
+      co_return co::kCancel;
+    };
+  });
+  return arrived;
+}
+
+//! A frame waits for one turn only, and has all that has happened before it,
+//! also when a fast mouse has moved many times.
+NOLINT_TEST_F(InputEventsTest, OneTurnBringsAllEvents)
+{
+  Platform platform(config_);
+
+  EXPECT_EQ(CountInEachTurn(platform, 1'000U, 2U),
+    (std::vector<std::size_t> { 1'000U, 0U }));
+}
+
 //! A click on a button of a panel is for the button. The game only learns
 //! where the mouse is.
 NOLINT_TEST_F(InputEventsTest, WhatAUiLayerTakesOnlySaysWhereTheMouseIs)
@@ -235,44 +308,4 @@ NOLINT_TEST_F(InputEventsTest, TheInputLearnsThatTheMouseHasLeft)
     });
 
   EXPECT_EQ(seen, (std::vector<std::string> { "moved", "left" }));
-}
-
-// NOLINTNEXTLINE
-NOLINT_TEST_F(InputEventsTest, BoundedQueueBackpressureBehavior)
-{
-  using oxygen::SubPixelMotion;
-  using oxygen::SubPixelPosition;
-  using oxygen::platform::InputEvents;
-  using oxygen::platform::MouseMotionEvent;
-  using oxygen::time::PhysicalTime;
-
-  Platform platform(config_);
-  auto& input_events = platform.Input();
-
-  ::co::Run(*el_, [&]() -> co::Co<> {
-    auto reader = input_events.ForRead();
-    auto& writer = input_events.ForWrite();
-    // Fill up the channel to its capacity using non-blocking TrySend to avoid
-    // deadlocking the test harness. Verify the writer reports full afterward.
-    for (size_t i = 0; i < InputEvents::kMaxBufferedEvents; ++i) {
-      auto sent = writer.TrySend(std::make_shared<MouseMotionEvent>(
-        PhysicalTime {}, 0, SubPixelPosition { .x = 0.0F, .y = 0.0F },
-        SubPixelMotion { .dx = static_cast<float>(i), .dy = 0.0F }));
-      EXPECT_TRUE(sent);
-    }
-
-    // Channel should now be full; TrySend should fail for an extra message.
-    EXPECT_TRUE(writer.Full());
-    EXPECT_FALSE(writer.TrySend(std::make_shared<MouseMotionEvent>(
-      PhysicalTime {}, 0, SubPixelPosition { .x = 0.0F, .y = 0.0F },
-      SubPixelMotion { .dx = 999.0F, .dy = 0.0F })));
-
-    // Consume a single event to free space; subsequent TrySend should succeed.
-    const auto consumed = co_await reader.Receive();
-    EXPECT_NE(consumed, nullptr);
-
-    EXPECT_TRUE(writer.TrySend(std::make_shared<MouseMotionEvent>(
-      PhysicalTime {}, 0, SubPixelPosition { .x = 0.0F, .y = 0.0F },
-      SubPixelMotion { .dx = 999.0F, .dy = 0.0F })));
-  });
 }

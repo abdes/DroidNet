@@ -135,6 +135,14 @@ public:
     return pending_steps;
   }
 
+  auto SetSeedOfNextGame(const std::uint64_t seed) -> void override
+  {
+    seed_of_next_game = seed;
+  }
+
+  auto SetRunsAhead(bool /*runs_ahead*/) -> void override { }
+  auto SetTimeScale(double /*scale*/) -> void override { }
+
   auto BeginSession() -> bool override
   {
     if (session != SessionState::kNone) {
@@ -184,6 +192,7 @@ public:
   frame::Count pending_steps { 0U };
   bool stopped { false };
   SessionState session { SessionState::kRunning };
+  std::uint64_t seed_of_next_game { 0U };
   bool ends_session { true };
 
 private:

@@ -23,7 +23,7 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
 #include <Oxygen/Data/AssetReferences.h>
@@ -172,7 +172,7 @@ protected:
     EXPECT_TRUE(result.ok) << result.message;
   }
 
-  //! Plays so many frames, as the engine does.
+  //! Plays so many frames with one tick each, as the engine does.
   auto Play(const int frames) -> void
   {
     auto loop = co::testing::TestEventLoop {};
@@ -181,6 +181,12 @@ protected:
       frame.SetScene(observer_ptr { scene_.get() });
       const auto context = observer_ptr { &frame };
       module_.OnFrameStart(context);
+      frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+      co::Run(loop, module_.OnFixedSimulation(context));
+      scene_->SyncObservers();
+      frame.SetCurrentPhase(core::PhaseId::kFixedSceneMutation, Tag::Get());
+      co::Run(loop, module_.OnFixedSceneMutation(context));
+      scene_->SyncObservers();
       frame.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
       co::Run(loop, module_.OnGameplay(context));
       frame.SetCurrentPhase(core::PhaseId::kSceneMutation, Tag::Get());

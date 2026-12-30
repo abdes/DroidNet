@@ -72,7 +72,6 @@ target_link_libraries(
     oxygen::loader
     oxygen::physicsmodule
     oxygen::scene
-    oxygen::scenesync
     oxygen::scripting
 )
 

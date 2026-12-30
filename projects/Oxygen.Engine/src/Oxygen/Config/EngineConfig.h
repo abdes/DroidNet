@@ -65,14 +65,6 @@ struct TimingConfig {
    Tune per platform; typical values 150–300 microseconds.
   */
   std::chrono::microseconds pacing_safety_margin { 200 }; // use chrono here
-
-  //! Cooperative sleep used when the frame loop is uncapped
-  /*!
-   Uncapped mode should still relinquish the main thread briefly so worker
-   threads, OS message pumping, and platform services can make forward
-   progress. Keep this small enough to avoid acting like a real frame cap.
-  */
-  std::chrono::milliseconds uncapped_cooperative_sleep { 1 }; // NOLINT
 };
 
 struct EngineConfig {
@@ -93,6 +85,9 @@ struct EngineConfig {
 
   uint32_t target_fps { 0 }; //!< 0 = uncapped
   uint32_t frame_count { 0 }; //!< 0 = unlimited
+
+  //! The seed for all dice of a game that begins; 0 draws one for each game.
+  uint64_t game_seed { 0 };
 
   //! When true, AsyncEngine will construct the shared AssetLoader service.
   bool enable_asset_loader { false }; //!< Default false for test suites.

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/CityGate.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-0dc6-7000-bba9-ee0921d71c5b",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Iron",
+            "surface_id": "3a729d94-883d-8721-7798-9a562a3314eb"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "040aa9e8-78d2-84e6-f027-3478986a4c07"
+          },
+          {
+            "declaration_key": "Tiles",
+            "surface_id": "d0a1062a-db31-8cfb-8e63-75acebe3af60"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "0e22fbd6-59b5-8004-ac9f-8dc78c5b6414"
+          }
+        ],
+        "geometry_asset_key": "9cf31af4-9744-7c8b-1e5e-c36a4bc67341",
+        "layout_revision": "538254899113161f658af8aa0d3b3d2102ba3e63ceca9ef369e722da4ab4a498",
+        "source_geometry_anchor": "CityGate",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "b0373c00-002e-6af7-6485-50635e2087b9",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "040aa9e8-78d2-84e6-f027-3478986a4c07"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "4ce392f4-4614-ec08-718a-ede8ce50853a",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Tiles",
+            "surface_id": "d0a1062a-db31-8cfb-8e63-75acebe3af60"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "476f88f3-caf5-9548-bfc7-2ffcc5dc2a64",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "0e22fbd6-59b5-8004-ac9f-8dc78c5b6414"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "80591273-cb79-85c7-11de-beeab5024a49",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "3a729d94-883d-8721-7798-9a562a3314eb"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "CityGate",
+      "node_id": "dbf4cbcf-4534-4452-0dc5-785d5c7bcb4b"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 380960,
+    "sha256": "51aadedce22ed94cb4ee8714dd0710d717b495e82a8a79ddd61c3263d3fd6f5e",
+    "files": []
+  }
+}

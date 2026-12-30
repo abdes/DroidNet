@@ -34,8 +34,9 @@ public:
     const NodeHandle& node_handle, RuntimeScriptSlotId slot_id) -> void = 0;
 
   virtual auto CollectLightChanged(const NodeHandle& node_handle) -> void = 0;
-  virtual auto CollectTransformChanged(const NodeHandle& node_handle) -> void
-    = 0;
+  //! @param writer Who did it, when it need not be told; may be null.
+  virtual auto CollectTransformChanged(const NodeHandle& node_handle,
+    observer_ptr<const ISceneObserver> writer) -> void = 0;
   virtual auto CollectTeleported(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectParentChanged(const NodeHandle& node_handle) -> void = 0;
   virtual auto CollectNodeDestroyed(const NodeHandle& node_handle) -> void = 0;

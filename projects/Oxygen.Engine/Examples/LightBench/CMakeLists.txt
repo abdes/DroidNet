@@ -101,7 +101,6 @@ target_link_libraries(
     oxygen::vortex
     oxygen::loader
     oxygen::scene
-    oxygen::scenesync
     oxygen::data
 )
 
@@ -130,7 +129,6 @@ if(TARGET oxygen-vortex-exposure-test-support)
     DEPS
       oxygen-lightbench-scene
       oxygen-vortex-exposure-test-support
-      oxygen::scenesync
       oxygen::console
   )
   target_compile_definitions(

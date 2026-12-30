@@ -15,8 +15,9 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/MainPicture.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/InputSnapshot.h>
@@ -62,7 +63,7 @@ protected:
     context.SetFrameSequenceNumber(frame::SequenceNumber { 1 }, Tag::Get());
     context.SetScene(observer_ptr { scene.get() });
     if (picture_) {
-      context.SetMainPicture(picture_);
+      context.SetMainPicture(MainPicture { .place = *picture_, .sight = {} });
       scene->Update();
     }
     if (mouse_) {

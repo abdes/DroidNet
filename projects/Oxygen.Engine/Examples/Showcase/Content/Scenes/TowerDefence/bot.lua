@@ -145,7 +145,7 @@ function Bot:walk(dt)
   self.has_arrived = along >= self.length
 end
 
--- All of it lights up, however many parts it has, and less in each frame. What it
+-- All of it lights up, however many parts it has, and less in each tick. What it
 -- wears stays as it is.
 function Bot:flash(dt)
   if self.is_hit then
@@ -183,7 +183,7 @@ function Bot:fall(dt)
   self.node.local_scale = vector.one * (self.size * (1.5 - 0.5 * left))
 end
 
-function Bot:on_gameplay(dt)
+function Bot:on_fixed_simulation(dt)
   if not self.is_playing then
     return
   end
@@ -198,30 +198,33 @@ function Bot:on_gameplay(dt)
   self.node.local_scale = vector.one * (self.size * (1.0 + punch))
 end
 
--- The bar floats over what the bot really takes up, so it is right for the giant.
+-- The bar floats over what the bot really takes up, so it is right for the giant. It moves
+-- in the tick, as the bot does, so the two go evenly together.
 function Bot:show_bar()
-  local bounds = self.node.world_bounds
+  local bounds, here = self.node.world_bounds, self.node.world_position
   local part = self.state.health / self.params.health
-  if not bounds or part == 1.0 then
+  if not bounds or not here or part == 1.0 then
     return
   end
+  -- Both are of the tick before, and the bot has gone on since.
+  local top = self.node.local_position
+    + vector.create(0.0, 0.0, bounds.max.z - here.z + BAR.above)
   if not self.bar then
     self.bar = scene:create("Bar", { parent = self.node.parent, geometry = "cube",
-      material = self.params.bar_good })
+      material = self.params.bar_good, local_position = top })
     self.bar.casts_shadows = false
   end
   if part < 0.4 and not self.is_weak then
     self.is_weak = true
     self.bar:surfaces().material = self.params.bar_bad
   end
-  self.bar.local_position = vector.create(bounds.center.x, bounds.center.y,
-    bounds.max.z + BAR.above)
+  self.bar.local_position = top
   self.bar.local_rotation = turned(0.0, 0.0, self.view.state.yaw)
   self.bar.local_scale = vector.create(math.max(0.01, BAR.width * self.size * part),
     BAR.height, BAR.height)
 end
 
-function Bot:on_scene_mutation()
+function Bot:on_fixed_scene_mutation()
   if not self.is_playing then
     return
   end

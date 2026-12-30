@@ -126,9 +126,10 @@ sequenceDiagram
   the Canceled edge is visible to gameplay. `RemoveMappingContext` cancels
   immediately. Turning input off (`nput.enabled 0`) cancels held actions and
   drops events until it is turned back on.
-- **Fixed step.** A fixed-step simulation calls
-  `Action::ConsumeFixedStepTrigger()` once per substep: one press gives exactly
-  one `true`, whether the frame runs zero, one or several substeps.
+- **Ticks.** A tick has a snapshot of its own,
+  `FrameContext::GetInputSnapshot()` while it runs. It holds what has happened
+  since the tick before, so one press is seen by exactly one tick, whether the
+  frame has none, one or several. What happens in a pause reaches no tick.
 - **Snapshots.** The snapshot is a value copy taken at the end of `kInput`. A
   reader that holds it into the next frame, or after an action was removed,
   still sees the frame it was built for.

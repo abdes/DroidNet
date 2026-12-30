@@ -11,7 +11,7 @@
 
 #include <Oxygen/Base/Macros.h>
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 
 struct lua_State;
 
@@ -30,10 +30,6 @@ class Scene;
 namespace oxygen::scripting::bindings {
 class EventListeners;
 } // namespace oxygen::scripting::bindings
-
-namespace oxygen::scripting::input {
-class StepEdges;
-} // namespace oxygen::scripting::input
 
 namespace oxygen::scripting::api {
 
@@ -54,11 +50,6 @@ public:
 
   //! The functions of scripts that listen to events.
   [[nodiscard]] auto Listeners() const -> bindings::EventListeners;
-
-  //! What has become of the actions, as the present fixed step sees it. Null in
-  //! all other phases.
-  [[nodiscard]] auto StepEdges() const
-    -> observer_ptr<const scripting::input::StepEdges>;
 
 protected:
   explicit EngineAccess(lua_State* state)
@@ -99,15 +90,26 @@ private:
 };
 
 //! To read, to find and to load. All phases in which scripts run allow it.
-using Asking = Permit<core::PhaseId::kFrameStart,
-  core::PhaseId::kFixedSimulation, core::PhaseId::kGameplay,
-  core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>;
+using Asking
+  = Permit<core::PhaseId::kFrameStart, core::PhaseId::kFixedSimulation,
+    core::PhaseId::kFixedSceneMutation, core::PhaseId::kGameplay,
+    core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>;
 
 //! To move a node, and to change what is on it.
-using Changing = Permit<core::PhaseId::kFixedSimulation,
-  core::PhaseId::kGameplay, core::PhaseId::kSceneMutation>;
+using Changing
+  = Permit<core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation,
+    core::PhaseId::kGameplay, core::PhaseId::kSceneMutation>;
+
+//! For the rules of a game.
+using Ruling
+  = Permit<core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation>;
+
+//! For what the rules of a game must not depend on.
+using Showing = Permit<core::PhaseId::kFrameStart, core::PhaseId::kGameplay,
+  core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>;
 
 //! To make nodes, to remove them, and to hang them elsewhere.
-using ChangingTree = Permit<core::PhaseId::kSceneMutation>;
+using ChangingTree
+  = Permit<core::PhaseId::kFixedSceneMutation, core::PhaseId::kSceneMutation>;
 
 } // namespace oxygen::scripting::api

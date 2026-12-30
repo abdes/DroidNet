@@ -52,6 +52,7 @@ auto Scene::EmplaceNode(Args&&... args) -> NodeHandle
         return SceneNodeImpl(
           node_components_, number, std::forward<Args>(args)...);
       });
+  NodeToEdit(handle).birth_number_ = ++births_;
   return { handle, GetId() };
 }
 
@@ -64,6 +65,7 @@ auto Scene::EmplaceClone(
         clone->SetName(name);
         return std::move(*clone);
       });
+  NodeToEdit(handle).birth_number_ = ++births_;
   return { handle, GetId() };
 }
 

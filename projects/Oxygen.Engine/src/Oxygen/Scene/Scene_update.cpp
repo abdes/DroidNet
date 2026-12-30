@@ -145,6 +145,8 @@ auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
   const ParentChange /*change*/) -> void
 {
   impl.MarkTransformDirty();
+  // Where it was below another parent is on no way to where it is.
+  impl.GetComponent<GraphData>().LastMoveInTick() = {};
   WaitForUpdate(handle, impl);
   if (const auto collector = AsMutationCollector(); collector != nullptr) {
     collector->CollectParentChanged(handle);
@@ -152,11 +154,22 @@ auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
 }
 
 auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
-  const PlaceChange /*change*/) -> void
+  const PlaceChange& change) -> void
 {
+  RememberMove(handle, impl, change, nullptr);
+}
+
+auto Scene::RememberMove(const NodeHandle& handle, SceneNodeImpl& impl,
+  const PlaceChange& change, const observer_ptr<const ISceneObserver> writer)
+  -> void
+{
+  RememberMoveInTick(handle, impl, change.before);
   WaitForUpdate(handle, impl);
+  if (writer != nullptr && !DoOthersHearOfMoves(writer)) {
+    return;
+  }
   if (const auto collector = AsMutationCollector(); collector != nullptr) {
-    collector->CollectTransformChanged(handle);
+    collector->CollectTransformChanged(handle, writer);
   }
 }
 
@@ -164,6 +177,7 @@ auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
   const TeleportChange /*change*/) -> void
 {
   impl.GetComponent<GraphData>().Noted().teleport = true;
+  impl.GetComponent<GraphData>().LastMoveInTick() = {};
   WaitForUpdate(handle, impl);
   if (const auto collector = AsMutationCollector(); collector != nullptr) {
     collector->CollectTeleported(handle);
@@ -310,6 +324,11 @@ auto Scene::SortChangedNodes() -> void
       });
     }
   }
+  SortByAncestors();
+}
+
+auto Scene::SortByAncestors() -> void
+{
   // Not `stable_sort`, which takes memory each time.
   std::ranges::sort(
     sorted_nodes_, std::less {}, [](const LiveNode& node) -> auto {

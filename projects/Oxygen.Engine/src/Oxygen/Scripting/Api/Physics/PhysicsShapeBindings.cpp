@@ -220,26 +220,12 @@ namespace {
     return 1;
   }
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(
-      WARNING, "physics.shape.{} rejected during fixed_simulation", op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
   auto LuaShapeCreate(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "create")) {
-      return 1;
-    }
-    if (!IsAttachAllowed(state)) {
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.shape.create rejected outside gameplay/scene_mutation "
+        "physics.shape.create rejected in a phase that does not change the "
+        "game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushnil(state);
@@ -267,12 +253,10 @@ namespace {
 
   auto LuaShapeDestroy(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "destroy")) {
-      return 1;
-    }
-    if (!IsAttachAllowed(state)) {
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.shape.destroy rejected outside gameplay/scene_mutation "
+        "physics.shape.destroy rejected in a phase that does not change the "
+        "game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushboolean(state, 0);
@@ -291,9 +275,6 @@ namespace {
 
   auto LuaShapeGet(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get")) {
-      return 1;
-    }
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
       lua_pushnil(state);

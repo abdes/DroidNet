@@ -127,21 +127,14 @@ namespace {
       co_await Seen();
     }
 
-    //! Hands an event to the input system, as soon as there is room for it, and
-    //! waits until the frame that reads it is over; false when the input is
-    //! closed.
+    //! Hands an event to the input system, and waits until the frame that reads
+    //! it is over; false when the input is closed.
     auto Inject(std::shared_ptr<InputEvent> event) -> co::Co<bool>
     {
-      auto& queue = platform_->Input().ForWrite();
-      const auto is_late = queue.Full();
-      if (!co_await queue.Send(std::move(event))) {
+      if (!platform_->Input().ForWrite().TrySend(std::move(event))) {
         co_return false;
       }
       co_await dispatcher_->NextFrame();
-      if (is_late) {
-        // There was room only when this frame had read its input.
-        co_await dispatcher_->NextFrame();
-      }
       co_return true;
     }
 

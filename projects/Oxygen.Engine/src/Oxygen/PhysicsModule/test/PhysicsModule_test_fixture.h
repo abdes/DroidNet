@@ -89,15 +89,9 @@ protected:
     module_->OnFrameStart(observer_ptr<engine::FrameContext> { &frame_ });
   }
 
-  auto RunSceneMutation() -> void
+  auto RunPhysicsStep() -> void
   {
-    RunPhase(core::PhaseId::kSceneMutation, &PhysicsModule::OnSceneMutation);
-  }
-
-  auto RunFixedSimulation() -> void
-  {
-    RunPhase(
-      core::PhaseId::kFixedSimulation, &PhysicsModule::OnFixedSimulation);
+    RunPhase(core::PhaseId::kPhysicsStep, &PhysicsModule::OnPhysicsStep);
   }
 
   [[nodiscard]] auto AttachBody(

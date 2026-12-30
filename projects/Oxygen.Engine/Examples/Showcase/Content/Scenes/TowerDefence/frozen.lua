@@ -17,7 +17,7 @@ function Frozen:on_start()
   self.node:surfaces().tint = ICE
 end
 
-function Frozen:on_gameplay(dt)
+function Frozen:on_fixed_simulation(dt)
   -- A better tower makes it slower while it is frozen.
   if self.pace ~= self.params.pace then
     self.pace = self.params.pace

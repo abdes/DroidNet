@@ -532,7 +532,6 @@ auto ScriptingModule::DestroyRuntime() noexcept -> void
       observer_ptr<scene::ISceneObserver> { this });
   }
   observed_scene_.reset();
-  step_edges_ = {};
 
   if (lua_state_ != nullptr) {
     bindings::SetActiveFrameContext(lua_state_, {});
@@ -699,12 +698,11 @@ auto ScriptingModule::OnFrameStart(observer_ptr<engine::FrameContext> context)
 auto ScriptingModule::OnFixedSimulation(
   observer_ptr<engine::FrameContext> context) -> co::Co<>
 {
+  EnsureSceneObservation(context);
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "fixed_simulation");
-    step_edges_.Take(*context);
-    step_edges_.BeginStep();
-    bindings::SetStepEdges(lua_state_, observer_ptr { &step_edges_ });
+    dice_.BeginTick(context->GetTick().random_seed);
   }
 
   const auto result = InvokePhaseHook("on_fixed_simulation", context);
@@ -716,7 +714,28 @@ auto ScriptingModule::OnFixedSimulation(
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     DispatchEvents(context, "fixed_simulation");
-    bindings::SetStepEdges(lua_state_, nullptr);
+  }
+  co_return;
+}
+
+auto ScriptingModule::OnFixedSceneMutation(
+  observer_ptr<engine::FrameContext> context) -> co::Co<>
+{
+  if (lua_state_ != nullptr) {
+    const ScopedActiveFrameContext active_context(lua_state_, context);
+    bindings::SetActiveEventPhase(lua_state_, "fixed_scene_mutation");
+  }
+
+  const auto result = InvokePhaseHook("on_fixed_scene_mutation", context);
+  if (!result.ok) {
+    ReportHookError(context, "on_fixed_scene_mutation", result);
+  }
+  RunInstances(context, InstanceHook::kFixedSceneMutation);
+
+  if (lua_state_ != nullptr) {
+    const ScopedActiveFrameContext active_context(lua_state_, context);
+    DispatchEvents(context, "fixed_scene_mutation");
+    dice_.EndTick();
   }
   co_return;
 }
@@ -729,7 +748,6 @@ auto ScriptingModule::OnGameplay(observer_ptr<engine::FrameContext> context)
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "gameplay");
-    step_edges_.Take(*context);
     input_event_bridge_.QueueActionEdgeEvents(lua_state_, context,
       input_bridge_logs_enabled_, input_bridge_log_verbosity_);
     RunGameplayCommands();
@@ -850,6 +868,7 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
   }
 
   luaL_openlibs(lua_state_);
+  dice_.Attach(lua_state_);
   luaL_sandbox(lua_state_);
   runtime_env_ref_ = CreateRuntimeEnvironment(lua_state_);
 
@@ -968,7 +987,8 @@ auto ScriptingModule::ProvideCode(
       observer_ptr { &engine_->GetScriptCompilationService() },
       [this](
         const ScriptDiagnostic& diagnostic) -> void { Announce(diagnostic); });
-    const auto provided = code.Provide(node, slot, slot.Asset());
+    const auto provided
+      = code.Provide(node, slot, slot.Asset(), SlotCodeProvider::When::kNow);
     if (provided) {
       return;
     }
@@ -1166,7 +1186,8 @@ auto ScriptingModule::InvokePhaseHook(const std::string_view hook_name,
   int arg_count = 0;
   if (context != nullptr) {
     using seconds_f = std::chrono::duration<float>;
-    if (hook_name == "on_fixed_simulation") {
+    if (hook_name == "on_fixed_simulation"
+      || hook_name == "on_fixed_scene_mutation") {
       const auto dt_seconds = std::chrono::duration_cast<seconds_f>(
         context->GetFixedDeltaTime().get())
                                 .count();
@@ -1320,9 +1341,12 @@ auto ScriptingModule::ActivateSlot(const SlotRuntimeKey& key,
     return;
   }
 
+  const auto scene = observed_scene_.lock();
+  CHECK_NOTNULL_F(scene, "a slot is in the scene that is observed");
   active_slot_indices_.insert_or_assign(key, active_frame_slots_.size());
   active_frame_slots_.push_back(ActiveScriptSlot {
     .key = key,
+    .node_birth = scene->GetNodeImplRef(key.node_handle).GetBirthNumber(),
     .execution_order = slot.ExecutionOrder(),
   });
   active_slots_sorted_ = false;
@@ -1379,11 +1403,12 @@ auto ScriptingModule::SortActiveSlots() -> void
   if (active_slots_sorted_) {
     return;
   }
-  // Later slots of a node have higher ids, so ids are in the order of slots.
-  using Rank = std::tuple<int32_t, unsigned int, uint64_t>;
+  // The place of a node in memory is no order: whoever makes nodes for the show
+  // takes places as well. Later slots of a node have higher ids, so ids are in
+  // the order of slots.
+  using Rank = std::tuple<int32_t, uint64_t, uint64_t>;
   const auto order = [](const ActiveScriptSlot& slot) -> Rank {
-    return { slot.execution_order, slot.key.node_handle.Index(),
-      slot.key.slot_id.get() };
+    return { slot.execution_order, slot.node_birth, slot.key.slot_id.get() };
   };
   std::ranges::sort(
     active_frame_slots_, [&order](const auto& lhs, const auto& rhs) -> auto {
@@ -1421,14 +1446,16 @@ auto ScriptingModule::RunInstances(
   }
 
   using seconds_f = std::chrono::duration<float>;
-  const auto delta = hook == InstanceHook::kFixedSimulation
-    ? context->GetFixedDeltaTime().get()
-    : context->GetGameDeltaTime().get();
+  const auto is_in_tick = hook == InstanceHook::kFixedSimulation
+    || hook == InstanceHook::kFixedSceneMutation;
+  const auto delta = is_in_tick ? context->GetFixedDeltaTime().get()
+                                : context->GetGameDeltaTime().get();
   const float dt_seconds = std::chrono::duration_cast<seconds_f>(delta).count();
   const ScopedActiveFrameContext active_context(lua_state_, context);
 
-  if (hook == InstanceHook::kGameplay) {
-    // Every instance ready this phase starts before any on_gameplay runs.
+  if (hook == InstanceHook::kFixedSimulation) {
+    // Every instance that is ready starts before the rules of any run. It is in
+    // the tick, so it is the same one however many pictures there are.
     for (const auto& key : keys) {
       const auto runtime = PrepareInstance(key, context);
       if (runtime == nullptr || runtime->started) {
@@ -1446,6 +1473,8 @@ auto ScriptingModule::RunInstances(
     switch (hook) {
     case InstanceHook::kFixedSimulation:
       return "on_fixed_simulation";
+    case InstanceHook::kFixedSceneMutation:
+      return "on_fixed_scene_mutation";
     case InstanceHook::kGameplay:
       return "on_gameplay";
     case InstanceHook::kSceneMutation:

@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Finale.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7fe-0b4f-7000-aa49-ba66f5b1dbe2",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Gold",
+            "surface_id": "f718eb77-fa5e-0747-17ce-2f3114bf1473"
+          }
+        ],
+        "geometry_asset_key": "8fbd7ed4-334e-b2ff-61b5-f9a066fcb925",
+        "layout_revision": "d4247d75f487d3562a5ed6105a76aba547b98d66b3786876fb18235503936606",
+        "source_geometry_anchor": "Finale",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "ac3939ab-4486-f2e0-4177-df9c6d91ba98",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Gold",
+            "surface_id": "f718eb77-fa5e-0747-17ce-2f3114bf1473"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Finale",
+      "node_id": "e78da205-1c0c-37fb-2477-1f2da2c826e2"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 369256,
+    "sha256": "f2845315ee33e4ae03fd16057cb0b58fa569e61d845da1bf74f0515315aabaa0",
+    "files": []
+  }
+}

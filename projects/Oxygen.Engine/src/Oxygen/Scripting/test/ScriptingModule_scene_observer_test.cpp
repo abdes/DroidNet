@@ -191,10 +191,9 @@ return script
 
   engine::FrameContext frame;
   frame.SetScene(observer_ptr<scene::Scene> { scene.get() });
-  TestEventLoop loop;
 
-  oxygen::co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
-  oxygen::co::Run(loop, module.OnGameplay(observer_ptr { &frame }));
+  RunSlotHooks(module, frame);
+  RunSlotHooks(module, frame);
 
   const auto verify_result = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
@@ -297,7 +296,7 @@ assert((_G.__failing_ticks or 0) <= 1, "faulted slot ran again")
     ASSERT_NE(next_scene, nullptr);
     engine::FrameContext next_frame;
     next_frame.SetScene(observer_ptr<Scene> { next_scene.get() });
-    oxygen::co::Run(loop, module.OnGameplay(observer_ptr { &next_frame }));
+    RunSlotHooks(module, next_frame);
     EXPECT_FALSE(next_frame.HasErrors());
     result = module.ExecuteScript(ScriptExecutionRequest {
       .source_text = ScriptSourceText { "assert(_G.__later_scene == 42)" },
@@ -861,16 +860,15 @@ assert(oxygen.events.listener_count("frame.start") == 0, "old listener refs reta
       } else {
         co::Run(loop, module.OnSceneMutation(observer_ptr { &reloaded_frame }));
       }
-      // The first phase after a reload loads the new instance; it starts,
-      // and so runs hooks, from the next Gameplay phase.
-      const auto first_hooks = std::string("local expected_hooks = ")
-        + (first_phase == PhaseId::kGameplay ? "1" : "0") + R"lua(
+      // The first phase after a reload loads the new instance. It begins with
+      // the next tick, and has no hook before.
+      const auto first_hooks = std::string { R"lua(
 assert(_G.__reload_initializations == 1, "first hook did not rebuild reloaded slot")
-assert((_G.__reload_gameplay or 0) + (_G.__reload_mutation or 0) == expected_hooks,
-"unexpected hooks in the first reloaded phase")
+assert(_G.__reload_gameplay == nil and _G.__reload_mutation == nil,
+  "a hook ran before the instance has begun")
 _G.__reload_gameplay = 0
 _G.__reload_mutation = 0
-)lua";
+)lua" };
       result = module.ExecuteScript(ScriptExecutionRequest {
         .source_text = ScriptSourceText { first_hooks },
         .chunk_name = ScriptChunkName { "verify_first_reloaded_hook" },

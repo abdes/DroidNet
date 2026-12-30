@@ -99,7 +99,18 @@ public:
   */
   auto Begin(co::Nursery& nursery, Services services) -> void;
 
-  //! Goes on to play, or to fail, once the content is loaded; true when it did.
+  //! Loads and builds the scene before the engine begins the session, while
+  //! another one is still shown. `Begin` then finds it.
+  /*!
+   Content without mounts comes from what is mounted already.
+  */
+  auto Prepare(co::Nursery& nursery, Services services) -> void;
+
+  //! Whether nothing has to be waited for any more, also when it has failed.
+  [[nodiscard]] auto IsPrepared() const -> bool;
+
+  //! Goes on to play, or to fail, once the content is loaded and its scripts
+  //! are compiled; true when it did.
   /*!
    Called at the start of a frame, before the scene is shown: the physics of the
    scene starts here.

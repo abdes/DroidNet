@@ -28,7 +28,7 @@ inline constexpr auto kTimeGetDeltaSeconds
       .name = "delta_seconds",
       .full_name = "Time.delta_seconds",
       .parameters = { "self" },
-      .comment = "How long the last frame took in the time of the game, in seconds.",
+      .comment = "How long the last frame took in the time of the game, in seconds. The rules cannot ask: a tick is always equally long.",
     };
 
 inline constexpr auto kTimeGetFixedDeltaSeconds
@@ -44,7 +44,7 @@ inline constexpr auto kTimeGetFrameSequenceNumber
       .name = "frame_sequence_number",
       .full_name = "Time.frame_sequence_number",
       .parameters = { "self" },
-      .comment = "The number of the frame. Each has a larger one than the frame before.",
+      .comment = "The number of the frame. Each has a larger one than the frame before. The rules cannot ask: the same tick is in another frame each time it runs.",
     };
 
 inline constexpr auto kTimeGetTimeScale
@@ -68,7 +68,7 @@ inline constexpr auto kTimeGetInterpolationAlpha
       .name = "interpolation_alpha",
       .full_name = "Time.interpolation_alpha",
       .parameters = { "self" },
-      .comment = "How far the frame is between two steps of the fixed simulation, from 0 to 1.",
+      .comment = "How far the frame is between two steps of the fixed simulation, from 0 to 1. The rules cannot ask.",
     };
 
 inline constexpr auto kTimeGetCurrentFps
@@ -76,7 +76,7 @@ inline constexpr auto kTimeGetCurrentFps
       .name = "current_fps",
       .full_name = "Time.current_fps",
       .parameters = { "self" },
-      .comment = "How many frames the engine makes in a second at present.",
+      .comment = "How many frames the engine makes in a second at present. The rules cannot ask.",
     };
 
 //! What `Time.h` declares.

@@ -57,7 +57,6 @@ NOLINT_TEST_F(SessionScenario, SessionEndRestoresInputState)
     SendKeyEvent(Key::kM, ButtonState::kPressed);
     co_await Frame();
     EXPECT_TRUE(open_menu->WasTriggeredThisFrame());
-    EXPECT_EQ(open_menu->GetPendingFixedStepTriggers(), 1U);
     SendKeyEvent(Key::kM, ButtonState::kReleased);
     co_await Frame();
 
@@ -67,7 +66,8 @@ NOLINT_TEST_F(SessionScenario, SessionEndRestoresInputState)
     EXPECT_EQ(System().GetMappingContextByKey(session->GetAssetKey()), nullptr);
     EXPECT_EQ(System().GetActionByKey(move->GetAssetKey()), move);
     EXPECT_EQ(System().GetMappingContextByKey(menu->GetAssetKey()), menu);
-    EXPECT_EQ(open_menu->GetPendingFixedStepTriggers(), 0U);
+    // What was pressed in the session is not for the ticks of the next one.
+    EXPECT_EQ(co_await Tick(), nullptr);
 
     SendKeyEvent(Key::kW, ButtonState::kPressed);
     SendKeyEvent(Key::kM, ButtonState::kPressed);

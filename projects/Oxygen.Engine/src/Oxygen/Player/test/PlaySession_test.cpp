@@ -153,7 +153,7 @@ protected:
   }
 
   static constexpr auto kLaunchFile = std::string_view { R"({
-    "schema_version": 5,
+    "schema_version": 6,
     "mounts": ["cooked"],
     "scene": "/Scenes/Harbour.oscene"
   })" };

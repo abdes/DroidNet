@@ -10,7 +10,7 @@
 #include <functional>
 #include <vector>
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 
 #include <EditorModule/EditorCommand.h>
 #include <EditorModule/EditorView.h>

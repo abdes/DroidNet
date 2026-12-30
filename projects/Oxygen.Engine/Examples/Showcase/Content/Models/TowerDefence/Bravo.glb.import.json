@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Bravo.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7fe-0968-7000-ac64-e21313f52097",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Gold",
+            "surface_id": "292f5b2d-8610-157a-3a7b-09343a15cec7"
+          }
+        ],
+        "geometry_asset_key": "69fe7505-e9ff-f0f6-f6f1-251f631135b8",
+        "layout_revision": "1df306354dd46568dfe032ca7793bd38cbf3c6d679d87e86b80074471c2a319b",
+        "source_geometry_anchor": "Bravo",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "032caa7d-af90-cd61-526c-02d809773959",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Gold",
+            "surface_id": "292f5b2d-8610-157a-3a7b-09343a15cec7"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Bravo",
+      "node_id": "b0eefd02-1411-7119-78cf-e2b0fd2d1e7a"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 365048,
+    "sha256": "05cc3c3cc3c2096b3cdf90ed6cff4e51a0e78b2d34fee611cae629b71a0bf293",
+    "files": []
+  }
+}

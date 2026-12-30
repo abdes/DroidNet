@@ -10,7 +10,7 @@
 #include <cstdint>
 
 #include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Scene/Scene.h>
 

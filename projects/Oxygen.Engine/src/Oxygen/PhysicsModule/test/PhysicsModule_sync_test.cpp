@@ -19,7 +19,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
@@ -31,6 +31,7 @@
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::physics::test {
@@ -55,7 +56,7 @@ namespace {
 
 NOLINT_TEST_F(PhysicsModuleSyncTest, FixedSimulationStepsWorldOnce)
 {
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().step_count, 1U);
   EXPECT_GT(FakeState().last_step_dt, 0.0F);
   EXPECT_GT(FakeState().last_step_fixed_dt, 0.0F);
@@ -64,7 +65,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, FixedSimulationStepsWorldOnce)
 NOLINT_TEST_F(PhysicsModuleSyncTest, VehicleStructuralChangesAreMadeBeforeAStep)
 {
   EXPECT_EQ(FakeState().vehicle_flush_structural_calls, 0U);
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().vehicle_flush_structural_calls, 1U);
 }
 
@@ -72,7 +73,7 @@ NOLINT_TEST_F(
   PhysicsModuleSyncTest, SoftBodyStructuralChangesAreMadeBeforeAStep)
 {
   EXPECT_EQ(FakeState().soft_body_flush_structural_calls, 0U);
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().soft_body_flush_structural_calls, 1U);
 }
 
@@ -81,11 +82,11 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, StructuralChangesAreMadeBeforeEachStep)
   EXPECT_EQ(FakeState().flush_structural_calls, 0U);
   EXPECT_EQ(FakeState().aggregate_flush_structural_calls, 0U);
   EXPECT_EQ(FakeState().articulation_flush_structural_calls, 0U);
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().flush_structural_calls, 1U);
   EXPECT_EQ(FakeState().aggregate_flush_structural_calls, 1U);
   EXPECT_EQ(FakeState().articulation_flush_structural_calls, 1U);
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().flush_structural_calls, 2U);
   EXPECT_EQ(FakeState().aggregate_flush_structural_calls, 2U);
   EXPECT_EQ(FakeState().articulation_flush_structural_calls, 2U);
@@ -137,7 +138,7 @@ NOLINT_TEST_F(
     character::CharacterSettings {});
   ASSERT_HAS_VALUE(character);
 
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().character_move_calls, 0U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
@@ -160,7 +161,7 @@ NOLINT_TEST_F(
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 9.0F, 8.0F, 7.0F }));
   scene_->Update();
   scene_->SyncObservers();
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().character_move_calls, 0U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
@@ -209,7 +210,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterNodeTransformWriteAfterMove_Death)
     1.0F));
   scene_->Update();
   scene_->SyncObservers();
-  RunSceneMutation();
+  RunPhysicsStep();
 
   ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 9.0F, 8.0F, 7.0F }));
   scene_->Update();
@@ -359,7 +360,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMoveThenSyncObserversIsStable)
     1.0F));
   scene_->Update();
   scene_->SyncObservers();
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().character_move_calls, 1U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
@@ -639,7 +640,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, StepTakesThePlaceOfAKinematicBody)
   scene_->Update();
   scene_->SyncObservers();
 
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
   EXPECT_EQ(FakeState().last_moved_body, *body);
@@ -665,7 +666,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, StepTakesThePlacesOfSeveralKinematicBodies)
   scene_->Update();
   scene_->SyncObservers();
 
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, 2U);
   const auto stats = module_->GetSyncDiagnostics();
@@ -683,21 +684,19 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, PlaceWaitsForTheNextStepAndIsTakenOnce)
 
   // Frame N: game code runs after the steps, and then the scene reports it.
   RunFrameStart();
-  RunFixedSimulation();
+  RunPhysicsStep();
   ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 3.0F }));
   scene_->SyncObservers();
-  RunSceneMutation();
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
 
   // Frame N + 1 has no step, frame N + 2 has two.
   RunFrameStart();
-  RunSceneMutation();
   RunFrameStart();
   SetStepsOfFrame(2U);
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
   ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
 }
 
@@ -711,12 +710,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, KinematicBodyIsStoppedOnceAfterItArrived)
   scene_->SyncObservers();
 
   RunFrameStart();
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().move_kinematic_calls, 1U);
 
   for (auto frame = 0; frame < 3; ++frame) {
     RunFrameStart();
-    RunFixedSimulation();
+    RunPhysicsStep();
     EXPECT_EQ(FakeState().move_kinematic_calls, 2U);
   }
   ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
@@ -730,12 +729,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, KinematicBodyFollowsItsNewParent)
   ASSERT_TRUE(crane.GetTransform().SetLocalPosition({ 5.0F, 0.0F, 0.0F }));
   ASSERT_HAS_VALUE(AttachBody(hook, body::BodyType::kKinematic));
   scene_->SyncObservers();
-  RunFixedSimulation();
+  RunPhysicsStep();
   const auto moves = FakeState().move_kinematic_calls;
 
   ASSERT_TRUE(scene_->ReparentNode(hook, crane, false));
   scene_->SyncObservers();
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, moves + 1U);
   ExpectVec3Eq(FakeState().last_moved_position, Vec3(5.0F, 0.0F, 0.0F));
@@ -757,13 +756,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, TeleportedBodyIsPutAtItsNode)
   scene_->SyncObservers();
   ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 6.0F }));
   scene_->SyncObservers();
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().teleport_calls, 1U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
   ExpectVec3Eq(FakeState().bodies.at(*body).position, Vec3(0.0F, 0.0F, 6.0F));
 
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_EQ(FakeState().teleport_calls, 1U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
 }
@@ -783,27 +782,98 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMayGetAnotherParent)
   ASSERT_TRUE(scene_->ReparentNode(guard, boat, true));
   scene_->Update();
   scene_->SyncObservers();
-  RunFixedSimulation();
+  RunPhysicsStep();
 
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, StepIgnoresThePlaceOfAStaticBody)
+//! A static body goes where its node is, and takes no way there. It is not
+//! touched when it is there already.
+NOLINT_TEST_F(PhysicsModuleSyncTest, StaticBodyIsPutAtItsNode)
 {
-  auto node = scene_->CreateNode("static");
-  ASSERT_TRUE(node.IsValid());
-  ASSERT_HAS_VALUE(AttachBody(node, body::BodyType::kStatic));
+  auto wall = scene_->CreateNode("wall");
+  const auto body = AttachBody(wall, body::BodyType::kStatic);
+  ASSERT_HAS_VALUE(body);
 
-  RunFrameStart();
-
-  ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 2.0F, 4.0F, 6.0F }));
-  scene_->Update();
+  ASSERT_TRUE(wall.GetTransform().SetLocalPosition({ 2.0F, 4.0F, 6.0F }));
   scene_->SyncObservers();
-
-  RunFixedSimulation();
-
+  RunPhysicsStep();
+  EXPECT_EQ(FakeState().teleport_calls, 1U);
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
-  EXPECT_EQ(FakeState().set_body_pose_calls, 0U);
+  ExpectVec3Eq(FakeState().bodies.at(*body).position, Vec3(2.0F, 4.0F, 6.0F));
+
+  ASSERT_TRUE(wall.GetTransform().SetLocalScale({ 2.0F, 2.0F, 2.0F }));
+  scene_->SyncObservers();
+  RunPhysicsStep();
+  EXPECT_EQ(FakeState().teleport_calls, 1U);
+}
+
+//! A lift has a railing and a door, on a frame without a body. Nobody has
+//! written their places, and they go up with it.
+NOLINT_TEST_F(PhysicsModuleSyncTest, BodiesBelowAMovedNodeGoAlong)
+{
+  auto lift = scene_->CreateNode("lift");
+  auto lift_frame
+    = scene::testing::Present(scene_->CreateChildNode(lift, "frame"));
+  auto railing
+    = scene::testing::Present(scene_->CreateChildNode(lift_frame, "railing"));
+  auto door
+    = scene::testing::Present(scene_->CreateChildNode(lift_frame, "door"));
+  ASSERT_TRUE(railing.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
+  const auto body_of_railing = AttachBody(railing, body::BodyType::kStatic);
+  const auto body_of_door = AttachBody(door, body::BodyType::kKinematic);
+  ASSERT_HAS_VALUE(body_of_railing);
+  ASSERT_HAS_VALUE(body_of_door);
+
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 3.0F }));
+  scene_->SyncObservers();
+  RunPhysicsStep();
+
+  ExpectVec3Eq(
+    FakeState().bodies.at(*body_of_railing).position, Vec3(1.0F, 0.0F, 3.0F));
+  EXPECT_EQ(FakeState().last_moved_body, *body_of_door);
+  ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
+}
+
+//! A crate sleeps on a ship. When the ship is moved, the crate stays where it
+//! is in the world, and its node says so.
+NOLINT_TEST_F(
+  PhysicsModuleSyncTest, SleepingCrateKeepsItsPlaceWhenItsParentMoves)
+{
+  auto ship = scene_->CreateNode("ship");
+  auto crate = scene::testing::Present(scene_->CreateChildNode(ship, "crate"));
+  ASSERT_TRUE(crate.GetTransform().SetLocalPosition({ 1.0F, 2.0F, 3.0F }));
+  const auto body = AttachBody(crate, body::BodyType::kDynamic);
+  ASSERT_HAS_VALUE(body);
+
+  ASSERT_TRUE(ship.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F }));
+  scene_->SyncObservers();
+  RunPhysicsStep();
+  scene_->Update();
+
+  ExpectVec3Eq(FakeState().bodies.at(*body).position, Vec3(1.0F, 2.0F, 3.0F));
+  EXPECT_EQ(
+    crate.GetTransform().GetWorldPosition(), (Vec3 { 1.0F, 2.0F, 3.0F }));
+}
+
+//! A sensor hangs below a crate that the simulation has moved.
+NOLINT_TEST_F(PhysicsModuleSyncTest, BodyBelowASimulatedOneGoesAlong)
+{
+  auto crate = scene_->CreateNode("crate");
+  auto sensor
+    = scene::testing::Present(scene_->CreateChildNode(crate, "sensor"));
+  const auto body = AttachBody(crate, body::BodyType::kDynamic);
+  const auto body_of_sensor = AttachBody(sensor, body::BodyType::kKinematic);
+  ASSERT_HAS_VALUE(body);
+  ASSERT_HAS_VALUE(body_of_sensor);
+
+  constexpr auto kPlace = Vec3 { 0.0F, 0.0F, 5.0F };
+  FakeState().active_transforms = { { .body_id = *body, .position = kPlace } };
+  RunPhysicsStep();
+  RunPhysicsStep();
+
+  EXPECT_EQ(FakeState().last_moved_body, *body_of_sensor);
+  ExpectVec3Eq(FakeState().last_moved_position, kPlace);
 }
 
 NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationPullsDynamicBodiesToRootLocal)
@@ -823,7 +893,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationPullsDynamicBodiesToRootLocal)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
 
   const auto local_position = node.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local_position);
@@ -859,7 +929,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
 
   const auto child_local = child.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(child_local);
@@ -1408,7 +1478,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   ASSERT_TRUE(scene_->DestroyNode(node));
   scene_->SyncObservers();
 
-  RunFixedSimulation();
+  RunPhysicsStep();
   EXPECT_TRUE(FakeState().bodies.empty());
 }
 
@@ -1431,8 +1501,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, DynamicConflictSameFrameDynamicWins)
     },
   };
 
-  RunFixedSimulation();
-  RunSceneMutation();
+  RunPhysicsStep();
 
   const auto local = node.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
@@ -1457,7 +1526,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDoesNotPullKinematicBody)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
 
   const auto local = node.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
@@ -1482,7 +1551,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDoesNotPullStaticBody)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
 
   const auto local = node.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
@@ -1512,7 +1581,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ParentScaleZeroComponentDoesNotProduceNaN)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto local = child.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
   EXPECT_TRUE(std::isfinite(local->x));
@@ -1544,7 +1613,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ParentRotationConvertsWorldToLocal)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto local = child.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
   ExpectVec3Near(*local, Vec3 { 1.0F, 0.0F, 0.0F });
@@ -1579,7 +1648,7 @@ NOLINT_TEST_F(
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto local = p2.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 4.0F, 0.0F, 0.0F });
@@ -1609,7 +1678,7 @@ NOLINT_TEST_F(
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto local = child.GetTransform().GetLocalPosition();
   ASSERT_HAS_VALUE(local);
   ExpectVec3Eq(*local, Vec3 { 3.0F, 0.0F, 0.0F });
@@ -1634,7 +1703,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDrainsAndMapsPhysicsEvents)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto scene_events = module_->ConsumeSceneEvents();
   ASSERT_EQ(scene_events.size(), 1U);
   const auto& event = scene_events.front();
@@ -1668,7 +1737,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ConsumeSceneEventsDrainsBuffer)
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto first = module_->ConsumeSceneEvents();
   ASSERT_EQ(first.size(), 1U);
   const auto second = module_->ConsumeSceneEvents();
@@ -1681,7 +1750,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, ConsumeSceneEventsDrainsBuffer)
       .body_b = *body_b,
     },
   };
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto third = module_->ConsumeSceneEvents();
   ASSERT_EQ(third.size(), 1U);
   EXPECT_EQ(third[0].type, events::PhysicsEventType::kContactEnd);
@@ -1718,7 +1787,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
     },
   };
 
-  RunSceneMutation();
+  RunPhysicsStep();
   const auto scene_events = module_->ConsumeSceneEvents();
   ASSERT_EQ(scene_events.size(), 1U);
   const auto& event = scene_events.front();
@@ -1745,7 +1814,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharactersDoNotCrowdOutBodies)
     { .body_id = kBodyOfSailor },
     { .body_id = *body, .position = kPlace },
   };
-  RunSceneMutation();
+  RunPhysicsStep();
   EXPECT_EQ(crate.GetTransform().GetLocalPosition(), kPlace);
 }
 
@@ -1788,7 +1857,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SoftBodyKeepsTheTurnOfThisFrame)
 
   constexpr auto kTurned = Quat { 0.0F, 0.0F, 0.0F, 1.0F };
   ASSERT_TRUE(sail.GetTransform().SetLocalRotation(kTurned));
-  RunSceneMutation();
+  RunPhysicsStep();
 
   EXPECT_EQ(sail.GetTransform().GetLocalPosition(), Vec3(0.0F, 0.0F, 3.0F));
   EXPECT_EQ(sail.GetTransform().GetLocalRotation(), kTurned);
@@ -1806,13 +1875,13 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, OnFrameStartWrongPhase_Death)
 #endif
 
 #ifndef NDEBUG
-NOLINT_TEST_F(PhysicsModuleSyncTest, OnSceneMutationWrongPhase_Death)
+NOLINT_TEST_F(PhysicsModuleSyncTest, OnPhysicsStepWrongPhase_Death)
 {
   frame_.SetCurrentPhase(
     core::PhaseId::kGameplay, engine::internal::EngineTagFactory::Get());
   NOLINT_EXPECT_DEATH(co::Run(loop_,
                         [&]() -> co::Co<> {
-                          co_await module_->OnSceneMutation(
+                          co_await module_->OnPhysicsStep(
                             observer_ptr<engine::FrameContext> { &frame_ });
                           co_return;
                         }),

@@ -16,7 +16,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
@@ -58,12 +58,12 @@ namespace {
       core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
     phys_module.OnFrameStart(context);
     context->SetCurrentPhase(
-      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+      core::PhaseId::kPhysicsStep, engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnSceneMutation(context);
-      co_await module.OnSceneMutation(context);
-    });
+    oxygen::co::Run(loop, phys_module.OnPhysicsStep(context));
+    context->SetCurrentPhase(
+      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+    oxygen::co::Run(loop, module.OnSceneMutation(context));
   }
 
   auto RunFixedSimulationPhase(ScriptingModule& module,
@@ -73,10 +73,10 @@ namespace {
     context->SetCurrentPhase(core::PhaseId::kFixedSimulation,
       engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnFixedSimulation(context);
-      co_await module.OnFixedSimulation(context);
-    });
+    oxygen::co::Run(loop, module.OnFixedSimulation(context));
+    context->SetCurrentPhase(
+      core::PhaseId::kPhysicsStep, engine::internal::EngineTagFactory::Get());
+    oxygen::co::Run(loop, phys_module.OnPhysicsStep(context));
   }
 } // namespace
 
@@ -201,8 +201,8 @@ if ok then error("vehicle.get_authority must reject invalid handle") end
   EXPECT_EQ(result.stage, "ok");
 }
 
-NOLINT_TEST_F(PhysicsVehicleBindingsIntegrationTest,
-  VehicleSetControlInputIsGameplayOnlyAndPropagatesToBackend)
+NOLINT_TEST_F(
+  PhysicsVehicleBindingsIntegrationTest, VehicleIsDrivenInGameplayAndInTheRules)
 {
   auto module = MakeModule();
   ASSERT_TRUE(AttachModule(module));
@@ -259,8 +259,8 @@ function on_fixed_simulation()
   end
   local ok = oxygen.physics.vehicle.set_control_input(
     _G.vehicle_handle, { forward = 0.25, steering = 0.0, brake = 0.0, hand_brake = 0.0 })
-  if ok ~= false then
-    error("vehicle.set_control_input must be rejected in fixed_simulation")
+  if ok ~= true then
+    error("vehicle.set_control_input should succeed in the rules")
   end
 end
 )lua" },
@@ -294,10 +294,10 @@ end
                               : errors.front().message);
   }
 
-  // Fixed-simulation writes must be rejected; gameplay-authored value remains.
-  EXPECT_EQ(fake_system_->State().vehicle_set_control_calls, 1U);
+  // The rules come later, so theirs counts.
+  EXPECT_EQ(fake_system_->State().vehicle_set_control_calls, 2U);
   const auto& after_fixed = fake_system_->State().vehicles.begin()->second;
-  EXPECT_FLOAT_EQ(after_fixed.control_input.forward, 0.65F);
+  EXPECT_FLOAT_EQ(after_fixed.control_input.forward, 0.25F);
 }
 
 NOLINT_TEST_F(PhysicsVehicleBindingsIntegrationTest,

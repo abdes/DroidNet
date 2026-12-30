@@ -100,6 +100,20 @@ auto FrameContext::SetInputSnapshot(
   atomic_input_snapshot_.store(std::move(inp), std::memory_order_release);
 }
 
+//! A game has a few of them, and asks for the same ones in each tick.
+auto FrameContext::NoteActionOfRules(const data::AssetKey& action) -> void
+{
+  if (IsInTick() && !std::ranges::contains(actions_of_rules_, action)) {
+    actions_of_rules_.push_back(action);
+  }
+}
+
+auto FrameContext::SetTickInputSnapshot(InputBlobPtr snapshot) noexcept -> void
+{
+  CHECK_F(engine_state_.current_phase == PhaseId::kFixedSimulation);
+  tick_input_snapshot_ = std::move(snapshot);
+}
+
 auto FrameContext::RegisterView(ViewContext view) noexcept -> ViewId
 {
   // Views may only be registered before the Snapshot phase (exclusive).
@@ -171,7 +185,7 @@ auto FrameContext::GetViewContext(ViewId id) const -> const ViewContext&
   return it->second;
 }
 
-auto FrameContext::SetMainPicture(std::optional<ViewPort> picture) noexcept
+auto FrameContext::SetMainPicture(std::optional<MainPicture> picture) noexcept
   -> void
 {
   // Like the views, it may only change before the Snapshot phase (exclusive).

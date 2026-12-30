@@ -22,6 +22,7 @@
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Base/Result.h>
 #include <Oxygen/Clap/Cli.h>
 #include <Oxygen/Clap/Command.h>
 #include <Oxygen/Clap/Fluent/CommandBuilder.h>
@@ -44,13 +45,14 @@
 #include <Oxygen/Player/PlayerConfig.h>
 #include <Oxygen/Player/PlayerModule.h>
 #include <Oxygen/Player/Protocol/EventPublisher.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
+#include <Oxygen/Replay/ReplayModule.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 
 namespace host = oxygen::host;
 namespace player = oxygen::player;
+namespace replay = oxygen::replay;
 namespace vortex = oxygen::vortex;
 
 using oxygen::AsyncEngine;
@@ -59,6 +61,7 @@ using oxygen::PathFinder;
 using oxygen::PathFinderConfig;
 using oxygen::RendererConfig;
 using oxygen::RendererImplementation;
+using oxygen::Result;
 using oxygen::clap::CmdLineArgumentsError;
 using oxygen::clap::Command;
 using oxygen::clap::CommandBuilder;
@@ -169,22 +172,35 @@ auto MakeHostConfig(const player::PlayerConfig& player_config,
 }
 
 auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
-  player::LaunchFile launch_file, std::string window_title) -> void
+  player::LaunchFile launch_file, const player::PlayerConfig& player_config)
+  -> void
 {
-  host::RegisterRequiredModule(engine,
-    std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-      oxygen::engine::kSceneObserverSyncModulePriority));
   host::RegisterRequiredModule(engine,
     std::make_unique<oxygen::scripting::ScriptingModule>(
       oxygen::engine::kScriptingModulePriority));
   host::RegisterRequiredModule(engine,
     std::make_unique<oxygen::physics::PhysicsModule>(
       oxygen::engine::kPhysicsModulePriority));
-  host::RegisterRequiredModule(engine,
-    std::make_unique<player::PlayerModule>(context, std::move(launch_file),
-      std::move(window_title),
-      std::make_shared<player::EventPublisher>(
-        observer_ptr { context.events.get() })));
+  auto module = std::make_unique<player::PlayerModule>(context,
+    std::move(launch_file), player_config.window.title,
+    std::make_shared<player::EventPublisher>(
+      observer_ptr { context.events.get() }));
+  if (player_config.recording) {
+    const auto player = observer_ptr { module.get() };
+    host::RegisterRequiredModule(engine,
+      std::make_unique<replay::ReplayModule>(replay::ReplayModule::Config {
+        .workspace = engine.GetPathFinder().Workspace(),
+        .present_scene
+        = [player] -> replay::SceneStart { return player->PresentStart(); },
+        .goes_on = [player] -> bool { return player->GoesOn(); },
+        .go_on = [player](const replay::SceneStart& scene) -> void {
+          player->GoOnIn(scene);
+        },
+        .play = [player](const replay::SceneStart& scene)
+          -> Result<void, std::string> { return player->PlayFrom(scene); },
+      }));
+  }
+  host::RegisterRequiredModule(engine, std::move(module));
 
   constexpr auto kCapabilities
     = vortex::RendererCapabilityFamily::kScenePreparation
@@ -218,8 +234,7 @@ auto Run(host::RuntimeCliState& runtime, const bool is_fullscreen_given,
   host::ApplyRuntimeCli(runtime, path_finder, config);
   return host::RunHost(path_finder, std::move(config),
     [&](AsyncEngine& engine, host::HostContext& context) -> void {
-      RegisterModules(
-        engine, context, launch_file, player_config->window.title);
+      RegisterModules(engine, context, launch_file, *player_config);
     });
 }
 

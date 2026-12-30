@@ -223,7 +223,8 @@ _G.steps = {
   function() assert(#log == 0); script.enabled = true end,
 }
 )lua");
-    Play(3);
+    // It begins with the tick after that.
+    Play(4);
 
     EXPECT_THAT(Errors(), IsEmpty());
     Execute(R"lua(assert(log[1] == "start 3", log[1]))lua");

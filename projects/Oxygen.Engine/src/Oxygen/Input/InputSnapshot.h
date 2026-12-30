@@ -16,6 +16,7 @@
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -34,6 +35,20 @@ struct MouseState {
   std::optional<SubPixelPosition> position;
   //! Whether a UI layer over the scene takes what the mouse does.
   bool is_over_ui { false };
+  //! What lies under the mouse: the line from the camera through that point of
+  //! the picture. Nothing when the mouse is outside the picture.
+  std::optional<Ray> ray;
+};
+
+//! One action in a snapshot: how it is, and what has become of it.
+struct ActionInput {
+  data::AssetKey asset_key;
+  std::string name;
+  Action::State state {};
+  ActionValue value;
+  time::CanonicalDuration elapsed;
+  bool value_updated { false };
+  std::vector<Action::FrameTransition> transitions;
 };
 
 //! Consolidated input snapshot capturing all frame activity
@@ -60,6 +75,28 @@ public:
   */
   OXGN_NPUT_API explicit InputSnapshot(
     const std::vector<std::shared_ptr<Action>>& actions, MouseState mouse = {});
+
+  //! Puts a snapshot together again from what `GetActions` and `GetMouse` say.
+  OXGN_NPUT_API InputSnapshot(
+    std::vector<ActionInput> actions, MouseState mouse);
+
+  // -- For a tick -------------------------------------------------------------
+
+  //! Whether anything has become of an action in the time of this snapshot.
+  OXGN_NPUT_NDAPI auto HasEdges() const -> bool;
+
+  //! What a tick sees that comes after both: all that has happened in either,
+  //! and otherwise how it is in \p later.
+  /*!
+   What the player aimed at, and how long they have held a key, stay as they
+   were when it happened.
+  */
+  OXGN_NPUT_NDAPI static auto Join(const InputSnapshot& earlier,
+    const InputSnapshot& later) -> std::shared_ptr<const InputSnapshot>;
+
+  //! The same a moment later, when nothing new has happened.
+  OXGN_NPUT_NDAPI auto WithoutEdges() const
+    -> std::shared_ptr<const InputSnapshot>;
 
   // -- Action state queries ---------------------------------------------------
 
@@ -140,6 +177,12 @@ public:
   [[nodiscard]] OXGN_NPUT_API auto HasAction(const data::AssetKey& action) const
     -> bool;
 
+  //! All that the snapshot knows of its actions, in insertion order.
+  [[nodiscard]] auto GetActions() const noexcept -> std::span<const ActionInput>
+  {
+    return actions_;
+  }
+
   //! Keys of the actions in this snapshot, in insertion order.
   [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionKeys() const
     -> std::vector<data::AssetKey>;
@@ -163,24 +206,13 @@ public:
   // Timing is available via FrameContext; not exposed by this snapshot.
 
 private:
-  //! Frozen copy of one action at snapshot time.
-  struct Entry {
-    data::AssetKey asset_key;
-    std::string name;
-    Action::State state {};
-    ActionValue value;
-    time::CanonicalDuration elapsed;
-    bool value_updated { false };
-    std::vector<Action::FrameTransition> transitions;
-  };
-
   //! Find the action with this key; nullptr if there is none.
   [[nodiscard]] auto FindAction(const data::AssetKey& action) const
-    -> const Entry*;
+    -> const ActionInput*;
 
   // Value copies: the snapshot does not depend on Action lifetime or on
   // later frames mutating the actions.
-  std::vector<Entry> actions_;
+  std::vector<ActionInput> actions_;
   MouseState mouse_;
 };
 

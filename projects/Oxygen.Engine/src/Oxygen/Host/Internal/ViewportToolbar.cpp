@@ -42,6 +42,7 @@ namespace {
   using imgui::MenuItem;
 
   constexpr std::string_view kSessionBeginCommand = "ngin.session.begin";
+  constexpr std::string_view kSessionRestartCommand = "ngin.session.restart";
   constexpr float kStripAlpha = 0.65F;
 
   //! Renderer-wide switches listed under Advanced in the show menu.
@@ -309,7 +310,8 @@ namespace {
     }
   }
 
-  auto PlayStateOf(const IAsyncEngine& engine, const console::Console& console)
+  auto PlayStateOf(const IAsyncEngine& engine, const console::Console& console,
+    const std::optional<imgui::ReplayControlsState>& replay)
     -> imgui::PlayControlsState
   {
     return imgui::PlayControlsState {
@@ -318,6 +320,9 @@ namespace {
       .session_running
       = engine.GetSessionState() != IAsyncEngine::SessionState::kNone,
       .paused = engine.IsPaused(),
+      .can_restart
+      = console.Commands()->Find(kSessionRestartCommand) != nullptr,
+      .replay = replay,
     };
   }
 
@@ -339,6 +344,15 @@ namespace {
       return;
     case imgui::PlayAction::kStop:
       Run(run, "ngin.session.end");
+      return;
+    case imgui::PlayAction::kRestart:
+      Run(run, std::string { kSessionRestartCommand });
+      return;
+    case imgui::PlayAction::kWatch:
+      Run(run, "replay.watch");
+      return;
+    case imgui::PlayAction::kTakeOver:
+      Run(run, "replay.take_over");
       return;
     }
   }
@@ -414,7 +428,8 @@ auto ViewportToolbar::Draw(IAsyncEngine& engine,
   const engine::FrameContext& context,
   const observer_ptr<vortex::Renderer> renderer,
   const std::optional<ViewId> main_view,
-  imgui::consoleui::ConsoleUiState& console_ui, const LineRunner& run) -> void
+  imgui::consoleui::ConsoleUiState& console_ui, const LineRunner& run,
+  const std::optional<imgui::ReplayControlsState>& replay) -> void
 {
   auto& console = engine.GetConsole();
   HandleShortcuts(console, run);
@@ -430,7 +445,7 @@ auto ViewportToolbar::Draw(IAsyncEngine& engine,
     stats_overlay_.Draw(context, {});
     gpu_work_overlay_.Draw(renderer, false, main_view, {}, 0.0F);
   } else {
-    DrawStrip(engine, renderer, console_ui, run);
+    DrawStrip(engine, renderer, console_ui, run, replay);
     stats_overlay_.Draw(context, stats_config, strip_height_);
     gpu_work_overlay_.Draw(renderer, ReadBool(console, kGpuWorkCVar, false),
       main_view, context.GetBudgetStats().gpu_budget, strip_height_);
@@ -447,7 +462,8 @@ auto ViewportToolbar::ReleaseGpuTimeline() noexcept -> void
 
 auto ViewportToolbar::DrawStrip(IAsyncEngine& engine,
   const observer_ptr<const vortex::Renderer> renderer,
-  imgui::consoleui::ConsoleUiState& console_ui, const LineRunner& run) -> void
+  imgui::consoleui::ConsoleUiState& console_ui, const LineRunner& run,
+  const std::optional<imgui::ReplayControlsState>& replay) -> void
 {
   auto& console = engine.GetConsole();
   const auto* viewport = ImGui::GetMainViewport();
@@ -497,7 +513,7 @@ auto ViewportToolbar::DrawStrip(IAsyncEngine& engine,
     stats_menu_);
 
   ImGui::SameLine();
-  const auto play_state = PlayStateOf(engine, console);
+  const auto play_state = PlayStateOf(engine, console, replay);
   RunPlayAction(imgui::PlayControls(play_state), play_state, run);
 
   ImGui::SameLine();

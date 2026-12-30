@@ -58,14 +58,13 @@ namespace {
       std::declval<const PerspectiveCamera&>(), std::declval<ViewPort>()))
   {
     const auto frame = now.Frame();
-    const auto place
-      = frame != nullptr ? frame->GetMainPicture() : std::nullopt;
-    if (!place || !node.GetTransform().GetWorldPosition()) {
+    const auto main = frame != nullptr ? frame->GetMainPicture() : std::nullopt;
+    if (!main || !node.GetTransform().GetWorldPosition()) {
       return std::nullopt;
     }
     // Points are counted from the picture, wherever it is in the window.
     const auto picture
-      = ViewPort { .width = place->width, .height = place->height };
+      = ViewPort { .width = main->place.width, .height = main->place.height };
     if (const auto camera = node.GetCameraAs<PerspectiveCamera>()) {
       return look(camera->get(), picture);
     }

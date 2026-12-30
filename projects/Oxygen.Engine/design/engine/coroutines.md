@@ -130,6 +130,7 @@ the same way, and so everything can be put together:
 | To wait for                     | One writes                               | In the engine                                                                     |
 | ------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
 | The next frame                  | `co_await NextFrame()`                   | [Commands](../../src/Oxygen/Control/CommandDispatcher.h) that take several frames |
+| That all others had their turn  | `co_await async.NextTurn()`              | The engine loop [between two frames](time.md#how-fast-frames-follow-each-other)   |
 | A time                          | `co_await async.SleepFor(100ms)`         | The engine loop until its next [beat](time.md#how-fast-frames-follow-each-other)  |
 | A file or a socket              | `co_await file.async_read_some_at(…)`    | The asset loader, the control server                                              |
 | A computation on a worker       | `co_await pool.Run(…)`                   | Decoding, compiling scripts                                                       |

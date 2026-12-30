@@ -22,6 +22,7 @@
 #include <Oxygen/Platform/InputEvent.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Platform/SDL/InputTranslation.h>
+#include <Oxygen/Platform/SDL/Wrapper.h> // IWYU pragma: keep - a debug build logs with it
 
 using oxygen::SubPixelMotion;
 using oxygen::SubPixelPosition;
@@ -240,18 +241,8 @@ auto InputEvents::ProcessPlatformEvents() -> co::Co<>
       input_event = TranslateMouseWheelEvent(sdl_event);
     }
     if (input_event) {
-      // Try to send synchronously if possible
-      if (!channel_.Full()) {
-        [[maybe_unused]] const auto success
-          = channel_writer_.TrySend(std::move(input_event));
-        DCHECK_F(success);
-      } else {
-        // We can unlock the event pump here as we are already full , and we
-        // will most likely not be able to process the next event anyway. This
-        // will allow other components to process their events.
-        lock.Release();
-        co_await channel_writer_.Send(std::move(input_event));
-      }
+      // It is refused only when the channel is closed: then nobody listens.
+      static_cast<void>(channel_writer_.TrySend(std::move(input_event)));
       if (!is_shared) {
         event.SetHandled();
       }

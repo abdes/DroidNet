@@ -64,10 +64,13 @@
 #include <Oxygen/Composition/Named.h>
 #include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
-#include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Core/EngineTag.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
+#include <Oxygen/Core/Tick.h>
+#include <Oxygen/Core/Time/Types.h>
+#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/MainPicture.h>
 #include <Oxygen/Core/Types/Scissors.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
@@ -79,6 +82,7 @@ class Scene;
 
 namespace oxygen {
 class Graphics;
+struct EngineConfig;
 namespace graphics {
   class Surface;
   class Framebuffer;
@@ -682,9 +686,34 @@ public:
   OXGN_CORE_API auto SetInputSnapshot(
     InputBlobPtr inp, EngineTag /*unused*/) noexcept -> void;
 
-  auto GetInputSnapshot() const noexcept
+  //! The input of the present tick while one runs, and otherwise that of the
+  //! frame.
+  /*!
+   A frame can have no tick, or several. So a tick has a snapshot of its own, in
+   which each press is seen by one tick, whenever that comes.
+  */
+  auto GetInputSnapshot() const noexcept -> InputBlobPtr
   {
-    return atomic_input_snapshot_.load(std::memory_order_acquire);
+    return IsInTick() ? tick_input_snapshot_
+                      : atomic_input_snapshot_.load(std::memory_order_acquire);
+  }
+
+  //! Says what the present tick gets as its input. Whoever has something else
+  //! for it than the devices of this machine says so after the input system.
+  //! Phase: `kFixedSimulation`.
+  OXGN_CORE_API auto SetTickInputSnapshot(InputBlobPtr snapshot) noexcept
+    -> void;
+
+  //! Says that the rules of the game have looked at an input action. Outside a
+  //! tick, it does nothing: a camera is not a rule.
+  OXGN_CORE_API auto NoteActionOfRules(const data::AssetKey& action) -> void;
+
+  //! All actions that the rules have looked at since the program began, in the
+  //! order in which they did so first.
+  [[nodiscard]] auto GetActionsOfRules() const noexcept
+    -> const std::vector<data::AssetKey>&
+  {
+    return actions_of_rules_;
   }
 
   auto GetViews() const noexcept
@@ -716,11 +745,11 @@ public:
   //! Says where the picture of the main view is in its window, in pixels, or
   //! that there is none. It stays from frame to frame, so in gameplay it is
   //! that of the last picture. Phase: must be called before kSnapshot.
-  OXGN_CORE_API auto SetMainPicture(std::optional<ViewPort> picture) noexcept
+  OXGN_CORE_API auto SetMainPicture(std::optional<MainPicture> picture) noexcept
     -> void;
 
   [[nodiscard]] auto GetMainPicture() const noexcept
-    -> const std::optional<ViewPort>&
+    -> const std::optional<MainPicture>&
   {
     return main_picture_;
   }
@@ -732,6 +761,15 @@ public:
     core::PhaseId p, EngineTag /*unused*/) noexcept -> void;
 
   auto GetCurrentPhase() const noexcept { return engine_state_.current_phase; }
+
+  //! Whether the rules run, or what follows from them in the same tick.
+  [[nodiscard]] auto IsInTick() const noexcept -> bool
+  {
+    const auto phase = engine_state_.current_phase;
+    return phase == core::PhaseId::kFixedSimulation
+      || phase == core::PhaseId::kFixedSceneMutation
+      || phase == core::PhaseId::kPhysicsStep;
+  }
 
   // Public lightweight timing and surface lists used by subsystems
   struct FrameTiming {
@@ -775,6 +813,15 @@ public:
   // Engine-only: set module timing data for current frame
   OXGN_CORE_API auto SetModuleTimingData(
     const ModuleTimingData& timing, EngineTag /*unused*/) noexcept -> void;
+
+  // Engine-only: a tick begins.
+  auto SetTick(const Tick& tick, EngineTag /*unused*/) noexcept -> void
+  {
+    tick_ = tick;
+  }
+
+  //! The tick that runs, or the last one that ran.
+  [[nodiscard]] auto GetTick() const noexcept -> const Tick& { return tick_; }
 
   // Module access to timing data - clean, focused API
   OXGN_CORE_NDAPI auto GetModuleTimingData() const noexcept
@@ -946,6 +993,9 @@ private:
 
   // Module-accessible timing data (clean interface)
   ModuleTimingData module_timing_ {};
+  Tick tick_;
+  InputBlobPtr tick_input_snapshot_;
+  std::vector<data::AssetKey> actions_of_rules_;
 
   // Immutable dependencies provided at construction and valid for app lifetime
   Immutable immutable_;
@@ -1007,7 +1057,7 @@ private:
   std::unordered_map<ViewId, ViewContext> views_;
 
   // Where the picture of the main view is in its window.
-  std::optional<ViewPort> main_picture_;
+  std::optional<MainPicture> main_picture_;
 
   // Active scene (non-owning, may be null). Not part of GameData because the
   // high level scene is manipulated early in the frame render cycle, uses its

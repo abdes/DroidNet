@@ -112,9 +112,10 @@ namespace {
     const scene::detail::TransformComponent& transform,
     const ResolvedView& resolved_view) -> LocalFogVolumeGpuInstance
   {
-    const auto world_position = transform.GetWorldPosition();
-    const auto world_rotation = transform.GetWorldRotation();
-    const auto world_scale = glm::abs(transform.GetWorldScale());
+    const auto& place = transform.GetDrawnPlace();
+    const auto world_position = place.Position();
+    const auto world_rotation = place.rotation;
+    const auto world_scale = glm::abs(place.scale);
     const float maximum_axis_scale
       = std::max({ world_scale.x, world_scale.y, world_scale.z });
     const float uniform_scale = std::max(maximum_axis_scale
@@ -177,8 +178,9 @@ namespace {
   auto MakeCullingInstance(const scene::detail::TransformComponent& transform)
     -> LocalFogVolumeCullingInstance
   {
-    const auto world_position = transform.GetWorldPosition();
-    const auto world_scale = glm::abs(transform.GetWorldScale());
+    const auto& place = transform.GetDrawnPlace();
+    const auto world_position = place.Position();
+    const auto world_scale = glm::abs(place.scale);
     const float maximum_axis_scale
       = std::max({ world_scale.x, world_scale.y, world_scale.z });
     const float uniform_scale = std::max(maximum_axis_scale
@@ -271,8 +273,8 @@ auto LocalFogVolumeState::Prepare(RenderContext& ctx) -> ViewProducts&
         .culling_instance = MakeCullingInstance(transform),
         .sort_key
         = PackSortKey(static_cast<std::uint16_t>(gathered_instances.size()),
-          glm::length(
-            transform.GetWorldPosition() - resolved_view->CameraPosition()),
+          glm::length(transform.GetDrawnPlace().Position()
+            - resolved_view->CameraPosition()),
           EncodeSortPriority(local_fog.GetSortPriority())),
       };
       gathered_instances.push_back(gathered);

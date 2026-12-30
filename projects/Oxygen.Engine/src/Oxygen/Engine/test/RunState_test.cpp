@@ -23,7 +23,7 @@
 #include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Time/SimulationClock.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/Frame.h>

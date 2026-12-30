@@ -155,13 +155,18 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 The loop that runs a game, its host and its player, and how an installed engine
 finds its files.
 
-| Milestone |     | State | What it brings                                                                                                                                                                 | Where to read about it                              |
-| --------- | --- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| RT-07     | ✅  | Done  | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work                                     | [Commands](design/runtime/commands.md#when-it-runs) |
-| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK                                 | [#78], then [#18]                                   |
-| [RT-08] ¹ | ⬜  | Later | Pointing at the world: what is under the mouse, a ray from the picture into the scene, and the place of a thing in the picture. One way for scripts, the player and the editor | [In full][RT-08]                                    |
+| Milestone |     | State            | What it brings                                                                                                                                                                                                                                                                               | Where to read about it                                                             |
+| --------- | --- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| RT-07     | ✅  | Done             | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work                                                                                                                                                   | [Commands](design/runtime/commands.md#when-it-runs)                                |
+| [RT-01]   | ⬜  | Later            | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK                                                                                                                                               | [#78], then [#18]                                                                  |
+| [RT-08] ¹ | ⬜  | Later            | Pointing at the world: what is under the mouse, a ray from the picture into the scene, and the place of a thing in the picture. One way for scripts, the player and the editor                                                                                                               | [In full][RT-08]                                                                   |
+| [RT-10]   | ⬜  | Later            | A game in a PAK: its levels, its logic and the gates between them are described, cooked and played from one file                                                                                                                                                                             | [In full][RT-10]                                                                   |
+| [RT-11]   | ⬜  | Later            | A replay begins in the middle of a long level, from a saved state; so would a saved game                                                                                                                                                                                                     | [In full][RT-11]                                                                   |
+| RT-09 ²   | 🚧  | In&nbsp;progress | The game comes out the same at any number of pictures, and on a machine without one: all that decides it is in a tick. Hits are answered in the next tick, and motion is smooth between two. A trial measures it first, and why the GPU is idle. It closes [#171], [#179], [#181] and [#274] | [Proposal](design/proposals/frame/README.md), [plan](plan/RT-09-tick-and-frame.md) |
 
 1. Its part for scripts comes after the script API (SR-02).
+2. It comes before the physics of SR-02, whose scripts are told of contacts in a
+   tick.
 
 Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
 
@@ -285,6 +290,7 @@ link named "Design" leads to it.
 | [VX-OVERLAY-01]                               | 🧩  | Partly&nbsp;built | World-space editor overlays                                   |
 | [VX-VIEW-02]                                  | 💤  | Put&nbsp;off      | Advanced view execution                                       |
 | [VX-RECORD-01]                                | 💤  | Put&nbsp;off      | Multi-threaded command recording                              |
+| [VX-PIPELINE-01]                              | ⬜  | Later             | A scene is shown when its shaders are ready                   |
 | [VX-OFFSCREEN-01]                             | 🔍  | Unproven          | Headless lifecycle                                            |
 | [A view's depth prepass setting does nothing] | 🐞  | Fault             | `depth_prepass_mode` in `CompositionView.h:55` is never read. |
 | [VX-CPU-01]                                   | 💤  | Put&nbsp;off      | Exposure CPU cost                                             |
@@ -430,7 +436,6 @@ Physics while it runs, and how a scene describes it.
 | [#168]                                  | 🐞  | Bug               | A deleted body does not wake its neighbours                        |
 | [#169]                                  | 🐞  | Bug               | A ray reports the wrong surface direction                          |
 | [#170]                                  | 🐞  | Bug               | Contacts and queries do not name characters                        |
-| [#171]                                  | 🐞  | Bug               | Unread contact events pile up                                      |
 | [#172]                                  | 🐞  | Bug               | One contact is reported many times                                 |
 | [#173]                                  | 🐞  | Bug               | The cook accepts two bodies on one node                            |
 | [#174]                                  | 🐞  | Bug               | Wrong place below some parents                                     |
@@ -439,9 +444,7 @@ Physics while it runs, and how a scene describes it.
 | [Two fields of a soft body do nothing]  | 🐞  | Fault             | Colliding with itself, and scale                                   |
 | [Half of a physics material is ignored] | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.           |
 | [Zones]                                 | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                                |
-| [#179]                                  | 🧩  | Partly&nbsp;built | Smooth motion between two steps                                    |
 | [#180]                                  | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                                 |
-| [#181]                                  | 🧩  | Partly&nbsp;built | Bodies follow their parent node                                    |
 | [#182]                                  | 🧩  | Partly&nbsp;built | Every listener hears of a contact                                  |
 | [#183]                                  | 🧩  | Partly&nbsp;built | How hard two objects hit                                           |
 | [#184]                                  | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                              |
@@ -476,7 +479,6 @@ Lua scripts: their API, their life and their errors.
 | [#270] | 🐞  | Bug  | Physics has no type definitions                                                   |
 | [#271] | 🐞  | Bug  | A script cannot hide a node, make it a root or place an instance                  |
 | [#272] | 🐞  | Bug  | Scripts can change the content of the game                                        |
-| [#274] | 🐞  | Bug  | Pushes and questions are refused in the fixed step                                |
 
 ### Open items of animation
 
@@ -1262,6 +1264,29 @@ the desktop PRD.
 Belongs to: Composition ·
 [Extensions](design/vortex/multi-view-composition.md#19-non-goals-and-deferred-work)
 
+### VX-PIPELINE-01
+
+**A scene is shown when its shaders are ready.** A player waits for a scene
+once, at a loading screen, and never in the middle of the game. The files, the
+physics and [the scripts](design/scripting/starting-scripts.md) of a scene are
+waited for today. The graphics card is not: the pipeline for a combination of
+shaders, material and target is made when something is first drawn with it,
+while a picture is recorded. This picture is late.
+
+It becomes much more important with shaders inside materials, because then a
+scene brings shaders that no other has, and to compile one can take longer than
+many pictures.
+
+It needs a design first: how the renderer finds out which pipelines a scene will
+need, before it draws it; how they are made on other threads, and kept from one
+start of the program to the next; how a host asks whether all are ready, and how
+far they are; and what happens when a script loads or makes a material later, in
+the middle of the game.
+
+Belongs to: Vortex + Graphics ·
+[Pipeline cache](src/Oxygen/Graphics/Direct3D12/Detail/PipelineStateCache.h) ·
+[Play session](src/Oxygen/Player/PlaySession.h)
+
 ### VX-RECORD-01
 
 **Multi-threaded command recording.** All command lists are recorded on the main
@@ -1434,6 +1459,52 @@ What was found on 2026-12-27:
 
 Belongs to: Runtime + Scripting · [Host](design/runtime/host.md) ·
 [Script API](design/scripting/script-api.md)
+
+### RT-10
+
+**A game in a PAK.** Somebody makes Tower defence: an island, a loading screen,
+a city. They describe the game in a file: its name, its levels, where it begins,
+and a script with its logic. They cook it, and send one file to a friend. The
+friend starts the player with it, and plays.
+
+The script of the game lives as long as the game does, over all levels. So the
+gold and the hearts simply stay in it. It also opens the gates between the
+levels: a click after "Bravo", eight seconds, a door in a cave. A level that
+comes later, even from the network, is one more file, and the player does not
+see a difference.
+
+Until then:
+
+- the levels are in the launch file, as
+  [`next_levels`](design/runtime/player.md#launch-file), and only in a row;
+- a script ends with its level, so it hands over what is left, with
+  `oxygen.game:won`.
+
+What it needs:
+
+- an asset for the game, which the cooker, the PAK and all their tools know;
+- a script that outlives a scene. Today, the scripts end with the session.
+
+Belongs to: Runtime + Content + Scripting · [Player](design/runtime/player.md) ·
+[RT-06]
+
+### RT-11
+
+**A replay begins in the middle of a level.** Somebody has defended the city for
+an hour, and wants to see the last minute. The replay begins with the city, and
+plays the hour before that minute as fast as it can. This is seconds for a short
+level, and minutes for a long one.
+
+With a saved state every few minutes, it would begin close by. The beginning of
+each level is such a state already: its path, its dice, and what was given to
+it. Within a level, a state has much more: each node with its components, the
+variables of each script and what it waits for, the dice, and the physics.
+
+A saved game for players needs the same. So whoever designs one of them designs
+both.
+
+Belongs to: Runtime + Scripting + Physics ·
+[Replay](design/proposals/replay/README.md)
 
 ### VX-OFFSCREEN-01
 
@@ -1634,6 +1705,7 @@ original text is in Git:
 [VX-OVERLAY-01]: #vx-overlay-01
 [VX-VIEW-02]: #vx-view-02
 [VX-RECORD-01]: #vx-record-01
+[VX-PIPELINE-01]: #vx-pipeline-01
 [VX-OFFSCREEN-01]: #vx-offscreen-01
 [A view's depth prepass setting does nothing]:
   #a-views-depth-prepass-setting-does-nothing
@@ -1664,6 +1736,8 @@ original text is in Git:
 [RT-05]: #rt-05
 [RT-06]: #rt-06
 [RT-08]: #rt-08
+[RT-10]: #rt-10
+[RT-11]: #rt-11
 [PH-01]: #ph-01
 [SR-01]: #sr-01
 [SR-03]: https://github.com/abdes/DroidNet/issues/102

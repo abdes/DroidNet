@@ -108,7 +108,10 @@ auto FromNodeLookup::ResolveForNode(scene::SceneNode& camera_node,
 
   Vec3 cam_pos { 0.0F, 0.0F, 0.0F };
   Quat cam_rot { 1.0F, 0.0F, 0.0F, 0.0F };
-  if (!camera_node.HasParent()) {
+  if (const auto drawn = camera_node.GetTransform().GetDrawnPlace()) {
+    cam_pos = drawn->Position();
+    cam_rot = drawn->rotation;
+  } else if (!camera_node.HasParent()) {
     if (auto lp = camera_node.GetTransform().GetLocalPosition()) {
       cam_pos = *lp;
     }

@@ -8,9 +8,13 @@
 #include <cstdint>
 #include <memory>
 
+#include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/CameraSight.h>
+#include <Oxygen/Core/Types/MainPicture.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionTriggers.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -95,6 +99,37 @@ NOLINT_TEST_F(InputSystemTest, SnapshotKnowsWhereTheMouseIs)
 
     SendMouseLeave();
     EXPECT_FALSE((co_await next_frame()).position.has_value());
+  });
+}
+
+//! The mouse is in the middle of a picture that begins at 100 pixels from the
+//! left. What lies under it is straight ahead of the camera. Beside the picture
+//! there is nothing.
+NOLINT_TEST_F(InputSystemTest, SnapshotKnowsWhatLiesUnderTheMouse)
+{
+  Context()->SetMainPicture(oxygen::MainPicture {
+    .place = { .top_left_x = 100.0F, .width = 200.0F, .height = 100.0F },
+    .sight = oxygen::CameraSight {
+      .near_plane = 1.0F,
+      .area = { .width = 200.0F, .height = 100.0F },
+    },
+  });
+  const auto ray_at = [&](const oxygen::SubPixelPosition position)
+    -> oxygen::co::Co<std::optional<oxygen::Ray>> {
+    SendMouseMotion(1.0F, 1.0F, position);
+    System().OnFrameStart(Context());
+    co_await System().OnInput(Context());
+    const auto ray = System().GetCurrentSnapshot()->GetMouse().ray;
+    System().OnFrameEnd(Context());
+    co_return ray;
+  };
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    const auto middle = co_await ray_at({ .x = 200.0F, .y = 50.0F });
+    EXPECT_TRUE(middle.has_value());
+    if (middle) {
+      EXPECT_EQ(middle->direction, oxygen::space::look::Forward);
+    }
+    EXPECT_FALSE((co_await ray_at({ .x = 50.0F, .y = 50.0F })).has_value());
   });
 }
 

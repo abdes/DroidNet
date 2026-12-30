@@ -386,7 +386,7 @@ auto HostModule::OnGuiUpdate(const observer_ptr<engine::FrameContext> context)
     PostLine(std::move(line), source);
   };
   toolbar_->Draw(*host_.engine, *context, ResolveRenderer(), views_.main,
-    console_host_.State(), run);
+    console_host_.State(), run, GetReplayControls());
   console_host_.Draw(host_.engine->GetConsole(), imgui_context, run);
   co_return;
 }

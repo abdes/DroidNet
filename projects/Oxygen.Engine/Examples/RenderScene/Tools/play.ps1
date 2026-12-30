@@ -122,10 +122,24 @@ if (-not (Test-Path -Path (Join-Path $ExamplesCookedRoot "Scenes/$($entry.name)/
     exit 1
 }
 
+# The levels that follow, when it is the first scene of a game.
+$nextLevels = @()
+if ($entry.PSObject.Properties['next_levels'] -and $sceneName -eq @($entry.scenes)[0]) {
+    $nextLevels = @($entry.next_levels | ForEach-Object {
+            $level = [ordered]@{ scene = "/Showcase/Scenes/$($entry.name)/$($_.scene).oscene" }
+            if ($_.PSObject.Properties['loading_screen']) {
+                $level.loading_screen = "/Showcase/Scenes/$($entry.name)/$($_.loading_screen).oscene"
+            }
+            $level
+        })
+}
+
 $launch = [ordered]@{
-    schema_version = 5
+    schema_version = 6
+    recording      = $true
     mounts         = @($ExamplesCookedRoot)
     scene          = $virtualPath
+    next_levels    = $nextLevels
     source_mounts  = Get-ExamplesSourceMounts
     window         = [ordered]@{ title = "Oxygen Player - $($entry.name)/$sceneName" }
 }

@@ -130,6 +130,54 @@ What the scene names stays loaded until the session ends, even if no script has
 used it yet. A player who opens the menu for the first time after an hour finds
 it there.
 
+### Levels
+
+A launch file can name more scenes, in the order in which they are played. The
+giant on the island falls, and its script says that the level is won. The next
+scene comes. It may be a level, or a cutscene with golden letters and fireworks:
+the player does not know the difference, and a cutscene is won when it has been
+seen. An agent gives the command `ngin.level.next`.
+
+**There is one rule: the next scene is loaded behind the one that is shown, and
+then takes its place**, at the start of a frame. Until then, the scene that is
+shown lives on.
+
+A large city takes a while. So its level can name a **loading screen**: a small
+scene that is played while the large one is loaded. It is a scene like all
+others, with a camera, a picture that fills the window, and scripts that let
+sparks fly. The player goes to it by the same rule, and from there to the city
+by the same rule. All that it adds is a bar at the lower edge. The bar has its
+number from the [asset loader](../content/asset-loader.md): how many files of
+the city are there, out of those that are known by now. The rest of the way is
+to build the scene and to compile its scripts. A loading screen stays for 2.5
+seconds at least, because one that only flashes looks like a fault.
+
+```mermaid
+sequenceDiagram
+  participant shown as Shown
+  participant player as Player
+  participant behind as Behind it
+  shown->>player: 1. won
+  player->>behind: 2. load the loading screen
+  behind-->>shown: 3. swap
+  player->>behind: 4. load the city
+  behind-->>player: 5. how far it is
+  behind-->>shown: 6. swap
+```
+
+The launch file is read again when a level is won, so a level that has come
+meanwhile is found. The same scene can be in a game more than once, because the
+player knows how far somebody is, and not only where. A script ends with its
+scene. What the next level needs, such as the gold that is left, it hands over
+when it says that the level is won.
+
+For who plays, all of it is one game, and so it is one
+[recording](../../src/Oxygen/Replay/README.md), the loading screen included.
+When it is watched, the player goes on after the tick in which the game did so
+then. Whoever takes over, also on a loading screen, is on the same way as
+before. "Restart" plays the present scene anew, with what it got from the one
+before. "Restart", "stop" and "play" begin a new recording.
+
 ### Stopping
 
 "Stop" ends the session, not the program. The scene stays until all modules have
@@ -224,7 +272,8 @@ plays again, and the harbour is there.
 
 ## Limits
 
-- **One scene at a time.** A script cannot go on to the next level.
+- **One scene at a time, and one level after the other.** A game with gates of
+  its own between its levels is [RT-10](../../ROADMAP.md#rt-10).
 - **It is made for trying out, and is not yet what a studio would ship.** For
   this there is still missing: the choice of a display, what happens when the
   graphics card is lost during a game, reports of crashes, exit codes that tell
@@ -244,10 +293,12 @@ what is allowed. Paths are relative to its folder.
 
 | Field            | What it means                                                                                                  | Read again |
 | ---------------- | -------------------------------------------------------------------------------------------------------------- | ---------- |
-| `schema_version` | `5`                                                                                                            | Yes        |
+| `schema_version` | `6`                                                                                                            | Yes        |
 | `mounts`         | Cooked folders and `.pak` files. [The later one wins](../content/asset-loader.md)                              | Yes        |
 | `scene`          | The scene, such as `/Content/Scenes/Harbour.oscene`                                                            | Yes        |
+| `next_levels`    | The scenes that follow, in their order, each with the loading screen that it may have: [levels](#levels)       | Yes        |
 | `source_mounts`  | Folders of scripts that are outside of the content, by the name of their mount                                 | No         |
+| `recording`      | Whether the game wants its sessions [recorded](../../src/Oxygen/Replay/README.md)                              | No         |
 | `window`         | `title`, `mode` (`windowed`, `borderless`), `width` and `height` in physical pixels                            | No         |
 | `control`        | `port` (0 lets the system choose) and `exit_when_owner_leaves`, for [remote control](remote-control.md#owners) | No         |
 

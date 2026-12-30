@@ -18,11 +18,11 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Transforms/NodeFrame.h>
 #include <Oxygen/Core/Types/CameraAspectMode.h>
+#include <Oxygen/Core/Types/CameraSight.h>
 #include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Core/Types/ViewHelpers.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/Perspective.h>
-#include <Oxygen/Scene/Detail/CameraSight.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 
 namespace oxygen::scene {
@@ -65,14 +65,14 @@ auto PerspectiveCamera::UpdateDependencies(
     get_component(detail::TransformComponent::ClassTypeId()));
 }
 
-auto PerspectiveCamera::SightIn(const ViewPort& picture) const
-  -> detail::CameraSight
+auto PerspectiveCamera::SightIn(const ViewPort& picture) const -> CameraSight
 {
   DCHECK_NOTNULL_F(transform_);
   const auto area = GetViewport().value_or(picture);
-  return detail::CameraSight {
-    .view = transforms::NodeViewMatrix(
-      transform_->GetWorldPosition(), transform_->GetWorldRotation()),
+  // From where the picture was made, and not from where the tick has put it.
+  const auto& place = transform_->GetDrawnPlace();
+  return CameraSight {
+    .view = transforms::NodeViewMatrix(place.Position(), place.rotation),
     .projection = ProjectionMatrix(area),
     .near_plane = GetNearPlane(),
     .area = area,

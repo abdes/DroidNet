@@ -32,13 +32,8 @@ set(
   OXYGEN_SCENE_SYNC_HEADERS
   "api_export.h"
   "RuntimeMotionProducerModule.h"
-  "SceneObserverSyncModule.h"
 )
-set(
-  OXYGEN_SCENE_SYNC_PRIVATE_SOURCES
-  "RuntimeMotionProducerModule.cpp"
-  "SceneObserverSyncModule.cpp"
-)
+set(OXYGEN_SCENE_SYNC_PRIVATE_SOURCES "RuntimeMotionProducerModule.cpp")
 
 target_sources(
   ${META_MODULE_TARGET}

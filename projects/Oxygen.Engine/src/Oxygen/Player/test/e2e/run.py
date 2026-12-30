@@ -103,7 +103,7 @@ def start(
 ) -> RemotePlayer:
     launch_file = folder / "launch.json"
     launch = {
-        "schema_version": 5,
+        "schema_version": 6,
         "mounts": [str(cooked)],
         "scene": VALIDATION,
         "source_mounts": {"Showcase": str(SHOWCASE / "Content")},

@@ -17,7 +17,7 @@ in it:
 
 ```json
 {
-  "schema_version": 5,
+  "schema_version": 6,
   "mounts": ["cooked"],
   "scene": "/Harbour/Scenes/Quay.oscene",
   "window": { "title": "Harbour", "width": 1600, "height": 900 }

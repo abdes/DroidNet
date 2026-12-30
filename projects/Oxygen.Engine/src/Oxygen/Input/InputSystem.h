@@ -60,7 +60,8 @@ public:
   [[nodiscard]] auto GetSupportedPhases() const noexcept
     -> ModulePhaseMask override
   {
-    return MakeModuleMask<core::PhaseId::kInput, core::PhaseId::kSnapshot,
+    return MakeModuleMask<core::PhaseId::kInput,
+      core::PhaseId::kFixedSimulation, core::PhaseId::kSnapshot,
       core::PhaseId::kFrameStart, core::PhaseId::kFrameEnd>();
   }
 
@@ -82,8 +83,8 @@ public:
   OXGN_NPUT_NDAPI auto OnSessionBegin(
     observer_ptr<IAsyncEngine> engine) noexcept -> bool override;
   //! Removes every action and context added during the session, restores the
-  //! recorded activation of the rest, and drops pending deactivations and
-  //! latched fixed-step edges. A context meant to outlive sessions is added
+  //! recorded activation of the rest, and drops pending deactivations and what
+  //! still waits for a tick. A context meant to outlive sessions is added
   //! before the session begins.
   OXGN_NPUT_API auto OnSessionEnd(observer_ptr<IAsyncEngine> engine) noexcept
     -> void override;
@@ -93,6 +94,9 @@ public:
     -> void override;
   OXGN_NPUT_API auto OnInput(observer_ptr<FrameContext> context)
     -> co::Co<> override;
+  //! Gives the tick its input: all that has happened since the last one.
+  OXGN_NPUT_API auto OnFixedSimulation(observer_ptr<FrameContext> context)
+    -> co::Co<> override;
   OXGN_NPUT_API auto OnSnapshot(observer_ptr<FrameContext> context)
     -> void override;
   OXGN_NPUT_API auto OnFrameEnd(observer_ptr<FrameContext> context)
@@ -100,7 +104,7 @@ public:
 
   OXGN_NPUT_API void AddAction(const std::shared_ptr<input::Action>& action);
   OXGN_NPUT_API void RemoveAction(const std::shared_ptr<input::Action>& action);
-  //! Removes every action and drops its latched fixed-step edges.
+  //! Removes every action, and what still waits for a tick.
   OXGN_NPUT_API void ClearAllActions();
   //! The action with this key, if added.
   [[nodiscard]] OXGN_NPUT_API auto GetActionByKey(
@@ -190,6 +194,8 @@ private:
   // Frozen per-frame snapshot at end of kInput; shared so the engine can
   // publish it into FrameContext for early access and later freezing.
   std::shared_ptr<const input::InputSnapshot> current_snapshot_;
+  //! What the next tick gets.
+  std::shared_ptr<const input::InputSnapshot> for_tick_;
 };
 
 } // namespace oxygen::engine

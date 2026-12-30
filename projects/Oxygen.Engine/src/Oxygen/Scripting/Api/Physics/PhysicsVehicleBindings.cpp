@@ -34,38 +34,15 @@ namespace oxygen::scripting::bindings {
 
 namespace {
 
-  auto RejectFixedSimulationWithNil(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(
-      WARNING, "physics.vehicle.{} rejected during fixed_simulation", op_name);
-    lua_pushnil(state);
-    return true;
-  }
-
-  auto RejectFixedSimulationWithBool(lua_State* state, const char* op_name)
-    -> bool
-  {
-    if (IsPhysicsScriptablePhase(state)) {
-      return false;
-    }
-    LOG_F(
-      WARNING, "physics.vehicle.{} rejected during fixed_simulation", op_name);
-    lua_pushboolean(state, 0);
-    return true;
-  }
-
   auto RejectMutationOutsideGameplayWithNil(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.vehicle.{} rejected outside gameplay phase (active_phase='{}')",
+      "physics.vehicle.{} rejected in a phase that does not change the game "
+      "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushnil(state);
     return true;
@@ -74,11 +51,12 @@ namespace {
   auto RejectMutationOutsideGameplayWithBool(
     lua_State* state, const char* op_name) -> bool
   {
-    if (IsAggregateMutationAllowed(state)) {
+    if (IsOrderAllowed(state)) {
       return false;
     }
     LOG_F(WARNING,
-      "physics.vehicle.{} rejected outside gameplay phase (active_phase='{}')",
+      "physics.vehicle.{} rejected in a phase that does not change the game "
+      "(active_phase='{}')",
       op_name, GetActiveEventPhase(state));
     lua_pushboolean(state, 0);
     return true;
@@ -250,9 +228,6 @@ namespace {
 
   auto LuaVehicleCreate(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "create")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(state, "create")) {
       return 1;
     }
@@ -279,9 +254,6 @@ namespace {
 
   auto LuaVehicleDestroy(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "destroy")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithBool(state, "destroy")) {
       return 1;
     }
@@ -319,10 +291,6 @@ namespace {
 
   auto LuaVehicleGetExact(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_exact")) {
-      return 1;
-    }
-
     const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr) {
       lua_pushnil(state);
@@ -342,10 +310,6 @@ namespace {
 
   auto LuaVehicleFindInAncestors(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "find_in_ancestors")) {
-      return 1;
-    }
-
     const auto node = TryCheckSceneNode(state, 1);
     if (node == nullptr || !node->IsAlive()) {
       lua_pushnil(state);
@@ -376,14 +340,12 @@ namespace {
 
   auto LuaVehicleSetControlInput(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithBool(state, "set_control_input")) {
-      return 1;
-    }
     // set_control_input is a per-frame command (not a structural mutation),
-    // so it uses IsCommandAllowed — same gate as body:set_linear_velocity.
-    if (!IsCommandAllowed(state)) {
+    // so it uses IsOrderAllowed — same gate as body:set_linear_velocity.
+    if (!IsOrderAllowed(state)) {
       LOG_F(WARNING,
-        "physics.vehicle.set_control_input rejected outside gameplay phase "
+        "physics.vehicle.set_control_input rejected in a phase that does not "
+        "change the game "
         "(active_phase='{}')",
         GetActiveEventPhase(state));
       lua_pushboolean(state, 0);
@@ -404,9 +366,6 @@ namespace {
 
   auto LuaVehicleGetState(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_state")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -430,9 +389,6 @@ namespace {
 
   auto LuaVehicleGetAuthority(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "get_authority")) {
-      return 1;
-    }
     const auto& handle = CheckAggregateHandle(state, 1);
     const auto physics_module = GetPhysicsModule(state);
     if (physics_module == nullptr) {
@@ -452,9 +408,6 @@ namespace {
 
   auto LuaVehicleFlushStructuralChanges(lua_State* state) -> int
   {
-    if (RejectFixedSimulationWithNil(state, "flush_structural_changes")) {
-      return 1;
-    }
     if (RejectMutationOutsideGameplayWithNil(
           state, "flush_structural_changes")) {
       return 1;

@@ -35,17 +35,25 @@ using LateScriptDiagnosticHandler
 //! Gives script slots their code: that of a scene, and those that are added
 //! while it runs.
 /*!
- Bytecode makes the slot ready at once. A text goes to the compilation service,
- which makes the slot ready or failed when it has finished. It touches the node
- only while this one lives.
+ Bytecode makes the slot ready at once. A text goes to the compilation service.
+ While a scene is loaded, that works in the background, and makes the slot ready
+ or failed when it has finished. It touches the node only while this one lives.
+ In a game that runs, the code is there before the call returns. Otherwise the
+ script would begin with another tick on a slower machine.
 */
 class SlotCodeProvider final {
 public:
   using Slot = scene::SceneNode::Scripting::Slot;
 
+  enum class When : std::uint8_t {
+    kInTheBackground,
+    kNow,
+  };
+
   enum class Provided : std::uint8_t {
     kReady,
     kCompiling,
+    kFailed, //!< The slot says why.
   };
 
   //! `compiler` may be null. Then only bytecode can be had.
@@ -57,7 +65,7 @@ public:
   //! Gives a slot of the node the code of its script. Otherwise says why there
   //! is none, and leaves the slot as it is.
   OXGN_SCRP_NDAPI auto Provide(const scene::SceneNode& node, const Slot& slot,
-    const std::shared_ptr<const data::ScriptAsset>& script) const
+    const std::shared_ptr<const data::ScriptAsset>& script, When when) const
     -> Result<Provided, std::string>;
 
 private:

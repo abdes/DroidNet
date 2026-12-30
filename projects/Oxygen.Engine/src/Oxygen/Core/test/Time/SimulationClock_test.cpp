@@ -98,6 +98,24 @@ NOLINT_TEST_F(SimulationClockTest, NegativeTimeScaleIgnored)
   EXPECT_EQ(res.steps_executed, 3U);
 }
 
+//! What moves is drawn some part of a step further on. In a pause it stays
+//! there, and does not jump back.
+NOLINT_TEST_F(SimulationClockTest, PauseKeepsThePartOfAStep)
+{
+  using namespace std::chrono_literals;
+  SimulationClock clk { CanonicalDuration { 10ms } };
+  clk.Advance(CanonicalDuration { 14ms });
+  const auto running = clk.ExecuteFixedSteps(4);
+
+  clk.SetPaused(true);
+  clk.Advance(CanonicalDuration { 14ms });
+  const auto paused = clk.ExecuteFixedSteps(4);
+
+  EXPECT_DOUBLE_EQ(running.interpolation_alpha, 0.4);
+  EXPECT_DOUBLE_EQ(paused.interpolation_alpha, 0.4);
+  EXPECT_EQ(paused.steps_executed, 0U);
+}
+
 //! A frame step runs exactly one fixed step while paused, with the fixed
 //! timestep as the delta, and leaves the clock paused.
 NOLINT_TEST_F(SimulationClockTest, StepFixedRunsOneStepWhilePaused)

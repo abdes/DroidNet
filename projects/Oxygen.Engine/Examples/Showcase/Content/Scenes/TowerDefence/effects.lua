@@ -1,5 +1,6 @@
 -- What makes it feel good: coins that fly home, sparks, rings on the ground and
--- fireworks. Nothing here changes the game. It listens to what happens, and shows it.
+-- fireworks. Nothing here changes the game. It listens to what happens in the ticks, and
+-- shows it with the next picture. So its sparks do not throw the dice of the game either.
 --
 -- All of it is made of simple forms, with `scene:create`, and is gone after a moment.
 
@@ -73,10 +74,14 @@ function Effects:firework(delay)
 end
 
 function Effects:on_start()
-  self.wanted, self.things = {}, {}
+  self.wanted, self.things, self.to_show = {}, {}, {}
   local params = self.params
-  local function on(what, callback)
-    scene:on(what, callback)
+  -- `show` gets what was said, and where the one stands who has said it.
+  local function on(what, show)
+    scene:on(what, function(said, who)
+      local place = who.local_position
+      table.insert(self.to_show, function() show(said, place) end)
+    end)
   end
   on("fallen", function(bot)
     self:burst(bot.place, params.fire, math.floor(6 + 5 * bot.size), 4.0 * math.sqrt(bot.size),
@@ -93,16 +98,16 @@ function Effects:on_start()
     self:ring(blast.place, blast.radius, 0.28)
     self:flare(blast.place + vec3(0.0, 0.0, 1.0), WARM, 2600.0, 9.0, 0.35)
   end)
-  on("built", function(_, tower)
-    self:burst(tower.local_position, params.dust, 14, 3.0, 0.2)
-    self:ring(tower.local_position, 2.2, 0.35)
+  on("built", function(_, place)
+    self:burst(place, params.dust, 14, 3.0, 0.2)
+    self:ring(place, 2.2, 0.35)
   end)
-  on("better", function(_, tower)
-    local top = tower.local_position + vec3(0.0, 0.0, 2.4)
+  on("better", function(_, place)
+    local top = place + vec3(0.0, 0.0, 2.4)
     self:burst(top, params.gold, 22, 5.0, 0.13)
     self:burst(top, params.spark, 12, 6.0, 0.1)
     self:flare(top, WARM, 3000.0, 10.0, 0.8)
-    self:ring(tower.local_position, 3.4, 0.5)
+    self:ring(place, 3.4, 0.5)
   end)
   on("cheer", function(cheer)
     for index = 1, cheer.count do
@@ -149,6 +154,10 @@ function Effects:move(thing, dt)
 end
 
 function Effects:on_gameplay(dt)
+  for _, show in self.to_show do
+    show()
+  end
+  table.clear(self.to_show)
   for _, thing in self.things do
     thing.is_over = not self:move(thing, dt)
   end

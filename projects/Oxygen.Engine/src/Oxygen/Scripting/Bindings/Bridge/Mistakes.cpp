@@ -12,7 +12,7 @@
 #include <lua.h>
 #include <lualib.h>
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scripting/Analysis/SimilarName.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>

@@ -130,7 +130,8 @@ function Entrance:show_lanterns(is_on)
   end
 end
 
--- What the camera sees of him at this moment.
+-- What the camera sees of him at this moment. It moves in the tick, as he does, so the two
+-- go evenly together.
 function Entrance:shot()
   local index = 1
   while index < #SHOTS - 1 and SHOTS[index + 1].at <= self.age do
@@ -219,7 +220,7 @@ function Entrance:shake_troop(dt)
   end
 end
 
-function Entrance:on_gameplay(dt)
+function Entrance:on_fixed_simulation(dt)
   self.age += dt
   self:walk()
   self:roar()
@@ -243,7 +244,13 @@ function Entrance:on_destroy()
     self.node.silhouette = self.color
     self.node:tell("slow", { pace = 1.0 })
   end
-  self.params.camera.local_rotation = turned(0.0, 0.0, 0.0)
+  -- When the whole scene goes, the camera may be gone already.
+  local camera = self.params.camera
+  if camera then
+    self.view.local_position, self.view.local_rotation = self.from.place, self.from.rotation
+    camera.local_position = vec3(0.0, self.from.distance, 0.0)
+    camera.local_rotation = turned(0.0, 0.0, 0.0)
+  end
   for _, script in self.paused do
     script.enabled = true
   end

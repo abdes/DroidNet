@@ -14,7 +14,6 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RunHost.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 
 namespace examples = oxygen::examples;
 namespace host = oxygen::host;
@@ -30,9 +29,6 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
       = [](oxygen::AsyncEngine& engine, host::HostContext& context) -> void {
         host::RegisterRequiredModule(
           engine, std::make_unique<examples::async::MainModule>(context));
-        host::RegisterRequiredModule(engine,
-          std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-            oxygen::engine::kSceneObserverSyncModulePriority));
         examples::RegisterDemoRenderer(engine, context);
       },
     });

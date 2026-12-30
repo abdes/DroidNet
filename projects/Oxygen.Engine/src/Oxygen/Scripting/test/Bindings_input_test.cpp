@@ -19,7 +19,7 @@
 #include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/AssetType.h>
 #include <Oxygen/Data/InputActionAsset.h>
@@ -162,18 +162,25 @@ protected:
   }
 
   //! Runs the hooks of the frame, with this many fixed steps.
-  auto RunFrame(const int steps = 0) -> void
+  auto RunFrame(const int steps = 1) -> void
   {
     auto frame = engine::FrameContext {};
     frame.SetScene(observer_ptr { scene_.get() });
     frame.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
-    frame.SetInputSnapshot(
-      std::make_shared<const oxygen::input::InputSnapshot>(actions_),
-      Tag::Get());
+    const auto seen
+      = std::make_shared<const oxygen::input::InputSnapshot>(actions_);
+    frame.SetInputSnapshot(seen, Tag::Get());
+    for_tick_ = for_tick_ != nullptr
+      ? oxygen::input::InputSnapshot::Join(*for_tick_, *seen)
+      : seen;
     auto loop = co::testing::TestEventLoop {};
-    frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
     for (int step = 0; step < steps; ++step) {
+      frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+      frame.SetTickInputSnapshot(for_tick_);
+      for_tick_ = for_tick_->WithoutEdges();
       co::Run(loop, module_.OnFixedSimulation(observer_ptr { &frame }));
+      frame.SetCurrentPhase(core::PhaseId::kFixedSceneMutation, Tag::Get());
+      co::Run(loop, module_.OnFixedSceneMutation(observer_ptr { &frame }));
     }
     frame.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
     co::Run(loop, module_.OnGameplay(observer_ptr { &frame }));
@@ -215,6 +222,7 @@ private:
   ScriptingModule module_ { MakeModule() };
   std::shared_ptr<scene::Scene> scene_;
   std::vector<std::shared_ptr<Action>> actions_;
+  std::shared_ptr<const oxygen::input::InputSnapshot> for_tick_;
 };
 
 //! The ship turns by what the rudder says now. An action that no set of keys
@@ -321,6 +329,13 @@ function script.on_fixed_simulation(self)
     _G.step_of_jump = _G.steps
   end
 end
+_G.towers = 0
+function script.on_fixed_scene_mutation(self)
+  if self.params.jump.was_triggered then
+    _G.towers += 1
+    assert(_G.step_of_jump == _G.steps, "both parts of a tick see the same")
+  end
+end
 function script.on_gameplay(self)
   if self.params.jump.was_triggered then
     _G.frames += 1
@@ -342,6 +357,7 @@ end
   NextFrame({ jump });
   RunFrame(3);
   Check("assert(jumps == 1 and frames == 1 and step_of_jump == steps - 2)");
+  Check("assert(towers == 1)");
 
   // Pressed in a frame that has two steps itself.
   NextFrame({ jump });
