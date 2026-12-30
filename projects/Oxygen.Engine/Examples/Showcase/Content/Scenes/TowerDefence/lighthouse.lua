@@ -63,13 +63,16 @@ function Lighthouse:burn(dt)
   end
 end
 
-function Lighthouse:on_gameplay(dt)
+function Lighthouse:on_fixed_simulation(dt)
   self.cheer_left -= dt
   self.angle += RADIANS_PER_SECOND * dt * (if self.cheer_left > 0.0 then CHEER.speed else 1.0)
+  self.params.beam.local_rotation = turned(0.0, 0.0, self.angle)
   if self.game.state.is_golden then
     self:burn(dt)
   end
-  self.params.beam.local_rotation = turned(0.0, 0.0, self.angle)
+end
+
+function Lighthouse:on_gameplay(dt)
   self.alarm_left -= dt
   local is_red = self.alarm_left > 0.0 or self.game.state.is_lost
   if is_red ~= self.is_red then

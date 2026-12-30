@@ -145,7 +145,7 @@ function Bot:walk(dt)
   self.has_arrived = along >= self.length
 end
 
--- All of it lights up, however many parts it has, and less in each frame. What it
+-- All of it lights up, however many parts it has, and less in each tick. What it
 -- wears stays as it is.
 function Bot:flash(dt)
   if self.is_hit then
@@ -183,7 +183,7 @@ function Bot:fall(dt)
   self.node.local_scale = vector.one * (self.size * (1.5 - 0.5 * left))
 end
 
-function Bot:on_gameplay(dt)
+function Bot:on_fixed_simulation(dt)
   if not self.is_playing then
     return
   end
@@ -221,7 +221,7 @@ function Bot:show_bar()
     BAR.height, BAR.height)
 end
 
-function Bot:on_scene_mutation()
+function Bot:on_fixed_scene_mutation()
   if not self.is_playing then
     return
   end
@@ -238,10 +238,14 @@ function Bot:on_scene_mutation()
       scene:destroy(self.bar)
     end
   end
-  if not self.is_over then
-    self:show_bar()
-  elseif not has_fallen or self.fall_left >= FALL_SECONDS then
+  if self.is_over and (not has_fallen or self.fall_left >= FALL_SECONDS) then
     scene:destroy(self.node)
+  end
+end
+
+function Bot:on_scene_mutation()
+  if self.is_playing and not self.is_over then
+    self:show_bar()
   end
 end
 

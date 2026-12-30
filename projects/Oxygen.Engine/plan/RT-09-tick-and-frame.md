@@ -3,8 +3,8 @@
 - **Purpose:** Build
   [the tick and the frame](../design/proposals/frame/README.md), after a trial
   has given its numbers.
-- **Status:** Active on the branch `feature/frame-loop`. S1 waits for a
-  decision.
+- **Status:** Active on the branch `feature/frame-loop`. The trial has held, and
+  S2 is being built.
 - **Reviewed:** Not yet
 
 At the end, a tick is complete. The game comes out the same at any number of
@@ -27,14 +27,20 @@ S1 is a trial, because the design costs time in each tick, and nobody has
 measured it. The maintainer decides with its numbers whether the rest is built,
 and which of the [three choices](../design/proposals/frame/README.md#limits) are
 taken. If places after each tick are too slow, the update of the scene becomes a
-slice before S2. S3 can be left out or moved: nothing in the tick needs it.
+slice before S2.
 
-| Slice             | Result                                                                      | Needs | Size      | State       | Proof                       |
-| ----------------- | --------------------------------------------------------------------------- | ----- | --------- | ----------- | --------------------------- |
-| S1                | The trial: a complete tick in the real loop, and its numbers                | -     | 1 session | Done        | [Numbers](RT-09-results.md) |
-| S2                | The tick for all modules and scripts. The old ways are gone                 | S1    | 1 session | Not started | -                           |
-| S3                | Smooth motion between two ticks, and a wait for the GPU that does not block | S2    | 1 session | Not started | -                           |
-| Full verification | Once, for the whole feature                                                 | S3    | -         | Not started | -                           |
+A whole game proves the loop before scripts get physics:
+[Tower defence](../Examples/Showcase/Content/Scenes/TowerDefence/README.md),
+which has no physics. S4 gives it _Watch again_. A replay goes wrong soon when
+anything decides the game outside the tick, throws other dice or misses a click.
+
+| Slice             | Result                                                                                         | Needs | Size      | State       | Proof                       |
+| ----------------- | ---------------------------------------------------------------------------------------------- | ----- | --------- | ----------- | --------------------------- |
+| S1                | The trial: a complete tick in the real loop, and its numbers                                   | -     | 1 session | Done        | [Numbers](RT-09-results.md) |
+| S2                | The tick for all modules and scripts. The old ways are gone. Tower defence decides in the tick | S1    | 1 session | In progress | -                           |
+| S3                | Smooth motion between two ticks, and a wait for the GPU that does not block                    | S2    | 1 session | Not started | -                           |
+| S4                | Actions belong to a tick and a player. _Watch again_ in Tower defence, also without a screen   | S3    | 1 session | Not started | -                           |
+| Full verification | Once, for the whole feature                                                                    | S4    | -         | Not started | -                           |
 
 ## S1
 
@@ -75,25 +81,27 @@ maintainer has decided how it goes on.
 
 **What changes**, from the [design](../design/proposals/frame/README.md#design):
 
-| What                                                                                                                      | Closes                                               |
-| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Seeds, and nodes that come and go in a tick                                                                               | New                                                  |
-| Bodies at rest follow their parents                                                                                       | [#181](https://github.com/abdes/DroidNet/issues/181) |
-| Contacts are told at the beginning of the next tick, and then dropped                                                     | [#171](https://github.com/abdes/DroidNet/issues/171) |
-| Modules that change the world have their turns one by one                                                                 | New                                                  |
-| Scripts: `on_start` in the rules, the hook `on_fixed_scene_mutation`, and pushes and questions in the rules               | [#274](https://github.com/abdes/DroidNet/issues/274) |
-| What comes from outside has the number of its tick, and actions have their player. An engine without an input system runs | New                                                  |
+| What                                                                                                             | Closes                                               |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Ticks have a number and a seed, and nodes come and go in a tick                                                  | New                                                  |
+| Scripts run in the order of the age of their nodes. The place of a node in memory depends on what the show makes | New                                                  |
+| The rules of Tower defence are in the tick                                                                       | New                                                  |
+| Bodies at rest follow their parents                                                                              | [#181](https://github.com/abdes/DroidNet/issues/181) |
+| Contacts are told at the beginning of the next tick, and then dropped                                            | [#171](https://github.com/abdes/DroidNet/issues/171) |
+| Modules that change the world have their turns one by one                                                        | New                                                  |
+| Scripts: `on_start` in the rules, the hook `on_fixed_scene_mutation`, and pushes and questions in the rules      | [#274](https://github.com/abdes/DroidNet/issues/274) |
 
 **What it deletes:** `SceneObserverSyncModule`, the turn of physics in
 `kSceneMutation`, `ConsumeSceneEvents` and the special case for the renderer in
 `kPreRender`. The renderer no longer computes places.
 
-**Tests:** S3, S5 to S8, S10 to S13 and S16 to S18 of the proof. Tests that
-check the numbers of the phases, and when physics writes, change with it.
+**Tests:** S3, S5 to S8, S10, S11, S13 and S18 of the proof. Tests that check
+the numbers of the phases, and when physics writes, change with it.
 
 **Done when** the barrel of the walk through bursts in the same tick at 25, 60
-and 144 pictures and without a renderer, and the maintainer has seen the physics
-scene and Tower defence play as before.
+and 144 pictures and without a renderer, Tower defence that plays by itself
+comes out the same at all three, and the maintainer has seen the physics scene
+and Tower defence play as before.
 
 ## S3
 
@@ -106,3 +114,25 @@ scene and Tower defence play as before.
 
 **Done when** the maintainer has seen a crate on a moving lift at 144 pictures a
 second, with a camera that follows it, and nothing trembles.
+
+## S4
+
+**What changes:**
+
+- What comes from outside has the number of its tick, and actions have their
+  player. An engine without an input system runs.
+- A recording has the seed of a game and the actions of each tick, and where the
+  player aimed. Whoever records is a module of its own. While a game is watched
+  again, the actions come from the recording and not from the devices.
+- Tower defence: a key begins the same game again, and it plays as the player
+  has played it. The camera stays free.
+
+**A game that does not record pays nothing for it.** The loop and the tick have
+no branch, no buffer and no check for a recording: the module is there, or it is
+not.
+
+**Tests:** S12, S14, S16 and S17 of the proof. A recorded game of Tower defence
+ends the same on the screen at 25, 60 and 144 pictures, and without a screen as
+fast as the machine can.
+
+**Done when** the maintainer has played a game and watched it again.

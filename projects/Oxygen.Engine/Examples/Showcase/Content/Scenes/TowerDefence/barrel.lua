@@ -17,7 +17,7 @@ function Barrel:on_hit(_hit)
   self.left = self.left or FUSE_SECONDS
 end
 
-function Barrel:on_gameplay(dt)
+function Barrel:on_fixed_simulation(dt)
   if not self.left or self.is_over then
     return
   end
@@ -36,7 +36,7 @@ function Barrel:on_gameplay(dt)
   self:say("blast", { place = place, radius = radius })
 end
 
-function Barrel:on_scene_mutation()
+function Barrel:on_fixed_scene_mutation()
   if self.is_over then
     oxygen.scene:destroy(self.node)
   end

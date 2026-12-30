@@ -14,33 +14,44 @@ Examples/RenderScene/Tools/play TowerDefence
 
 ## What a script writes
 
-| In the game                                                       | In the script                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| A bot leaves the cave, a tower is built                           | `scene:copy(node, { … })`; its script runs too                           |
-| The ghost is green, or red                                        | `ghost:surfaces().material = green`                                      |
-| The stone of a better tower turns to gold, then its roof to fire  | `tower:surfaces(stone).material = gold`                                  |
-| So do the stripes of the lighthouse, after the last wave          | `surface.material = gold` for each of `house:surfaces(stripes):all()`    |
-| A bot that was hit lights up for a moment                         | `bot:surfaces().glow = light`, less in each frame                        |
-| One that has fallen dissolves, with its shadow                    | `bot:surfaces().opacity`, from 1 to 0                                    |
-| A sneaky one is hardly seen, and throws no shadow                 | `skin.opacity = 0.12`, and `skin.casts_shadows = false`                  |
-| A giant is seen behind the lighthouse, trees and towers           | `giant.silhouette = red`, once                                           |
-| A bot is frozen for a while                                       | `bot:add_script(frozen, { params = { … } })`, and `self.script:remove()` |
-| It is hit again meanwhile                                         | `bot:scripts(frozen)[1].params.seconds`, which gets larger               |
-| A tower hits whatever is in its way, and knows no bots            | `thing:tell("hit", { harm = 3 })`                                        |
-| It finds what it can hit                                          | `query:hearing("hit"):with_state("along")`                               |
-| The bot decides what that means, and shows how it is              | `function Bot:on_hit(hit)`, and `self.state.health`                      |
-| The game pays for each bot that falls                             | `field:on("fallen", function(bot) … end)`                                |
-| A barrel of powder goes up, and hits all that stand near          | `barrel.lua`. No other script was changed for it                         |
-| All stand still while the first giant has his entrance, and go on | `script.enabled = false`, and `true`                                     |
-| A line goes around the tower under the mouse                      | `tower.outline = green`, and `nil` when it is not any more               |
-| A health bar floats over a bot of any size                        | `node.world_bounds`                                                      |
-| A light goes out, a coin is spent                                 | `node.visible = false`                                                   |
-| Coins, sparks and fireworks                                       | `scene:create(name, { … })`, and `scene:destroy`                         |
-| The ghost is under the mouse                                      | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane`  |
-| A click builds in the frame in which it is made                   | `place.was_triggered`, asked in `on_scene_mutation`                      |
-| A click places a tower, or makes one better                       | `building:activate()`: while building, other keys count                  |
-| A tower is sold when the key was held long enough                 | `sell.was_triggered`. How long that is, says the input file              |
-| It dissolves meanwhile                                            | `sell.elapsed_seconds`                                                   |
+| In the game                                                       | In the script                                                                      |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| A bot leaves the cave, a tower is built                           | `scene:copy(node, { … })`; its script runs too                                     |
+| The ghost is green, or red                                        | `ghost:surfaces().material = green`                                                |
+| The stone of a better tower turns to gold, then its roof to fire  | `tower:surfaces(stone).material = gold`                                            |
+| So do the stripes of the lighthouse, after the last wave          | `surface.material = gold` for each of `house:surfaces(stripes):all()`              |
+| A bot that was hit lights up for a moment                         | `bot:surfaces().glow = light`, less in each frame                                  |
+| One that has fallen dissolves, with its shadow                    | `bot:surfaces().opacity`, from 1 to 0                                              |
+| A sneaky one is hardly seen, and throws no shadow                 | `skin.opacity = 0.12`, and `skin.casts_shadows = false`                            |
+| A giant is seen behind the lighthouse, trees and towers           | `giant.silhouette = red`, once                                                     |
+| A bot is frozen for a while                                       | `bot:add_script(frozen, { params = { … } })`, and `self.script:remove()`           |
+| It is hit again meanwhile                                         | `bot:scripts(frozen)[1].params.seconds`, which gets larger                         |
+| A tower hits whatever is in its way, and knows no bots            | `thing:tell("hit", { harm = 3 })`                                                  |
+| It finds what it can hit                                          | `query:hearing("hit"):with_state("along")`                                         |
+| The bot decides what that means, and shows how it is              | `function Bot:on_hit(hit)`, and `self.state.health`                                |
+| The game pays for each bot that falls                             | `field:on("fallen", function(bot) … end)`                                          |
+| A barrel of powder goes up, and hits all that stand near          | `barrel.lua`. No other script was changed for it                                   |
+| All stand still while the first giant has his entrance, and go on | `script.enabled = false`, and `true`                                               |
+| A line goes around the tower under the mouse                      | `tower.outline = green`, and `nil` when it is not any more                         |
+| A health bar floats over a bot of any size                        | `node.world_bounds`                                                                |
+| A light goes out, a coin is spent                                 | `node.visible = false`                                                             |
+| Coins, sparks and fireworks                                       | `scene:create(name, { … })`, and `scene:destroy`                                   |
+| The ghost is under the mouse                                      | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane`            |
+| A click builds in the tick that sees it, and only one does        | `place.was_triggered`, asked in `on_fixed_scene_mutation`                          |
+| The game is the same at any number of pictures                    | It is decided in the two hooks with `fixed` in their name, and shown in the others |
+| Sparks do not change which bots come                              | `math.random`. In the tick, it throws the dice of the game                         |
+| A click places a tower, or makes one better                       | `building:activate()`: while building, other keys count                            |
+| A tower is sold when the key was held long enough                 | `sell.was_triggered`. How long that is, says the input file                        |
+| It dissolves meanwhile                                            | `sell.elapsed_seconds`                                                             |
+
+## The same game again
+
+With the same seed, the game that plays by itself is the same one, at any number
+of pictures:
+
+```powershell
+Examples/RenderScene/Tools/play TowerDefence --cvar ngin.game_seed=7
+```
 
 ## Keys
 

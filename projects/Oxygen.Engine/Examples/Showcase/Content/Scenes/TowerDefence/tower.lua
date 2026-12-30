@@ -109,7 +109,7 @@ function Tower:find_targets(kind, reach, most)
   return found, math.min(most, #found)
 end
 
-function Tower:on_gameplay(dt)
+function Tower:on_fixed_simulation(dt)
   if not self.is_playing then
     return
   end
@@ -231,7 +231,7 @@ function Tower:shoot(can, target)
   table.insert(self.shots, shot)
 end
 
-function Tower:on_scene_mutation()
+function Tower:on_fixed_scene_mutation()
   if not self.is_playing then
     return
   end

@@ -1,6 +1,10 @@
 -- The game: waves of bots, gold, and what the player builds. It plays by itself until
 -- somebody presses one of its keys.
 --
+-- What decides the game happens in the tick, in `on_fixed_scene_mutation`, because towers
+-- and bots come and go there. So it is the same game at any number of pictures. What is
+-- only seen happens in `on_scene_mutation`: the ghost, the line, the gold.
+--
 -- Nothing here goes through the parts of a bot or a tower. A script says what should
 -- happen to the whole thing:
 --
@@ -11,7 +15,7 @@
 --   bot:add_script(entrance, { … })        it can do one more thing, for a while
 --   tower:tell("improve", { … })          the tower knows what that means
 --   field:on("fallen", …)                  whichever bot it was
---   use.was_triggered                      the player has clicked, in this frame
+--   use.was_triggered                      the player has clicked, and one tick sees it
 --   building:activate()                    other keys count from now on
 
 local Game = oxygen.script {
@@ -174,7 +178,7 @@ local function to_cell(place)
 end
 
 function Game:tower_at(cell)
-  for node in self.towers do
+  for _, node in self.towers do
     if vector.magnitude(node.local_position - cell) < 0.5 * CELL then
       return node
     end
@@ -222,7 +226,8 @@ function Game:build(cell, kind)
     local_position = cell, visible = true })
   if tower then
     self.gold -= cost
-    self.towers[tower] = kind
+    table.insert(self.towers, tower)
+    self.kinds[tower] = kind
     local params = tower:scripts()[1].params
     params.kind, params.worth = kind, cost
     if kind == "frost" then
@@ -234,7 +239,7 @@ end
 
 -- What the next level costs, or nil for the best.
 function Game:cost_of_better(tower)
-  return COSTS[self.towers[tower]][tower.state.level + 1]
+  return COSTS[self.kinds[tower]][tower.state.level + 1]
 end
 
 -- First its stone turns to gold, then its roof or barrel to fire. All the rest stays
@@ -245,7 +250,7 @@ function Game:make_better(tower)
     return false
   end
   self.gold -= cost
-  local coat = self.coats[self.towers[tower]]
+  local coat = self.coats[self.kinds[tower]]
   if tower.state.level + 1 < BEST then
     tower:surfaces(coat.walls).material = self.params.gold
   else
@@ -257,7 +262,8 @@ end
 
 function Game:sell(tower)
   self.gold += tower.state.worth // 2
-  self.towers[tower] = nil
+  self.kinds[tower] = nil
+  table.remove(self.towers, table.find(self.towers, tower))
   scene:destroy(tower)
 end
 
@@ -269,7 +275,7 @@ function Game:look_under_mouse()
     return nil, nil
   end
   local nearest, tower = math.huge, nil
-  for node in self.towers do
+  for _, node in self.towers do
     local bounds = node.world_bounds
     if bounds then
       local along = self:enter(ray, bounds)
@@ -297,7 +303,7 @@ end
 -- key for selling is held, the line is red and the tower dissolves.
 function Game:point_at(tower)
   local pointed = self.pointed
-  if pointed and pointed ~= tower then
+  if pointed and pointed ~= tower and pointed:is_alive() then
     pointed.outline = nil
     pointed:surfaces().opacity = 1.0
   end
@@ -450,46 +456,56 @@ end
 
 -- Playing by itself -------------------------------------------------------------------
 
--- It glides to the next place in its plan, and builds there. When all stand, it makes
--- them better.
-function Game:watch(dt)
-  self.thinking -= dt
-  local goal = PLAN[self.next_in_plan]
-  local kind = PLAN_KINDS[(self.next_in_plan - 1) % #PLAN_KINDS + 1]
-  -- After the first few, it also makes one better now and then.
-  if goal and self.next_in_plan > 4 and self.next_in_plan ~= self.last_better and self.thinking <= 0.0 then
-    for tower in self.towers do
-      if self:make_better(tower) then
-        self.last_better, self.thinking = self.next_in_plan, THINKING_SECONDS
-        return
-      end
+-- What it builds next, and where. Nothing when all stand.
+function Game:next_of_plan()
+  return PLAN[self.next_in_plan], PLAN_KINDS[(self.next_in_plan - 1) % #PLAN_KINDS + 1]
+end
+
+-- The first tower for which there is enough gold gets better.
+function Game:make_one_better()
+  for _, tower in self.towers do
+    if self:make_better(tower) then
+      return true
     end
   end
-  if goal then
-    if self.gold < COSTS[kind][1] then
-      self:show_ghost(nil)
-      self.thinking = THINKING_SECONDS
-      return
-    end
-    local part = math.clamp(1.0 - self.thinking / THINKING_SECONDS, 0.0, 1.0)
-    part = part * part * (3.0 - 2.0 * part)
-    self:show_ghost(to_cell(self.ghost_from + (goal - self.ghost_from) * part), kind)
+  return false
+end
+
+-- It thinks for a moment, and builds at the next place in its plan. When all stand, it
+-- makes them better.
+function Game:watch(dt)
+  self.thinking -= dt
+  local goal, kind = self:next_of_plan()
+  if not goal then
     if self.thinking <= 0.0 then
-      self:build(goal, kind)
-      self.ghost_from, self.next_in_plan = goal, self.next_in_plan + 1
       self.thinking = THINKING_SECONDS
+      self:make_one_better()
     end
     return
   end
-  self:show_ghost(nil)
-  if self.thinking <= 0.0 then
+  -- After the first few, it also makes one better now and then.
+  if self.next_in_plan > 4 and self.next_in_plan ~= self.last_better and self.thinking <= 0.0
+    and self:make_one_better() then
+    self.last_better, self.thinking = self.next_in_plan, THINKING_SECONDS
+  elseif self.gold < COSTS[kind][1] then
     self.thinking = THINKING_SECONDS
-    for tower in self.towers do
-      if self:make_better(tower) then
-        return
-      end
-    end
+  elseif self.thinking <= 0.0 then
+    self:build(goal, kind)
+    self.ghost_from, self.next_in_plan = goal, self.next_in_plan + 1
+    self.thinking = THINKING_SECONDS
   end
+end
+
+-- The ghost glides to the next place.
+function Game:show_plan()
+  local goal, kind = self:next_of_plan()
+  if not goal or self.gold < COSTS[kind][1] then
+    self:show_ghost(nil)
+    return
+  end
+  local part = math.clamp(1.0 - self.thinking / THINKING_SECONDS, 0.0, 1.0)
+  part = part * part * (3.0 - 2.0 * part)
+  self:show_ghost(to_cell(self.ghost_from + (goal - self.ghost_from) * part), kind)
 end
 
 -- Takes a tower in the hand, or puts it back. Building has its own keys: a click places
@@ -504,16 +520,19 @@ function Game:hold(kind)
   end
 end
 
-function Game:play(dt)
-  local params = self.params
+-- What the player aims at: a cell for the tower in the hand, or a tower.
+function Game:aim()
   local ground, tower = self:look_under_mouse()
-  local cell = if self.is_building and ground then to_cell(ground) else nil
-  -- A tower behind a panel is not meant.
-  if self.is_building or oxygen.input.mouse.is_over_ui then
-    tower = nil
+  if self.is_building then
+    return if ground then to_cell(ground) else nil, nil
   end
-  self:show_ghost(cell, self.kind)
-  self:point_at(tower)
+  -- A tower behind a panel is not meant.
+  return nil, if oxygen.input.mouse.is_over_ui then nil else tower
+end
+
+function Game:play()
+  local params = self.params
+  local cell, tower = self:aim()
   if cell and params.place.was_triggered then
     if self:build(cell, self.kind) and not params.more.is_ongoing then
       self:hold(nil)
@@ -521,9 +540,14 @@ function Game:play(dt)
   elseif tower and params.use.was_triggered then
     self:make_better(tower)
   elseif tower and params.sell.was_triggered then
-    self:point_at(nil)
     self:sell(tower)
   end
+end
+
+function Game:show_aim()
+  local cell, tower = self:aim()
+  self:show_ghost(cell, self.kind)
+  self:point_at(tower)
 end
 
 -- The whole -----------------------------------------------------------------------------
@@ -532,7 +556,7 @@ function Game:begin()
   for _, node in self:children_of(self.params.field) do
     scene:destroy(node)
   end
-  self.towers, self.barrels, self.bots = {}, {}, 0
+  self.towers, self.kinds, self.barrels, self.bots = {}, {}, {}, 0
   self.state.is_lost, self.state.is_golden = false, false
   self.has_met_giant = false
   self.gold, self.lives = GOLD.start, LIGHTS
@@ -544,7 +568,7 @@ function Game:begin()
 end
 
 -- What the player has just pressed. It is asked where towers can be made, so what they
--- want happens in the same frame.
+-- want happens in the same tick.
 function Game:hear()
   local params = self.params
   for _, key in self.keys do
@@ -594,7 +618,7 @@ function Game:listen()
 end
 
 function Game:on_start()
-  self.towers, self.barrels, self.bots = {}, {}, 0
+  self.towers, self.kinds, self.barrels, self.bots = {}, {}, {}, 0
   self:read_path()
   self.trees = {}
   for index, tree in self:children_of(self.params.trees) do
@@ -616,27 +640,27 @@ function Game:on_start()
   self:listen()
 end
 
-function Game:on_scene_mutation(dt)
-  if dt == 0.0 then
-    return
+function Game:make_things()
+  self.ghosts = {
+    spark = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
+    cannon = scene:copy(self.params.cannon, { name = "Ghost", parent = self.node, visible = false }),
+    frost = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
+  }
+  for _, ghost in self.ghosts do
+    ghost.casts_shadows = false
   end
+  self:make_counters()
+end
+
+function Game:on_fixed_scene_mutation(dt)
   if not self.is_ready then
     self.is_ready = true
-    self.ghosts = {
-      spark = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
-      cannon = scene:copy(self.params.cannon, { name = "Ghost", parent = self.node, visible = false }),
-      frost = scene:copy(self.params.tower, { name = "Ghost", parent = self.node, visible = false }),
-    }
-    for _, ghost in self.ghosts do
-      ghost.casts_shadows = false
-    end
-    self:make_counters()
+    self:make_things()
     self:begin()
   end
   self:hear()
   if self.state.is_lost then
     self.lost_left -= dt
-    self:show_counters()
     if self.lost_left <= 0.0 then
       self:begin()
     end
@@ -644,10 +668,21 @@ function Game:on_scene_mutation(dt)
   end
   self:run_waves(dt)
   if self.is_watching then
-    self:point_at(nil)
     self:watch(dt)
   else
-    self:play(dt)
+    self:play()
+  end
+end
+
+function Game:on_scene_mutation()
+  if self.state.is_lost then
+    self:show_ghost(nil)
+    self:point_at(nil)
+  elseif self.is_watching then
+    self:show_plan()
+    self:point_at(nil)
+  else
+    self:show_aim()
   end
   self:show_counters()
 end
