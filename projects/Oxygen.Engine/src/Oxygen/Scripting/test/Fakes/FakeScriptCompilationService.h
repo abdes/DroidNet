@@ -76,6 +76,33 @@ public:
     co_return result;
   }
 
+  auto CompileNow(Request request) -> Result override
+  {
+    const auto compiler_it = compilers_.find(request.source.Language());
+    if (compiler_it == compilers_.end()) {
+      return Result {
+        .success = false,
+        .bytecode = nullptr,
+        .diagnostics = {
+          ScriptDiagnostic {
+            .severity = DiagnosticSeverity::kError,
+            .code = DiagnosticCode::kNoCompiler,
+            .message = "no compiler is registered for the script language",
+            .labels = {},
+            .notes = {},
+            .help = std::nullopt,
+            .slot = std::nullopt,
+          },
+        },
+      };
+    }
+
+    const auto result = compiler_it->second->Compile(
+      std::move(request.source), request.compile_mode);
+    NotifySubscribers(request.compile_key, result);
+    return result;
+  }
+
   [[nodiscard]] auto InFlightCount() const -> size_t override
   {
     return static_cast<size_t>(in_flight_count_);
@@ -156,33 +183,6 @@ private:
   core::meta::scripting::ScriptCompileMode compile_mode_ {
     core::meta::scripting::ScriptCompileMode::kDebug,
   };
-  auto CompileNow(Request request) -> Result
-  {
-    const auto compiler_it = compilers_.find(request.source.Language());
-    if (compiler_it == compilers_.end()) {
-      return Result {
-        .success = false,
-        .bytecode = nullptr,
-        .diagnostics = {
-          ScriptDiagnostic {
-            .severity = DiagnosticSeverity::kError,
-            .code = DiagnosticCode::kNoCompiler,
-            .message = "no compiler is registered for the script language",
-            .labels = {},
-            .notes = {},
-            .help = std::nullopt,
-            .slot = std::nullopt,
-          },
-        },
-      };
-    }
-
-    const auto result = compiler_it->second->Compile(
-      std::move(request.source), request.compile_mode);
-    NotifySubscribers(request.compile_key, result);
-    return result;
-  }
-
   auto NotifySubscribers(const CompileKey compile_key, const Result& result)
     -> void
   {

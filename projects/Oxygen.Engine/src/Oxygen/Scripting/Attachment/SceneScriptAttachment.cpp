@@ -286,7 +286,8 @@ namespace {
     auto GiveCode(SceneScriptSlotOutcome& outcome, const Slot& slot,
       const std::shared_ptr<const data::ScriptAsset>& script) -> void
     {
-      const auto provided = code_->Provide(node_, slot, script);
+      const auto provided = code_->Provide(
+        node_, slot, script, SlotCodeProvider::When::kInTheBackground);
       if (!provided) {
         Fail(outcome, &slot, provided.error());
         return;

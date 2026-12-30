@@ -185,7 +185,7 @@ for a cutscene does not reach the ship (W15).
 node to which it was told.
 
 **A message waits for a script that has still to start.** A game makes a bot and
-tells it where to go, in the same breath. The bot starts in the next frame, and
+tells it where to go, in the same breath. The bot starts with the next tick, and
 hears it then.
 
 ### Saying something

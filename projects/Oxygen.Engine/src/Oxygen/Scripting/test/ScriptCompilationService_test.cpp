@@ -661,6 +661,34 @@ NOLINT_TEST(ScriptCompilationServiceTest, SequentialSameKeyHitsL1Cache)
   EXPECT_EQ(compile_calls.load(), 1);
 }
 
+//! Who needs the code in this tick has it when the call returns. The second
+//! time it is there already, also for those who can wait.
+NOLINT_TEST(ScriptCompilationServiceTest, CodeIsThereAtOnce)
+{
+  TestEventLoop loop;
+  ThreadPool pool(loop, 2);
+
+  std::atomic<int> compile_calls = 0;
+  ScriptCompilationService service(observer_ptr { &pool });
+  const auto make_request = [] -> ScriptCompilationService::Request {
+    return {
+      .compile_key = ScriptCompilationService::CompileKey { 4242 },
+      .source = MakeSourceBlob({ 4, 2 }),
+    };
+  };
+
+  EXPECT_FALSE(service.CompileNow(make_request()).success);
+  EXPECT_TRUE(service.RegisterCompiler(
+    std::make_shared<CountingCompiler>(compile_calls)));
+  const auto first = service.CompileNow(make_request());
+  const auto second = service.CompileNow(make_request());
+
+  EXPECT_TRUE(first.success);
+  EXPECT_NE(first.bytecode, nullptr);
+  EXPECT_EQ(first.bytecode, second.bytecode);
+  EXPECT_EQ(compile_calls.load(), 1);
+}
+
 NOLINT_TEST(ScriptCompilationServiceTest, L1CacheEvictsOldestEntries)
 {
   TestEventLoop loop;

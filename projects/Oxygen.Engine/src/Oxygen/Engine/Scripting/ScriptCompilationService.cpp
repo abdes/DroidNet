@@ -75,6 +75,20 @@ namespace {
     };
   }
 
+  auto MakeNoCompilerResult(const ScriptSourceBlob& source)
+    -> IScriptCompilationService::Result
+  {
+    LOG_F(ERROR, "no compiler registered for language={}", source.Language());
+    return {
+      .success = false,
+      .bytecode = nullptr,
+      .diagnostics = { ServiceDiagnostic(DiagnosticCode::kNoCompiler,
+        fmt::format("no compiler is registered for {} scripts",
+          data::pak::scripting::to_string(source.Language())),
+        source), },
+    };
+  }
+
   constexpr std::array<char, 8> kPersistentCacheMagic {
     'O',
     'X',
@@ -477,29 +491,12 @@ auto ScriptCompilationService::CompileAsync(Request request) -> co::Co<Result>
   }
 
   const auto compile_key = request.compile_key;
-  if (auto cached_bytecode = TryGetCachedBytecode(compile_key);
-    cached_bytecode != nullptr) {
-    l1_hits_.fetch_add(1, std::memory_order_relaxed);
-    Result cached_result {};
-    cached_result.success = true;
-    cached_result.bytecode = std::move(cached_bytecode);
-    DLOG_F(2, "compile cache hit (key={}, bytecode_size={})", compile_key,
-      cached_result.bytecode->Size());
-    EnqueueCompletion(compile_key, cached_result);
-    co_return cached_result;
-  }
-
-  if (auto cached_bytecode = TryGetPersistentBytecode(compile_key);
-    cached_bytecode != nullptr) {
-    l2_hits_.fetch_add(1, std::memory_order_relaxed);
-    Result persisted_result {};
-    persisted_result.success = true;
-    persisted_result.bytecode = std::move(cached_bytecode);
-    StoreCachedBytecode(compile_key, persisted_result.bytecode);
-    DLOG_F(2, "persistent cache hit (key={}, bytecode_size={})", compile_key,
-      persisted_result.bytecode->Size());
-    EnqueueCompletion(compile_key, persisted_result);
-    co_return persisted_result;
+  if (auto bytecode = FindCompiled(compile_key); bytecode != nullptr) {
+    auto cached = Result {};
+    cached.success = true;
+    cached.bytecode = std::move(bytecode);
+    EnqueueCompletion(compile_key, cached);
+    co_return cached;
   }
   DLOG_F(3, "compile cache miss (key={})", compile_key);
 
@@ -526,6 +523,51 @@ auto ScriptCompilationService::CompileAsync(Request request) -> co::Co<Result>
   }
 
   co_return co_await shared;
+}
+
+auto ScriptCompilationService::CompileNow(Request request) -> Result
+{
+  const auto compile_key = request.compile_key;
+  if (auto bytecode = FindCompiled(compile_key); bytecode != nullptr) {
+    auto cached = Result {};
+    cached.success = true;
+    cached.bytecode = std::move(bytecode);
+    return cached;
+  }
+
+  const auto compiler = FindCompiler(request.source.Language());
+  if (compiler == nullptr) {
+    return MakeNoCompilerResult(request.source);
+  }
+  compile_started_.fetch_add(1, std::memory_order_relaxed);
+  LOG_F(INFO, "compiling at once (key={}, source_size={})", compile_key,
+    request.source.Size());
+  const auto started_at = std::chrono::steady_clock::now();
+  auto result
+    = compiler->Compile(std::move(request.source), request.compile_mode);
+  TakeResult(
+    compile_key, result, std::chrono::steady_clock::now() - started_at);
+  return result;
+}
+
+auto ScriptCompilationService::FindCompiled(const CompileKey compile_key)
+  -> std::shared_ptr<const ScriptBytecodeBlob>
+{
+  if (auto bytecode = TryGetCachedBytecode(compile_key); bytecode != nullptr) {
+    l1_hits_.fetch_add(1, std::memory_order_relaxed);
+    DLOG_F(2, "compile cache hit (key={}, bytecode_size={})", compile_key,
+      bytecode->Size());
+    return bytecode;
+  }
+  if (auto bytecode = TryGetPersistentBytecode(compile_key);
+    bytecode != nullptr) {
+    l2_hits_.fetch_add(1, std::memory_order_relaxed);
+    StoreCachedBytecode(compile_key, bytecode);
+    DLOG_F(2, "persistent cache hit (key={}, bytecode_size={})", compile_key,
+      bytecode->Size());
+    return bytecode;
+  }
+  return nullptr;
 }
 
 auto ScriptCompilationService::InFlightCount() const -> size_t
@@ -753,11 +795,18 @@ auto ScriptCompilationService::ExecuteCompileRequest(
 
   const auto started_at = std::chrono::steady_clock::now();
   auto result = co_await CompileOnWorkerThread(std::move(source), compile_mode);
-  const auto finished_at = std::chrono::steady_clock::now();
+  TakeResult(
+    compile_key, result, std::chrono::steady_clock::now() - started_at);
+  EnqueueCompletion(compile_key, result);
+  co_return result;
+}
+
+auto ScriptCompilationService::TakeResult(const CompileKey compile_key,
+  const Result& result, const std::chrono::steady_clock::duration latency)
+  -> void
+{
   const auto latency_us = static_cast<uint64_t>(
-    std::chrono::duration_cast<std::chrono::microseconds>(
-      finished_at - started_at)
-      .count());
+    std::chrono::duration_cast<std::chrono::microseconds>(latency).count());
   compile_latency_samples_.fetch_add(1, std::memory_order_relaxed);
   compile_latency_total_us_.fetch_add(latency_us, std::memory_order_relaxed);
   auto observed_max = compile_latency_max_us_.load(std::memory_order_relaxed);
@@ -779,8 +828,6 @@ auto ScriptCompilationService::ExecuteCompileRequest(
       LOG_F(ERROR, "  {}", FormatSummary(diagnostic));
     }
   }
-  EnqueueCompletion(compile_key, result);
-  co_return result;
 }
 
 auto ScriptCompilationService::KickoffCompileRequest(Request request)
@@ -795,14 +842,7 @@ auto ScriptCompilationService::CompileOnWorkerThread(ScriptSourceBlob source,
   -> co::Co<Result>
 {
   const auto language = source.Language();
-  std::shared_ptr<const IScriptCompiler> compiler;
-  {
-    std::scoped_lock lock(compilers_mutex_);
-    if (const auto it = compilers_.find(language); it != compilers_.end()) {
-      compiler = it->second;
-    }
-  }
-  if (compiler) {
+  if (const auto compiler = FindCompiler(language)) {
     if (thread_pool_) {
       DLOG_F(2, "dispatching compile to worker (language={}, source_size={})",
         language, source.Size());
@@ -821,16 +861,16 @@ auto ScriptCompilationService::CompileOnWorkerThread(ScriptSourceBlob source,
     co_return compiler->Compile(std::move(source), compile_mode);
   }
 
-  LOG_F(ERROR, "no compiler registered for language={}", language);
-  co_return Result {
-    .success = false,
-    .bytecode = nullptr,
-    .diagnostics = { ServiceDiagnostic(DiagnosticCode::kNoCompiler,
-      fmt::format("no compiler is registered for {} scripts",
-        data::pak::scripting::to_string(language)),
-      source),
-    },
-  };
+  co_return MakeNoCompilerResult(source);
+}
+
+auto ScriptCompilationService::FindCompiler(
+  const data::pak::scripting::ScriptLanguage language) const
+  -> std::shared_ptr<const IScriptCompiler>
+{
+  std::scoped_lock lock(compilers_mutex_);
+  const auto it = compilers_.find(language);
+  return it != compilers_.end() ? it->second : nullptr;
 }
 
 auto ScriptCompilationService::TryGetCachedBytecode(

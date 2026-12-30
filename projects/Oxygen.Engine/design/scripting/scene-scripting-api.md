@@ -554,9 +554,9 @@ end
 - **`node:scripts()` lists the scripts on this node**, and not those below it: a
   script belongs to one node. With an asset, only those that run this one.
 - **`node:add_script(asset, settings)`** gives what it has added, or `nil` and
-  why not. The script gets its code in the way in which
-  [a scene](starting-scripts.md) gives it, and starts in the next frame, or as
-  soon as the code is there.
+  why not. Its code is there when the call returns, and it starts with the next
+  tick, on every machine. The first time, the engine may have to compile it, and
+  the tick waits for that.
 - **`script:remove()`** lets a hook that runs come to its end. Then the script
   is told with `on_destroy`.
 

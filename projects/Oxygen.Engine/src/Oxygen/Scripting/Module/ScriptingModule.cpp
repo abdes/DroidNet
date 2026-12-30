@@ -990,7 +990,8 @@ auto ScriptingModule::ProvideCode(
       observer_ptr { &engine_->GetScriptCompilationService() },
       [this](
         const ScriptDiagnostic& diagnostic) -> void { Announce(diagnostic); });
-    const auto provided = code.Provide(node, slot, slot.Asset());
+    const auto provided
+      = code.Provide(node, slot, slot.Asset(), SlotCodeProvider::When::kNow);
     if (provided) {
       return;
     }
