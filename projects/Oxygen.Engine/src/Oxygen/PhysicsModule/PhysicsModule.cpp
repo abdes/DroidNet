@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -36,7 +37,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Data/PakFormat_physics.h>
 #include <Oxygen/Data/Schema/Generated.Units.h>
 #include <Oxygen/Engine/IAsyncEngine.h> // IWYU pragma: keep
@@ -65,6 +66,8 @@
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
+#include <Oxygen/Scene/SceneNodeImpl.h>
+#include <Oxygen/Scene/Types/Flags.h>
 #include <Oxygen/Scene/Types/NodeHandle.h>
 
 namespace oxygen::physics {
@@ -81,6 +84,18 @@ namespace {
     const auto timing = context->GetModuleTimingData();
     return std::chrono::duration_cast<Seconds>(timing.fixed_delta_time.get())
       .count();
+  }
+
+  //! Whether a body is where its node is, as exactly as a place can be computed
+  //! from several others.
+  auto IsSamePlace(const Vec3& position, const Quat& rotation,
+    const Vec3& other_position, const Quat& other_rotation) -> bool
+  {
+    constexpr auto kDistance = 1.0e-4F;
+    constexpr auto kTurn = 1.0e-6F;
+    // Two opposite quaternions are the same rotation.
+    const auto turn = 1.0F - std::abs(glm::dot(rotation, other_rotation));
+    return glm::distance(position, other_position) < kDistance && turn < kTurn;
   }
 
 } // namespace
@@ -104,7 +119,7 @@ auto PhysicsModule::GetSupportedPhases() const noexcept
   -> engine::ModulePhaseMask
 {
   return engine::MakeModuleMask<core::PhaseId::kFrameStart,
-    core::PhaseId::kPhysicsStep>();
+    core::PhaseId::kFixedSimulation, core::PhaseId::kPhysicsStep>();
 }
 
 auto PhysicsModule::GetSyncDiagnostics() const noexcept -> SyncDiagnostics
@@ -652,19 +667,65 @@ auto PhysicsModule::FlushStructuralChanges() -> void
     "PhysicsModule failed to flush deferred soft-body structural changes.");
 }
 
-auto PhysicsModule::ResolveKinematicTarget(scene::Scene& scene,
-  const scene::NodeHandle& node_handle) -> std::optional<KinematicTarget>
+auto PhysicsModule::FindBinding(const scene::NodeHandle& node_handle)
+  -> observer_ptr<const PhysicsBinding>
 {
-  const auto node_it = node_to_binding_.find(node_handle);
-  const auto* binding = node_it != node_to_binding_.end()
-    ? bindings_.FindExclusive(node_it->second)
-    : nullptr;
+  const auto it = node_to_binding_.find(node_handle);
+  return observer_ptr<const PhysicsBinding> {
+    it != node_to_binding_.end() ? bindings_.FindExclusive(it->second)
+                                 : nullptr,
+  };
+}
+
+auto PhysicsModule::NoteMove(
+  const scene::NodeHandle& node_handle, const NodeMove move) -> void
+{
+  if (const auto binding = FindBinding(node_handle); binding != nullptr) {
+    switch (binding->body_type) {
+    case body::BodyType::kDynamic:
+      // It stays where it is, and so does all that hangs below it.
+      nodes_to_put_back_.insert(node_handle);
+      return;
+    case body::BodyType::kStatic:
+      teleported_nodes_.insert(node_handle);
+      break;
+    case body::BodyType::kKinematic:
+      if (move == NodeMove::kTeleported) {
+        teleported_nodes_.insert(node_handle);
+      } else {
+        (is_in_tick_ ? moved_in_tick_ : moved_in_frame_).insert(node_handle);
+      }
+      break;
+    }
+  }
+  NoteMoveOfChildren(node_handle, move);
+}
+
+auto PhysicsModule::NoteMoveOfChildren(
+  const scene::NodeHandle& node_handle, const NodeMove move) -> void
+{
+  const auto node = observed_scene_->TryGetNodeImpl(node_handle);
+  if (node == nullptr) {
+    return;
+  }
+  auto child_handle = node->AsGraphNode().GetFirstChild();
+  while (child_handle.IsValid()) {
+    const auto child = observed_scene_->TryGetNodeImpl(child_handle);
+    const auto follows = !child->GetFlags().GetEffectiveValue(
+      scene::SceneNodeFlags::kIgnoreParentTransform);
+    if (follows) {
+      NoteMove(child_handle, move);
+    }
+    child_handle = child->AsGraphNode().GetNextSibling();
+  }
+}
+
+auto PhysicsModule::ResolvePlaceOfNode(scene::Scene& scene,
+  const scene::NodeHandle& node_handle) -> std::optional<PlaceOfNode>
+{
+  const auto binding = FindBinding(node_handle);
   if (binding == nullptr) {
     diagnostics_.kinematic_push_skipped_untracked += 1;
-    return std::nullopt;
-  }
-  if (binding->body_type != body::BodyType::kKinematic) {
-    diagnostics_.kinematic_push_skipped_non_kinematic += 1;
     return std::nullopt;
   }
 
@@ -682,85 +743,133 @@ auto PhysicsModule::ResolveKinematicTarget(scene::Scene& scene,
     diagnostics_.kinematic_push_skipped_missing_node += 1;
     return std::nullopt;
   }
-  auto target = KinematicTarget { .body_id = binding->body_id };
-  target.position = place->Position();
-  target.rotation = place->rotation;
-  return target;
+  return PlaceOfNode {
+    .body_id = binding->body_id,
+    .position = place->Position(),
+    .rotation = place->rotation,
+  };
 }
 
 /*!
  The body gets the place that its node has now. So what was written before the
  teleport does not count any more, and what was written after it takes no way.
+
+ A body that is there already is left alone. While a scene is built, all its
+ nodes are reported, and nobody shall wake up because of it.
 */
 auto PhysicsModule::PlaceTeleportedBodies(scene::Scene& scene) -> void
 {
+  auto& bodies = physics_system_->Bodies();
   for (const auto& node_handle : std::exchange(teleported_nodes_, {})) {
-    pending_transform_updates_.erase(node_handle);
-    moving_kinematic_nodes_.erase(node_handle);
-    const auto target = ResolveKinematicTarget(scene, node_handle);
+    moved_in_tick_.erase(node_handle);
+    moved_in_frame_.erase(node_handle);
+    const auto target = ResolvePlaceOfNode(scene, node_handle);
     if (!target.has_value()) {
       continue;
     }
-    const auto result = physics_system_->Bodies().TeleportBody(
+    const auto is_moving = on_the_way_.erase(node_handle) != 0U;
+    const auto position = bodies.GetBodyPosition(world_id_, target->body_id);
+    const auto rotation = bodies.GetBodyRotation(world_id_, target->body_id);
+    const auto is_there = !is_moving && position.has_value()
+      && rotation.has_value()
+      && IsSamePlace(*position, *rotation, target->position, target->rotation);
+    if (is_there) {
+      continue;
+    }
+    const auto result = bodies.TeleportBody(
       world_id_, target->body_id, target->position, target->rotation);
     CHECK_F(result.has_value(),
-      "PhysicsModule failed to teleport a kinematic body: {}.",
+      "PhysicsModule failed to put a body at its node: {}.",
       to_string(result.error()));
   }
+}
+
+auto PhysicsModule::KeepPlacesOfDynamicBodies(scene::Scene& scene) -> void
+{
+  const auto& bodies = physics_system_->Bodies();
+  for (const auto& node_handle : std::exchange(nodes_to_put_back_, {})) {
+    const auto binding = FindBinding(node_handle);
+    if (binding == nullptr) {
+      continue;
+    }
+    const auto position = bodies.GetBodyPosition(world_id_, binding->body_id);
+    const auto rotation = bodies.GetBodyRotation(world_id_, binding->body_id);
+    if (position.has_value() && rotation.has_value()) {
+      static_cast<void>(scene.PutInWorld(
+        node_handle, *position, *rotation, observer_ptr { this }));
+    }
+  }
+}
+
+auto PhysicsModule::SendToNodes(scene::Scene& scene, const NodeSet& nodes,
+  const float fixed_delta_seconds, const std::uint32_t steps) -> void
+{
+  std::vector<BodyId> body_ids {};
+  std::vector<Vec3> positions {};
+  std::vector<Quat> rotations {};
+  for (const auto& node_handle : nodes) {
+    diagnostics_.kinematic_push_attempts += 1;
+    const auto target = ResolvePlaceOfNode(scene, node_handle);
+    if (!target.has_value()) {
+      continue;
+    }
+    body_ids.push_back(target->body_id);
+    positions.push_back(target->position);
+    rotations.push_back(target->rotation);
+  }
+  if (body_ids.empty()) {
+    return;
+  }
+
+  const auto result
+    = physics_system_->Bodies().MoveKinematicBatch(world_id_, body_ids,
+      positions, rotations, fixed_delta_seconds * static_cast<float>(steps));
+  CHECK_F(result.has_value(),
+    "PhysicsModule failed to batch-push kinematic body poses to physics.");
+  CHECK_EQ_F(result.value(), body_ids.size(),
+    "PhysicsModule batch kinematic push count mismatch.");
+  diagnostics_.kinematic_push_success += result.value();
 }
 
 auto PhysicsModule::PushKinematicPoses(scene::Scene& scene,
   const float fixed_delta_seconds, const std::uint32_t steps_left) -> void
 {
-  const auto have_arrived = steps_until_arrival_ == 0U;
-  if (pending_transform_updates_.empty() && !have_arrived) {
-    steps_until_arrival_ -= 1U;
-    return;
-  }
+  const auto in_tick = std::exchange(moved_in_tick_, {});
+  auto in_frame = std::exchange(moved_in_frame_, {});
+  std::erase_if(in_frame, [&](const scene::NodeHandle& node) -> bool {
+    return in_tick.contains(node);
+  });
 
-  std::vector<BodyId> batched_body_ids {};
-  std::vector<Vec3> batched_positions {};
-  std::vector<Quat> batched_rotations {};
-  const auto send_to_node = [&](const scene::NodeHandle& node_handle) -> bool {
-    diagnostics_.kinematic_push_attempts += 1;
-    const auto target = ResolveKinematicTarget(scene, node_handle);
-    if (!target.has_value()) {
-      return false;
+  // A body that is at its node already gets no speed from this, and stops.
+  auto arrived = NodeSet {};
+  std::erase_if(on_the_way_, [&](auto& way) -> bool {
+    auto& [node, steps] = way;
+    if (in_tick.contains(node) || in_frame.contains(node)) {
+      return true;
     }
-    batched_body_ids.push_back(target->body_id);
-    batched_positions.push_back(target->position);
-    batched_rotations.push_back(target->rotation);
-    return true;
-  };
-
-  const auto written = std::exchange(pending_transform_updates_, {});
-  const auto moving = std::exchange(moving_kinematic_nodes_, {});
-  for (const auto& node_handle : written) {
-    if (send_to_node(node_handle)) {
-      moving_kinematic_nodes_.insert(node_handle);
+    steps -= 1U;
+    if (steps == 0U) {
+      arrived.insert(node);
     }
-  }
-  for (const auto& node_handle : moving) {
-    // A body that is at its node already gets no speed from this, and stops.
-    if (!written.contains(node_handle) && send_to_node(node_handle)
-      && !have_arrived) {
-      moving_kinematic_nodes_.insert(node_handle);
-    }
-  }
-  steps_until_arrival_ = steps_left - 1U;
+    return steps == 0U;
+  });
 
-  if (batched_body_ids.empty()) {
-    return;
+  SendToNodes(scene, arrived, fixed_delta_seconds, 1U);
+  SendToNodes(scene, in_tick, fixed_delta_seconds, 1U);
+  SendToNodes(scene, in_frame, fixed_delta_seconds, steps_left);
+  for (const auto& node : in_tick) {
+    on_the_way_.insert_or_assign(node, 1U);
   }
+  for (const auto& node : in_frame) {
+    on_the_way_.insert_or_assign(node, steps_left);
+  }
+}
 
-  const auto batch_result = physics_system_->Bodies().MoveKinematicBatch(
-    world_id_, batched_body_ids, batched_positions, batched_rotations,
-    fixed_delta_seconds * static_cast<float>(steps_left));
-  CHECK_F(batch_result.has_value(),
-    "PhysicsModule failed to batch-push kinematic body poses to physics.");
-  CHECK_EQ_F(batch_result.value(), batched_body_ids.size(),
-    "PhysicsModule batch kinematic push count mismatch.");
-  diagnostics_.kinematic_push_success += batch_result.value();
+auto PhysicsModule::OnFixedSimulation(
+  observer_ptr<engine::FrameContext> /*context*/) -> co::Co<>
+{
+  is_in_tick_ = true;
+  co_return;
 }
 
 auto PhysicsModule::OnPhysicsStep(
@@ -796,9 +905,11 @@ auto PhysicsModule::OnPhysicsStep(
     step_result.has_value(), "PhysicsModule failed to step the physics world.");
 
   if (scene != nullptr) {
+    KeepPlacesOfDynamicBodies(*scene);
     PullRigidBodies(*scene);
     PullSoftBodies(*scene);
   }
+  is_in_tick_ = false;
   DrainPhysicsEvents();
   characters_at_their_start_.clear();
 
@@ -845,6 +956,8 @@ auto PhysicsModule::PullRigidBodies(scene::Scene& scene) -> void
       continue;
     }
     diagnostics_.scene_pull_success += 1;
+    // What hangs below it goes along, and arrives with the next step.
+    NoteMoveOfChildren(binding->node_handle, NodeMove::kMoved);
   }
 }
 
@@ -939,36 +1052,24 @@ auto PhysicsModule::IsWriteToCharacter(
 auto PhysicsModule::OnTransformChanged(
   const scene::NodeHandle& node_handle) noexcept -> void
 {
-  if (IsWriteToCharacter(node_handle)) {
-    return;
-  }
-  // Only what the game moves follows its node.
-  const auto it = node_to_binding_.find(node_handle);
-  const auto* const binding = it != node_to_binding_.end()
-    ? bindings_.FindExclusive(it->second)
-    : nullptr;
-  if (binding != nullptr && binding->body_type == body::BodyType::kKinematic) {
-    pending_transform_updates_.insert(node_handle);
+  if (!IsWriteToCharacter(node_handle)) {
+    NoteMove(node_handle, NodeMove::kMoved);
   }
 }
 
 auto PhysicsModule::OnTeleported(const scene::NodeHandle& node_handle) noexcept
   -> void
 {
-  if (!IsWriteToCharacter(node_handle)
-    && node_to_binding_.contains(node_handle)) {
-    teleported_nodes_.insert(node_handle);
+  if (!IsWriteToCharacter(node_handle)) {
+    NoteMove(node_handle, NodeMove::kTeleported);
   }
 }
 
 auto PhysicsModule::OnParentChanged(
   const scene::NodeHandle& node_handle) noexcept -> void
 {
-  // A body that the game moves goes where its node is now. A character keeps
-  // its place in the simulation: nobody has written its node.
-  if (node_to_binding_.contains(node_handle)) {
-    pending_transform_updates_.insert(node_handle);
-  }
+  // A character keeps its place in the simulation: nobody has written its node.
+  NoteMove(node_handle, NodeMove::kMoved);
 }
 
 auto PhysicsModule::OnNodeDestroyed(
@@ -978,9 +1079,11 @@ auto PhysicsModule::OnNodeDestroyed(
   DCHECK_F(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
 
-  pending_transform_updates_.erase(node_handle);
+  moved_in_tick_.erase(node_handle);
+  moved_in_frame_.erase(node_handle);
   teleported_nodes_.erase(node_handle);
-  moving_kinematic_nodes_.erase(node_handle);
+  on_the_way_.erase(node_handle);
+  nodes_to_put_back_.erase(node_handle);
   characters_at_their_start_.erase(node_handle);
 
   const auto aggregate_it = node_to_aggregate_binding_.find(node_handle);
@@ -1079,10 +1182,11 @@ auto PhysicsModule::ReleaseScene() -> void
   DestroyAllTrackedCharacters();
   DestroyAllTrackedBodies();
 
-  pending_transform_updates_.clear();
+  moved_in_tick_.clear();
+  moved_in_frame_.clear();
   teleported_nodes_.clear();
-  moving_kinematic_nodes_.clear();
-  steps_until_arrival_ = 0U;
+  on_the_way_.clear();
+  nodes_to_put_back_.clear();
   characters_at_their_start_.clear();
   soft_body_sync_logged_.clear();
   soft_body_initial_center_of_mass_.clear();

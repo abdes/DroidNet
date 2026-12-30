@@ -19,7 +19,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Physics/Aggregate/AggregateAuthority.h>
 #include <Oxygen/Physics/Body/BodyDesc.h>
@@ -31,6 +31,7 @@
 #include <Oxygen/Physics/Vehicle/VehicleDesc.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
+#include <Oxygen/Scene/test/SceneTest.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace oxygen::physics::test {
@@ -786,22 +787,93 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, CharacterMayGetAnotherParent)
   EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, StepIgnoresThePlaceOfAStaticBody)
+//! A static body goes where its node is, and takes no way there. It is not
+//! touched when it is there already.
+NOLINT_TEST_F(PhysicsModuleSyncTest, StaticBodyIsPutAtItsNode)
 {
-  auto node = scene_->CreateNode("static");
-  ASSERT_TRUE(node.IsValid());
-  ASSERT_HAS_VALUE(AttachBody(node, body::BodyType::kStatic));
+  auto wall = scene_->CreateNode("wall");
+  const auto body = AttachBody(wall, body::BodyType::kStatic);
+  ASSERT_HAS_VALUE(body);
 
-  RunFrameStart();
-
-  ASSERT_TRUE(node.GetTransform().SetLocalPosition({ 2.0F, 4.0F, 6.0F }));
-  scene_->Update();
+  ASSERT_TRUE(wall.GetTransform().SetLocalPosition({ 2.0F, 4.0F, 6.0F }));
   scene_->SyncObservers();
+  RunPhysicsStep();
+  EXPECT_EQ(FakeState().teleport_calls, 1U);
+  EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
+  ExpectVec3Eq(FakeState().bodies.at(*body).position, Vec3(2.0F, 4.0F, 6.0F));
 
+  ASSERT_TRUE(wall.GetTransform().SetLocalScale({ 2.0F, 2.0F, 2.0F }));
+  scene_->SyncObservers();
+  RunPhysicsStep();
+  EXPECT_EQ(FakeState().teleport_calls, 1U);
+}
+
+//! A lift has a railing and a door, on a frame without a body. Nobody has
+//! written their places, and they go up with it.
+NOLINT_TEST_F(PhysicsModuleSyncTest, BodiesBelowAMovedNodeGoAlong)
+{
+  auto lift = scene_->CreateNode("lift");
+  auto lift_frame
+    = scene::testing::Present(scene_->CreateChildNode(lift, "frame"));
+  auto railing
+    = scene::testing::Present(scene_->CreateChildNode(lift_frame, "railing"));
+  auto door
+    = scene::testing::Present(scene_->CreateChildNode(lift_frame, "door"));
+  ASSERT_TRUE(railing.GetTransform().SetLocalPosition({ 1.0F, 0.0F, 0.0F }));
+  const auto body_of_railing = AttachBody(railing, body::BodyType::kStatic);
+  const auto body_of_door = AttachBody(door, body::BodyType::kKinematic);
+  ASSERT_HAS_VALUE(body_of_railing);
+  ASSERT_HAS_VALUE(body_of_door);
+
+  ASSERT_TRUE(lift.GetTransform().SetLocalPosition({ 0.0F, 0.0F, 3.0F }));
+  scene_->SyncObservers();
   RunPhysicsStep();
 
-  EXPECT_EQ(FakeState().move_kinematic_calls, 0U);
-  EXPECT_EQ(FakeState().set_body_pose_calls, 0U);
+  ExpectVec3Eq(
+    FakeState().bodies.at(*body_of_railing).position, Vec3(1.0F, 0.0F, 3.0F));
+  EXPECT_EQ(FakeState().last_moved_body, *body_of_door);
+  ExpectVec3Eq(FakeState().last_moved_position, Vec3(0.0F, 0.0F, 3.0F));
+}
+
+//! A crate sleeps on a ship. When the ship is moved, the crate stays where it
+//! is in the world, and its node says so.
+NOLINT_TEST_F(
+  PhysicsModuleSyncTest, SleepingCrateKeepsItsPlaceWhenItsParentMoves)
+{
+  auto ship = scene_->CreateNode("ship");
+  auto crate = scene::testing::Present(scene_->CreateChildNode(ship, "crate"));
+  ASSERT_TRUE(crate.GetTransform().SetLocalPosition({ 1.0F, 2.0F, 3.0F }));
+  const auto body = AttachBody(crate, body::BodyType::kDynamic);
+  ASSERT_HAS_VALUE(body);
+
+  ASSERT_TRUE(ship.GetTransform().SetLocalPosition({ 10.0F, 0.0F, 0.0F }));
+  scene_->SyncObservers();
+  RunPhysicsStep();
+  scene_->Update();
+
+  ExpectVec3Eq(FakeState().bodies.at(*body).position, Vec3(1.0F, 2.0F, 3.0F));
+  EXPECT_EQ(
+    crate.GetTransform().GetWorldPosition(), (Vec3 { 1.0F, 2.0F, 3.0F }));
+}
+
+//! A sensor hangs below a crate that the simulation has moved.
+NOLINT_TEST_F(PhysicsModuleSyncTest, BodyBelowASimulatedOneGoesAlong)
+{
+  auto crate = scene_->CreateNode("crate");
+  auto sensor
+    = scene::testing::Present(scene_->CreateChildNode(crate, "sensor"));
+  const auto body = AttachBody(crate, body::BodyType::kDynamic);
+  const auto body_of_sensor = AttachBody(sensor, body::BodyType::kKinematic);
+  ASSERT_HAS_VALUE(body);
+  ASSERT_HAS_VALUE(body_of_sensor);
+
+  constexpr auto kPlace = Vec3 { 0.0F, 0.0F, 5.0F };
+  FakeState().active_transforms = { { .body_id = *body, .position = kPlace } };
+  RunPhysicsStep();
+  RunPhysicsStep();
+
+  EXPECT_EQ(FakeState().last_moved_body, *body_of_sensor);
+  ExpectVec3Eq(FakeState().last_moved_position, kPlace);
 }
 
 NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationPullsDynamicBodiesToRootLocal)

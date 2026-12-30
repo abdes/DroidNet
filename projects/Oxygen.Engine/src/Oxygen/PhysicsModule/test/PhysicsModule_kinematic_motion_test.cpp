@@ -18,7 +18,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineTag.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/OxCo/Run.h>
@@ -91,8 +91,13 @@ namespace {
       module_->OnFrameStart(observer_ptr<engine::FrameContext> { &frame_ });
 
       auto heights = std::vector<float> {};
-      frame_.SetCurrentPhase(core::PhaseId::kPhysicsStep, Tag::Get());
       for (std::uint32_t step = 0U; step < steps; ++step) {
+        frame_.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+        co::Run(loop_, module_->OnFixedSimulation(observer_ptr { &frame_ }));
+        if (step < rules_.size()) {
+          MoveLiftTo(rules_.at(step));
+        }
+        frame_.SetCurrentPhase(core::PhaseId::kPhysicsStep, Tag::Get());
         co::Run(loop_, [&] -> co::Co<> {
           co_await module_->OnPhysicsStep(
             observer_ptr<engine::FrameContext> { &frame_ });
@@ -100,6 +105,17 @@ namespace {
         heights.push_back(BodyHeight());
       }
       return heights;
+    }
+
+    //! Moves the lift in the rules of each tick of a frame, and gives the
+    //! height of its body after each.
+    auto RunFrameWithRules(const std::vector<float>& heights)
+      -> std::vector<float>
+    {
+      rules_ = heights;
+      auto reached = RunFrame(static_cast<std::uint32_t>(heights.size()));
+      rules_.clear();
+      return reached;
     }
 
     //! What game code does after the steps, and the scene reports.
@@ -171,6 +187,8 @@ namespace {
     co::testing::TestEventLoop loop_;
     scene::SceneNode lift_ {};
     std::optional<BodyId> body_;
+    //! Where the rules put the lift in each tick of the frame.
+    std::vector<float> rules_;
   };
 
 } // namespace
@@ -184,6 +202,21 @@ NOLINT_TEST_F(KinematicMotionTest, MovesEquallyFarInEachStepOfAFrame)
   EXPECT_NEAR(heights.at(0), 0.1F, kTolerance);
   EXPECT_NEAR(heights.at(1), 0.2F, kTolerance);
   EXPECT_NEAR(heights.at(2), 0.3F, kTolerance);
+}
+
+//! What the rules move is there at the end of the same tick, also when the
+//! frame has several.
+NOLINT_TEST_F(KinematicMotionTest, RulesMoveItInTheSameTick)
+{
+  const auto heights = RunFrameWithRules({ 0.1F, 0.4F, 0.2F });
+
+  ASSERT_EQ(heights.size(), 3U);
+  EXPECT_NEAR(heights.at(0), 0.1F, kTolerance);
+  EXPECT_NEAR(heights.at(1), 0.4F, kTolerance);
+  EXPECT_NEAR(heights.at(2), 0.2F, kTolerance);
+  for (const auto height : RunFrame(2U)) {
+    EXPECT_NEAR(height, 0.2F, kTolerance);
+  }
 }
 
 NOLINT_TEST_F(KinematicMotionTest, StaysWhereItArrived)

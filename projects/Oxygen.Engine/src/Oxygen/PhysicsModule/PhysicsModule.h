@@ -77,6 +77,8 @@ namespace internal {
 
  Phase contract:
  - `kFrameStart`: notice another scene, before anybody works with it.
+ - `kFixedSimulation`, after all others: know that the scene reports the rules
+ of a tick from here on. What they move arrives with the step of this tick.
  - `kPhysicsStep`: make structural changes that wait, push scene-authored
    transforms to tracked bodies, step the physics world, pull the transforms of
    active bodies to their scene nodes, and note the contacts. So node and body
@@ -94,8 +96,8 @@ namespace internal {
    backend APIs.
 
  Motion authority contract:
- - `body::BodyType::kStatic`: scene transform writes are ignored by the sync
-   bridge after attach; no automatic pull from active-body stream.
+ - `body::BodyType::kStatic`: follows its node, and jumps there without pushing
+   anything.
  - `body::BodyType::kKinematic`: scene owns motion. Deferred transform mutations
    are pushed to physics in `kPhysicsStep`, right before a step. When its
    node was teleported, the body is put there at rest, and pushes nothing.
@@ -181,6 +183,11 @@ public:
         one, and observe the new one. */
   OXGN_PHSYNC_API auto OnFrameStart(observer_ptr<engine::FrameContext> context)
     -> void override;
+
+  //! The rules of a tick have had their turn. What the scene reports from here
+  //! on belongs to them, until the step is over.
+  OXGN_PHSYNC_API auto OnFixedSimulation(
+    observer_ptr<engine::FrameContext> context) -> co::Co<> override;
 
   /*! One step of the simulation, once in each tick:
       - Make the structural changes that wait, put kinematic bodies that were
@@ -336,22 +343,41 @@ private:
     0xB3,
   };
 
-  struct KinematicTarget final {
+  //! Where a body has to be, because its node is there.
+  struct PlaceOfNode final {
     BodyId body_id { kInvalidBodyId };
     Vec3 position { 0.0F, 0.0F, 0.0F };
     Quat rotation { 1.0F, 0.0F, 0.0F, 0.0F };
   };
+  using NodeSet = std::unordered_set<scene::NodeHandle>;
+  //! How a node has come to its place.
+  enum class NodeMove : std::uint8_t { kMoved, kTeleported };
 
   auto ObserveScene(scene::Scene& scene) -> void;
   //! Leaves the observed scene, and removes all that was simulated for it.
   auto ReleaseScene() -> void;
   auto FlushStructuralChanges() -> void;
-  //! Where the node of a kinematic body is now, or nothing when `node_handle`
-  //! has no such body.
-  [[nodiscard]] auto ResolveKinematicTarget(scene::Scene& scene,
-    const scene::NodeHandle& node_handle) -> std::optional<KinematicTarget>;
-  //! Puts the kinematic bodies whose nodes were teleported at their nodes.
+  [[nodiscard]] auto FindBinding(const scene::NodeHandle& node_handle)
+    -> observer_ptr<const PhysicsBinding>;
+  //! Notes that somebody has moved a node, and what follows from it for its
+  //! body and for the bodies below it.
+  /*!
+   What the game moves, or nobody, goes along with the node. What the simulation
+   moves keeps its place in the world, and with it all that hangs below.
+  */
+  auto NoteMove(const scene::NodeHandle& node_handle, NodeMove move) -> void;
+  auto NoteMoveOfChildren(const scene::NodeHandle& node_handle, NodeMove move)
+    -> void;
+  //! Where the node of a body is now that the simulation does not move, or
+  //! nothing when `node_handle` has no such body.
+  [[nodiscard]] auto ResolvePlaceOfNode(scene::Scene& scene,
+    const scene::NodeHandle& node_handle) -> std::optional<PlaceOfNode>;
+  //! Puts bodies at their nodes that take no way there: those whose nodes were
+  //! teleported, and static ones.
   auto PlaceTeleportedBodies(scene::Scene& scene) -> void;
+  //! Puts the nodes of dynamic bodies back where these are, when somebody has
+  //! moved the node or one above it.
+  auto KeepPlacesOfDynamicBodies(scene::Scene& scene) -> void;
   //! Whether somebody else than this module has written the node of a
   //! character, which nobody may do.
   [[nodiscard]] auto IsWriteToCharacter(
@@ -359,12 +385,16 @@ private:
   //! Sends kinematic bodies on the way to their nodes, and stops those that
   //! have arrived.
   /*!
-   A body gets one speed for all steps that the frame still has, so it moves
-   evenly and arrives with the last one. It would keep that speed afterwards, so
-   it is told to stay as soon as it is not written any more.
+   What the rules have moved arrives with this step. What was moved in the frame
+   gets one speed for all steps that the frame still has, so it moves evenly and
+   arrives with the last one. A body would keep its speed afterwards, so it is
+   told to stay as soon as it is not moved any more.
   */
   auto PushKinematicPoses(scene::Scene& scene, float fixed_delta_seconds,
     std::uint32_t steps_left) -> void;
+  //! Sends the bodies of `nodes` on the way, to arrive after `steps`.
+  auto SendToNodes(scene::Scene& scene, const NodeSet& nodes,
+    float fixed_delta_seconds, std::uint32_t steps) -> void;
   auto UnregisterObservedSceneObserver() -> void;
   [[nodiscard]] auto IsNodeInObservedScene(
     const scene::NodeHandle& node_handle) const noexcept -> bool;
@@ -436,13 +466,18 @@ private:
   std::unordered_map<AggregateId, ResourceHandle> aggregate_to_binding_;
   //! Nodes of characters that were placed while the scene was built. The scene
   //! still reports this in its first frame.
-  std::unordered_set<scene::NodeHandle> characters_at_their_start_;
-  std::unordered_set<scene::NodeHandle> pending_transform_updates_;
-  std::unordered_set<scene::NodeHandle> teleported_nodes_;
-  //! Nodes whose kinematic bodies have a speed.
-  std::unordered_set<scene::NodeHandle> moving_kinematic_nodes_;
-  //! Steps until the bodies of `moving_kinematic_nodes_` are at their nodes.
-  std::uint32_t steps_until_arrival_ { 0U };
+  NodeSet characters_at_their_start_;
+  //! Whether the scene reports what the rules of a tick have done.
+  bool is_in_tick_ { false };
+  //! Nodes of kinematic bodies that were moved in this tick, and before it.
+  NodeSet moved_in_tick_;
+  NodeSet moved_in_frame_;
+  NodeSet teleported_nodes_;
+  //! Nodes whose kinematic bodies have a speed, and after how many steps these
+  //! arrive.
+  std::unordered_map<scene::NodeHandle, std::uint32_t> on_the_way_;
+  //! Nodes of dynamic bodies that somebody else than the simulation has moved.
+  NodeSet nodes_to_put_back_;
   std::uint32_t steps_taken_this_frame_ { 0U };
   std::unordered_set<AggregateId> soft_body_sync_logged_;
   std::unordered_map<AggregateId, Vec3> soft_body_initial_center_of_mass_;
