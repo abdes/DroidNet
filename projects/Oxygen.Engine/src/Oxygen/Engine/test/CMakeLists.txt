@@ -69,6 +69,7 @@ m_gtest_program(
   RunState
   SOURCES
     "EngineLoop_fixture.h"
+    "HeadlessEngine.h"
     "RunState_test.cpp"
 )
 m_gtest_program(
@@ -76,6 +77,7 @@ m_gtest_program(
   SOURCES
     "EngineLoop_fixture.h"
     "EngineLoop_test.cpp"
+    "HeadlessEngine.h"
 )
 foreach(program IN ITEMS RunState EngineLoop)
   target_link_libraries(

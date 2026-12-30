@@ -396,7 +396,6 @@ namespace Oxygen::Interop {
     System::TimeSpan MaxAccumulator;     // canonical (nanoseconds)
     System::UInt32 MaxSubsteps;          // max iterations / frame
     System::TimeSpan PacingSafetyMargin; // microseconds
-    System::TimeSpan UncappedCooperativeSleep; // milliseconds
 
     TimingConfigManaged()
       : FixedDelta(
@@ -405,9 +404,7 @@ namespace Oxygen::Interop {
         detail::NsToTimeSpan(native::TimingConfig {}.max_accumulator.get())),
       MaxSubsteps(native::TimingConfig {}.max_substeps),
       PacingSafetyMargin(detail::MicrosecondsToTimeSpan(
-        native::TimingConfig {}.pacing_safety_margin)),
-      UncappedCooperativeSleep(detail::MillisecondsToTimeSpan(
-        native::TimingConfig {}.uncapped_cooperative_sleep)) {
+        native::TimingConfig {}.pacing_safety_margin)) {
     }
 
     static TimingConfigManaged^ FromNative(native::TimingConfig const& n) {
@@ -418,8 +415,6 @@ namespace Oxygen::Interop {
       m->MaxSubsteps = n.max_substeps;
       m->PacingSafetyMargin =
         detail::MicrosecondsToTimeSpan(n.pacing_safety_margin);
-      m->UncappedCooperativeSleep =
-        detail::MillisecondsToTimeSpan(n.uncapped_cooperative_sleep);
       return m;
     }
 
@@ -431,8 +426,6 @@ namespace Oxygen::Interop {
         native::time::CanonicalDuration{ detail::TimeSpanToNs(MaxAccumulator) };
       n.max_substeps = MaxSubsteps;
       n.pacing_safety_margin = detail::TimeSpanToMicroseconds(PacingSafetyMargin);
-      n.uncapped_cooperative_sleep =
-        detail::TimeSpanToMilliseconds(UncappedCooperativeSleep);
       return n;
     }
   };

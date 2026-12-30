@@ -128,6 +128,15 @@ auto EventPump::PollOne() -> bool
   return false;
 }
 
+auto EventPump::PollAll() -> void
+{
+  for (auto left = sdl::CountEvents(); left > 0; --left) {
+    if (poll_.Empty() || !PollOne()) {
+      return;
+    }
+  }
+}
+
 auto EventPump::Post(const InputEvent& event) -> void
 {
   const auto timestamp = SDL_GetTicksNS();

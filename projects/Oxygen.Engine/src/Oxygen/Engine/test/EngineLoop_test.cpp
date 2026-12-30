@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "EngineLoop_fixture.h"
+#include <asio/post.hpp>
 
 #include <Oxygen/Base/EnumIndexedArray.h>
 #include <Oxygen/Base/Macros.h>
@@ -38,6 +39,7 @@
 #include <Oxygen/Engine/Scripting/IScriptCompiler.h>
 #include <Oxygen/Engine/Scripting/ScriptSourceBlob.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Testing/GTest.h>
 #include <Oxygen/Testing/ScopedTempDir.h>
 #include <Oxygen/Testing/TestPathFinder.h>
@@ -52,6 +54,7 @@ using oxygen::engine::FrameContext;
 using oxygen::engine::ModulePhaseMask;
 using oxygen::engine::ModulePriority;
 using std::chrono::microseconds;
+using std::chrono::steady_clock;
 
 using namespace std::chrono_literals;
 
@@ -250,6 +253,57 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, EarlyFrameWaitsForItsPeriod)
 
   // Assert
   EXPECT_GT(last_wait, kPeriod / 2);
+}
+
+//! Without a limit, a frame does not wait for any time to pass.
+NOLINT_TEST_F(EngineLoopBehaviorTest, FramesWithoutLimitFollowAtOnce)
+{
+  // Arrange
+  constexpr auto kFrames = 100U;
+  constexpr auto kShortestSleep = 1ms;
+  auto begin = steady_clock::time_point {};
+  auto end = steady_clock::time_point {};
+  AddAction({
+    .name = "watch",
+    .on_frame_start = [&](const FrameContext& context) -> void {
+      end = steady_clock::now();
+      if (FrameOf(context) == 1U) {
+        begin = end;
+      }
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .frame_count = kFrames });
+
+  // Assert: far less than if each frame had slept once.
+  EXPECT_LT(end - begin, kFrames * kShortestSleep / 2);
+}
+
+//! What is ready runs before the next frame, however fast the frames are.
+NOLINT_TEST_F(EngineLoopBehaviorTest, OthersHaveTheirTurnBetweenTwoFrames)
+{
+  // Arrange
+  constexpr auto kFrames = 50U;
+  auto begun = 0U;
+  auto done = 0U;
+  auto most_waiting = 0U;
+  AddAction({
+    .name = "busy",
+    .on_frame_start = [&](const FrameContext&) -> void {
+      most_waiting = (std::max)(most_waiting, begun - done);
+      ++begun;
+      asio::post(
+        GetPlatform().Async().IoContext(), [&done]() -> void { ++done; });
+    },
+  });
+
+  // Act
+  Run(EngineConfig { .frame_count = kFrames });
+
+  // Assert
+  EXPECT_EQ(begun, kFrames);
+  EXPECT_EQ(most_waiting, 0U);
 }
 
 //! The time of a phase is its own: all phases together are not longer than

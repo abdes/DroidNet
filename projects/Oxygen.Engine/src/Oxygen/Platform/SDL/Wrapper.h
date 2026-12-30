@@ -244,6 +244,14 @@ inline auto Free(void* ptr) -> void { SDL_free(ptr); }
 
 inline auto PollEvent(SDL_Event* event) -> bool { return SDL_PollEvent(event); }
 
+//! How many events are in the queue, with those that the system has now.
+[[nodiscard]] inline auto CountEvents() -> int
+{
+  SDL_PumpEvents();
+  return SDL_PeepEvents(
+    nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST);
+}
+
 inline auto PushEvent(SDL_Event* event) -> void
 {
   SdlCheck(SDL_PushEvent(event));

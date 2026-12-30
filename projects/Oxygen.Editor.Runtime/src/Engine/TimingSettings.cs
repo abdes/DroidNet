@@ -28,9 +28,4 @@ public sealed class TimingSettings
     ///     Gets or sets the frame pacing safety margin.
     /// </summary>
     public TimeSpan? PacingSafetyMargin { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the cooperative sleep used by uncapped frame pacing.
-    /// </summary>
-    public TimeSpan? UncappedCooperativeSleep { get; set; }
 }

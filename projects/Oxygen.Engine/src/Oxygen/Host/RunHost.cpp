@@ -51,7 +51,7 @@ template <> struct oxygen::co::EventLoopTraits<oxygen::host::HostContext> {
     while (host.running.load(std::memory_order_relaxed)) {
       host.platform->Async().PollOne();
       if (!host.headless) {
-        host.platform->Events().PollOne();
+        host.platform->Events().PollAll();
       }
     }
   }

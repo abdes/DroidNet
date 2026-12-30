@@ -745,21 +745,19 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
       co_await PhaseFrameEnd(context);
     }
 
-    // Yield control to thread pool before pacing so any residual
-    // work doesn't skew the next frame start timestamp.
+    // A frame keeps the main thread to itself. Between two of them, all others
+    // who are ready have their turn: loading, timers, windows, and the host.
     {
-      const profiling::CpuProfileScope yield_scope("Engine.YieldToThreadPool");
-      co_await platform_->Threads().Run(
-        [](co::ThreadPool::CancelToken) -> void { });
+      const profiling::CpuProfileScope turn_scope("Engine.NextTurn");
+      co_await platform_->Async().NextTurn();
     }
 
     // Measure pacing separately
     const profiling::CpuProfileScope pacing_scope("Engine.Pacing");
     const auto pacing_start = GetPhysicalClock().Now();
 
-    // Deadline-based frame pacing for improved accuracy. Even in uncapped
-    // mode, relinquish the main thread briefly so worker completion and
-    // platform/OS servicing are not starved by a hot loop.
+    // Deadline-based frame pacing for improved accuracy. Without a limit, the
+    // next frame begins at once.
     if (config_.target_fps > 0) {
       const auto period_ns = nanoseconds(
         1'000'000'000ULL / static_cast<uint64_t>(config_.target_fps));
@@ -808,8 +806,6 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
           .count());
     } else {
       next_frame_deadline_ = t::PhysicalTime {};
-      co_await platform_->Async().SleepFor(
-        config_.timing.uncapped_cooperative_sleep);
     }
     const auto pacing_end = GetPhysicalClock().Now();
     const auto pacing_duration
