@@ -4,7 +4,8 @@
   comes next and what is still to decide.
 - **Reviewed:** Not yet
 
-[V0.1](#v01) · [Codes](#codes) · [To decide](#to-decide)
+[V0.1](#v01) · [Asset editors](#asset-editors) · [Codes](#codes) ·
+[To decide](#to-decide) · [The items in full](#the-items-in-full)
 
 The plan of each milestone has the details, and small work stays in the issues.
 A project is named by its [code](#codes).
@@ -61,6 +62,38 @@ defaults, finite input validation, Auto/Fixed camera framing, or orthographic
 camera sync command. These are current obligations. A post-V0.1 TODO cannot
 replace an implementation or validation gate for a retained V0.1 control.
 
+## Asset editors
+
+A material, a texture, a script or a model is edited in a place that is made for
+it, with the same panels, gestures and windows everywhere. Most of what they
+need serves every document, and much of it is not even about Oxygen, so it goes
+into the shared projects.
+
+The milestones are in the order of the work. What needs a change of the engine
+comes last, and a placeholder stands in for it until then.
+
+| Milestone         |     | State            | What it brings                                                        | Goes into                    |
+| ----------------- | --- | ---------------- | --------------------------------------------------------------------- | ---------------------------- |
+| [DK-01] ¹         | 🚧  | In&nbsp;progress | Docking is complete: a panel can float, and leave its tab group alone | Docking, Shell               |
+| [ED-LAYOUT-01] ²  | ⬜  | Later            | Each kind of document has its own layout, and the editor remembers it | Shell                        |
+| [ED-WINDOW-01]    | ⬜  | Later            | A document in its own window has its panels too                       | Shell                        |
+| [ED-PROPS-01]     | ⬜  | Later            | One Properties panel for every document                               | Shell, the editors           |
+| [CT-TEXT-01] ³    | ⬜  | Later            | A small text editor for Lua, JSON, YAML, HLSL and plain text          | Controls                     |
+| [CT-CANVAS-01]    | ⬜  | Later            | A drawn surface to pan, zoom, select on and change values by gestures | Controls                     |
+| [CT-GRAPH-01]     | ⬜  | Later            | Graphs of nodes and wires, on that surface                            | Controls                     |
+| [CT-CHOOSER-01]   | ⬜  | Later            | One way to find and choose something from many                        | Controls                     |
+| [ED-THUMB-01] ⁴   | ⬜  | Later            | Every asset shows what it looks like                                  | Assets, ContentExplorer      |
+| [ED-PREVIEW-01] ⁴ | ⬜  | Later            | The engine shows an asset on its own, beside the scene                | Runtime, Interop, the engine |
+
+1. ED-LAYOUT-01 saves what docking knows, so docking must first know everything
+   there is to save.
+2. The Model Editor promises that opening a model changes no layout (ME-3 in
+   [its design](design/asset-editors/model-editor.md)). That promise goes.
+3. The [requirements](PRD.md) exclude an embedded script editor. That exclusion
+   goes, and the user's own code editor stays a choice.
+4. The engine draws the pictures. ED-THUMB-01 starts with placeholders and with
+   textures, which need no engine. ED-M08 lists thumbnails too (M08.11).
+
 ## Codes
 
 The [rules of codes](../../ROADMAP.md#codes) are the same in the whole
@@ -70,6 +103,9 @@ repository.
 | -------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
 | [ED](#-the-editor)               | Editor  | The editor, whatever the subject                                                                |
 | [SH](#-sharing-between-projects) | Sharing | What lets projects share content: references, libraries, packages. In the engine and the editor |
+
+The codes DK and CT are in the [root roadmap](../../ROADMAP.md#codes), because
+Docking and Controls serve every application.
 
 ## To decide
 
@@ -158,6 +194,125 @@ The original has a sketch of the code of each:
 `git show fd7811cd5:projects/Oxygen.Editor.Interop/design/editor-module-refactor-extensibility.md`.
 The interface is in `editor-module-refactor-api.md` beside it.
 
+## The items in full
+
+What each one must make possible. Those of the shared projects are in the
+[root roadmap](../../ROADMAP.md#the-items-in-full). How it is done is for its
+design, and in what steps is for its plan.
+
+### ED-LAYOUT-01
+
+**The workspace follows the document.** A scene needs its hierarchy. A material
+needs its graph, a preview and Properties. Nobody should rearrange panels when
+they switch between the two.
+
+What it must make possible:
+
+- The author activates a material, and the panels for materials are there, in
+  their places. They go back to the scene, and it is as they left it.
+- They move Properties to the left in one material. It is on the left in every
+  material, also after a restart, and in no scene.
+- A panel that was closed for one kind of document stays closed for it.
+- They return to the first layout of a kind with one command.
+- A new kind of document brings its own first layout, and nothing else has to
+  change.
+- A saved layout that names a panel which no longer exists still opens.
+
+It includes [#89] and needs DK-01.
+
+### ED-WINDOW-01
+
+**A torn-out document is as good as one in the main window.** Tearing out works,
+and Aura leaves it to the editor what the new window shows. Today that is the
+document alone.
+
+What it must make possible:
+
+- The author drags a material's tab to the second display. Its window has the
+  graph, the preview and Properties, laid out for materials.
+- They edit a material there and a scene in the main window, and each has its
+  own Properties.
+- A panel that belongs to the project, such as the Content Explorer, still
+  exists once, and can be moved to that window.
+- They drag the tab back, and nothing is lost: selection, history and unsaved
+  changes.
+- After a restart the window is where it was, with its document.
+
+The rule that a panel exists only once
+([editor shell](design/application/editor-shell.md#53-parts)) has to tell apart
+the panels of the project from those of a document. It includes [#88] and [#90].
+
+### ED-PROPS-01
+
+**What is selected in the active document is what Properties shows,** whatever
+the document is. Scenes and models work so today. The material has a page of its
+own instead.
+
+What it must make possible:
+
+- The author selects a node of a graph, a mesh of a model or a light in a scene,
+  and looks at the same place for its values.
+- With nothing selected, it shows the document itself: a material's
+  transparency, parameters and sampling.
+- A click on a value in the graph or in Problems leads to its field, ready to
+  type.
+- A new kind of document adds its pages from the fields that exist.
+
+### ED-THUMB-01
+
+**One maker of thumbnails, with clear rules.**
+
+What it must make possible:
+
+- The author recognizes a texture, a material or a mesh in the Content Explorer
+  and in every picker without reading its name.
+- A folder with a thousand assets opens at once. Placeholders show first, and
+  only what is visible is made.
+- They save, import again or cook, and the picture follows. It follows too when
+  something it uses changes, such as a texture of the material. It does not
+  change while they edit.
+- A picture that cannot be made leaves the placeholder, and nothing else fails.
+- They delete the cache or take the project from Git without it, and it comes
+  back by itself.
+
+One service decides when a thumbnail is stale, where it is kept and what is made
+first. Each kind of asset has its own maker, so textures can start without the
+engine, and materials, geometry and scenes follow. Draft:
+[asset thumbnails](design/proposals/asset-thumbnails/README.md).
+
+### ED-PREVIEW-01
+
+**An asset is looked at on its own, while the scene stays as it is.**
+
+What it must make possible:
+
+- The author edits a material and sees it on a sphere, in the light they choose,
+  as the engine draws it.
+- They select a node of its graph and see the result of this node.
+- They look at a model, a texture or a sky in the same way.
+- Two materials are open. Only the one they work in is drawn, and the other
+  keeps its last picture.
+- The scene in its viewport neither changes nor gets slower.
+- The preview fails, and the editor says why and goes on.
+
+The editor's module in the engine holds one scene today, and the loader of the
+graphics backend allows one engine in a process. Whether a second scene or a
+second engine draws the preview is the first question of its design. Thumbnails
+use the same answer.
+
+[DK-01]: ../../ROADMAP.md#dk-01
+[ED-LAYOUT-01]: #ed-layout-01
+[ED-WINDOW-01]: #ed-window-01
+[ED-PROPS-01]: #ed-props-01
+[CT-TEXT-01]: ../../ROADMAP.md#ct-text-01
+[CT-CANVAS-01]: ../../ROADMAP.md#ct-canvas-01
+[CT-GRAPH-01]: ../../ROADMAP.md#ct-graph-01
+[CT-CHOOSER-01]: ../../ROADMAP.md#ct-chooser-01
+[ED-THUMB-01]: #ed-thumb-01
+[ED-PREVIEW-01]: #ed-preview-01
+[#88]: https://github.com/abdes/DroidNet/issues/88
+[#89]: https://github.com/abdes/DroidNet/issues/89
+[#90]: https://github.com/abdes/DroidNet/issues/90
 [ED-M08]: plan/ED-M08-runtime-parity-and-standalone-validation.md
 [ED-M09]: plan/ED-M09-v01-gaps-and-blocking-issues.md
 [ED-M10]: plan/ED-M10-input-authoring.md
