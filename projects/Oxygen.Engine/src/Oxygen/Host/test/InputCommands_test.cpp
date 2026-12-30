@@ -99,7 +99,7 @@ protected:
         co_await LoopTurn();
         for (std::uint64_t frame = 1U; frame <= frames; ++frame) {
           if (crowded_frame_ == frame) {
-            FillInputEvents();
+            CrowdInput();
           }
           if (cancel_at == frame) {
             dispatcher_.Cancel(oxygen::commands::JobId { 1U });
@@ -135,11 +135,12 @@ protected:
     co_await timer.async_wait(oxygen::co::asio_awaitable);
   }
 
-  //! Leaves no room for another event, as a fast mouse does in a long frame.
-  auto FillInputEvents() -> void
+  //! Moves the mouse many times, as a fast one does in a long frame.
+  auto CrowdInput() -> void
   {
+    constexpr auto kManyEvents = 100;
     auto& writer = platform_->Input().ForWrite();
-    while (!writer.Full()) {
+    for (auto i = 0; i < kManyEvents; ++i) {
       ASSERT_TRUE(writer.TrySend(std::make_shared<MouseMotionEvent>(
         oxygen::time::PhysicalTime {}, oxygen::platform::kInvalidWindowId,
         oxygen::SubPixelPosition {}, oxygen::SubPixelMotion {})));
@@ -170,7 +171,7 @@ protected:
     observer_ptr<oxygen::IAsyncEngine> { &engine_ }, {}
   };
   decltype(platform_->Input().ForRead()) reader_ = platform_->Input().ForRead();
-  //! The frame that starts with as many input events as fit.
+  //! The frame that starts with many other input events.
   std::optional<std::uint64_t> crowded_frame_;
   std::vector<SeenKey> keys_;
   std::vector<oxygen::SubPixelMotion> motions_;
@@ -212,7 +213,8 @@ NOLINT_TEST_F(InputCommandsTest, CancelledTapReleasesTheKey)
   EXPECT_EQ(Outcome(), ExecutionStatus::kCancelled);
 }
 
-//! The key comes up although no other event fits in when the tap ends.
+//! The key comes up although much else happens in the frame in which the tap
+//! ends.
 NOLINT_TEST_F(InputCommandsTest, TapReleasesTheKeyInACrowdedFrame)
 {
   crowded_frame_ = 4U;

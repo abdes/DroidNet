@@ -252,13 +252,14 @@ auto CountInEachTurn(Platform& platform, const std::size_t count,
   return arrived;
 }
 
-//! A frame waits for one turn only, and has all that has happened before it.
+//! A frame waits for one turn only, and has all that has happened before it,
+//! also when a fast mouse has moved many times.
 NOLINT_TEST_F(InputEventsTest, OneTurnBringsAllEvents)
 {
   Platform platform(config_);
 
-  EXPECT_EQ(
-    CountInEachTurn(platform, 20U, 2U), (std::vector<std::size_t> { 20U, 0U }));
+  EXPECT_EQ(CountInEachTurn(platform, 1'000U, 2U),
+    (std::vector<std::size_t> { 1'000U, 0U }));
 }
 
 //! A click on a button of a panel is for the button. The game only learns
@@ -307,44 +308,4 @@ NOLINT_TEST_F(InputEventsTest, TheInputLearnsThatTheMouseHasLeft)
     });
 
   EXPECT_EQ(seen, (std::vector<std::string> { "moved", "left" }));
-}
-
-// NOLINTNEXTLINE
-NOLINT_TEST_F(InputEventsTest, BoundedQueueBackpressureBehavior)
-{
-  using oxygen::SubPixelMotion;
-  using oxygen::SubPixelPosition;
-  using oxygen::platform::InputEvents;
-  using oxygen::platform::MouseMotionEvent;
-  using oxygen::time::PhysicalTime;
-
-  Platform platform(config_);
-  auto& input_events = platform.Input();
-
-  ::co::Run(*el_, [&]() -> co::Co<> {
-    auto reader = input_events.ForRead();
-    auto& writer = input_events.ForWrite();
-    // Fill up the channel to its capacity using non-blocking TrySend to avoid
-    // deadlocking the test harness. Verify the writer reports full afterward.
-    for (size_t i = 0; i < InputEvents::kMaxBufferedEvents; ++i) {
-      auto sent = writer.TrySend(std::make_shared<MouseMotionEvent>(
-        PhysicalTime {}, 0, SubPixelPosition { .x = 0.0F, .y = 0.0F },
-        SubPixelMotion { .dx = static_cast<float>(i), .dy = 0.0F }));
-      EXPECT_TRUE(sent);
-    }
-
-    // Channel should now be full; TrySend should fail for an extra message.
-    EXPECT_TRUE(writer.Full());
-    EXPECT_FALSE(writer.TrySend(std::make_shared<MouseMotionEvent>(
-      PhysicalTime {}, 0, SubPixelPosition { .x = 0.0F, .y = 0.0F },
-      SubPixelMotion { .dx = 999.0F, .dy = 0.0F })));
-
-    // Consume a single event to free space; subsequent TrySend should succeed.
-    const auto consumed = co_await reader.Receive();
-    EXPECT_NE(consumed, nullptr);
-
-    EXPECT_TRUE(writer.TrySend(std::make_shared<MouseMotionEvent>(
-      PhysicalTime {}, 0, SubPixelPosition { .x = 0.0F, .y = 0.0F },
-      SubPixelMotion { .dx = 999.0F, .dy = 0.0F })));
-  });
 }

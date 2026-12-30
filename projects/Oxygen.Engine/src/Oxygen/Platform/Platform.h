@@ -234,10 +234,6 @@ namespace platform {
     OXYGEN_COMPONENT(InputEvents)
     OXYGEN_COMPONENT_REQUIRES(AsyncOps, EventPump)
   public:
-    //! The maximum number of events buffered in the input events channel before
-    //! it starts blocking on writes.
-    static constexpr size_t kMaxBufferedEvents = 32;
-
     auto ForRead() { return channel_.ForRead(); }
     auto ForWrite() -> co::BroadcastChannel<InputEvent>::Writer&
     {
@@ -271,7 +267,9 @@ namespace platform {
       return event_pump_ != nullptr && event_pump_->IsRunning();
     };
 
-    co::BroadcastChannel<InputEvent> channel_ { kMaxBufferedEvents };
+    //! It has no limit: a writer that waits for room would miss the events that
+    //! come meanwhile, such as the release of a key.
+    co::BroadcastChannel<InputEvent> channel_;
     // NOLINTNEXTLINE(*-avoid-const-or-ref-data-members) - lifetime is linked to
     // channel_
     co::BroadcastChannel<InputEvent>::Writer& channel_writer_
