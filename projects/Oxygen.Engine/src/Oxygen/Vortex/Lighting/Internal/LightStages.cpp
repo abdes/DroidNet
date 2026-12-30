@@ -41,7 +41,7 @@ namespace {
 
   auto WorldDirectionOf(const scene::SceneNodeImpl& node) -> glm::vec3
   {
-    return node.GetComponent<TransformComponent>().GetWorldRotation()
+    return node.GetComponent<TransformComponent>().GetDrawnPlace().rotation
       * space::node::Forward;
   }
 
@@ -52,8 +52,9 @@ namespace {
     return {
       .source_node = outdated.handle,
       .kind = outdated.kind,
-      .position
-      = outdated.node->GetComponent<TransformComponent>().GetWorldPosition(),
+      .position = outdated.node->GetComponent<TransformComponent>()
+        .GetDrawnPlace()
+        .Position(),
       .color = common.color_rgb,
       .exposure_compensation_ev = common.exposure_compensation_ev,
       .flags = (common.casts_shadows ? kLocalLightFlagCastsShadows : 0U)

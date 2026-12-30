@@ -633,6 +633,12 @@ public:
   //! Gets the scale in the world. See WorldPlace for a node that is askew.
   OXGN_SCN_NDAPI auto GetWorldScale() const noexcept -> std::optional<Vec3>;
 
+  //! Where the node is in the picture, when that differs from where it is, as
+  //! for what a tick has moved. Nothing otherwise. Only what makes a picture
+  //! asks for it.
+  OXGN_SCN_NDAPI auto GetDrawnPlace() const noexcept
+    -> std::optional<WorldPlace>;
+
   //=== World Transform Right Now ===----------------------------------------//
 
   // For who cannot wait for the update of the scene. They work with all edits

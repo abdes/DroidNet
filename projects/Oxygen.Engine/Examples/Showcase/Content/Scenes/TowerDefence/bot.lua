@@ -198,24 +198,27 @@ function Bot:on_fixed_simulation(dt)
   self.node.local_scale = vector.one * (self.size * (1.0 + punch))
 end
 
--- The bar floats over what the bot really takes up, so it is right for the giant.
+-- The bar floats over what the bot really takes up, so it is right for the giant. It moves
+-- in the tick, as the bot does, so the two go evenly together.
 function Bot:show_bar()
-  local bounds = self.node.world_bounds
+  local bounds, here = self.node.world_bounds, self.node.world_position
   local part = self.state.health / self.params.health
-  if not bounds or part == 1.0 then
+  if not bounds or not here or part == 1.0 then
     return
   end
+  -- Both are of the tick before, and the bot has gone on since.
+  local top = self.node.local_position
+    + vector.create(0.0, 0.0, bounds.max.z - here.z + BAR.above)
   if not self.bar then
     self.bar = scene:create("Bar", { parent = self.node.parent, geometry = "cube",
-      material = self.params.bar_good })
+      material = self.params.bar_good, local_position = top })
     self.bar.casts_shadows = false
   end
   if part < 0.4 and not self.is_weak then
     self.is_weak = true
     self.bar:surfaces().material = self.params.bar_bad
   end
-  self.bar.local_position = vector.create(bounds.center.x, bounds.center.y,
-    bounds.max.z + BAR.above)
+  self.bar.local_position = top
   self.bar.local_rotation = turned(0.0, 0.0, self.view.state.yaw)
   self.bar.local_scale = vector.create(math.max(0.01, BAR.width * self.size * part),
     BAR.height, BAR.height)
@@ -238,14 +241,10 @@ function Bot:on_fixed_scene_mutation()
       scene:destroy(self.bar)
     end
   end
-  if self.is_over and (not has_fallen or self.fall_left >= FALL_SECONDS) then
-    scene:destroy(self.node)
-  end
-end
-
-function Bot:on_scene_mutation()
-  if self.is_playing and not self.is_over then
+  if not self.is_over then
     self:show_bar()
+  elseif not has_fallen or self.fall_left >= FALL_SECONDS then
+    scene:destroy(self.node)
   end
 end
 

@@ -76,7 +76,7 @@ end
 function Entrance:on_start()
   local camera = self.params.camera
   self.view, self.paused, self.troop = camera.parent, {}, {}
-  self.age, self.seen, self.hop, self.shake = 0.0, 0.0, 0.0, 0.0
+  self.age, self.hop, self.shake = 0.0, 0.0, 0.0
   self.from = { place = self.view.local_position, rotation = self.view.local_rotation,
     distance = camera.local_position.y }
   self.size = self.node.local_scale.z
@@ -130,15 +130,15 @@ function Entrance:show_lanterns(is_on)
   end
 end
 
--- What the camera sees of him at this moment. It has a clock of its own, because it moves
--- with each picture, and he with each tick.
+-- What the camera sees of him at this moment. It moves in the tick, as he does, so the two
+-- go evenly together.
 function Entrance:shot()
   local index = 1
-  while index < #SHOTS - 1 and SHOTS[index + 1].at <= self.seen do
+  while index < #SHOTS - 1 and SHOTS[index + 1].at <= self.age do
     index += 1
   end
   local a, b = SHOTS[index], SHOTS[index + 1]
-  local part = ease((self.seen - a.at) / (b.at - a.at))
+  local part = ease((self.age - a.at) / (b.at - a.at))
   local function between(name)
     return a[name] + (b[name] - a[name]) * part
   end
@@ -151,13 +151,12 @@ function Entrance:shot()
 end
 
 function Entrance:move_camera(dt)
-  self.seen += dt
-  local part = math.min(ease(self.seen / FLIGHT.there), ease((OVER - self.seen) / FLIGHT.back))
+  local part = math.min(ease(self.age / FLIGHT.there), ease((OVER - self.age) / FLIGHT.back))
   local place, rotation, distance, tilt = self:shot()
   local from = self.from
   self.shake *= math.exp(-SHAKE.fade * dt)
-  local shaken = vec3(math.sin(self.seen * 71.0), math.sin(self.seen * 83.0 + 1.0),
-    math.sin(self.seen * 97.0 + 2.0)) * self.shake
+  local shaken = vec3(math.sin(self.age * 71.0), math.sin(self.age * 83.0 + 1.0),
+    math.sin(self.age * 97.0 + 2.0)) * self.shake
   self.view.local_position = from.place + (place - from.place) * part + shaken
   self.view.local_rotation = mix(from.rotation, rotation, part)
   self.params.camera.local_rotation = turned(-tilt * part, 0.0, 0.0)
@@ -226,13 +225,10 @@ function Entrance:on_fixed_simulation(dt)
   self:walk()
   self:roar()
   self:shake_troop(dt)
+  self:move_camera(dt)
   if self.age >= OVER then
     self.script:remove()
   end
-end
-
-function Entrance:on_gameplay(dt)
-  self:move_camera(dt)
 end
 
 function Entrance:on_destroy()
@@ -248,9 +244,13 @@ function Entrance:on_destroy()
     self.node.silhouette = self.color
     self.node:tell("slow", { pace = 1.0 })
   end
-  self.view.local_position, self.view.local_rotation = self.from.place, self.from.rotation
-  self.params.camera.local_position = vec3(0.0, self.from.distance, 0.0)
-  self.params.camera.local_rotation = turned(0.0, 0.0, 0.0)
+  -- When the whole scene goes, the camera may be gone already.
+  local camera = self.params.camera
+  if camera then
+    self.view.local_position, self.view.local_rotation = self.from.place, self.from.rotation
+    camera.local_position = vec3(0.0, self.from.distance, 0.0)
+    camera.local_rotation = turned(0.0, 0.0, 0.0)
+  end
   for _, script in self.paused do
     script.enabled = true
   end

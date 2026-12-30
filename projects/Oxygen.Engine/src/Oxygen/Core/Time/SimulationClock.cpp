@@ -113,7 +113,8 @@ auto SimulationClock::ExecuteFixedSteps(uint32_t max_steps) noexcept
     step_pending_ = false;
     max_steps = (std::min)(max_steps, 1U);
   } else if (is_paused_) {
-    result.interpolation_alpha = 0.0;
+    // What moves stands still in a pause, and does not jump back.
+    result.interpolation_alpha = PartOfNextStep();
     result.remaining_time = accumulated_time_;
     return result;
   }
@@ -131,14 +132,20 @@ auto SimulationClock::ExecuteFixedSteps(uint32_t max_steps) noexcept
   }
 
   result.steps_executed = steps;
-  // interpolation alpha = remaining / fixed_timestep (clamped 0..1)
-  const double alpha = fixed_timestep_.get().count() > 0
-    ? static_cast<double>(accumulated_time_.get().count())
-      / static_cast<double>(fixed_timestep_.get().count())
-    : 0.0;
-  result.interpolation_alpha = std::clamp(alpha, 0.0, 1.0);
+  result.interpolation_alpha = PartOfNextStep();
   result.remaining_time = accumulated_time_;
   return result;
+}
+
+auto SimulationClock::PartOfNextStep() const noexcept -> double
+{
+  const auto step = fixed_timestep_.get().count();
+  if (step <= 0) {
+    return 0.0;
+  }
+  return std::clamp(static_cast<double>(accumulated_time_.get().count())
+      / static_cast<double>(step),
+    0.0, 1.0);
 }
 
 } // namespace oxygen::time

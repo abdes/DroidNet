@@ -2,8 +2,7 @@
 
 - **Purpose:** How much time a frame has for the game, how the physics gets
   equal steps out of it, and how fast frames follow each other.
-- **Status:** Partly built. Where the code departs from this page,
-  [the last section of the design](#what-is-not-so-yet) says so.
+- **Status:** Built
 - **Reviewed:** 2026-12-24
 
 [Why](#why) · [What happens](#what-happens) · [The idea](#the-idea) ·
@@ -260,14 +259,6 @@ the store.
 after 500 ms. The store takes 53.4 of them and is full. Four steps follow, and
 the crane also turns by 53.4 ms. The panel that shows the length of a frame
 says 500.
-
-### What is not so yet
-
-The code departs from this design in these places:
-
-- **Objects are not drawn between two steps**
-  ([#179](https://github.com/abdes/DroidNet/issues/179)), so they move unevenly
-  at 144 pictures a second.
 
 ## Decisions
 

@@ -164,11 +164,15 @@ auto TransformComponent::Take(const Vec3& position, const Quat& rotation,
   if (!is_finite(scale)) {
     return refuse("scale");
   }
+  auto change = NotedChange {};
+  if constexpr (std::is_same_v<NotedChange, PlaceChange>) {
+    change.before = GetLocalPlace();
+  }
   local_position_ = position;
   local_rotation_ = rotation;
   local_scale_ = scale;
   MarkDirty();
-  return WriteResult<NotedChange>::Changed();
+  return WriteResult<NotedChange>::Changed(std::move(change));
 }
 
 /*!

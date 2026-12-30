@@ -303,21 +303,21 @@ different scales along its axes, it divides along the wrong axes.
 
 ### Drawn places
 
-A rigid body that moves is drawn between its places after the last two steps.
-How far between is the time left over, as a part of a step: with nothing left it
-is drawn at the older place, with half a step in the middle. So the picture is
-one step late, and never guesses. While the game is paused the part stays as it
-is, and nothing jumps back (S7).
+Whatever a tick moves is drawn between its places after the last two ticks, and
+so is a rigid body. How far between is the time left over, as a part of a step:
+with nothing left it is drawn at the older place, with half a step in the
+middle. So the picture is one step late, and never guesses. While the game is
+paused the part stays as it is, and nothing jumps back (S7).
 
 **The lift is drawn this way too**, although the game moves it. Its body reaches
 the written place step by step, like the crate on it. Drawn where the game wrote
 it, the lift would be ahead of its load, and the crate would sink into it. The
 game still reads the place that it wrote.
 
-**The drawn place lives in the scene.** A node can be told that it is drawn at
-another place in the world than where it is. The scene does not ask why. It
-computes two places in the world for such a node and all below it: where they
-are, and where they are drawn. From this follows:
+**The drawn place lives in the scene.** It remembers where a node was before the
+tick moved it, whoever has done it. For such a node and all below it, it
+computes a second place in the world: where they are drawn. Physics does nothing
+for it. From this follows:
 
 - A lamp or a camera on a crate moves with the crate that is drawn (S6).
 - Everything in the picture reads drawn places: objects, cameras, lights, fog,
@@ -326,28 +326,23 @@ are, and where they are drawn. From this follows:
   [remembers the last one](../vortex/gpu-scene/handling-changes.md#the-last-place)
   that it was given, so it stays right.
 
-The module remembers the last two places of each body that moves, and gives the
-scene the drawn ones in every frame, also in one without a step. When a body
-comes to rest, it is drawn where it is, and the module stops.
+The scene works the drawn places out in every frame, also in one without a step.
+When a body comes to rest, it is drawn where it is, one step later.
 
 **After a teleport** both places are the new one. The scene also tells the
 renderer that this node and all below it start anew. Otherwise motion blur would
 draw a streak from the old place to the new one.
 
-**One object can switch it off**, by a setting of its body. It is then drawn at
-its last step, or where the game wrote it. This is for something that must
-follow the player's hand without delay.
+**Something that must follow the player's hand without delay** is moved in the
+frame, and not in the tick. Then it is drawn where it is.
 
 A character is drawn where it is, since it moves in every frame and not in
 steps. For a soft body only the node is known: its form
 [does not reach the picture yet](https://github.com/abdes/DroidNet/issues/138).
 
-_Not built_ ([#179](https://github.com/abdes/DroidNet/issues/179)): all of this.
-Objects are drawn at their last step. The clock
-[computes the part of a step](../../src/Oxygen/Core/Time/SimulationClock.cpp),
-but gives zero while the game is paused. The scene
+_Not built_: the scene
 [says which objects start anew](../runtime/scene-changes.md#update), and the
-renderer does not ask yet.
+renderer does not ask yet. So motion blur still draws a streak after a teleport.
 
 ### At rest
 

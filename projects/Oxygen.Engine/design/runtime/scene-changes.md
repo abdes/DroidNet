@@ -664,12 +664,11 @@ With 1,000 that move it takes 0.2 ms, and with none less than 0.1 µs.
 
 ## What it does not solve
 
-**A crate cannot be drawn at another place than where it is.** Physics needs
-this, so that a falling crate moves evenly. For it, the scene has to compute two
-places for a node and all below it, and everybody who reads a place has to say
-which one. No design of the scene has this yet. It comes with
-[#179](https://github.com/abdes/DroidNet/issues/179), and has to say then which
-of the two the revision of a place follows.
+**It does not say why something is drawn at another place.** What a tick has
+moved is drawn [on its way](../physics/scene-and-simulation.md#drawn-places), at
+another place in each picture. The revisions of its shape and of its lights
+follow what is drawn, so the renderer has only one thing to compare. The game
+reads where the node is, and has no revision for it.
 
 ## Proof
 

@@ -146,6 +146,9 @@ public:
     uint32_t max_steps = kDefaultMaxStepsPerFrame) noexcept -> FixedStepResult;
 
 private:
+  //! How much of the next step the time that is left makes, from 0 to 1.
+  [[nodiscard]] auto PartOfNextStep() const noexcept -> double;
+
   SimulationTime current_time_;
   CanonicalDuration accumulated_time_;
   CanonicalDuration max_accumulator_ { CanonicalDuration::UnderlyingType(

@@ -34,13 +34,13 @@ A whole game proves the loop before scripts get physics:
 which has no physics. S4 gives it _Watch again_. A replay goes wrong soon when
 anything decides the game outside the tick, throws other dice or misses a click.
 
-| Slice             | Result                                                                                         | Needs | Size      | State       | Proof                       |
-| ----------------- | ---------------------------------------------------------------------------------------------- | ----- | --------- | ----------- | --------------------------- |
-| S1                | The trial: a complete tick in the real loop, and its numbers                                   | -     | 1 session | Done        | [Numbers](RT-09-results.md) |
-| S2                | The tick for all modules and scripts. The old ways are gone. Tower defence decides in the tick | S1    | 1 session | In progress | -                           |
-| S3                | Smooth motion between two ticks, and a wait for the GPU that does not block                    | S2    | 1 session | Not started | -                           |
-| S4                | Actions belong to a tick and a player. _Watch again_ in Tower defence, also without a screen   | S3    | 1 session | Not started | -                           |
-| Full verification | Once, for the whole feature                                                                    | S4    | -         | Not started | -                           |
+| Slice             | Result                                                                                                  | Needs | Size      | State       | Proof                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------- | ----- | --------- | ----------- | --------------------------- |
+| S1                | The trial: a complete tick in the real loop, and its numbers                                            | -     | 1 session | Done        | [Numbers](RT-09-results.md) |
+| S2                | The tick for all modules and scripts. The old ways are gone. Tower defence decides in the tick          | S1    | 1 session | In progress | -                           |
+| S3                | Smooth motion between two ticks for all that the tick moves, and a wait for the GPU that does not block | S2    | 1 session | In progress | -                           |
+| S4                | Actions belong to a tick and a player. _Watch again_ in Tower defence, also without a screen            | S3    | 1 session | Not started | -                           |
+| Full verification | Once, for the whole feature                                                                             | S4    | -         | Not started | -                           |
 
 ## S1
 

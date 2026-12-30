@@ -273,17 +273,18 @@ static inline auto IsUsableSphere(const glm::vec4& sphere) noexcept -> bool
 
 void RenderableComponent::RecomputeWorldBoundingSphere() noexcept
 {
-  world_bounding_sphere_ = ComputeWorldBoundingSphere(GetFixedLod());
+  world_bounding_sphere_
+    = ComputeBoundingSphereAt(world_matrix_, GetFixedLod());
 }
 
 auto RenderableComponent::GetWorldBoundingSphere(
   const std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
 {
   return lod == GetFixedLod() ? world_bounding_sphere_
-                              : ComputeWorldBoundingSphere(lod);
+                              : ComputeBoundingSphereAt(world_matrix_, lod);
 }
 
-auto RenderableComponent::ComputeWorldBoundingSphere(
+auto RenderableComponent::ComputeBoundingSphereAt(const glm::mat4& world,
   const std::optional<data::LodIndex> lod) const noexcept -> glm::vec4
 {
   constexpr auto kNone = glm::vec4 { 0.0F, 0.0F, 0.0F, 0.0F };
@@ -318,13 +319,13 @@ auto RenderableComponent::ComputeWorldBoundingSphere(
     // An asset that was made at run time may have no box of its own.
     return lod.has_value() || geometry_asset_->LodCount() == 0
       ? kNone
-      : ComputeWorldBoundingSphere(data::LodIndex {});
+      : ComputeBoundingSphereAt(world, data::LodIndex {});
   }
 
   // Transform sphere: center by full transform, radius by max-scale
-  const auto world_center = TransformPoint(world_matrix_,
-    glm::vec3 { local_sphere.x, local_sphere.y, local_sphere.z });
-  const float s = MaxScaleFromMatrix(world_matrix_);
+  const auto world_center = TransformPoint(
+    world, glm::vec3 { local_sphere.x, local_sphere.y, local_sphere.z });
+  const float s = MaxScaleFromMatrix(world);
   return { world_center.x, world_center.y, world_center.z, local_sphere.w * s };
 }
 

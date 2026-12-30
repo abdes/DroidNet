@@ -126,6 +126,7 @@ set(
   "HighlightComponent.cpp"
   "Types/SurfaceEffect.cpp"
   "Scene_reparent.cpp"
+  "Scene_drawn_places.cpp"
   "Scene_update.cpp"
   "SceneFlags.cpp"
   "SceneNode_Instance.cpp"

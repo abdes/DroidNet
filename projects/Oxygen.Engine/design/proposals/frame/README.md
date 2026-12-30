@@ -371,15 +371,20 @@ Nobody else computes places, and there is no way to ask for it. This is
 
 ### Drawn places
 
-What a body moves is drawn between its places after the last two ticks. This is
-[designed](../../physics/scene-and-simulation.md#drawn-places) and not built
-([#179](https://github.com/abdes/DroidNet/issues/179)). In this design:
+**What is moved in the tick is drawn between its places after the last two
+ticks. What is moved in the frame is drawn where it is.** This holds for
+whatever moves it, a body or a rule, so nobody has to switch anything on: a bot
+that walks by a script goes as evenly as a crate that falls. In this design:
 
-- The scene keeps the last two places of a node that a body moves, and the loop
-  tells it how much of a tick is left. So such a node is drawn further on in a
-  frame without a tick (S9), and stands still in a pause.
-- The lift is drawn in the same way as the crate on it, whoever has moved it.
-- What hangs below such a node is drawn with it.
+- The scene remembers where a node was, as seen from its parent, before the tick
+  moved it, and the loop tells it how much of a tick is left. So such a node is
+  drawn further on in a frame without a tick (S9), and stands still in a pause.
+- What hangs below such a node is drawn with it. A camera that hangs below a
+  character and is turned in the frame does both: it goes along evenly, and
+  turns at once.
+- **Nothing glides in from somewhere.** A new node, one that was teleported and
+  one that has another parent are drawn where they are.
+- It is seen up to one tick late, 17 ms at most.
 - **Whoever asks for a drawn place gets the one of this picture**, also in
   gameplay. It is worked out in the call, from the last two places, the part of
   the tick and the local places up to the root, and is not the one of the last
@@ -568,11 +573,11 @@ to whom, changes nothing in the tick.
 
 Three choices are for numbers. None of them changes a phase or the API:
 
-| Question                                | First choice                    | The alternative wins when                                                |
-| --------------------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| Where does the scene keep drawn places? | Only at nodes where they differ | Two places for every node are faster when 4,000 move                     |
-| Does the step leave the main thread?    | No, it helps                    | More than 1 ms of other work waits during the steps of a usual frame     |
-| How many pictures may the CPU be ahead? | Two                             | With one, the GPU does not wait more. Keys are then seen a frame earlier |
+| Question                                | First choice                                           | The alternative wins when                                                |
+| --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Where does the scene keep drawn places? | Only for nodes where they differ, in a list of its own | Two places for every node are faster when 4,000 move                     |
+| Does the step leave the main thread?    | No, it helps                                           | More than 1 ms of other work waits during the steps of a usual frame     |
+| How many pictures may the CPU be ahead? | Two                                                    | With one, the GPU does not wait more. Keys are then seen a frame earlier |
 
 ## Proof
 

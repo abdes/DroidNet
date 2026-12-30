@@ -214,6 +214,16 @@ auto SceneNode::Transform::GetWorldScale() const noexcept -> std::optional<Vec3>
     owner_->Read<TransformComponent>(), &TransformComponent::GetWorldScale);
 }
 
+auto SceneNode::Transform::GetDrawnPlace() const noexcept
+  -> std::optional<WorldPlace>
+{
+  const auto transform = owner_->Read<TransformComponent>();
+  if (!transform || transform->get().FindDrawnPlace() == nullptr) {
+    return std::nullopt;
+  }
+  return *transform->get().FindDrawnPlace();
+}
+
 auto SceneNode::Transform::ComputeWorldPlace() const noexcept
   -> std::optional<WorldPlace>
 {

@@ -143,9 +143,9 @@ auto Scene::PutInWorld(const NodeHandle& node, const Vec3& position,
   if (const auto& refusal = result.Refusal()) {
     return detail::RefuseEdit(impl->GetName(), *refusal, nullptr);
   }
-  if (result.GetChange()) {
+  if (const auto& change = result.GetChange()) {
     NoteWhoDidIt();
-    RememberMove(node, *impl, writer);
+    RememberMove(node, *impl, *change, writer);
   }
   return true;
 }

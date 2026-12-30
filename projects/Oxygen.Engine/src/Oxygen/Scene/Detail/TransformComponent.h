@@ -9,6 +9,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <Oxygen/Base/Compilers.h>
+#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Composition.h>
 #include <Oxygen/Composition/ObjectMetadata.h>
 #include <Oxygen/Scene/Detail/WriteKey.h>
@@ -170,6 +171,32 @@ public:
     return GetWorldPlace().scale;
   }
 
+  //! Where it is in the picture, when that differs from where it is. Null
+  //! otherwise.
+  /*!
+   It holds until the scene works out the places for the next picture. Only what
+   makes a picture asks for it: nothing in the game may depend on it.
+  */
+  [[nodiscard]] auto FindDrawnPlace() const noexcept
+    -> observer_ptr<const WorldPlace>
+  {
+    return drawn_place_;
+  }
+
+  //! Where it is in the picture.
+  [[nodiscard]] auto GetDrawnPlace() const -> const WorldPlace&
+  {
+    return drawn_place_ != nullptr ? *drawn_place_ : GetWorldPlace();
+  }
+
+  //! Has it drawn at another place than where it is. With null, it is drawn
+  //! where it is. The scene keeps the place.
+  auto DrawAt(WriteKey /*key*/,
+    const observer_ptr<const WorldPlace> place) noexcept -> void
+  {
+    drawn_place_ = place;
+  }
+
   //! Computes the place in the world below a parent, or as a root (used by
   //! scene graph). True when it came out differently.
   OXGN_SCN_API auto UpdateWorldTransform(const WorldPlace& parent = {}) -> bool;
@@ -244,6 +271,8 @@ private:
 
   //! What the last update has computed.
   alignas(16) WorldPlace world_place_ {};
+
+  observer_ptr<const WorldPlace> drawn_place_;
 
   ObjectMetadata* meta_data_ { nullptr };
 

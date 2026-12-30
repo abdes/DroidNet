@@ -1219,6 +1219,10 @@ auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
       stage_timings, PhaseId::kRandomSeedManagement, GetPhysicalClock());
     PhaseRandomSeedManagement(context);
   }
+  const auto scene = context->GetScene();
+  if (scene != nullptr) {
+    scene->BeginTick();
+  }
   for (const auto phase : { PhaseId::kFixedSimulation,
          PhaseId::kFixedSceneMutation, PhaseId::kPhysicsStep }) {
     const PhaseTimer timer(stage_timings, phase, GetPhysicalClock());
@@ -1233,7 +1237,8 @@ auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
 
   const PhaseTimer timer(
     stage_timings, PhaseId::kTransformPropagation, GetPhysicalClock());
-  if (const auto scene = context->GetScene(); scene != nullptr) {
+  if (scene != nullptr) {
+    scene->EndTick();
     scene->Update();
   }
   TellOfChanges(*context);
@@ -1313,6 +1318,12 @@ auto AsyncEngine::PhaseTransforms(observer_ptr<FrameContext> context)
   // Execute module transform propagation first
   co_await module_manager_->ExecutePhase(
     PhaseId::kTransformPropagation, context);
+
+  if (const auto scene = context->GetScene(); scene != nullptr) {
+    scene->Update();
+    scene->UpdateDrawnPlaces(context->GetInterpolationAlpha());
+  }
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhasePublishViews(observer_ptr<FrameContext> context)
