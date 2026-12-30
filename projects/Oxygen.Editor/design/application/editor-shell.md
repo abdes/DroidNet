@@ -190,9 +190,18 @@ minimized, floats or is closed.
    another name makes the router activate every route again.
 
 Moving, floating or resizing a panel changes the layout, and not the URL.
-Opening or closing one also adds or removes its route. Every change is saved
-under the layout's name. Another layout is a navigation, from `?layout=scene` to
-`?layout=material`.
+Opening or closing one also adds or removes its route. A layout is saved under
+its name shortly after its last change, and before its window closes. What
+changes while a layout is restored is not saved.
+
+**The layout follows the document.** Each kind of document names its layout, and
+a kind that names none has the one of scenes. Activating a document of another
+kind saves the current layout and navigates from `?layout=scene` to
+`?layout=material`. A window without a document keeps the layout it has.
+
+**A panel that a layout does not know**, such as one of a feature that came
+after the layout was saved, is closed. The View menu shows it where the preset
+has it.
 
 What routing gives the editor:
 
@@ -215,12 +224,19 @@ What routing gives the editor:
 Panel-internal navigation (the Content Explorer's panes and history) is routed
 too.
 
-A workspace preset is the first layout of a workspace window, with its name. The
-layout store is on top of the editor's settings manager, as the other things the
-editor remembers: in its database, as JSON, for each project and window kind,
-under the name of the layout. Nothing of it goes into the project's files. A
-layout that cannot be read is reported, and the preset is used. Window placement
-(position, size, state) is keyed by window kind and instance, never by URL.
+A workspace preset is the first layout of a kind of document, with its name. It
+says in the Shell's words where each panel stands: at a side, beside another
+panel or among its tabs, how large it is, and whether it is minimized. The Shell
+makes a layout of it, so a preset, a saved layout and a reset are restored in
+the same way. `View.ResetLayout` puts the preset in the place of the saved
+layout.
+
+The layout store is on top of the editor's settings manager, as the other things
+the editor remembers: in its database, as JSON, for each project and window
+kind, under the name of the layout. Nothing of it goes into the project's files.
+A layout that cannot be read is reported, and the preset is used. Window
+placement (position, size, state) is keyed by window kind and instance, never by
+URL.
 
 ### 5.5 Contributions
 
@@ -236,7 +252,7 @@ fails.
 | `IDocumentEditorProvider` | A `DocumentEditorDescriptor`: the document kind, the editor factory, closable, pinned, pin lock, icon, one per area | The feature's session module                          |
 | `IDocumentViewModule`     | The views of a feature's document editors, in every window that shows its documents                                 | The feature, listed in the editor scope               |
 | `WindowKind`              | Frame, areas, Aura category, decoration, menu provider (section 5.2)                                                | The Shell, or the module that owns the window's page  |
-| `WorkspacePreset`         | The name of a layout, and the panels and positions it has at first (section 5.4)                                    | The composition root (the scene workspace)            |
+| `WorkspacePreset`         | The name of a layout, and the panels and positions it has at first (section 5.4)                                    | The feature that edits the kind of document           |
 | `ContextMenuContribution` | A context (`scene-node`, `asset`, `folder`), a group, an order and a command id                                     | The feature that runs the command                     |
 
 A command's category is its menu in the menu bar
@@ -529,9 +545,9 @@ notification request of section 5.10.
 
 `ShellCommands` declares the Shell's own commands: Undo, Redo, Cut, Copy, Paste
 and Delete (`Edit.*`), Frame Selection, Frame All and Command Palette
-(`View.*`). The Docking placement adapter (`DockingPlacementService`) implements
-`IPlacementService` for the workspace window, and `DocumentWindowPlacement` for
-a document window.
+(`View.*`), and Reset Layout (`View.ResetLayout`, not built). The Docking
+placement adapter (`DockingPlacementService`) implements `IPlacementService` for
+the workspace window, and `DocumentWindowPlacement` for a document window.
 
 ## 9. UI Surfaces
 
