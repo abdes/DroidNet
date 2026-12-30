@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,8 @@ struct ShowFlagInfo {
   ShowFlag flag;
   std::string_view cvar;
   std::string_view label;
+  //! The grid is for whoever builds a scene, and not for whoever plays it.
+  bool is_shown_at_first { true };
 };
 
 //! The show flags in menu order.
@@ -82,6 +85,7 @@ inline constexpr auto kShowFlags = std::array {
     .flag = ShowFlag::kGrid,
     .cvar = "host.show.grid",
     .label = "Grid",
+    .is_shown_at_first = false,
   },
   ShowFlagInfo {
     .flag = ShowFlag::kAtmosphere,
@@ -110,16 +114,12 @@ inline constexpr auto kShowFlags = std::array {
 struct MainViewOptions {
   std::string view_mode { kDefaultViewMode };
   //! Indexed by `ShowFlag`; true shows the feature.
-  std::array<bool, kShowFlags.size()> show {
-    true,
-    true,
-    true,
-    true,
-    true,
-    true,
-    true,
-    true,
-  };
+  std::array<bool, kShowFlags.size()> show = [] {
+    auto shown = std::array<bool, kShowFlags.size()> {};
+    std::ranges::transform(
+      kShowFlags, shown.begin(), &ShowFlagInfo::is_shown_at_first);
+    return shown;
+  }();
 
   [[nodiscard]] auto Shows(ShowFlag flag) const -> bool
   {

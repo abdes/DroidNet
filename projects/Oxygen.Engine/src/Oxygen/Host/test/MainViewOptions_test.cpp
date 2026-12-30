@@ -78,13 +78,16 @@ private:
     oxygen::testing::MakeTestPathFinder() };
 };
 
-//! Defaults leave a view exactly as it was built.
-NOLINT_TEST_F(MainViewOptionsTest, DefaultsChangeNothing)
+//! A game is seen as it was built, without the grid of whoever builds it.
+NOLINT_TEST_F(MainViewOptionsTest, DefaultsHideTheGridOnly)
 {
-  const auto built = MakeView(ViewId { 1 });
-  auto view = built;
+  auto expected = MakeView(ViewId { 1 });
+  expected.feature_mask.bits = CompositionView::ViewFeatureBits {
+    Mask::kAll & ~static_cast<uint64_t>(Mask::kGroundGrid),
+  };
+  auto view = MakeView(ViewId { 1 });
   Options().ApplyTo(view);
-  EXPECT_TRUE(SameRenderState(view, built));
+  EXPECT_TRUE(SameRenderState(view, expected));
 }
 
 //! Lit removes any render override the view carried.
@@ -132,6 +135,7 @@ NOLINT_TEST_F(MainViewOptionsTest, AcceptsTheModesOfTheRendererOnly)
 //! Each show flag clears its own feature and nothing else.
 NOLINT_TEST_F(MainViewOptionsTest, ShowFlagsOnlyRemoveTheirFeature)
 {
+  ASSERT_EQ(Run("host.show.grid true"), ExecutionStatus::kOk);
   struct Case {
     const char* cvar;
     Mask::Bit bit;
@@ -169,6 +173,7 @@ NOLINT_TEST_F(MainViewOptionsTest, ShowFlagsOnlyRemoveTheirFeature)
 //! A show flag never adds a feature the view did not ask for.
 NOLINT_TEST_F(MainViewOptionsTest, ShowFlagsNeverAddFeatures)
 {
+  ASSERT_EQ(Run("host.show.grid true"), ExecutionStatus::kOk);
   auto view = MakeView(ViewId { 1 });
   view.with_atmosphere = false;
   view.feature_mask.bits = CompositionView::ViewFeatureBits {

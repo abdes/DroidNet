@@ -225,13 +225,13 @@ with the names that exist. The picture stays as it is.
 
 ## Reference
 
-| Variable                                                                                                                   | What it does                                                 |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `host.view_mode`                                                                                                           | The view mode. `lit` at first                                |
-| `host.show.` with `shadows`, `environment`, `translucency`, `volumetrics`, `grid`, `atmosphere`, `height_fog`, `local_fog` | A show flag. `true` at first                                 |
-| `host.ui.visible`                                                                                                          | The strip and all overlays                                   |
-| `host.ui.stats.` with `fps`, `engine`, `phases`, `budget`                                                                  | The parts of the overlay for the processor. `false` at first |
-| `host.ui.gpu_work`                                                                                                         | The overlay for the graphics card. `false` at first          |
+| Variable                                                                                                                   | What it does                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `host.view_mode`                                                                                                           | The view mode. `lit` at first                                                               |
+| `host.show.` with `shadows`, `environment`, `translucency`, `volumetrics`, `grid`, `atmosphere`, `height_fog`, `local_fog` | A show flag. `true` at first, and `false` for the grid, which is for whoever builds a scene |
+| `host.ui.visible`                                                                                                          | The strip and all overlays                                                                  |
+| `host.ui.stats.` with `fps`, `engine`, `phases`, `budget`                                                                  | The parts of the overlay for the processor. `false` at first                                |
+| `host.ui.gpu_work`                                                                                                         | The overlay for the graphics card. `false` at first                                         |
 
 | Key                 | What it does                                                                        |
 | ------------------- | ----------------------------------------------------------------------------------- |
