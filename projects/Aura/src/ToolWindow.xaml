@@ -6,13 +6,19 @@
 
     <Grid x:Name="Root" KeyDown="OnKeyDown">
         <Grid.RowDefinitions>
-            <RowDefinition Height="24" />
+            <RowDefinition x:Name="TitleRow" Height="24" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
+
+        <!--  It is below the title bar, or behind it when the view has a bar of its own.  -->
+        <ContentPresenter
+            x:Name="ViewPresenter"
+            Grid.Row="1"
+            Grid.ColumnSpan="2" />
 
         <!--  Windows has no caption buttons this thin, so the close button is drawn here. It is not in the part that drags.  -->
         <Grid x:Name="DragArea" Background="Transparent">
@@ -46,10 +52,5 @@
             </Button.Resources>
             <FontIcon FontSize="8" Glyph="&#xE8BB;" />
         </Button>
-
-        <ContentPresenter
-            x:Name="ViewPresenter"
-            Grid.Row="1"
-            Grid.ColumnSpan="2" />
     </Grid>
 </Window>

@@ -288,7 +288,8 @@ Aura/
   store in your preferred settings or profile system. When restoring, Aura reads
   the blob, clamps or centers the bounds to keep the window visible, applies the
   geometry, and then reapplies the presenter state—so windows return exactly as
-  you left them, without flicker or misplaced sizing.
+  you left them, without flicker or misplaced sizing. A window whose display is
+  gone, or says that it is switched off, opens where people can see it.
 
   > **Note**
   >
@@ -330,8 +331,11 @@ window.Activate();
 ```
 
 The close button and Esc raise `WindowClosing`, as the button of any other
-window does. Closing the owner asks its tool windows too, and all of them stay
-open when one refuses. What belonging to a window means is in
+window does. Set `ClosesOnEscape` to `false` when the view needs the key. A view
+with a title bar of its own gets the whole window with `ExtendViewIntoTitleBar`,
+and then has to offer the close button too. `SetBorderColor` lets the border
+continue a line of the view. Closing the owner asks its tool windows too, and
+all of them stay open when one refuses. What belonging to a window means is in
 [the design](docs/design.md#windows-that-belong-to-another-window), and holds
 for a window of any category that is created with an owner.
 

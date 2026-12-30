@@ -6,11 +6,13 @@ using System.Runtime.InteropServices;
 using DroidNet.Aura.Windowing;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
 using WinRT.Interop;
+using Color = Windows.UI.Color;
 
 namespace DroidNet.Aura;
 
@@ -26,6 +28,10 @@ namespace DroidNet.Aura;
 /// </remarks>
 public sealed partial class ToolWindow : Window
 {
+    // The border color of a window, as the Desktop Window Manager knows it, and the value that means its own choice.
+    private const uint BorderColorAttribute = 34;
+    private const uint DefaultBorderColor = 0xFFFFFFFF;
+
     private const int DefaultWidth = 280;
     private const int DefaultHeight = 320;
 
@@ -51,12 +57,46 @@ public sealed partial class ToolWindow : Window
     }
 
     /// <summary>
+    ///     Gets or sets a value indicating whether Esc closes the window. It does by default. A window whose view has its
+    ///     own use for the key, or that is not opened for a moment only, turns it off.
+    /// </summary>
+    public bool ClosesOnEscape { get; set; } = true;
+
+    /// <summary>
     ///     Gets or sets what the window shows under its title.
     /// </summary>
     public UIElement? View
     {
         get => this.ViewPresenter.Content as UIElement;
         set => this.ViewPresenter.Content = value;
+    }
+
+    /// <summary>
+    ///     Gives the view the whole window, for a view that has a title bar of its own. The window shows neither its title nor
+    ///     its close button then, so the view needs a way to close it.
+    /// </summary>
+    /// <param name="height">The height of the bar of the view.</param>
+    /// <param name="left">How much of the bar the view uses from its left end.</param>
+    /// <param name="right">How much of the bar the view uses from its right end. What is between moves the window.</param>
+    public void ExtendViewIntoTitleBar(double height, double left, double right)
+    {
+        this.TitleRow.Height = new GridLength(height);
+        this.CloseButton.Visibility = Visibility.Collapsed;
+        Grid.SetRow(this.ViewPresenter, 0);
+        Grid.SetRowSpan(this.ViewPresenter, 2);
+        this.TitleText.Visibility = Visibility.Collapsed;
+        this.DragArea.Margin = new Thickness(left, 0, right, 0);
+    }
+
+    /// <summary>
+    ///     Gives the border of the window a color, for a view whose own line it continues.
+    /// </summary>
+    /// <param name="color">The color, or <see langword="null"/> for the one that Windows chooses.</param>
+    /// <remarks>Windows 10 has no such border, and nothing changes there.</remarks>
+    public void SetBorderColor(Color? color)
+    {
+        var value = color is { } chosen ? (uint)(chosen.R | (chosen.G << 8) | (chosen.B << 16)) : DefaultBorderColor;
+        _ = DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), BorderColorAttribute, in value, sizeof(uint));
     }
 
     /// <summary>
@@ -82,9 +122,33 @@ public sealed partial class ToolWindow : Window
             height));
     }
 
+    /// <summary>
+    ///     Sets how narrow the window can be made, and widens it when it is narrower already.
+    /// </summary>
+    /// <param name="width">The width of what the window shows, in device-independent pixels.</param>
+    public void SetLeastWidth(double width)
+    {
+        var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
+        var frame = this.AppWindow.Size.Width - this.AppWindow.ClientSize.Width;
+        var least = (int)Math.Ceiling(width * scale) + frame;
+        if (this.AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = least;
+        }
+
+        if (this.AppWindow.Size.Width < least)
+        {
+            this.AppWindow.Resize(new SizeInt32(least, this.AppWindow.Size.Height));
+        }
+    }
+
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial uint GetDpiForWindow(nint hwnd);
+
+    [LibraryImport("dwmapi.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int DwmSetWindowAttribute(nint hwnd, uint attribute, in uint value, uint size);
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
@@ -101,7 +165,7 @@ public sealed partial class ToolWindow : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (args.Key == VirtualKey.Escape)
+        if (this.ClosesOnEscape && args.Key == VirtualKey.Escape)
         {
             args.Handled = true;
             this.RequestClose();

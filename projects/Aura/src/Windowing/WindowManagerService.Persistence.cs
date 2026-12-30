@@ -12,7 +12,7 @@ namespace DroidNet.Aura.Windowing;
 
 /// <content>
 ///     Placement. This part describes where a window is as text that an application can keep, and puts a window back there,
-///     on a display that is still connected.
+///     on a display that people can see.
 /// </content>
 /// <remarks>
 ///     When Aura records your window layout, it looks at the window’s last “normal” size and
@@ -110,36 +110,7 @@ public sealed partial class WindowManagerService
                 ? parsedState
                 : WindowPlacementPresenterState.Restored;
 
-            // Resolve monitor by saved rect center and get monitor info
-            var centerX = saved.X + (saved.Width / 2);
-            var centerY = saved.Y + (saved.Height / 2);
-
-            var mi = GetMonitorInfoForPoint(centerX, centerY);
-
-            // If saved rect does not intersect the monitor work area, use primary monitor as fallback
-            var work = mi.rcWork;
-            var intersects = RectsIntersect(saved.X, saved.Y, saved.Width, saved.Height, work.Left, work.Top, work.Width, work.Height);
-            Windows.Graphics.RectInt32 finalRect;
-            if (intersects)
-            {
-                // Clamp to work area to ensure visible
-                finalRect = ClampToWorkArea(saved, work);
-            }
-            else if (window.Owner is { } ownerId && this.windows.TryGetValue(ownerId, out var owner))
-            {
-                // The place is gone, and a window that belongs to another one is looked for there.
-                finalRect = BoundsOver(owner, saved.Width, saved.Height);
-            }
-            else
-            {
-                // Fallback: center on the chosen monitor's work area and preserve size (clamped)
-                var width = Math.Min(saved.Width, work.Width);
-                var height = Math.Min(saved.Height, work.Height);
-                var x = work.Left + ((work.Width - width) / 2);
-                var y = work.Top + ((work.Height - height) / 2);
-                finalRect = new Windows.Graphics.RectInt32 { X = x, Y = y, Width = width, Height = height };
-            }
-
+            var finalRect = await this.FindVisibleBoundsAsync(window, saved).ConfigureAwait(true);
             window.RestoredBounds = finalRect;
             await this.SetWindowBoundsAsync(windowId, finalRect).ConfigureAwait(false);
             await ApplyPresenterStateAsync(window, presenterState).ConfigureAwait(false);
@@ -148,6 +119,19 @@ public sealed partial class WindowManagerService
         {
             // Ignore invalid placement strings
         }
+    }
+
+    private static Windows.Graphics.RectInt32 CenteredIn(RECT work, int width, int height)
+    {
+        width = Math.Min(width, work.Width);
+        height = Math.Min(height, work.Height);
+        return new Windows.Graphics.RectInt32
+        {
+            X = work.Left + ((work.Width - width) / 2),
+            Y = work.Top + ((work.Height - height) / 2),
+            Width = width,
+            Height = height,
+        };
     }
 
     private static bool TryGetSavedBounds(JsonElement root, out Windows.Graphics.RectInt32 saved)
@@ -190,6 +174,32 @@ public sealed partial class WindowManagerService
         }
 
         return mi;
+    }
+
+    // Returns nothing when the display is on, when it does not say, and when no other one is on. Then nothing is better than it.
+    private static async Task<RECT?> FindDisplayInsteadAsync(nint display)
+    {
+        // The primary display comes first.
+        var areas = DisplayArea.FindAll();
+        var others = new List<nint>();
+        for (var index = 0; index < areas.Count; index++)
+        {
+            var monitor = Win32Interop.GetMonitorFromDisplayId(areas[index].DisplayId);
+            if (monitor != display)
+            {
+                others.Insert(areas[index].IsPrimary ? 0 : others.Count, monitor);
+            }
+        }
+
+        if (others.Count == 0)
+        {
+            return null;
+        }
+
+        var instead = await Task.Run(() => DisplayPower.IsOff(display) ? others.Find(other => !DisplayPower.IsOff(other)) : 0).ConfigureAwait(false);
+        var info = default(MONITORINFO);
+        info.cbSize = (uint)Marshal.SizeOf<MONITORINFO>();
+        return instead != 0 && GetMonitorInfo(instead, ref info) ? info.rcWork : null;
     }
 
     private static bool TryGetPresenterState(JsonElement root, out WindowPlacementPresenterState state)
@@ -248,4 +258,31 @@ public sealed partial class WindowManagerService
                 }
             }
         }).ConfigureAwait(false);
+
+    private async Task<Windows.Graphics.RectInt32> FindVisibleBoundsAsync(ManagedWindow window, Windows.Graphics.RectInt32 saved)
+    {
+        // The display is the one that has the middle of the window.
+        var centerX = saved.X + (saved.Width / 2);
+        var centerY = saved.Y + (saved.Height / 2);
+
+        var work = GetMonitorInfoForPoint(centerX, centerY).rcWork;
+        var display = MonitorFromPoint(new POINT(centerX, centerY), MonitorDefaultToNearest);
+        var isSeen = RectsIntersect(saved.X, saved.Y, saved.Width, saved.Height, work.Left, work.Top, work.Width, work.Height);
+        if (isSeen && await FindDisplayInsteadAsync(display).ConfigureAwait(true) is { } other)
+        {
+            // It is on a display that is switched off, and another one is on.
+            isSeen = false;
+            work = other;
+        }
+
+        if (isSeen)
+        {
+            return ClampToWorkArea(saved, work);
+        }
+
+        // The place is gone, and a window that belongs to another one is looked for there.
+        return window.Owner is { } ownerId && this.windows.TryGetValue(ownerId, out var owner)
+            ? BoundsOver(owner, saved.Width, saved.Height)
+            : CenteredIn(work, saved.Width, saved.Height);
+    }
 }

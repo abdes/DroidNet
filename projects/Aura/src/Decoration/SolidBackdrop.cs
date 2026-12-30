@@ -52,10 +52,11 @@ internal sealed partial class SolidBackdrop : SystemBackdrop
     /// <inheritdoc/>
     protected override void OnDefaultSystemBackdropConfigurationChanged(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
     {
-        base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot);
-        if (this.brushes.TryGetValue(target, out var brush))
+        // WinUI does not always say which target it means, and its own implementation refuses that. A window has one backdrop, so
+        // all of its targets are meant.
+        foreach (var (connected, brush) in this.brushes)
         {
-            brush.Color = this.ColorFor(target, xamlRoot);
+            brush.Color = this.ColorFor(connected, xamlRoot);
         }
     }
 
