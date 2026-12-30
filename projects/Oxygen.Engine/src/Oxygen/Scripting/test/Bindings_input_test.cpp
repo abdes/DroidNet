@@ -171,9 +171,11 @@ protected:
       std::make_shared<const oxygen::input::InputSnapshot>(actions_),
       Tag::Get());
     auto loop = co::testing::TestEventLoop {};
-    frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
     for (int step = 0; step < steps; ++step) {
+      frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
       co::Run(loop, module_.OnFixedSimulation(observer_ptr { &frame }));
+      frame.SetCurrentPhase(core::PhaseId::kFixedSceneMutation, Tag::Get());
+      co::Run(loop, module_.OnFixedSceneMutation(observer_ptr { &frame }));
     }
     frame.SetCurrentPhase(core::PhaseId::kGameplay, Tag::Get());
     co::Run(loop, module_.OnGameplay(observer_ptr { &frame }));
@@ -321,6 +323,13 @@ function script.on_fixed_simulation(self)
     _G.step_of_jump = _G.steps
   end
 end
+_G.towers = 0
+function script.on_fixed_scene_mutation(self)
+  if self.params.jump.was_triggered then
+    _G.towers += 1
+    assert(_G.step_of_jump == _G.steps, "both parts of a tick see the same")
+  end
+end
 function script.on_gameplay(self)
   if self.params.jump.was_triggered then
     _G.frames += 1
@@ -342,6 +351,7 @@ end
   NextFrame({ jump });
   RunFrame(3);
   Check("assert(jumps == 1 and frames == 1 and step_of_jump == steps - 2)");
+  Check("assert(towers == 1)");
 
   // Pressed in a frame that has two steps itself.
   NextFrame({ jump });

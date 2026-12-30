@@ -20,7 +20,7 @@ namespace {
 
   //! What \p ask finds out about the present frame.
   template <std::invocable<const engine::FrameContext&> Ask>
-  auto InFrame(const Asking& now, const Ask& ask)
+  auto InFrame(const EngineAccess& now, const Ask& ask)
     -> Result<std::invoke_result_t<Ask, const engine::FrameContext&>, Mistake>
   {
     const auto frame = now.Frame();
@@ -41,7 +41,7 @@ namespace {
 
 } // namespace
 
-auto GetDeltaSeconds(const Asking& now, const Time& /*self*/)
+auto GetDeltaSeconds(const Showing& now, const Time& /*self*/)
   -> Result<float, Mistake>
 {
   return InFrame(now, [](const engine::FrameContext& frame) -> float {
@@ -57,7 +57,7 @@ auto GetFixedDeltaSeconds(const Asking& now, const Time& /*self*/)
   });
 }
 
-auto GetFrameSequenceNumber(const Asking& now, const Time& /*self*/)
+auto GetFrameSequenceNumber(const Showing& now, const Time& /*self*/)
   -> Result<double, Mistake>
 {
   return InFrame(now, [](const engine::FrameContext& frame) -> double {
@@ -81,7 +81,7 @@ auto GetIsPaused(const Asking& now, const Time& /*self*/)
   });
 }
 
-auto GetInterpolationAlpha(const Asking& now, const Time& /*self*/)
+auto GetInterpolationAlpha(const Showing& now, const Time& /*self*/)
   -> Result<float, Mistake>
 {
   return InFrame(now, [](const engine::FrameContext& frame) -> float {
@@ -89,7 +89,7 @@ auto GetInterpolationAlpha(const Asking& now, const Time& /*self*/)
   });
 }
 
-auto GetCurrentFps(const Asking& now, const Time& /*self*/)
+auto GetCurrentFps(const Showing& now, const Time& /*self*/)
   -> Result<float, Mistake>
 {
   return InFrame(now, [](const engine::FrameContext& frame) -> float {

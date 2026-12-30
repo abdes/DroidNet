@@ -11,6 +11,8 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/FrameContext.h>
+#include <Oxygen/OxCo/Run.h>
+#include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 
 namespace oxygen::scripting::test {
@@ -67,6 +69,37 @@ end
 
   EXPECT_TRUE(result.ok) << result.message;
   EXPECT_EQ(result.stage, "ok");
+}
+
+//! The same tick runs in another frame each time, at another number of
+//! pictures. So the rules of a game cannot ask for what belongs to a frame.
+NOLINT_TEST_F(TimeBindingsTest, RulesCannotAskForTheFrame)
+{
+  auto module = MakeModule();
+  ASSERT_TRUE(AttachModule(module));
+  const auto loaded = module.ExecuteScript(ScriptExecutionRequest {
+    .source_text = ScriptSourceText { R"lua(
+function on_fixed_simulation()
+  local time = oxygen.time
+  assert(time.fixed_delta_seconds > 0)
+  for _, name in { "delta_seconds", "frame_sequence_number",
+    "interpolation_alpha", "current_fps" } do
+    local ok, why = pcall(function() return (time :: any)[name] end)
+    assert(not ok, name)
+    assert(string.find(why, "not allowed in fixed_simulation", 1, true), why)
+  end
+end
+)lua" },
+    .chunk_name = ScriptChunkName { "time_in_the_rules" },
+  });
+  ASSERT_TRUE(loaded.ok) << loaded.message;
+
+  engine::FrameContext context;
+  co::testing::TestEventLoop loop;
+  co::Run(loop, module.OnFixedSimulation(observer_ptr { &context }));
+
+  EXPECT_FALSE(context.HasErrors())
+    << (context.HasErrors() ? context.GetErrors().front().message : "");
 }
 
 NOLINT_TEST_F(TimeBindingsTest, OnFrameStartTimeBindingUsesFrameContextValues)

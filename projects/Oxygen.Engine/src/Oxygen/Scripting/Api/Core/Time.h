@@ -23,16 +23,18 @@ public:
 //! and to ask is a mistake.
 inline constexpr Time kTime {};
 
-//! How long the last frame took in the time of the game, in seconds.
-auto GetDeltaSeconds(const Asking& now, const Time& self)
+//! How long the last frame took in the time of the game, in seconds. The rules
+//! cannot ask: a tick is always equally long.
+auto GetDeltaSeconds(const Showing& now, const Time& self)
   -> Result<float, Mistake>;
 
 //! How long each step of the fixed simulation takes, in seconds.
 auto GetFixedDeltaSeconds(const Asking& now, const Time& self)
   -> Result<float, Mistake>;
 
-//! The number of the frame. Each has a larger one than the frame before.
-auto GetFrameSequenceNumber(const Asking& now, const Time& self)
+//! The number of the frame. Each has a larger one than the frame before. The
+//! rules cannot ask: the same tick is in another frame each time it runs.
+auto GetFrameSequenceNumber(const Showing& now, const Time& self)
   -> Result<double, Mistake>;
 
 //! How fast the time of the game goes. 1 is as fast as that of the player.
@@ -43,11 +45,13 @@ auto GetTimeScale(const Asking& now, const Time& self)
 auto GetIsPaused(const Asking& now, const Time& self) -> Result<bool, Mistake>;
 
 //! How far the frame is between two steps of the fixed simulation, from 0 to 1.
-auto GetInterpolationAlpha(const Asking& now, const Time& self)
+//! The rules cannot ask.
+auto GetInterpolationAlpha(const Showing& now, const Time& self)
   -> Result<float, Mistake>;
 
-//! How many frames the engine makes in a second at present.
-auto GetCurrentFps(const Asking& now, const Time& self)
+//! How many frames the engine makes in a second at present. The rules cannot
+//! ask.
+auto GetCurrentFps(const Showing& now, const Time& self)
   -> Result<float, Mistake>;
 
 } // namespace oxygen::scripting::api

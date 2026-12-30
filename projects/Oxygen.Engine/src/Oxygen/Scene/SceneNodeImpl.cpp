@@ -315,6 +315,7 @@ SceneNodeImpl::SceneNodeImpl(const SceneNodeImpl& other)
 // Move constructor
 SceneNodeImpl::SceneNodeImpl(SceneNodeImpl&& other) noexcept
   : Composition(std::move(other))
+  , birth_number_(other.birth_number_)
 {
   // NOLINTNEXTLINE(bugprone-use-after-move): only the components have moved.
   other.graph_node_.Invalidate();

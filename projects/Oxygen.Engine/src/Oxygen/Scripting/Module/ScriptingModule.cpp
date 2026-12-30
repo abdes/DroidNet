@@ -705,6 +705,7 @@ auto ScriptingModule::OnFixedSimulation(
     bindings::SetActiveEventPhase(lua_state_, "fixed_simulation");
     step_edges_.Take(*context);
     step_edges_.BeginStep();
+    dice_.BeginTick(context->GetTick().random_seed);
     bindings::SetStepEdges(lua_state_, observer_ptr { &step_edges_ });
   }
 
@@ -728,6 +729,8 @@ auto ScriptingModule::OnFixedSceneMutation(
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     bindings::SetActiveEventPhase(lua_state_, "fixed_scene_mutation");
+    // What the player has done is seen by both parts of the tick.
+    bindings::SetStepEdges(lua_state_, observer_ptr { &step_edges_ });
   }
 
   const auto result = InvokePhaseHook("on_fixed_scene_mutation", context);
@@ -739,6 +742,8 @@ auto ScriptingModule::OnFixedSceneMutation(
   if (lua_state_ != nullptr) {
     const ScopedActiveFrameContext active_context(lua_state_, context);
     DispatchEvents(context, "fixed_scene_mutation");
+    bindings::SetStepEdges(lua_state_, nullptr);
+    dice_.EndTick();
   }
   co_return;
 }
@@ -872,6 +877,7 @@ auto ScriptingModule::InitializeSandbox() -> ScriptExecutionResult
   }
 
   luaL_openlibs(lua_state_);
+  dice_.Attach(lua_state_);
   luaL_sandbox(lua_state_);
   runtime_env_ref_ = CreateRuntimeEnvironment(lua_state_);
 
@@ -1344,9 +1350,12 @@ auto ScriptingModule::ActivateSlot(const SlotRuntimeKey& key,
     return;
   }
 
+  const auto scene = observed_scene_.lock();
+  CHECK_NOTNULL_F(scene, "a slot is in the scene that is observed");
   active_slot_indices_.insert_or_assign(key, active_frame_slots_.size());
   active_frame_slots_.push_back(ActiveScriptSlot {
     .key = key,
+    .node_birth = scene->GetNodeImplRef(key.node_handle).GetBirthNumber(),
     .execution_order = slot.ExecutionOrder(),
   });
   active_slots_sorted_ = false;
@@ -1403,11 +1412,12 @@ auto ScriptingModule::SortActiveSlots() -> void
   if (active_slots_sorted_) {
     return;
   }
-  // Later slots of a node have higher ids, so ids are in the order of slots.
-  using Rank = std::tuple<int32_t, unsigned int, uint64_t>;
+  // The place of a node in memory is no order: whoever makes nodes for the show
+  // takes places as well. Later slots of a node have higher ids, so ids are in
+  // the order of slots.
+  using Rank = std::tuple<int32_t, uint64_t, uint64_t>;
   const auto order = [](const ActiveScriptSlot& slot) -> Rank {
-    return { slot.execution_order, slot.key.node_handle.Index(),
-      slot.key.slot_id.get() };
+    return { slot.execution_order, slot.node_birth, slot.key.slot_id.get() };
   };
   std::ranges::sort(
     active_frame_slots_, [&order](const auto& lhs, const auto& rhs) -> auto {

@@ -246,15 +246,16 @@ works at the start or not.
 | `was_started` and the other edges                     | Fixed step, gameplay, scene mutation |
 | `on`, `once`, `activate`, `deactivate`                | All                                  |
 
-**In the fixed step**, an edge is seen by exactly one step (I8, I9). A frame can
-have none, and one that is slow has several. If a script saw the frame's own
-edge there, a jump would be lost in the first case, and be three jumps in the
-second. All scripts see it in the same step. The value is the same in all steps
-of a frame, so a movement of the mouse is read in `on_gameplay`, where it is
-seen once.
+**In the tick**, an edge is seen by exactly one tick (I8, I9), in
+`on_fixed_simulation` and in `on_fixed_scene_mutation`. A frame can have none,
+and one that is slow has several. If a script saw the frame's own edge there, a
+jump would be lost in the first case, and be three jumps in the second. All
+scripts see it in the same tick. The value is the same in all ticks of a frame,
+so a movement of the mouse is read in `on_gameplay`, where it is seen once.
 
-**In scene mutation**, a script can build a tower in the frame of the click: it
-asks for the edge where it may make nodes.
+**A click builds a tower** in `on_fixed_scene_mutation`: the script asks for the
+edge where it may make nodes, and the tower is part of the game from this tick
+on.
 
 ### The mouse
 

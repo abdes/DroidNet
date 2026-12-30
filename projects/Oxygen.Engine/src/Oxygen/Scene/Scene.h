@@ -813,6 +813,8 @@ private:
   //! Ends after the nodes, whose components it has.
   mutable ComponentStore node_components_;
   std::shared_ptr<NodeTable> nodes_;
+  //! How many nodes were ever made here.
+  std::uint64_t births_ { 0U };
   //!< Set of root nodes for robust, duplicate-free management.
   std::vector<NodeHandle> root_nodes_;
   //! Those that changed since the last update, each of them once.

@@ -177,6 +177,16 @@ public:
   OXGN_SCN_NDAPI auto GetName() const noexcept -> std::string_view;
   OXGN_SCN_API auto SetName(std::string_view name) noexcept -> void;
 
+  //! Tells which of two nodes of a scene is older: its number is lower.
+  /*!
+   A handle does not tell, because a new node can take the place of one that is
+   gone. Zero for a node that is in no scene.
+  */
+  [[nodiscard]] auto GetBirthNumber() const noexcept -> std::uint64_t
+  {
+    return birth_number_;
+  }
+
   //=== Node Flags Accessors ===----------------------------------------------//
 
   OXGN_SCN_NDAPI auto GetFlags() const noexcept -> const Flags&;
@@ -294,6 +304,9 @@ private:
   // Finds the links of this node without asking for the component. Each
   // constructor sets it, once the components are there.
   GraphNode graph_node_ { nullptr, nullptr };
+
+  // The scene gives it to each node that it makes. A copy gets its own.
+  std::uint64_t birth_number_ { 0U };
 };
 
 } // namespace oxygen::scene
