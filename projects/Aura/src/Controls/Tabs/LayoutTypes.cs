@@ -14,14 +14,16 @@ public record LayoutPerItemInput(
     int Index,
     bool IsPinned,
     double MinWidth,
-    double DesiredWidth);
+    double DesiredWidth,
+    bool IsSelected = false);
 
 /// <summary>
 ///     Request to compute the layout for a set of items.
 /// </summary>
 public record LayoutRequest(
     double AvailableWidth,
-    IReadOnlyList<LayoutPerItemInput> Items);
+    IReadOnlyList<LayoutPerItemInput> Items,
+    double ListButtonWidth = 0);
 
 /// <summary>
 ///     Output data for a single item after layout computation.
@@ -29,7 +31,8 @@ public record LayoutRequest(
 public record LayoutPerItemOutput(
     int Index,
     double Width,
-    bool IsPinned);
+    bool IsPinned,
+    bool IsListed = false);
 
 /// <summary>
 ///     Result of the layout computation.

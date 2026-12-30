@@ -31,7 +31,8 @@ public enum TabWidthPolicy
     /// <summary>
     ///     Uses a compact sizing strategy that reduces padding and truncates content as needed to
     ///     display as many tabs as possible. This is useful when the tab strip needs to present
-    ///     many tabs in limited horizontal space.
+    ///     many tabs in limited horizontal space. The widest tabs get narrower first, and the
+    ///     selected one only when all others are as narrow as they can be.
     /// </summary>
     Compact,
 }

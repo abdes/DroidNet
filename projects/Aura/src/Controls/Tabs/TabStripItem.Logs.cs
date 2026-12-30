@@ -9,9 +9,9 @@ using Microsoft.UI.Xaml.Input;
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///     Represents a single tab item in a TabStrip control.
-/// </summary>
+/// </content>
 public partial class TabStripItem
 {
     [LoggerMessage(

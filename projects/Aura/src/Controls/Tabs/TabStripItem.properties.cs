@@ -7,12 +7,13 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///     Represents a single tab item in a TabStrip control.
-/// </summary>
+/// </content>
 public partial class TabStripItem
 {
     /// <summary>
@@ -54,6 +55,38 @@ public partial class TabStripItem
             typeof(bool),
             typeof(TabStripItem),
             new PropertyMetadata(defaultValue: false, OnIsDraggingChanged));
+
+    /// <summary>Identifies the <see cref="TabSize"/> dependency property.</summary>
+    public static readonly DependencyProperty TabSizeProperty =
+        DependencyProperty.Register(
+            nameof(TabSize),
+            typeof(TabSize),
+            typeof(TabStripItem),
+            new PropertyMetadata(TabSize.Standard, OnTabSizeChanged));
+
+    /// <summary>Identifies the <see cref="TabLook"/> dependency property.</summary>
+    public static readonly DependencyProperty TabLookProperty =
+        DependencyProperty.Register(
+            nameof(TabLook),
+            typeof(TabLook),
+            typeof(TabStripItem),
+            new PropertyMetadata(TabLook.Filled, OnLookChanged));
+
+    /// <summary>Identifies the <see cref="ShowsButtons"/> dependency property.</summary>
+    public static readonly DependencyProperty ShowsButtonsProperty =
+        DependencyProperty.Register(
+            nameof(ShowsButtons),
+            typeof(bool),
+            typeof(TabStripItem),
+            new PropertyMetadata(defaultValue: true, OnLookChanged));
+
+    /// <summary>Identifies the <see cref="IsStripInUse"/> dependency property.</summary>
+    public static readonly DependencyProperty IsStripInUseProperty =
+        DependencyProperty.Register(
+            nameof(IsStripInUse),
+            typeof(bool),
+            typeof(TabStripItem),
+            new PropertyMetadata(defaultValue: true, OnLookChanged));
 
     /// <summary>
     ///     Gets or sets identifies the <see cref="IsCompact"/> dependency property.
@@ -97,6 +130,43 @@ public partial class TabStripItem
         internal set => this.SetValue(IsDraggingProperty, value);
     }
 
+    /// <summary>
+    ///     Gets or sets the size of the tab. The strip sets it.
+    /// </summary>
+    public TabSize TabSize
+    {
+        get => (TabSize)this.GetValue(TabSizeProperty);
+        set => this.SetValue(TabSizeProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets what the tab looks like. The strip sets it.
+    /// </summary>
+    public TabLook TabLook
+    {
+        get => (TabLook)this.GetValue(TabLookProperty);
+        set => this.SetValue(TabLookProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether the pin and close buttons show while the mouse is on the tab. The strip
+    ///     sets it.
+    /// </summary>
+    public bool ShowsButtons
+    {
+        get => (bool)this.GetValue(ShowsButtonsProperty);
+        set => this.SetValue(ShowsButtonsProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether the strip of the tab is in use. The strip sets it.
+    /// </summary>
+    public bool IsStripInUse
+    {
+        get => (bool)this.GetValue(IsStripInUseProperty);
+        set => this.SetValue(IsStripInUseProperty, value);
+    }
+
     private static void OnItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         => ((TabStripItem)d).OnItemChanged(e);
 
@@ -106,8 +176,27 @@ public partial class TabStripItem
     private static void OnLoggerFactoryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         => ((TabStripItem)d).OnLoggerFactoryChanged((ILoggerFactory?)e.NewValue);
 
+    private static void OnTabSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var item = (TabStripItem)d;
+        item.UpdateMinWidth();
+        item.UpdateVisualStates(useTransitions: false);
+    }
+
+    private static void OnLookChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => ((TabStripItem)d).UpdateVisualStates(useTransitions: false);
+
     private static void OnIsDraggingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((TabStripItem)d).UpdateVisualStates(useTransitions: true);
+    {
+        var item = (TabStripItem)d;
+        if (item.Parent is UIElement container)
+        {
+            // It passes over the other tabs.
+            Canvas.SetZIndex(container, item.IsDragging ? 1 : 0);
+        }
+
+        item.UpdateVisualStates(useTransitions: true);
+    }
 
     private void OnLoggerFactoryChanged(ILoggerFactory? loggerFactory)
     {

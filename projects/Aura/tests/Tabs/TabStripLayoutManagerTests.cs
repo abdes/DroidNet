@@ -395,6 +395,49 @@ public class TabStripLayoutManagerTests
     }
 
     [TestMethod]
+    public void CompactPolicy_SelectedTab_KeepsItsWidthWhileOthersCanShrink()
+    {
+        var result = ComputeCompact(150, new(0, IsPinned: false, 40, 60, IsSelected: true), new(1, IsPinned: false, 40, 130));
+
+        _ = result.Items.Select(item => item.Width).Should().Equal(60, 90);
+        _ = result.NeedsScrolling.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void CompactPolicy_SelectedTab_ShrinksWhenOthersAreAtTheirMinimum()
+    {
+        var result = ComputeCompact(120, new(0, IsPinned: false, 40, 60), new(1, IsPinned: false, 40, 130, IsSelected: true));
+
+        _ = result.Items.Select(item => item.Width).Should().Equal(40, 80);
+        _ = result.NeedsScrolling.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void CompactPolicy_AllAtTheirMinimum_NeedsScrolling()
+    {
+        var result = ComputeCompact(70, new(0, IsPinned: false, 40, 60), new(1, IsPinned: false, 40, 130, IsSelected: true));
+
+        _ = result.Items.Select(item => item.Width).Should().Equal(40, 40);
+        _ = result.NeedsScrolling.Should().BeTrue();
+    }
+
+    [TestMethod]
+    [DataRow(250, 50, 80, 120, DisplayName = "Only the widest gives")]
+    [DataRow(170, 50, 60, 60, DisplayName = "The next one gives when the widest is as narrow")]
+    [DataRow(135, 45, 45, 45, DisplayName = "All give when they are as narrow as the shortest")]
+    public void CompactPolicy_UnequalTabs_ShrinksTheWidestFirst(double available, double first, double second, double third)
+    {
+        var result = ComputeCompact(
+            available,
+            new(0, IsPinned: false, 40, 50),
+            new(1, IsPinned: false, 40, 80),
+            new(2, IsPinned: false, 40, 150));
+
+        _ = result.Items.Select(item => item.Width).Should().Equal(first, second, third);
+        _ = result.NeedsScrolling.Should().BeFalse();
+    }
+
+    [TestMethod]
     public void AnyPolicy_1Item_Min150_Max120_EffectiveMin120()
     {
         // Arrange
@@ -634,4 +677,62 @@ public class TabStripLayoutManagerTests
         // Assert
         _ = result1.Should().BeEquivalentTo(result2);
     }
+
+    [TestMethod]
+    public void List_WithRoomForAll_ListsNone()
+    {
+        var result = ComputeListed(300, Tab(0, 60, 100), Tab(1, 60, 100, isSelected: true), Tab(2, 60, 100));
+
+        _ = result.Items.Select(item => item.Width).Should().Equal(100, 100, 100);
+        _ = result.Items.Should().NotContain(item => item.IsListed);
+        _ = result.NeedsScrolling.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void List_WithLittleRoom_ShortensTheOthersAndKeepsTheSelectedName()
+    {
+        var result = ComputeListed(240, Tab(0, 60, 100), Tab(1, 60, 100, isSelected: true), Tab(2, 60, 80));
+
+        _ = result.Items.Select(item => item.Width).Should().Equal(70, 100, 70);
+        _ = result.Items.Should().NotContain(item => item.IsListed);
+    }
+
+    [TestMethod]
+    public void List_WhenTheOthersCannotBeRead_ListsTheLastOnes()
+    {
+        // 60 + 100 + 60 + 60 do not fit, and then the button needs 20 of the 230.
+        var result = ComputeListed(230, Tab(0, 60, 100), Tab(1, 60, 100, isSelected: true), Tab(2, 60, 100), Tab(3, 60, 100));
+
+        _ = result.Items.Where(item => item.IsListed).Select(item => item.Index).Should().Equal(2, 3);
+        _ = result.Items.Where(item => !item.IsListed).Select(item => item.Width).Should().Equal(100, 100);
+    }
+
+    [TestMethod]
+    public void List_NeverListsTheSelectedTab()
+    {
+        var result = ComputeListed(190, Tab(0, 60, 100), Tab(1, 60, 100), Tab(2, 60, 100, isSelected: true));
+
+        _ = result.Items.Select(item => item.IsListed).Should().Equal(false, true, false);
+        _ = result.Items.Select(item => item.Width).Should().Equal(70, 0, 100);
+    }
+
+    [TestMethod]
+    public void List_WithoutRoomForOneName_GivesTheSelectedTabWhatThereIs()
+    {
+        var result = ComputeListed(70, Tab(0, 60, 100), Tab(1, 60, 100, isSelected: true));
+
+        _ = result.Items.Select(item => item.IsListed).Should().Equal(true, false);
+        _ = result.Items[1].Width.Should().Be(50);
+        _ = result.NeedsScrolling.Should().BeFalse();
+    }
+
+    private static LayoutPerItemInput Tab(int index, double readable, double whole, bool isSelected = false)
+        => new(index, IsPinned: false, readable, whole, isSelected);
+
+    private static LayoutResult ComputeListed(double available, params LayoutPerItemInput[] items)
+        => new TabStripLayoutManager { MaxItemWidth = 200, Policy = TabWidthPolicy.Compact, Overflow = TabOverflow.List }
+            .ComputeLayout(new LayoutRequest(available, items, ListButtonWidth: 20));
+
+    private static LayoutResult ComputeCompact(double available, params LayoutPerItemInput[] items)
+        => new TabStripLayoutManager { MaxItemWidth = 200, Policy = TabWidthPolicy.Compact }.ComputeLayout(new LayoutRequest(available, items));
 }

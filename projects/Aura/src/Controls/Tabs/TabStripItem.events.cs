@@ -4,9 +4,9 @@
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///     Represents a single tab item in a TabStrip control.
-/// </summary>
+/// </content>
 public partial class TabStripItem
 {
     /// <summary>

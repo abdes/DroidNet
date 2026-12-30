@@ -25,6 +25,11 @@ public interface ITabStripLayoutManager
     public TabWidthPolicy Policy { get; set; }
 
     /// <summary>
+    ///     Gets or sets what happens to the items that have no room.
+    /// </summary>
+    public TabOverflow Overflow { get; set; }
+
+    /// <summary>
     ///     Computes the layout for the given request.
     /// </summary>
     /// <param name="request">The layout request.</param>

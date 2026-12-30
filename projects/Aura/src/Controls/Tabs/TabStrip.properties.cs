@@ -7,13 +7,14 @@ using DroidNet.Aura.Drag;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml;
+using Windows.Foundation;
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///     A lightweight, reusable tab strip control for WinUI 3 that displays a dynamic row of tabs
 ///     and raises events or executes commands when tabs are invoked, selected, or closed.
-/// </summary>
+/// </content>
 public partial class TabStrip
 {
     /// <summary>
@@ -137,6 +138,54 @@ public partial class TabStrip
             typeof(TabStrip),
             new PropertyMetadata(defaultValue: null, OnDragCoordinatorPropertyChanged));
 
+    /// <summary>Identifies the <see cref="TabSize"/> dependency property.</summary>
+    public static readonly DependencyProperty TabSizeProperty =
+        DependencyProperty.Register(
+            nameof(TabSize),
+            typeof(TabSize),
+            typeof(TabStrip),
+            new PropertyMetadata(TabSize.Standard, OnItemLookPropertyChanged));
+
+    /// <summary>Identifies the <see cref="TabLook"/> dependency property.</summary>
+    public static readonly DependencyProperty TabLookProperty =
+        DependencyProperty.Register(
+            nameof(TabLook),
+            typeof(TabLook),
+            typeof(TabStrip),
+            new PropertyMetadata(TabLook.Filled, OnItemLookPropertyChanged));
+
+    /// <summary>Identifies the <see cref="TabOverflow"/> dependency property.</summary>
+    public static readonly DependencyProperty TabOverflowProperty =
+        DependencyProperty.Register(
+            nameof(TabOverflow),
+            typeof(TabOverflow),
+            typeof(TabStrip),
+            new PropertyMetadata(TabOverflow.Scroll, OnTabOverflowPropertyChanged));
+
+    /// <summary>Identifies the <see cref="ShowsTabButtons"/> dependency property.</summary>
+    public static readonly DependencyProperty ShowsTabButtonsProperty =
+        DependencyProperty.Register(
+            nameof(ShowsTabButtons),
+            typeof(bool),
+            typeof(TabStrip),
+            new PropertyMetadata(defaultValue: true, OnItemLookPropertyChanged));
+
+    /// <summary>Identifies the <see cref="SelectedTabBounds"/> dependency property.</summary>
+    public static readonly DependencyProperty SelectedTabBoundsProperty =
+        DependencyProperty.Register(
+            nameof(SelectedTabBounds),
+            typeof(Rect),
+            typeof(TabStrip),
+            new PropertyMetadata(default(Rect)));
+
+    /// <summary>Identifies the <see cref="IsInUse"/> dependency property.</summary>
+    public static readonly DependencyProperty IsInUseProperty =
+        DependencyProperty.Register(
+            nameof(IsInUse),
+            typeof(bool),
+            typeof(TabStrip),
+            new PropertyMetadata(defaultValue: true, OnItemLookPropertyChanged));
+
     /// <summary>
     ///     Gets the collection of <see cref="TabItem"/> objects displayed in the strip.
     /// </summary>
@@ -181,6 +230,63 @@ public partial class TabStrip
     {
         get => (TabWidthPolicy)this.GetValue(TabWidthPolicyProperty);
         set => this.SetValue(TabWidthPolicyProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets how much room the tabs take. It is <see cref="TabSize.Standard"/> by default.
+    /// </summary>
+    public TabSize TabSize
+    {
+        get => (TabSize)this.GetValue(TabSizeProperty);
+        set => this.SetValue(TabSizeProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets what the tabs look like. It is <see cref="TabLook.Filled"/> by default.
+    /// </summary>
+    public TabLook TabLook
+    {
+        get => (TabLook)this.GetValue(TabLookProperty);
+        set => this.SetValue(TabLookProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets what happens to the tabs that have no room. It is <see cref="TabOverflow.Scroll"/> by default.
+    /// </summary>
+    public TabOverflow TabOverflow
+    {
+        get => (TabOverflow)this.GetValue(TabOverflowProperty);
+        set => this.SetValue(TabOverflowProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether a tab shows its pin and close buttons while the mouse is on it. It is
+    ///     <see langword="true"/> by default.
+    /// </summary>
+    public bool ShowsTabButtons
+    {
+        get => (bool)this.GetValue(ShowsTabButtonsProperty);
+        set => this.SetValue(ShowsTabButtonsProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets where the selected tab can be seen in the strip. It follows the tab while it is dragged along the others, and
+    ///     while the strip scrolls. It is empty when the tab cannot be seen.
+    /// </summary>
+    public Rect SelectedTabBounds
+    {
+        get => (Rect)this.GetValue(SelectedTabBoundsProperty);
+        private set => this.SetValue(SelectedTabBoundsProperty, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether what the tabs belong to is in use, such as the panel that has the focus.
+    ///     With a <see cref="TabLook.Plain"/> look, the selected name shows it. It is <see langword="true"/> by default.
+    /// </summary>
+    public bool IsInUse
+    {
+        get => (bool)this.GetValue(IsInUseProperty);
+        set => this.SetValue(IsInUseProperty, value);
     }
 
     /// <summary>
@@ -260,7 +366,13 @@ public partial class TabStrip
         => ((TabStrip)d).OnLoggerFactoryChanged((ILoggerFactory?)e.NewValue);
 
     private static void OnDragCoordinatorPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((TabStrip)d).OnDragCoordinatorChanged((ITabDragCoordinator?)e.OldValue, (ITabDragCoordinator?)e.NewValue);
+        => ((TabStrip)d).OnDragCoordinatorChanged((ITabDragCoordinator?)e.OldValue);
+
+    private static void OnTabOverflowPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => ((TabStrip)d).OnTabOverflowChanged();
+
+    private static void OnItemLookPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => ((TabStrip)d).ApplyItemLook();
 
     private static void OnWidthPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         => ((TabStrip)d).RecalculateAndApplyTabWidths();

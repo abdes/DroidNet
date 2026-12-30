@@ -12,6 +12,8 @@ namespace DroidNet.Aura.Controls;
 /// </summary>
 public partial class TabStripLayoutManager : ITabStripLayoutManager
 {
+    private const double RoundingError = 1e-6;
+
     private ILogger logger = NullLogger<TabStripLayoutManager>.Instance;
 
     /// <summary>
@@ -20,7 +22,7 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
     /// </summary>
     public ILoggerFactory? LoggerFactory
     {
-        get => field;
+        get;
         set
         {
             field = value;
@@ -36,6 +38,9 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
 
     /// <inheritdoc />
     public TabWidthPolicy Policy { get; set; }
+
+    /// <inheritdoc />
+    public TabOverflow Overflow { get; set; }
 
     /// <inheritdoc />
     public LayoutResult ComputeLayout(LayoutRequest request)
@@ -126,7 +131,9 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
 
         // Now, compute regular widths
         var (regularOutputs, sumRegular, needsScrolling)
-            = this.ComputeCompactRegular([.. regularItems], request.AvailableWidth);
+            = this.Overflow == TabOverflow.List
+                ? this.ComputeListed(regularItems, request)
+                : this.ComputeCompactRegular(regularItems, request.AvailableWidth);
         outputs.AddRange(regularOutputs);
 
         this.LogComputeCompactResult(sumPinned, sumRegular, needsScrolling);
@@ -134,7 +141,7 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
         return new LayoutResult(outputs, sumPinned, sumRegular, needsScrolling);
     }
 
-    private (List<LayoutPerItemOutput> outputs, double sum, bool needsScrolling) ComputeCompactRegular(
+    private (List<LayoutPerItemOutput> Outputs, double Sum, bool NeedsScrolling) ComputeCompactRegular(
         List<LayoutPerItemInput> regularItems, double availableWidth)
     {
         // Orchestrates measurement, optional fast-path assignment, and iterative shrinking.
@@ -151,7 +158,8 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
 
         var (currentWidths, finalSum) = this.ShrinkToFit(desiredWidths, minWidths, availableWidth, regularItems);
 
-        var needsScrolling = finalSum > availableWidth;
+        // Widths that were divided can add up to a trace more than there is.
+        var needsScrolling = finalSum > availableWidth + RoundingError;
 
         for (var i = 0; i < regularItems.Count; i++)
         {
@@ -161,6 +169,44 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
         }
 
         return (outputs, finalSum, needsScrolling);
+    }
+
+    // The last tabs go to the list first, and the selected one never does. The others stay in their order.
+    private (List<LayoutPerItemOutput> Outputs, double Sum, bool NeedsScrolling) ComputeListed(List<LayoutPerItemInput> items, LayoutRequest request)
+    {
+        this.BuildDesiredAndMinWidths(items, out var desired, out var least);
+        for (var i = 0; i < items.Count; i++)
+        {
+            least[i] = items[i].IsSelected ? desired[i] : Math.Min(least[i], desired[i]);
+        }
+
+        var available = request.AvailableWidth;
+        var shown = Enumerable.Range(0, items.Count).ToList();
+        while (shown.Count > 1 && shown.Sum(i => least[i]) > available + RoundingError)
+        {
+            var last = shown.FindLastIndex(i => !items[i].IsSelected);
+            if (last == -1)
+            {
+                break;
+            }
+
+            shown.RemoveAt(last);
+            available = request.AvailableWidth - request.ListButtonWidth;
+        }
+
+        var shownItems = shown.ConvertAll(i => items[i]);
+        var widths = shown.ConvertAll(i => desired[i]);
+        var deficit = this.ShrinkWidest(widths, shown.ConvertAll(i => least[i]), widths.Sum() - available, shownItems, areSelected: false);
+
+        // Without room for one whole name, that name gets what there is.
+        var nothing = shown.ConvertAll(_ => 0.0);
+        deficit = this.ShrinkWidest(widths, nothing, deficit, shownItems, areSelected: true);
+        _ = this.ShrinkWidest(widths, nothing, deficit, shownItems, areSelected: false);
+
+        var outputs = items.Select((item, i) => shown.IndexOf(i) is var place and not -1
+            ? new LayoutPerItemOutput(item.Index, widths[place], IsPinned: false)
+            : new LayoutPerItemOutput(item.Index, 0, IsPinned: false, IsListed: true));
+        return (outputs.ToList(), widths.Sum(), false);
     }
 
     private void BuildDesiredAndMinWidths(List<LayoutPerItemInput> regularItems, out List<double> desiredWidths, out List<double> minWidths)
@@ -199,38 +245,44 @@ public partial class TabStripLayoutManager : ITabStripLayoutManager
         return false;
     }
 
-    private (List<double> currentWidths, double finalSum) ShrinkToFit(List<double> desiredWidths, List<double> minWidths, double availableWidth, List<LayoutPerItemInput> regularItems)
+    // The selected tab is the one that people look for, so it gives up its width last.
+    private (List<double> CurrentWidths, double FinalSum) ShrinkToFit(List<double> desiredWidths, List<double> minWidths, double availableWidth, List<LayoutPerItemInput> regularItems)
     {
         var currentWidths = new List<double>(desiredWidths);
-        var remainingIndices = Enumerable.Range(0, regularItems.Count).ToList();
-
         var deficit = desiredWidths.Sum() - availableWidth;
         this.LogShrinkingNeeded(deficit);
 
-        while (deficit > 0 && remainingIndices.Count > 0)
-        {
-            var shrinkPerItem = deficit / remainingIndices.Count;
-            var newRemaining = new List<int>();
+        deficit = this.ShrinkWidest(currentWidths, minWidths, deficit, regularItems, areSelected: false);
+        _ = this.ShrinkWidest(currentWidths, minWidths, deficit, regularItems, areSelected: true);
 
-            foreach (var idx in remainingIndices)
+        return (currentWidths, currentWidths.Sum());
+    }
+
+    // Takes from the widest tabs until they are as narrow as the next ones, and then from all of these. A short name stays whole
+    // as long as a longer one can give. Returns what is still missing.
+    private double ShrinkWidest(List<double> widths, List<double> minWidths, double deficit, List<LayoutPerItemInput> items, bool areSelected)
+    {
+        var shrinkable = Enumerable.Range(0, items.Count).Where(i => items[i].IsSelected == areSelected && widths[i] > minWidths[i]).ToList();
+        while (deficit > 0 && shrinkable.Count > 0)
+        {
+            var widest = shrinkable.Max(i => widths[i]);
+            var group = shrinkable.Where(i => widths[i] >= widest).ToList();
+            var next = shrinkable.Where(i => widths[i] < widest).Select(i => widths[i]).DefaultIfEmpty(0).Max();
+            var limit = Math.Max(next, group.Max(i => minWidths[i]));
+
+            var evenWidth = widest - (deficit / group.Count);
+            var newWidth = Math.Max(limit, evenWidth);
+            foreach (var i in group)
             {
-                var newWidth = currentWidths[idx] - shrinkPerItem;
-                var clamped = Math.Max(minWidths[idx], newWidth);
-                this.LogShrinkStep(regularItems[idx].Index, currentWidths[idx], shrinkPerItem, newWidth, clamped);
-                currentWidths[idx] = clamped;
-                if (clamped > minWidths[idx])
-                {
-                    newRemaining.Add(idx);
-                }
+                this.LogShrinkStep(items[i].Index, widths[i], widest - newWidth, evenWidth, newWidth);
+                widths[i] = newWidth;
             }
 
-            var newSum = currentWidths.Sum();
-            deficit = Math.Max(0, newSum - availableWidth);
-            this.LogAfterShrink(newSum, deficit, newRemaining.Count);
-            remainingIndices = newRemaining;
+            deficit = evenWidth >= limit ? 0 : deficit - ((widest - newWidth) * group.Count);
+            _ = shrinkable.RemoveAll(i => widths[i] <= minWidths[i]);
+            this.LogAfterShrink(widths.Sum(), deficit, shrinkable.Count);
         }
 
-        var finalSum = currentWidths.Sum();
-        return (currentWidths, finalSum);
+        return deficit;
     }
 }

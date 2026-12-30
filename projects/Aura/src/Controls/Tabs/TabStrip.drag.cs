@@ -10,16 +10,17 @@ using Windows.Foundation;
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///    Partial class containing drag-and-drop lifecycle implementation for TabStrip.
 ///    This file handles pointer tracking, threshold-based drag initiation, and coordinator
 ///    event subscriptions for managing the visual overlay during drag operations.
-/// </summary>
+/// </content>
 public partial class TabStrip
 {
     private SpatialPoint<ElementSpace> dragStartPoint; // Pointer position at initial press
     private TabStripItem? draggedItem; // Item being considered for drag
     private Point? hotspotOffsets; // Offset from pointer to top-left of dragged item at press time
+    private bool isRegistered; // Whether the coordinator knows this strip
 
     /// <summary>
     ///     Gets a value indicating whether a drag operation is engaged for an item and awaiting
@@ -260,6 +261,9 @@ public partial class TabStrip
         this.SelectedItem = tabItem;
         this.LogSelectionCleared();
 
+        // The drag begins with the widths that the tabs have now that this one is selected.
+        this.RecalculateAndApplyTabWidths();
+
         // Mark the visualItem as dragging
         visualItem.IsDragging = true;
 
@@ -327,24 +331,36 @@ public partial class TabStrip
     ///     with the coordinator.
     /// </summary>
     /// <param name="oldCoordinator">The previous coordinator, if any.</param>
-    /// <param name="newCoordinator">The new coordinator, if any.</param>
-    private void OnDragCoordinatorChanged(ITabDragCoordinator? oldCoordinator, ITabDragCoordinator? newCoordinator)
+    private void OnDragCoordinatorChanged(ITabDragCoordinator? oldCoordinator)
     {
         this.AssertUIThread();
 
-        // Unregister from old coordinator
-        if (oldCoordinator != null)
+        this.UnregisterFromCoordinator(oldCoordinator);
+        this.RegisterWithCoordinator();
+    }
+
+    private void RegisterWithCoordinator()
+    {
+        if (this.isRegistered || this.DragCoordinator is not { } coordinator)
         {
-            oldCoordinator.UnregisterTabStrip(this);
-            this.LogCoordinatorUnsubscribed();
+            return;
         }
 
-        // Register with new coordinator
-        if (newCoordinator != null)
+        coordinator.RegisterTabStrip(this);
+        this.isRegistered = true;
+        this.LogCoordinatorSubscribed();
+    }
+
+    private void UnregisterFromCoordinator(ITabDragCoordinator? coordinator)
+    {
+        if (!this.isRegistered || coordinator is null)
         {
-            newCoordinator.RegisterTabStrip(this);
-            this.LogCoordinatorSubscribed();
+            return;
         }
+
+        coordinator.UnregisterTabStrip(this);
+        this.isRegistered = false;
+        this.LogCoordinatorUnsubscribed();
     }
 
     /// <summary>

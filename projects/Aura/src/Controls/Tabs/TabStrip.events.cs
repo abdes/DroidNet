@@ -6,10 +6,10 @@ namespace DroidNet.Aura.Controls;
 
 #pragma warning disable CS0067 // Event is never used
 
-/// <summary>
+/// <content>
 ///     A lightweight, reusable tab strip control for WinUI 3 that displays a dynamic row of tabs
 ///     and raises events or executes commands when tabs are invoked, selected, or closed.
-/// </summary>
+/// </content>
 public partial class TabStrip
 {
     /// <summary>

@@ -75,7 +75,7 @@ Key public interfaces and types include:
   decoration/metadata.
 - **`ToolWindow`** (`src/ToolWindow.xaml`) — The window for a tool: a thin title
   bar with a title and a close button, and the view that the application gives
-  it.
+  it. The view can also have the bar for itself, up to the close button.
 - **`WindowContext`** (`WindowContext.cs`) — Lightweight, observable container
   for window metadata and state (Id, Window instance, Category, Decorations,
   MenuSource, activation timestamps).
@@ -475,6 +475,9 @@ Key public interfaces and types include:
 - **`TabWidthPolicy`** (`src/Controls/Tabs/TabWidthPolicy.cs`) — Enum defining
   policies to control tab width behavior (e.g., preferred width, max width,
   compact/overflow behavior).
+- **`TabOverflow`** (`src/Controls/Tabs/TabOverflow.cs`) — What happens to the
+  tabs that have no room: they scroll, which is the default, or a button after
+  the others lists them.
 - **`AppIcon`** (`src/Controls/AppIcon/AppIcon.cs`) — Small control used to
   surface application icons in templates (internal for now; planned to expose
   system menu integration).

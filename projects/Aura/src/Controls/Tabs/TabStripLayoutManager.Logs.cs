@@ -7,9 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///     Implementation of the TabStrip layout manager.
-/// </summary>
+/// </content>
 public partial class TabStripLayoutManager
 {
     [LoggerMessage(

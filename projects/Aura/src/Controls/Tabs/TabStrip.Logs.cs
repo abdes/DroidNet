@@ -13,10 +13,10 @@ using Windows.Foundation;
 
 namespace DroidNet.Aura.Controls;
 
-/// <summary>
+/// <content>
 ///     A lightweight, reusable tab strip control for WinUI 3 that displays a dynamic row of tabs
 ///     and raises events or executes commands when tabs are invoked, selected, or closed.
-/// </summary>
+/// </content>
 public partial class TabStrip
 {
     [LoggerMessage(

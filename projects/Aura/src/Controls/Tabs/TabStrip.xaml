@@ -121,6 +121,21 @@
                                     FontSize="10"
                                     Visibility="Collapsed" />
                             </Border>
+
+                            <!--  Lists the tabs that have no room. The code behind puts it after the others.  -->
+                            <Button
+                                x:Name="PartListButton"
+                                Width="22"
+                                Height="20"
+                                Padding="0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                CornerRadius="3"
+                                Visibility="Collapsed">
+                                <FontIcon FontSize="8" Glyph="&#xE70D;" />
+                            </Button>
                         </Grid>
                     </Grid>
                 </ControlTemplate>

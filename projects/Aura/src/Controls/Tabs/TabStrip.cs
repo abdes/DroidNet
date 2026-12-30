@@ -19,6 +19,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace DroidNet.Aura.Controls;
 
@@ -29,7 +30,8 @@ namespace DroidNet.Aura.Controls;
 [TemplatePart(Name = PartPinnedItemsRepeaterName, Type = typeof(ItemsRepeater))]
 [TemplatePart(Name = PartRegularItemsRepeaterName, Type = typeof(ItemsRepeater))]
 [TemplatePart(Name = PartScrollHostName, Type = typeof(ScrollViewer))]
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Dispatcher-backed proxy fields are disposed in the Unloaded handler to align with control lifetime.")]
+[TemplatePart(Name = PartListButtonName, Type = typeof(Button))]
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The dispatcher-backed proxies only connect parts of this control, and go with it.")]
 public partial class TabStrip : Control, ITabStrip
 {
     /// <summary>Logical name of the template part that hosts the control root grid.</summary>
@@ -50,7 +52,14 @@ public partial class TabStrip : Control, ITabStrip
     /// <summary>Logical name of the template part that supplies horizontal scrolling.</summary>
     public const string PartScrollHostName = "PartScrollHost";
 
+    /// <summary>Logical name of the template part for the button that lists the tabs without room.</summary>
+    public const string PartListButtonName = "PartListButton";
+
     private const double ScrollEpsilon = 1.0;
+    private const double FilledTabSpacing = 4;
+
+    // What is left free of the row, so that rounded widths never add up to more than it.
+    private const double RoundingRoom = 1;
 
     private readonly List<RealizedItemInfo> realizedItems = [];
 
@@ -59,10 +68,10 @@ public partial class TabStrip : Control, ITabStrip
     // to ItemsRepeater.ElementPrepared (avoids duplicate handlers and races).
     private readonly Dictionary<Guid, TaskCompletionSource<FrameworkElement?>> pendingRealizations = [];
 
-    private ExternalInsertInfo? pendingExternalInsert;
+    private readonly DispatcherCollectionProxy<TabItem> pinnedProxy;
+    private readonly DispatcherCollectionProxy<TabItem> regularProxy;
 
-    private DispatcherCollectionProxy<TabItem>? pinnedProxy;
-    private DispatcherCollectionProxy<TabItem>? regularProxy;
+    private ExternalInsertInfo? pendingExternalInsert;
 
     // Suppress handling when we programmatically move/modify the Items collection to avoid reentrancy
     private bool suppressCollectionChangeHandling;
@@ -80,7 +89,7 @@ public partial class TabStrip : Control, ITabStrip
     // widths to containers as they are prepared (prevents visual flicker).
     private LayoutResult? lastLayoutResult;
 
-    // Stored pointer event handlers for proper cleanup
+    // The pointer event handlers, once they are installed
     private PointerEventHandler? pointerPressedHandler;
     private PointerEventHandler? pointerMovedHandler;
     private PointerEventHandler? pointerReleasedHandler;
@@ -148,8 +157,11 @@ public partial class TabStrip : Control, ITabStrip
         this.LayoutManager.Policy = this.TabWidthPolicy;
         this.LayoutManager.LoggerFactory = this.LoggerFactory;
 
-        // Handle Unloaded to dispose of disposable fields
+        // A strip takes part in drags only while it is loaded. It can be unloaded and loaded again many times, when the
+        // application moves it to another place.
+        this.Loaded += this.TabStrip_Loaded;
         this.Unloaded += this.TabStrip_Unloaded;
+        this.LayoutUpdated += (_, _) => this.UpdateSelectedTabBounds();
     }
 
     /// <inheritdoc/>
@@ -169,17 +181,17 @@ public partial class TabStrip : Control, ITabStrip
     [SuppressMessage("Style", "IDE0305:Simplify collection initialization", Justification = "more clear like this")]
     public IReadOnlyList<TabStripItemSnapshot> TakeSnapshot()
         => this.realizedItems
-            .Where(info => !info.IsPinned)
+            .Where(info => !info.IsPinned && info.Element.Visibility == Visibility.Visible)
             .Select(info =>
             {
                 this.LogRealizedElement(info.Index, info.Element.Tag?.ToString() ?? "null");
-                var point = info.Element.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0));
+                var point = info.Element.TransformToVisual(this).TransformPoint(new Point(0, 0));
                 var tabItem = (info.Element as Grid)?.DataContext as TabItem;
                 return new TabStripItemSnapshot
                 {
                     ContentId = tabItem?.ContentId ?? Guid.Empty,
                     ItemIndex = info.Index,
-                    LayoutOrigin = info.Element.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0)).AsElement(),
+                    LayoutOrigin = info.Element.TransformToVisual(this).TransformPoint(new Point(0, 0)).AsElement(),
                     Width = info.Element.RenderSize.Width,
                     Container = info.Element,
                 };
@@ -213,6 +225,7 @@ public partial class TabStrip : Control, ITabStrip
                 if (tabItem.ContentId == contentId)
                 {
                     ApplyTranslateToContainer(offsetX, info.Element);
+                    this.UpdateSelectedTabBounds();
                     return;
                 }
             }
@@ -523,6 +536,8 @@ public partial class TabStrip : Control, ITabStrip
         this.InitializePinnedItemsRepeaterPart();
         this.InitializeRegularItemsRepeaterPart();
         this.InitializeScrollHostPart();
+        this.InitializeListButtonPart();
+        this.ApplyTabSpacing();
 
         // Wire up drag detection after template is applied
         this.InstallDragPointerHandlers();
@@ -552,15 +567,7 @@ public partial class TabStrip : Control, ITabStrip
     {
         if (sender is FrameworkElement fe && fe.DataContext is TabItem ti)
         {
-            // Invoke command if present
-            ti.Command?.Execute(ti.CommandParameter);
-
-            // Select the tab (centralized logic)
-            this.SelectedItem = ti;  // This triggers OnSelectedItemChanged
-
-            // Raise TabInvoked event
-            this.TabActivated?.Invoke(this, new TabActivatedEventArgs { Item = ti, Index = this.SelectedIndex, Parameter = ti.CommandParameter });
-            this.LogTabInvoked(ti);
+            this.ActivateTab(ti);
         }
     }
 
@@ -606,6 +613,19 @@ public partial class TabStrip : Control, ITabStrip
     /// </param>
     protected virtual void HandleTabCloseRequest(object? sender, TabCloseRequestedEventArgs e)
         => this.TabCloseRequested?.Invoke(this, e);
+
+    private void ActivateTab(TabItem ti)
+    {
+        // Invoke command if present
+        ti.Command?.Execute(ti.CommandParameter);
+
+        // Select the tab (centralized logic)
+        this.SelectedItem = ti;  // This triggers OnSelectedItemChanged
+
+        // Raise TabInvoked event
+        this.TabActivated?.Invoke(this, new TabActivatedEventArgs { Item = ti, Index = this.SelectedIndex, Parameter = ti.CommandParameter });
+        this.LogTabInvoked(ti);
+    }
 
     private ExternalInsertScope EnterExternalInsertScope(int index, Guid contentId)
     {
@@ -801,10 +821,12 @@ public partial class TabStrip : Control, ITabStrip
         ArgumentNullException.ThrowIfNull(e);
         this.AssertUIThread();
 
-        // Get pointer position in LOGICAL screen coordinates (desktop-relative DIPs)
-        var point = e.GetCurrentPoint(relativeTo: null).Position.AsScreen();
+        // The position is relative to the window, and the coordinator needs it on the screen. Without a drag nobody asks for it.
+        var position = e.GetCurrentPoint(relativeTo: null).Position.AsWindow();
+        var point = this.IsDragOngoing
+            ? new SpatialMapper(Win32Interop.GetWindowFromWindowId(this.WindowId)).ToScreen(position)
+            : default;
         e.Handled = this.HandlePointerReleased(point);
-
         this.hotspotOffsets = null;
         this.ReleasePointerCapture(e.Pointer);
     }
@@ -933,6 +955,7 @@ public partial class TabStrip : Control, ITabStrip
         ti.IsSelected = ReferenceEquals(this.SelectedItem, ti); // exact reference match
         tsi.LoggerFactory = this.LoggerFactory;
         tsi.IsCompact = this.TabWidthPolicy == TabWidthPolicy.Compact && !pinned;
+        this.ApplyLookTo(tsi);
 
         // Ensure TabStripItem.MinWidth is clamped to TabStrip.MaxItemWidth per spec.
         var effectiveMin = Math.Min(tsi.MinWidth, this.MaxItemWidth);
@@ -1021,6 +1044,58 @@ public partial class TabStrip : Control, ITabStrip
         }
     }
 
+    // The tabs that are prepared later get the same when they are.
+    private void ApplyItemLook()
+    {
+        foreach (var tsi in this.realizedItems.Select(info => info.Element).OfType<Grid>().SelectMany(grid => grid.Children.OfType<TabStripItem>()))
+        {
+            this.ApplyLookTo(tsi);
+        }
+
+        this.ApplyTabSpacing();
+        this.RecalculateAndApplyTabWidths();
+    }
+
+    private void ApplyLookTo(TabStripItem tsi)
+    {
+        tsi.TabSize = this.TabSize;
+        tsi.TabLook = this.TabLook;
+        tsi.ShowsButtons = this.ShowsTabButtons;
+        tsi.IsStripInUse = this.IsInUse;
+    }
+
+    // Tabs without a background touch each other, and the first one begins where the strip does.
+    private void ApplyTabSpacing()
+    {
+        var spacing = this.TabLook == TabLook.Plain ? 0 : FilledTabSpacing;
+        _ = this.rootGrid?.ColumnSpacing = spacing;
+        foreach (var layout in new[] { this.pinnedItemsRepeater?.Layout, this.regularItemsRepeater?.Layout }.OfType<StackLayout>())
+        {
+            layout.Spacing = spacing;
+        }
+    }
+
+    private void UpdateSelectedTabBounds()
+    {
+        var bounds = default(Rect);
+        var element = this.realizedItems.Find(info => ReferenceEquals(info.Element.DataContext, this.SelectedItem)).Element;
+        if (this.SelectedItem is not null && element is { IsLoaded: true })
+        {
+            var tab = element.TransformToVisual(this).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            var left = Math.Max(tab.Left, 0);
+            var right = Math.Min(tab.Right, this.ActualWidth);
+            if (right > left)
+            {
+                bounds = new Rect(left, tab.Top, right - left, tab.Height);
+            }
+        }
+
+        if (this.SelectedTabBounds != bounds)
+        {
+            this.SelectedTabBounds = bounds;
+        }
+    }
+
     /// <summary>
     ///    If a cached authoritative layout result is available, apply the stored width and compact
     ///    state to the prepared container. Helps with reducing flicker and jumpy layout.
@@ -1035,7 +1110,7 @@ public partial class TabStrip : Control, ITabStrip
         var idx = this.Items.IndexOf(ti);
         foreach (var outItem in this.lastLayoutResult.Items)
         {
-            if (outItem.Index != idx)
+            if (outItem.Index != idx || outItem.IsListed)
             {
                 continue;
             }
@@ -1056,28 +1131,17 @@ public partial class TabStrip : Control, ITabStrip
         }
     }
 
+    private void TabStrip_Loaded(object? sender, RoutedEventArgs e) => this.RegisterWithCoordinator();
+
     private void TabStrip_Unloaded(object? sender, RoutedEventArgs e)
     {
-        // Unsubscribe immediately and dispose proxies so we do not hold onto
-        // event handlers or dispatcher closures longer than necessary.
-        this.Unloaded -= this.TabStrip_Unloaded;
-
-        // Uninstall drag detection handlers
-        this.UninstallDragPointerHandlers();
-
-        this.pinnedProxy?.Dispose();
-        this.pinnedProxy = null;
-        this.regularProxy?.Dispose();
-        this.regularProxy = null;
-
-        // Unregister from drag coordinator if present
-        if (this.DragCoordinator is { } coordinator)
+        // This is told later, and the strip can be in another place by then.
+        if (this.IsLoaded)
         {
-            coordinator.UnregisterTabStrip(this);
-            this.LogCoordinatorUnsubscribed();
+            return;
         }
 
-        // Log unloading for troubleshooting
+        this.UnregisterFromCoordinator(this.DragCoordinator);
         this.LogUnloaded();
     }
 
@@ -1086,7 +1150,12 @@ public partial class TabStrip : Control, ITabStrip
         // Wire up preview (tunneling) pointer events for drag detection after template is applied.
         // Using tunneling events with handledEventsToo: true ensures we receive pointer events
         // even when TabStripItem children handle them, allowing us to detect drag gestures.
-        // Store handlers as fields for proper cleanup in Unloaded.
+        // The template can be applied again, and each handler is added once.
+        if (this.pointerPressedHandler is not null)
+        {
+            return;
+        }
+
         this.pointerPressedHandler = new PointerEventHandler(this.OnPreviewPointerPressed);
         this.pointerMovedHandler = new PointerEventHandler(this.OnPreviewPointerMoved);
         this.pointerReleasedHandler = new PointerEventHandler(this.OnPreviewPointerReleased);
@@ -1094,28 +1163,6 @@ public partial class TabStrip : Control, ITabStrip
         this.AddHandler(PointerPressedEvent, this.pointerPressedHandler, handledEventsToo: true);
         this.AddHandler(PointerMovedEvent, this.pointerMovedHandler, handledEventsToo: true);
         this.AddHandler(PointerReleasedEvent, this.pointerReleasedHandler, handledEventsToo: true);
-    }
-
-    private void UninstallDragPointerHandlers()
-    {
-        // Remove pointer event handlers that were installed in OnApplyTemplate
-        if (this.pointerPressedHandler is not null)
-        {
-            this.RemoveHandler(PointerPressedEvent, this.pointerPressedHandler);
-            this.pointerPressedHandler = null;
-        }
-
-        if (this.pointerMovedHandler is not null)
-        {
-            this.RemoveHandler(PointerMovedEvent, this.pointerMovedHandler);
-            this.pointerMovedHandler = null;
-        }
-
-        if (this.pointerReleasedHandler is not null)
-        {
-            this.RemoveHandler(PointerReleasedEvent, this.pointerReleasedHandler);
-            this.pointerReleasedHandler = null;
-        }
     }
 
     private void OnScrollOnWheelChanged(bool newValue)
@@ -1149,6 +1196,13 @@ public partial class TabStrip : Control, ITabStrip
         var newIndex = newItem is not null && items is not null ? items.IndexOf(newItem) : -1;
 
         this.NotifySelectionChanged(oldItem, newItem, oldIndex, newIndex);
+        this.UpdateSelectedTabBounds();
+
+        if (this.TabWidthPolicy == TabWidthPolicy.Compact)
+        {
+            // The selected tab has more right to its width. Later, because items may be on their way in or out.
+            _ = this.DispatcherQueue.TryEnqueue(this.RecalculateAndApplyTabWidths);
+        }
     }
 
     private bool TryEnforceSelectionInvariant(TabItem? oldItem, TabItem? newItem)
@@ -1268,7 +1322,10 @@ public partial class TabStrip : Control, ITabStrip
         => this.HandleOverflowRightClick();
 
     private void OnScrollHostViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
-        => this.UpdateOverflowButtonVisibility();
+    {
+        this.UpdateOverflowButtonVisibility();
+        this.UpdateSelectedTabBounds();
+    }
 
     private void OnScrollHostPointerWheelChanged(object? sender, PointerRoutedEventArgs e)
     {
@@ -1291,8 +1348,8 @@ public partial class TabStrip : Control, ITabStrip
             return;
         }
 
-        var canScrollLeft = this.scrollHost.HorizontalOffset > ScrollEpsilon;
-        var canScrollRight = this.scrollHost.HorizontalOffset < this.scrollHost.ScrollableWidth - ScrollEpsilon;
+        var canScrollLeft = !this.ListsTabs && this.scrollHost.HorizontalOffset > ScrollEpsilon;
+        var canScrollRight = !this.ListsTabs && this.scrollHost.HorizontalOffset < this.scrollHost.ScrollableWidth - ScrollEpsilon;
 
         _ = this.overflowLeftButton?.Visibility = canScrollLeft ? Visibility.Visible : Visibility.Collapsed;
         _ = this.overflowRightButton?.Visibility = canScrollRight ? Visibility.Visible : Visibility.Collapsed;
@@ -1316,6 +1373,9 @@ public partial class TabStrip : Control, ITabStrip
         var desiredWidths = this.MeasureDesiredWidthsForCompactPolicy(containers);
         var inputs = this.BuildLayoutInputs(containers, desiredWidths);
         var result = this.ComputeLayout(inputs);
+        this.LeastWidth = this.ListsTabs
+            ? inputs.Max(input => input.DesiredWidth) + (inputs.Count > 1 ? this.listButton.Width : 0) + RoundingRoom
+            : 0;
 
         // Cache the computed layout so newly prepared containers can apply the
         // authoritative width immediately and avoid visual flicker.
@@ -1407,10 +1467,10 @@ public partial class TabStrip : Control, ITabStrip
         this.UpdateLayout();
     }
 
-    private Dictionary<TabStripItem, double> MeasureDesiredWidthsForCompactPolicy(Dictionary<int, TabStripItem> containers)
+    private Dictionary<TabStripItem, (double Whole, double Readable)> MeasureDesiredWidthsForCompactPolicy(Dictionary<int, TabStripItem> containers)
     {
         // Measure desired widths only used for Compact policy
-        var desiredWidths = new Dictionary<TabStripItem, double>();
+        var desiredWidths = new Dictionary<TabStripItem, (double Whole, double Readable)>();
         if (this.TabWidthPolicy != TabWidthPolicy.Compact)
         {
             this.LogMeasurePolicyNotCompact();
@@ -1419,6 +1479,9 @@ public partial class TabStrip : Control, ITabStrip
 
         foreach (var tsi in containers.Values)
         {
+            // A tab in the list is measured as one in the row
+            SetListed(tsi, isListed: false);
+
             // Save and clear width constraints to measure natural content width
             var origWidth = tsi.ReadLocalValue(WidthProperty);
             var origMax = tsi.ReadLocalValue(MaxWidthProperty);
@@ -1427,12 +1490,11 @@ public partial class TabStrip : Control, ITabStrip
             tsi.ClearValue(MaxWidthProperty);
             tsi.ClearValue(MinWidthProperty);
 
-            tsi.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            var desired = tsi.DesiredSize.Width;
+            var (whole, readable) = tsi.MeasureWidths();
             var effectiveMin = Math.Min(tsi.MinWidth, this.MaxItemWidth);
 
             // Intentionally do not log per-item measurements to avoid noisy output
-            desiredWidths[tsi] = Math.Min(this.MaxItemWidth, Math.Max(effectiveMin, desired));
+            desiredWidths[tsi] = (Math.Min(this.MaxItemWidth, Math.Max(effectiveMin, whole)), readable);
 
             // Restore original values
             if (origWidth != DependencyProperty.UnsetValue)
@@ -1456,7 +1518,7 @@ public partial class TabStrip : Control, ITabStrip
         return desiredWidths;
     }
 
-    private List<LayoutPerItemInput> BuildLayoutInputs(Dictionary<int, TabStripItem> containers, Dictionary<TabStripItem, double> desiredWidths)
+    private List<LayoutPerItemInput> BuildLayoutInputs(Dictionary<int, TabStripItem> containers, Dictionary<TabStripItem, (double Whole, double Readable)> desiredWidths)
     {
         var inputs = new List<LayoutPerItemInput>();
         foreach (var kvp in containers)
@@ -1466,8 +1528,11 @@ public partial class TabStrip : Control, ITabStrip
             var ti = (TabItem)tsi.DataContext;
             var isPinned = ti.IsPinned;
             var effectiveMin = Math.Min(tsi.MinWidth, this.MaxItemWidth);
-            var desired = desiredWidths.TryGetValue(tsi, out var d) ? d : effectiveMin;
-            inputs.Add(new LayoutPerItemInput(index, isPinned, effectiveMin, desired));
+            var (desired, readable) = desiredWidths.TryGetValue(tsi, out var d) ? d : (effectiveMin, effectiveMin);
+
+            // The tab in people's hand is selected too, and needs its place in the row.
+            var isSelected = ReferenceEquals(ti, this.SelectedItem) || tsi.IsDragging;
+            inputs.Add(new LayoutPerItemInput(index, isPinned, this.ListsTabs ? readable : effectiveMin, desired, isSelected));
         }
 
         this.LogBuildLayoutInputs(inputs.Count);
@@ -1485,8 +1550,6 @@ public partial class TabStrip : Control, ITabStrip
         // The StackLayout for ItemsRepeater may have a variable Spacing; read it at runtime
         // We do NOT subtract overflow button widths, as they are overlaid
         // We do NOT subtract vertical scrollbar width, as vertical scroll is disabled
-        // Add a small fudge factor to avoid rounding errors
-        const double fudge = 1.0;
 
         // Always try to subtract tab spacing if we have a StackLayout and more than one tab
         var stackLayout = this.regularItemsRepeater?.Layout as StackLayout;
@@ -1499,10 +1562,11 @@ public partial class TabStrip : Control, ITabStrip
             // Subtract tab spacing from available width for layout calculations
         }
 
-        availableWidth = Math.Max(0, availableWidth - fudge);
+        availableWidth = Math.Max(0, availableWidth - RoundingRoom);
         this.LogComputeLayout(availableWidth, inputs.Count);
 
-        var request = new LayoutRequest(availableWidth, inputs);
+        this.LayoutManager.Overflow = this.ListsTabs ? TabOverflow.List : TabOverflow.Scroll;
+        var request = new LayoutRequest(availableWidth, inputs, this.listButton?.Width ?? 0);
         var result = this.LayoutManager.ComputeLayout(request);
 
         return result;
@@ -1519,7 +1583,13 @@ public partial class TabStrip : Control, ITabStrip
                 continue;
             }
 
-            container.MinWidth = Math.Min(container.MinWidth, this.MaxItemWidth);
+            SetListed(container, output.IsListed);
+            if (output.IsListed)
+            {
+                continue;
+            }
+
+            container.MinWidth = this.ListsTabs ? 0 : Math.Min(container.MinWidth, this.MaxItemWidth);
 
             if (this.TabWidthPolicy == TabWidthPolicy.Equal)
             {
@@ -1545,6 +1615,8 @@ public partial class TabStrip : Control, ITabStrip
 
             container.IsCompact = this.TabWidthPolicy == TabWidthPolicy.Compact && !output.IsPinned;
         }
+
+        this.UpdateListButton(result);
 
         // Force ItemsRepeater to re-measure after widths are set, to avoid oversizing
         if (this.regularItemsRepeater != null)
@@ -1586,11 +1658,9 @@ public partial class TabStrip : Control, ITabStrip
         }
 
         // After any collection change, refresh the realized item indices cache to keep it synchronized
-        // with the actual collection. This handles Add/Remove/Reset/Move operations in one place.
-        if (!this.suppressCollectionChangeHandling)
-        {
-            this.RefreshAllRealizedItemIndices();
-        }
+        // with the actual collection. This handles Add/Remove/Reset/Move operations in one place, also
+        // those that the strip makes itself and handles in no other way.
+        this.RefreshAllRealizedItemIndices();
 
         if (!this.suppressCollectionChangeHandling && items?.Count > 0 && this.SelectedItem is null)
         {
@@ -1598,6 +1668,11 @@ public partial class TabStrip : Control, ITabStrip
         }
 
         _ = this.DispatcherQueue.TryEnqueue(this.UpdateOverflowButtonVisibility);
+        if (this.ListsTabs)
+        {
+            // A tab that left can make room for one of the list.
+            _ = this.DispatcherQueue.TryEnqueue(this.RecalculateAndApplyTabWidths);
+        }
     }
 
     // Handle additions: compute desired index, log, and defer move/selection to the dispatcher
