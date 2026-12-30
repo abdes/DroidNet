@@ -16,6 +16,7 @@
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/ActionState.h>
 #include <Oxygen/Input/ActionValue.h>
@@ -34,6 +35,9 @@ struct MouseState {
   std::optional<SubPixelPosition> position;
   //! Whether a UI layer over the scene takes what the mouse does.
   bool is_over_ui { false };
+  //! What lies under the mouse: the line from the camera through that point of
+  //! the picture. Nothing when the mouse is outside the picture.
+  std::optional<Ray> ray;
 };
 
 //! Consolidated input snapshot capturing all frame activity
@@ -60,6 +64,24 @@ public:
   */
   OXGN_NPUT_API explicit InputSnapshot(
     const std::vector<std::shared_ptr<Action>>& actions, MouseState mouse = {});
+
+  // -- For a tick -------------------------------------------------------------
+
+  //! Whether anything has become of an action in the time of this snapshot.
+  OXGN_NPUT_NDAPI auto HasEdges() const -> bool;
+
+  //! What a tick sees that comes after both: all that has happened in either,
+  //! and otherwise how it is in \p later.
+  /*!
+   What the player aimed at, and how long they have held a key, stay as they
+   were when it happened.
+  */
+  OXGN_NPUT_NDAPI static auto Join(const InputSnapshot& earlier,
+    const InputSnapshot& later) -> std::shared_ptr<const InputSnapshot>;
+
+  //! The same a moment later, when nothing new has happened.
+  OXGN_NPUT_NDAPI auto WithoutEdges() const
+    -> std::shared_ptr<const InputSnapshot>;
 
   // -- Action state queries ---------------------------------------------------
 

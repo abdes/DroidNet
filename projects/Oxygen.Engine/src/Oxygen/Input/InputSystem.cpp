@@ -26,6 +26,7 @@
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/AssetKey.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Input/Action.h>
 #include <Oxygen/Input/InputMappingContext.h>
 #include <Oxygen/Input/InputSnapshot.h>
@@ -54,6 +55,20 @@ constexpr std::string_view kCVarInputLogEvents = "nput.log_events";
   using oxygen::platform::input::KeyComponent;
   return oxygen::Is<oxygen::platform::KeyEvent>(event)
     && event.GetComponent<KeyComponent>().GetKeyInfo().IsRepeat();
+}
+
+//! What lies under the mouse in the picture that the player sees.
+[[nodiscard]] auto FindRay(const oxygen::engine::FrameContext& frame,
+  const oxygen::input::MouseState& mouse) -> std::optional<oxygen::Ray>
+{
+  const auto& picture = frame.GetMainPicture();
+  if (!mouse.position || !picture || !picture->sight) {
+    return std::nullopt;
+  }
+  return picture->FindPoint(*mouse.position)
+    .transform([&](const auto& point) -> oxygen::Ray {
+      return picture->sight->ScreenPointToRay(point);
+    });
 }
 
 [[nodiscard]] auto FindInputMappingContextEntry(
@@ -187,9 +202,7 @@ auto InputSystem::OnSessionEnd(observer_ptr<IAsyncEngine> /*engine*/) noexcept
     return std::ranges::find(baseline.actions, action)
       == baseline.actions.end();
   });
-  for (const auto& action : actions_) {
-    action->pending_fixed_triggers_ = 0U;
-  }
+  for_tick_.reset();
 }
 
 auto InputSystem::GetName() const noexcept -> std::string_view
@@ -259,9 +272,27 @@ auto InputSystem::OnInput(observer_ptr<FrameContext> context) -> co::Co<>
   }
 
   // Freeze this frame's input for the later phases.
+  mouse_.ray = FindRay(*context, mouse_);
   current_snapshot_ = std::make_shared<input::InputSnapshot>(actions_, mouse_);
   for (auto& action : actions_) {
     action->EndFrameTracking();
+  }
+
+  // What is done in a pause is for its menu, and no tick hears of it later.
+  if (!context->IsGamePaused()) {
+    for_tick_ = for_tick_ != nullptr && for_tick_->HasEdges()
+      ? input::InputSnapshot::Join(*for_tick_, *current_snapshot_)
+      : current_snapshot_;
+  }
+  co_return;
+}
+
+auto InputSystem::OnFixedSimulation(const observer_ptr<FrameContext> context)
+  -> co::Co<>
+{
+  context->SetTickInputSnapshot(for_tick_);
+  if (for_tick_ != nullptr && for_tick_->HasEdges()) {
+    for_tick_ = for_tick_->WithoutEdges();
   }
   co_return;
 }
@@ -413,10 +444,8 @@ void InputSystem::RemoveAction(const std::shared_ptr<Action>& action)
 
 void InputSystem::ClearAllActions()
 {
-  for (const auto& action : actions_) {
-    action->pending_fixed_triggers_ = 0U;
-  }
   actions_.clear();
+  for_tick_.reset();
 }
 
 auto InputSystem::GetActionByKey(const data::AssetKey& key) const

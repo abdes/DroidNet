@@ -100,6 +100,12 @@ auto FrameContext::SetInputSnapshot(
   atomic_input_snapshot_.store(std::move(inp), std::memory_order_release);
 }
 
+auto FrameContext::SetTickInputSnapshot(InputBlobPtr snapshot) noexcept -> void
+{
+  CHECK_F(engine_state_.current_phase == PhaseId::kFixedSimulation);
+  tick_input_snapshot_ = std::move(snapshot);
+}
+
 auto FrameContext::RegisterView(ViewContext view) noexcept -> ViewId
 {
   // Views may only be registered before the Snapshot phase (exclusive).
@@ -171,7 +177,7 @@ auto FrameContext::GetViewContext(ViewId id) const -> const ViewContext&
   return it->second;
 }
 
-auto FrameContext::SetMainPicture(std::optional<ViewPort> picture) noexcept
+auto FrameContext::SetMainPicture(std::optional<MainPicture> picture) noexcept
   -> void
 {
   // Like the views, it may only change before the Snapshot phase (exclusive).

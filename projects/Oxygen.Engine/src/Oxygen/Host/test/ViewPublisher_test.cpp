@@ -119,10 +119,13 @@ namespace {
     harbour.view.viewport.top_left_x = 40.0F;
     Publisher().Publish(
       Frame(), { .views = { MakeView(kMap), harbour }, .main = kHarbour });
-    EXPECT_EQ(Frame().GetMainPicture(), harbour.view.viewport);
+    const auto& picture = Frame().GetMainPicture();
+    ASSERT_TRUE(picture.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+    EXPECT_EQ(picture->place, harbour.view.viewport);
 
     Publisher().Publish(Frame(), { .views = { MakeView(kMap) } });
-    EXPECT_EQ(Frame().GetMainPicture(), std::nullopt);
+    EXPECT_FALSE(Frame().GetMainPicture().has_value());
   }
 
   //! A view that is not shown is drawn like the others.

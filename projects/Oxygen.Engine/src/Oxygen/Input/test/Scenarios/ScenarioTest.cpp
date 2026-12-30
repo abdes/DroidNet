@@ -39,10 +39,23 @@ auto ScenarioTest::Frame(const FrameTime dt) -> co::Co<>
   engine::ModuleTimingData timing;
   timing.game_delta_time = time::CanonicalDuration { dt.game };
   timing.physical_delta_time = time::CanonicalDuration { dt.physical };
+  timing.is_paused = dt.is_paused;
   Context()->SetModuleTimingData(
     timing, engine::internal::EngineTagFactory::Get());
   System().OnFrameStart(Context());
   co_await System().OnInput(Context());
+}
+
+auto ScenarioTest::Tick() -> co::Co<std::shared_ptr<const InputSnapshot>>
+{
+  using Tag = engine::internal::EngineTagFactory;
+  const auto phase = Context()->GetCurrentPhase();
+  Context()->SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+  co_await System().OnFixedSimulation(Context());
+  auto seen = std::static_pointer_cast<const InputSnapshot>(
+    Context()->GetInputSnapshot());
+  Context()->SetCurrentPhase(phase, Tag::Get());
+  co_return seen;
 }
 
 auto ScenarioTest::MakeAction(const std::string& name, ActionValueType type)

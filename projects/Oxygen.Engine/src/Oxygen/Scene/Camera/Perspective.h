@@ -13,11 +13,11 @@
 #include <Oxygen/Composition/Component.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/CameraAspectMode.h>
+#include <Oxygen/Core/Types/CameraSight.h>
 #include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Scene/Camera/CameraExposure.h>
 #include <Oxygen/Scene/Detail/CameraSettingsOwner.h>
-#include <Oxygen/Scene/Detail/CameraSight.h>
 #include <Oxygen/Scene/Detail/TransformComponent.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/api_export.h>
@@ -165,6 +165,10 @@ public:
     return GetSettings().viewport;
   }
 
+  //! What the camera sees in this picture, or in its part of it. An update must
+  //! have seen the node.
+  OXGN_SCN_NDAPI auto SightIn(const ViewPort& picture) const -> CameraSight;
+
   //! The ray from the near plane through a point of the picture, in pixels
   //! from the top left. The camera is where the last update has put it.
   OXGN_SCN_NDAPI auto ScreenPointToRay(
@@ -197,10 +201,6 @@ protected:
 
 private:
   [[nodiscard]] auto ResolveAspectRatio(const ViewPort& target) const -> float;
-
-  //! What the camera sees in this picture, or in its part of it.
-  [[nodiscard]] auto SightIn(const ViewPort& picture) const
-    -> detail::CameraSight;
 
   detail::TransformComponent* transform_ { nullptr };
 };

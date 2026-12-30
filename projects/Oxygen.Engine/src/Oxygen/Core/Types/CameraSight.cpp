@@ -13,10 +13,10 @@
 #include <glm/matrix.hpp>
 
 #include <Oxygen/Core/Constants.h>
+#include <Oxygen/Core/Types/CameraSight.h>
 #include <Oxygen/Core/Types/Ray.h>
-#include <Oxygen/Scene/Detail/CameraSight.h>
 
-namespace oxygen::scene::detail {
+namespace oxygen {
 
 auto CameraSight::ScreenPointToRay(const Vec2& point) const -> Ray
 {
@@ -59,4 +59,4 @@ auto CameraSight::WorldToScreen(const Vec3& position) const
   };
 }
 
-} // namespace oxygen::scene::detail
+} // namespace oxygen

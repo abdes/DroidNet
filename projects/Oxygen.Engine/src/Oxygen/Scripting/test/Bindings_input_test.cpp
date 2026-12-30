@@ -167,12 +167,17 @@ protected:
     auto frame = engine::FrameContext {};
     frame.SetScene(observer_ptr { scene_.get() });
     frame.SetCurrentPhase(core::PhaseId::kInput, Tag::Get());
-    frame.SetInputSnapshot(
-      std::make_shared<const oxygen::input::InputSnapshot>(actions_),
-      Tag::Get());
+    const auto seen
+      = std::make_shared<const oxygen::input::InputSnapshot>(actions_);
+    frame.SetInputSnapshot(seen, Tag::Get());
+    for_tick_ = for_tick_ != nullptr
+      ? oxygen::input::InputSnapshot::Join(*for_tick_, *seen)
+      : seen;
     auto loop = co::testing::TestEventLoop {};
     for (int step = 0; step < steps; ++step) {
       frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+      frame.SetTickInputSnapshot(for_tick_);
+      for_tick_ = for_tick_->WithoutEdges();
       co::Run(loop, module_.OnFixedSimulation(observer_ptr { &frame }));
       frame.SetCurrentPhase(core::PhaseId::kFixedSceneMutation, Tag::Get());
       co::Run(loop, module_.OnFixedSceneMutation(observer_ptr { &frame }));
@@ -217,6 +222,7 @@ private:
   ScriptingModule module_ { MakeModule() };
   std::shared_ptr<scene::Scene> scene_;
   std::vector<std::shared_ptr<Action>> actions_;
+  std::shared_ptr<const oxygen::input::InputSnapshot> for_tick_;
 };
 
 //! The ship turns by what the rudder says now. An action that no set of keys

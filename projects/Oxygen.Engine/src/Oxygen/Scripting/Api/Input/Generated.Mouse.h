@@ -31,6 +31,14 @@ inline constexpr auto kInputMouseGetPosition
       .comment = "Where the mouse is in the picture, in pixels from the top left, also when a user interface lies there. Nil when it is outside the picture.",
     };
 
+inline constexpr auto kInputMouseGetRay
+  = FunctionNames<For<const oxygen::scripting::api::input::Mouse &>(&oxygen::scripting::api::input::GetRay)> {
+      .name = "ray",
+      .full_name = "Mouse.ray",
+      .parameters = { "self" },
+      .comment = "What lies under the mouse: the line from the camera of the picture through that point. Nil when it is outside the picture. In the tick, it is where the player aimed when they clicked. So the rules of a game ask this, and never the camera, which belongs to whoever looks.",
+    };
+
 inline constexpr auto kInputMouseGetIsOverUi
   = FunctionNames<For<const oxygen::scripting::api::input::Mouse &>(&oxygen::scripting::api::input::GetIsOverUi)> {
       .name = "is_over_ui",
@@ -45,6 +53,7 @@ struct InputMouse {
   static constexpr auto kMembers = std::tuple {
     Constant<kInputMouse> {},
     Property<kInputMouseGetPosition> {},
+    Property<kInputMouseGetRay> {},
     Property<kInputMouseGetIsOverUi> {},
   };
 };

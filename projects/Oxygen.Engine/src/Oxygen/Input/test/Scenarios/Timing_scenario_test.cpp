@@ -23,6 +23,7 @@
 using oxygen::input::Action;
 using oxygen::input::ActionTriggerHold;
 using oxygen::input::ActionTriggerPressed;
+using oxygen::input::ActionTriggerReleased;
 using oxygen::input::ActionTriggerTap;
 using oxygen::input::ActionValueType;
 using oxygen::input::testing::ScenarioTest;
@@ -44,7 +45,8 @@ protected:
     co_await Frame();
     int impulses = 0;
     for (int step = 0; step < substeps; ++step) {
-      impulses += jump->ConsumeFixedStepTrigger() ? 1 : 0;
+      const auto seen = co_await Tick();
+      impulses += seen->DidActionTrigger(jump->GetAssetKey()) ? 1 : 0;
     }
     co_return impulses;
   }
@@ -150,9 +152,51 @@ NOLINT_TEST_F(TimingScenario, OnePressGivesExactlyOneFixedStepJump)
   });
 }
 
-//! Two presses in one rendered frame (a 30 fps frame, fast fingers) are two
-//! jumps for the fixed step, one per substep.
-NOLINT_TEST_F(TimingScenario, TwoPressesInOneFrameGiveTwoFixedStepJumps)
+//! A line is thrown further, the longer the key was held. The key is let go in
+//! a frame without a tick, and the next tick still knows how long it was.
+NOLINT_TEST_F(TimingScenario, TickKnowsHowLongAKeyWasHeld)
+{
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    auto line = MakeAction("Throw", ActionValueType::kBool);
+    auto ctx = MakeContext("gameplay", 0);
+    Map(*ctx, line, InputSlots::Space, Explicit<ActionTriggerReleased>());
+    const auto& key = line->GetAssetKey();
+
+    SendKeyEvent(Key::kSpace, ButtonState::kPressed);
+    co_await Frame();
+    co_await Tick();
+    co_await Frame();
+    co_await Frame();
+    SendKeyEvent(Key::kSpace, ButtonState::kReleased);
+    co_await Frame();
+    const auto held_for = line->GetElapsedTime();
+    co_await Frame();
+    const auto thrown = co_await Tick();
+
+    EXPECT_GT(held_for.get().count(), 0);
+    EXPECT_TRUE(thrown->DidActionTrigger(key));
+    EXPECT_EQ(thrown->GetActionElapsedTime(key), held_for);
+  });
+}
+
+//! While nothing happens, all ticks of a frame have the same snapshot. Whoever
+//! keeps them for later keeps one.
+NOLINT_TEST_F(TimingScenario, QuietTicksShareTheirInput)
+{
+  oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
+    MakeAction("Jump", ActionValueType::kBool);
+    co_await Frame();
+
+    const auto first = co_await Tick();
+    const auto second = co_await Tick();
+
+    EXPECT_NE(first, nullptr);
+    EXPECT_EQ(first, second);
+  });
+}
+
+//! What is pressed in a pause is for its menu, and no tick hears of it later.
+NOLINT_TEST_F(TimingScenario, NoTickHearsOfAPause)
 {
   oxygen::co::Run(Loop(), [&]() -> oxygen::co::Co<> {
     auto jump = MakeAction("Jump", ActionValueType::kBool);
@@ -160,12 +204,15 @@ NOLINT_TEST_F(TimingScenario, TwoPressesInOneFrameGiveTwoFixedStepJumps)
     Map(*ctx, jump, InputSlots::Space, Explicit<ActionTriggerPressed>());
 
     SendKeyEvent(Key::kSpace, ButtonState::kPressed);
+    co_await Frame(
+      { .game = kPaused, .physical = kFrame60, .is_paused = true });
     SendKeyEvent(Key::kSpace, ButtonState::kReleased);
-    SendKeyEvent(Key::kSpace, ButtonState::kPressed);
-    SendKeyEvent(Key::kSpace, ButtonState::kReleased);
-    EXPECT_EQ(co_await FrameWithFixedSteps(jump, 2), 2);
-    EXPECT_EQ(jump->GetPendingFixedStepTriggers(), 0U);
+    co_await Frame(
+      { .game = kPaused, .physical = kFrame60, .is_paused = true });
+    co_await Frame();
+    const auto after = co_await Tick();
+
+    EXPECT_FALSE(after->DidActionTrigger(jump->GetAssetKey()));
   });
 }
-
 } // namespace

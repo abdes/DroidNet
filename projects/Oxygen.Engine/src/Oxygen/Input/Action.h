@@ -184,24 +184,6 @@ public:
   //! observers tell this frame's transitions from a previous frame's.
   [[nodiscard]] auto GetFrameSerial() const noexcept { return frame_serial_; }
 
-  // -- Fixed-step consumption -------------------------------------------------
-
-  //! Consume one Triggered edge for a fixed-step consumer.
-  /*!
-   Every rising Triggered edge is latched until consumed, independently of the
-   per-frame edge window. A fixed-step simulation calls this once per substep:
-   one press yields exactly one `true`, whether the frame runs zero, one or
-   several substeps. Actions that trigger every frame while held (Down, Pulse)
-   latch one edge per frame in which they trigger.
-  */
-  OXGN_NPUT_NDAPI auto ConsumeFixedStepTrigger() -> bool;
-
-  //! Number of latched Triggered edges not yet consumed.
-  [[nodiscard]] auto GetPendingFixedStepTriggers() const noexcept
-  {
-    return pending_fixed_triggers_;
-  }
-
 private:
   friend class engine::InputSystem;
   friend class InputActionMapping;
@@ -258,7 +240,6 @@ private:
   std::vector<Contribution> contributions_;
   uint64_t frame_serial_ { 1 };
   bool triggered_this_activation_ { false };
-  uint32_t pending_fixed_triggers_ { 0 };
 };
 
 } // namespace oxygen::input

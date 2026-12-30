@@ -32,7 +32,7 @@ namespace {
 
   using Snapshot = std::shared_ptr<const oxygen::input::InputSnapshot>;
 
-  //! The input of the present frame, or null when it has none.
+  //! The input of the present tick or frame, or null when it has none.
   auto FindSnapshot(const EngineAccess& now) -> Snapshot
   {
     const auto frame = now.Frame();
@@ -66,10 +66,6 @@ namespace {
   auto HasHappened(const EngineAccess& now, const InputAction& action,
     const ActionEdge edge) -> bool
   {
-    // A frame can have no fixed step, or several.
-    if (const auto step = now.StepEdges(); step != nullptr) {
-      return step->Has(action.Key(), edge);
-    }
     const auto snapshot = FindSnapshot(now);
     return snapshot != nullptr
       && scripting::input::HasHappened(*snapshot, action.Key(), edge);

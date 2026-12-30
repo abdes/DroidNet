@@ -250,24 +250,11 @@ void Action::Recombine()
 void Action::RecordTransition(
   const ActionState from, const ActionState to, const ActionValue& value)
 {
-  if (!HasFlag(from, ActionState::kTriggered)
-    && HasFlag(to, ActionState::kTriggered)) {
-    ++pending_fixed_triggers_;
-  }
   frame_transitions_.push_back({
     .from_state = from,
     .to_state = to,
     .value_at_transition = value,
   });
-}
-
-auto Action::ConsumeFixedStepTrigger() -> bool
-{
-  if (pending_fixed_triggers_ == 0) {
-    return false;
-  }
-  --pending_fixed_triggers_;
-  return true;
 }
 
 // --- Convenience per-frame edge queries -------------------------------------

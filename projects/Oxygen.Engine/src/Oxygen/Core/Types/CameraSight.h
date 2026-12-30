@@ -11,8 +11,9 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Core/Types/ViewPort.h>
+#include <Oxygen/Core/api_export.h>
 
-namespace oxygen::scene::detail {
+namespace oxygen {
 
 //! What a camera sees, and where in the picture. It is the same for all kinds
 //! of cameras.
@@ -23,9 +24,9 @@ struct CameraSight {
   //! The part of the picture that the camera fills, in pixels.
   ViewPort area;
 
-  [[nodiscard]] auto ScreenPointToRay(const Vec2& point) const -> Ray;
-  [[nodiscard]] auto WorldToScreen(const Vec3& position) const
+  OXGN_CORE_NDAPI auto ScreenPointToRay(const Vec2& point) const -> Ray;
+  OXGN_CORE_NDAPI auto WorldToScreen(const Vec3& position) const
     -> std::optional<Vec3>;
 };
 
-} // namespace oxygen::scene::detail
+} // namespace oxygen

@@ -112,7 +112,7 @@ list(
   FILTER _script_api_headers
   EXCLUDE
   REGEX
-    "/(Generated\\.[^/]*|Handles|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|DeclaredNames|ListeningTo|[^/]*Bindings(Common)?|BindingPack)\\.h$"
+    "/(Generated\\.[^/]*|Handles|RayHandle|SameNode|ScriptValues|ShownNodes|AssetChoices|ComponentSettings|DeclaredNames|ListeningTo|[^/]*Bindings(Common)?|BindingPack)\\.h$"
 )
 set(OXYGEN_SCRIPT_API_HEADERS "Api/Generated.ScriptApi.h")
 set(OXYGEN_SCRIPT_API_SOURCES "")
@@ -153,6 +153,7 @@ set(
   "Api/Scene/ComponentSettings.h"
   "Api/Scene/DeclaredNames.h"
   "Api/Scene/Handles.h"
+  "Api/Scene/RayHandle.h"
   "Api/Scene/ListeningTo.h"
   "Api/Scene/MessageBindings.h"
   "Api/Scene/SameNode.h"

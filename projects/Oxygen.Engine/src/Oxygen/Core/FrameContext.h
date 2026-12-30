@@ -69,6 +69,7 @@
 #include <Oxygen/Core/Tick.h>
 #include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
+#include <Oxygen/Core/Types/MainPicture.h>
 #include <Oxygen/Core/Types/Scissors.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Core/Types/ViewPort.h>
@@ -684,10 +685,23 @@ public:
   OXGN_CORE_API auto SetInputSnapshot(
     InputBlobPtr inp, EngineTag /*unused*/) noexcept -> void;
 
-  auto GetInputSnapshot() const noexcept
+  //! The input of the present tick while one runs, and otherwise that of the
+  //! frame.
+  /*!
+   A frame can have no tick, or several. So a tick has a snapshot of its own, in
+   which each press is seen by one tick, whenever that comes.
+  */
+  auto GetInputSnapshot() const noexcept -> InputBlobPtr
   {
-    return atomic_input_snapshot_.load(std::memory_order_acquire);
+    return IsInTick() ? tick_input_snapshot_
+                      : atomic_input_snapshot_.load(std::memory_order_acquire);
   }
+
+  //! Says what the present tick gets as its input. Whoever has something else
+  //! for it than the devices of this machine says so after the input system.
+  //! Phase: `kFixedSimulation`.
+  OXGN_CORE_API auto SetTickInputSnapshot(InputBlobPtr snapshot) noexcept
+    -> void;
 
   auto GetViews() const noexcept
   {
@@ -718,11 +732,11 @@ public:
   //! Says where the picture of the main view is in its window, in pixels, or
   //! that there is none. It stays from frame to frame, so in gameplay it is
   //! that of the last picture. Phase: must be called before kSnapshot.
-  OXGN_CORE_API auto SetMainPicture(std::optional<ViewPort> picture) noexcept
+  OXGN_CORE_API auto SetMainPicture(std::optional<MainPicture> picture) noexcept
     -> void;
 
   [[nodiscard]] auto GetMainPicture() const noexcept
-    -> const std::optional<ViewPort>&
+    -> const std::optional<MainPicture>&
   {
     return main_picture_;
   }
@@ -734,6 +748,15 @@ public:
     core::PhaseId p, EngineTag /*unused*/) noexcept -> void;
 
   auto GetCurrentPhase() const noexcept { return engine_state_.current_phase; }
+
+  //! Whether the rules run, or what follows from them in the same tick.
+  [[nodiscard]] auto IsInTick() const noexcept -> bool
+  {
+    const auto phase = engine_state_.current_phase;
+    return phase == core::PhaseId::kFixedSimulation
+      || phase == core::PhaseId::kFixedSceneMutation
+      || phase == core::PhaseId::kPhysicsStep;
+  }
 
   // Public lightweight timing and surface lists used by subsystems
   struct FrameTiming {
@@ -958,6 +981,7 @@ private:
   // Module-accessible timing data (clean interface)
   ModuleTimingData module_timing_ {};
   Tick tick_;
+  InputBlobPtr tick_input_snapshot_;
 
   // Immutable dependencies provided at construction and valid for app lifetime
   Immutable immutable_;
@@ -1019,7 +1043,7 @@ private:
   std::unordered_map<ViewId, ViewContext> views_;
 
   // Where the picture of the main view is in its window.
-  std::optional<ViewPort> main_picture_;
+  std::optional<MainPicture> main_picture_;
 
   // Active scene (non-owning, may be null). Not part of GameData because the
   // high level scene is manipulated early in the frame render cycle, uses its

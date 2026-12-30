@@ -31,10 +31,6 @@ namespace oxygen::scripting::bindings {
 class EventListeners;
 } // namespace oxygen::scripting::bindings
 
-namespace oxygen::scripting::input {
-class StepEdges;
-} // namespace oxygen::scripting::input
-
 namespace oxygen::scripting::api {
 
 //! Makes permits. Only the bridge to Luau has a definition of it.
@@ -54,11 +50,6 @@ public:
 
   //! The functions of scripts that listen to events.
   [[nodiscard]] auto Listeners() const -> bindings::EventListeners;
-
-  //! What has become of the actions, as the present fixed step sees it. Null in
-  //! all other phases.
-  [[nodiscard]] auto StepEdges() const
-    -> observer_ptr<const scripting::input::StepEdges>;
 
 protected:
   explicit EngineAccess(lua_State* state)

@@ -449,15 +449,18 @@ NOLINT_TEST_F(EngineLoopBehaviorTest, WhoMayNotSaveRefusesTheCommandsToo)
 NOLINT_TEST_F(
   EngineLoopBehaviorTest, ModulesLeaveBeforeServicesAfterAnException)
 {
-  // Arrange: the input phase cannot run without the input system.
+  // Arrange
   auto departures = std::vector<std::string> {};
   AddAction({
     .name = "breaker",
     .on_frame_start = [this](const FrameContext& context) -> void {
       if (FrameOf(context) == 2U) {
-        Engine().UnregisterModule("InputSystem");
         EXPECT_TRUE(Engine().GetScriptCompilationService().RegisterCompiler(
           std::move(compiler_)));
+        GetPlatform().Async().Nursery().Start([] -> oxygen::co::Co<> {
+          throw std::logic_error("something beside the engine has failed");
+          co_return;
+        });
       }
     },
     .on_shutdown = [&departures] -> void { departures.emplace_back("module"); },
@@ -471,6 +474,28 @@ NOLINT_TEST_F(
 
   // Assert
   EXPECT_EQ(departures, (std::vector<std::string> { "module", "service" }));
+}
+
+//! A server has no devices, so it has no input system. Its frames and ticks run
+//! all the same, and have no input.
+NOLINT_TEST_F(EngineLoopBehaviorTest, RunsWithoutAnInputSystem)
+{
+  auto frames_without_input = 0;
+  AddAction({
+    .name = "server",
+    .on_frame_start = [this](const FrameContext& context) -> void {
+      if (FrameOf(context) == 1U) {
+        Engine().UnregisterModule("InputSystem");
+      }
+    },
+    .on_gameplay = [&](const FrameContext& context) -> void {
+      frames_without_input += context.GetInputSnapshot() == nullptr ? 1 : 0;
+    },
+  });
+
+  Run(EngineConfig { .frame_count = 3U });
+
+  EXPECT_EQ(frames_without_input, 3);
 }
 
 } // namespace

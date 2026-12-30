@@ -30,7 +30,7 @@
 #include <Oxygen/Scripting/Api/Scene/MessageBindings.h>
 #include <Oxygen/Scripting/Api/Scene/Messages.h>
 #include <Oxygen/Scripting/Api/Scene/Queries.h>
-#include <Oxygen/Scripting/Api/Scene/Rays.h>
+#include <Oxygen/Scripting/Api/Scene/RayHandle.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Api/Scene/SameNode.h>
 #include <Oxygen/Scripting/Api/Scene/Scene.h>
 #include <Oxygen/Scripting/Api/Scene/SceneEnvironmentBindings.h>
@@ -386,19 +386,6 @@ struct Handle<api::scene::Camera>
     return camera.Node().HasCamera()
       ? fmt::format("Camera({})", camera.Node().GetName())
       : "Camera, gone";
-  }
-};
-
-template <>
-struct Handle<api::scene::Ray> : OwnedHandle<api::scene::Ray, kTagRay> {
-  static constexpr const char* kName = "Ray";
-  static constexpr const char* kMetatable = "oxygen.ray";
-
-  static auto ToText(const api::scene::Ray& ray) -> std::string
-  {
-    return fmt::format("Ray(from {:f}, {:f}, {:f} to {:f}, {:f}, {:f})",
-      ray.Line().origin.x, ray.Line().origin.y, ray.Line().origin.z,
-      ray.Line().direction.x, ray.Line().direction.y, ray.Line().direction.z);
   }
 };
 

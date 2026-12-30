@@ -7,6 +7,7 @@
 #include "ScriptApiTest.h"
 
 #include <Oxygen/Base/Types/Geometry.h>
+#include <Oxygen/Core/Types/Ray.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Testing/GTest.h>
 
@@ -165,11 +166,13 @@ end
     PlaceMouse({
       .position = SubPixelPosition { .x = 30.0F, .y = 40.0F },
       .is_over_ui = true,
+      .ray = Ray { .origin = { 1.0F, 2.0F, 3.0F } },
     });
     RunScript(R"lua(
 function on_gameplay()
   assert(oxygen.input.mouse.position == vector.create(30, 40, 0))
   assert(oxygen.input.mouse.is_over_ui == true)
+  assert(oxygen.input.mouse.ray.origin == vector.create(1, 2, 3))
 end
 )lua",
       RunIn::kGameplay);
@@ -180,7 +183,7 @@ end
     RunScript(R"lua(
 function on_gameplay()
   local camera = oxygen.scene:query("Lantern"):first():attach_perspective_camera()
-  assert(oxygen.input.mouse.position == nil)
+  assert(oxygen.input.mouse.position == nil and oxygen.input.mouse.ray == nil)
   assert(camera:screen_point_to_ray(vector.zero) == nil)
   assert(camera:world_to_screen(vector.create(0, -1, 0)) == nil)
 end

@@ -36,6 +36,8 @@
 #include <Oxygen/Host/HostWindow.h>
 #include <Oxygen/Host/ViewPublisher.h>
 #include <Oxygen/Platform/Window.h>
+#include <Oxygen/Scene/Camera/Orthographic.h>
+#include <Oxygen/Scene/Camera/Perspective.h>
 #include <Oxygen/Vortex/CompositionView.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/SceneCameraViewResolver.h>
@@ -51,6 +53,25 @@ namespace {
   auto ClampDimension(const float value) -> std::uint32_t
   {
     return std::max(1U, static_cast<std::uint32_t>(value));
+  }
+
+  //! What the camera sees in a picture of this size. Nothing before an update
+  //! has seen its node.
+  auto FindSight(const scene::SceneNode& node, const ViewPort& place)
+    -> std::optional<CameraSight>
+  {
+    if (!node.GetTransform().GetWorldPosition()) {
+      return std::nullopt;
+    }
+    const auto picture
+      = ViewPort { .width = place.width, .height = place.height };
+    if (const auto camera = node.GetCameraAs<scene::PerspectiveCamera>()) {
+      return camera->get().SightIn(picture);
+    }
+    if (const auto camera = node.GetCameraAs<scene::OrthographicCamera>()) {
+      return camera->get().SightIn(picture);
+    }
+    return std::nullopt;
   }
 
   //! The camera of a scene view; null for any other view.
@@ -253,8 +274,9 @@ auto ViewPublisher::Publish(
     PublishView(context, view, *camera, viewport);
     if (views.main == view.id) {
       // The bars around a Fixed camera are not a part of the picture.
+      const auto place = vortex::ResolveCameraContentRect(*camera, viewport);
       context.SetMainPicture(
-        vortex::ResolveCameraContentRect(*camera, viewport));
+        MainPicture { .place = place, .sight = FindSight(*camera, place) });
       if (main_view_ready_) {
         main_view_ready_(view.id, *camera, viewport);
       }

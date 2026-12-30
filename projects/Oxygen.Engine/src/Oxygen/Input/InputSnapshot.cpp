@@ -50,6 +50,44 @@ InputSnapshot::InputSnapshot(
   }
 }
 
+auto InputSnapshot::HasEdges() const -> bool
+{
+  return std::ranges::any_of(actions_,
+    [](const Entry& action) -> bool { return !action.transitions.empty(); });
+}
+
+auto InputSnapshot::Join(const InputSnapshot& earlier,
+  const InputSnapshot& later) -> std::shared_ptr<const InputSnapshot>
+{
+  auto joined = std::make_shared<InputSnapshot>(later);
+  for (auto& action : joined->actions_) {
+    const auto* const before = earlier.FindAction(action.asset_key);
+    if (before == nullptr || before->transitions.empty()) {
+      continue;
+    }
+    if (action.transitions.empty()) {
+      action.elapsed = before->elapsed;
+    }
+    action.transitions.insert(action.transitions.begin(),
+      before->transitions.begin(), before->transitions.end());
+    action.value_updated = action.value_updated || before->value_updated;
+  }
+  if (earlier.HasEdges() && !later.HasEdges()) {
+    joined->mouse_ = earlier.mouse_;
+  }
+  return joined;
+}
+
+auto InputSnapshot::WithoutEdges() const -> std::shared_ptr<const InputSnapshot>
+{
+  auto quiet = std::make_shared<InputSnapshot>(*this);
+  for (auto& action : quiet->actions_) {
+    action.transitions.clear();
+    action.value_updated = false;
+  }
+  return quiet;
+}
+
 auto InputSnapshot::IsActionTriggered(const data::AssetKey& action) const
   -> bool
 {

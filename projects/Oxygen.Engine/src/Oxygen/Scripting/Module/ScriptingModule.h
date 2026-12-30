@@ -37,7 +37,6 @@
 #include <Oxygen/Scripting/Analysis/DiagnosticRenderer.h>
 #include <Oxygen/Scripting/Analysis/ScriptDiagnostic.h>
 #include <Oxygen/Scripting/Bindings/Contracts/IScriptBindingPack.h>
-#include <Oxygen/Scripting/Input/ActionEdges.h>
 #include <Oxygen/Scripting/Input/InputScriptEventBridge.h>
 #include <Oxygen/Scripting/Module/DeclaredName.h>
 #include <Oxygen/Scripting/Module/Dice.h>
@@ -505,7 +504,6 @@ private:
   int input_bridge_log_verbosity_ { 2 };
   std::vector<bindings::contracts::ScriptBindingPackPtr> binding_packs_;
   input::InputScriptEventBridge input_event_bridge_ {};
-  input::StepEdges step_edges_;
   Dice dice_;
   std::unique_ptr<ScriptSourceReload> source_reload_;
   InstanceMap slot_runtimes_;

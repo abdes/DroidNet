@@ -37,11 +37,15 @@ auto GetPosition(const Asking& now, const Mouse& /*self*/)
   if (!in_window || !picture) {
     return std::nullopt;
   }
-  const auto x = in_window->x - picture->top_left_x;
-  const auto y = in_window->y - picture->top_left_y;
-  const auto is_inside
-    = x >= 0.0F && y >= 0.0F && x < picture->width && y < picture->height;
-  return is_inside ? std::optional { Vec3 { x, y, 0.0F } } : std::nullopt;
+  return picture->FindPoint(*in_window)
+    .transform([](const Vec2& point) -> Vec3 { return { point, 0.0F }; });
+}
+
+auto GetRay(const Asking& now, const Mouse& /*self*/)
+  -> std::optional<scene::Ray>
+{
+  return FindMouse(now).ray.transform(
+    [](const oxygen::Ray& ray) -> scene::Ray { return scene::Ray { ray }; });
 }
 
 auto GetIsOverUi(const Asking& now, const Mouse& /*self*/) -> bool

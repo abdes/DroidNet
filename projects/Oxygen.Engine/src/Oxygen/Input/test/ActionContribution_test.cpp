@@ -156,28 +156,4 @@ NOLINT_TEST(ActionContribution, InstantTriggerCompletesNextFrame)
     << "one Completed per activation";
 }
 
-//! Each rising Triggered edge is latched once for fixed-step consumers.
-NOLINT_TEST(ActionContribution, FixedStepLatchCountsRisingEdges)
-{
-  const auto action_owner
-    = MakeCodeAction(kTestInputOwner, "jump", ActionValueType::kBool);
-  auto& action = *action_owner;
-  constexpr Action::State kTap { .triggered = true };
-  ActionTestAccess::BeginFrame(action);
-  ActionTestAccess::Contribute(action, &kBindingA, kTap, ActionValue { true });
-  ActionTestAccess::Contribute(action, &kBindingA, kTap, ActionValue { true });
-  EXPECT_EQ(action.GetPendingFixedStepTriggers(), 1U) << "no new edge";
-  ActionTestAccess::Contribute(
-    action, &kBindingA, kReleased, ActionValue { false });
-  ActionTestAccess::Contribute(action, &kBindingA, kTap, ActionValue { true });
-  EXPECT_EQ(action.GetPendingFixedStepTriggers(), 2U);
-  ActionTestAccess::EndFrame(action);
-
-  // The latch survives frame boundaries until a fixed step consumes it.
-  ActionTestAccess::BeginFrame(action);
-  EXPECT_TRUE(action.ConsumeFixedStepTrigger());
-  EXPECT_TRUE(action.ConsumeFixedStepTrigger());
-  EXPECT_FALSE(action.ConsumeFixedStepTrigger());
-}
-
 } // namespace

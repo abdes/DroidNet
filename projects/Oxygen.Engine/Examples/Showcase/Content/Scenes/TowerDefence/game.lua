@@ -267,10 +267,10 @@ function Game:sell(tower)
   scene:destroy(tower)
 end
 
--- Where the ray under the mouse meets the ground, and which tower it goes through.
+-- Where the ray under the mouse meets the ground, and which tower it goes through. In the
+-- tick, the ray is that of the player's click, whoever turns the camera now.
 function Game:look_under_mouse()
-  local mouse, camera = oxygen.input.mouse.position, self.params.camera.camera
-  local ray = mouse and camera and camera:screen_point_to_ray(mouse)
+  local ray = oxygen.input.mouse.ray
   if not ray then
     return nil, nil
   end

@@ -1181,7 +1181,8 @@ auto AsyncEngine::PhaseInput(observer_ptr<FrameContext> context) -> co::Co<>
   // contract requires SetInputSnapshot to be called during kInput.
   const auto input_sys_opt = module_manager_->GetModule<InputSystem>();
   if (!input_sys_opt) {
-    throw std::logic_error("InputSystem is required during the input phase");
+    // A machine without devices, such as a server.
+    co_return;
   }
   const auto& input_sys = input_sys_opt.value().get();
   if (auto snap = input_sys.GetCurrentSnapshot()) {

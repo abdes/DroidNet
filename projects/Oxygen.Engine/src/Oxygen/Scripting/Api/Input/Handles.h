@@ -16,6 +16,7 @@
 #include <Oxygen/Scripting/Api/Input/Actions.h>
 #include <Oxygen/Scripting/Api/Input/Contexts.h>
 #include <Oxygen/Scripting/Api/Input/Mouse.h>
+#include <Oxygen/Scripting/Api/Scene/RayHandle.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Bindings/Bridge/Conversion.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Handle.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Listening.h> // IWYU pragma: keep

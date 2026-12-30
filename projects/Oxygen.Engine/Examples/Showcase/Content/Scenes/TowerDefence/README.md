@@ -36,7 +36,7 @@ Examples/RenderScene/Tools/play TowerDefence
 | A health bar floats over a bot of any size                        | `node.world_bounds`                                                                |
 | A light goes out, a coin is spent                                 | `node.visible = false`                                                             |
 | Coins, sparks and fireworks                                       | `scene:create(name, { … })`, and `scene:destroy`                                   |
-| The ghost is under the mouse                                      | `camera:screen_point_to_ray(input.mouse.position)`, and `ray:hit_plane`            |
+| The ghost is under the mouse                                      | `oxygen.input.mouse.ray`, and `ray:hit_plane`                                      |
 | A click builds in the tick that sees it, and only one does        | `place.was_triggered`, asked in `on_fixed_scene_mutation`                          |
 | The game is the same at any number of pictures                    | It is decided in the two hooks with `fixed` in their name, and shown in the others |
 | Sparks do not change which bots come                              | `math.random`. In the tick, it throws the dice of the game                         |
