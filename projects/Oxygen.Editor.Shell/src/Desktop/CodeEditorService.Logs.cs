@@ -14,30 +14,6 @@ public sealed partial class CodeEditorService
 {
     [LoggerMessage(
         SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Discarded a code editor preference with unknown version {Version}")]
-    private static partial void LogPreferenceDiscarded(ILogger logger, int version);
-
-    private void LogPreferenceDiscarded(int version) => LogPreferenceDiscarded(this.logger, version);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Could not read the code editor preference")]
-    private static partial void LogPreferenceUnreadable(ILogger logger, Exception failure);
-
-    private void LogPreferenceUnreadable(Exception failure) => LogPreferenceUnreadable(this.logger, failure);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Could not save the code editor preference")]
-    private static partial void LogPreferenceNotSaved(ILogger logger, Exception failure);
-
-    private void LogPreferenceNotSaved(Exception failure) => LogPreferenceNotSaved(this.logger, failure);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
         Level = LogLevel.Information,
         Message = "Opened `{Path}` in the code editor: {Program}")]
     private static partial void LogEditorStarted(ILogger logger, string path, string program);

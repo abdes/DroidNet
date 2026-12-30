@@ -9,6 +9,7 @@ using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Relocation;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.LivePreview.Settings;
@@ -36,7 +37,7 @@ internal static class TestSceneEditorServices
     public static PreviewSettingsService CreatePreviewSettings(IProjectSession session, IOperationResultPublisher? results = null)
         => new(
             Mock.Of<IEngineService>(),
-            Mock.Of<IEditorSettingsManager>(),
+            new KeptStates(Mock.Of<IEditorSettingsManager>()),
             session,
             results ?? Mock.Of<IOperationResultPublisher>(),
             new OperationStatusReducer());
@@ -62,7 +63,7 @@ internal static class TestSceneEditorServices
         var engine = Mock.Of<IEngineService>();
         var publisher = results ?? Mock.Of<IOperationResultPublisher>();
         var reducer = new OperationStatusReducer();
-        var settings = Mock.Of<IEditorSettingsManager>();
+        var states = new KeptStates(Mock.Of<IEditorSettingsManager>());
         var engineSettings = new Mock<ISettingsService<IEngineStartupSettings>>();
         _ = engineSettings.SetupGet(value => value.Settings).Returns(new EngineStartupSettings());
         preview ??= Mock.Of<IScenePreview>();
@@ -81,8 +82,8 @@ internal static class TestSceneEditorServices
             new SceneViews(),
             new ViewportServices(engine, preview, previewSettings, engineSettings.Object, publisher, reducer),
             previewSettings,
-            new ViewportStateService(session, settings, publisher, reducer),
-            new TransformToolSettingsService(settings: null),
+            new ViewportStateService(session, states, publisher, reducer),
+            new TransformToolSettingsService(states),
             NullLoggerFactory.Instance,
             play: null,
             assets,

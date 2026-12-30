@@ -163,6 +163,14 @@ The central EF Core context managing three DbSets:
 - Generic key-value storage with JSON serialization
 - In-memory caching with `ConcurrentDictionary`
 - Change notification support
+- One operation at a time on its database context, from any thread
+
+**KeptStates** (`Kept/`)
+
+- One `KeptState<T>` per record that a part of the editor keeps between starts
+- Refuses a record of another version, and ignores one of another project
+- Writes after the last of several changes, and before a window closes
+- Tells its owner about a failure, and never throws it
 
 **ProjectUsageService** (`IProjectUsageService`)
 

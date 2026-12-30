@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Oxygen.Editor.Data;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Managed.Core.Services;
 using Serilog;
@@ -36,6 +37,7 @@ internal sealed class EditorDataModule : IScopeModule<IApplicationLayer>
         ArgumentNullException.ThrowIfNull(scope);
 
         scope.Register<IEditorSettingsManager, EditorSettingsManager>(Reuse.Singleton);
+        scope.Register<KeptStates>(Reuse.Singleton);
         scope.Register<IProjectUsageService, ProjectUsageService>(Reuse.Singleton);
         scope.Register<ITemplateUsageService, TemplateUsageService>(Reuse.Singleton);
         RegisterPersistentState(scope);

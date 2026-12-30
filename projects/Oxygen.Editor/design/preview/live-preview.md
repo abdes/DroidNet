@@ -409,8 +409,8 @@ public interface IRuntimeProblemSource
   `ISceneSelectionService.SelectionChanged`), and reveals itself when
   `RuntimeProblemsChanged` adds an error.
 - **Preferences.** `PlaySettings` holds the per-user player preferences (window
-  size, frame rate limit), stored app-wide through `IEditorSettingsManager`; the
-  internal settings sync applies changes to a running player.
+  size, frame rate limit), stored app-wide through `KeptState`; the internal
+  settings sync applies changes to a running player.
 
 ### 5.8 Wire vocabulary
 

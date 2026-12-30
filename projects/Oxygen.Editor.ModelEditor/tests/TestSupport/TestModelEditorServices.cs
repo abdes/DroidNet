@@ -14,6 +14,7 @@ using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Testing;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.LivePreview.Scenes;
@@ -50,7 +51,8 @@ internal sealed class TestModelEditorServices : IDisposable
         var reducer = new OperationStatusReducer();
         var engineSettings = new Mock<ISettingsService<IEngineStartupSettings>>();
         _ = engineSettings.SetupGet(value => value.Settings).Returns(new EngineStartupSettings());
-        this.PreviewSettings = new PreviewSettingsService(engine, Mock.Of<IEditorSettingsManager>(), documents.Session, publisher, reducer);
+        var states = new KeptStates(Mock.Of<IEditorSettingsManager>());
+        this.PreviewSettings = new PreviewSettingsService(engine, states, documents.Session, publisher, reducer);
         this.Scenes = new DocumentScenes(documents.Open);
         _ = this.AssetFeed.SetupGet(value => value.Items).Returns(this.Assets);
         _ = this.AssetFeed.Setup(value => value.RefreshAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
@@ -72,7 +74,7 @@ internal sealed class TestModelEditorServices : IDisposable
         records?.Target = this.Imports;
         this.Services = new ModelEditorServices(
             new ViewportServices(engine, this.Preview.Object, this.PreviewSettings, engineSettings.Object, publisher, reducer),
-            new ViewportStateService(documents.Session, Mock.Of<IEditorSettingsManager>(), publisher, reducer),
+            new ViewportStateService(documents.Session, states, publisher, reducer),
             this.Views,
             this.Preview.Object,
             this.Scenes,
@@ -87,7 +89,7 @@ internal sealed class TestModelEditorServices : IDisposable
             reducer,
             this.Imports,
             this.Problems,
-            new ModelEditorLayout(settings: null),
+            new ModelEditorLayout(states),
             this.Analyzer.Object,
             this.Surfaces.Object,
             this.MaterialTextures.Object,

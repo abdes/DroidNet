@@ -2,10 +2,9 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Runtime.Diagnostics;
@@ -29,18 +28,17 @@ namespace Oxygen.Editor.Viewports.Settings;
 /// The service belongs to a project session and serves its one project, which it reads from the
 /// session when it loads, saves or reports. It loads the project's state once and then serves it
 /// from memory, which is always at least as new as the stored state: a load that completes after
-/// an update never replaces the updated scene. Writes are serialized, so a fast sequence of updates
-/// cannot interleave.
+/// an update never replaces the updated scene.
 /// </para>
 /// </remarks>
 /// <param name="session">The project session whose scenes the state belongs to.</param>
-/// <param name="settings">The editor settings manager, accessed serially by this service.</param>
+/// <param name="states">Keeps the record from one start to the next.</param>
 /// <param name="results">The visible diagnostic publisher.</param>
 /// <param name="status">The workspace diagnostic status.</param>
 /// <param name="loggerFactory">The optional logger factory.</param>
 public sealed partial class ViewportStateService(
     IProjectSession session,
-    IEditorSettingsManager settings,
+    KeptStates states,
     IOperationResultPublisher results,
     IStatusReducer status,
     ILoggerFactory? loggerFactory = null)
@@ -54,22 +52,30 @@ public sealed partial class ViewportStateService(
     private readonly ILogger logger = loggerFactory?.CreateLogger<ViewportStateService>()
         ?? NullLogger<ViewportStateService>.Instance;
 
-    private readonly Dictionary<SceneId, SceneViewportState> scenes = [];
+    private Dictionary<SceneId, SceneViewportState> scenes = [];
 
-    // Loads and writes run one at a time, in request order.
-    private Task persistence = Task.CompletedTask;
-    private bool loadStarted;
-    private bool writePending;
+    private Task? loading;
 
     private ProjectContext Project => session.Context;
+
+    // A state that is updated while the project's record loads is newer than the stored one.
+    private KeptState<ProjectViewports> Kept => field ??= states.ForProject(
+        Key,
+        this.Project.SettingsScope,
+        this.Project.ProjectId,
+        new KeptStateOptions<ProjectViewports>
+        {
+            IsUsable = static stored => stored.Version == CurrentVersion && stored.Scenes?.Values.All(IsValid) == true,
+            Merge = static (stored, change) => change with { Scenes = stored.Scenes.Where(scene => !change.Scenes.ContainsKey(scene.Key)).Concat(change.Scenes).ToDictionary() },
+            Failed = this.OnNotKept,
+        });
 
     /// <summary>Gets the state kept for a scene, loading the project's state on first use.</summary>
     /// <param name="sceneId">The scene identity.</param>
     /// <returns>The kept state, or <see langword="null"/> when the scene has none.</returns>
     public async Task<SceneViewportState?> RestoreAsync(SceneId sceneId)
     {
-        this.EnsureLoadStarted();
-        await this.persistence.ConfigureAwait(true);
+        await this.EnsureLoadedAsync().ConfigureAwait(true);
         return this.scenes.GetValueOrDefault(sceneId);
     }
 
@@ -79,17 +85,18 @@ public sealed partial class ViewportStateService(
     public void Update(SceneId sceneId, SceneViewportState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        this.EnsureLoadStarted();
+        _ = this.EnsureLoadedAsync();
         this.scenes[sceneId] = state;
-
-        // The write runs after the project's load, so it carries every stored scene too.
-        this.writePending = true;
-        this.persistence = this.WritePendingAfterAsync(this.persistence);
+        this.Kept.Keep(new ProjectViewports(this.Project.ProjectId, CurrentVersion, new Dictionary<SceneId, SceneViewportState>(this.scenes)));
     }
 
     /// <summary>Waits until every update made so far is written.</summary>
     /// <returns>A task that completes when the writes are done.</returns>
-    public Task FlushAsync() => this.persistence;
+    public async Task FlushAsync()
+    {
+        await this.EnsureLoadedAsync().ConfigureAwait(true);
+        await this.Kept.FlushAsync().ConfigureAwait(true);
+    }
 
     private static bool IsValid(SceneViewportState? scene)
         => scene is { Panes: { } panes }
@@ -100,84 +107,48 @@ public sealed partial class ViewportStateService(
                 && Enum.IsDefined(pane.ViewMode)
                 && pane.EditorCamera?.IsFinite() != false);
 
-    private void EnsureLoadStarted()
+    private Task EnsureLoadedAsync() => this.loading ??= this.LoadAsync();
+
+    private async Task LoadAsync()
     {
-        if (this.loadStarted)
+        if (await this.Kept.LoadAsync().ConfigureAwait(true) is not { } stored)
         {
-            return;
-        }
-
-        this.loadStarted = true;
-        this.persistence = this.LoadAfterAsync(this.persistence);
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Unreadable viewport state is discarded with a warning; it must never block opening a scene.")]
-    private async Task LoadAfterAsync(Task previous)
-    {
-        await previous.ConfigureAwait(true);
-        ProjectViewports? stored;
-        try
-        {
-            stored = await settings.LoadSettingAsync(Key, this.Project.SettingsScope).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.ReportDiscarded("VIEWPORT_STATE_UNREADABLE", "The saved viewport state could not be read.", failure);
-            return;
-        }
-
-        // A record written for another project is ignored outright: the settings scope is reused by
-        // path, and a copied project must not inherit a stranger's viewports.
-        if (stored is null || stored.ProjectId != this.Project.ProjectId)
-        {
-            return;
-        }
-
-        if (stored.Version != CurrentVersion || stored.Scenes is null || !stored.Scenes.Values.All(IsValid))
-        {
-            this.ReportDiscarded(
-                "VIEWPORT_STATE_UNSUPPORTED",
-                $"The saved viewport state (version {stored.Version}) is not supported.",
-                new InvalidDataException("Viewport state payload is unsupported or invalid."));
             return;
         }
 
         this.LogRestored(stored.Scenes.Count);
-        foreach (var (sceneId, scene) in stored.Scenes)
+        this.scenes = [with(stored.Scenes)];
+    }
+
+    private void OnNotKept(KeptStateFailure failure)
+    {
+        switch (failure.Problem)
         {
-            // State updated while the load was in flight is newer than the stored one.
-            _ = this.scenes.TryAdd(sceneId, scene);
+            case KeptStateProblem.Unreadable:
+                this.ReportDiscarded("VIEWPORT_STATE_UNREADABLE", "The saved viewport state could not be read.", failure.Exception);
+                break;
+            case KeptStateProblem.Refused:
+                this.ReportDiscarded("VIEWPORT_STATE_UNSUPPORTED", "The saved viewport state is not supported.", failure.Exception);
+                break;
+            default:
+                this.ReportNotSaved(failure.Exception);
+                break;
         }
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Viewport state persistence must report storage failures without losing later writes or disturbing the editor.")]
-    private async Task WritePendingAfterAsync(Task previous)
+    private void ReportNotSaved(Exception exception)
     {
-        await previous.ConfigureAwait(true);
-        while (this.writePending)
-        {
-            this.writePending = false;
-            var project = this.Project;
-            var value = new ProjectViewports(project.ProjectId, CurrentVersion, new Dictionary<SceneId, SceneViewportState>(this.scenes));
-            try
-            {
-                await settings.SaveSettingAsync(Key, value, project.SettingsScope).ConfigureAwait(true);
-            }
-            catch (Exception failure)
-            {
-                this.LogWriteFailed(failure);
-                RuntimeOperationResults.PublishWarning(
-                    results,
-                    status,
-                    RuntimeOperationKinds.SettingsApply,
-                    FailureDomain.Settings,
-                    DiagnosticCodes.SettingsPrefix + "VIEWPORT_STATE_SAVE_FAILED",
-                    "Viewport layout was not saved",
-                    "The scene's viewports keep working, but reopen with their previous layout.",
-                    this.AffectedProject(),
-                    exception: failure);
-            }
-        }
+        this.LogWriteFailed(exception);
+        RuntimeOperationResults.PublishWarning(
+            results,
+            status,
+            RuntimeOperationKinds.SettingsApply,
+            FailureDomain.Settings,
+            DiagnosticCodes.SettingsPrefix + "VIEWPORT_STATE_SAVE_FAILED",
+            "Viewport layout was not saved",
+            "The scene's viewports keep working, but reopen with their previous layout.",
+            this.AffectedProject(),
+            exception: exception);
     }
 
     private void ReportDiscarded(string code, string reason, Exception exception)
@@ -208,7 +179,7 @@ public sealed partial class ViewportStateService(
     internal sealed record ProjectViewports(
         Guid ProjectId,
         int Version,
-        IReadOnlyDictionary<SceneId, SceneViewportState> Scenes);
+        IReadOnlyDictionary<SceneId, SceneViewportState> Scenes) : IProjectRecord;
 }
 
 /// <summary>The kept viewport state of one scene.</summary>

@@ -4,8 +4,6 @@
 
 using DroidNet.Composition;
 using DryIoc;
-using Microsoft.Extensions.Logging;
-using Oxygen.Editor.Data.Services;
 
 namespace Oxygen.Editor.Viewports.Settings;
 
@@ -25,10 +23,6 @@ public sealed class ViewportsSettingsModule : IScopeModule<IApplicationLayer>
     public void Register(IRegistrator scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        scope.RegisterDelegate(
-            resolver => new TransformToolSettingsService(
-                resolver.Resolve<IEditorSettingsManager>(),
-                resolver.Resolve<ILoggerFactory>()),
-            Reuse.Singleton);
+        scope.Register<TransformToolSettingsService>(Reuse.Singleton);
     }
 }

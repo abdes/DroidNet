@@ -2,12 +2,11 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Runtime.Diagnostics;
@@ -32,7 +31,7 @@ namespace Oxygen.Editor.LivePreview.Settings;
 ///     </para>
 /// </remarks>
 /// <param name="engine">The shared embedded runtime.</param>
-/// <param name="settings">A dedicated settings manager, accessed serially by this service.</param>
+/// <param name="states">Keeps the records from one start to the next.</param>
 /// <param name="session">The project session the preferences belong to.</param>
 /// <param name="results">The visible diagnostic publisher.</param>
 /// <param name="status">The workspace diagnostic status.</param>
@@ -40,7 +39,7 @@ namespace Oxygen.Editor.LivePreview.Settings;
 /// <param name="variables">The engine's variables, if somebody can set them with commands.</param>
 public sealed partial class PreviewSettingsService(
     IEngineService engine,
-    IEditorSettingsManager settings,
+    KeptStates states,
     IProjectSession session,
     IOperationResultPublisher results,
     IStatusReducer status,
@@ -58,13 +57,6 @@ public sealed partial class PreviewSettingsService(
 
     private readonly ILogger logger = loggerFactory?.CreateLogger<PreviewSettingsService>() ?? NullLogger<PreviewSettingsService>.Instance;
 
-    // Loads and writes run one at a time, in request order.
-    private Task persistence = Task.CompletedTask;
-    private Task savePump = Task.CompletedTask;
-    private Preferences? pendingWrite;
-    private GroundGridSettings? pendingGroundGridWrite;
-    private bool saveFailed;
-    private bool groundGridSaveFailed;
     private GroundGridPreferences? groundGrid;
     private Task? restoration;
     private bool restored;
@@ -113,6 +105,20 @@ public sealed partial class PreviewSettingsService(
 
     private ProjectContext Project => session.Context;
 
+    private KeptState<Preferences> Kept => field ??= states.ForProject(
+        Key,
+        this.Project.SettingsScope,
+        this.Project.ProjectId,
+        new KeptStateOptions<Preferences>
+        {
+            IsUsable = stored => stored.FrameRateCap >= 1 && (!this.IsEngineRunning || stored.FrameRateCap <= engine.MaxTargetFps),
+            Failed = this.OnPreferencesNotKept,
+        });
+
+    private KeptState<GroundGridSettings> KeptGroundGrid => field ??= states.ForUser(
+        GroundGridKey,
+        new KeptStateOptions<GroundGridSettings> { Failed = this.OnGroundGridNotKept });
+
     private bool IsEngineRunning => engine.State == EngineServiceState.Running;
 
     /// <summary>Tells whether a variable of the engine is one of these settings, in the engine that draws the viewports.</summary>
@@ -130,21 +136,12 @@ public sealed partial class PreviewSettingsService(
         }
 
         this.WatchEngine();
-        var restoration = this.RestoreAfterAsync(this.persistence);
-        this.restoration = restoration;
-
-        // Startup observes restoration failures; the persistence queue must remain usable for later writes.
-        this.persistence = restoration.ContinueWith(
-            static completed => { _ = completed.Exception; },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-        return restoration;
+        return this.restoration = this.RestoreAsync();
     }
 
     /// <summary>Waits for accepted preference writes before closing the workspace.</summary>
     /// <returns>The pending persistence task.</returns>
-    public Task FlushAsync() => this.persistence;
+    public Task FlushAsync() => Task.WhenAll(this.Kept.FlushAsync(), this.KeptGroundGrid.FlushAsync());
 
     /// <inheritdoc/>
     public void Dispose()
@@ -162,7 +159,7 @@ public sealed partial class PreviewSettingsService(
     internal void ApplyGroundGrid(GroundGridSettings requested)
     {
         var next = GroundGridRanges.Clamp(requested, this.GroundGrid.Value);
-        if (next == this.GroundGrid.Value && !this.groundGridSaveFailed)
+        if (next == this.GroundGrid.Value && !this.KeptGroundGrid.LastWriteFailed)
         {
             if (next != requested)
             {
@@ -191,11 +188,7 @@ public sealed partial class PreviewSettingsService(
         }
 
         this.GroundGrid.Accept(next);
-        this.pendingGroundGridWrite = next;
-        if (this.savePump.IsCompleted)
-        {
-            this.persistence = this.savePump = this.SavePendingAfterAsync(this.persistence);
-        }
+        this.KeptGroundGrid.Keep(next);
     }
 
     private static string RejectionCode(string property) => property switch
@@ -205,64 +198,58 @@ public sealed partial class PreviewSettingsService(
         _ => "TARGET_FPS_REJECTED",
     };
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A preference-store failure is reported and uses visible defaults without preventing project authoring.")]
-    private async Task RestoreAfterAsync(Task previous)
+    private async Task RestoreAsync()
     {
-        await previous.ConfigureAwait(true);
-        var project = this.Project;
-        var value = new Preferences { ProjectId = project.ProjectId };
-        try
-        {
-            var stored = await settings.LoadSettingAsync(Key, project.SettingsScope).ConfigureAwait(true);
-            if (stored is not null && stored.ProjectId == project.ProjectId)
-            {
-                if (stored.FrameRateCap < 1 || (this.IsEngineRunning && stored.FrameRateCap > engine.MaxTargetFps))
-                {
-                    throw new InvalidDataException("Saved preview preferences contain an unsupported frame-rate cap.");
-                }
-
-                value = stored;
-            }
-        }
-        catch (Exception failure)
-        {
-            this.ReportFailure(
-                "LOAD_FAILED",
-                "Preview preferences could not be restored",
-                "Using vsync and no frame-rate cap. See Details for the storage error.",
-                failure);
-        }
-
-        var grid = await this.LoadGroundGridAsync().ConfigureAwait(true);
+        var value = await this.Kept.LoadAsync().ConfigureAwait(true) ?? new Preferences { ProjectId = this.Project.ProjectId };
+        var grid = await this.KeptGroundGrid.LoadAsync().ConfigureAwait(true) is { } stored ? GroundGridRanges.Restore(stored) : this.GroundGrid.Value;
         if (session.Lifetime.IsCancellationRequested)
         {
             return;
         }
 
         this.restored = true;
-        this.saveFailed = false;
-        this.groundGridSaveFailed = false;
         this.SetAccepted(value);
         this.GroundGrid.Accept(grid);
         this.ApplyAllToEngine();
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A preference-store failure is reported and uses the default grid without preventing project authoring.")]
-    private async Task<GroundGridSettings> LoadGroundGridAsync()
+    private void OnPreferencesNotKept(KeptStateFailure failure)
     {
-        try
+        if (failure.Problem is KeptStateProblem.NotSaved)
         {
-            var stored = await settings.LoadSettingAsync(GroundGridKey, SettingContext.Application()).ConfigureAwait(true);
-            return stored is null ? new GroundGridSettings() : GroundGridRanges.Restore(stored);
+            this.ReportFailure(
+                "SAVE_FAILED",
+                "Preview preferences were not saved",
+                "Applied for this session, but could not save. Change the setting again to retry.",
+                failure.Exception);
         }
-        catch (Exception failure)
+        else
+        {
+            this.ReportFailure(
+                "LOAD_FAILED",
+                "Preview preferences could not be restored",
+                "Using vsync and no frame-rate cap. See Details for the storage error.",
+                failure.Exception);
+        }
+    }
+
+    private void OnGroundGridNotKept(KeptStateFailure failure)
+    {
+        if (failure.Problem is KeptStateProblem.NotSaved)
+        {
+            this.ReportFailure(
+                "GROUND_GRID_SAVE_FAILED",
+                "Ground grid preferences were not saved",
+                "Applied for this session, but could not save. Change the setting again to retry.",
+                failure.Exception);
+        }
+        else
         {
             this.ReportFailure(
                 "GROUND_GRID_LOAD_FAILED",
                 "Ground grid preferences could not be restored",
                 "Using the default ground grid. See Details for the storage error.",
-                failure);
-            return new GroundGridSettings();
+                failure.Exception);
         }
     }
 
@@ -280,7 +267,7 @@ public sealed partial class PreviewSettingsService(
                 ProjectId = this.Project.ProjectId,
                 FrameRateCap = Math.Clamp(requested.FrameRateCap, 1, this.MaxFrameRateCap),
             };
-            if (next == this.accepted && !this.saveFailed)
+            if (next == this.accepted && !this.Kept.LastWriteFailed)
             {
                 return;
             }
@@ -291,11 +278,7 @@ public sealed partial class PreviewSettingsService(
             }
 
             this.SetAccepted(next);
-            this.pendingWrite = next;
-            if (this.savePump.IsCompleted)
-            {
-                this.persistence = this.savePump = this.SavePendingAfterAsync(this.persistence);
-            }
+            this.Kept.Keep(next);
         }
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentOutOfRangeException)
         {
@@ -405,52 +388,6 @@ public sealed partial class PreviewSettingsService(
         }
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Async preference persistence must report storage failures without losing later writes or crashing UI bindings.")]
-    private async Task SavePendingAfterAsync(Task previous)
-    {
-        await previous.ConfigureAwait(true);
-        while (this.pendingWrite is not null || this.pendingGroundGridWrite is not null)
-        {
-            if (this.pendingWrite is { } write)
-            {
-                this.pendingWrite = null;
-                try
-                {
-                    await settings.SaveSettingAsync(Key, write, this.Project.SettingsScope).ConfigureAwait(true);
-                    this.saveFailed = false;
-                }
-                catch (Exception failure)
-                {
-                    this.saveFailed = true;
-                    this.ReportFailure(
-                        "SAVE_FAILED",
-                        "Preview preferences were not saved",
-                        "Applied for this session, but could not save. Change the setting again to retry.",
-                        failure);
-                }
-            }
-
-            if (this.pendingGroundGridWrite is { } grid)
-            {
-                this.pendingGroundGridWrite = null;
-                try
-                {
-                    await settings.SaveSettingAsync(GroundGridKey, grid, SettingContext.Application()).ConfigureAwait(true);
-                    this.groundGridSaveFailed = false;
-                }
-                catch (Exception failure)
-                {
-                    this.groundGridSaveFailed = true;
-                    this.ReportFailure(
-                        "GROUND_GRID_SAVE_FAILED",
-                        "Ground grid preferences were not saved",
-                        "Applied for this session, but could not save. Change the setting again to retry.",
-                        failure);
-                }
-            }
-        }
-    }
-
     private void SetAccepted(Preferences value)
     {
         var previous = this.accepted;
@@ -498,7 +435,7 @@ public sealed partial class PreviewSettingsService(
     ///     pane rendering existed restore with vsync on and no cap. Engine logging verbosity is an engine startup
     ///     setting, not a preview preference.
     /// </remarks>
-    public sealed record Preferences
+    public sealed record Preferences : IProjectRecord
     {
         /// <summary>Gets the project owning these preferences.</summary>
         public Guid ProjectId { get; init; }

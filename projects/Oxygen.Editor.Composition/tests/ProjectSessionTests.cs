@@ -189,24 +189,6 @@ internal sealed class ProjectSessionTests
     }
 
     [TestMethod]
-    public async Task PersistentState_InTheSession_IsTheSessionsOneContext()
-    {
-        // Arrange
-        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.WorkspaceCategory, Session: null));
-        var host = this.scopes.Host.Resolve<ProjectSessionHost>();
-        var (context, project) = NewProject();
-        _ = await host.OpenAsync(context, project).ConfigureAwait(false);
-        var window = host.OpenWindow(new WindowId(1), []);
-
-        // Act
-        var first = window.Resolver.Resolve<PersistentState>();
-        var second = window.Resolver.Resolve<PersistentState>();
-
-        // Assert: the session's services share one context, which the session returns when it closes.
-        _ = second.Should().BeSameAs(first);
-    }
-
-    [TestMethod]
     public async Task ChangeContext_AnotherProject_Throws()
     {
         // Arrange

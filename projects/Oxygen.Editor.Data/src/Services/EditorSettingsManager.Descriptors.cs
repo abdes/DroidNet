@@ -6,9 +6,9 @@ using Oxygen.Editor.Data.Settings;
 
 namespace Oxygen.Editor.Data;
 
-/// <summary>
-/// Descriptor query methods for <see cref="EditorSettingsManager"/>.
-/// </summary>
+/// <content>
+/// Finding the descriptors of the settings.
+/// </content>
 public partial class EditorSettingsManager
 {
     /// <summary>

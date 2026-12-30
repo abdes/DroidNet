@@ -6,7 +6,7 @@
   and
   [the kinds of windows](../design/application/editor-shell.md#52-window-kinds).
 - **Status:** Active on the branch `feature/editor-remembers`, cut from
-  `feature/material-emission`, which has the docking it needs. S1 is next.
+  `feature/material-emission`, which has the docking it needs. S2 is next.
 - **Reviewed:** Not yet
 
 At the end, an author closes the editor in the evening and finds it in the
@@ -69,15 +69,15 @@ One fact can change S3: how long a change of layout takes with two floating
 panels. S3 starts by measuring it. When the author would notice it, `Docker`
 keeps the windows of panels that float in both layouts, and that is part of S3.
 
-| Slice             | Result                                                         | Needs  | Size      | State       | Proof |
-| ----------------- | -------------------------------------------------------------- | ------ | --------- | ----------- | ----- |
-| S1                | Everything that is kept today is kept in one way               | -      | 1 session | In progress | -     |
-| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Not started | -     |
-| S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Not started | -     |
-| S4                | Each project has its window where it was                       | S1     | 1 session | Not started | -     |
-| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -     |
-| S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -     |
-| Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -     |
+| Slice             | Result                                                         | Needs  | Size      | State       | Proof                                                                  |
+| ----------------- | -------------------------------------------------------------- | ------ | --------- | ----------- | ---------------------------------------------------------------------- |
+| S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done        | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back |
+| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Not started | -                                                                      |
+| S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Not started | -                                                                      |
+| S4                | Each project has its window where it was                       | S1     | 1 session | Not started | -                                                                      |
+| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -                                                                      |
+| S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -                                                                      |
+| Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -                                                                      |
 
 ## S1: one way to keep state
 
@@ -85,10 +85,10 @@ Builds `KeptState` of
 [what the editor keeps](../design/application/project-workspace-shell.md#10-persistence-and-round-trip).
 
 **Changes in `Oxygen.Editor.Data`:** `KeptState<T>`, over
-`IEditorSettingsManager`. It knows the key, the version and the scope of a
-record, and for a project also the project's id, so a copied project does not
-take over the state of another one. Whoever closes a window, a session or the
-editor asks it to write what is left.
+`IEditorSettingsManager`, which from now on serves one operation at a time. It
+knows the key, the version and the scope of a record, and for a project also the
+project's id, so a copied project does not take over the state of another one.
+Whoever closes a window, a session or the editor asks it to write what is left.
 
 **Changes in the eleven classes that load and save settings:** each keeps its
 record and the text of its failures, and nothing else of it. They are
@@ -99,7 +99,8 @@ record and the text of its failures, and nothing else of it. They are
 records stay, so nothing that is kept now is lost.
 
 **Deletes:** their own loops of writes, checks of versions and projects, and
-flags for a change made while loading.
+flags for a change made while loading. The settings manager and the database
+context that the preview settings had for themselves go too.
 
 **Tests**, all unit tests: `KeptStateTests` (a round trip, another version,
 another project, an unreadable record, a store that fails and then works, one

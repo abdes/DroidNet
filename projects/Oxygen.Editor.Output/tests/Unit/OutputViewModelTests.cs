@@ -5,6 +5,7 @@
 using AwesomeAssertions;
 using DroidNet.Controls.OutputConsole.Model;
 using Moq;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 
@@ -21,7 +22,7 @@ public sealed class OutputViewModelTests
     public async Task ViewPreferences_AreSavedForTheUser()
     {
         var store = new Mock<IEditorSettingsManager>();
-        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), store.Object);
+        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), new KeptStates(store.Object));
         await sut.Loading.ConfigureAwait(false);
 
         sut.LevelFilter = LevelMask.Warning | LevelMask.Error;
@@ -75,7 +76,7 @@ public sealed class OutputViewModelTests
             .Setup(manager => manager.LoadSettingAsync(OutputViewModel.Key, It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(stored);
 
-        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), store.Object);
+        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), new KeptStates(store.Object));
         await sut.Loading.ConfigureAwait(false);
         await sut.FlushAsync().ConfigureAwait(false);
 
@@ -114,7 +115,7 @@ public sealed class OutputViewModelTests
             .Setup(manager => manager.LoadSettingAsync(OutputViewModel.Key, It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(stored);
 
-        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), store.Object);
+        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), new KeptStates(store.Object));
         await sut.Loading.ConfigureAwait(false);
 
         _ = sut.LevelFilter.Should().Be(LevelMask.Information | LevelMask.Warning | LevelMask.Error | LevelMask.Fatal);
@@ -126,7 +127,7 @@ public sealed class OutputViewModelTests
     public async Task SessionState_IsNotSaved()
     {
         var store = new Mock<IEditorSettingsManager>();
-        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), store.Object);
+        var sut = new OutputViewModel(new OutputLogBuffer(NoSubsystems), new KeptStates(store.Object));
         await sut.Loading.ConfigureAwait(false);
 
         sut.TextFilter = "cook";

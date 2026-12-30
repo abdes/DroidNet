@@ -333,15 +333,17 @@ three phases, in level order:
    session closes and the engine shuts down.
 
 Participants by level: the window's documents (`WindowDocumentsClose`) and an
-empty document window's own close; the window's scope (`WindowScopeClose`); the
-composition root's window placement, its return to the Start window when a
-session's last workspace window closes (`SessionWindowClose`), and the editor's
-exit when its last window closes outside a session (`EditorExit`). Closing the
-last workspace window of a session returns to the Start window instead of
-exiting; the Start window opens before that window closes, so the editor always
-has a window. Exiting is closing the Start window or an explicit command. A
-window that belongs to another one does not count when the last window is looked
-for: it closes with its owner, and keeps no editor open.
+empty document window's own close; the window's scope (`WindowScopeClose`) and
+what the editor keeps, which is written before the window goes
+(`KeptStatesClose`); the composition root's window placement, its return to the
+Start window when a session's last workspace window closes
+(`SessionWindowClose`), and the editor's exit when its last window closes
+outside a session (`EditorExit`). Closing the last workspace window of a session
+returns to the Start window instead of exiting; the Start window opens before
+that window closes, so the editor always has a window. Exiting is closing the
+Start window or an explicit command. A window that belongs to another one does
+not count when the last window is looked for: it closes with its owner, and
+keeps no editor open.
 
 ### 5.8 Window placement
 
@@ -595,6 +597,5 @@ palette and placement. The composition root's tests cover its close participants
    applications need registration at startup and activation handling in
    `Program`; the requirements of the version in use are to be confirmed.
 2. Notification history persistence across editor restarts.
-3. Where user notification settings live (editor settings through
-   `IEditorSettingsManager`, application scope).
+3. Where user notification settings live (`KeptState`, for the user).
 4. Status bar and user key bindings are not designed.

@@ -5,7 +5,7 @@
 using DroidNet.Composition;
 using DryIoc;
 using Microsoft.Extensions.Logging;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Views;
 using Oxygen.Editor.Viewports.Settings;
@@ -39,7 +39,7 @@ public sealed class ViewportsSessionModule : IScopeModule<ISessionLayer>
         scope.RegisterDelegate(
             resolver => new ViewportStateService(
                 resolver.Resolve<IProjectSession>(),
-                resolver.Resolve<IEditorSettingsManager>(),
+                resolver.Resolve<KeptStates>(),
                 resolver.Resolve<IOperationResultPublisher>(),
                 resolver.Resolve<IStatusReducer>(),
                 resolver.Resolve<ILoggerFactory>()),

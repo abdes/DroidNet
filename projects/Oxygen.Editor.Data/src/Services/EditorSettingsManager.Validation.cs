@@ -8,9 +8,9 @@ using Oxygen.Editor.Data.Settings;
 
 namespace Oxygen.Editor.Data;
 
-/// <summary>
-/// Validation helper methods for <see cref="EditorSettingsManager"/>.
-/// </summary>
+/// <content>
+/// Checking values against the descriptors of their settings.
+/// </content>
 public partial class EditorSettingsManager
 {
     /// <summary>

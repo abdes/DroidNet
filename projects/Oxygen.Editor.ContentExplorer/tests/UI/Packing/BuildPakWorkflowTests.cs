@@ -9,6 +9,7 @@ using Moq;
 using Oxygen.Editor.ContentExplorer.Packing;
 using Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 using Oxygen.Editor.ContentPipeline.Packing;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
@@ -111,7 +112,7 @@ public sealed class BuildPakWorkflowTests : DroidNet.Tests.VisualUserInterfaceTe
                         ? DialogButton.Close
                         : this.Button;
                 });
-            this.Workflow = new BuildPakWorkflow(this.Session, this.Paks.Object, this.dialogs.Object, this.Folders.Object, this.Settings.Object);
+            this.Workflow = new BuildPakWorkflow(this.Session, this.Paks.Object, this.dialogs.Object, this.Folders.Object, new KeptStates(this.Settings.Object));
         }
 
         public TestSession Session { get; }

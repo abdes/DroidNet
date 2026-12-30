@@ -3,13 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 using DroidNet.Aura.Dialogs;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Packing;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Shell.Documents;
@@ -25,24 +23,27 @@ namespace Oxygen.Editor.ContentExplorer.Packing;
 /// <param name="paks">The pak build.</param>
 /// <param name="dialogs">Shows the dialogs and the output picker.</param>
 /// <param name="folders">Opens the content mounts dialog.</param>
-/// <param name="settings">Remembers the output on this machine.</param>
+/// <param name="states">Keeps the record from one start to the next.</param>
 /// <param name="documents">Saves the documents the cook reads, after asking; without it nothing is saved first.</param>
 /// <param name="unsaved">Finds the unsaved documents the cook reads; without it nothing is saved first.</param>
-/// <param name="logger">The logger.</param>
-public sealed partial class BuildPakWorkflow(
+public sealed class BuildPakWorkflow(
     IProjectSession session,
     IPakBuildService paks,
     IDialogService dialogs,
     IContentFoldersPane folders,
-    IEditorSettingsManager settings,
+    KeptStates states,
     IDocumentArea? documents = null,
-    IUnsavedCookInputs? unsaved = null,
-    ILogger<BuildPakWorkflow>? logger = null) : IBuildPakWorkflow
+    IUnsavedCookInputs? unsaved = null) : IBuildPakWorkflow
 {
     /// <summary>The output of each project's pak on this machine.</summary>
     public static readonly SettingKey<PakOutputSetting> OutputKey = new("ContentExplorer", "PakOutput");
 
-    private readonly ILogger logger = (ILogger?)logger ?? NullLogger.Instance;
+    // The output is a fact of this machine; a stored value is used only for the project it was written for.
+    private KeptState<PakOutputSetting> Output => field ??= states.ForProject(
+        OutputKey,
+        session.Context.SettingsScope,
+        session.Context.ProjectId,
+        new KeptStateOptions<PakOutputSetting> { IsUsable = static stored => stored.Path.Length > 0 });
 
     /// <inheritdoc />
     public async Task<PakBuildResult?> BuildAsync()
@@ -70,7 +71,8 @@ public sealed partial class BuildPakWorkflow(
             return null;
         }
 
-        await this.RememberOutputAsync(project, request.OutputPath).ConfigureAwait(true);
+        this.Output.Keep(new PakOutputSetting { ProjectId = project.ProjectId, Path = request.OutputPath });
+        await this.Output.FlushAsync().ConfigureAwait(true);
         var cook = new CookRunRequest(CookTargetKind.Pak, ScopeUri: null) { Pak = request };
         if (documents is not null && unsaved is not null
             && !await documents.SaveBeforeAsync(SaveBeforeOperation.Cook, token => unsaved.FindAsync(cook, token), session.Lifetime).ConfigureAwait(true))
@@ -98,33 +100,9 @@ public sealed partial class BuildPakWorkflow(
         }
     }
 
-    // The output is a fact of this machine; a stored value is used only for the project it was written for.
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A preference-store failure leaves the default output, which the dialog shows.")]
     private async Task<PakBuildRequest> GetInitialRequestAsync(ProjectContext project)
     {
         var request = paks.GetDefaultRequest(project, session.Settings);
-        try
-        {
-            var stored = await settings.LoadSettingAsync(OutputKey, project.SettingsScope, ct: session.Lifetime).ConfigureAwait(true);
-            return stored is not null && stored.ProjectId == project.ProjectId && stored.Path.Length > 0 ? request with { OutputPath = stored.Path } : request;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            this.LogOutputNotRead(ex);
-            return request;
-        }
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A preference-store failure does not stop the build; the next build starts from the default output.")]
-    private async Task RememberOutputAsync(ProjectContext project, string output)
-    {
-        try
-        {
-            await settings.SaveSettingAsync(OutputKey, new PakOutputSetting { ProjectId = project.ProjectId, Path = output }, project.SettingsScope, ct: session.Lifetime).ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            this.LogOutputNotSaved(ex);
-        }
+        return await this.Output.LoadAsync().ConfigureAwait(true) is { } stored ? request with { OutputPath = stored.Path } : request;
     }
 }

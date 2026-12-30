@@ -193,6 +193,9 @@ window, the session, then the editor.
 3. Finalize: once every step committed, each finalizes, before the window is
    destroyed.
 
+`KeptStatesClose` writes what the editor keeps and has not written yet, before a
+window goes.
+
 `WindowClose.IsLastWindow` tells the participants that no other window is open;
 a tool window, which closes with its owner, does not count. The participants of
 the editor scope are registered by the composition root: window placement, the

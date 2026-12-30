@@ -36,6 +36,7 @@ public sealed class ShellModule : IScopeModule<IApplicationLayer>
         ArgumentNullException.ThrowIfNull(scope);
         scope.Register<CloseAndExit>(Reuse.Singleton);
         scope.RegisterMapping<ICloseAndExit, CloseAndExit>();
+        scope.Register<IWindowCloseParticipant, KeptStatesClose>(Reuse.Singleton);
         scope.Register<IDocumentClosePrompt, DocumentClosePrompt>(Reuse.Singleton);
         scope.Register<IDocumentConfirmations, DocumentConfirmations>(Reuse.Singleton);
 

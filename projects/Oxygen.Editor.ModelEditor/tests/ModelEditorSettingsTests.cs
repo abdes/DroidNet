@@ -11,6 +11,8 @@ using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.Controls.PropertyEditors;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.ModelEditor.Settings;
 using Oxygen.Editor.ModelEditor.TestSupport;
@@ -348,7 +350,7 @@ public sealed class ModelEditorSettingsTests : IDisposable
     [TestMethod]
     public void TheLayoutKeepsAUsableWidth()
     {
-        var layout = new ModelEditorLayout(settings: null);
+        var layout = new ModelEditorLayout(new KeptStates(Mock.Of<IEditorSettingsManager>()));
 
         layout.PanelWidth = 10;
         layout.IsPanelCollapsed = true;

@@ -4,6 +4,9 @@
 
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
+using Moq;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.Runtime.Player;
 using Oxygen.Editor.Runtime.RemoteControl;
@@ -15,7 +18,7 @@ namespace Oxygen.Editor.LivePreview.Tests.Play;
 [TestCategory("Play")]
 public sealed class PlayerSettingsSyncTests
 {
-    private readonly PlaySettings settings = new(settings: null);
+    private readonly PlaySettings settings = new(new KeptStates(Mock.Of<IEditorSettingsManager>()));
     private readonly List<string> sent = [];
     private readonly List<string> refusals = [];
     private Func<string, JsonObject, Task> reply = static (_, _) => Task.CompletedTask;

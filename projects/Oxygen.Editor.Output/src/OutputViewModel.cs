@@ -2,14 +2,11 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DroidNet.Controls.OutputConsole;
 using DroidNet.Controls.OutputConsole.Model;
 using DroidNet.Routing;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 
 namespace Oxygen.Editor.Output;
@@ -20,9 +17,8 @@ namespace Oxygen.Editor.Output;
 /// <remarks>
 ///     <para>
 ///         The view preferences (levels, hidden subsystems, timestamps, subsystems, wrapping, folding, search mode,
-///         the details pane and its message/properties split) are per user, kept across sessions and projects. They load once when the view
-///         model is created; every change is written in order. Without a settings manager (tests, design time) they
-///         live for the session only.
+///         the details pane and its message/properties split) are per user, kept across sessions and projects.
+///         They load once, when the view model is created.
 ///     </para>
 ///     <para>
 ///         The search text, following and pausing are session state: a new session starts unfiltered, following
@@ -38,10 +34,7 @@ public partial class OutputViewModel : ObservableObject
     /// <summary>The application-wide preference identity in the editor database.</summary>
     internal static readonly SettingKey<Preferences> Key = new("Output", "Console");
 
-    private readonly IEditorSettingsManager? settings;
-    private readonly ILogger logger;
-    private Task persistence = Task.CompletedTask;
-    private long revision;
+    private readonly KeptState<Preferences> kept;
     private bool applyingStored;
 
     /// <summary>
@@ -49,14 +42,15 @@ public partial class OutputViewModel : ObservableObject
     ///     preferences.
     /// </summary>
     /// <param name="buffer">The buffer that stores the output log entries.</param>
-    /// <param name="settings">The editor settings manager; <see langword="null" /> keeps the preferences for the session only.</param>
-    /// <param name="loggerFactory">The optional logger factory.</param>
-    public OutputViewModel(OutputLogBuffer buffer, IEditorSettingsManager? settings = null, ILoggerFactory? loggerFactory = null)
+    /// <param name="states">Keeps the record from one start to the next.</param>
+    public OutputViewModel(OutputLogBuffer buffer, KeptStates states)
     {
         ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(states);
         this.Buffer = buffer;
-        this.settings = settings;
-        this.logger = loggerFactory?.CreateLogger<OutputViewModel>() ?? NullLogger<OutputViewModel>.Instance;
+        this.kept = states.ForUser(
+            Key,
+            new KeptStateOptions<Preferences> { IsUsable = static stored => stored.Version == CurrentVersion });
         this.Loading = this.LoadAsync();
     }
 
@@ -106,7 +100,7 @@ public partial class OutputViewModel : ObservableObject
 
     /// <summary>Waits until every change made so far is written.</summary>
     /// <returns>A task that completes when the writes are done.</returns>
-    internal Task FlushAsync() => this.persistence;
+    internal Task FlushAsync() => this.kept.FlushAsync();
 
     partial void OnLevelFilterChanged(LevelMask value) => this.Persist();
 
@@ -164,66 +158,17 @@ public partial class OutputViewModel : ObservableObject
     // Loaded values are shown without being written back.
     private void Persist()
     {
-        if (this.applyingStored)
+        if (!this.applyingStored)
         {
-            return;
+            this.kept.Keep(this.Capture());
         }
-
-        ++this.revision;
-        this.persistence = this.WriteAfterAsync(this.persistence, this.Capture());
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Unreadable preferences are discarded with a warning; they must never block the Output panel.")]
     private async Task LoadAsync()
     {
-        if (this.settings is null)
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is { } stored)
         {
-            return;
-        }
-
-        var before = this.revision;
-        Preferences? stored;
-        try
-        {
-            stored = await this.settings.LoadSettingAsync(Key, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferencesUnreadable(failure);
-            return;
-        }
-
-        // A change made while loading is newer than the stored value.
-        if (stored is null || this.revision != before)
-        {
-            return;
-        }
-
-        if (stored.Version != CurrentVersion)
-        {
-            this.LogPreferencesDiscarded(stored.Version);
-            return;
-        }
-
-        this.Apply(stored);
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed preferences write is logged; the in-memory preferences stay current.")]
-    private async Task WriteAfterAsync(Task previous, Preferences preferences)
-    {
-        await previous.ConfigureAwait(true);
-        if (this.settings is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await this.settings.SaveSettingAsync(Key, preferences, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferencesNotSaved(failure);
+            this.Apply(stored);
         }
     }
 

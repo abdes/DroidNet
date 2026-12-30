@@ -37,6 +37,8 @@ namespace Oxygen.Editor.Data;
 /// var windowPosition = await settingsManager.LoadSettingOrDefaultAsync<Point>(new Oxygen.Editor.Data.Settings.SettingKey<Point>("MyModule", "WindowPosition"));
 /// ]]>
 /// </example>
+/// <param name="context">The database of the editor, which serves one operation at a time.</param>
+/// <param name="descriptorProvider">Finds the descriptors of the settings; by default, those that the modules registered.</param>
 public partial class EditorSettingsManager(PersistentState context, IDescriptorProvider? descriptorProvider = null) : IEditorSettingsManager
 {
     private static readonly JsonSerializerOptions JsonSerializerOptions = new()
@@ -52,7 +54,9 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
     private readonly PersistentState context = context;
     private readonly SettingsCache cache = new();
     private readonly SettingsNotifier notifier = new();
+    private readonly Lock turns = new();
     private readonly IDescriptorProvider descriptorProvider = descriptorProvider ?? StaticProvider;
+    private Task lastTurn = Task.CompletedTask;
 
     /// <summary>
     /// Gets the global static descriptor provider for source-generated registration.
@@ -81,30 +85,34 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
         var scopeId = settingContext?.ScopeId;
         var cacheKey = SettingsCache.GenerateCacheKey(key.SettingsModule, key.Name, scope, scopeId);
 
-        var setting = await this.FindSettingAsync(key.SettingsModule, key.Name, scope, scopeId, ct).ConfigureAwait(false);
-
-        if (setting == null)
-        {
-            setting = new ModuleSetting
+        _ = await this.InTurnAsync(
+            async () =>
             {
-                SettingsModule = key.SettingsModule,
-                Name = key.Name,
-                Scope = scope,
-                ScopeId = scopeId,
-                JsonValue = jsonValue,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow,
-            };
-            _ = this.context.Settings.Add(setting);
-        }
-        else
-        {
-            setting.JsonValue = jsonValue;
-            setting.UpdatedAt = DateTime.UtcNow;
-            _ = this.context.Settings.Update(setting);
-        }
+                var setting = await this.FindSettingAsync(key.SettingsModule, key.Name, scope, scopeId, ct).ConfigureAwait(false);
 
-        _ = await this.context.SaveChangesAsync(ct).ConfigureAwait(false);
+                if (setting == null)
+                {
+                    setting = new ModuleSetting
+                    {
+                        SettingsModule = key.SettingsModule,
+                        Name = key.Name,
+                        Scope = scope,
+                        ScopeId = scopeId,
+                        JsonValue = jsonValue,
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow,
+                    };
+                    _ = this.context.Settings.Add(setting);
+                }
+                else
+                {
+                    setting.JsonValue = jsonValue;
+                    setting.UpdatedAt = DateTime.UtcNow;
+                    _ = this.context.Settings.Update(setting);
+                }
+
+                _ = await this.context.SaveChangesAsync(ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
 
         // Report a single-save operation as a 1-of-1 save progress.
         progress?.Report(new SettingsProgress(1, 1, key.SettingsModule, key.Name));
@@ -133,7 +141,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
             return cachedValue;
         }
 
-        var setting = await this.FindSettingAsync(key.SettingsModule, key.Name, scope, scopeId, ct).ConfigureAwait(false);
+        var setting = await this.InTurnAsync(() => this.FindSettingAsync(key.SettingsModule, key.Name, scope, scopeId, ct)).ConfigureAwait(false);
 
         if (setting is null)
         {
@@ -185,7 +193,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
             query = query.Where(ms => ms.Scope == SettingScope.Application || (ms.Scope == SettingScope.Project && ms.ScopeId == projectId));
         }
 
-        var scopes = await query.Select(ms => ms.Scope).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var scopes = await this.InTurnAsync(() => query.Select(ms => ms.Scope).Distinct().ToListAsync(ct)).ConfigureAwait(false);
         return scopes;
     }
 
@@ -193,7 +201,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
     public async Task<IReadOnlyList<string>> GetAllKeysAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return await this.context.Settings.Select(s => s.SettingsModule + "/" + s.Name).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return await this.InTurnAsync(() => this.context.Settings.Select(s => s.SettingsModule + "/" + s.Name).Distinct().ToListAsync(ct)).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -214,7 +222,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
         var module = parts[0];
         var name = parts[1];
         var query = this.context.Settings.Where(ms => ms.SettingsModule == module && ms.Name == name);
-        var results = await query.Select(ms => new { ms.Scope, ms.ScopeId, ms.JsonValue }).ToListAsync(ct).ConfigureAwait(false);
+        var results = await this.InTurnAsync(() => query.Select(ms => new { ms.Scope, ms.ScopeId, ms.JsonValue }).ToListAsync(ct)).ConfigureAwait(false);
         var total = results.Count;
         var list = new List<(SettingScope, string?, object?)>(results.Count);
         for (var i = 0; i < results.Count; ++i)
@@ -246,7 +254,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
         var module = parts[0];
         var name = parts[1];
         var query = this.context.Settings.Where(ms => ms.SettingsModule == module && ms.Name == name);
-        var results = await query.Select(ms => new { ms.Scope, ms.ScopeId, ms.JsonValue }).ToListAsync(ct).ConfigureAwait(false);
+        var results = await this.InTurnAsync(() => query.Select(ms => new { ms.Scope, ms.ScopeId, ms.JsonValue }).ToListAsync(ct)).ConfigureAwait(false);
         var total = results.Count;
         var list = new List<(SettingScope, string?, T?)>(results.Count);
         for (var i = 0; i < results.Count; ++i)
@@ -283,7 +291,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
         var module = parts[0];
         var name = parts[1];
         var query = this.context.Settings.Where(ms => ms.SettingsModule == module && ms.Name == name);
-        var results = await query.Select(ms => new { ms.Scope, ms.ScopeId, ms.JsonValue }).ToListAsync(ct).ConfigureAwait(false);
+        var results = await this.InTurnAsync(() => query.Select(ms => new { ms.Scope, ms.ScopeId, ms.JsonValue }).ToListAsync(ct)).ConfigureAwait(false);
         var total = results.Count;
         for (var i = 0; i < results.Count; ++i)
         {
@@ -340,7 +348,7 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
         var scope = settingContext?.Scope ?? SettingScope.Application;
         var scopeId = settingContext?.ScopeId;
 
-        var setting = await this.FindSettingAsync(key.SettingsModule, key.Name, scope, scopeId, ct).ConfigureAwait(false);
+        var setting = await this.InTurnAsync(() => this.FindSettingAsync(key.SettingsModule, key.Name, scope, scopeId, ct)).ConfigureAwait(false);
         return setting?.UpdatedAt;
     }
 
@@ -351,6 +359,36 @@ public partial class EditorSettingsManager(PersistentState context, IDescriptorP
     /// This method clears all cached settings, forcing subsequent load operations to retrieve values from the database.
     /// </remarks>
     internal void ClearCache() => this.cache.Clear();
+
+    // The context of the database serves one operation at a time, whoever asks.
+    private async Task<TResult> InTurnAsync<TResult>(Func<Task<TResult>> operation)
+    {
+        var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task previous;
+        lock (this.turns)
+        {
+            previous = this.lastTurn;
+            this.lastTurn = turn.Task;
+        }
+
+        await previous.ConfigureAwait(false);
+        try
+        {
+            return await operation().ConfigureAwait(false);
+        }
+        finally
+        {
+            turn.SetResult();
+        }
+    }
+
+    private Task<bool> InTurnAsync(Func<Task> operation)
+        => this.InTurnAsync(
+            async () =>
+            {
+                await operation().ConfigureAwait(false);
+                return true;
+            });
 
     /// <summary>
     /// Finds a setting entity in the database.

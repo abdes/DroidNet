@@ -2,11 +2,10 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.Inspection;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Authoring;
@@ -42,14 +41,14 @@ namespace Oxygen.Editor.Scenes.Interaction;
 /// </para>
 /// </remarks>
 /// <param name="session">The project session whose scenes the state belongs to.</param>
-/// <param name="settings">The editor settings manager, accessed serially by this service.</param>
+/// <param name="states">Keeps the record from one start to the next.</param>
 /// <param name="results">The visible diagnostic publisher.</param>
 /// <param name="status">The diagnostic status reducer.</param>
 /// <param name="structures">What the instances of the shown scene contain, which tells the ancestors of their nodes.</param>
 /// <param name="loggerFactory">The optional logger factory.</param>
 public sealed partial class SceneNodeInteraction(
     IProjectSession session,
-    IEditorSettingsManager settings,
+    KeptStates states,
     IOperationResultPublisher results,
     IStatusReducer status,
     ISceneStructures structures,
@@ -62,9 +61,7 @@ public sealed partial class SceneNodeInteraction(
     private readonly ILogger logger = loggerFactory?.CreateLogger<SceneNodeInteraction>()
         ?? NullLogger<SceneNodeInteraction>.Instance;
 
-    // Loads and writes run one at a time, in request order.
-    private Task persistence = Task.CompletedTask;
-    private ProjectInteraction? pendingWrite;
+    private Task? loading;
 
     private SceneId activeSceneId;
     private HashSet<NodeReference> hiddenNodes = [];
@@ -80,6 +77,18 @@ public sealed partial class SceneNodeInteraction(
 
     /// <summary>Gets the scene whose state this service currently presents.</summary>
     public SceneId ActiveSceneId => this.activeSceneId;
+
+    // A scene that is changed while the project's record loads is newer than the stored one.
+    private KeptState<ProjectInteraction> Kept => field ??= states.ForProject(
+        Key,
+        session.Context.SettingsScope,
+        session.Context.ProjectId,
+        new KeptStateOptions<ProjectInteraction>
+        {
+            IsUsable = static stored => stored.Scenes?.Values.All(static scene => scene is { HiddenNodeIds: not null, LockedNodeIds: not null, Categories: not null }) == true,
+            Merge = static (stored, change) => change with { Scenes = stored.Scenes.Where(scene => !change.Scenes.ContainsKey(scene.Key)).Concat(change.Scenes).ToDictionary() },
+            Failed = this.OnNotKept,
+        });
 
     /// <summary>Finds what protects a node from editing, by a lock test and its instance's contents.</summary>
     /// <param name="scene">The scene the node is in.</param>
@@ -137,13 +146,7 @@ public sealed partial class SceneNodeInteraction(
         var generation = ++this.activationGeneration;
         this.RaiseStateChanged();
 
-        var restoration = this.RestoreAfterAsync(this.persistence, sceneId, generation);
-        this.persistence = restoration.ContinueWith(
-            static completed => _ = completed.Exception,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-        return restoration;
+        return this.RestoreAsync(sceneId, generation);
     }
 
     /// <summary>Forgets the active scene without discarding what was already persisted.</summary>
@@ -343,86 +346,40 @@ public sealed partial class SceneNodeInteraction(
 
         this.scenes[this.activeSceneId] = new SceneInteraction(
             [.. this.hiddenNodes], [.. this.lockedNodes], this.Categories);
-        this.pendingWrite = new ProjectInteraction(session.Context.ProjectId, new Dictionary<SceneId, SceneInteraction>(this.scenes));
-
-        // Chain onto the serialized queue so a fast sequence of toggles cannot interleave writes.
-        this.persistence = this.SavePendingAfterAsync(this.persistence);
+        this.Kept.Keep(new ProjectInteraction(session.Context.ProjectId, new Dictionary<SceneId, SceneInteraction>(this.scenes)));
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Interaction state persistence must report storage failures without losing later writes or crashing the Explorer bindings.")]
-    private async Task SavePendingAfterAsync(Task previous)
+    private async Task RestoreAsync(SceneId sceneId, long generation)
     {
-        await previous.ConfigureAwait(true);
-        while (this.pendingWrite is { } write)
-        {
-            this.pendingWrite = null;
-            try
-            {
-                await settings.SaveSettingAsync(Key, write, session.Context.SettingsScope, ct: session.Lifetime).ConfigureAwait(true);
-            }
-            catch (Exception failure)
-            {
-                this.ReportFailure(
-                    "SAVE_FAILED",
-                    "Editor hide and lock state was not saved",
-                    "Applied for this session, but could not save. Toggle again to retry.",
-                    failure);
-            }
-        }
-    }
+        await (this.loading ??= this.LoadAsync()).ConfigureAwait(true);
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A stored state that cannot be read, whatever the settings store fails with, is reported and the scene starts with nothing hidden or locked instead of failing to open.")]
-    private async Task RestoreAfterAsync(Task previous, SceneId sceneId, long generation)
-    {
-        await previous.ConfigureAwait(true);
-        if (!this.IsActive(sceneId, generation))
-        {
-            // A newer scene took over while this load was in flight; its state must not be replaced.
-            return;
-        }
-
-        ProjectInteraction? stored;
-        try
-        {
-            stored = await settings.LoadSettingAsync(Key, session.Context.SettingsScope, ct: session.Lifetime).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.ReportFailure("LOAD_FAILED", "Editor hide and lock state was not restored", "The scene starts with nothing hidden or locked.", failure);
-            return;
-        }
-
-        if (!this.IsActive(sceneId, generation))
-        {
-            return;
-        }
-
-        // A record written for another project is ignored outright: the settings scope is reused by
-        // path, and a copied project must not inherit a stranger's hidden set.
-        if (stored is null || stored.ProjectId != session.Context.ProjectId)
-        {
-            return;
-        }
-
-        if (stored.Scenes?.Any(static entry => entry.Value is null
-                || entry.Value.HiddenNodeIds is null || entry.Value.LockedNodeIds is null || entry.Value.Categories is null) != false)
-        {
-            this.ReportFailure(
-                "INVALID_STATE",
-                "Editor interaction state was not restored",
-                "The saved interaction state is invalid. Scene visibility, locks and Explorer category filters use their defaults.",
-                new InvalidDataException("Interaction state contains an invalid scene record."));
-            return;
-        }
-
-        this.scenes = [with(stored.Scenes)];
-        if (this.scenes.TryGetValue(sceneId, out var scene))
+        // A newer scene can have taken over meanwhile, and its state must not be replaced.
+        if (this.IsActive(sceneId, generation) && this.scenes.TryGetValue(sceneId, out var scene))
         {
             this.hiddenNodes = [.. scene.HiddenNodeIds];
             this.lockedNodes = [.. scene.LockedNodeIds];
             this.Categories = scene.Categories;
             this.RaiseStateChanged();
         }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (await this.Kept.LoadAsync().ConfigureAwait(true) is { } stored)
+        {
+            this.scenes = [with(stored.Scenes)];
+        }
+    }
+
+    private void OnNotKept(KeptStateFailure failure)
+    {
+        var (code, title, message) = failure.Problem switch
+        {
+            KeptStateProblem.Unreadable => ("LOAD_FAILED", "Editor hide and lock state was not restored", "The scenes start with nothing hidden or locked."),
+            KeptStateProblem.Refused => ("INVALID_STATE", "Editor interaction state was not restored", "The saved interaction state is invalid. Scene visibility, locks and Explorer category filters use their defaults."),
+            _ => ("SAVE_FAILED", "Editor hide and lock state was not saved", "Applied for this session, but could not save. Toggle again to retry."),
+        };
+        this.ReportFailure(code, title, message, failure.Exception);
     }
 
     private void ReportFailure(string code, string title, string message, Exception exception)
@@ -446,7 +403,7 @@ public sealed partial class SceneNodeInteraction(
     /// <param name="Scenes">The interaction state keyed by stable scene identity.</param>
     internal sealed record ProjectInteraction(
         Guid ProjectId,
-        IReadOnlyDictionary<SceneId, SceneInteraction> Scenes);
+        IReadOnlyDictionary<SceneId, SceneInteraction> Scenes) : IProjectRecord;
 
     /// <summary>The saved interaction state for one scene.</summary>
     /// <param name="HiddenNodeIds">

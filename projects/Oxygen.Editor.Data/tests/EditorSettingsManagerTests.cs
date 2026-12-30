@@ -44,6 +44,26 @@ public class EditorSettingsManagerTests : DatabaseTests
     }
 
     [TestMethod]
+    public async Task SaveSettingAsync_FromSeveralThreads_SavesEach()
+    {
+        var scope = this.Container.OpenScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var settingsManager = scope.Resolve<EditorSettingsManager>();
+            var keys = Enumerable.Range(0, 20).Select(static index => new Settings.SettingKey<string>("Threads", FormattableString.Invariant($"Key{index}"))).ToList();
+
+            await Task.WhenAll(keys.Select(key => Task.Run(() => settingsManager.SaveSettingAsync(key, key.Name, ct: this.CancellationToken), this.CancellationToken))).ConfigureAwait(false);
+
+            // Another manager reads the rows and not what the first one remembers.
+            var reader = new EditorSettingsManager(scope.Resolve<PersistentState>());
+            foreach (var key in keys)
+            {
+                _ = (await reader.LoadSettingAsync(key, ct: this.CancellationToken).ConfigureAwait(false)).Should().Be(key.Name);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task SaveSettingAsync_ShouldUpdateExistingSetting()
     {
         var scope = this.Container.OpenScope();

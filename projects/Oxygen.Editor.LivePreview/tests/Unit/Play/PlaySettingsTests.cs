@@ -4,6 +4,7 @@
 
 using AwesomeAssertions;
 using Moq;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.LivePreview.Play;
@@ -21,7 +22,7 @@ public sealed class PlaySettingsTests
     [TestMethod]
     public void Settings_StartFromTheDefaultsAndIgnoreValuesThePlayerRejects()
     {
-        var sut = new PlaySettings(settings: null)
+        var sut = new PlaySettings(new KeptStates(Mock.Of<IEditorSettingsManager>()))
         {
             Width = 32,
             Height = 20000,
@@ -35,7 +36,7 @@ public sealed class PlaySettingsTests
     [TestMethod]
     public void FrameCap_IsTheLimitOnlyWhileTheFrameRateIsLimited()
     {
-        var sut = new PlaySettings(settings: null) { FrameRateLimit = 30 };
+        var sut = new PlaySettings(new KeptStates(Mock.Of<IEditorSettingsManager>())) { FrameRateLimit = 30 };
         var changed = new List<string?>();
         sut.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
 
@@ -54,7 +55,7 @@ public sealed class PlaySettingsTests
     [TestMethod]
     public void SizeOption_NamedSizesSetTheSizeAndCustomKeepsItEditable()
     {
-        var sut = new PlaySettings(settings: null)
+        var sut = new PlaySettings(new KeptStates(Mock.Of<IEditorSettingsManager>()))
         {
             SizeOption = FullHd,
         };
@@ -73,7 +74,7 @@ public sealed class PlaySettingsTests
     [TestMethod]
     public void Borderless_LeavesTheSizeToTheDisplayAndResetRestoresEveryDefault()
     {
-        var sut = new PlaySettings(settings: null)
+        var sut = new PlaySettings(new KeptStates(Mock.Of<IEditorSettingsManager>()))
         {
             SizeOption = PlayerWindowSizeOption.Custom,
             Width = 900,
@@ -91,7 +92,7 @@ public sealed class PlaySettingsTests
     public async Task Settings_PersistForTheUserAcrossProjects()
     {
         var store = new Mock<IEditorSettingsManager>();
-        var sut = new PlaySettings(store.Object)
+        var sut = new PlaySettings(new KeptStates(store.Object))
         {
             WindowMode = PlayerWindowMode.Borderless,
             SizeOption = FullHd,
@@ -117,7 +118,7 @@ public sealed class PlaySettingsTests
     public async Task Settings_RestoreStoredPreferencesWithoutWritingThemBack()
     {
         var store = Store(PlaySettings.Defaults with { Width = 2560, Height = 1440, VSync = false, FrameRateLimited = true, FrameRateLimit = 120 });
-        var sut = new PlaySettings(store.Object);
+        var sut = new PlaySettings(new KeptStates(store.Object));
 
         await sut.EnsureLoadedAsync().ConfigureAwait(false);
         await sut.FlushAsync().ConfigureAwait(false);
@@ -136,8 +137,8 @@ public sealed class PlaySettingsTests
     [TestMethod]
     public async Task Settings_DiscardAnUnknownVersionAndOutOfRangeValues()
     {
-        var unknown = new PlaySettings(Store(PlaySettings.Defaults with { Version = PlaySettings.CurrentVersion - 1, Width = 1600 }).Object);
-        var outOfRange = new PlaySettings(Store(PlaySettings.Defaults with { Width = 10, Height = 900, FrameRateLimit = 999 }).Object);
+        var unknown = new PlaySettings(new KeptStates(Store(PlaySettings.Defaults with { Version = PlaySettings.CurrentVersion - 1, Width = 1600 }).Object));
+        var outOfRange = new PlaySettings(new KeptStates(Store(PlaySettings.Defaults with { Width = 10, Height = 900, FrameRateLimit = 999 }).Object));
 
         await unknown.EnsureLoadedAsync().ConfigureAwait(false);
         await outOfRange.EnsureLoadedAsync().ConfigureAwait(false);

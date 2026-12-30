@@ -274,12 +274,10 @@ The root is the host's own container: `ScopeFactory.CreateRoot(host, modules)`
 registers the editor modules into it, then the root handle, then activates them.
 The root handle never disposes the host container.
 
-The declared shadows of the editor are those of a routed scope and of the state
-database: `RouterScopeModule` (`Oxygen.Editor.Routing`) declares the router, its
-services, the local router context, `IViewLocator` and `ViewModelToView`;
-`ProjectSessionModule` declares `PersistentState`, so the session's services
-share one context rented from the editor's pool and returned when the session
-closes; `ShellDocumentWindowModule` declares its own `IViewLocator`.
+The declared shadows of the editor are those of a routed scope:
+`RouterScopeModule` (`Oxygen.Editor.Routing`) declares the router, its services,
+the local router context, `IViewLocator` and `ViewModelToView`;
+`ShellDocumentWindowModule` declares its own `IViewLocator`.
 
 ### 5.5 Registration modules
 
@@ -518,9 +516,10 @@ None. The windows are those of section 5.7.
 
 ## 10. Persistence And Round Trip
 
-The session's services share one `PersistentState` context, rented from the
-editor's pool when the session opens and returned when it closes, so no database
-context of a closed project stays in the editor scope.
+A session has no database context of its own. Its services keep their state
+through `KeptStates` of the editor scope, whose settings manager owns one
+context and serves one operation at a time. What a session has left is written
+before its window closes (`KeptStatesClose`).
 
 ## 11. Live Sync / Cook / Runtime Behavior
 

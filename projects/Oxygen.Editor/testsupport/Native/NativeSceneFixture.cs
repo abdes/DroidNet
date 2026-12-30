@@ -25,6 +25,8 @@ using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Relocation;
 using Oxygen.Editor.Cooking;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.LivePreview.Content;
 using Oxygen.Editor.LivePreview.Scenes;
@@ -463,10 +465,10 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     private SceneEditorServices CreateSceneEditorServices(CatalogWorkloadServices services, IDocumentService documents, IOperationResultPublisher publisher)
     {
         var reducer = new OperationStatusReducer();
-        var settings = Mock.Of<Oxygen.Editor.Data.Services.IEditorSettingsManager>();
+        var states = new KeptStates(Mock.Of<IEditorSettingsManager>());
         var engineSettings = new Mock<ISettingsService<IEngineStartupSettings>>();
         _ = engineSettings.SetupGet(value => value.Settings).Returns(new EngineStartupSettings());
-        this.previewSettings = new PreviewSettingsService(this.Runtime, settings, this.Session, publisher, reducer);
+        this.previewSettings = new PreviewSettingsService(this.Runtime, states, this.Session, publisher, reducer);
         return new SceneEditorServices(
             this.Runtime,
             this.Preview,
@@ -482,8 +484,8 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
             new SceneViews(),
             new ViewportServices(this.Runtime, this.Preview, this.previewSettings, engineSettings.Object, publisher, reducer),
             this.previewSettings,
-            new ViewportStateService(this.Session, settings, publisher, reducer),
-            new TransformToolSettingsService(settings: null),
+            new ViewportStateService(this.Session, states, publisher, reducer),
+            new TransformToolSettingsService(states),
             NullLoggerFactory.Instance);
     }
 
