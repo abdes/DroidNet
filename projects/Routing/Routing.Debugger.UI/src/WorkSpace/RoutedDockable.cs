@@ -14,39 +14,39 @@ internal sealed partial class RoutedDockable : Dockable
     /// <summary>
     /// Initializes a new instance of the <see cref="RoutedDockable"/> class.
     /// </summary>
-    /// <param name="id">A unique identifier for this <see cref="RoutedDockable"/>.</param>
-    /// <param name="route">The active route providing the parameters for this dockable.</param>
-    internal RoutedDockable(string id, IActiveRoute route)
+    /// <param name="id">A unique identifier for this <see cref="RoutedDockable"/>, which is the outlet of its route.</param>
+    internal RoutedDockable(string id)
         : base(id)
     {
-        this.ViewModel = route.ViewModel;
-
-        // Get the rest of the dockable properties from the route params
-        var routeParams = route.Params;
-
-        this.PreferredWidth = routeParams.WidthOrDefault();
-        this.PreferredHeight = routeParams.HeightOrDefault();
-
-        var (anchorPosition, anchorId) = routeParams.AnchorInfoOrDefault();
-        var isMinimized = routeParams.FlagIsSet("minimized");
-        this.DeferredDockingInfo = new DockingInfo
-        {
-            Position = anchorPosition,
-            AnchorId = anchorId,
-            IsMinimized = isMinimized,
-        };
     }
 
     /// <summary>
-    /// Gets the deferred docking information for this <see cref="RoutedDockable"/>.
+    /// Gets where the route of this <see cref="RoutedDockable"/> docks it.
     /// </summary>
-    /// <value>
-    /// A <see cref="DockingInfo"/> structure containing the docking position, anchor ID, and minimized state.
-    /// </value>
-    internal DockingInfo DeferredDockingInfo { get; }
+    internal DockingInfo DeferredDockingInfo { get; private set; }
 
     /// <summary>
-    /// Contains information abot a dockable's docking position and state.
+    /// Takes the place and the size that a route gives to this panel.
+    /// </summary>
+    /// <param name="route">The active route of the panel.</param>
+    internal void Follow(IActiveRoute route)
+    {
+        var parameters = route.Params;
+        var (position, anchorId) = parameters.AnchorInfoOrDefault();
+        this.DeferredDockingInfo = new DockingInfo
+        {
+            Position = position,
+            AnchorId = anchorId,
+            IsMinimized = parameters.FlagIsSet("minimized"),
+            Width = parameters.WidthOrDefault(),
+            Height = parameters.HeightOrDefault(),
+        };
+        this.PreferredWidth = this.DeferredDockingInfo.Width;
+        this.PreferredHeight = this.DeferredDockingInfo.Height;
+    }
+
+    /// <summary>
+    /// Contains information about a dockable's docking position and state.
     /// </summary>
     internal readonly record struct DockingInfo
     {
@@ -64,5 +64,15 @@ internal sealed partial class RoutedDockable : Dockable
         /// Gets a value indicating whether the dockable is minimized.
         /// </summary>
         public bool IsMinimized { get; init; }
+
+        /// <summary>
+        /// Gets the width, which can be empty.
+        /// </summary>
+        public required Width Width { get; init; }
+
+        /// <summary>
+        /// Gets the height, which can be empty.
+        /// </summary>
+        public required Height Height { get; init; }
     }
 }

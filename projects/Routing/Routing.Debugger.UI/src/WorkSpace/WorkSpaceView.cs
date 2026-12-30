@@ -30,14 +30,14 @@ public partial class WorkSpaceView : UserControl
 
         this.ViewModelChanged += (_, args) =>
         {
-            args.OldValue?.Layout.PropertyChanged -= this.ViewModelPropertyChanged;
+            args.OldValue?.PropertyChanged -= this.ViewModelPropertyChanged;
 
             this.UpdateContent();
 
-            this.ViewModel?.Layout.PropertyChanged += this.ViewModelPropertyChanged;
+            this.ViewModel?.PropertyChanged += this.ViewModelPropertyChanged;
         };
 
-        this.Unloaded += (_, _) => this.ViewModel?.Layout.PropertyChanged -= this.ViewModelPropertyChanged;
+        this.Unloaded += (_, _) => this.ViewModel?.PropertyChanged -= this.ViewModelPropertyChanged;
     }
 
     [LoggerMessage(
@@ -48,7 +48,7 @@ public partial class WorkSpaceView : UserControl
 
     private void ViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (!string.Equals(args.PropertyName, nameof(this.ViewModel.Layout.Content), StringComparison.Ordinal))
+        if (!string.Equals(args.PropertyName, nameof(WorkSpaceViewModel.Content), StringComparison.Ordinal))
         {
             return;
         }
@@ -59,6 +59,6 @@ public partial class WorkSpaceView : UserControl
     private void UpdateContent()
     {
         LogUpdatingLayout(this.logger);
-        this.Content = this.ViewModel?.Layout.Content;
+        this.Content = this.ViewModel?.Content;
     }
 }

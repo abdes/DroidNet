@@ -6,8 +6,10 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using DroidNet.Aura;
+using DroidNet.Aura.Docking;
 using DroidNet.Bootstrap;
 using DroidNet.Config;
+using DroidNet.Coordinates;
 using DroidNet.Docking.Controls;
 using DroidNet.Docking.Layouts;
 using DroidNet.Routing.Debugger.UI.Config;
@@ -120,14 +122,17 @@ public static partial class Program
     private static void ConfigureApplicationServices(this IContainer container)
     {
         // Register Aura window management with all required services
-        _ = container.WithAura(options => options
-            .WithAppearanceSettings()
-            .WithDecorationSettings()
-            .WithBackdropService()
-            .WithChromeService()
-            .WithThemeModeService());
+        _ = container
+            .WithAura(options => options
+                .WithAppearanceSettings()
+                .WithDecorationSettings()
+                .WithBackdropService()
+                .WithChromeService()
+                .WithThemeModeService()
+                .WithDrag())
+            .WithSpatialMapping()
+            .WithAuraDocking();
 
-        container.Register<DockViewFactory>(Reuse.Singleton);
         container.Register<DockPanelViewModel>(Reuse.Transient);
         container.Register<DockPanel>(Reuse.Transient);
 
@@ -142,6 +147,12 @@ public static partial class Program
         // registered with a key that corresponding to name of the special target <see
         // cref="Target.Main" />.
         container.Register<Window, RoutedWindow>(Reuse.Singleton, serviceKey: Target.Main);
+
+        // The panels that float have windows, which belong to the main one.
+        container.RegisterInstance<CreateDockingHost>(
+            show => container.Resolve<AuraDockingHostFactory>().CreateMainHost(
+                () => container.Resolve<Window>(serviceKey: Target.Main).AppWindow.Id,
+                show));
 
         container.Register<MainShellView>(Reuse.Singleton);
         container.Register<MainShellViewModel>(Reuse.Singleton);

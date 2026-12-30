@@ -2,31 +2,35 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics;
 using System.Reactive.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
 using DroidNet.Docking;
 using DroidNet.Docking.Layouts;
+using DroidNet.Docking.Layouts.GridFlow;
 using DroidNet.Docking.Workspace;
 using DroidNet.Hosting.WinUI;
 using DroidNet.Routing.Events;
 using DroidNet.Routing.WinUI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 
 namespace DroidNet.Routing.Debugger.UI.WorkSpace;
 
 /// <summary>
 /// The ViewModel for the docking workspace.
 /// </summary>
-public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisposable
+public partial class WorkSpaceViewModel : ObservableObject, IOutletContainer, IRoutingAware, IDisposable
 {
     private readonly ILogger logger;
-    private readonly Docker docker = new();
-    private readonly IDisposable? routerEventsSub;
-    private readonly List<RoutedDockable> deferredDockables = [];
+    private readonly IRouter router;
+    private readonly DispatcherQueue dispatcherQueue;
+    private readonly Docker docker;
+    private readonly GridFlowLayout layout;
+    private readonly IDisposable routerEventsSub;
 
     private IActiveRoute? activeRoute;
-    private ApplicationDock? centerDock;
     private bool disposed;
 
     /// <summary>
@@ -35,45 +39,31 @@ public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisp
     /// <param name="hostingContext">The hosting context for the application.</param>
     /// <param name="router">The router instance used for navigation and event handling.</param>
     /// <param name="dockViewFactory">The factory for creating dock views.</param>
+    /// <param name="createHost">Makes the host of the docks.</param>
     /// <param name="loggerFactory">The factory for creating loggers. If null, a default logger will be used.</param>
-    public WorkSpaceViewModel(HostingContext hostingContext, IRouter router, IDockViewFactory dockViewFactory, ILoggerFactory? loggerFactory)
+    public WorkSpaceViewModel(HostingContext hostingContext, IRouter router, IDockViewFactory dockViewFactory, CreateDockingHost createHost, ILoggerFactory? loggerFactory)
     {
         this.logger = loggerFactory?.CreateLogger<WorkSpaceViewModel>() ?? NullLogger<WorkSpaceViewModel>.Instance;
+
+        this.router = router;
+        this.dispatcherQueue = hostingContext.Dispatcher;
+        this.docker = new Docker(createHost(content => this.Content = content));
+        this.layout = new GridFlowLayout(dockViewFactory);
 
         this.routerEventsSub = router.Events.OfType<ActivationComplete>()
             .Subscribe(
                 @event =>
                 {
                     this.LogActivationComplete(@event.Context.State?.RootNode);
-                    _ = hostingContext.DispatcherScheduler.DispatcherQueue.TryEnqueue(() =>
-                    {
-                        if (this.Layout is null)
-                        {
-                            this.LogNoLayout();
-                            return;
-                        }
-
-                        this.PlaceDocks(@event.Options);
-
-                        // The workspace in a child of the root node, and the layout works with
-                        // the ActiveRoute for this ViewModel.
-                        var myActiveRoute = @event.Context.State!.RootNode.Children.First().Children.First();
-                        this.LogMyActiveRoute(myActiveRoute);
-                        _ = this.Layout?.ActiveRoute = myActiveRoute;
-                        this.Layout?.UpdateLayout(@event.Options);
-                    });
+                    _ = this.dispatcherQueue.TryEnqueue(() => this.OnActivated(@event));
                 });
-
-        this.Layout = new WorkSpaceLayout(hostingContext, router, this.docker, dockViewFactory, this.logger);
     }
 
     /// <summary>
-    /// Gets the layout of the workspace.
+    /// Gets the docks, once they are laid out.
     /// </summary>
-    /// <value>
-    /// The layout object that manages the docking workspace.
-    /// </value>
-    public WorkSpaceLayout Layout { get; }
+    [ObservableProperty]
+    public partial UIElement? Content { get; private set; }
 
     /// <inheritdoc/>
     public void LoadContent(object viewModel, OutletName? outletName = null)
@@ -126,9 +116,9 @@ public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisp
 
         if (disposing)
         {
-            this.Layout.Dispose();
+            this.routerEventsSub.Dispose();
+            this.docker.LayoutChanged -= this.OnLayoutChanged;
             this.docker.Dispose();
-            this.routerEventsSub?.Dispose();
         }
 
         this.disposed = true;
@@ -171,14 +161,6 @@ public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisp
 
     [LoggerMessage(
         SkipEnabledCheck = true,
-        Level = LogLevel.Error,
-        Message = "No Layout after activation was completed")]
-    private static partial void LogNoLayout(ILogger logger);
-
-    private void LogNoLayout() => LogNoLayout(this.logger);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
         Level = LogLevel.Debug,
         Message = "Docking workspace active route is: `{Path}`")]
     private static partial void LogMyActiveRoute(ILogger logger, string? path);
@@ -186,23 +168,76 @@ public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisp
     private void LogMyActiveRoute(IActiveRoute? route)
         => LogMyActiveRoute(this.logger, route?.ToString());
 
-    private static int PutRootDockablesFirst(RoutedDockable left, RoutedDockable right) => left.DeferredDockingInfo.AnchorId != null ? 1 : right.DeferredDockingInfo.AnchorId == null ? 0 : -1;
-
 #pragma warning restore SA1204 // Static elements should appear before instance elements
+
+    private void OnActivated(ActivationComplete completed)
+    {
+        if (this.disposed)
+        {
+            return;
+        }
+
+        // The workspace is a child of the shell, which is a child of the root node.
+        this.activeRoute = completed.Context.State!.RootNode.Children.First().Children.First();
+        this.LogMyActiveRoute(this.activeRoute);
+        if (completed.Options is not FullNavigation)
+        {
+            return;
+        }
+
+        // All the changes are laid out at once.
+        this.docker.LayoutChanged -= this.OnLayoutChanged;
+        this.Arrange();
+
+        // Nobody has used a panel since.
+        this.docker.Use(dock: null);
+        this.docker.Layout(this.layout);
+        this.docker.LayoutChanged += this.OnLayoutChanged;
+    }
+
+    private void OnLayoutChanged(object? sender, LayoutChangedEventArgs args)
+    {
+        if (args.Reason is LayoutChangeReason.Docking)
+        {
+            this.docker.Layout(this.layout);
+            _ = this.dispatcherQueue.TryEnqueue(this.RemoveClosedRoutes);
+        }
+    }
+
+    // A panel has a route as long as it is open. Where it stands is not the route's.
+    private void RemoveClosedRoutes()
+    {
+        var closed = this.activeRoute!.Children
+            .Where(route => this.docker.FindDockable(route.Outlet) is null)
+            .Select(route => new RouteChangeItem { ChangeAction = RouteChangeAction.Delete, Outlet = route.Outlet })
+            .ToList();
+        if (closed.Count != 0 && !this.disposed)
+        {
+            // The router tells its failures with its events.
+            _ = this.router.NavigateAsync(closed, new PartialNavigation { RelativeTo = this.activeRoute });
+        }
+    }
 
     private void LoadApp(object viewModel)
     {
-        this.centerDock = this.docker.CreateDock<ApplicationDock>();
+        if (this.docker.FindDockable(DebuggerConstants.AppOutletName)?.Owner is ApplicationDock shown)
+        {
+            shown.ApplicationViewModel = viewModel;
+            LogAppLoaded(this.logger, viewModel);
+            return;
+        }
+
+        var applicationDock = this.docker.CreateDock<ApplicationDock>();
 
         // Dock at the center
         var dockable = this.docker.CreateDockable<Dockable>(DebuggerConstants.AppOutletName);
         dockable.ViewModel = viewModel;
-        this.centerDock.AdoptDockable(dockable);
+        applicationDock.AdoptDockable(dockable);
 
         var anchor = new Anchor(AnchorPosition.Center);
         try
         {
-            this.docker.Dock(this.centerDock, anchor);
+            this.docker.Dock(applicationDock, anchor);
             anchor = null; // Disposal ownership is transferred
         }
         finally
@@ -217,15 +252,9 @@ public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisp
     {
         try
         {
-            /*
-             * From the dockable corresponding ActiveRoute, we get the parameters and reconstruct the dockable. Docking
-             * will be deferred, as we can only do the docking once all dockables have been loaded.
-             */
-
-            var dockableActiveRoute = this.activeRoute!.Children.First(c => c.Outlet == dockableId);
-            var dockable = this.docker.CreateDockable<RoutedDockable>(dockableId, dockableActiveRoute);
-
-            this.deferredDockables.Add(dockable);
+            // The route says where the panel stands, and is known when the activation is complete.
+            var dockable = this.docker.FindDockable(dockableId) ?? this.docker.CreateDockable<RoutedDockable>(dockableId);
+            dockable.ViewModel = viewModel;
         }
         catch (Exception ex)
         {
@@ -239,120 +268,94 @@ public partial class WorkSpaceViewModel : IOutletContainer, IRoutingAware, IDisp
         }
     }
 
+    // A URL that is navigated to arranges all the panels, whatever a person has done with them before.
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "any exception is not fatal, we just continue with other docks")]
-    private void PlaceDocks(NavigationOptions options)
+    private void Arrange()
     {
-        // Called when activation is complete. If the navigation is partial, the docking tree is already built. Only
-        // changes will be applied. if the navigation mode is Full, all dockables and docks are created but no docks
-        // have been created yet and no docking took place.
-        if (options is not FullNavigation)
+        var routes = this.activeRoute!.Children.ToDictionary(route => (string)route.Outlet, StringComparer.Ordinal);
+        List<RoutedDockable> panels = [];
+        foreach (var panel in this.docker.Dockables.OfType<RoutedDockable>().ToList())
         {
-            return;
-        }
-
-        // Sort the dockables collection to put root-anchored docks first. This guarantees that all, docks are created
-        // before we start encountering any relative docking cases.
-        this.deferredDockables.Sort(PutRootDockablesFirst);
-
-        try
-        {
-            foreach (var dockable in this.deferredDockables)
+            if (routes.TryGetValue(panel.Id, out var route))
             {
-                try
-                {
-                    this.PlaceDockable(dockable);
-                    LogDockableLoaded(this.logger, dockable.Id, dockable.ViewModel!);
-                }
-                catch (Exception ex)
-                {
-                    // Log an error and continue with the other docks
-                    LogDockablePlacementError(this.logger, this.activeRoute!.Config.Path, ex.Message);
-                }
+                panel.Follow(route);
+                panels.Add(panel);
+            }
+            else
+            {
+                this.docker.Close(panel);
             }
         }
-        finally
+
+        // Those at an edge come first, in the order of the URL, so that the others find the panel they are docked relative to.
+        var order = routes.Keys.ToList();
+        foreach (var panel in panels.OrderBy(panel => panel.DeferredDockingInfo.AnchorId is not null).ThenBy(panel => order.IndexOf(panel.Id)))
         {
-            this.deferredDockables.Clear();
-            this.docker.DumpWorkspace();
+            try
+            {
+                this.PlaceDockable(panel);
+                LogDockableLoaded(this.logger, panel.Id, panel.ViewModel!);
+            }
+            catch (Exception ex)
+            {
+                // Log an error and continue with the other docks
+                LogDockablePlacementError(this.logger, this.activeRoute.Config.Path, ex.Message);
+            }
         }
+
+        this.docker.DumpWorkspace();
     }
 
     private void PlaceDockable(RoutedDockable dockable)
     {
         var dockingInfo = dockable.DeferredDockingInfo;
 
-        if (dockingInfo.AnchorId == null)
+        // The panel that it is docked relative to has been placed already, or its ID is wrong.
+        var relativeTo = dockingInfo.AnchorId is null ? null : this.docker.FindDockable(dockingInfo.AnchorId);
+        var position = dockingInfo.Position;
+        if (relativeTo is null && dockingInfo.AnchorId is not null)
         {
-            this.DockToRoot(dockable, dockingInfo);
-            return;
-        }
-
-        // Find the relative dock, it must have been already created above, or the ID used for the
-        // anchor is invalid.
-        var relativeDockable = this.docker.FindDockable(dockingInfo.AnchorId);
-        if (relativeDockable == null)
-        {
-            // Log an error
             LogInvalidRelativeDocking(this.logger, dockable.Id, dockingInfo.AnchorId);
-
-            this.DockToRoot(dockable, dockingInfo);
-            return;
+            position = position is AnchorPosition.With or AnchorPosition.Center ? AnchorPosition.Left : position;
         }
 
-        this.DockRelativeTo(dockable, dockingInfo, relativeDockable);
-    }
-
-    private void DockToRoot(Dockable dockable, RoutedDockable.DockingInfo dockingInfo)
-    {
-        var dock = this.docker.CreateDock<ToolDock>();
-        dock.AdoptDockable(dockable);
-        var anchor = new Anchor(dockingInfo.Position);
+        var anchor = new Anchor(position, relativeTo);
         try
         {
-            this.docker.Dock(dock, anchor, dockingInfo.IsMinimized);
+            if (dockable.Owner is null)
+            {
+                var dock = this.docker.CreateDock<ToolDock>();
+                dock.AdoptDockable(dockable);
+                this.docker.Dock(dock, anchor);
+            }
+            else
+            {
+                this.docker.Move(new[] { dockable }, anchor);
+            }
+
             anchor = null; // Disposal ownership is transferred
         }
         finally
         {
             anchor?.Dispose();
         }
-    }
 
-    private void DockRelativeTo(Dockable dockable, RoutedDockable.DockingInfo dockingInfo, Dockable relativeDockable)
-    {
-        if (dockingInfo.Position == AnchorPosition.Center)
+        // Panels that share a dock have the size of the first one.
+        var placed = dockable.Owner!;
+        if (position != AnchorPosition.With)
         {
-            this.centerDock?.AdoptDockable(dockable);
+            this.docker.ResizeDock(
+                placed,
+                dockingInfo.Width.IsNullOrEmpty ? null : dockingInfo.Width,
+                dockingInfo.Height.IsNullOrEmpty ? null : dockingInfo.Height);
         }
-        else if (dockingInfo.Position == AnchorPosition.With)
+
+        if (dockingInfo.IsMinimized)
         {
-            var dock = relativeDockable.Owner;
-            Debug.Assert(
-                dock is not null,
-                "the dockable should have been added to the dock when it was created");
-            dock.AdoptDockable(dockable);
-            if (dockingInfo.IsMinimized)
-            {
-                this.docker.MinimizeDock(dock);
-            }
-        }
-        else
-        {
-            var anchor = new Anchor(dockingInfo.Position, relativeDockable);
-            try
-            {
-                var dock = this.docker.CreateDock<ToolDock>();
-                dock.AdoptDockable(dockable);
-                this.docker.Dock(dock, anchor, dockingInfo.IsMinimized);
-                anchor = null;
-            }
-            finally
-            {
-                anchor?.Dispose();
-            }
+            this.docker.MinimizeDock(placed);
         }
     }
 }

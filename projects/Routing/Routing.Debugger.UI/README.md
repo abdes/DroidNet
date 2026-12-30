@@ -172,7 +172,7 @@ src/
   │   ├── DockViewFactory.cs    # Factory for creating dock views
   │   ├── ApplicationDock.cs    # Application dock container
   │   ├── RoutedDockable.cs     # Routed dockable panel
-  │   └── DockExtensions.cs     # Docking extension methods
+  │   └── CreateDockingHost.cs  # What the application gives to show docks
   │
   ├── Docks/                    # Custom dockable pane implementations
   │   ├── EmbeddedAppView.xaml  # Embedded application view
@@ -206,6 +206,9 @@ src/
 - **Interactive Route Visualization**: Display routing configurations with
   expandable tree views
 - **URL Parsing**: Visualize URL structure and segment breakdown
+- **The URL arranges the panels**: A URL that is navigated to opens the panels
+  it names, puts them where it says, in the size it gives, and closes the
+  others. Moving a panel does not change the URL
 - **State Inspection**: Monitor router state and navigation context in real-time
 - **Multi-Pane Workspace**: Docking-enabled layout for flexible debugger pane
   arrangement

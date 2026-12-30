@@ -26,7 +26,15 @@ public partial class ApplicationDock : SingleItemDock
     public override bool CanClose => false;
 
     /// <summary>
-    /// Gets the ViewModel of the first dockable in the dock.
+    /// Gets or sets the view model of the application, which its route gives. The dock has its dockable when it is set.
     /// </summary>
-    public object? ApplicationViewModel => this.Dockables.FirstOrDefault()?.ViewModel;
+    public object? ApplicationViewModel
+    {
+        get => this.Dockables.FirstOrDefault()?.ViewModel;
+        set
+        {
+            ((Dockable)this.Dockables[0]).ViewModel = value;
+            this.OnPropertyChanged();
+        }
+    }
 }

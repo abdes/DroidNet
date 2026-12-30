@@ -2,6 +2,8 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using DroidNet.Aura.Decoration;
+using DroidNet.Aura.Theming;
 using DroidNet.Aura.Windowing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -40,6 +42,9 @@ public partial class App
     /// <param name="windowManager">
     ///     Window manager service - injected to force early initialization before navigation.
     /// </param>
+    /// <param name="backdropService">Paints the background of every window.</param>
+    /// <param name="chromeService">Decorates every window.</param>
+    /// <param name="themeModeService">Gives every window the theme of the settings.</param>
     /// <remarks>
     ///     The <paramref name="converter" /> needs to be available in the XAML as a static
     ///     resource. However, because it has dependencies injected via the Dependency Injector, we
@@ -51,9 +56,17 @@ public partial class App
         IRouter router,
         [FromKeyedServices("VmToView")]
         IValueConverter converter,
-        IWindowManagerService windowManager)
+        IWindowManagerService windowManager,
+        WindowBackdropService backdropService,
+        WindowChromeService chromeService,
+        IAppThemeModeService themeModeService)
     {
+        // They follow the windows and the settings as soon as they exist. Without them the windows of floating panels have no
+        // background of their own.
         _ = windowManager;
+        _ = backdropService;
+        _ = chromeService;
+        _ = themeModeService;
 
         this.lifetime = lifetime;
         this.router = router;
