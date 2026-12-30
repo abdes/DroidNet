@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Boat.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-031d-7000-83df-666dc87910a9",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Flame",
+            "surface_id": "0841c223-dbb6-3e69-7280-598aec8e8235"
+          },
+          {
+            "declaration_key": "Plaster",
+            "surface_id": "ac3359cc-0b29-4eda-cadd-52c8c6d2ee49"
+          },
+          {
+            "declaration_key": "Sail",
+            "surface_id": "6f74615d-d7dd-8885-a776-88b5a97703a0"
+          },
+          {
+            "declaration_key": "Tiles",
+            "surface_id": "f4883065-7a84-03b3-5fd7-9b264ac21771"
+          },
+          {
+            "declaration_key": "Timber",
+            "surface_id": "fa915e1a-6d11-0da8-2b98-49d4bda94871"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "b128f079-d19a-35d2-0353-40b0f64d2a00"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "6485ac91-ef70-ef3f-16ad-64e1a639e5f0"
+          }
+        ],
+        "geometry_asset_key": "50d97298-8e2c-62c5-3a11-a9e5ce120b66",
+        "layout_revision": "b6f27af112a62cf0c642f33bdcb5272ec7a01b851925f907c666678a28ef062f",
+        "source_geometry_anchor": "Boat",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "2b363dc9-9d7a-3328-620f-a8d2965a2238",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "6485ac91-ef70-ef3f-16ad-64e1a639e5f0"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "d97dd89c-78ad-6439-eabf-7631dcf8cf48",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Plaster",
+            "surface_id": "ac3359cc-0b29-4eda-cadd-52c8c6d2ee49"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "a49ea754-d53d-7414-7635-f1e6faaf85cf",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Timber",
+            "surface_id": "fa915e1a-6d11-0da8-2b98-49d4bda94871"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "c8c4f136-1a34-47c3-1c48-aba714fbc02c",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Tiles",
+            "surface_id": "f4883065-7a84-03b3-5fd7-9b264ac21771"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "0464bdbc-7894-9778-f580-d2cc00144dc7",
+                "lod_index": 0,
+                "submesh_index": 4
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "b128f079-d19a-35d2-0353-40b0f64d2a00"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "1552d3ff-5eef-01c2-09d2-4aa4853bc6c5",
+                "lod_index": 0,
+                "submesh_index": 5
+              }
+            ],
+            "display_name": "Sail",
+            "surface_id": "6f74615d-d7dd-8885-a776-88b5a97703a0"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "02a5d87a-0592-4757-9a25-395e3d6964fe",
+                "lod_index": 0,
+                "submesh_index": 6
+              }
+            ],
+            "display_name": "Flame",
+            "surface_id": "0841c223-dbb6-3e69-7280-598aec8e8235"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Boat",
+      "node_id": "ebfcdd2f-c5cf-c6d2-5955-c166214769eb"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 65328,
+    "sha256": "1b5575ea112be8e2b2c67c1e596ae6b5e99c539913e7cb5678d4ad2a00268042",
+    "files": []
+  }
+}

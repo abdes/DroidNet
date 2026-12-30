@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Streets.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-04ea-7000-93ca-8b6a185b0b87",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Cobble",
+            "surface_id": "4ad954f0-c7bc-e92e-0550-d17c4f2f01fd"
+          },
+          {
+            "declaration_key": "CobbleLight",
+            "surface_id": "97a75873-8367-9209-78e0-5cf5e4600344"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "376fa133-adcf-8ff1-ac9c-b08253c484a7"
+          }
+        ],
+        "geometry_asset_key": "5a456bbd-5fd5-b6d2-fd1a-22f097b7b631",
+        "layout_revision": "c2e9598ff405becf1b731ecc2916bad9e0c7609f153fb2266173df681d991a99",
+        "source_geometry_anchor": "Cobbles",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "ccc6c2af-a7df-6ee9-2ce4-060567bb580d",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "376fa133-adcf-8ff1-ac9c-b08253c484a7"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "9a3d4300-50be-4b94-f47d-cb4aa2d34c54",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Cobble",
+            "surface_id": "4ad954f0-c7bc-e92e-0550-d17c4f2f01fd"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "da5ee30a-8c13-dcd4-0eb1-7265a6117774",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "CobbleLight",
+            "surface_id": "97a75873-8367-9209-78e0-5cf5e4600344"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Iron",
+            "surface_id": "69907496-d0aa-ae88-d31e-15eb4efcf8c9"
+          },
+          {
+            "declaration_key": "Paving",
+            "surface_id": "4dd2fa4e-afba-a5fb-7690-3a5eb7e87f74"
+          },
+          {
+            "declaration_key": "Rock",
+            "surface_id": "4e8317b2-86cc-2fb4-ce3c-b927f8a83a04"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "6232c325-86ff-f1ec-ada7-54cc4ab0a5d3"
+          }
+        ],
+        "geometry_asset_key": "a94f9625-765d-c3d3-4dc8-b8c9dbaef7bd",
+        "layout_revision": "955feb9b71dba17eb6b26c53b4fd25aafb0a2ec95abbd0ac8290a7b62fa92304",
+        "source_geometry_anchor": "Ground",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "ccc6c2af-a7df-6ee9-2ce4-060567bb580d",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "6232c325-86ff-f1ec-ada7-54cc4ab0a5d3"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "caa87031-8c2d-66ef-65d2-6e9631fca031",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Paving",
+            "surface_id": "4dd2fa4e-afba-a5fb-7690-3a5eb7e87f74"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "89bc3fe3-1367-2fae-481d-94288277e130",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Rock",
+            "surface_id": "4e8317b2-86cc-2fb4-ce3c-b927f8a83a04"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "83ede1b5-db10-a79f-bd23-7f6d3b29c788",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "69907496-d0aa-ae88-d31e-15eb4efcf8c9"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Cobbles",
+      "node_id": "0ebec3ec-e072-47cf-c88a-270189474bd6"
+    },
+    {
+      "anchor": "Ground",
+      "node_id": "463afd66-cd72-4553-9c05-bec661b30160"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 2946496,
+    "sha256": "5a3e3023ee7c2646277cf4220c78d911c7128979b55fc66ffc822cc4b2c78da3",
+    "files": []
+  }
+}

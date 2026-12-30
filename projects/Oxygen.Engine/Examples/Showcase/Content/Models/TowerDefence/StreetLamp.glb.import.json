@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/StreetLamp.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-10d9-7000-8b54-b75d623795e7",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "Flame",
+            "surface_id": "a3a7d1e1-ef3d-0d31-d279-4cc9f6ea25a2"
+          },
+          {
+            "declaration_key": "Iron",
+            "surface_id": "1a734048-5f8c-9bc1-8905-e24d31ee08b4"
+          }
+        ],
+        "geometry_asset_key": "894ede7b-dc59-16fb-7c38-0659502f62fa",
+        "layout_revision": "33ae92590a92fbb7740649dc7aa0269030a2919df8b2ff1fff273e7a49270a7c",
+        "source_geometry_anchor": "StreetLamp",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "2a5663a2-b5d4-bb93-e779-c8ca4f4f3b74",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "1a734048-5f8c-9bc1-8905-e24d31ee08b4"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "55b4e77c-b0fe-d524-9f61-778f03b183f4",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Flame",
+            "surface_id": "a3a7d1e1-ef3d-0d31-d279-4cc9f6ea25a2"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "StreetLamp",
+      "node_id": "f042d63b-f982-8ed6-628f-56f253f44b41"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 31008,
+    "sha256": "d8e261b96b3c6ae77e3abe2abfad1f0423fc1cdc2b37811a61b5c1b63929d58c",
+    "files": []
+  }
+}

@@ -74,6 +74,216 @@
     },
     {
       "id": "be8cb7df-67be-569c-aee7-6db7148e39d8",
+      "name": "Path",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "93c843f7-7c9a-537b-9ded-d489e5e60b13",
+      "name": "Point00",
+      "transform": {
+        "translation": [-22.0, 9.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "a81ce7f8-89e2-5e45-8454-91b041f9a252",
+      "name": "Point01",
+      "transform": {
+        "translation": [-15.0, 12.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "6deb27f6-940f-5454-aec0-4d2524fd8bde",
+      "name": "Point02",
+      "transform": {
+        "translation": [-6.0, 15.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "35d4d193-3d41-52a9-82e6-a2a228cef1c7",
+      "name": "Point03",
+      "transform": {
+        "translation": [5.0, 15.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "dbd28cde-7c5f-582d-9ecd-5607f27ce0fa",
+      "name": "Point04",
+      "transform": {
+        "translation": [14.0, 11.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "3fbb4773-1452-56c2-bfe6-a8de4e8de960",
+      "name": "Point05",
+      "transform": {
+        "translation": [18.5, 3.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "96aaefe1-cd1b-57ac-833e-db0d40ecac40",
+      "name": "Point06",
+      "transform": {
+        "translation": [17.0, -6.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "a0fdb6f3-4c3d-51af-9c23-4bf6208f275c",
+      "name": "Point07",
+      "transform": {
+        "translation": [10.0, -12.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "b4a436b3-453c-5d3d-85d0-f21062e05e48",
+      "name": "Point08",
+      "transform": {
+        "translation": [0.0, -14.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "837f0226-1e5e-54bd-93b3-b46ef1e6a511",
+      "name": "Point09",
+      "transform": {
+        "translation": [-10.0, -12.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "71102e3c-f50a-5879-bd77-4c314a14db3e",
+      "name": "Point10",
+      "transform": {
+        "translation": [-15.0, -5.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "9b264853-bdc0-5d96-9c9a-2b718cef3ed9",
+      "name": "Point11",
+      "transform": {
+        "translation": [-13.0, 3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "309aa50b-9729-59cb-8292-a5ac0efd47c5",
+      "name": "Point12",
+      "transform": {
+        "translation": [-6.0, 8.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "68b75fdc-b342-54b8-85dd-0f35c5f1024d",
+      "name": "Point13",
+      "transform": {
+        "translation": [3.0, 8.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "4995c3e4-7195-5d6f-b5cc-277f0e1407a5",
+      "name": "Point14",
+      "transform": {
+        "translation": [9.0, 3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "84a79d82-660f-550c-9211-43576daa3c0c",
+      "name": "Point15",
+      "transform": {
+        "translation": [8.5, -3.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "66820f84-21b8-58c5-bd0e-10350beb9664",
+      "name": "Point16",
+      "transform": {
+        "translation": [2.5, -6.5, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "dda1b0de-df14-5273-960c-3c25e5db7bb4",
+      "name": "Point17",
+      "transform": {
+        "translation": [-3.5, -4.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "8059bb49-f632-53eb-a7f2-b7bb8ac942b4",
+      "name": "Point18",
+      "transform": {
+        "translation": [-3.2, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 5
+    },
+    {
+      "id": "8ae85cb8-3dbc-5018-bc63-2cddf067ee45",
+      "name": "Trees",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
+    },
+    {
+      "id": "9abdb2e1-390d-55a3-a7fa-902348fee3e5",
       "name": "Island",
       "transform": {
         "translation": [0.0, 0.0, 0.0],
@@ -86,216 +296,6 @@
       }
     },
     {
-      "id": "93c843f7-7c9a-537b-9ded-d489e5e60b13",
-      "name": "Path",
-      "transform": {
-        "translation": [0.0, 0.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 0
-    },
-    {
-      "id": "a81ce7f8-89e2-5e45-8454-91b041f9a252",
-      "name": "Point00",
-      "transform": {
-        "translation": [-22.0, 9.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "6deb27f6-940f-5454-aec0-4d2524fd8bde",
-      "name": "Point01",
-      "transform": {
-        "translation": [-15.0, 12.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "35d4d193-3d41-52a9-82e6-a2a228cef1c7",
-      "name": "Point02",
-      "transform": {
-        "translation": [-6.0, 15.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "dbd28cde-7c5f-582d-9ecd-5607f27ce0fa",
-      "name": "Point03",
-      "transform": {
-        "translation": [5.0, 15.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "3fbb4773-1452-56c2-bfe6-a8de4e8de960",
-      "name": "Point04",
-      "transform": {
-        "translation": [14.0, 11.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "96aaefe1-cd1b-57ac-833e-db0d40ecac40",
-      "name": "Point05",
-      "transform": {
-        "translation": [18.5, 3.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "a0fdb6f3-4c3d-51af-9c23-4bf6208f275c",
-      "name": "Point06",
-      "transform": {
-        "translation": [17.0, -6.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "b4a436b3-453c-5d3d-85d0-f21062e05e48",
-      "name": "Point07",
-      "transform": {
-        "translation": [10.0, -12.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "837f0226-1e5e-54bd-93b3-b46ef1e6a511",
-      "name": "Point08",
-      "transform": {
-        "translation": [0.0, -14.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "71102e3c-f50a-5879-bd77-4c314a14db3e",
-      "name": "Point09",
-      "transform": {
-        "translation": [-10.0, -12.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "9b264853-bdc0-5d96-9c9a-2b718cef3ed9",
-      "name": "Point10",
-      "transform": {
-        "translation": [-15.0, -5.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "309aa50b-9729-59cb-8292-a5ac0efd47c5",
-      "name": "Point11",
-      "transform": {
-        "translation": [-13.0, 3.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "68b75fdc-b342-54b8-85dd-0f35c5f1024d",
-      "name": "Point12",
-      "transform": {
-        "translation": [-6.0, 8.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "4995c3e4-7195-5d6f-b5cc-277f0e1407a5",
-      "name": "Point13",
-      "transform": {
-        "translation": [3.0, 8.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "84a79d82-660f-550c-9211-43576daa3c0c",
-      "name": "Point14",
-      "transform": {
-        "translation": [9.0, 3.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "66820f84-21b8-58c5-bd0e-10350beb9664",
-      "name": "Point15",
-      "transform": {
-        "translation": [8.5, -3.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "dda1b0de-df14-5273-960c-3c25e5db7bb4",
-      "name": "Point16",
-      "transform": {
-        "translation": [2.5, -6.5, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "8059bb49-f632-53eb-a7f2-b7bb8ac942b4",
-      "name": "Point17",
-      "transform": {
-        "translation": [-3.5, -4.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "8ae85cb8-3dbc-5018-bc63-2cddf067ee45",
-      "name": "Point18",
-      "transform": {
-        "translation": [-3.2, 0.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 6
-    },
-    {
-      "id": "9abdb2e1-390d-55a3-a7fa-902348fee3e5",
-      "name": "Trees",
-      "transform": {
-        "translation": [0.0, 0.0, 0.0],
-        "rotation": [0.0, 0.0, 0.0, 1.0],
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "parent": 0
-    },
-    {
       "id": "f2328916-1c26-511d-a267-2f7e54d8c100",
       "name": "Tree00",
       "transform": {
@@ -303,7 +303,7 @@
         "rotation": [0.0, 0.0, 0.820961, -0.570985],
         "scale": [1.236, 1.236, 1.236]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -316,7 +316,7 @@
         "rotation": [0.0, 0.0, 0.47484, 0.880072],
         "scale": [1.119, 1.119, 1.119]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -329,7 +329,7 @@
         "rotation": [0.0, 0.0, 0.660524, 0.750805],
         "scale": [0.939, 0.939, 0.939]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -342,7 +342,7 @@
         "rotation": [0.0, 0.0, 0.001712, 0.999999],
         "scale": [1.258, 1.258, 1.258]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -355,7 +355,7 @@
         "rotation": [0.0, 0.0, 0.641022, -0.767523],
         "scale": [1.128, 1.128, 1.128]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -368,7 +368,7 @@
         "rotation": [0.0, 0.0, 0.749685, 0.661795],
         "scale": [0.878, 0.878, 0.878]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -381,7 +381,7 @@
         "rotation": [0.0, 0.0, 0.620926, 0.783869],
         "scale": [1.344, 1.344, 1.344]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -394,7 +394,7 @@
         "rotation": [0.0, 0.0, 0.949802, -0.31285],
         "scale": [0.896, 0.896, 0.896]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -407,7 +407,7 @@
         "rotation": [0.0, 0.0, 0.541644, -0.840608],
         "scale": [1.295, 1.295, 1.295]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -420,7 +420,7 @@
         "rotation": [0.0, 0.0, 0.186132, -0.982525],
         "scale": [1.194, 1.194, 1.194]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -433,7 +433,7 @@
         "rotation": [0.0, 0.0, 0.320467, 0.94726],
         "scale": [1.003, 1.003, 1.003]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -446,7 +446,7 @@
         "rotation": [0.0, 0.0, 0.401694, 0.915774],
         "scale": [1.093, 1.093, 1.093]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -459,7 +459,7 @@
         "rotation": [0.0, 0.0, 0.066738, 0.997771],
         "scale": [1.328, 1.328, 1.328]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -472,7 +472,7 @@
         "rotation": [0.0, 0.0, 0.308432, -0.951246],
         "scale": [1.192, 1.192, 1.192]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -485,7 +485,7 @@
         "rotation": [0.0, 0.0, 0.306518, -0.951865],
         "scale": [1.161, 1.161, 1.161]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -498,7 +498,7 @@
         "rotation": [0.0, 0.0, 0.415883, -0.909418],
         "scale": [1.224, 1.224, 1.224]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -511,7 +511,7 @@
         "rotation": [0.0, 0.0, 0.73955, -0.673101],
         "scale": [0.983, 0.983, 0.983]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -524,7 +524,7 @@
         "rotation": [0.0, 0.0, 0.509938, -0.860211],
         "scale": [0.765, 0.765, 0.765]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -537,7 +537,7 @@
         "rotation": [0.0, 0.0, 0.918774, -0.394783],
         "scale": [0.778, 0.778, 0.778]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -550,7 +550,7 @@
         "rotation": [0.0, 0.0, 0.923219, -0.384274],
         "scale": [1.022, 1.022, 1.022]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -563,7 +563,7 @@
         "rotation": [0.0, 0.0, 0.844992, 0.534779],
         "scale": [1.224, 1.224, 1.224]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -576,7 +576,7 @@
         "rotation": [0.0, 0.0, 0.98754, -0.157371],
         "scale": [1.015, 1.015, 1.015]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -589,7 +589,7 @@
         "rotation": [0.0, 0.0, 0.199885, 0.979819],
         "scale": [1.235, 1.235, 1.235]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -602,7 +602,7 @@
         "rotation": [0.0, 0.0, 0.618092, -0.786106],
         "scale": [0.951, 0.951, 0.951]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -615,7 +615,7 @@
         "rotation": [0.0, 0.0, 0.997105, -0.076035],
         "scale": [1.331, 1.331, 1.331]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -628,7 +628,7 @@
         "rotation": [0.0, 0.0, 0.639144, -0.769087],
         "scale": [0.828, 0.828, 0.828]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -641,7 +641,7 @@
         "rotation": [0.0, 0.0, 0.240261, -0.970708],
         "scale": [0.939, 0.939, 0.939]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -654,7 +654,7 @@
         "rotation": [0.0, 0.0, 0.030464, -0.999536],
         "scale": [1.254, 1.254, 1.254]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -667,7 +667,7 @@
         "rotation": [0.0, 0.0, 0.58344, -0.812156],
         "scale": [1.286, 1.286, 1.286]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -680,7 +680,7 @@
         "rotation": [0.0, 0.0, 0.955339, 0.295512],
         "scale": [1.128, 1.128, 1.128]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -693,7 +693,7 @@
         "rotation": [0.0, 0.0, 0.719361, -0.694637],
         "scale": [1.297, 1.297, 1.297]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -706,7 +706,7 @@
         "rotation": [0.0, 0.0, 0.319321, -0.947646],
         "scale": [0.993, 0.993, 0.993]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -719,7 +719,7 @@
         "rotation": [0.0, 0.0, 0.906542, -0.422115],
         "scale": [0.963, 0.963, 0.963]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -732,7 +732,7 @@
         "rotation": [0.0, 0.0, 0.292108, -0.956385],
         "scale": [0.901, 0.901, 0.901]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -745,7 +745,7 @@
         "rotation": [0.0, 0.0, 0.481565, 0.87641],
         "scale": [1.308, 1.308, 1.308]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -758,7 +758,7 @@
         "rotation": [0.0, 0.0, 0.953139, -0.302532],
         "scale": [1.066, 1.066, 1.066]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -771,7 +771,7 @@
         "rotation": [0.0, 0.0, 0.758412, -0.651776],
         "scale": [0.965, 0.965, 0.965]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -784,7 +784,7 @@
         "rotation": [0.0, 0.0, 0.334821, 0.942282],
         "scale": [0.772, 0.772, 0.772]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -797,7 +797,7 @@
         "rotation": [0.0, 0.0, 0.584176, -0.811627],
         "scale": [1.319, 1.319, 1.319]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -810,7 +810,7 @@
         "rotation": [0.0, 0.0, 0.399322, -0.916811],
         "scale": [0.906, 0.906, 0.906]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -823,7 +823,7 @@
         "rotation": [0.0, 0.0, 0.996749, -0.080566],
         "scale": [1.076, 1.076, 1.076]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -836,7 +836,7 @@
         "rotation": [0.0, 0.0, 0.589182, -0.808],
         "scale": [1.345, 1.345, 1.345]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -849,7 +849,7 @@
         "rotation": [0.0, 0.0, 0.993264, 0.115873],
         "scale": [0.967, 0.967, 0.967]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -862,7 +862,7 @@
         "rotation": [0.0, 0.0, 0.542412, -0.840112],
         "scale": [1.345, 1.345, 1.345]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -875,7 +875,7 @@
         "rotation": [0.0, 0.0, 0.787411, 0.616428],
         "scale": [1.245, 1.245, 1.245]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -888,7 +888,7 @@
         "rotation": [0.0, 0.0, 0.536007, 0.844214],
         "scale": [0.769, 0.769, 0.769]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -901,7 +901,7 @@
         "rotation": [0.0, 0.0, 0.950966, -0.309296],
         "scale": [1.326, 1.326, 1.326]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -914,7 +914,7 @@
         "rotation": [0.0, 0.0, 0.977417, 0.211317],
         "scale": [1.065, 1.065, 1.065]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -927,7 +927,7 @@
         "rotation": [0.0, 0.0, 0.986149, 0.165865],
         "scale": [0.825, 0.825, 0.825]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -940,7 +940,7 @@
         "rotation": [0.0, 0.0, 0.001811, 0.999998],
         "scale": [1.321, 1.321, 1.321]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -953,7 +953,7 @@
         "rotation": [0.0, 0.0, 0.31857, -0.947899],
         "scale": [1.304, 1.304, 1.304]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -966,7 +966,7 @@
         "rotation": [0.0, 0.0, 0.65894, 0.752195],
         "scale": [1.104, 1.104, 1.104]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -979,7 +979,7 @@
         "rotation": [0.0, 0.0, 0.764137, 0.645054],
         "scale": [1.15, 1.15, 1.15]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -992,7 +992,7 @@
         "rotation": [0.0, 0.0, 0.943949, 0.330091],
         "scale": [0.835, 0.835, 0.835]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1005,7 +1005,7 @@
         "rotation": [0.0, 0.0, 0.871798, 0.489865],
         "scale": [0.968, 0.968, 0.968]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1018,7 +1018,7 @@
         "rotation": [0.0, 0.0, 0.953974, 0.299889],
         "scale": [0.774, 0.774, 0.774]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1031,7 +1031,7 @@
         "rotation": [0.0, 0.0, 0.971672, 0.236335],
         "scale": [0.937, 0.937, 0.937]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1044,7 +1044,7 @@
         "rotation": [0.0, 0.0, 0.784797, -0.619753],
         "scale": [0.918, 0.918, 0.918]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1057,7 +1057,7 @@
         "rotation": [0.0, 0.0, 0.977621, -0.210376],
         "scale": [1.247, 1.247, 1.247]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1070,7 +1070,7 @@
         "rotation": [0.0, 0.0, 0.926208, 0.377014],
         "scale": [0.825, 0.825, 0.825]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1083,7 +1083,7 @@
         "rotation": [0.0, 0.0, 0.991073, -0.133319],
         "scale": [0.766, 0.766, 0.766]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1096,7 +1096,7 @@
         "rotation": [0.0, 0.0, 0.942659, 0.333756],
         "scale": [0.92, 0.92, 0.92]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1109,7 +1109,7 @@
         "rotation": [0.0, 0.0, 0.827366, -0.561663],
         "scale": [1.252, 1.252, 1.252]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1122,7 +1122,7 @@
         "rotation": [0.0, 0.0, 0.291969, -0.956428],
         "scale": [1.08, 1.08, 1.08]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1135,7 +1135,7 @@
         "rotation": [0.0, 0.0, 0.773096, 0.63429],
         "scale": [1.001, 1.001, 1.001]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1148,7 +1148,7 @@
         "rotation": [0.0, 0.0, 0.882194, -0.470886],
         "scale": [0.991, 0.991, 0.991]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1161,7 +1161,7 @@
         "rotation": [0.0, 0.0, 0.785105, -0.619363],
         "scale": [1.191, 1.191, 1.191]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1174,7 +1174,7 @@
         "rotation": [0.0, 0.0, 0.810412, 0.58586],
         "scale": [0.816, 0.816, 0.816]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1187,7 +1187,7 @@
         "rotation": [0.0, 0.0, 0.858796, 0.512318],
         "scale": [1.301, 1.301, 1.301]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1200,7 +1200,7 @@
         "rotation": [0.0, 0.0, 0.297453, -0.954736],
         "scale": [1.051, 1.051, 1.051]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1213,7 +1213,7 @@
         "rotation": [0.0, 0.0, 0.926888, 0.375338],
         "scale": [1.009, 1.009, 1.009]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1226,7 +1226,7 @@
         "rotation": [0.0, 0.0, 0.827847, -0.560954],
         "scale": [1.046, 1.046, 1.046]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1239,7 +1239,7 @@
         "rotation": [0.0, 0.0, 0.593172, 0.805076],
         "scale": [1.101, 1.101, 1.101]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1252,7 +1252,7 @@
         "rotation": [0.0, 0.0, 0.664421, 0.747359],
         "scale": [1.042, 1.042, 1.042]
       },
-      "parent": 26,
+      "parent": 25,
       "instance": {
         "scene_ref": "../../Models/TowerDefence/Tree.glb/Tree.oscene"
       }
@@ -1494,6 +1494,16 @@
         "scale": [1.0, 1.0, 1.0]
       },
       "parent": 0
+    },
+    {
+      "id": "e1f9094d-c51c-56ec-81c7-676e4890bd45",
+      "name": "Watcher",
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "parent": 0
     }
   ],
   "renderables": [
@@ -1565,7 +1575,8 @@
         "outer_cone_angle_radians": 0.24,
         "luminous_flux_lm": 5000.0
       }
-    ]
+    ],
+    "point": []
   },
   "environment": {
     "sky_sphere": {
@@ -1712,6 +1723,7 @@
   ],
   "references": {
     "materials": [
+      "CityLoading.omat",
       "Sea.omat",
       "Gold.omat",
       "GhostGood.omat",

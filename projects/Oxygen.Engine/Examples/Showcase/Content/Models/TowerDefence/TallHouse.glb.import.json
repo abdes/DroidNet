@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/TallHouse.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-0a58-7000-9a14-ebca04bb40e6",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "DarkWindow",
+            "surface_id": "fae1faef-60bf-2757-7c11-bb1083f8d78b"
+          },
+          {
+            "declaration_key": "Iron",
+            "surface_id": "527096b6-35ca-3bde-575b-c4dde558e326"
+          },
+          {
+            "declaration_key": "Plaster",
+            "surface_id": "e7210595-aca1-47f9-b708-427ab51f7b49"
+          },
+          {
+            "declaration_key": "PlasterRed",
+            "surface_id": "04ee8ba2-5e3a-1616-a2b3-69c38875b019"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "3524a0af-8cb4-7a9d-c351-a50371c613da"
+          },
+          {
+            "declaration_key": "Tiles",
+            "surface_id": "12715127-9054-9d42-206e-68e69bb7edc8"
+          },
+          {
+            "declaration_key": "TilesDark",
+            "surface_id": "cc8631c5-9dec-f66b-9c24-6a69ca76f027"
+          },
+          {
+            "declaration_key": "Timber",
+            "surface_id": "1874842c-a411-c303-a501-01279945bf7c"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "e97a697f-210b-7286-fb2e-78976e8916e2"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "8e6f9f2d-2480-187b-4916-d18e19e99f64"
+          }
+        ],
+        "geometry_asset_key": "2b2ddb3e-f52b-d405-8e60-18a409fa84f5",
+        "layout_revision": "5f24209c5052310bafddf5de671d9137fccac43bc13f7de008f3300bf8006164",
+        "source_geometry_anchor": "TallHouse",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "12f52355-9347-5c74-e5bc-67241bc87137",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "3524a0af-8cb4-7a9d-c351-a50371c613da"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "54417ea4-d0df-a4e0-e55a-2a6cc966f70e",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Plaster",
+            "surface_id": "e7210595-aca1-47f9-b708-427ab51f7b49"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "3cb1226d-dd49-35d2-7a4b-f3482cc8ce8c",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "8e6f9f2d-2480-187b-4916-d18e19e99f64"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "602a356f-b391-831b-f185-541aeaee38b1",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "e97a697f-210b-7286-fb2e-78976e8916e2"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "a0bc147a-0989-5ded-fed5-2271e85c9727",
+                "lod_index": 0,
+                "submesh_index": 4
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "527096b6-35ca-3bde-575b-c4dde558e326"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "92d8270c-5120-0f12-9541-15a8078c83ed",
+                "lod_index": 0,
+                "submesh_index": 5
+              }
+            ],
+            "display_name": "Timber",
+            "surface_id": "1874842c-a411-c303-a501-01279945bf7c"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "953e807a-2646-f5d7-a6ad-7adf74cd0976",
+                "lod_index": 0,
+                "submesh_index": 6
+              }
+            ],
+            "display_name": "PlasterRed",
+            "surface_id": "04ee8ba2-5e3a-1616-a2b3-69c38875b019"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "bc4ca63a-015c-8aa1-f1e3-4f1980d29a1b",
+                "lod_index": 0,
+                "submesh_index": 7
+              }
+            ],
+            "display_name": "DarkWindow",
+            "surface_id": "fae1faef-60bf-2757-7c11-bb1083f8d78b"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "45ec56c8-2d25-e2e0-a092-cfd6140dfbb7",
+                "lod_index": 0,
+                "submesh_index": 8
+              }
+            ],
+            "display_name": "TilesDark",
+            "surface_id": "cc8631c5-9dec-f66b-9c24-6a69ca76f027"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "bd74e3fc-a3fa-8acb-fd44-7848418ee2ea",
+                "lod_index": 0,
+                "submesh_index": 9
+              }
+            ],
+            "display_name": "Tiles",
+            "surface_id": "12715127-9054-9d42-206e-68e69bb7edc8"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "TallHouse",
+      "node_id": "45f79ad8-40cd-eb65-6d1c-9260e4213644"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 656840,
+    "sha256": "6eec8d9cdf7c61274839c430aad73a83b447cb9a9219a22d3f4de8ccabd18cbe",
+    "files": []
+  }
+}

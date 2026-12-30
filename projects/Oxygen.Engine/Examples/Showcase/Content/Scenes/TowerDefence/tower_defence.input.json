@@ -96,6 +96,11 @@
       "name": "Watch",
       "type": "bool",
       "consumes_input": true
+    },
+    {
+      "name": "Again",
+      "type": "bool",
+      "consumes_input": true
     }
   ],
   "contexts": [
@@ -343,6 +348,11 @@
         {
           "action": "Watch",
           "slot": "P",
+          "trigger": "pressed"
+        },
+        {
+          "action": "Again",
+          "slot": "R",
           "trigger": "pressed"
         }
       ]

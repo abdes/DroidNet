@@ -561,7 +561,8 @@ def picture(folder, name, distance, height):
     bpy.ops.render.render(write_still=True)
 
 
-def main():
+def write_models(views):
+    """Writes each model: how it is made, and where its picture is taken from."""
     arguments = sys.argv[sys.argv.index("--") + 1 :]
     folder = Path(arguments[0])
     preview = (
@@ -570,15 +571,6 @@ def main():
         else None
     )
     folder.mkdir(parents=True, exist_ok=True)
-    views = {
-        "Island": (island, 62.0, 0.0),
-        "Tree": (tree, 7.5, 1.7),
-        "Bot": (bot, 2.9, 0.55),
-        "Tower": (tower, 8.5, 2.0),
-        "Cannon": (cannon, 6.5, 1.0),
-        "Lighthouse": (lighthouse, 19.0, 4.6),
-        "Shaft": (shaft, 40.0, 0.0),
-    }
     for name, (build, distance, height) in views.items():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         build()
@@ -595,4 +587,15 @@ def main():
             picture(preview, name, distance, height)
 
 
-main()
+if __name__ == "__main__":
+    write_models(
+        {
+            "Island": (island, 62.0, 0.0),
+            "Tree": (tree, 7.5, 1.7),
+            "Bot": (bot, 2.9, 0.55),
+            "Tower": (tower, 8.5, 2.0),
+            "Cannon": (cannon, 6.5, 1.0),
+            "Lighthouse": (lighthouse, 19.0, 4.6),
+            "Shaft": (shaft, 40.0, 0.0),
+        }
+    )

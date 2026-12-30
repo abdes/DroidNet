@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "source": "../../SourceMedia/DCC/TowerDefence/Crane.glb",
+  "settings": {
+    "bake_hdr": false,
+    "bake_transforms": false,
+    "content_flags": {
+      "geometry": true,
+      "materials": true,
+      "scene": true,
+      "textures": true
+    },
+    "cubemap": false,
+    "equirect_to_cube": false,
+    "exposure_ev": 0.0,
+    "flip_normal_green": false,
+    "flip_y": false,
+    "force_rgba": true,
+    "generate_lods": false,
+    "import_cameras": true,
+    "import_lights": true,
+    "light_intensity_scale": 1.0,
+    "lod_levels": 3,
+    "lod_reduction_percent": 50.0,
+    "normals_smoothing_angle_deg": 60.0,
+    "omitted_light_range_m": 4096.0,
+    "renormalize": true
+  },
+  "source_identity": "01a2c7e9-0f44-7000-a48c-5d420bc63586",
+  "surface_provenance": {
+    "geometries": [
+      {
+        "allocations": [
+          {
+            "declaration_key": "TilesDark",
+            "surface_id": "71cc51fd-2115-8510-398d-293519fd876d"
+          }
+        ],
+        "geometry_asset_key": "1a79fd8b-0e76-8bf5-20d7-fa195964a728",
+        "layout_revision": "c8e0a70a4d18dcc1aa64728c6ab6b598c056dba1e69624078eb2eb0975bcd5f8",
+        "source_geometry_anchor": "Cover",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "75e109b3-bf6d-f180-23ac-93b09f2db9ce",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "TilesDark",
+            "surface_id": "71cc51fd-2115-8510-398d-293519fd876d"
+          }
+        ]
+      },
+      {
+        "allocations": [
+          {
+            "declaration_key": "Iron",
+            "surface_id": "202a83a1-7e4e-1e20-6133-c73c0fba7036"
+          },
+          {
+            "declaration_key": "Joint",
+            "surface_id": "c66256d2-fec8-40aa-376a-c11c023c2d2f"
+          },
+          {
+            "declaration_key": "Stone",
+            "surface_id": "7f780fd4-f04e-e2b3-8940-91a998cad0b7"
+          },
+          {
+            "declaration_key": "Timber",
+            "surface_id": "a8968c4b-355e-1242-66c3-67e06b54fe04"
+          },
+          {
+            "declaration_key": "Window",
+            "surface_id": "75eb46ff-ccec-142b-22d9-dc2852de2467"
+          },
+          {
+            "declaration_key": "Wood",
+            "surface_id": "e45442c3-7278-5eb6-306c-8a5043bac201"
+          }
+        ],
+        "geometry_asset_key": "2ac1bfc8-9b0b-c9ce-f221-444077bf9188",
+        "layout_revision": "27f11d3fc51599f99db11dc07dc3d093a4b0fc6b8e97f169e9ef253d4abe6190",
+        "source_geometry_anchor": "Crane",
+        "surfaces": [
+          {
+            "bindings": [
+              {
+                "default_material_key": "420ea9e7-4399-7af7-fdb0-1d1775763dcf",
+                "lod_index": 0,
+                "submesh_index": 0
+              }
+            ],
+            "display_name": "Stone",
+            "surface_id": "7f780fd4-f04e-e2b3-8940-91a998cad0b7"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "a997f613-8672-8a8f-1bb8-84e8693a93f7",
+                "lod_index": 0,
+                "submesh_index": 1
+              }
+            ],
+            "display_name": "Wood",
+            "surface_id": "e45442c3-7278-5eb6-306c-8a5043bac201"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "de2340a5-4cb5-e4e2-c60a-edc86fa91b18",
+                "lod_index": 0,
+                "submesh_index": 2
+              }
+            ],
+            "display_name": "Timber",
+            "surface_id": "a8968c4b-355e-1242-66c3-67e06b54fe04"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "b9b1f4bc-9c0a-9c36-8f7c-ae21fd56c4cc",
+                "lod_index": 0,
+                "submesh_index": 3
+              }
+            ],
+            "display_name": "Window",
+            "surface_id": "75eb46ff-ccec-142b-22d9-dc2852de2467"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "2cefa2c5-013b-d57f-d938-f6103405b2b4",
+                "lod_index": 0,
+                "submesh_index": 4
+              }
+            ],
+            "display_name": "Iron",
+            "surface_id": "202a83a1-7e4e-1e20-6133-c73c0fba7036"
+          },
+          {
+            "bindings": [
+              {
+                "default_material_key": "816644ff-6f35-3a1d-327e-24d2fc85c43e",
+                "lod_index": 0,
+                "submesh_index": 5
+              }
+            ],
+            "display_name": "Joint",
+            "surface_id": "c66256d2-fec8-40aa-376a-c11c023c2d2f"
+          }
+        ]
+      }
+    ],
+    "schema_version": 3
+  },
+  "node_continuity": [],
+  "published_nodes": [
+    {
+      "anchor": "Cover",
+      "node_id": "1766cc83-63e2-a56b-98e6-fcc07b875b4a"
+    },
+    {
+      "anchor": "Crane",
+      "node_id": "8ad01cf6-6778-ce01-6182-3ed2bc3dda01"
+    }
+  ],
+  "new_nodes": [],
+  "vanished_nodes": [],
+  "source_fingerprint": {
+    "size": 116680,
+    "sha256": "686fd67f51ea83a4726c0d66a5dda8b8e7edff27132df0a413a195b675c1502d",
+    "files": []
+  }
+}

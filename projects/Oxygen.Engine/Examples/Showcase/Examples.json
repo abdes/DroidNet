@@ -155,7 +155,12 @@
     {
       "name": "TowerDefence",
       "description": "A small tower defence at night: scripts copy, paint, ghost, hide and measure whole things.",
-      "scenes": ["TowerDefence"],
+      "scenes": ["TowerDefence", "Bravo", "City", "Finale", "CityLoading"],
+      "next_levels": [
+        { "scene": "Bravo" },
+        { "scene": "City", "loading_screen": "CityLoading" },
+        { "scene": "Finale" }
+      ],
       "tags": ["showcase", "scripting", "input"]
     },
     {

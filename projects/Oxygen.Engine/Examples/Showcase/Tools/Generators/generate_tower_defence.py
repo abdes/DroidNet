@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Generate the TowerDefence scene and its descriptors.
+"""Generate the two levels of the TowerDefence example and their descriptors.
 
-An island at night in metres (X east, Y north, Z up): a path from a cave to a
-lighthouse, a wood at the shore, and one of each piece of the game. Its scripts
-make everything else. `tower_defence_layout.py` says where things are, for this
-script and for `TowerDefence.py`, which makes the models. Generation is
+An island and a city at night in metres (X east, Y north, Z up): a way for the
+bots to a light, and one of each piece of the game. The scripts make everything
+else, and are the same in both. `tower_defence_layout.py` and
+`tower_defence_city.py` say where things are, for this script and for
+`TowerDefence.py` and `TowerDefenceCity.py`, which make the models. Generation is
 deterministic; rerun after editing, with the repository's Python environment:
 
     python Tools/Generators/generate_tower_defence.py
 
-It rewrites the scene descriptor, the materials, the input map and the example's
+It rewrites the scene descriptors, the materials, the input map and the example's
 import manifest. The scripts in Content/Scenes/TowerDefence are written by hand.
 """
 
@@ -23,7 +24,8 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-import tower_defence_layout as layout
+import tower_defence_city as city
+import tower_defence_layout as island
 from generate_city import (
     PROJECT,
     SURFACE_ID,
@@ -34,6 +36,15 @@ from generate_city import (
 )
 
 SCENE_NAME = "TowerDefence"
+#: The one surface of the plane of the engine, as the engine has it now.
+PLANE_LAYOUT = "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6"
+#: The second level. It lies beside the first one, with the same scripts.
+CITY_NAME = "City"
+#: The cutscene after each level, by its name: its letters, and for how many seconds it is
+#: seen. After the last one, the game is over.
+CUTSCENES = {"Bravo": 9.0, "Finale": 0.0}
+#: What is played while the city is loaded.
+LOADING_NAME = "CityLoading"
 HERE = PROJECT / "Content" / "Scenes" / SCENE_NAME
 FOLDER = f"/Showcase/Scenes/{SCENE_NAME}"
 MODELS = f"/Showcase/Models/{SCENE_NAME}"
@@ -45,6 +56,12 @@ Json = dict[str, Any]
 
 GHOST = {"domain": "alpha_blended", "alpha_mode": "blended"}
 MATERIALS: dict[str, Json] = {
+    # A picture is seen as it is, whatever light there is.
+    "CityLoading": {
+        "base_color": [1.0, 1.0, 1.0, 1.0],
+        "roughness": 1.0,
+        "unlit": True,
+    },
     "Sea": {"base_color": [0.03, 0.09, 0.15, 1.0], "roughness": 0.22},
     # Not all metal: at night there is little that it could mirror.
     "Gold": {
@@ -142,6 +159,8 @@ MATERIALS: dict[str, Json] = {
 
 
 FADE = "Fade"
+#: The materials with a picture, and which one it is.
+PICTURES = {"CityLoading": "CityLoading"}
 FADING = ("BeamWhite", "BeamRed")
 FADE_IMAGE = PROJECT / "Content/SourceMedia/Images" / SCENE_NAME / f"{FADE}.png"
 
@@ -166,10 +185,10 @@ def fade_image() -> bytes:
     return b"\x89PNG\r\n\x1a\n" + image + chunk(b"IEND", b"")
 
 
-def fade_document() -> Json:
+def texture_document(name: str) -> Json:
     return {
         "$schema": "oxygen.texture-descriptor.schema.json",
-        "source": f"../../SourceMedia/Images/{SCENE_NAME}/{FADE}.png",
+        "source": f"../../SourceMedia/Images/{SCENE_NAME}/{name}.png",
         "intent": "albedo",
         "decode": {"color_space": "srgb"},
         "output": {"format": "rgba8_srgb"},
@@ -184,8 +203,8 @@ def material_document(name: str) -> Json:
         "alpha_mode": values.pop("alpha_mode", "opaque"),
         "parameters": {"metalness": 0.0, "ambient_occlusion": 1.0, **values},
     }
-    if name in FADING:
-        document["textures"] = {"base_color": {"virtual_path": f"{FADE}.otex"}}
+    if texture := FADE if name in FADING else PICTURES.get(name):
+        document["textures"] = {"base_color": {"virtual_path": f"{texture}.otex"}}
     return document
 
 
@@ -258,6 +277,7 @@ def input_document() -> Json:
             action("Sell"),
             action("NextWave"),
             action("Watch"),
+            action("Again"),
         ],
         "contexts": [
             {
@@ -302,6 +322,7 @@ def input_document() -> Json:
                     },
                     press("NextWave", "N"),
                     press("Watch", "P"),
+                    press("Again", "R"),
                 ],
             },
             {
@@ -320,7 +341,8 @@ def input_document() -> Json:
 
 
 class Scene:
-    def __init__(self) -> None:
+    def __init__(self, name: str) -> None:
+        self.name = name
         self.nodes: list[Json] = []
         self.renderables: list[Json] = []
         self.bindings: list[Json] = []
@@ -341,7 +363,7 @@ class Scene:
         node: Json = {
             "id": str(
                 uuid.uuid5(
-                    uuid.NAMESPACE_URL, f"oxygen-example/{SCENE_NAME}/{len(self.nodes)}"
+                    uuid.NAMESPACE_URL, f"oxygen-example/{self.name}/{len(self.nodes)}"
                 )
             ),
             "name": name,
@@ -371,9 +393,7 @@ class Scene:
         self.bindings.append(
             {
                 "node_index": node,
-                "slot_id": str(
-                    uuid.uuid5(uuid.NAMESPACE_URL, f"{SCENE_NAME}/{script}")
-                ),
+                "slot_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self.name}/{script}")),
                 "script_virtual_path": f"{script}.oscript",
                 # The game makes what the others read.
                 "execution_order": -10 if script == "game" else 0,
@@ -401,19 +421,27 @@ def key(name: str) -> tuple[str, str]:
     return "asset", f"{INPUT}/{name}.oiact"
 
 
-def build() -> tuple[Scene, Json]:
-    """The scene, and what is on its nodes by index."""
-    scene = Scene()
-    root = scene.add("Root")
-    view = scene.add("View", root)
-    camera = scene.add("Camera", view, (0.0, 44.0, 0.0))
-    moon = scene.add(
-        "Moon", root, (0.0, 0.0, 30.0), rotation=look_rotation((0.45, 0.6, -0.75))
-    )
+ISLAND_MIST = (
+    (*island.CAVE, 0.4, 6.0),
+    (20.0, 13.0, -0.4, 9.0),
+    (-20.0, -12.0, -0.4, 9.0),
+    (23.0, -10.0, -0.6, 8.0),
+    (2.0, 21.0, -0.6, 9.0),
+    (-4.0, -20.5, -0.6, 8.0),
+)
+CITY_MIST = (
+    (*city.GATE, 0.6, 7.0),
+    (-18.0, -24.0, -0.6, 9.0),
+    (2.0, -26.0, -0.8, 10.0),
+    (22.0, -24.0, -0.6, 9.0),
+)
+
+
+def add_sea(scene: Scene, root: int) -> None:
     sea = scene.add(
         "Sea",
         root,
-        (0.0, 0.0, layout.SEA_LEVEL),
+        (0.0, 0.0, island.SEA_LEVEL),
         scale=(900.0, 900.0, 1.0),
         flags={"visible": "shown", "casts_shadows": "off", "receives_shadows": "on"},
     )
@@ -426,19 +454,88 @@ def build() -> tuple[Scene, Json]:
                     {
                         "kind": "surface",
                         "id": SURFACE_ID,
-                        "layout_revision": "70d2458daeb2184329ef81aef4e913cb828e2494a8cd5eda069969aff3f64aa6",
+                        "layout_revision": PLANE_LAYOUT,
                         "values": {"/material": "Sea.omat"},
                     }
                 ]
             },
         }
     )
+
+
+def build_cutscene(name: str, seconds: float) -> tuple[Scene, Json]:
+    """Golden letters over the sea at night, for the fireworks of `bravo.lua`."""
+    scene = Scene(name)
+    root = scene.add("Root")
+    camera = scene.add(
+        "Camera", root, (0.0, -24.0, 4.4), rotation=look_rotation((0.0, 1.0, 0.0))
+    )
+    moon = scene.add(
+        "Moon", root, (0.0, 0.0, 30.0), rotation=look_rotation((0.35, 0.8, -0.5))
+    )
+    front = [scene.add("Lamp", root, (x, -9.0, 5.5)) for x in (-7.0, 0.0, 7.0)]
+    add_sea(scene, root)
+    scene.add("Letters", root, model=name)
+    scene.bind(
+        scene.add("Show", root),
+        "bravo",
+        camera=("node", camera),
+        go_on=key("Use"),
+        warm=own("Flame"),
+        cold=own("Spark"),
+        gold=own("Gold"),
+        seconds=("float", seconds),
+    )
+    return scene, {"camera": camera, "moon": moon, "front": front}
+
+
+def build_loading_screen() -> tuple[Scene, Json]:
+    """A picture that fills the window, seen straight from above.
+
+    Two metres of its height are seen, whatever the window is like. The picture is wider
+    than most windows, and what counts is in the middle.
+    """
+    scene = Scene(LOADING_NAME)
+    root = scene.add("Root")
+    camera = scene.add(
+        "Camera",
+        root,
+        (0.0, 0.0, 5.0),
+        rotation=look_rotation((0.0, 0.0, -1.0), (0.0, 1.0, 0.0)),
+    )
+    width_of, height_of = city.PICTURE_SIZE
+    height = 2.0 * 1.02  # a little more than is seen, so no edge shows
+    picture = scene.add(
+        "Picture", root, scale=(height * width_of / height_of, height, 1.0)
+    )
+    scene.renderables.append(
+        {
+            "node": picture,
+            "geometry_ref": "/Engine/Generated/BasicShapes/Plane.ogeo",
+            "overrides": {
+                "parts": [
+                    {
+                        "kind": "surface",
+                        "id": SURFACE_ID,
+                        "layout_revision": PLANE_LAYOUT,
+                        "values": {"/material": "CityLoading.omat"},
+                    }
+                ]
+            },
+        }
+    )
+    scene.bind(
+        scene.add("Show", root),
+        "loading",
+        picture=("node", picture),
+        ember=own("Flame"),
+    )
+    return scene, {"camera": camera, "is_flat": True}
+
+
+def add_island(scene: Scene, root: int, trees: int) -> None:
     scene.add("Island", root, model="Island")
-    path = scene.add("Path", root)
-    for index, (x, y) in enumerate(layout.PATH):
-        scene.add(f"Point{index:02}", path, (x, y, 0.0))
-    trees = scene.add("Trees", root)
-    for index, (x, y, size, turn) in enumerate(layout.trees()):
+    for index, (x, y, size, turn) in enumerate(island.trees()):
         scene.add(
             f"Tree{index:02}",
             trees,
@@ -448,11 +545,57 @@ def build() -> tuple[Scene, Json]:
             model="Tree",
         )
 
+
+def add_city(scene: Scene, root: int, trees: int) -> list[int]:
+    """Returns the nodes that have the light of a street lamp. For the game, a house
+    is in the way as a tree is."""
+    scene.add("Streets", root, model="Streets")
+    for index, house in enumerate(city.houses()):
+        scene.add(
+            f"House{index:02}",
+            trees,
+            (house.x, house.y, 0.0),
+            turn=house.turn,
+            scale=(house.size,) * 3,
+            model=house.model,
+        )
+    scene.add("Church", root, (*city.CHURCH, 0.0), model="Church")
+    scene.add("Gate", root, (*city.GATE, 0.0), model="CityGate")
+    for x, y, turn in city.CRANES:
+        scene.add("Crane", root, (x, y, 0.0), turn=turn, model="Crane")
+    for x, y, turn in city.BOATS:
+        scene.add("Boat", root, (x, y, city.SEA_LEVEL + 0.1), turn=turn, model="Boat")
+    lamps = []
+    for x, y in city.LAMPS:
+        scene.add("StreetLamp", root, (x, y, 0.0), model="StreetLamp")
+        lamps.append(scene.add("LampLight", root, (x, y, 2.6)))
+    return lamps
+
+
+def build(name: str) -> tuple[Scene, Json]:
+    """A level, and what is on its nodes by index."""
+    scene = Scene(name)
+    is_city = name == CITY_NAME
+    root = scene.add("Root")
+    view = scene.add("View", root)
+    camera = scene.add("Camera", view, (0.0, 44.0, 0.0))
+    moon = scene.add(
+        "Moon", root, (0.0, 0.0, 30.0), rotation=look_rotation((0.45, 0.6, -0.75))
+    )
+    add_sea(scene, root)
+    path = scene.add("Path", root)
+    for index, (x, y) in enumerate(city.PATH if is_city else island.PATH):
+        scene.add(f"Point{index:02}", path, (x, y, 0.0))
+    trees = scene.add("Trees", root)
+    lamps = add_city(scene, root, trees) if is_city else []
+    if not is_city:
+        add_island(scene, root, trees)
+
     # Turned, so that its door looks at the end of the path.
     house = scene.add(
-        "House", root, (*layout.LIGHTHOUSE, 0.0), turn=-1.45, model="Lighthouse"
+        "House", root, (*island.LIGHTHOUSE, 0.0), turn=-1.45, model="Lighthouse"
     )
-    beam = scene.add("Beam", root, (*layout.LIGHTHOUSE, 8.62))
+    beam = scene.add("Beam", root, (*island.LIGHTHOUSE, 8.62))
     rays = [
         # Outside of the lamp room, whose posts would stand in the light.
         scene.add(
@@ -475,17 +618,11 @@ def build() -> tuple[Scene, Json]:
             flags=no_shadow,
         )
 
-    # Mist lies at the shore, over the cave and between the trees.
+    # On the island, mist lies at the shore, over the cave and between the trees. In the
+    # city, it comes from the water and through the gate.
     mist = [
         scene.add("Mist", root, (x, y, z), scale=(size, size, size))
-        for x, y, z, size in (
-            (*layout.CAVE, 0.4, 6.0),
-            (20.0, 13.0, -0.4, 9.0),
-            (-20.0, -12.0, -0.4, 9.0),
-            (23.0, -10.0, -0.6, 8.0),
-            (2.0, 21.0, -0.6, 9.0),
-            (-4.0, -20.5, -0.6, 8.0),
-        )
+        for x, y, z, size in (CITY_MIST if is_city else ISLAND_MIST)
     ]
 
     # The others are copied from these. They stand far below and are not seen.
@@ -554,6 +691,7 @@ def build() -> tuple[Scene, Json]:
     scene.bind(
         game,
         "game",
+        level=("string", "city" if is_city else "island"),
         camera=("node", camera),
         bot=("node", bot),
         tower=("node", tower),
@@ -590,7 +728,22 @@ def build() -> tuple[Scene, Json]:
         next_wave=key("NextWave"),
         watch=key("Watch"),
     )
-    return scene, {"camera": camera, "moon": moon, "rays": rays, "mist": mist}
+    scene.bind(
+        scene.add("Watcher", root),
+        "watcher",
+        again=key("Again"),
+        toggle_build=key("ToggleBuild"),
+        take_spark=key("TakeSpark"),
+        take_cannon=key("TakeCannon"),
+        take_frost=key("TakeFrost"),
+    )
+    return scene, {
+        "camera": camera,
+        "moon": moon,
+        "rays": rays,
+        "mist": mist,
+        "lamps": lamps,
+    }
 
 
 def light(color: list[float], *, casts_shadows: bool) -> Json:
@@ -598,9 +751,15 @@ def light(color: list[float], *, casts_shadows: bool) -> Json:
 
 
 def scene_document(scene: Scene, on: Json) -> Json:
+    is_flat = on.get("is_flat", False)
+    is_city = scene.name == CITY_NAME
+    # Something burns behind the houses of the city.
+    sky = [0.085, 0.030, 0.022] if is_city else [0.020, 0.034, 0.075]
+    glow = [0.060, 0.022, 0.012] if is_city else [0.012, 0.020, 0.045]
+    around = [1.0, 0.62, 0.50] if is_city else [0.55, 0.68, 1.0]
     return {
         "schema_version": schema_version("oxygen.scene-descriptor.schema.json"),
-        "name": SCENE_NAME,
+        "name": scene.name,
         "starting_camera": {"node": on["camera"]},
         "starting_input_contexts": [
             {"context_ref": f"{INPUT}/Looking.oimap", "priority": 100},
@@ -609,6 +768,18 @@ def scene_document(scene: Scene, on: Json) -> Json:
         "nodes": scene.nodes,
         "renderables": scene.renderables,
         "cameras": {
+            "orthographic": [
+                {
+                    "node": on["camera"],
+                    "aspect_mode": "auto",
+                    "orthographic_size": 1.0,
+                    "near_plane": 0.1,
+                    "far_plane": 20.0,
+                }
+            ]
+        }
+        if is_flat
+        else {
             "perspective": [
                 {
                     "node": on["camera"],
@@ -623,12 +794,13 @@ def scene_document(scene: Scene, on: Json) -> Json:
         "lights": {
             "directional": [
                 {
-                    "node": on["moon"],
+                    "node": moon,
                     "common": light([0.55, 0.68, 1.0], casts_shadows=True),
                     "angular_size_radians": 0.009,
                     "intensity_lux": 3.2,
                     "max_shadow_distance": 130.0,
                 }
+                for moon in ([] if is_flat else [on["moon"]])
             ],
             "spot": [
                 {
@@ -639,14 +811,32 @@ def scene_document(scene: Scene, on: Json) -> Json:
                     "outer_cone_angle_radians": 0.24,
                     "luminous_flux_lm": 5000.0,
                 }
-                for ray in on["rays"]
+                for ray in on.get("rays", [])
+            ],
+            "point": [
+                {
+                    "node": lamp,
+                    "common": light([1.0, 0.62, 0.28], casts_shadows=False),
+                    "range": 7.5,
+                    "luminous_flux_lm": 900.0,
+                }
+                for lamp in on.get("lamps", [])
+            ]
+            + [
+                {
+                    "node": lamp,
+                    "common": light([1.0, 0.80, 0.50], casts_shadows=False),
+                    "range": 22.0,
+                    "luminous_flux_lm": 9000.0,
+                }
+                for lamp in on.get("front", [])
             ],
         },
         "environment": {
             "sky_sphere": {
                 "enabled": True,
                 "source": 1,
-                "solid_color_rgb": [0.020, 0.034, 0.075],
+                "solid_color_rgb": sky,
                 "intensity": 1.0,
                 "rotation_radians": 0.0,
                 "tint_rgb": [1.0, 1.0, 1.0],
@@ -655,7 +845,7 @@ def scene_document(scene: Scene, on: Json) -> Json:
                 "enabled": True,
                 "source": 0,
                 "intensity": 1.0,
-                "tint_rgb": [0.55, 0.68, 1.0],
+                "tint_rgb": around,
                 "diffuse_intensity": 1.0,
                 "specular_intensity": 0.6,
                 "lower_hemisphere_color": [0.01, 0.015, 0.03],
@@ -678,7 +868,7 @@ def scene_document(scene: Scene, on: Json) -> Json:
                 "second_fog_density": 0.0,
                 "second_fog_height_falloff": 0.05,
                 "second_fog_height_offset": 0.0,
-                "fog_inscattering_luminance": [0.012, 0.020, 0.045],
+                "fog_inscattering_luminance": glow,
                 "sky_atmosphere_ambient_contribution_color_scale": [1.0, 1.0, 1.0],
                 "inscattering_color_cubemap_angle": 0.0,
                 "inscattering_texture_tint": [1.0, 1.0, 1.0],
@@ -707,7 +897,8 @@ def scene_document(scene: Scene, on: Json) -> Json:
                 "enabled": True,
                 "exposure_enabled": True,
                 "exposure_mode": 0,
-                "manual_exposure_ev": 1.0,
+                # A picture is seen as it was painted.
+                "manual_exposure_ev": 0.0 if is_flat else 1.0,
                 "bloom_intensity": 0.6,
                 "bloom_threshold": 1.0,
             },
@@ -725,7 +916,7 @@ def scene_document(scene: Scene, on: Json) -> Json:
                 "fog_emissive": [0.010, 0.016, 0.030],
                 "sort_priority": 0,
             }
-            for node in on["mist"]
+            for node in on.get("mist", [])
         ],
         "references": {"materials": [f"{name}.omat" for name in MATERIALS]},
     }
@@ -734,6 +925,18 @@ def scene_document(scene: Scene, on: Json) -> Json:
 # -- What is cooked ---------------------------------------------------------------------
 
 MODEL_NAMES = ("Island", "Tree", "Bot", "Tower", "Cannon", "Lighthouse", "Shaft")
+CITY_MODEL_NAMES = (
+    "Streets",
+    "GableHouse",
+    "Cottage",
+    "TallHouse",
+    "Church",
+    "CityGate",
+    "Crane",
+    "Boat",
+    "StreetLamp",
+    *CUTSCENES,
+)
 SCRIPTS = (
     "camera",
     "bot",
@@ -741,6 +944,9 @@ SCRIPTS = (
     "lighthouse",
     "game",
     "effects",
+    "watcher",
+    "bravo",
+    "loading",
     # The others put these on something while they play.
     "frozen",
     "entrance",
@@ -748,24 +954,24 @@ SCRIPTS = (
 )
 
 
-def manifest_document(scene: Scene) -> Json:
-    models = [f"{MODELS}/{name}.glb" for name in MODEL_NAMES]
+def manifest_document(scenes: list[Scene]) -> Json:
+    models = [f"{MODELS}/{name}.glb" for name in (*MODEL_NAMES, *CITY_MODEL_NAMES)]
     materials = [f"{FOLDER}/{name}.omat" for name in MATERIALS]
     scripts = [f"{FOLDER}/{name}.oscript" for name in SCRIPTS]
-    document = f"{FOLDER}/{SCENE_NAME}.oscene"
     jobs: list[Json] = [
         {"id": model, "type": "model", "virtual_path": model} for model in models
     ]
-    fade = f"{FOLDER}/{FADE}.otex"
-    jobs.append(
+    textures = {name: f"{FOLDER}/{name}.otex" for name in (FADE, *PICTURES.values())}
+    jobs += [
         {
-            "id": fade,
+            "id": path,
             "type": "texture-descriptor",
-            "source": f"{fade}.json",
-            "virtual_path": fade,
-            "name": FADE,
+            "source": f"{path}.json",
+            "virtual_path": path,
+            "name": name,
         }
-    )
+        for name, path in textures.items()
+    ]
     jobs += [
         {
             "id": path,
@@ -773,7 +979,8 @@ def manifest_document(scene: Scene) -> Json:
             "source": f"{path}.json",
             "virtual_path": path,
             "name": name,
-            **({"depends_on": [fade]} if name in FADING else {}),
+            **({"depends_on": [textures[FADE]]} if name in FADING else {}),
+            **({"depends_on": [textures[PICTURES[name]]]} if name in PICTURES else {}),
         }
         for name, path in zip(MATERIALS, materials, strict=True)
     ]
@@ -797,26 +1004,28 @@ def manifest_document(scene: Scene) -> Json:
             "virtual_path": f"{FOLDER}/{INPUT}",
         }
     )
-    jobs.append(
-        {
-            "id": document,
-            "type": "scene-descriptor",
-            "source": f"{document.removesuffix('.oscene')}.scene.json",
-            "virtual_path": document,
-            "name": SCENE_NAME,
-            "depends_on": [*models, *materials, f"{FOLDER}/{INPUT}"],
-        }
-    )
-    jobs.append(
-        {
-            "id": f"{document}#script-sidecar",
-            "type": "script-sidecar",
-            "name": "tower_defence_sidecar",
-            "target_scene_virtual_path": document,
-            "bindings": scene.bindings,
-            "depends_on": [document, *scripts, f"{FOLDER}/{INPUT}"],
-        }
-    )
+    for scene in scenes:
+        document = f"{FOLDER}/{scene.name}.oscene"
+        jobs.append(
+            {
+                "id": document,
+                "type": "scene-descriptor",
+                "source": f"{document.removesuffix('.oscene')}.scene.json",
+                "virtual_path": document,
+                "name": scene.name,
+                "depends_on": [*models, *materials, f"{FOLDER}/{INPUT}"],
+            }
+        )
+        jobs.append(
+            {
+                "id": f"{document}#script-sidecar",
+                "type": "script-sidecar",
+                "name": f"tower_defence_{scene.name.lower()}_sidecar",
+                "target_scene_virtual_path": document,
+                "bindings": scene.bindings,
+                "depends_on": [document, *scripts, f"{FOLDER}/{INPUT}"],
+            }
+        )
     return {
         "$schema": "oxygen.import-manifest.schema.json",
         "schema_version": schema_version("oxygen.import-manifest.schema.json"),
@@ -831,24 +1040,34 @@ def main() -> None:
     argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     ).parse_args()
-    scene, on = build()
+    levels = [
+        build(SCENE_NAME),
+        build(CITY_NAME),
+        *(build_cutscene(name, seconds) for name, seconds in CUTSCENES.items()),
+        build_loading_screen(),
+    ]
     files: dict[Path, Json] = {
-        HERE / f"{SCENE_NAME}.scene.json": scene_document(scene, on),
+        **{
+            HERE / f"{scene.name}.scene.json": scene_document(scene, on)
+            for scene, on in levels
+        },
         HERE / f"{INPUT}.json": input_document(),
         PROJECT / "Manifests" / f"{SCENE_NAME}.import-manifest.json": manifest_document(
-            scene
+            [scene for scene, _ in levels]
         ),
     }
     for name in MATERIALS:
         files[HERE / f"{name}.omat.json"] = material_document(name)
-    files[HERE / f"{FADE}.otex.json"] = fade_document()
+    for name in (FADE, *PICTURES.values()):
+        files[HERE / f"{name}.otex.json"] = texture_document(name)
     HERE.mkdir(parents=True, exist_ok=True)
     FADE_IMAGE.parent.mkdir(parents=True, exist_ok=True)
     FADE_IMAGE.write_bytes(fade_image())
     for path, content in files.items():
         write_json(path, content)
     format_like_the_repository(list(files))
-    print(f"{len(scene.nodes)} nodes, {len(scene.bindings)} scripts")
+    for scene, _ in levels:
+        print(f"{scene.name}: {len(scene.nodes)} nodes, {len(scene.bindings)} scripts")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,11 @@
 # Tower defence
 
-A small game at night. Bots come out of a cave and follow a path to a
-lighthouse, and towers stop them. It plays by itself until a key of the game is
-pressed; then a new game begins, and it is yours.
+A small game at night, with two levels. On an island, bots come out of a cave
+and follow a path to a lighthouse, and towers stop them. Whoever has stopped all
+waves goes on to a city, with the gold and the lights that are left. Between
+them are a cutscene, `Bravo`, and a loading screen, `CityLoading`. Both are
+scenes like the levels. It plays by itself until a key of the game is pressed;
+then a new game begins, and it is yours.
 
 It shows how scripts work with whole things instead of their parts. From the
 examples project root (see the [content workflow](../../../README.md)):
@@ -40,9 +43,21 @@ Examples/RenderScene/Tools/play TowerDefence
 | A click builds in the tick that sees it, and only one does        | `place.was_triggered`, asked in `on_fixed_scene_mutation`                          |
 | The game is the same at any number of pictures                    | It is decided in the two hooks with `fixed` in their name, and shown in the others |
 | Sparks do not change which bots come                              | `math.random`. In the tick, it throws the dice of the game                         |
+| All waves are stopped, and the next level comes                   | `oxygen.game:won({ gold = … })`, and there `oxygen.game.brought.gold`              |
+| The same game is watched again, while the camera is free          | `watcher.lua`. No other script knows of it                                         |
 | A click places a tower, or makes one better                       | `building:activate()`: while building, other keys count                            |
 | A tower is sold when the key was held long enough                 | `sell.was_triggered`. How long that is, says the input file                        |
 | It dissolves meanwhile                                            | `sell.elapsed_seconds`                                                             |
+
+## Watching it again
+
+R plays the game again as it was played: the same bots, the same clicks, the
+same gold. The camera is free meanwhile. B, 1, 2 or 3 take over: the tower is in
+the hand, and the game goes on from this moment. When the replay is over, it
+goes on too.
+
+It begins with the scene. So it also shows how the game played by itself, before
+the player took over.
 
 ## The same game again
 
@@ -55,22 +70,23 @@ Examples/RenderScene/Tools/play TowerDefence --cvar ngin.game_seed=7
 
 ## Keys
 
-| Key                       | What it does                                               |
-| ------------------------- | ---------------------------------------------------------- |
-| W, A, S, D, or the arrows | Moves over the island                                      |
-| Q, E                      | Turns                                                      |
-| Right button and mouse    | Looks around                                               |
-| Middle button and mouse   | Drags the island                                           |
-| Wheel                     | Comes closer, or goes away                                 |
-| Left Shift                | Moves faster. While building, it keeps a tower in the hand |
-| Home                      | Goes back to where the camera began                        |
-| 1, 2 or 3                 | Takes a tower of sparks in the hand, a cannon, or frost    |
-| B                         | Takes the same as last time, or puts it back               |
-| Escape                    | Puts it back                                               |
-| Left button               | Places the tower, or makes the one under the mouse better  |
-| X, held                   | Sells the tower under the mouse. Let go early to keep it   |
-| N                         | Calls the next wave                                        |
-| P                         | Lets the game play by itself again                         |
+| Key                       | What it does                                                |
+| ------------------------- | ----------------------------------------------------------- |
+| W, A, S, D, or the arrows | Moves over the island                                       |
+| Q, E                      | Turns                                                       |
+| Right button and mouse    | Looks around                                                |
+| Middle button and mouse   | Drags the island                                            |
+| Wheel                     | Comes closer, or goes away                                  |
+| Left Shift                | Moves faster. While building, it keeps a tower in the hand  |
+| Home                      | Goes back to where the camera began                         |
+| 1, 2 or 3                 | Takes a tower of sparks in the hand, a cannon, or frost     |
+| B                         | Takes the same as last time, or puts it back                |
+| Escape                    | Puts it back                                                |
+| Left button               | Places the tower, or makes the one under the mouse better   |
+| X, held                   | Sells the tower under the mouse. Let go early to keep it    |
+| N                         | Calls the next wave                                         |
+| P                         | Lets the game play by itself again                          |
+| R                         | Plays the same game again from its beginning, to be watched |
 
 The ghost is green where a tower can stand, red where it cannot, and golden when
 only the gold is missing. The line around a tower says what a click does: green
@@ -93,10 +109,13 @@ is out, the beam turns red and a new game begins.
 
 ## How it is made
 
-`Tools/Generators/TowerDefence.py` (Blender) writes the models, and
-`generate_tower_defence.py` the scene, materials, input and manifest. Both read
-the path and the trees from `tower_defence_layout.py`. Change the generators,
-not the files they write. The scripts are written by hand.
+Three Blender scripts in `Tools/Generators` write the media: `TowerDefence.py`
+the models of the island and of the game, `TowerDefenceCity.py` those of the
+city and the letters, and `TowerDefencePicture.py` the picture of the loading
+screen. `generate_tower_defence.py` writes the scenes, materials, input and
+manifest. All read where things are from `tower_defence_layout.py` and
+`tower_defence_city.py`. Change the generators, not the files they write. The
+scripts are written by hand.
 
 The beam that is seen in the air is a model: volumetric fog is lit by the sun
 and the sky, not by lamps. The spotlight that lights the ground is a real one.
