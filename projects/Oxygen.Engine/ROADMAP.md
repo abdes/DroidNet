@@ -288,6 +288,7 @@ link named "Design" leads to it.
 | [VX-OVERLAY-01]                               | 🧩  | Partly&nbsp;built | World-space editor overlays                                   |
 | [VX-VIEW-02]                                  | 💤  | Put&nbsp;off      | Advanced view execution                                       |
 | [VX-RECORD-01]                                | 💤  | Put&nbsp;off      | Multi-threaded command recording                              |
+| [VX-PIPELINE-01]                              | ⬜  | Later             | A scene is shown when its shaders are ready                   |
 | [VX-OFFSCREEN-01]                             | 🔍  | Unproven          | Headless lifecycle                                            |
 | [A view's depth prepass setting does nothing] | 🐞  | Fault             | `depth_prepass_mode` in `CompositionView.h:55` is never read. |
 | [VX-CPU-01]                                   | 💤  | Put&nbsp;off      | Exposure CPU cost                                             |
@@ -1261,6 +1262,29 @@ the desktop PRD.
 Belongs to: Composition ·
 [Extensions](design/vortex/multi-view-composition.md#19-non-goals-and-deferred-work)
 
+### VX-PIPELINE-01
+
+**A scene is shown when its shaders are ready.** A player waits for a scene
+once, at a loading screen, and never in the middle of the game. The files, the
+physics and [the scripts](design/scripting/starting-scripts.md) of a scene are
+waited for today. The graphics card is not: the pipeline for a combination of
+shaders, material and target is made when something is first drawn with it,
+while a picture is recorded. This picture is late.
+
+It becomes much more important with shaders inside materials, because then a
+scene brings shaders that no other has, and to compile one can take longer than
+many pictures.
+
+It needs a design first: how the renderer finds out which pipelines a scene will
+need, before it draws it; how they are made on other threads, and kept from one
+start of the program to the next; how a host asks whether all are ready, and how
+far they are; and what happens when a script loads or makes a material later, in
+the middle of the game.
+
+Belongs to: Vortex + Graphics ·
+[Pipeline cache](src/Oxygen/Graphics/Direct3D12/Detail/PipelineStateCache.h) ·
+[Play session](src/Oxygen/Player/PlaySession.h)
+
 ### VX-RECORD-01
 
 **Multi-threaded command recording.** All command lists are recorded on the main
@@ -1633,6 +1657,7 @@ original text is in Git:
 [VX-OVERLAY-01]: #vx-overlay-01
 [VX-VIEW-02]: #vx-view-02
 [VX-RECORD-01]: #vx-record-01
+[VX-PIPELINE-01]: #vx-pipeline-01
 [VX-OFFSCREEN-01]: #vx-offscreen-01
 [A view's depth prepass setting does nothing]:
   #a-views-depth-prepass-setting-does-nothing

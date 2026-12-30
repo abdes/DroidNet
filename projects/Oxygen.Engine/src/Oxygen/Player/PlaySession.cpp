@@ -229,10 +229,14 @@ auto PlaySession::Update() -> bool
   if (state_ != State::kLoading) {
     return false;
   }
-  auto finished = std::exchange(loading_->result, std::nullopt);
-  if (!finished) {
+  // Its files are there. The code of its scripts may still be compiled.
+  const auto& loaded_scene = loading_->result;
+  if (!loaded_scene
+    || (loaded_scene->has_value()
+      && scripting::HasScriptsInCompilation(*loaded_scene->value().scene))) {
     return false;
   }
+  auto finished = std::exchange(loading_->result, std::nullopt);
   loading_.reset();
   auto& result = *finished;
   if (!result) {

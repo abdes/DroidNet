@@ -99,7 +99,8 @@ public:
   */
   auto Begin(co::Nursery& nursery, Services services) -> void;
 
-  //! Goes on to play, or to fail, once the content is loaded; true when it did.
+  //! Goes on to play, or to fail, once the content is loaded and its scripts
+  //! are compiled; true when it did.
   /*!
    Called at the start of a frame, before the scene is shown: the physics of the
    scene starts here.
