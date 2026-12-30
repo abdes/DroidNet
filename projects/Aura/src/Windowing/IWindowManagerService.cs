@@ -26,7 +26,8 @@ public interface IWindowManagerService : IDisposable
     public event AsyncEventHandler<PresenterStateChangeEventArgs>? PresenterStateChanged;
 
     /// <summary>
-    ///     Occurs when a window is closing. Can be cancelled.
+    ///     Occurs when a window is closing. Can be cancelled. Each handler is called on the thread of the windows, also when
+    ///     an earlier one has continued on another thread.
     /// </summary>
     public event AsyncEventHandler<WindowClosingEventArgs>? WindowClosing;
 

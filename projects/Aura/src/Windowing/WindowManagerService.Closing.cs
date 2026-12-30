@@ -10,7 +10,8 @@ namespace DroidNet.Aura.Windowing;
 
 /// <content>
 ///     Closing. A window closes with the windows it owns, and only when every one of them agrees. This part asks them,
-///     tells them the outcome, and makes sure that each one learns that it has closed.
+///     tells them the outcome, and makes sure that each one learns that it has closed. All of it happens on the thread of
+///     the windows, whichever thread a handler continues on.
 /// </content>
 public sealed partial class WindowManagerService
 {
@@ -26,7 +27,7 @@ public sealed partial class WindowManagerService
         }
 
         var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        return await this.TryCloseAsync(context, closed).ConfigureAwait(false) && await closed.Task.ConfigureAwait(false);
+        return await this.dispatcherQueue.EnqueueAsync(() => this.TryCloseAsync(context, closed)).ConfigureAwait(false) && await closed.Task.ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -45,7 +46,8 @@ public sealed partial class WindowManagerService
     }
 
     /// <summary>
-    ///     Asks a window and the windows it owns to close, and closes them when all agree.
+    ///     Asks a window and the windows it owns to close, and closes them when all agree. It is called on the thread of
+    ///     the windows.
     /// </summary>
     /// <param name="window">The window to close.</param>
     /// <param name="closed">Completed when the window has closed, for a caller that waits for it.</param>
@@ -61,7 +63,7 @@ public sealed partial class WindowManagerService
 
         try
         {
-            if (!await this.ApproveCloseAsync(closing).ConfigureAwait(false))
+            if (!await this.ApproveCloseAsync(closing).ConfigureAwait(true))
             {
                 this.LogCloseWindowCancelled(window.Id);
                 this.EndClose(closing);
@@ -74,7 +76,7 @@ public sealed partial class WindowManagerService
             }
 
             // The windows it owns close as it closes (OnWindowClosed).
-            await this.dispatcherQueue.EnqueueAsync(window.Window.Close).ConfigureAwait(false);
+            window.Window.Close();
             return true;
         }
         catch
@@ -118,7 +120,7 @@ public sealed partial class WindowManagerService
             {
                 var args = new WindowClosingEventArgs { WindowId = window.Id };
                 asked.Add(args);
-                await this.RaiseWindowClosingAsync(args).ConfigureAwait(false);
+                await this.RaiseWindowClosingAsync(args).ConfigureAwait(true);
                 if (args.Cancel)
                 {
                     approved = false;
@@ -130,7 +132,7 @@ public sealed partial class WindowManagerService
         {
             foreach (var args in asked)
             {
-                await args.CompleteAsync(approved: false).ConfigureAwait(false);
+                await args.CompleteAsync(approved: false).ConfigureAwait(true);
             }
 
             throw;
@@ -139,7 +141,7 @@ public sealed partial class WindowManagerService
         // The first window is told last: what it releases, the windows it owns may still need.
         foreach (var args in asked.AsEnumerable().Reverse())
         {
-            await args.CompleteAsync(approved).ConfigureAwait(false);
+            await args.CompleteAsync(approved).ConfigureAwait(true);
             approved &= !args.Cancel;
         }
 
@@ -157,7 +159,7 @@ public sealed partial class WindowManagerService
         var refused = false;
         foreach (var handler in handlers.GetInvocationList().Cast<AsyncEventHandler<WindowClosingEventArgs>>())
         {
-            await handler(this, args).ConfigureAwait(false);
+            await handler(this, args).ConfigureAwait(true);
             refused |= args.Cancel;
             args.Cancel = refused;
         }
@@ -174,7 +176,7 @@ public sealed partial class WindowManagerService
         }
 
         args.Cancel = true;
-        _ = await this.TryCloseAsync(window).ConfigureAwait(false);
+        _ = await this.TryCloseAsync(window).ConfigureAwait(true);
     }
 
     private void OnWindowClosed(WindowId windowId)

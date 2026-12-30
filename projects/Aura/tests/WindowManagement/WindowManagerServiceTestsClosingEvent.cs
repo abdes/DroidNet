@@ -57,6 +57,42 @@ public partial class WindowManagerServiceTestsClosingEvent : WindowManagerServic
     });
 
     [TestMethod]
+    public Task WindowClosing_WhenAHandlerContinuesOnAnotherThread_CallsTheRestOnTheWindowsThread_Async() => EnqueueAsync(async () =>
+    {
+        using var sut = this.CreateService();
+        var window = MakeSmallWindow();
+        var context = await sut.RegisterDecoratedWindowAsync(window, new("Test")).ConfigureAwait(true);
+        var calls = new List<(string Call, bool OnWindowsThread)>();
+        void Note(string call) => calls.Add((call, window.DispatcherQueue.HasThreadAccess));
+        async Task LeaveAsync(string call)
+        {
+            Note(call);
+            await Task.Delay(1, this.TestContext.CancellationToken).ConfigureAwait(false);
+        }
+
+        sut.WindowClosing += (_, args) =>
+        {
+            args.AddCompletionTask(_ => LeaveAsync("first completion"));
+            args.AddCompletionTask(_ => LeaveAsync("second completion"));
+            args.AddFinalizationTask(() => LeaveAsync("first finalization"));
+            args.AddFinalizationTask(() => LeaveAsync("second finalization"));
+            return LeaveAsync("first handler");
+        };
+        sut.WindowClosing += (_, _) => LeaveAsync("second handler");
+
+        var closed = await sut.CloseWindowAsync(context.Id).ConfigureAwait(true);
+
+        _ = closed.Should().BeTrue();
+        _ = calls.Should().Equal(
+            ("first handler", true),
+            ("second handler", true),
+            ("first completion", true),
+            ("second completion", true),
+            ("first finalization", true),
+            ("second finalization", true));
+    });
+
+    [TestMethod]
     public Task WindowClosing_LaterVetoCancelsPreparedCompletion_Async() => EnqueueAsync(async () =>
     {
         using var sut = this.CreateService();

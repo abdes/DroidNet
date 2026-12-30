@@ -60,7 +60,8 @@ public sealed class PresenterStateChangeEventArgs(
 /// </summary>
 /// <remarks>
 ///     Inherits from <see cref="CancelEventArgs"/>, allowing handlers to cancel the close operation
-///     by setting <see cref="CancelEventArgs.Cancel"/> to <see langword="true"/>.
+///     by setting <see cref="CancelEventArgs.Cancel"/> to <see langword="true"/>. Handlers, and the work they register, are
+///     called on the thread of the windows.
 /// </remarks>
 public sealed class WindowClosingEventArgs : CancelEventArgs
 {
@@ -106,7 +107,7 @@ public sealed class WindowClosingEventArgs : CancelEventArgs
         {
             try
             {
-                await completion(approved && !this.Cancel && failure is null).ConfigureAwait(false);
+                await completion(approved && !this.Cancel && failure is null).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
@@ -118,7 +119,7 @@ public sealed class WindowClosingEventArgs : CancelEventArgs
         {
             foreach (var finalization in this.finalizationTasks)
             {
-                await finalization().ConfigureAwait(false);
+                await finalization().ConfigureAwait(true);
             }
         }
 
