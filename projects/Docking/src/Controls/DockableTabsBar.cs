@@ -6,7 +6,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
 using Windows.Foundation;
 
 namespace DroidNet.Docking.Controls;
@@ -15,31 +14,9 @@ namespace DroidNet.Docking.Controls;
 /// A container control to hold the tabs for dockables in a dock panel.
 /// </summary>
 /// <remarks>
-/// The <see cref="DockableTabsBar"/> class provides functionality to manage and display dockable
-/// entities as tabs. It supports different visual states such as normal, compact, and collapsed
-/// modes, and allows for dynamic layout adjustments based on available space. The layout mode is
-/// automatically chosen based on the available space and the number of dockable entities, and does
-/// not need to be explicitly set by the user.
+/// When there is not enough room for the titles, the tabs show their icons alone, and when there is still not enough, a button
+/// lists them.
 /// </remarks>
-/// <example>
-/// <para><strong>Example Usage</strong></para>
-/// <code><![CDATA[
-/// <Page
-///     x:Class="MyApp.MainPage"
-///     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-///     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-///     xmlns:local="using:MyApp"
-///     xmlns:controls="using:DroidNet.Docking.Controls">
-///     <Grid>
-///         <controls:DockableTabsBar
-///             Dockables="{Binding Dockables}"
-///             ActiveDockable="{Binding ActiveDockable}"
-///             IconConverter="{StaticResource IconConverter}" />
-///     </Grid>
-/// </Page>
-/// ]]></code>
-/// </example>
-[TemplatePart(Name = PartRootGridName, Type = typeof(Grid))]
 [TemplatePart(Name = PartItemsRepeaterName, Type = typeof(ItemsRepeater))]
 [TemplatePart(Name = PartToasterButtonName, Type = typeof(Button))]
 [TemplateVisualState(Name = StateNormal, GroupName = GroupLayoutStates)]
@@ -47,39 +24,11 @@ namespace DroidNet.Docking.Controls;
 [TemplateVisualState(Name = StateCollapsed, GroupName = GroupLayoutStates)]
 public sealed partial class DockableTabsBar : Control
 {
-    /// <summary>
-    /// The name of the root grid part in the control template.
-    /// </summary>
-    private const string PartRootGridName = "PartRootGrid";
-
-    /// <summary>
-    /// The name of the items repeater part in the control template.
-    /// </summary>
     private const string PartItemsRepeaterName = "PartItemsRepeater";
-
-    /// <summary>
-    /// The name of the toaster button part in the control template.
-    /// </summary>
     private const string PartToasterButtonName = "PartToasterButton";
-
-    /// <summary>
-    /// The visual state name for the normal layout state.
-    /// </summary>
     private const string StateNormal = "Normal";
-
-    /// <summary>
-    /// The visual state name for the icon-only layout state.
-    /// </summary>
     private const string StateIconOnly = "IconOnly";
-
-    /// <summary>
-    /// The visual state name for the collapsed layout state.
-    /// </summary>
     private const string StateCollapsed = "Collapsed";
-
-    /// <summary>
-    /// The name of the group that contains the layout states.
-    /// </summary>
     private const string GroupLayoutStates = "LayoutStates";
 
     private ItemsRepeater? itemsRepeater;
@@ -91,6 +40,7 @@ public sealed partial class DockableTabsBar : Control
     public DockableTabsBar()
     {
         this.DefaultStyleKey = typeof(DockableTabsBar);
+        this.LayoutUpdated += (_, _) => this.UpdateShownTabBounds();
     }
 
     /// <inheritdoc/>
@@ -99,7 +49,7 @@ public sealed partial class DockableTabsBar : Control
         base.OnApplyTemplate();
 
         this.SetupItemsRepeaterPart();
-        this.SetupToasterButtonPart();
+        this.toasterButton = this.GetTemplateChild(PartToasterButtonName) as Button;
 
         this.UpdateSelectionStates();
     }
@@ -114,15 +64,15 @@ public sealed partial class DockableTabsBar : Control
     private void SetupItemsRepeaterPart()
     {
         this.itemsRepeater?.ElementPrepared -= this.OnElementPrepared;
+        this.itemsRepeater?.ElementClearing -= this.OnElementClearing;
 
         this.itemsRepeater = this.GetTemplateChild(PartItemsRepeaterName) as ItemsRepeater
             ?? throw new InvalidOperationException($"{nameof(DockableTabsBar)} control requires an {nameof(ItemsRepeater)} part named `{PartItemsRepeaterName}`");
 
         this.itemsRepeater.ElementPrepared += this.OnElementPrepared;
+        this.itemsRepeater.ElementClearing += this.OnElementClearing;
         this.itemsRepeater.ItemsSource = this.Dockables;
     }
-
-    private void SetupToasterButtonPart() => this.toasterButton = this.GetTemplateChild(PartToasterButtonName) as Button;
 
     private void OnElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
@@ -134,25 +84,15 @@ public sealed partial class DockableTabsBar : Control
         }
     }
 
-    private void OnIconConverterChanged(IValueConverter newValue)
+    private void OnElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
     {
-        if (this.itemsRepeater?.ItemsSource is null)
+        if (args.Element is DockableTab tab)
         {
-            return;
-        }
-
-        var count = ((ReadOnlyObservableCollection<IDockable>)this.itemsRepeater.ItemsSource).Count;
-        for (var i = 0; i < count; i++)
-        {
-            var element = this.itemsRepeater.TryGetElement(i);
-            if (element is DockableTab tab)
-            {
-                tab.IconConverter = newValue;
-            }
+            tab.TabActivated -= this.OnTabClicked;
         }
     }
 
-    private void OnTabClicked(object? sender, TabActivatedEventArgs e)
+    private void OnTabClicked(object? sender, EventArgs args)
     {
         if (sender is DockableTab tab)
         {
@@ -160,42 +100,63 @@ public sealed partial class DockableTabsBar : Control
         }
     }
 
-    private void UpdateSelectionStates()
+    // The tabs that are prepared later are right from the start.
+    private void UpdateTabs(Action<DockableTab> update)
     {
-        if (this.itemsRepeater?.ItemsSource is null)
+        for (var index = 0; index < (this.itemsRepeater?.ItemsSourceView?.Count ?? 0); index++)
         {
-            return;
-        }
-
-        var count = ((ReadOnlyObservableCollection<IDockable>)this.itemsRepeater.ItemsSource).Count;
-        for (var i = 0; i < count; i++)
-        {
-            var element = this.itemsRepeater.TryGetElement(i);
-            if (element is DockableTab tab)
+            if (this.itemsRepeater!.TryGetElement(index) is DockableTab tab)
             {
-                tab.IsSelected = tab.Dockable == this.ActiveDockable;
+                update(tab);
             }
         }
     }
 
-    private void PopulateCollapsedModeFlyout()
+    private void UpdateSelectionStates()
     {
-        if (this.toasterButton is null)
+        this.UpdateTabs(tab => tab.IsSelected = tab.Dockable == this.ActiveDockable);
+        this.UpdateShownTabBounds();
+    }
+
+    // The dock draws its line around the tab.
+    private void UpdateShownTabBounds()
+    {
+        var bounds = default(Rect);
+        var index = this.Dockables?.IndexOf(this.ActiveDockable) ?? -1;
+        if (index >= 0
+            && this.Dockables!.Count > 1
+            && this.itemsRepeater is { Visibility: Visibility.Visible } repeater
+            && repeater.TryGetElement(index) is DockableTab { IsLoaded: true } tab)
+        {
+            bounds = tab.TransformToVisual(this).TransformBounds(new Rect(0, 0, tab.ActualWidth, tab.ActualHeight));
+        }
+
+        if (DockPanel.GetShownTabBounds(this) != bounds)
+        {
+            DockPanel.SetShownTabBounds(this, bounds);
+        }
+    }
+
+    // The bar asks at each of its layouts, and the list is mostly the same.
+    private void ListDockables()
+    {
+        if (this.toasterButton?.Flyout is not MenuFlyout flyout)
         {
             return;
         }
 
-        var flyout = (MenuFlyout)this.toasterButton.Flyout;
-        flyout.Items.Clear();
-
-        foreach (var dockable in this.Dockables)
+        if (!flyout.Items.Select(item => item.Tag).SequenceEqual(this.Dockables))
         {
-            var menuItem = new MenuFlyoutItem
+            flyout.Items.Clear();
+            foreach (var dockable in this.Dockables)
             {
-                Text = dockable.Title,
-                Command = new RelayCommand(() => this.ActiveDockable = dockable),
-            };
-            flyout.Items.Add(menuItem);
+                flyout.Items.Add(new MenuFlyoutItem { Tag = dockable, Command = new RelayCommand(() => this.ActiveDockable = dockable) });
+            }
+        }
+
+        foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
+        {
+            item.Text = ((IDockable)item.Tag).Title;
         }
     }
 
@@ -204,8 +165,6 @@ public sealed partial class DockableTabsBar : Control
     /// </summary>
     /// <param name="availableSize">The available size for the layout.</param>
     /// <remarks>
-    /// This method dynamically adjusts the layout of the dockable tabs based on the available width.
-    /// It determines whether the tabs should be displayed in normal, icon-only, or collapsed mode.
     /// The layout mode is chosen based on the available width and the number of dockable entities.
     /// </remarks>
     private void AdjustLayout(Size availableSize)
@@ -222,7 +181,7 @@ public sealed partial class DockableTabsBar : Control
 
         if (layout.ShouldCollapse)
         {
-            this.PopulateCollapsedModeFlyout();
+            this.ListDockables();
             _ = VisualStateManager.GoToState(this, StateCollapsed, useTransitions: true);
             return;
         }
@@ -292,7 +251,7 @@ public sealed partial class DockableTabsBar : Control
         /// <remarks>
         /// This method determines, based on the available space and the number of tabs, whether the
         /// tabs bar should be collapsed, compact or normal, and calculates the initial widths of
-        /// the dockable tabs, using their desired width and the the maxim width they can fairly
+        /// the dockable tabs, using their desired width and the maximum width they can fairly
         /// occupy in the bar. The calculated widths and other measurement data are stored for
         /// further layout adjustments in the <see cref="DistributeUnusedSpace">second pass</see>.
         /// </remarks>
@@ -319,7 +278,7 @@ public sealed partial class DockableTabsBar : Control
                     };
 
                     this.totalDesiredWidth += initialWidth;
-                    this.totalMinWidth += TabsLayout.MinTabWidth;
+                    this.totalMinWidth += MinTabWidth;
                 }
             }
 
@@ -330,38 +289,23 @@ public sealed partial class DockableTabsBar : Control
         /// Distributes any unused space among the tabs that need it.
         /// </summary>
         /// <remarks>
-        /// The method will iterate until no tab needs extra space or all unused space has been
-        /// allocated. A tab will not get allocated extra space if its current width is already
-        /// equal to its desired width, and a tab which width even after getting extra space is less
-        /// than its desired width will be setup to use ellipsis for its tab title.
+        /// The tabs get it in their order. One that has its desired width gets none, and one that is still narrower afterwards has
+        /// an ellipsis in its title.
         /// </remarks>
         public void DistributeUnusedSpace()
         {
             var unusedSpace = this.availableWidth - this.totalDesiredWidth;
-            while (unusedSpace > 0)
+            for (var i = 0; i < this.itemCount && unusedSpace > 0; i++)
             {
-                var distributed = false;
-                for (var i = 0; i < this.itemCount; i++)
+                if (this.itemsRepeater.TryGetElement(i) is DockableTab tab
+                    && this.itemMeasurements[i] is var itemData
+                    && itemData.CurrentWidth < itemData.DesiredWidth)
                 {
-                    var element = this.itemsRepeater.TryGetElement(i);
-                    if (element is DockableTab tab)
-                    {
-                        var itemData = this.itemMeasurements[i];
-                        if (itemData.CurrentWidth < itemData.DesiredWidth)
-                        {
-                            var additionalWidth = Math.Min(unusedSpace, itemData.DesiredWidth - itemData.CurrentWidth);
-                            itemData.CurrentWidth += additionalWidth;
-                            tab.Width = itemData.CurrentWidth;
-                            tab.TextTrimming = itemData.CurrentWidth < itemData.DesiredWidth ? TextTrimming.CharacterEllipsis : TextTrimming.None;
-                            unusedSpace -= additionalWidth;
-                            distributed = true;
-                        }
-                    }
-                }
-
-                if (!distributed)
-                {
-                    break;
+                    var additionalWidth = Math.Min(unusedSpace, itemData.DesiredWidth - itemData.CurrentWidth);
+                    itemData.CurrentWidth += additionalWidth;
+                    tab.Width = itemData.CurrentWidth;
+                    tab.TextTrimming = itemData.CurrentWidth < itemData.DesiredWidth ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+                    unusedSpace -= additionalWidth;
                 }
             }
         }

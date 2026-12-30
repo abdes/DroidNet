@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
+
+        <RootNamespace>$(RootNamespace).Aura.Docking</RootNamespace>
+        <AssemblyName>DroidNet.Aura.Docking</AssemblyName>
+        <UseWinUI>true</UseWinUI>
+
+        <Title>DroidNet.Aura.Docking</Title>
+        <Description>The host of DroidNet.Docking for windows: panels are dragged as Aura's document tabs are, and float in its tool windows.</Description>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageTags>winui;docking;window;tabs;aura</PackageTags>
+        <PackageReleaseNotes>Initial version.</PackageReleaseNotes>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="DryIoc.dll" />
+        <PackageReference Include="Microsoft.WindowsAppSDK" />
+        <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)\Aura\src\Aura.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Coordinates\src\Coordinates.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Docking\src\Docking.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Hosting\src\Hosting.csproj" />
+    </ItemGroup>
+
+</Project>

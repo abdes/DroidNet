@@ -7,10 +7,9 @@ using Microsoft.UI.Xaml.Data;
 
 namespace DroidNet.Docking.Controls;
 
-/// <summary>
-/// Represents a tab within a dock panel dockable tabs control that can display an icon and a title
-/// for the corresponding <see cref="Dockable"/> view.
-/// </summary>
+/// <content>
+/// The dependency properties of a tab.
+/// </content>
 public sealed partial class DockableTab
 {
     /// <summary>

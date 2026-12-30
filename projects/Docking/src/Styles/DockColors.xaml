@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--  The colors of a dock. The document of an application can use them too, so that it looks as if it belonged to the docks.  -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="DockTabRowBrush" Color="#252525" />
+            <SolidColorBrush x:Key="DockContentBrush" Color="#292929" />
+            <SolidColorBrush x:Key="DockOutlineBrush" Color="#434343" />
+            <SolidColorBrush
+                x:Key="DockVeilBrush"
+                Opacity="0.5"
+                Color="#292929" />
+            <StaticResource x:Key="DockOutlineInUseBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockOutlineAimedBrush" ResourceKey="TextFillColorPrimaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="DockTabRowBrush" Color="#F3F3F3" />
+            <SolidColorBrush x:Key="DockContentBrush" Color="#FBFBFB" />
+            <SolidColorBrush x:Key="DockOutlineBrush" Color="#C8C8C8" />
+            <SolidColorBrush
+                x:Key="DockVeilBrush"
+                Opacity="0.5"
+                Color="#FBFBFB" />
+            <StaticResource x:Key="DockOutlineInUseBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockOutlineAimedBrush" ResourceKey="TextFillColorPrimaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="DockTabRowBrush" ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="DockContentBrush" ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="DockOutlineBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+            <StaticResource x:Key="DockVeilBrush" ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="DockOutlineInUseBrush" ResourceKey="SystemColorHighlightColorBrush" />
+            <StaticResource x:Key="DockOutlineAimedBrush" ResourceKey="SystemColorHotlightColorBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <CornerRadius x:Key="DockCornerRadius">5</CornerRadius>
+</ResourceDictionary>

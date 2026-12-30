@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
 using DroidNet.Docking.Controls;
+using DroidNet.Docking.Layouts;
 using DroidNet.Docking.Workspace;
 using DroidNet.Mvvm;
 using DroidNet.Mvvm.Converters;
@@ -22,15 +23,23 @@ namespace DroidNet.Docking.Tests;
 [TestCategory("UITest")]
 public sealed partial class DockPanelViewHostingTests : VisualUserInterfaceTests, IDisposable
 {
-    private readonly Docker docker = new();
+    private readonly Docker docker = new(new FixedDockingHost(_ => { }));
     private readonly ResolvedViews resolved = new();
     private readonly object browserViewModel = new();
     private readonly object logsViewModel = new();
     private Dockable browser = null!;
     private Dockable logs = null!;
-    private IDock dock = null!;
+    private ToolDock dock = null!;
 
-    public void Dispose() => this.docker.Dispose();
+    public void Dispose()
+    {
+        this.docker.Dispose();
+
+        // The docker has disposed them already, and doing it again changes nothing.
+        this.dock?.Dispose();
+        this.browser?.Dispose();
+        this.logs?.Dispose();
+    }
 
     [TestMethod]
     public Task SwitchingTabs_ReusesTheViewOfEachDockable_Async() => EnqueueAsync(

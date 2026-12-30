@@ -19,7 +19,7 @@ namespace DroidNet.Docking.Tests.Detail;
 [TestCategory(nameof(Docker))]
 public partial class DockerTests : TestSuiteWithAssertions
 {
-    private readonly Docker sut = new();
+    private readonly Docker sut = new(new TestDockingHost());
 
     [TestMethod]
     public void DockWorksWhenStateIsNotUnDocked()
@@ -211,7 +211,6 @@ public partial class DockerTests : TestSuiteWithAssertions
     [TestMethod]
     [DataRow(DockingState.Pinned)]
     [DataRow(DockingState.Minimized)]
-    [DataRow(DockingState.Floating)]
     [DataRow(DockingState.Undocked)]
     public void MinimizeDockMinimizesDock(DockingState currentState)
     {
@@ -240,24 +239,19 @@ public partial class DockerTests : TestSuiteWithAssertions
         }
 
         _ = layoutChangedCalled.Should().BeTrue();
-        _ = layoutChangeReason.Should()
-            .Be(
-                currentState == DockingState.Floating
-                    ? LayoutChangeReason.Floating
-                    : LayoutChangeReason.Docking);
+        _ = layoutChangeReason.Should().Be(LayoutChangeReason.Docking);
     }
 
     [TestMethod]
     [DataRow(DockingState.Pinned)]
     [DataRow(DockingState.Minimized)]
-    [DataRow(DockingState.Floating)]
     [DataRow(DockingState.Undocked)]
     public void PinDockPinsDockAndRemovesFromTray(DockingState currentState)
     {
         // Setup
         using var dock = new SimpleDock();
         this.sut.Dock(dock, new AnchorLeft());
-        if (currentState is DockingState.Minimized or DockingState.Floating)
+        if (currentState is DockingState.Minimized)
         {
             this.sut.MinimizeDock(dock);
         }
@@ -377,14 +371,13 @@ public partial class DockerTests : TestSuiteWithAssertions
     [TestMethod]
     [DataRow(DockingState.Pinned)]
     [DataRow(DockingState.Minimized)]
-    [DataRow(DockingState.Floating)]
     [DataRow(DockingState.Undocked)]
     public void CloseDockClosesDock(DockingState currentState)
     {
         // Setup
         using var dock = new SimpleDock();
         this.sut.Dock(dock, new AnchorLeft());
-        if (currentState is DockingState.Minimized or DockingState.Floating)
+        if (currentState is DockingState.Minimized)
         {
             this.sut.MinimizeDock(dock);
         }
@@ -414,59 +407,24 @@ public partial class DockerTests : TestSuiteWithAssertions
     }
 
     [TestMethod]
-    [DataRow(DockingState.Pinned)]
-    [DataRow(DockingState.Undocked)]
-    public void FloatDockWhenStateIsNotMinimizedOrFloatingThrows(DockingState currentState)
+    public void Dock_WhenTheCenterIsTaken_ChangesNothing()
     {
-        var act = () =>
-        {
-            // Setup
-            using var dock = new NoCloseDock();
-            dock.State = currentState;
-
-            // Act
-            this.sut.FloatDock(dock);
-        };
-
-        // Assert
-        _ = act.Should().Throw<InvalidOperationException>("dock cannot be closed");
-    }
-
-    [TestMethod]
-    [DataRow(DockingState.Minimized)]
-    [DataRow(DockingState.Floating)]
-    public void FloatDockFloatsDock(DockingState currentState)
-    {
-        // Setup
-        using var dock = new SimpleDock();
-        this.sut.Dock(dock, new AnchorLeft());
-        if (currentState is DockingState.Minimized or DockingState.Floating)
-        {
-            this.sut.MinimizeDock(dock);
-        }
-
-        dock.State = currentState;
-
-        var layoutChangedCalled = false;
-        LayoutChangeReason? layoutChangeReason = null;
-        this.sut.LayoutChanged += (_, args) =>
-        {
-            layoutChangedCalled = true;
-            layoutChangeReason = args.Reason;
-        };
+        // Arrange
+        using var docker = new Docker(new TestDockingHost());
+        docker.Dock(docker.CreateDock<CenterDock>(), new Anchor(AnchorPosition.Center));
+        var dock = docker.CreateDock<ToolDock>();
+        dock.AdoptDockable(docker.CreateDockable<Dockable>("panel"));
+        docker.Dock(dock, new AnchorLeft());
+        var changes = 0;
+        docker.LayoutChanged += (_, _) => changes++;
 
         // Act
-        this.sut.FloatDock(dock);
+        var act = () => docker.Dock(dock, new Anchor(AnchorPosition.Center));
 
         // Assert
-        _ = dock.State.Should().Be(DockingState.Floating);
-        if (currentState == DockingState.Floating)
-        {
-            return;
-        }
-
-        _ = layoutChangedCalled.Should().BeTrue();
-        _ = layoutChangeReason.Should().Be(LayoutChangeReason.Floating);
+        _ = act.Should().Throw<InvalidOperationException>();
+        _ = dock.State.Should().Be(DockingState.Pinned);
+        _ = changes.Should().Be(0);
     }
 
     /// <inheritdoc/>

@@ -26,9 +26,37 @@ public interface IDocker : IDisposable
     public event EventHandler<DockingModeChangedEventArgs> DockingModeChanged;
 
     /// <summary>
+    /// Occurs when another dock is in use, or none any more.
+    /// </summary>
+    public event EventHandler DockInUseChanged;
+
+    /// <summary>
+    /// Gets the dock that people work in, wherever it is shown, or <see langword="null"/> when they use none. It stays the same
+    /// until they use another one, or until it is minimized or gone.
+    /// </summary>
+    public IDock? DockInUse { get; }
+
+    /// <summary>
+    /// Gets the main host, which shows the document and the edges.
+    /// </summary>
+    public IDockingHost Host { get; }
+
+    /// <summary>
+    /// Gets the docking maneuver in progress, or <see langword="null"/> when there is none.
+    /// </summary>
+    public DockingManeuver? Maneuver { get; }
+
+    /// <summary>
     /// Gets the dockables this docker created and that are not disposed yet.
     /// </summary>
     public IReadOnlyCollection<Dockable> Dockables { get; }
+
+    /// <summary>
+    /// Finds the host that shows a dock.
+    /// </summary>
+    /// <param name="dock">The dock.</param>
+    /// <returns>Its floating host, or the main host.</returns>
+    public IDockingHost HostOf(IDock dock);
 
     /// <summary>
     /// Finds a dockable this docker created by its identifier.
@@ -61,6 +89,16 @@ public interface IDocker : IDisposable
         where TDockable : Dockable;
 
     /// <summary>
+    /// Tells that people work in a dock, because they pressed or typed something there. Showing, moving, dropping and floating a
+    /// panel does it too.
+    /// </summary>
+    /// <param name="dock">
+    /// The dock, or <see langword="null"/> for none. One that is not in this docker any more is ignored, because input can arrive
+    /// late.
+    /// </param>
+    public void Use(IDock? dock);
+
+    /// <summary>
     /// Starts a docking maneuver for the specified dock; every dock panel of this docker offers its docking targets.
     /// </summary>
     /// <param name="dock">The dock being docked.</param>
@@ -72,7 +110,7 @@ public interface IDocker : IDisposable
     public void LeaveDockingMode();
 
     /// <summary>
-    /// Closes the specified dock.
+    /// Closes the panels of the specified dock. Their places stay, as with <see cref="Close"/>.
     /// </summary>
     /// <param name="dock">The dock to close.</param>
     public void CloseDock(IDock dock);
@@ -86,10 +124,78 @@ public interface IDocker : IDisposable
     public void Dock(IDock dock, Anchor anchor, bool minimized = false);
 
     /// <summary>
-    /// Floats the specified dock, making it a floating dock.
+    /// Moves panels of one dock to a new place. The rest of that dock stays, and so do the places of its panels that are away.
     /// </summary>
-    /// <param name="dock">The dock to float.</param>
-    public void FloatDock(IDock dock);
+    /// <param name="panels">The panels, which are in one dock.</param>
+    /// <param name="anchor">
+    /// The new place: an edge, a side of another panel's place, or <see cref="AnchorPosition.With"/> it. The docker owns the
+    /// anchor afterwards.
+    /// </param>
+    /// <exception cref="ArgumentException">The panels are not in one dock of this docker, or the anchor is no place for them.</exception>
+    /// <exception cref="InvalidOperationException">The panels cannot leave their dock, or the other dock takes none.</exception>
+    public void Move(IReadOnlyList<IDockable> panels, Anchor anchor);
+
+    /// <summary>
+    /// Puts a panel where the drag of its tab has ended. In the main host the panel has its place there from now on. In another
+    /// host it floats, and its place stays where it is.
+    /// </summary>
+    /// <param name="dragEnd">Where the drag has ended.</param>
+    /// <returns>
+    /// <see langword="false"/> when that is not possible: the panel or the host is not one of this docker, or the dock is not in
+    /// that host or takes no panel. Nothing has changed then.
+    /// </returns>
+    public bool Attach(DragEnd dragEnd);
+
+    /// <summary>
+    /// Shows panels of one dock in another host, where they were when they floated last. Their places stay. To put them back, use
+    /// <see cref="PinDock"/> with the dock they are in then.
+    /// </summary>
+    /// <param name="panels">The panels, which are in one dock.</param>
+    /// <returns><see langword="false"/> when there is no other host. Nothing has changed then.</returns>
+    /// <exception cref="ArgumentException">The panels are not in one dock of this docker.</exception>
+    public Task<bool> FloatAsync(IReadOnlyList<IDockable> panels);
+
+    /// <summary>
+    /// Puts the panels of all floating docks back into their places, wherever their hosts are. It is the way to reach one that
+    /// nobody can see, such as a window on a display that is switched off.
+    /// </summary>
+    public void PinFloatingDocks();
+
+    /// <summary>
+    /// Closes and disposes a panel. Its place stays: a panel that is created with the same identifier later comes back to it with
+    /// <see cref="Show"/>.
+    /// </summary>
+    /// <param name="panel">The panel.</param>
+    /// <exception cref="InvalidOperationException">The panel is in a dock that cannot be closed.</exception>
+    public void Close(IDockable panel);
+
+    /// <summary>
+    /// Shows a panel: in the dock it is in, or in the place that it had before it was closed, or else at an anchor.
+    /// </summary>
+    /// <param name="panel">The panel.</param>
+    /// <param name="otherwise">
+    /// Where to dock a panel that never had a place. By default it is the left edge. The docker owns the anchor afterwards.
+    /// </param>
+    /// <exception cref="ArgumentException">The panel was not created by this docker, or is disposed.</exception>
+    public void Show(IDockable panel, Anchor? otherwise = null);
+
+    /// <summary>
+    /// Describes the arrangement.
+    /// </summary>
+    /// <returns>The description, which can be saved and restored.</returns>
+    public DockingLayout DescribeLayout();
+
+    /// <summary>
+    /// Brings back an arrangement that was described. The document stays. A panel that exists already is moved, one that the
+    /// layout does not name is closed, and one that cannot be made loses its place.
+    /// </summary>
+    /// <param name="layout">The description.</param>
+    /// <param name="create">
+    /// Creates the panel with an identifier in this docker, or returns <see langword="null"/> when there is no such panel.
+    /// </param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
+    /// <exception cref="ArgumentException">The description contradicts itself. Nothing has changed.</exception>
+    public Task RestoreLayoutAsync(DockingLayout layout, Func<string, IDockable?> create);
 
     /// <summary>
     /// Minimizes the specified dock.
@@ -98,7 +204,7 @@ public interface IDocker : IDisposable
     public void MinimizeDock(IDock dock);
 
     /// <summary>
-    /// Pins the specified dock, making it always visible.
+    /// Pins the specified dock, making it always visible. When it floats, each of its panels goes back to its own place.
     /// </summary>
     /// <param name="dock">The dock to pin.</param>
     public void PinDock(IDock dock);
@@ -114,12 +220,6 @@ public interface IDocker : IDisposable
     /// <summary>
     /// Dumps the current state of the workspace for debugging purposes.
     /// </summary>
-    /// <example>
-    /// <code><![CDATA[
-    /// IDocker docker = ...;
-    /// docker.DumpWorkspace();
-    /// ]]></code>
-    /// </example>
     public void DumpWorkspace();
 
     /// <summary>
@@ -127,16 +227,4 @@ public interface IDocker : IDisposable
     /// </summary>
     /// <param name="layoutEngine">The layout engine to apply.</param>
     public void Layout(LayoutEngine layoutEngine);
-}
-
-/// <summary>
-/// Provides data for the <see cref="IDocker.LayoutChanged"/> event.
-/// </summary>
-/// <param name="reason">The reason for the layout change.</param>
-public class LayoutChangedEventArgs(LayoutChangeReason reason) : EventArgs
-{
-    /// <summary>
-    /// Gets the reason for the layout change.
-    /// </summary>
-    public LayoutChangeReason Reason => reason;
 }

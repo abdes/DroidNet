@@ -7,18 +7,22 @@ using DroidNet.Docking.Detail;
 
 namespace DroidNet.Docking.Workspace;
 
-/// <summary>The docks and dockables this docker creates, and its docking maneuver.</summary>
+/// <content>
+/// The docks and dockables this docker creates, and its docking maneuver.
+/// </content>
 public partial class Docker
 {
     private readonly Dictionary<string, Dockable> dockables = new(StringComparer.Ordinal);
     private uint lastDockId;
-    private IDock? dockBeingDocked;
 
     /// <inheritdoc/>
     public event EventHandler<DockingModeChangedEventArgs>? DockingModeChanged;
 
     /// <inheritdoc/>
     public IReadOnlyCollection<Dockable> Dockables => this.dockables.Values;
+
+    /// <inheritdoc/>
+    public DockingManeuver? Maneuver { get; private set; }
 
     /// <inheritdoc/>
     public Dockable? FindDockable(string id) => this.dockables.GetValueOrDefault(id);
@@ -52,19 +56,19 @@ public partial class Docker
     public void EnterDockingMode(IDock dock)
     {
         ArgumentNullException.ThrowIfNull(dock);
-        this.dockBeingDocked = dock;
+        this.Maneuver = new DockingManeuver(this, dock);
         this.DockingModeChanged?.Invoke(this, new DockingModeChangedEventArgs(dock));
     }
 
     /// <inheritdoc/>
     public void LeaveDockingMode()
     {
-        if (this.dockBeingDocked is null)
+        if (this.Maneuver is null)
         {
             return;
         }
 
-        this.dockBeingDocked = null;
+        this.Maneuver = null;
         this.DockingModeChanged?.Invoke(this, new DockingModeChangedEventArgs(dockBeingDocked: null));
     }
 
@@ -86,6 +90,15 @@ public partial class Docker
         }
 
         return instance is T created ? created : throw new ObjectCreationException { ObjectType = typeof(T) };
+    }
+
+    // A dock that is gone has nothing to move any more.
+    private void EndManeuverOf(IDock dock)
+    {
+        if (this.Maneuver?.Source == dock)
+        {
+            this.LeaveDockingMode();
+        }
     }
 
     /// <summary>Disposes the dockables that no dock owns; the docking tree disposes the others with their docks.</summary>

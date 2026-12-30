@@ -12,7 +12,7 @@ namespace DroidNet.Docking.Tests.Workspace;
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
 
-/// <summary>Unit test cases for the <see cref="BinaryTreeNode{T}" /> class.</summary>
+/// <summary>Unit test cases for the <see cref="DockingTreeNode" /> class.</summary>
 [TestClass]
 [ExcludeFromCodeCoverage]
 [TestCategory(nameof(DockingTreeNode))]
@@ -36,7 +36,7 @@ public sealed partial class DockingTreeNodeTests : IDisposable
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.AddChildLeft" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.AddChildLeft" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -177,7 +177,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.AddChildRight" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.AddChildRight" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -319,7 +319,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.AddChildBefore" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.AddChildBefore" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -465,7 +465,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.AddChildAfter" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.AddChildAfter" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -611,7 +611,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.RemoveChild" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.RemoveChild" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -683,7 +683,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.MergeLeafParts" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.MergeLeafParts" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -799,7 +799,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.AssimilateChild" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.AssimilateChild" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -927,7 +927,7 @@ public partial class DockingTreeNodeTests
     }
 }
 
-/// <summary>Unit test cases for the <see cref="DockingTreeNode.Repartition" /> method.</summary>
+/// <content>Unit test cases for the <see cref="DockingTreeNode.Repartition" /> method.</content>
 public partial class DockingTreeNodeTests
 {
     [TestMethod]
@@ -984,7 +984,7 @@ public partial class DockingTreeNodeTests
         _ = root.Left.Should().NotBeNull();
         var leftSegment = root.Left!.Value as LayoutDockGroup;
         _ = leftSegment.Should().NotBeNull();
-        _ = leftSegment!.Docks.Should().BeEquivalentTo([relativeDock]);
+        _ = leftSegment!.Docks.Should().Equal(relativeDock);
         _ = leftSegment.Orientation.Should().Be(desiredOrientation);
 
         _ = root.Right.Should().BeNull();
@@ -1012,13 +1012,13 @@ public partial class DockingTreeNodeTests
         _ = root.Left.Should().NotBeNull();
         var leftSegment = root.Left!.Value as LayoutDockGroup;
         _ = leftSegment.Should().NotBeNull();
-        _ = leftSegment!.Docks.Should().BeEquivalentTo([relativeDock]);
+        _ = leftSegment!.Docks.Should().Equal(relativeDock);
         _ = leftSegment.Orientation.Should().Be(desiredOrientation);
 
         _ = root.Right.Should().NotBeNull();
         var rightSegment = root.Right!.Value as LayoutDockGroup;
         _ = rightSegment.Should().NotBeNull();
-        _ = rightSegment!.Docks.Should().BeEquivalentTo([afterDock]);
+        _ = rightSegment!.Docks.Should().Equal(afterDock);
         _ = rightSegment.Orientation.Should()
             .Be(rightSegment.Docks.Count > 1 ? existingOrientation : DockGroupOrientation.Undetermined);
 
@@ -1045,14 +1045,14 @@ public partial class DockingTreeNodeTests
         _ = root.Left.Should().NotBeNull();
         var leftSegment = root.Left!.Value as LayoutDockGroup;
         _ = leftSegment.Should().NotBeNull();
-        _ = leftSegment!.Docks.Should().BeEquivalentTo([beforeDock]);
+        _ = leftSegment!.Docks.Should().Equal(beforeDock);
         _ = leftSegment.Orientation.Should()
             .Be(leftSegment.Docks.Count > 1 ? existingOrientation : DockGroupOrientation.Undetermined);
 
         _ = root.Right.Should().NotBeNull();
         var rightSegment = root.Right!.Value as LayoutDockGroup;
         _ = rightSegment.Should().NotBeNull();
-        _ = rightSegment!.Docks.Should().BeEquivalentTo([relativeDock]);
+        _ = rightSegment!.Docks.Should().Equal(relativeDock);
         _ = rightSegment.Orientation.Should().Be(desiredOrientation);
 
         _ = root.Value.Orientation.Should().Be(existingOrientation);

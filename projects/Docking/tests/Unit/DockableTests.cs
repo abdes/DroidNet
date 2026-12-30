@@ -14,7 +14,7 @@ namespace DroidNet.Docking.Tests;
 [ExcludeFromCodeCoverage]
 public sealed class DockableTests : IDisposable
 {
-    private readonly Docker docker = new();
+    private readonly Docker docker = new(new TestDockingHost());
 
     [TestCleanup]
     public void Dispose() => this.docker.Dispose();
@@ -109,6 +109,24 @@ public sealed class DockableTests : IDisposable
 
         // Assert
         _ = eventTriggered.Should().BeFalse();
+    }
+
+    [TestMethod]
+    [TestCategory($"{nameof(Dockable)}.Properties")]
+    public void TitlesOfItsOwn_WhenSet_TellTheirChange()
+    {
+        // Arrange
+        using var dockable = this.docker.CreateDockable<Dockable>("testId");
+        List<string?> changed = [];
+        dockable.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        // Act
+        dockable.TabbedTitle = "tab";
+        dockable.MinimizedTitle = "tray";
+        dockable.TabbedTitle = "tab";
+
+        // Assert
+        _ = changed.Should().Equal(nameof(Dockable.TabbedTitle), nameof(Dockable.MinimizedTitle));
     }
 
     [TestMethod]

@@ -9,14 +9,15 @@
     mc:Ignorable="d">
 
     <StackPanel
-        Margin="0,10"
-        Padding="5"
-        BorderBrush="Blue"
-        BorderThickness="1"
+        Padding="10,6"
         Orientation="Vertical"
-        Spacing="10">
+        Spacing="8">
+        <StackPanel.Resources>
+            <Style BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock" />
+        </StackPanel.Resources>
         <TextBlock TextWrapping="Wrap"><Run Text="Dockable Id: " /><Run Text="{x:Bind ViewModel.DockableId}" /></TextBlock>
         <TextBlock TextWrapping="Wrap"><Run Text="Owner Dock Id: " /><Run Text="{x:Bind ViewModel.DockId}" /></TextBlock>
         <TextBlock TextWrapping="Wrap"><Run Text="Layout Group: " /><Run Text="{x:Bind ViewModel.GroupInfo}" /></TextBlock>
+        <TextBox Header="What is typed here stays, wherever the panel goes" />
     </StackPanel>
 </UserControl>

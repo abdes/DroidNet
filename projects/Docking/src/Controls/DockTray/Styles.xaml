@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:DroidNet.Docking.Controls"
+    xmlns:tkc="using:CommunityToolkit.WinUI.Controls">
+
+    <Style x:Key="TrayButton" TargetType="local:TrayButton">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:TrayButton">
+                    <Grid Background="Transparent">
+                        <!--  The code behind puts the line on the side of the window's edge, and turns the name.  -->
+                        <Rectangle x:Name="PartLine" Fill="{ThemeResource DockOutlineBrush}" />
+                        <tkc:LayoutTransformControl
+                            x:Name="PartName"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                            <TextBlock
+                                x:Name="Text"
+                                Padding="10,2"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </tkc:LayoutTransformControl>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="PartLine.Fill" Value="{ThemeResource DockOutlineInUseBrush}" />
+                                        <Setter Target="Text.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="PartLine.Fill" Value="{ThemeResource DockOutlineInUseBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

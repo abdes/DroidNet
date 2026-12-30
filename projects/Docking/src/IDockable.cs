@@ -21,49 +21,31 @@ public interface IDockable : IDisposable
     /// <summary>
     /// Gets the unique identifier of the dockable entity.
     /// </summary>
-    /// <value>
-    /// A <see langword="string"/> representing the unique identifier of the dockable entity.
-    /// </value>
     public string Id { get; }
 
     /// <summary>
     /// Gets or sets the title of the dockable entity.
     /// </summary>
-    /// <value>
-    /// A <see langword="string"/> representing the title of the dockable entity.
-    /// </value>
     public string Title { get; set; }
 
     /// <summary>
     /// Gets or sets the minimized title of the dockable entity.
     /// </summary>
-    /// <value>
-    /// A <see langword="string"/> representing the minimized title of the dockable entity.
-    /// </value>
     public string MinimizedTitle { get; set; }
 
     /// <summary>
     /// Gets or sets the tabbed title of the dockable entity.
     /// </summary>
-    /// <value>
-    /// A <see langword="string"/> representing the tabbed title of the dockable entity.
-    /// </value>
     public string TabbedTitle { get; set; }
 
     /// <summary>
     /// Gets or sets the preferred width of the dockable entity.
     /// </summary>
-    /// <value>
-    /// A <see cref="Width"/> representing the preferred width of the dockable entity.
-    /// </value>
     public Width PreferredWidth { get; set; }
 
     /// <summary>
     /// Gets or sets the preferred height of the dockable entity.
     /// </summary>
-    /// <value>
-    /// A <see cref="Height"/> representing the preferred height of the dockable entity.
-    /// </value>
     public Height PreferredHeight { get; set; }
 
     /// <summary>
@@ -87,8 +69,5 @@ public interface IDockable : IDisposable
     /// <summary>
     /// Gets a value indicating whether the dockable entity is currently active.
     /// </summary>
-    /// <value>
-    /// <see langword="true"/> if the dockable entity is active; otherwise, <see langword="false"/>.
-    /// </value>
     public bool IsActive { get; }
 }

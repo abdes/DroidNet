@@ -33,13 +33,16 @@
         <PackageReference Include="Serilog.Extensions.Logging" />
         <PackageReference Include="Serilog.Sinks.Console" />
         <PackageReference Include="Serilog.Sinks.Debug" />
+        <PackageReference Include="System.Reactive" />
         <PackageReference Include="DryIoc.dll" />
         <PackageReference Include="DryIoc.Microsoft.DependencyInjection" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="$(ProjectsRoot)\Aura\src\Aura.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Aura\Docking\src\Aura.Docking.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Bootstrap\src\Bootstrap.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Coordinates\src\Coordinates.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Docking\src\Docking.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Mvvm\src\Mvvm.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Routing\Routing.Abstractions\src\Routing.Abstractions.csproj" />

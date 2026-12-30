@@ -5,6 +5,7 @@
 using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
 using DroidNet.Docking.Detail;
+using DroidNet.Docking.Tests.Mocks;
 using DroidNet.Docking.Workspace;
 
 namespace DroidNet.Docking.Tests.Workspace;
@@ -17,7 +18,7 @@ public sealed class DockerRegistryTests : IDisposable
 {
     private const string DockableId = "dockable1";
 
-    private readonly Docker sut = new();
+    private readonly Docker sut = new(new TestDockingHost());
 
     [TestCleanup]
     public void Dispose() => this.sut.Dispose();
@@ -46,7 +47,7 @@ public sealed class DockerRegistryTests : IDisposable
     [TestMethod]
     public void CreateDockable_SameIdInAnotherDocker_IsIndependent()
     {
-        using var other = new Docker();
+        using var other = new Docker(new TestDockingHost());
         var mine = this.sut.CreateDockable<Dockable>(DockableId);
 
         var theirs = other.CreateDockable<Dockable>(DockableId);
@@ -94,7 +95,7 @@ public sealed class DockerRegistryTests : IDisposable
     [TestMethod]
     public void Dispose_DisposesTheDockablesNoDockOwns()
     {
-        var docker = new Docker();
+        var docker = new Docker(new TestDockingHost());
         var dockable = docker.CreateDockable<Dockable>(DockableId);
         var disposed = false;
         dockable.OnDisposed += (_, _) => disposed = true;
@@ -134,7 +135,7 @@ public sealed class DockerRegistryTests : IDisposable
     [TestMethod]
     public void DockingMode_IsRaisedOnlyByItsDocker()
     {
-        using var other = new Docker();
+        using var other = new Docker(new TestDockingHost());
         using var dock = this.sut.CreateDock<ToolDock>();
         var mine = new List<IDock?>();
         var theirs = new List<IDock?>();

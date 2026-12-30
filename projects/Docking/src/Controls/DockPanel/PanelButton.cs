@@ -19,9 +19,6 @@ internal partial class PanelButton : Button
     /// <summary>
     /// Identifies the <see cref="Glyph"/> dependency property.
     /// </summary>
-    /// <remarks>
-    /// This field is used to register the <see cref="Glyph"/> property with the dependency property system.
-    /// </remarks>
     public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
         nameof(Glyph),
         typeof(string),
@@ -31,17 +28,8 @@ internal partial class PanelButton : Button
     /// <summary>
     /// Gets or sets the glyph (icon or symbol) displayed on the button.
     /// </summary>
-    /// <value>
-    /// A <see langword="string"/> representing the glyph to be displayed on the button.
-    /// </value>
     /// <remarks>
     /// The <see cref="Glyph"/> property allows you to set an icon or symbol to be displayed on the button. This is useful for providing visual cues to users.
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// <local:PanelButton Glyph="&#xE10F;" Content="Settings" />
-    /// ]]></code>
-    /// </para>
     /// </remarks>
     public string Glyph
     {

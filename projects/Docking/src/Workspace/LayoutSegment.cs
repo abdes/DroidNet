@@ -21,9 +21,6 @@ public abstract class LayoutSegment(IDocker docker, DockGroupOrientation orienta
     /// <summary>
     /// Gets the orientation of the layout segment.
     /// </summary>
-    /// <value>
-    /// A <see cref="DockGroupOrientation"/> value representing the orientation of the layout segment.
-    /// </value>
     /// <remarks>
     /// The orientation determines how the segment is arranged within the layout. It can be horizontal, vertical, or undetermined.
     /// </remarks>
@@ -32,9 +29,6 @@ public abstract class LayoutSegment(IDocker docker, DockGroupOrientation orienta
     /// <summary>
     /// Gets a value indicating whether the layout segment should stretch to fill the available space.
     /// </summary>
-    /// <value>
-    /// <see langword="true"/> if the segment should stretch to fill the available space; otherwise, <see langword="false"/>.
-    /// </value>
     /// <remarks>
     /// When <see langword="true"/>, the segment will expand to occupy any remaining space in the layout. This is useful for ensuring
     /// that the layout is fully utilized and that there are no gaps.
@@ -44,39 +38,26 @@ public abstract class LayoutSegment(IDocker docker, DockGroupOrientation orienta
     /// <summary>
     /// Gets the docker that manages this layout segment.
     /// </summary>
-    /// <value>
-    /// An <see cref="IDocker"/> instance representing the docker that manages this layout segment.
-    /// </value>
-    /// <remarks>
-    /// The docker is responsible for managing the docking operations and layout of the segment within the workspace.
-    /// </remarks>
     public IDocker Docker { get; } = docker;
 
     /// <summary>
-    /// Gets the debug identifier for this layout segment.
+    /// Gets an identifier that tells this layout segment from the others when the workspace is dumped.
     /// </summary>
-    /// <value>
-    /// An <see langword="int"/> representing the debug identifier for this layout segment.
-    /// </value>
-    /// <remarks>
-    /// The debug identifier is useful for debugging purposes to uniquely identify layout segments.
-    /// </remarks>
     public int DebugId { get; } = Interlocked.Increment(ref nextId);
 
     /// <summary>
-    /// Returns a string that represents the current object.
+    /// Gets or sets the width that what is drawn in this segment takes, or <see langword="null"/> when it follows the content.
+    /// It is measured before each layout.
     /// </summary>
-    /// <returns>A string that represents the current object.</returns>
-    /// <remarks>
-    /// This method overrides the <see cref="object.ToString"/> method to provide a string representation of the layout segment.
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// var layoutSegment = new CustomLayoutSegment(docker, DockGroupOrientation.Horizontal);
-    /// Console.WriteLine(layoutSegment.ToString());
-    /// ]]></code>
-    /// </para>
-    /// </remarks>
+    internal Width? MeasuredWidth { get; set; }
+
+    /// <summary>
+    /// Gets or sets the height that what is drawn in this segment takes, or <see langword="null"/> when it follows the content.
+    /// It is measured before each layout.
+    /// </summary>
+    internal Height? MeasuredHeight { get; set; }
+
+    /// <inheritdoc/>
     public override string? ToString()
         => $"{this.Orientation.ToSymbol()}{(this.StretchToFill ? " *" : string.Empty)} {this.DebugId}";
 }

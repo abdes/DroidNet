@@ -38,7 +38,4 @@ public class Width : Length
 
     /// <inheritdoc />
     public override string? ToString() => this;
-
-    /// <inheritdoc />
-    public override string ToDebugString() => "Width=" + base.ToDebugString();
 }

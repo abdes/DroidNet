@@ -6,8 +6,10 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using DroidNet.Aura;
+using DroidNet.Aura.Docking;
 using DroidNet.Bootstrap;
 using DroidNet.Config;
+using DroidNet.Coordinates;
 using DroidNet.Docking.Controls;
 using DroidNet.Docking.Demo.Controls;
 using DroidNet.Docking.Demo.Workspace;
@@ -67,7 +69,7 @@ public static partial class Program
         var bootstrap = new Bootstrapper(args);
         try
         {
-            // Configure aned Build the host so the final container is available.
+            // Configure and Build the host so the final container is available.
             _ = bootstrap.Configure()
                 .WithMvvm()
                 .WithRouting(MakeRoutes())
@@ -76,15 +78,8 @@ public static partial class Program
 
             // Final container is now available.
             var container = bootstrap.Container;
-            try
-            {
-                InitializeSettings(container);
-                ConfigureApplicationServices(container);
-            }
-            catch (Exception ex) when (ex is ContainerException or InvalidOperationException)
-            {
-                // No SettingsManager registered - skip initialization
-            }
+            InitializeSettings(container);
+            ConfigureApplicationServices(container);
 
             // Finally start the host. This will block until the application lifetime is terminated
             // through CTRL+C, closing the UI windows or programmatically.
@@ -101,7 +96,7 @@ public static partial class Program
         }
     }
 
-    private static void InitializeSettings(DryIoc.IContainer container)
+    private static void InitializeSettings(IContainer container)
     {
         // Register Config module
         _ = container.WithConfig();
@@ -127,37 +122,48 @@ public static partial class Program
         _ = manager.AutoSave = true;
     }
 
-    private static Routes MakeRoutes() => new(
+    private static Routes MakeRoutes()
+    {
+        Route[] pages =
         [
-            new Route
+            new()
             {
-                // We want the shell view to be loaded no matter what absolute URL we are navigating to.
-                // So, it has an empty path with a Prefix matching type, which will always match and not
-                // consume a segment.
+                Path = "workspace",
+                MatchMethod = PathMatch.Prefix,
+                ViewModelType = typeof(WorkspaceViewModel),
+            },
+        ];
+
+        // We want the shell view to be loaded no matter what absolute URL we are navigating to.
+        // So, it has an empty path with a Prefix matching type, which will always match and not
+        // consume a segment.
+        Route[] shell =
+        [
+            new()
+            {
                 Path = string.Empty,
                 MatchMethod = PathMatch.Prefix,
                 ViewModelType = typeof(MainShellViewModel),
-                Children = new Routes([
-                    new Route
-                    {
-                        Path = "workspace",
-                        MatchMethod = PathMatch.Prefix,
-                        ViewModelType = typeof(WorkspaceViewModel),
-                    },
-                ]),
+                Children = new Routes(pages),
             },
-        ]);
+        ];
 
-    private static void ConfigureApplicationServices(this IContainer container)
+        return new Routes(shell);
+    }
+
+    private static void ConfigureApplicationServices(IContainer container)
     {
         // Register Aura window management with all required services
         _ = container
             .WithAura(options => options
-            .WithAppearanceSettings()
-            .WithDecorationSettings()
-            .WithBackdropService()
-            .WithChromeService()
-            .WithThemeModeService());
+                .WithAppearanceSettings()
+                .WithDecorationSettings()
+                .WithBackdropService()
+                .WithChromeService()
+                .WithThemeModeService()
+                .WithDrag())
+            .WithSpatialMapping()
+            .WithAuraDocking();
 
         /*
          * Configure the Application's Windows.
@@ -175,13 +181,13 @@ public static partial class Program
         container.Register<MainShellView>(Reuse.Singleton);
         container.Register<WorkspaceViewModel>(Reuse.Transient);
         container.Register<WorkspaceView>(Reuse.Transient);
+        container.Register<InnerWorkspaceViewModel>(Reuse.Transient);
+        container.Register<InnerWorkspaceView>(Reuse.Transient);
         container.Register<DockableInfoView>(Reuse.Transient);
         container.Register<DockableInfoViewModel>(Reuse.Transient);
         container.Register<WelcomeView>(Reuse.Transient);
         container.Register<WelcomeViewModel>(Reuse.Transient);
 
-        container.Register<DockPanelViewModel>(Reuse.Transient);
-        container.Register<DockPanel>(Reuse.Transient);
         container.Register<IDockViewFactory, DockViewFactory>(Reuse.Singleton);
     }
 }

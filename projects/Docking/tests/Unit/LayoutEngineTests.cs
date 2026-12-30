@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using DroidNet.Docking.Tests.Mocks;
 using DroidNet.Docking.Utils;
 using DroidNet.Docking.Workspace;
 
@@ -18,7 +19,7 @@ public class LayoutEngineTests : VerifyBase
     [TestMethod]
     public async Task TestLayoutBuilder()
     {
-        using var docker = new Docker();
+        using var docker = new Docker(new TestDockingHost());
 
         docker.Dock(docker.CreateDock<CenterDock>(), new Anchor(AnchorPosition.Center));
 
@@ -79,6 +80,8 @@ public class LayoutEngineTests : VerifyBase
             this.CurrentVector.Items.Add(tray);
             Debug.WriteLine($"Place Tray: {tray}");
         }
+
+        public override void PlaceFloatingDock(IDock dock, IDockingHost host) => throw new NotSupportedException();
 
         public override LayoutFlow StartFlow(ILayoutSegment segment)
         {

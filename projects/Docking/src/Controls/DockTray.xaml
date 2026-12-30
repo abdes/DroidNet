@@ -8,53 +8,17 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:docking="using:DroidNet.Docking"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:tkc="using:CommunityToolkit.WinUI.Controls"
     mc:Ignorable="d">
 
-    <UserControl.Resources>
-        <DataTemplate x:Key="VerticalTemplate" x:DataType="docking:IDockable">
-            <ItemContainer>
-                <tkc:LayoutTransformControl
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    RenderTransformOrigin="0.5,0.5">
-                    <tkc:LayoutTransformControl.Transform>
-                        <RotateTransform Angle="90" />
-                    </tkc:LayoutTransformControl.Transform>
-
-                    <TextBlock
-                        Padding="10,4"
-                        FontWeight="ExtraLight"
-                        Text="{x:Bind MinimizedTitle}" />
-                </tkc:LayoutTransformControl>
-            </ItemContainer>
-        </DataTemplate>
-
-        <DataTemplate x:Key="HorizontalTemplate" x:DataType="docking:IDockable">
-            <ItemContainer>
-                <TextBlock
-                    Padding="10,4"
-                    FontWeight="ExtraLight"
-                    Text="{x:Bind MinimizedTitle}" />
-            </ItemContainer>
-        </DataTemplate>
-
-        <controls:OrientationToLayoutConverter x:Key="OrientationToLayoutConverter" />
-
-        <controls:OrientationTemplateSelector
-            x:Key="OrientationTemplateSelector"
-            DockTrayOrientation="{x:Bind ViewModel.Orientation}"
-            HorizontalTemplate="{StaticResource HorizontalTemplate}"
-            VerticalTemplate="{StaticResource VerticalTemplate}" />
-    </UserControl.Resources>
-
-    <Border Background="Transparent">
-        <ItemsView
-            IsItemInvokedEnabled="True"
-            ItemInvoked="ItemsView_OnItemInvoked"
-            ItemTemplate="{StaticResource OrientationTemplateSelector}"
-            ItemsSource="{x:Bind ViewModel.Dockables}"
-            Layout="{x:Bind ViewModel.Orientation, Converter={StaticResource OrientationToLayoutConverter}}"
-            SelectionMode="None" />
-    </Border>
+    <ItemsRepeater
+        x:Name="Names"
+        ElementClearing="OnElementClearing"
+        ElementPrepared="OnElementPrepared"
+        ItemsSource="{x:Bind ViewModel.Dockables}">
+        <ItemsRepeater.ItemTemplate>
+            <DataTemplate x:DataType="docking:IDockable">
+                <controls:TrayButton Content="{x:Bind MinimizedTitle}" />
+            </DataTemplate>
+        </ItemsRepeater.ItemTemplate>
+    </ItemsRepeater>
 </UserControl>

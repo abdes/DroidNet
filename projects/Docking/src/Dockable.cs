@@ -17,11 +17,8 @@ namespace DroidNet.Docking;
 public partial class Dockable : INotifyPropertyChanged, IDockable
 {
     private bool disposed;
-    private bool isActive;
     private string? title;
-
     private string? minimizedTitle;
-
     private string? tabbedTitle;
 
     /// <summary>
@@ -42,7 +39,8 @@ public partial class Dockable : INotifyPropertyChanged, IDockable
     /// <inheritdoc/>
     public string Title
     {
-        get => this.title ?? this.Id;
+        get
+            => this.title ?? this.Id;
         set
         {
             if (!this.SetField(ref this.title, value))
@@ -71,14 +69,14 @@ public partial class Dockable : INotifyPropertyChanged, IDockable
     public string MinimizedTitle
     {
         get => this.minimizedTitle ?? this.Title;
-        set => this.minimizedTitle = value;
+        set => _ = this.SetField(ref this.minimizedTitle, value);
     }
 
     /// <inheritdoc/>
     public string TabbedTitle
     {
         get => this.tabbedTitle ?? this.Title;
-        set => this.tabbedTitle = value;
+        set => _ = this.SetField(ref this.tabbedTitle, value);
     }
 
     /// <inheritdoc/>
@@ -93,9 +91,6 @@ public partial class Dockable : INotifyPropertyChanged, IDockable
     /// <inheritdoc/>
     public IDock? Owner { get; set; }
 
-    /// <summary>Gets or sets what releases this dockable from its docker, once its disposal subscribers ran.</summary>
-    internal Action<Dockable>? Release { get; set; }
-
     /// <summary>Gets or sets a value indicating whether this dockable is active.</summary>
     /// <remarks>
     /// It is only possible to mark a dockable as active or inactive when it has a valid <see cref="Owner" />. This is to ensure
@@ -104,7 +99,7 @@ public partial class Dockable : INotifyPropertyChanged, IDockable
     /// <exception cref="InvalidOperationException">If the dock does not have an owner.</exception>
     public bool IsActive
     {
-        get => this.isActive;
+        get;
         set
         {
             if (this.Owner == null)
@@ -114,9 +109,12 @@ public partial class Dockable : INotifyPropertyChanged, IDockable
             }
 
             // The owner will be notified of the property change and do the necessary to maintain a coherency.
-            _ = this.SetField(ref this.isActive, value);
+            _ = this.SetField(ref field, value);
         }
     }
+
+    /// <summary>Gets or sets what releases this dockable from its docker, once its disposal subscribers ran.</summary>
+    internal Action<Dockable>? Release { get; set; }
 
     /// <inheritdoc />
     public void Dispose()

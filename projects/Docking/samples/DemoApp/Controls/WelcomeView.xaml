@@ -8,7 +8,14 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Viewbox>
-        <Image Opacity="0.1" Source="../Assets/DroidNet.png" />
-    </Viewbox>
+    <!--  The document has the colors and the corners of the docks around it.  -->
+    <Border
+        Background="{ThemeResource DockContentBrush}"
+        BorderBrush="{ThemeResource DockOutlineBrush}"
+        BorderThickness="1"
+        CornerRadius="{StaticResource DockCornerRadius}">
+        <Viewbox>
+            <Image Opacity="0.1" Source="../Assets/DroidNet.png" />
+        </Viewbox>
+    </Border>
 </UserControl>

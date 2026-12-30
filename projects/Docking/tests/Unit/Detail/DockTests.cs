@@ -19,7 +19,7 @@ namespace DroidNet.Docking.Tests.Detail;
 public sealed partial class DockTests : IDisposable
 {
     private readonly SimpleDock dock = new();
-    private readonly Docker docker = new();
+    private readonly Docker docker = new(new TestDockingHost());
     private readonly Dockable dockable1;
     private readonly Dockable dockable2;
 
@@ -230,6 +230,22 @@ public sealed partial class DockTests : IDisposable
 
         // Assert
         _ = this.dock.ActiveDockable.Should().Be(this.dockable1);
+    }
+
+    [TestMethod]
+    public void Dispose_ReleasesTheAnchor()
+    {
+        // Arrange
+        using var panel = this.docker.CreateDockable<Dockable>("relative");
+        using var anchor = new AnchorRight(panel);
+        var anchored = this.docker.CreateDock<ToolDock>();
+        anchored.Anchor = anchor;
+
+        // Act
+        anchored.Dispose();
+
+        // Assert: an anchor that still listens to its dockable would live as long as that dockable
+        _ = anchor.RelativeTo.Should().BeNull();
     }
 
     private void OnDockableDisposed(object? sender, EventArgs args)

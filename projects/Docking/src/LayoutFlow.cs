@@ -20,9 +20,12 @@ public abstract class LayoutFlow(ILayoutSegment segment)
     public string Description { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets the flow direction of the layout segment.
+    /// Gets the flow direction of the layout segment. A segment with one item has no orientation, and flows from left to
+    /// right.
     /// </summary>
-    public FlowDirection Direction { get; } = segment.Orientation.ToFlowDirection();
+    public FlowDirection Direction { get; } = segment.Orientation == DockGroupOrientation.Undetermined
+        ? FlowDirection.LeftToRight
+        : segment.Orientation.ToFlowDirection();
 
     /// <summary>
     /// Gets a value indicating whether the flow direction is horizontal (left to right).

@@ -18,18 +18,7 @@ namespace DroidNet.Docking.Workspace;
 /// This class ensures that the docks are managed in a structured manner, allowing for flexible layout and organization within the workspace.
 /// </para>
 /// </remarks>
-/// <example>
-/// <para>
-/// To create a new instance of a derived <see cref="DockGroup"/> class and add docks to it, use the following code:
-/// </para>
-/// <code><![CDATA[
-/// var docker = new CustomDocker();
-/// var dockGroup = new CustomDockGroup(docker, DockGroupOrientation.Horizontal);
-/// var dock = new CustomDock();
-/// dockGroup.AddDock(dock);
-/// ]]></code>
-/// </example>
-public abstract class DockGroup : LayoutSegment, IDockGroup
+public abstract class DockGroup : LayoutSegment
 {
     /// <summary>The collection of docks in this group.</summary>
     private readonly ObservableCollection<IDock> docks = [];
@@ -62,9 +51,6 @@ public abstract class DockGroup : LayoutSegment, IDockGroup
     /// Adds a dock to the end of this group's docks collection.
     /// </summary>
     /// <param name="dock">The dock to be added to the end of this group's docks collection.</param>
-    /// <remarks>
-    /// This method adds the specified dock to the end of the collection. It ensures that the dock is properly managed within the group.
-    /// </remarks>
     internal virtual void AddDock(IDock dock) => this.docks.Add(dock);
 
     /// <summary>
@@ -116,8 +102,7 @@ public abstract class DockGroup : LayoutSegment, IDockGroup
     /// Removes all docks from this group.
     /// </summary>
     /// <remarks>
-    /// This base method implementation does not dispose of the removed docks and does not change the <see cref="IDockGroup"/>
-    /// association. Derived classes should explicitly specify and implement the appropriate behavior.
+    /// This base method implementation does not dispose of the removed docks, and leaves the group that they name. Derived classes should explicitly specify and implement the appropriate behavior.
     /// </remarks>
     protected virtual void ClearDocks() => this.docks.Clear();
 }

@@ -4,9 +4,15 @@
 
 using System.Diagnostics;
 using DroidNet.Docking.Controls;
+using DroidNet.Docking.Detail;
 using DroidNet.Docking.Workspace;
+using DroidNet.Mvvm;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace DroidNet.Docking.Layouts.GridFlow;
 
@@ -21,7 +27,13 @@ namespace DroidNet.Docking.Layouts.GridFlow;
 public sealed class GridFlowLayout(IDockViewFactory dockViewFactory) : LayoutEngine
 {
     private const int MinDockPanelLength = 90;
+    private const int MinTrayLength = 26;
+
     private readonly Dictionary<DockId, CachedView> cachedViews = [];
+
+    // The views of the panels. They are kept here, so that a panel has the same one in every dock and every host.
+    private readonly HostedViews panelViews = new();
+    private GridFlow? root;
 
     /// <summary>
     /// Gets the current resizable vector grid.
@@ -37,21 +49,20 @@ public sealed class GridFlowLayout(IDockViewFactory dockViewFactory) : LayoutEng
             _ = this.cachedViews.Remove(closed);
         }
 
-        return new GridFlow(segment)
+        this.root = new GridFlow(segment)
         {
             Description = $"Root Grid {segment}",
-            Grid = new ResizableVectorGrid(ToGridOrientation(segment.Orientation)) { Name = "Workspace Root" },
+            Grid = new ResizableVectorGrid(ToGridOrientation(segment.Orientation)) { Name = "Workspace Root", Padding = new Thickness(DockPanel.Gap) },
         };
+        AddPutBackKey(this.root.Grid, segment.Docker);
+        return this.root;
     }
 
     /// <inheritdoc/>
     public override void PlaceDock(IDock dock)
     {
-        // $"Place dock {dock} with Width={dock.Width} and Height={dock.Height}"
-        var gridItemLength = this.GetGridLengthForDock(dock);
-
-        // $"GridLength for dock {dock}: {gridItemLength} (orientation is {this.CurrentGrid.Orientation}"
-        this.CurrentGrid.AddResizableItem(this.GetViewForDock(dock), gridItemLength, MinDockPanelLength);
+        var length = this.CurrentFlow.IsHorizontal ? dock.Width.ToGridLength() : dock.Height.ToGridLength();
+        this.CurrentGrid.AddResizableItem(this.GetViewForDock(dock, this.CurrentGrid), length, MinDockPanelLength);
     }
 
     /// <inheritdoc/>
@@ -59,19 +70,17 @@ public sealed class GridFlowLayout(IDockViewFactory dockViewFactory) : LayoutEng
     {
         Debug.Assert(tray.Docks.Count != 0, "don't place a tray if it is empty");
 
-        // $"Place Tray: {tray}"
-        var trayOrientation = tray.Orientation == DockGroupOrientation.Vertical
-            ? Orientation.Vertical
-            : Orientation.Horizontal;
-        var trayViewModel = new DockTrayViewModel(tray, trayOrientation);
-        var trayControl = new DockTray { ViewModel = trayViewModel };
-        this.CurrentGrid.AddFixedSizeItem(trayControl, GridLength.Auto, 32);
+        var trayControl = new DockTray { ViewModel = new DockTrayViewModel(tray) };
+        this.CurrentGrid.AddFixedSizeItem(trayControl, GridLength.Auto, MinTrayLength);
     }
+
+    /// <inheritdoc/>
+    public override void PlaceFloatingDock(IDock dock, IDockingHost host)
+        => host.Show(this.GetViewForDock(dock, grid: null));
 
     /// <inheritdoc/>
     public override LayoutFlow StartFlow(ILayoutSegment segment)
     {
-        // $"New Grid for: {segment}"
         var newVector = new ResizableVectorGrid(ToGridOrientation(segment.Orientation)) { Name = segment.ToString() };
 
         var length = segment.StretchToFill
@@ -88,70 +97,102 @@ public sealed class GridFlowLayout(IDockViewFactory dockViewFactory) : LayoutEng
     }
 
     /// <inheritdoc/>
-    public override void EndFlow() => this.CurrentGrid.AdjustSizes(); /* $"Close flow {this.CurrentGrid}" */
+    public override void EndFlow() => this.CurrentGrid.AdjustSizes();
 
     /// <inheritdoc/>
     public override void EndLayout()
     {
-        // "Layout ended"
+        Debug.Assert(this.root is not null, "a layout can only end after it was started");
+        var docker = this.root.Segment.Docker;
+        docker.Host.Show(this.root.Grid);
+        this.panelViews.RetainOnly(docker.Dockables.Select(panel => panel.ViewModel));
     }
 
     private static Orientation ToGridOrientation(DockGroupOrientation orientation)
         => orientation == DockGroupOrientation.Vertical ? Orientation.Vertical : Orientation.Horizontal;
 
-    private static GridLength GetGridLengthForSegment(ILayoutSegment segment, Orientation gridOrientation)
+    // It works from the main host, whatever is in use there, because the reason to press it is a window that cannot be reached.
+    private static void AddPutBackKey(UIElement root, IDocker docker)
     {
-        if (segment is LayoutDockGroup group)
+        var accelerator = new KeyboardAccelerator { Key = VirtualKey.Enter, Modifiers = VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift };
+        accelerator.Invoked += (_, args) =>
         {
-            if (gridOrientation == Orientation.Vertical)
+            args.Handled = docker.Dockables.Any(panel => panel.Owner?.State == DockingState.Floating);
+            docker.PinFloatingDocks();
+        };
+        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        root.KeyboardAccelerators.Add(accelerator);
+    }
+
+    // A press or a key is what tells where people work, also when something in the dock has handled it. The keyboard focus does
+    // not: WinUI moves it on its own when a view leaves its place. The Tab key goes down in one dock and up in the next. A key
+    // that is held for a shortcut says nothing: the shortcut is for the dock in use.
+    private static void ReportUse(UIElement view, IDock dock)
+    {
+        view.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => dock.Docker?.Use(dock)), handledEventsToo: true);
+        view.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) => UseUnlessShortcut(args.Key)), handledEventsToo: true);
+        view.AddHandler(
+            UIElement.KeyUpEvent,
+            new KeyEventHandler((_, args) =>
             {
-                var firstDock = group.Docks.FirstOrDefault(d => !d.Width.IsNullOrEmpty);
-                if (firstDock != null)
+                if (args.Key == VirtualKey.Tab)
                 {
-                    return firstDock.Width.ToGridLength();
+                    dock.Docker?.Use(dock);
                 }
-            }
-            else
+            }),
+            handledEventsToo: true);
+
+        void UseUnlessShortcut(VirtualKey key)
+        {
+            var isShortcut = key is VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu or VirtualKey.Escape
+                || IsDown(VirtualKey.Control)
+                || IsDown(VirtualKey.Menu);
+            if (!isShortcut)
             {
-                var firstDock = group.Docks.FirstOrDefault(d => !d.Height.IsNullOrEmpty);
-                if (firstDock != null)
-                {
-                    return firstDock.Height.ToGridLength();
-                }
+                dock.Docker?.Use(dock);
             }
         }
 
-        return GridLength.Auto;
+        static bool IsDown(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
     }
 
-    private UIElement GetViewForDock(IDock dock)
+    private static GridLength GetGridLengthForSegment(ILayoutSegment segment, Orientation gridOrientation)
+    {
+        // The docker measured the segment before the layout started.
+        var measured = (LayoutSegment)segment;
+        Length? length = gridOrientation == Orientation.Vertical ? measured.MeasuredWidth : measured.MeasuredHeight;
+        return length is { IsNullOrEmpty: false } ? length.ToGridLength() : GridLength.Auto;
+    }
+
+    private UIElement GetViewForDock(IDock dock, ResizableVectorGrid? grid)
     {
         if (this.cachedViews.TryGetValue(dock.Id, out var cachedView))
         {
-            var removed = cachedView.ParentGrid.Children.Remove(cachedView.View);
-            Debug.Assert(removed, "failed to remove cached view from owner grid for dock {dock}");
+            var removed = cachedView.ParentGrid?.Children.Remove(cachedView.View) != false;
+            Debug.Assert(removed, $"failed to remove cached view from owner grid for dock {dock}");
 
-            cachedView.ParentGrid = this.CurrentGrid;
+            cachedView.ParentGrid = grid;
             return cachedView.View;
         }
 
         var newView = dockViewFactory.CreateViewForDock(dock);
+        if (newView is DockPanel dockPanel)
+        {
+            dockPanel.ShareViews(this.panelViews);
+        }
+
+        ReportUse(newView, dock);
+
         this.cachedViews.Add(
             dock.Id,
             new CachedView()
             {
                 Dock = dock,
-                ParentGrid = this.CurrentGrid,
+                ParentGrid = grid,
                 View = newView,
             });
         return newView;
     }
-
-    private GridLength GetGridLengthForDock(IDock dock)
-        => this.CurrentFlow.IsHorizontal
-            ? dock.Width.ToGridLength()
-            : dock.Height
-                .ToGridLength(); /* $"GridLength for dock {dock} using {(this.CurrentFlow.IsHorizontal ? "width" : "height")}" */
 
     private sealed class GridFlow(ILayoutSegment segment) : LayoutFlow(segment)
     {
@@ -164,7 +205,7 @@ public sealed class GridFlowLayout(IDockViewFactory dockViewFactory) : LayoutEng
     {
         public required IDock Dock { get; init; }
 
-        public required ResizableVectorGrid ParentGrid { get; set; }
+        public ResizableVectorGrid? ParentGrid { get; set; }
 
         public required UIElement View { get; init; }
     }

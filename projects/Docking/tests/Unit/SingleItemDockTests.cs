@@ -4,6 +4,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
+using DroidNet.Docking.Tests.Mocks;
 using DroidNet.Docking.Workspace;
 
 namespace DroidNet.Docking.Tests;
@@ -13,15 +14,7 @@ namespace DroidNet.Docking.Tests;
 [TestCategory(nameof(SingleItemDock))]
 public sealed class SingleItemDockTests : IDisposable
 {
-    private readonly Docker docker = new();
-    private readonly Dockable dockable1;
-    private readonly Dockable dockable2;
-
-    public SingleItemDockTests()
-    {
-        this.dockable1 = this.docker.CreateDockable<Dockable>("dockable1");
-        this.dockable2 = this.docker.CreateDockable<Dockable>("dockable2");
-    }
+    private readonly Docker docker = new(new TestDockingHost());
 
     [TestCleanup]
     public void Dispose() => this.docker.Dispose();
@@ -31,15 +24,16 @@ public sealed class SingleItemDockTests : IDisposable
     {
         // Arrange
         var dock = this.docker.CreateDock<SingleItemDock>();
+        var panel = this.docker.CreateDockable<Dockable>("panel");
 
         // Act
-        dock.AdoptDockable(this.dockable1);
+        dock.AdoptDockable(panel);
 
         // Assert
         _ = dock.Dockables.Should()
             .ContainSingle()
             .Which.Should()
-            .Be(this.dockable1, "we added it to the dock");
+            .Be(panel, "we added it to the dock");
     }
 
     [TestMethod]
@@ -49,10 +43,10 @@ public sealed class SingleItemDockTests : IDisposable
         {
             // Arrange
             using var dock = this.docker.CreateDock<SingleItemDock>();
-            dock.AdoptDockable(this.dockable1);
+            dock.AdoptDockable(this.docker.CreateDockable<Dockable>("first"));
 
             // Act
-            dock.AdoptDockable(this.dockable2);
+            dock.AdoptDockable(this.docker.CreateDockable<Dockable>("second"));
         };
 
         // Assert

@@ -35,7 +35,8 @@ public abstract class VisualUserInterfaceTestsApp : Application
     /// </remarks>
     public static FrameworkElement? ContentRoot
     {
-        get => ((VisualUserInterfaceTestsApp)Current).window?.Content as FrameworkElement;
+        get
+            => ((VisualUserInterfaceTestsApp)Current).window?.Content as FrameworkElement;
         set
         {
             // Fixture cleanup must not create a window for a dispatcher-only test.

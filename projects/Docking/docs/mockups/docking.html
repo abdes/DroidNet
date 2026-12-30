@@ -1,0 +1,1623 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Docking</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --desk: #0f1215;
+        --ground: #1c1c1c;
+        --strip: #252525;
+        --card: #292929;
+        --edge: #434343;
+        --text: #f3f3f3;
+        --soft: #a6a6a6;
+        --faint: #969696;
+        --hover: #ffffff14;
+        --acc: #60cdff;
+        --on-acc: #000;
+        --veil: #29292980;
+        --shade: #000a;
+        --r: 5px;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --desk: #c9ced3;
+        --ground: #ebebeb;
+        --strip: #f3f3f3;
+        --card: #fbfbfb;
+        --edge: #c8c8c8;
+        --text: #1a1a1a;
+        --soft: #5c5c5c;
+        --faint: #6b6b6b;
+        --hover: #0000000f;
+        --acc: #005fb8;
+        --on-acc: #fff;
+        --veil: #fbfbfb80;
+        --shade: #0004;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 14px;
+        background: var(--ground);
+        color: var(--text);
+        font:
+          12px/16px "Segoe UI Variable Text",
+          "Segoe UI",
+          sans-serif;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 1px solid var(--text);
+        outline-offset: -2px;
+      }
+      #cases {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      #cases button {
+        height: 26px;
+        padding: 0 10px;
+        border: 1px solid var(--edge);
+        border-radius: 4px;
+        background: none;
+      }
+      #cases button.on {
+        border-color: var(--acc);
+        background: var(--acc);
+        color: var(--on-acc);
+      }
+      #about {
+        max-width: 900px;
+        min-height: 32px;
+        margin: 10px 0;
+        color: var(--soft);
+      }
+      #desk {
+        position: relative;
+        display: grid;
+        grid-template-columns: 880px 1fr;
+        gap: 14px;
+        min-width: 1240px;
+        height: 620px;
+        user-select: none;
+        padding: 14px;
+        border-radius: 8px;
+        background: var(--desk);
+      }
+      #second {
+        border: 1px dashed var(--edge);
+        border-radius: 6px;
+        padding: 8px;
+        color: var(--faint);
+      }
+      .window {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--ground);
+        overflow: hidden;
+      }
+      .window > header {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 32px;
+        padding: 0 6px 0 12px;
+        flex: none;
+      }
+      .window > header .grow {
+        flex: 1;
+      }
+      .window > header button {
+        height: 24px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: var(--soft);
+      }
+      .window > header button:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+      #work {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        padding: 0 6px 6px;
+      }
+      .row,
+      .column {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      .column {
+        flex-direction: column;
+      }
+      /* The room between docks is all there is to see. The line comes with the mouse */
+      .split {
+        flex: none;
+        width: 6px;
+        padding: 0 2px;
+        background: var(--acc) content-box;
+        opacity: 0;
+        transition: opacity 0.12s;
+        cursor: ew-resize;
+      }
+      .column > .split {
+        width: auto;
+        height: 6px;
+        padding: 2px 0;
+        cursor: ns-resize;
+      }
+      .split:hover {
+        opacity: 1;
+        transition-delay: 0.15s;
+      }
+
+      /* A dock is one shape. One line goes along the content and around the tab that shows */
+      .dock {
+        --line: var(--edge);
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 90px;
+        min-height: 60px;
+        border-radius: var(--r);
+        background: var(--strip);
+      }
+      .dock.active,
+      .dock.moving {
+        --line: var(--acc);
+      }
+      .dock.aimed:not(.moving) {
+        --line: var(--text);
+      }
+      .bar {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        height: 26px;
+        margin-bottom: -1px;
+        padding-right: 3px;
+        flex: none;
+      }
+      .tabs {
+        display: flex;
+        align-self: stretch;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .tabs button {
+        position: relative;
+        z-index: 0;
+        flex: 0 1 auto;
+        min-width: 40px;
+        padding: 0 11px;
+        border: 0;
+        background: none;
+        color: var(--soft);
+        text-align: left;
+      }
+      .tabs button span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tabs button:hover {
+        color: var(--text);
+      }
+      /* The tabs that have no room are in the list of this button */
+      .tabs .more {
+        display: grid;
+        place-content: center;
+        align-self: center;
+        flex: none;
+        width: 22px;
+        min-width: 0;
+        height: 20px;
+        padding: 0;
+        border-radius: 3px;
+      }
+      .tabs .more:hover,
+      .tabs .more[aria-expanded="true"] {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .tabs .more[hidden],
+      .tabs button.unseen {
+        display: none;
+      }
+      #list {
+        position: absolute;
+        z-index: 9;
+        display: grid;
+        min-width: 130px;
+        padding: 4px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--card);
+        box-shadow: 0 8px 20px var(--shade);
+      }
+      #list button {
+        padding: 5px 10px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        text-align: left;
+      }
+      #list button:hover {
+        background: var(--hover);
+      }
+      .active .tabs button.on,
+      .moving .tabs button.on {
+        color: var(--text);
+      }
+      .body {
+        flex: 1;
+        min-height: 0;
+        padding: 8px 11px;
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        background: var(--card);
+        overflow: hidden;
+      }
+      .several .tabs button.on::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0 0 5px;
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        border-radius: var(--r) var(--r) 0 0;
+        background: var(--card);
+      }
+      .several .tabs button.on::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: auto -4px 0;
+        height: 5px;
+        background:
+          radial-gradient(
+              circle at 0 0,
+              transparent 3.6px,
+              var(--line) 4.1px 4.8px,
+              var(--card) 5.2px
+            )
+            left / 5px 5px no-repeat,
+          radial-gradient(
+              circle at 100% 0,
+              transparent 3.6px,
+              var(--line) 4.1px 4.8px,
+              var(--card) 5.2px
+            )
+            right / 5px 5px no-repeat,
+          linear-gradient(var(--card) 0 0) center / calc(100% - 10px) 5px
+            no-repeat;
+      }
+      .several .tabs button.on:first-child::after {
+        left: 0;
+        border-left: 1px solid var(--line);
+        background:
+          radial-gradient(
+              circle at 100% 0,
+              transparent 3.6px,
+              var(--line) 4.1px 4.8px,
+              var(--card) 5.2px
+            )
+            right / 5px 5px no-repeat,
+          linear-gradient(var(--card) 0 0) left / calc(100% - 5px) 5px no-repeat;
+      }
+      .several:has(.tabs button.on:first-child) .body {
+        border-top-left-radius: 0;
+      }
+      /* One panel needs no tab. Its name is the title, and is dragged like a tab */
+      .one {
+        border: 1px solid var(--line);
+        background: var(--card);
+      }
+      .one .bar {
+        height: 25px;
+        margin: 0;
+        padding-right: 2px;
+      }
+      .one .tabs button {
+        padding-left: 10px;
+      }
+      .one .body {
+        padding: 4px 10px 8px;
+        border: 0;
+      }
+      .center {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      .center .body {
+        padding: 10px 14px;
+        font:
+          12px/18px "Cascadia Mono",
+          Consolas,
+          monospace;
+        color: var(--soft);
+        white-space: pre;
+      }
+
+      .act {
+        display: grid;
+        place-content: center;
+        flex: none;
+        width: 22px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        background: none;
+        color: var(--soft);
+        opacity: 0;
+      }
+      .dock:hover .act,
+      .active .act,
+      .moving .act,
+      .float .act,
+      .act:focus-visible {
+        opacity: 1;
+      }
+      .act:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .dock .act:disabled {
+        opacity: 0;
+        cursor: default;
+      }
+      .dock.moving .act:disabled {
+        opacity: 0.35;
+      }
+      svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.15;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vertical-align: middle;
+      }
+
+      .line {
+        display: flex;
+        gap: 8px;
+        height: 20px;
+        align-items: center;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .line > :first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .line em {
+        flex: 1;
+        color: var(--faint);
+        font-style: normal;
+        text-align: right;
+      }
+      .line.sel {
+        margin: 0 -6px;
+        padding: 0 6px;
+        border-radius: 3px;
+        background: var(--hover);
+      }
+      .mono {
+        font:
+          11.5px/18px "Cascadia Mono",
+          Consolas,
+          monospace;
+        color: var(--soft);
+        white-space: pre;
+      }
+
+      /* The line is on the side of the window's edge. It comes to life under the mouse */
+      .tray {
+        display: flex;
+        gap: 6px;
+        flex: none;
+      }
+      .tray.left,
+      .tray.right {
+        flex-direction: column;
+      }
+      .tray button {
+        --mark: var(--edge);
+        height: 24px;
+        padding: 0 10px;
+        border: 0 solid var(--mark);
+        background: none;
+        color: var(--soft);
+        transition: border-color 0.1s;
+      }
+      .tray button:hover {
+        --mark: var(--acc);
+        color: var(--text);
+      }
+      .tray.bottom button {
+        border-bottom-width: 3px;
+      }
+      .tray.top button {
+        border-top-width: 3px;
+      }
+      .tray.left button {
+        border-left-width: 3px;
+      }
+      .tray.right button {
+        border-right-width: 3px;
+      }
+      .tray.left button,
+      .tray.right button {
+        width: 24px;
+        height: auto;
+        writing-mode: vertical-rl;
+        padding: 10px 0;
+      }
+
+      .over {
+        position: absolute;
+        z-index: 1;
+        inset: 26px 1px 1px;
+        display: grid;
+        place-content: center;
+        border-radius: 0 0 4px 4px;
+        background: var(--veil);
+      }
+      .targets {
+        display: grid;
+        grid-template: repeat(3, 28px) / repeat(3, 28px);
+        gap: 3px;
+      }
+      .over button {
+        padding: 0;
+        border: 1px solid var(--edge);
+        border-radius: 4px;
+        background: var(--strip);
+      }
+      .over button:hover {
+        border-color: var(--acc);
+        background: var(--acc);
+        color: var(--on-acc);
+      }
+      .over.own {
+        place-content: stretch;
+      }
+      .edges {
+        position: absolute;
+        inset: 6px;
+        display: grid;
+        grid-template: 24px 1fr 24px / 24px 1fr 24px;
+      }
+      .edges .t {
+        grid-area: 1/2;
+        justify-self: center;
+        width: 52px;
+      }
+      .edges .l {
+        grid-area: 2/1;
+        align-self: center;
+        height: 44px;
+      }
+      .edges .r {
+        grid-area: 2/3;
+        align-self: center;
+        height: 44px;
+      }
+      .edges .b {
+        grid-area: 3/2;
+        justify-self: center;
+        width: 52px;
+      }
+      .edges .m {
+        grid-area: 2/2;
+        place-self: center;
+      }
+      .edges label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 26px;
+        padding: 0 10px;
+        border: 1px solid var(--edge);
+        border-radius: 4px;
+        background: var(--strip);
+        cursor: pointer;
+      }
+      .edges input {
+        width: 14px;
+        height: 14px;
+        margin: 0;
+        accent-color: var(--acc);
+      }
+      .dock.moving .tabs button.taken {
+        color: var(--acc);
+      }
+      .tabs button.gone {
+        opacity: 0.35;
+      }
+      .tabs i {
+        flex: none;
+        width: 2px;
+        margin: 4px 0;
+        border-radius: 1px;
+        background: var(--acc);
+      }
+      #held {
+        position: fixed;
+        z-index: 20;
+        width: 230px;
+        height: 130px;
+        pointer-events: none;
+        display: flex;
+        box-shadow: 0 10px 30px var(--shade);
+        border-radius: var(--r);
+        opacity: 0.94;
+      }
+
+      /* The dock fills its window, whose border is its line. Its bar moves the window */
+      .float {
+        position: absolute;
+        z-index: 5;
+        width: 300px;
+        height: 200px;
+        box-shadow: 0 10px 30px var(--shade);
+      }
+      .float:has(.active, .moving) {
+        border-color: var(--acc);
+      }
+      .float .side {
+        position: absolute;
+        z-index: 6;
+        inset: 0 0 0 auto;
+        width: 6px;
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      .float .dock {
+        border: 0;
+        border-radius: 0;
+      }
+      .float .bar {
+        height: 32px;
+        padding-right: 6px;
+        cursor: move;
+        touch-action: none;
+      }
+      .float .several .bar {
+        align-items: flex-end;
+        padding-left: 1px;
+      }
+      .float .tabs {
+        flex: 0 1 auto;
+        margin-right: auto;
+      }
+      .float .one .tabs button {
+        height: 100%;
+      }
+      /* Room is around the tabs only. The line goes from one side of the window to the other */
+      .float .several .tabs {
+        align-self: flex-end;
+        height: 26px;
+        padding: 0 5px;
+      }
+      .float .several .bar .act {
+        margin-bottom: 3px;
+      }
+      .float .several .body {
+        border-width: 1px 0 0;
+        border-radius: 0;
+      }
+      .float .several .tabs button.on:first-child::after {
+        left: -4px;
+        border-left: 0;
+        background:
+          radial-gradient(
+              circle at 0 0,
+              transparent 3.6px,
+              var(--line) 4.1px 4.8px,
+              var(--card) 5.2px
+            )
+            left / 5px 5px no-repeat,
+          radial-gradient(
+              circle at 100% 0,
+              transparent 3.6px,
+              var(--line) 4.1px 4.8px,
+              var(--card) 5.2px
+            )
+            right / 5px 5px no-repeat,
+          linear-gradient(var(--card) 0 0) center / calc(100% - 10px) 5px
+            no-repeat;
+      }
+      #menu {
+        position: absolute;
+        z-index: 9;
+        right: 8px;
+        top: 34px;
+        display: grid;
+        min-width: 210px;
+        padding: 4px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--card);
+        box-shadow: 0 8px 20px var(--shade);
+      }
+      #menu[hidden] {
+        display: none;
+      }
+      #menu button {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        border-radius: 4px;
+        text-align: left;
+      }
+      #menu button:hover {
+        background: var(--hover) !important;
+      }
+      #menu small {
+        color: var(--soft);
+      }
+      #saved {
+        max-width: 1240px;
+        max-height: 420px;
+        overflow: auto;
+        padding: 12px;
+        border: 1px solid var(--edge);
+        border-radius: 6px;
+        background: var(--card);
+        color: var(--soft);
+        font:
+          12px/17px "Cascadia Mono",
+          Consolas,
+          monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <nav id="cases"></nav>
+    <p id="about"></p>
+    <div id="desk"></div>
+    <p style="max-width: 900px; color: var(--soft)">
+      This page shows behavior and is no product code. Two sizes can be dragged
+      here: that of an edge, by the gap beside the document, and the width of a
+      floating window, by its right side. With the keyboard: Tab to a button of
+      a panel and press Enter. Drag a tab along the others, out of them to
+      float, or to the tabs of another dock, in any window. While a panel is
+      moved, the arrow keys go from dock to dock; H, J, K and L choose left,
+      bottom, top and right, O the middle, F floats, T checks All tabs, and Esc
+      ends it.
+    </p>
+    <p>What a saved layout says of this picture:</p>
+    <pre id="saved"></pre>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const clone = (v) => structuredClone(v);
+      const firstNames = {
+        files: "Files",
+        search: "Search",
+        output: "Output",
+        errors: "Errors",
+        history: "History",
+        outline: "Outline",
+        details: "Details",
+      };
+      const names = { ...firstNames };
+      const line = (text, more = "", cls = "") =>
+        `<div class="line ${cls}"><span>${text}</span>${more ? `<em>${more}</em>` : ""}</div>`;
+      const content = {
+        files:
+          line("▾&ensp;Harbor") +
+          line("&emsp;▾&ensp;Models") +
+          line("&emsp;&emsp;&ensp;Crane.glb", "", "sel") +
+          line("&emsp;&emsp;&ensp;Pier.glb") +
+          line("&emsp;▸&ensp;Sounds") +
+          line("&emsp;▸&ensp;Textures"),
+        search:
+          line("crane", "4 found", "sel") +
+          line("Models/Crane.glb") +
+          line("Scenes/Dock.scene") +
+          line("Scenes/Night.scene") +
+          line("Textures/Crane_rust.png"),
+        output: `<div class="mono">10:41:07  Opened Harbor
+10:41:07  Read 214 files
+10:41:09  Crane.glb: 3 materials, 2 textures
+10:41:12  Saved Night.scene</div>`,
+        errors:
+          line("Crane_rust.png was not found", "Crane.glb") +
+          line("Two lamps have the same name", "Night.scene"),
+        history:
+          line("Moved Crane", "now", "sel") +
+          line("Renamed Lamp 2", "1 min") +
+          line("Opened Night.scene", "4 min"),
+        outline:
+          line("▾&ensp;Night") +
+          line("&emsp;&ensp;Moon") +
+          line("&emsp;▾&ensp;Crane", "", "sel") +
+          line("&emsp;&emsp;&ensp;Hook") +
+          line("&emsp;&ensp;Lamp 1") +
+          line("&emsp;&ensp;Lamp 2"),
+        details:
+          line("Name", "Crane") +
+          line("Position", "12.0, 0.0, -4.5") +
+          line("Rotation", "0, 90, 0") +
+          line("Scale", "1, 1, 1") +
+          line("Model", "Crane.glb") +
+          line("Shadows", "On"),
+      };
+      const text = `scene Night
+
+light  Moon     4100 K    0.3 lux
+model  Crane    Crane.glb
+light  Lamp 1   2700 K    800 lm
+light  Lamp 2   2700 K    800 lm
+
+when the harbor opens
+    Crane turns 90 degrees in 12 s`;
+      /* A dock holds places for panels, in order. Each panel has one place, and keeps it
+         while it is minimized, floating or closed. "away" says why it is not there */
+      let ids = 0;
+      const dock = (...panels) => ({
+        id: ++ids,
+        panels,
+        shown: panels[0],
+        away: {},
+        min: false,
+      });
+      const row = (...parts) => ({ dir: "row", parts });
+      const column = (...parts) => ({ dir: "column", parts });
+      /* The edges around the document, from the inside out */
+      const first = () => {
+        ids = 0;
+        return {
+          edges: [
+            {
+              side: "bottom",
+              size: 170,
+              part: dock("output", "errors", "history"),
+            },
+            {
+              side: "left",
+              size: 200,
+              part: column(dock("files", "search"), dock("outline")),
+            },
+            { side: "right", size: 200, part: dock("details") },
+          ],
+          floats: [],
+        };
+      };
+      let s;
+      let moving = null;
+      let aim = null;
+      let menu = false;
+      let past = null;
+      let drag = null;
+      /* The dock whose list of other tabs is open */
+      let listed = null;
+      /* The dock with the focus: its id, or "document" */
+      let active = null;
+      const lineBetween = '<div class="split"></div>';
+
+      const docksIn = (p) => (p.panels ? [p] : p.parts.flatMap(docksIn));
+      const docks = () => s.edges.flatMap((e) => docksIn(e.part));
+      const here = (d) => d.panels.filter((p) => !d.away[p]);
+      const isDrawn = (d) => here(d).length && !d.min;
+      const homeOf = (p) => docks().find((d) => d.panels.includes(p));
+      const floatOf = (p) => s.floats.find((f) => f.panels.includes(p));
+      const show = (d) => {
+        if (!here(d).includes(d.shown)) d.shown = here(d)[0] ?? d.panels[0];
+      };
+
+      /* A place without panels is gone, and so is a split of one */
+      function tidy() {
+        const clean = (p) => {
+          if (p.panels) return p.panels.length ? p : null;
+          const parts = p.parts
+            .map(clean)
+            .filter(Boolean)
+            .flatMap((x) => (x.dir === p.dir ? x.parts : [x]));
+          return parts.length > 1 ? { ...p, parts } : (parts[0] ?? null);
+        };
+        s.edges = s.edges
+          .map((e) => ({ ...e, part: clean(e.part) }))
+          .filter((e) => e.part);
+        docks().forEach(show);
+        s.floats = s.floats.filter((f) => f.panels.length);
+      }
+      /* Takes panels out of the places they have, and gives them a new dock */
+      function take(panels) {
+        const active = moving?.shown ?? panels[0];
+        for (const p of panels) {
+          const d = homeOf(p);
+          if (d) {
+            d.panels = d.panels.filter((x) => x !== p);
+            delete d.away[p];
+          }
+          const f = floatOf(p);
+          if (f) f.panels = f.panels.filter((x) => x !== p);
+        }
+        const made = dock(...panels);
+        made.shown = panels.includes(active) ? active : panels[0];
+        return made;
+      }
+      function toEdge(panels, side) {
+        const made = take(panels);
+        const e = s.edges.find((x) => x.side === side);
+        const dir = side === "left" || side === "right" ? "row" : "column";
+        if (!e)
+          s.edges.unshift({
+            side,
+            size: dir === "row" ? 200 : 170,
+            part: made,
+          });
+        else {
+          // Next to the document
+          const parts =
+            side === "left" || side === "top" ? [e.part, made] : [made, e.part];
+          e.part = { dir, parts };
+          e.size = Math.min(360, e.size + 130);
+        }
+      }
+      function beside(panels, target, side) {
+        const made = take(panels);
+        const dir = side === "left" || side === "right" ? "row" : "column";
+        const before = side === "left" || side === "top";
+        const place = (p) => {
+          if (p === target)
+            return { dir, parts: before ? [made, p] : [p, made] };
+          return p.panels ? p : { ...p, parts: p.parts.map(place) };
+        };
+        s.edges = s.edges.map((e) => ({ ...e, part: place(e.part) }));
+      }
+      function into(panels, target) {
+        const made = take(panels);
+        target.panels.push(...made.panels);
+        target.shown = made.shown;
+      }
+      /* Floating keeps the place: the panel is only not drawn there */
+      function float(panels) {
+        const at = s.floats.length;
+        const shown = moving?.shown ?? panels[0];
+        for (const p of panels) homeOf(p).away[p] = "floating";
+        s.floats.push({
+          id: ++ids,
+          panels: [...panels],
+          shown,
+          x: 920 + (at % 2) * 20,
+          y: 60 + at * 60,
+          w: 300,
+        });
+      }
+      function back(f) {
+        for (const p of f.panels) {
+          const d = homeOf(p);
+          delete d.away[p];
+          d.min = false;
+          d.shown = p;
+        }
+        homeOf(f.shown).shown = f.shown;
+        s.floats = s.floats.filter((x) => x !== f);
+      }
+      function close(p) {
+        const f = floatOf(p);
+        if (f) f.panels = f.panels.filter((x) => x !== p);
+        homeOf(p).away[p] = "closed";
+      }
+      function reveal(p) {
+        const f = floatOf(p);
+        if (f) return (f.shown = p);
+        const d = homeOf(p);
+        delete d.away[p];
+        d.min = false;
+        d.shown = p;
+      }
+
+      const change = (edit) => {
+        past = clone(s);
+        edit();
+        moving = aim = null;
+        tidy();
+        draw();
+      };
+      const chosen = () => (moving.all ? moving.panels : [moving.shown]);
+      function start(d, floating, all = false) {
+        const panels = floating ? d.panels : here(d);
+        active = d.id;
+        moving = {
+          id: d.id,
+          floating,
+          panels: [...panels],
+          shown: d.shown,
+          all: all && panels.length > 1,
+        };
+        aim = floating ? (docks().find(isDrawn)?.id ?? null) : d.id;
+        draw();
+      }
+      function choose(side) {
+        const target = docks().find((d) => d.id === aim);
+        const panels = chosen();
+        if (side === "float")
+          return moving.floating ? null : change(() => float(panels));
+        if (!moving.floating && aim === moving.id)
+          return side === "middle" ? null : change(() => toEdge(panels, side));
+        if (target)
+          change(() =>
+            side === "middle"
+              ? into(panels, target)
+              : beside(panels, target, side),
+          );
+      }
+
+      const paths = {
+        move: "M7 1v12M1 7h12M7 1 5 3M7 1l2 2M7 13l-2-2M7 13l2-2M1 7l2-2M1 7l2 2M13 7l-2-2M13 7l-2 2",
+        min: "M3 7h8",
+        close: "M3 3l8 8M11 3l-8 8",
+        back: "M5 3 2 6l3 3M2 6h6a3 3 0 0 1 0 6H6",
+        left: "M9 2 4 7l5 5",
+        right: "M5 2l5 5-5 5",
+        top: "M2 9l5-5 5 5",
+        bottom: "M2 5l5 5 5-5",
+        middle: "M3 3h8v8H3z",
+      };
+      const svg = (n) =>
+        `<svg viewBox="0 0 14 14" aria-hidden="true"><path d="${paths[n]}"/></svg>`;
+      const button = (cls, act, name, icon) =>
+        `<button class="${cls}" data-act="${act}" title="${name}" aria-label="${name}">${svg(icon)}</button>`;
+      const say = {
+        left: "Left",
+        right: "Right",
+        top: "Above",
+        bottom: "Below",
+        middle: "In the same place, as a tab",
+      };
+
+      const chevron =
+        '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5 5 7l3.5-3.5" /></svg>';
+
+      function dockHtml(d, floating) {
+        const panels = floating ? d.panels : here(d);
+        const own = moving && moving.id === d.id;
+        const busy = moving ? "disabled" : "";
+        const hint = panels.length > 1 ? ". With Shift: all tabs" : "";
+        const act = (what, name, icon) =>
+          `<button class="act" data-do="${what}" data-dock="${d.id}" title="${name}" aria-label="${name}" ${what === "move" && own ? "" : busy}>${svg(icon)}</button>`;
+        let over = "";
+        if (own && !floating)
+          over = `<div class="over own"><div class="edges">${["top", "left", "right", "bottom"].map((e) => button(e[0], e, `To the ${e} edge of the window`, e)).join("")}<div class="m">${moving.panels.length > 1 ? `<label><input type="checkbox" id="all" ${moving.all ? "checked" : ""} />All ${moving.panels.length} tabs</label>` : ""}</div></div></div>`;
+        else if (own)
+          over = `<div class="over">Choose a place in the main window</div>`;
+        else if (moving && !floating && aim === d.id)
+          over = `<div class="over"><div class="targets"><i></i>${button("", "top", say.top, "top")}<i></i>${button("", "left", say.left, "left")}${button("", "middle", say.middle, "middle")}${button("", "right", say.right, "right")}<i></i>${button("", "bottom", say.bottom, "bottom")}<i></i></div></div>`;
+        return `<section class="dock ${panels.length > 1 ? "several" : "one"}${!moving && active === d.id ? " active" : ""}${own ? " moving" : ""}${moving && aim === d.id ? " aimed" : ""}" data-id="${d.id}" ${floating ? "data-floating" : ""} aria-label="${panels.map((p) => names[p]).join(", ")}">
+          <div class="bar"><div class="tabs" role="tablist">${panels.map((p, i) => `${drag?.over === d.id && drag.at === i ? "<i></i>" : ""}<button role="tab" aria-selected="${p === d.shown}" class="${p === d.shown ? "on" : ""}${own && (moving.all || p === moving.shown) ? " taken" : ""}${drag?.out && drag.panel === p ? " gone" : ""}" data-tab="${p}" title="${names[p]}"><span>${names[p]}</span></button>`).join("")}${drag?.over === d.id && drag.at >= panels.length ? "<i></i>" : ""}<button class="more" data-more="${d.id}" aria-haspopup="menu" aria-expanded="${listed === d.id}" hidden>${chevron}</button></div>
+          ${act("move", own ? "Stop moving" : `Move${hint}`, "move")}${floating ? act("back", "Put it back where it was", "back") : act("min", "Minimize", "min")}${act("close", `Close ${names[d.shown]}${hint}`, "close")}</div>
+          <div class="body">${content[d.shown]}</div>${over}</section>`;
+      }
+      const drawn = (p) => (p.panels ? isDrawn(p) : p.parts.some(drawn));
+      const partHtml = (p) =>
+        p.panels
+          ? dockHtml(p)
+          : `<div class="${p.dir}">${p.parts.filter(drawn).map(partHtml).join(lineBetween)}</div>`;
+      function trayHtml(e) {
+        const small = docksIn(e.part).filter((d) => d.min && here(d).length);
+        return small.length
+          ? `<div class="tray ${e.side}" aria-label="Minimized">${small
+              .flatMap(here)
+              .map((p) => `<button data-restore="${p}">${names[p]}</button>`)
+              .join("")}</div>`
+          : "";
+      }
+      function draw() {
+        let html = `<section class="dock one center${!moving && active === "document" ? " active" : ""}" data-document aria-label="The document"><div class="body">${text}</div></section>`;
+        for (const e of s.edges) {
+          const across = e.side === "left" || e.side === "right";
+          const size = `flex:none;${across ? "width" : "height"}:${e.size}px;display:flex`;
+          const part = drawn(e.part)
+            ? `<div style="${size}">${partHtml(e.part)}</div>`
+            : "";
+          const mine = [trayHtml(e), part];
+          const outer = mine.filter(Boolean);
+          if (!outer.length) continue;
+          const all =
+            e.side === "left" || e.side === "top"
+              ? [...outer, html]
+              : [html, ...outer.reverse()];
+          const gap = `<div class="split" data-edge="${e.side}"></div>`;
+          html = `<div class="${across ? "row" : "column"}">${all.join(gap)}</div>`;
+        }
+        const state = (p) =>
+          floatOf(p)
+            ? "floating"
+            : homeOf(p).away[p]
+              ? "closed"
+              : homeOf(p).min
+                ? "minimized"
+                : "";
+        $("#desk").innerHTML =
+          `<div class="window" id="main"><header>Application<span class="grow"></span><button id="panels" aria-expanded="${menu}">Panels</button><button id="reset">Restore the first layout</button></header><div id="work">${html}</div></div><div id="second">Second display</div>${s.floats
+            .map(
+              (f) =>
+                `<div class="window float" style="left:${f.x}px;top:${f.y}px;width:${f.w}px" data-float="${f.id}">${dockHtml(f, true)}<div class="side"></div></div>`,
+            )
+            .join(
+              "",
+            )}<div id="menu" class="window" ${menu ? "" : "hidden"} style="left:650px;right:auto;top:52px">${Object.keys(
+            names,
+          )
+            .map(
+              (p) =>
+                `<button data-panel="${p}" style="border:0;background:none;padding:5px 10px">${names[p]}<small>${state(p)}</small></button>`,
+            )
+            .join("")}</div>`;
+        document.querySelectorAll("#desk .several").forEach(fitTabs);
+        showList();
+        const partOf = (p) =>
+          p.panels
+            ? {
+                panels: p.panels.map((x) =>
+                  p.away[x] ? { id: x, state: p.away[x] } : { id: x },
+                ),
+                shown: p.shown,
+                ...(p.min ? { minimized: true } : {}),
+              }
+            : { [p.dir]: p.parts.map(partOf) };
+        $("#saved").textContent = JSON.stringify(
+          {
+            edges: s.edges.map((e) => ({
+              side: e.side,
+              size: e.size,
+              content: partOf(e.part),
+            })),
+            floating: s.floats.map((f) => ({
+              panels: f.panels,
+              shown: f.shown,
+              window: `${f.x},${f.y} ${f.w}x200`,
+            })),
+          },
+          null,
+          2,
+        );
+      }
+
+      /* The tab that shows has its whole name. The others get shorter, the longest first, as long as five
+         letters can be read. Those that still have no room are in the list at the end */
+      const more = 22;
+      const grip = 24;
+      const pen = document.createElement("canvas").getContext("2d");
+      const widthOf = (name) => {
+        pen.font = getComputedStyle(document.body).font;
+        return Math.ceil(pen.measureText(name).width) + 23;
+      };
+      const least = (name) =>
+        Math.min(widthOf(name), widthOf(`${name.slice(0, 5)}…`));
+      /* A window stays wide enough for each of its names, so that it does not grow when another tab is chosen */
+      const leastWindow = (f) =>
+        76 +
+        grip +
+        Math.max(...f.panels.map((p) => widthOf(names[p]))) +
+        (f.panels.length > 1 ? 12 + more : 0);
+      function fitTabs(el) {
+        const tabs = el.querySelector(".tabs");
+        const all = [...tabs.querySelectorAll("[data-tab]")];
+        const bar = el.querySelector(".bar");
+        const acts = 3 * 22;
+        const room =
+          "floating" in el.dataset
+            ? bar.clientWidth - acts - grip - 17
+            : bar.clientWidth -
+              acts -
+              3 -
+              tabs.querySelectorAll("i").length * 2;
+        const own = all.map((b) => ({
+          b,
+          on: b.classList.contains("on"),
+          w: widthOf(names[b.dataset.tab]),
+          min: least(names[b.dataset.tab]),
+        }));
+        const shown = own.find((x) => x.on);
+        shown.min = shown.w;
+        const sum = (list, key) => list.reduce((n, x) => n + x[key], 0);
+        let seen = own;
+        let left = room;
+        while (sum(seen, "min") > left && seen.length > 1) {
+          left = room - more;
+          const last = seen.findLast((x) => !x.on);
+          seen = seen.filter((x) => x !== last);
+        }
+        while (sum(seen, "w") > left) {
+          const widest = seen
+            .filter((x) => x.w > x.min)
+            .sort((a, b) => b.w - a.w)[0];
+          if (!widest) break;
+          widest.w -= 1;
+        }
+        // Without room for one name, that name gets what there is
+        if (seen.length === 1) shown.w = Math.max(30, Math.min(shown.w, left));
+        for (const x of own) {
+          x.b.classList.toggle("unseen", !seen.includes(x));
+          x.b.style.cssText = `flex:none;min-width:0;width:${x.w}px`;
+        }
+        const button = tabs.querySelector(".more");
+        const hidden = own.length - seen.length;
+        button.hidden = !hidden;
+        button.title = `${hidden} more ${hidden === 1 ? "tab" : "tabs"}`;
+        button.setAttribute("aria-label", button.title);
+      }
+      function showList() {
+        const button = document.querySelector(`[data-more="${listed}"]`);
+        if (!button || button.hidden) return (listed = null);
+        const [at, desk] = [button, $("#desk")].map((x) =>
+          x.getBoundingClientRect(),
+        );
+        const list = document.createElement("div");
+        list.id = "list";
+        list.setAttribute("role", "menu");
+        list.style.cssText = `left:${at.left - desk.left}px;top:${at.bottom - desk.top + 4}px`;
+        list.innerHTML = [...button.parentNode.querySelectorAll(".unseen")]
+          .map(
+            (b) =>
+              `<button role="menuitem" data-pick="${b.dataset.tab}">${names[b.dataset.tab]}</button>`,
+          )
+          .join("");
+        $("#desk").append(list);
+        list.firstChild.focus();
+      }
+
+      const find = (id) =>
+        docks().find((d) => d.id === id) ?? s.floats.find((f) => f.id === id);
+      document.addEventListener("change", (e) => {
+        if (e.target.id !== "all") return;
+        moving.all = e.target.checked;
+        draw();
+        $("#all").focus();
+      });
+      document.addEventListener("click", (e) => {
+        if (e.target.closest("label")) return;
+        const b = e.target.closest("button");
+        const open = listed;
+        listed = null;
+        if (!b) {
+          if (menu || open) ((menu = false), draw());
+          return;
+        }
+        const d = b.dataset;
+        if (d.more) {
+          listed = open === +d.more ? null : +d.more;
+          return draw();
+        }
+        if (d.pick) {
+          const from = find(open);
+          from.shown = d.pick;
+          if (moving?.id === from.id) moving.shown = d.pick;
+          draw();
+          return $(`[data-tab="${d.pick}"]`).focus();
+        }
+        if (d.case) return load(+d.case);
+        if (b.id === "theme") {
+          const page = document.documentElement;
+          page.dataset.theme = page.dataset.theme === "light" ? "" : "light";
+          return;
+        }
+        if (b.id === "panels") return ((menu = !menu), draw());
+        menu = false;
+        if (b.id === "reset") return change(() => (s = first()));
+        if (d.panel)
+          return change(() =>
+            !floatOf(d.panel) &&
+            isDrawn(homeOf(d.panel)) &&
+            !homeOf(d.panel).away[d.panel] &&
+            homeOf(d.panel).shown === d.panel
+              ? close(d.panel)
+              : reveal(d.panel),
+          );
+        if (d.restore) return change(() => reveal(d.restore));
+        if (d.act) return choose(d.act);
+        const own = find(+b.closest("[data-id]")?.dataset.id);
+        const floating = !!b.closest("[data-floating]");
+        if (d.tab) {
+          if (dropped) return;
+          own.shown = d.tab;
+          if (moving?.id === own.id) moving.shown = d.tab;
+          return draw();
+        }
+        if (d.do === "move")
+          return moving
+            ? ((moving = aim = null), draw())
+            : start(own, floating, e.shiftKey);
+        if (d.do === "min") return change(() => (own.min = true));
+        if (d.do === "back") return change(() => back(own));
+        if (d.do === "close")
+          return change(() =>
+            e.shiftKey
+              ? [...(floating ? own.panels : here(own))].forEach(close)
+              : close(own.shown),
+          );
+      });
+      // A press gives a dock the focus, before anything else hears of it
+      document.addEventListener(
+        "pointerdown",
+        (e) => {
+          const at = e.target.closest(".dock");
+          if (!at) return;
+          active = at.dataset.id ? +at.dataset.id : "document";
+          document
+            .querySelectorAll(".dock")
+            .forEach((x) => x.classList.toggle("active", x === at));
+        },
+        true,
+      );
+      // Only a pointer that moves aims: one that rests does not take it from the keys
+      document.addEventListener("pointermove", (e) => {
+        const at = e.target.closest("#work .dock");
+        if (!moving || !at || +at.dataset.id === aim) return;
+        aim = +at.dataset.id;
+        draw();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && listed) {
+          const id = listed;
+          listed = null;
+          draw();
+          return $(`[data-more="${id}"]`).focus();
+        }
+        if (e.key === "Escape" && (moving || menu)) {
+          moving = aim = null;
+          menu = false;
+          return draw();
+        }
+        if (!moving) return;
+        const sides = {
+          h: "left",
+          j: "bottom",
+          k: "top",
+          l: "right",
+          o: "middle",
+          f: "float",
+        };
+        const key = e.key.toLowerCase();
+        if (sides[key]) return choose(sides[key]);
+        if (key === "t" && moving.panels.length > 1)
+          return ((moving.all = !moving.all), draw());
+        if (!e.key.startsWith("Arrow")) return;
+        e.preventDefault();
+        // The nearest dock in that direction
+        const mid = (el) => {
+          const b = el.getBoundingClientRect();
+          return [b.left + b.width / 2, b.top + b.height / 2];
+        };
+        const all = [...document.querySelectorAll("#work .dock")];
+        const from = mid(all.find((x) => +x.dataset.id === aim) ?? all[0]);
+        const [dx, dy] = {
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+        }[e.key];
+        const next = all
+          .map((x) => [x, mid(x)])
+          .map(([x, [a, b]]) => [
+            x,
+            (a - from[0]) * dx + (b - from[1]) * dy,
+            Math.abs((a - from[0]) * dy) + Math.abs((b - from[1]) * dx),
+          ])
+          .filter(([, along]) => along > 4)
+          .sort((a, b) => a[1] + a[2] * 2 - b[1] - b[2] * 2)[0];
+        if (next) ((aim = +next[0].dataset.id), draw());
+      });
+      document.addEventListener("pointerdown", (e) => {
+        const w = e.target.closest(".float .bar") && e.target.closest(".float");
+        if (!w || e.target.closest("button")) return;
+        const f = s.floats.find((x) => x.id === +w.dataset.float);
+        const from = [f.x - e.clientX, f.y - e.clientY];
+        const step = (ev) => {
+          f.x = Math.round(ev.clientX + from[0]);
+          f.y = Math.round(ev.clientY + from[1]);
+          w.style.left = `${f.x}px`;
+          w.style.top = `${f.y}px`;
+        };
+        const done = () => {
+          removeEventListener("pointermove", step);
+          removeEventListener("pointerup", done);
+          draw();
+        };
+        addEventListener("pointermove", step);
+        addEventListener("pointerup", done);
+      });
+
+      /* Sizes: an edge by its gap, and a window by its right side */
+      document.addEventListener("pointerdown", (e) => {
+        const gap = e.target.closest("[data-edge]");
+        const side = e.target.closest(".float .side");
+        if (!gap && !side) return;
+        const edge = gap && s.edges.find((x) => x.side === gap.dataset.edge);
+        const f = side && find(+side.parentNode.dataset.float);
+        const from = [e.clientX, e.clientY];
+        const size = edge ? edge.size : f.w;
+        const step = (ev) => {
+          const [x, y] = [ev.clientX - from[0], ev.clientY - from[1]];
+          if (f) f.w = Math.max(leastWindow(f), size + x);
+          else {
+            const by = { left: x, right: -x, top: y, bottom: -y }[edge.side];
+            edge.size = Math.min(500, Math.max(90, size + by));
+          }
+          draw();
+        };
+        const done = () => {
+          removeEventListener("pointermove", step);
+          removeEventListener("pointerup", done);
+        };
+        addEventListener("pointermove", step);
+        addEventListener("pointerup", done);
+        e.preventDefault();
+      });
+
+      const bottom = () => homeOf("output");
+      /* A tab is dragged along its tabs, out of them, and into those of another dock.
+         Nothing changes before it is dropped, so Esc has nothing to undo */
+      let dropped = false;
+      function letGo(x, y) {
+        const { panel, over, at, out } = drag;
+        drag = null;
+        $("#held")?.remove();
+        const target = over && find(over);
+        change(() => {
+          if (target) {
+            const next = (
+              s.floats.includes(target) ? target.panels : here(target)
+            )[at];
+            const place = (list) => {
+              const rest = list.filter((p) => p !== panel);
+              rest.splice(
+                next && next !== panel
+                  ? rest.indexOf(next)
+                  : next === panel
+                    ? list.indexOf(panel)
+                    : rest.length,
+                0,
+                panel,
+              );
+              return rest;
+            };
+            const from = floatOf(panel);
+            if (s.floats.includes(target)) {
+              // Into a window: the panel keeps its place in the arrangement
+              if (from && from !== target)
+                from.panels = from.panels.filter((p) => p !== panel);
+              homeOf(panel).away[panel] = "floating";
+              target.panels = place(target.panels);
+            } else {
+              if (from) from.panels = from.panels.filter((p) => p !== panel);
+              const old = homeOf(panel);
+              delete old.away[panel];
+              if (old !== target)
+                old.panels = old.panels.filter((p) => p !== panel);
+              target.panels = place(target.panels);
+            }
+            target.shown = panel;
+          } else if (out) {
+            const desk = $("#desk").getBoundingClientRect();
+            const [fx, fy] = [
+              Math.round(x - desk.left - 40),
+              Math.round(y - desk.top - 40),
+            ];
+            const from = floatOf(panel);
+            if (from?.panels.length === 1)
+              return Object.assign(from, { x: fx, y: fy });
+            if (from) from.panels = from.panels.filter((p) => p !== panel);
+            homeOf(panel).away[panel] = "floating";
+            s.floats.push({
+              id: ++ids,
+              panels: [panel],
+              shown: panel,
+              x: fx,
+              y: fy,
+              w: 300,
+            });
+          }
+          s.floats.forEach(
+            (f) => !f.panels.includes(f.shown) && (f.shown = f.panels[0]),
+          );
+        });
+      }
+      document.addEventListener("pointerdown", (e) => {
+        const tab = e.target.closest("[data-tab]");
+        dropped = false;
+        if (!tab || moving || e.button) return;
+        const from = [e.clientX, e.clientY];
+        const panel = tab.dataset.tab;
+        const step = (ev) => {
+          if (!drag) {
+            if (Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) < 5)
+              return;
+            drag = { panel, out: false, over: null, at: 0 };
+            const card = document.createElement("div");
+            card.id = "held";
+            card.innerHTML = `<section class="dock one active"><div class="bar"><div class="tabs"><button class="on"><span>${names[panel]}</span></button></div></div><div class="body">${content[panel]}</div></section>`;
+            document.body.append(card);
+          }
+          $("#held").style.left = `${ev.clientX - 30}px`;
+          $("#held").style.top = `${ev.clientY - 14}px`;
+          const bar = document
+            .elementsFromPoint(ev.clientX, ev.clientY)
+            .find((el) => el.classList?.contains("bar"));
+          const over = bar ? +bar.closest("[data-id]").dataset.id : null;
+          const tabs = bar ? [...bar.querySelectorAll("[data-tab]")] : [];
+          const before = tabs.findIndex((el) => {
+            const b = el.getBoundingClientRect();
+            return ev.clientX < b.left + b.width / 2;
+          });
+          const next = {
+            over,
+            at: before < 0 ? tabs.length : before,
+            out: !over,
+          };
+          $("#held").style.display = over ? "none" : "";
+          if (
+            next.over !== drag.over ||
+            next.at !== drag.at ||
+            next.out !== drag.out
+          ) {
+            Object.assign(drag, next);
+            draw();
+          }
+        };
+        const stop = () => {
+          removeEventListener("pointermove", step);
+          removeEventListener("pointerup", done);
+          removeEventListener("keydown", cancel, true);
+        };
+        const done = (ev) => {
+          stop();
+          if (!drag) return;
+          dropped = true;
+          letGo(ev.clientX, ev.clientY);
+        };
+        const cancel = (ev) => {
+          if (ev.key !== "Escape" || !drag) return;
+          stop();
+          drag = null;
+          dropped = true;
+          $("#held").remove();
+          draw();
+        };
+        addEventListener("pointermove", step);
+        addEventListener("pointerup", done);
+        addEventListener("keydown", cancel, true);
+      });
+
+      const cases = [
+        [
+          "Arranged",
+          "The panels stand around the document. Every panel has one place.",
+          () => {},
+        ],
+        [
+          "S1 Move",
+          "Outline is being moved. Point at a dock and choose a side of it, or its middle to become a tab there. On Outline itself, the arrows lead to the edges of the window.",
+          () => start(homeOf("outline")),
+        ],
+        [
+          "S2 One of three",
+          "Output, Errors and History share a place. The one that shows is moved, or all of them when the box is checked. Move with Shift checks it at once.",
+          () => start(bottom()),
+        ],
+        [
+          "S3 Float",
+          "Output was dragged out of its tabs by its name, and floats on the second display. Its place between the others is kept. Drag it back to any tabs, or press Put back.",
+          () => float(["output"]),
+        ],
+        [
+          "S5 Minimize",
+          "The bottom dock is minimized: its three panels wait at the edge. A click shows the dock again, with the panel that was clicked.",
+          () => (bottom().min = true),
+        ],
+        [
+          "S6 Closed",
+          "Errors is closed. Show it again under Panels: it comes back between Output and History. Close with Shift closes all tabs of a dock.",
+          () => close("errors"),
+        ],
+        [
+          "S7 Crowded",
+          "Several panels on one edge, beside each other and above each other.",
+          () => {
+            toEdge(["history"], "right");
+            beside(["search"], homeOf("details"), "bottom");
+          },
+        ],
+        [
+          "S9 Its place moved",
+          "Output floats, and Errors and History were moved to the right meanwhile. Put Output back: its own place at the bottom is still there.",
+          () => {
+            float(["output"]);
+            moving = null;
+            toEdge(["errors", "history"], "right");
+          },
+        ],
+        [
+          "S15 Along the tabs",
+          "Take a tab by its name and drag it along the others, out of them, or to the tabs of another dock. Esc lets go and changes nothing.",
+          () => {},
+        ],
+        [
+          "S16 Between windows",
+          "Two windows float. Drag a tab from one to the other, or to any dock of the main window.",
+          () => {
+            float(["output"]);
+            moving = null;
+            float(["details"]);
+            s.floats[1].y = 320;
+          },
+        ],
+        [
+          "Little room",
+          "Five tabs at the right, and a window as narrow as it can be. The tab that shows has its whole name. The others get shorter while they can be read, and those without room are in the list at the end. Drag the gap beside the document, or the right side of the window.",
+          () => {
+            Object.assign(names, {
+              output: "Build output",
+              history: "History of changes",
+              search: "Search results",
+            });
+            const right = homeOf("details");
+            for (const p of ["search", "output", "errors", "history"]) {
+              const old = homeOf(p);
+              old.panels = old.panels.filter((x) => x !== p);
+              right.panels.push(p);
+            }
+            homeOf("files").shown = "files";
+            s.edges.find((e) => e.side === "right").size = 300;
+            right.shown = "output";
+            active = right.id;
+            float(["files", "outline"]);
+            s.floats[0].w = leastWindow(s.floats[0]);
+          },
+        ],
+      ];
+      function load(i) {
+        Object.assign(names, firstNames);
+        listed = null;
+        s = first();
+        active = homeOf("details").id;
+        moving = aim = null;
+        menu = false;
+        cases[i][2]();
+        if (!moving) tidy();
+        $("#cases").innerHTML =
+          cases
+            .map(
+              ([n], k) =>
+                `<button data-case="${k}" class="${k === i ? "on" : ""}">${n}</button>`,
+            )
+            .join("") + '<button id="theme">Dark or light</button>';
+        $("#about").textContent = cases[i][1];
+        draw();
+      }
+      load(0);
+    </script>
+  </body>
+</html>

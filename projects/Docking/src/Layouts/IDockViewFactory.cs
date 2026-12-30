@@ -23,35 +23,7 @@ public interface IDockViewFactory
     /// A <see cref="UIElement"/> for the dock, which can be placed into the docking workspace visual tree.
     /// </returns>
     /// <remarks>
-    /// <para>
-    /// This method is responsible for generating the visual representation of a dock. The returned <see cref="UIElement"/>
-    /// should be fully configured and ready to be added to the visual tree.
-    /// </para>
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// public class CustomDockViewFactory : IDockViewFactory
-    /// {
-    ///     public UIElement CreateViewForDock(IDock dock)
-    ///     {
-    ///         // Create a new UIElement based on the dock's properties
-    ///         var dockView = new DockView
-    ///         {
-    ///             DataContext = dock
-    ///         };
-    ///         return dockView;
-    ///     }
-    /// }
-    /// ]]></code>
-    /// </para>
-    /// <para>
-    /// <strong>Guidelines:</strong>
-    /// <list type="bullet">
-    /// <item>Ensure that the created <see cref="UIElement"/> is properly configured and bound to the dock's properties.</item>
-    /// <item>Handle any exceptions that might occur during the creation of the view to avoid runtime errors.</item>
-    /// <item>Consider caching views if the creation process is expensive.</item>
-    /// </list>
-    /// </para>
+    /// A layout asks once for each dock, and keeps the view as long as the dock exists.
     /// </remarks>
     public UIElement CreateViewForDock(IDock dock);
 }

@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 using System.Reactive.Linq;
+using DroidNet.Aura.Decoration;
+using DroidNet.Aura.Theming;
 using DroidNet.Aura.Windowing;
 using DroidNet.Routing;
 using DroidNet.Routing.Events;
@@ -22,6 +24,7 @@ public partial class App
     private readonly IRouter router;
     private readonly IValueConverter vmToViewConverter;
     private readonly IHostApplicationLifetime lifetime;
+    private readonly IWindowManagerService windowManager;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="App" /> class.
@@ -42,6 +45,9 @@ public partial class App
     /// <param name="windowManager">
     ///     Window manager service - injected to force early initialization before navigation.
     /// </param>
+    /// <param name="backdropService">Paints the background of every window.</param>
+    /// <param name="chromeService">Decorates every window.</param>
+    /// <param name="themeModeService">Gives every window the theme that is chosen in the settings menu.</param>
     /// <remarks>
     ///     The <paramref name="converter" /> needs to be available in the XAML as a static
     ///     resource. However, because it has dependencies injected via the Dependency Injector, we
@@ -53,10 +59,18 @@ public partial class App
         IRouter router,
         [FromKeyedServices("VmToView")]
         IValueConverter converter,
-        IWindowManagerService windowManager)
+        IWindowManagerService windowManager,
+        WindowBackdropService backdropService,
+        WindowChromeService chromeService,
+        IAppThemeModeService themeModeService)
     {
-        _ = windowManager;
+        // They follow the windows and the settings as soon as they exist. Without them a window has no background of its own, and
+        // the settings menu changes nothing.
+        _ = backdropService;
+        _ = chromeService;
+        _ = themeModeService;
 
+        this.windowManager = windowManager;
         this.lifetime = lifetime;
         this.router = router;
         this.vmToViewConverter = converter;
@@ -75,5 +89,10 @@ public partial class App
         _ = this.router.Events.OfType<NavigationError>().Subscribe(_ => this.lifetime.StopApplication());
 
         await this.router.NavigateAsync("/workspace", new FullNavigation() { Target = Target.Main }).ConfigureAwait(true);
+        if (this.windowManager.ActiveWindow is { } main)
+        {
+            // The windows of floating panels have it too.
+            main.Window.Title = "Docking demo";
+        }
     }
 }

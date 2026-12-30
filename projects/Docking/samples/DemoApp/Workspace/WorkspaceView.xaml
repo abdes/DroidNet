@@ -6,5 +6,23 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Content="{x:Bind ViewModel.WorkspaceContent, Mode=OneWay}"
-    mc:Ignorable="d" />
+    mc:Ignorable="d">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel
+            Margin="6,6,6,0"
+            Orientation="Horizontal"
+            Spacing="4">
+            <Button Command="{x:Bind ViewModel.ShowClosedCommand}" Content="Show closed panels" />
+            <Button Command="{x:Bind ViewModel.PutAllBackCommand}" Content="Put all back (Alt+Shift+Enter)" />
+            <Button Command="{x:Bind ViewModel.SaveCommand}" Content="Save the layout" />
+            <Button Command="{x:Bind ViewModel.OpenCommand}" Content="Open the saved layout" />
+            <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.Message, Mode=OneWay}" />
+        </StackPanel>
+        <ContentPresenter Grid.Row="1" Content="{x:Bind ViewModel.WorkspaceContent, Mode=OneWay}" />
+    </Grid>
+</UserControl>

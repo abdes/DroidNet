@@ -38,7 +38,4 @@ public class Height : Length
 
     /// <inheritdoc />
     public override string? ToString() => this;
-
-    /// <inheritdoc />
-    public override string ToDebugString() => "Height=" + base.ToDebugString();
 }

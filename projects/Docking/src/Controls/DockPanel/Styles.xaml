@@ -6,42 +6,39 @@
     xmlns:local="using:DroidNet.Docking.Controls">
 
     <Style x:Key="PanelButton" TargetType="local:PanelButton">
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="20" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:PanelButton">
                     <Grid
                         x:Name="RootGrid"
                         Background="Transparent"
-                        CornerRadius="1">
+                        CornerRadius="3">
                         <FontIcon
                             x:Name="Icon"
-                            Margin="4"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             FontSize="10"
-                            FontWeight="Light"
-                            Foreground="{ThemeResource TextFillColorSecondary}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Glyph="{TemplateBinding Glyph}" />
-                        <!--<ContentPresenter
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Content="{TemplateBinding Content}" />-->
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="RootGrid.Background" Value="{ThemeResource ButtonRevealBackgroundPointerOver}" />
+                                        <Setter Target="RootGrid.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                        <Setter Target="Icon.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="RootGrid.Background" Value="{ThemeResource ButtonRevealBackgroundPressed}" />
+                                        <Setter Target="RootGrid.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Icon.Foreground" Value="{ThemeResource ButtonDisabledForegroundThemeBrush}" />
+                                        <Setter Target="Icon.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -52,18 +49,8 @@
         </Setter>
     </Style>
 
-    <Style x:Key="PanelTitle" TargetType="TextBlock">
-        <Style.Setters>
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="Light" />
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondary}" />
-        </Style.Setters>
-    </Style>
-
     <Style x:Key="PanelButtonRow" TargetType="StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
-        <Setter Property="Spacing" Value="2" />
     </Style>
 
     <Style
@@ -79,10 +66,16 @@
         <Setter Property="Glyph" Value="&#xE8BB;" />
     </Style>
     <Style
+        x:Key="PanelPutBackButton"
+        BasedOn="{StaticResource PanelButton}"
+        TargetType="local:PanelPutBackButton">
+        <Setter Property="Glyph" Value="&#xE73F;" />
+    </Style>
+    <Style
         x:Key="PanelDockButton"
         BasedOn="{StaticResource PanelButton}"
         TargetType="local:PanelDockButton">
-        <Setter Property="Glyph" Value="&#xE90C;" />
+        <Setter Property="Glyph" Value="&#xE7C2;" />
     </Style>
 
 </ResourceDictionary>

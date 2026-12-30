@@ -2,7 +2,6 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.ComponentModel;
 using System.Diagnostics;
 using DroidNet.Docking.Detail;
 using DroidNet.Docking.Utils;
@@ -31,7 +30,7 @@ namespace DroidNet.Docking.Workspace;
 /// To create a new instance of <see cref="Docker"/> and initialize the docking workspace, use the following code:
 /// </para>
 /// <code><![CDATA[
-/// var docker = new Docker();
+/// var docker = new Docker(host);
 /// var centerDock = docker.CreateDock<CenterDock>();
 /// var anchor = new Anchor(AnchorPosition.Center);
 /// docker.Dock(centerDock, anchor);
@@ -41,15 +40,24 @@ public partial class Docker : IDocker
 {
     private readonly DockingTreeNode root;
     private readonly CenterGroup center;
-    private readonly Dictionary<AnchorPosition, LayoutSegment?> edges = [];
 
+    // The edges that are used.
+    private readonly Dictionary<AnchorPosition, LayoutSegment> edges = [];
+
+    private int changeDepth;
+    private LayoutChangeReason? pendingChange;
     private bool isDisposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Docker"/> class.
     /// </summary>
-    public Docker()
+    /// <param name="host">The host that shows the document and the edges.</param>
+    public Docker(IDockingHost host)
     {
+        ArgumentNullException.ThrowIfNull(host);
+        this.Host = host;
+        this.Host.DragEnded += this.OnDragEnded;
+
         this.root = new DockingTreeNode(this, new LayoutGroup(this));
         this.center = new CenterGroup(this);
         var centerNode = new DockingTreeNode(this, this.center);
@@ -62,15 +70,13 @@ public partial class Docker : IDocker
         {
             centerNode?.Dispose();
         }
-
-        this.edges.Add(AnchorPosition.Left, default);
-        this.edges.Add(AnchorPosition.Right, default);
-        this.edges.Add(AnchorPosition.Top, default);
-        this.edges.Add(AnchorPosition.Bottom, default);
     }
 
     /// <inheritdoc/>
     public event EventHandler<LayoutChangedEventArgs>? LayoutChanged;
+
+    /// <inheritdoc/>
+    public IDockingHost Host { get; }
 
     /// <inheritdoc/>
     public void DumpWorkspace() => this.root.Dump();
@@ -98,6 +104,9 @@ public partial class Docker : IDocker
         if (disposing)
         {
             /* Dispose of managed resources */
+            this.Host.DragEnded -= this.OnDragEnded;
+            this.CloseFloatingDocks();
+
             this.root.Dispose();
             this.center.Dispose(); // For completeness, but should have been disposed of already in the root
             this.DisposeDockables();
@@ -109,55 +118,54 @@ public partial class Docker : IDocker
     }
 }
 
-/// <summary>Dock management.</summary>
+/// <content>
+/// Dock management.
+/// </content>
 public partial class Docker
 {
     /// <inheritdoc/>
     public void Dock(IDock dock, Anchor anchor, bool minimized = false)
     {
+        if (minimized && !dock.CanMinimize)
+        {
+            throw new InvalidOperationException($"dock `{dock}` cannot be minimized");
+        }
+
+        if (dock.State == DockingState.Floating)
+        {
+            this.DockFloating(dock, anchor, minimized);
+            return;
+        }
+
+        // Everything that can be wrong is found before anything changes.
+        var anchorDock = this.FindAnchorDock(dock, anchor);
+
+        using var change = this.BeginChange();
+
         if (dock.State != DockingState.Undocked)
         {
             this.Undock(dock);
         }
 
-        if (anchor.RelativeTo is null)
+        // The panels get their place here, whatever place they had before they were closed.
+        foreach (var id in dock.AsDock().Places)
+        {
+            this.ForgetPlace(id);
+        }
+
+        if (anchorDock is null)
         {
             this.DockToRoot(dock, anchor.Position);
         }
+        else if (anchor.Position == AnchorPosition.With)
+        {
+            this.DockWith(dock, anchorDock);
+            anchor.Dispose();
+            return;
+        }
         else
         {
-            var anchorDock = anchor.RelativeTo.Owner?.AsDock() ?? throw new ArgumentException(
-                $"invalid anchor for relative docking: {anchor}",
-                nameof(anchor));
-
-            if (anchor.Position == AnchorPosition.With)
-            {
-                this.DockWith(dock, anchorDock);
-                return;
-            }
-
-            if (anchorDock.Group is not LayoutDockGroup group)
-            {
-                throw new InvalidOperationException(
-                    $"dock `{dock}` does not belong to a {nameof(LayoutDockGroup)} and cannot be used as an anchor");
-            }
-
-            // Determine the required orientation based on the requested relative positioning.
-            var requiredOrientation = anchor.Position is AnchorPosition.Left or AnchorPosition.Right
-                ? DockGroupOrientation.Horizontal
-                : DockGroupOrientation.Vertical;
-
-            // If the required orientation is different from our orientation, we need to repartition by splitting it around
-            // the relativeTo dock. Otherwise, we just add the new dock to the group's dock list.
-            if (group.Orientation != DockGroupOrientation.Undetermined && group.Orientation != requiredOrientation)
-            {
-                var groupNode = this.FindNode(group) ?? throw new ArgumentException(
-                    $"anchor dock is in a group ({group}) that cannot be found in the docking tree",
-                    nameof(anchor));
-                group = groupNode.Repartition(anchorDock, requiredOrientation);
-            }
-
-            group.AddDock(dock, anchor);
+            this.DockBeside(dock, anchorDock, anchor);
         }
 
         dock.AsDock().Anchor = anchor;
@@ -191,16 +199,14 @@ public partial class Docker
 
         if (dock.State == DockingState.Floating)
         {
-            // TODO: implement floating hide
-            dock.AsDock().State = DockingState.Minimized;
-            this.FireLayoutChangedEvent(LayoutChangeReason.Floating);
-            return;
+            throw new InvalidOperationException($"dock `{dock}` floats, and only a dock in its place can be minimized");
         }
 
         // Add the dock to the minimized docks list of the closest tray group.
         var tray = this.FindTrayForDock(dock.AsDock());
         tray.AddDock(dock);
         dock.AsDock().State = DockingState.Minimized;
+        this.EndUseOf(dock);
 
         this.FireLayoutChangedEvent(LayoutChangeReason.Docking);
     }
@@ -213,7 +219,13 @@ public partial class Docker
             return;
         }
 
-        if (dock.State is DockingState.Minimized or DockingState.Floating)
+        if (dock.State is DockingState.Floating)
+        {
+            this.PutBack(dock.AsDock());
+            return;
+        }
+
+        if (dock.State is DockingState.Minimized)
         {
             // Remove the dock from the minimized docks list of the closest tray group.
             var tray = this.FindTrayForDock(dock.AsDock());
@@ -229,6 +241,12 @@ public partial class Docker
     /// <inheritdoc/>
     public void ResizeDock(IDock dock, Width? width, Height? height)
     {
+        if (dock.State == DockingState.Floating)
+        {
+            // Its host decides how large it is, and the panels keep the size of their places.
+            return;
+        }
+
         var sizeChanged = false;
 
         if (width != null && !dock.Width.Equals(width))
@@ -257,63 +275,85 @@ public partial class Docker
             throw new InvalidOperationException($"dock `{dock}` cannot be closed");
         }
 
-        this.Undock(dock);
-        dock.Dispose();
+        using var change = this.BeginChange();
+
+        foreach (var panel in dock.Dockables.ToList())
+        {
+            this.Close(panel);
+        }
+
+        // Closing the last panel removes a dock without places. One that never had a panel is still there.
+        if (dock.AsDock().Places.Count == 0)
+        {
+            this.RemoveDock(dock.AsDock());
+        }
 
         this.InitiateLayoutRefresh(LayoutChangeReason.Docking);
     }
 
-    /// <inheritdoc/>
-    public void FloatDock(IDock dock)
+    private void DockFloating(IDock dock, Anchor anchor, bool minimized)
     {
-        if (dock.State == DockingState.Floating)
+        using var change = this.BeginChange();
+
+        var panels = dock.Dockables.ToList();
+        this.Move(panels, anchor);
+        if (minimized)
         {
-            return;
+            this.MinimizeDock(panels[0].Owner!);
+        }
+    }
+
+    private void DockBeside(IDock dock, Dock anchorDock, Anchor anchor)
+    {
+        var group = (LayoutDockGroup)anchorDock.Group!;
+
+        // Determine the required orientation based on the requested relative positioning.
+        var requiredOrientation = anchor.Position is AnchorPosition.Left or AnchorPosition.Right
+            ? DockGroupOrientation.Horizontal
+            : DockGroupOrientation.Vertical;
+
+        // If the required orientation is different from our orientation, we need to repartition by splitting it around
+        // the relativeTo dock. Otherwise, we just add the new dock to the group's dock list.
+        if (group.Orientation != DockGroupOrientation.Undetermined && group.Orientation != requiredOrientation)
+        {
+            var groupNode = this.FindNode(group) ?? throw new ArgumentException(
+                $"anchor dock is in a group ({group}) that cannot be found in the docking tree",
+                nameof(anchor));
+            group = groupNode.Repartition(anchorDock, requiredOrientation);
         }
 
-        if (dock.State is not DockingState.Minimized)
-        {
-            throw new InvalidOperationException($"cannot float a dock {dock} / {dock.State} that is not minimized");
-        }
-
-        // TODO: implement floating show
-        dock.AsDock().State = DockingState.Floating;
-
-        this.FireLayoutChangedEvent(LayoutChangeReason.Floating);
+        group.AddDock(dock, anchor);
     }
 
     private void DockWith(IDock dock, Dock anchorDock)
     {
-        if (!dock.CanClose)
-        {
-            throw new InvalidOperationException(
-                $"dock `{dock}` cannot be closed and therefore cannot be anchored `with`");
-        }
-
         dock.MigrateDockables(anchorDock);
         dock.Dispose();
         this.FireLayoutChangedEvent(LayoutChangeReason.Docking);
     }
 
-    /// <summary>
-    /// Adds the specified <paramref name="group" />, as the last group, to the docking tree branch starting at the specified
-    /// <paramref name="edge" /> group.
-    /// </summary>
-    /// <param name="edge">
-    /// The edge group (left, top), which determines the docking tree branch to which the <paramref name="group" /> will be
-    /// appended.
-    /// </param>
-    /// <param name="group">The group to be appended at the specified <paramref name="edge" />.</param>
-    /// <param name="orientation">The desired orientation of the <see cref="LayoutGroup">layout group</see> that will have
-    /// <paramref name="group" /> as a child.</param>
-    private void AddToEdge(DockingTreeNode edge, LayoutDockGroup group, DockGroupOrientation orientation)
+    // Adds a dock at the end of an edge.
+    private void AddToEdge(DockingTreeNode edge, IDock dock)
     {
-        var newNode = new DockingTreeNode(this, group);
+        var orientation = edge.Value.Orientation;
+        var newNode = this.NewDockNode(dock);
         try
         {
+            // The new dock stands next to the document, along all that is on the edge already.
             if (edge.Left?.Value is TrayGroup)
             {
-                edge.AddChildRight(newNode, orientation);
+                if (edge.Right is { } content)
+                {
+                    edge.AddChildAfter(newNode, content, orientation);
+                }
+                else
+                {
+                    edge.AddChildRight(newNode, orientation);
+                }
+            }
+            else if (edge.Left is { } content)
+            {
+                edge.AddChildBefore(newNode, content, orientation);
             }
             else
             {
@@ -335,7 +375,7 @@ public partial class Docker
             return;
         }
 
-        if (dock.State is DockingState.Minimized or DockingState.Floating)
+        if (dock.State is DockingState.Minimized)
         {
             // Remove the dock from the minimized docks list of the closest tray group.
             var tray = this.FindTrayForDock(dock.AsDock());
@@ -364,8 +404,7 @@ public partial class Docker
 
         var node = this.FindNode(dock.Group)!;
 
-        // Walk the docking tree up until we find a dock group which implements
-        // the IDockTray interface. This would be one of the root edge groups.
+        // Walk the docking tree up until we find the edge, which has the tray.
         while (node is not null)
         {
             if (node.Left?.Value is TrayGroup leftAsTray)
@@ -386,89 +425,19 @@ public partial class Docker
 
     private void DockToRoot(IDock dock, AnchorPosition position)
     {
-        switch (position)
+        if (position == AnchorPosition.Center)
         {
-            case AnchorPosition.Left:
-                DockToEdge(AnchorPosition.Left, DockGroupOrientation.Horizontal);
-                break;
+            // Sanity checks on the dock type used for the center dock
+            Debug.Assert(!dock.CanMinimize, "the center dock cannot be minimized");
+            Debug.Assert(!dock.CanClose, "the center dock cannot be closed");
 
-            case AnchorPosition.Top:
-                DockToEdge(AnchorPosition.Top, DockGroupOrientation.Vertical);
-                break;
-
-            case AnchorPosition.Right:
-                DockToEdge(AnchorPosition.Right, DockGroupOrientation.Horizontal);
-                break;
-
-            case AnchorPosition.Bottom:
-                DockToEdge(AnchorPosition.Bottom, DockGroupOrientation.Vertical);
-                break;
-
-            case AnchorPosition.Center:
-                this.DockToCenter(dock);
-                break;
-
-            case AnchorPosition.With:
-                throw new InvalidOperationException("docking to the root cannot be `With`");
-
-            default:
-                throw new InvalidEnumArgumentException(nameof(position), (int)position, typeof(AnchorPosition));
+            this.center.AddDock(dock);
+            return;
         }
 
-        void DockToEdge(AnchorPosition anchorPosition, DockGroupOrientation dockGroupOrientation)
-        {
-            DockingTreeNode? newNode = null;
-
-            DockingTreeNode edgeNode;
-            var edgeSegment = this.edges[position];
-            if (edgeSegment is not null)
-            {
-                // We must always find an edge node if there is a non-null edge segment corresponding to it.
-                edgeNode = this.FindNode(edgeSegment)!;
-            }
-            else
-            {
-                edgeNode = this.InitEdgeNode(anchorPosition);
-                newNode = edgeNode;
-            }
-
-            var layoutDockGroup = this.NewLayoutDockGroup(dock);
-            try
-            {
-                this.AddToEdge(edgeNode, layoutDockGroup, dockGroupOrientation);
-                newNode = null; // Dispose ownership transferred
-                layoutDockGroup = null; // Dispose ownership transferred
-            }
-            finally
-            {
-                newNode?.Dispose();
-                layoutDockGroup?.Dispose();
-            }
-        }
-    }
-
-    private void DockToCenter(IDock dock)
-    {
-        if (this.center.Docks.Count != 0)
-        {
-            throw new InvalidOperationException(
-                "the root center group is already populated, dock relative to its content");
-        }
-
-        // Sanity checks on the dock type used for the center dock
-        Debug.Assert(!dock.CanMinimize, "the center dock cannot be minimized");
-        Debug.Assert(!dock.CanClose, "the center dock cannot be closed");
-
-        if (dock.State != DockingState.Undocked)
-        {
-            this.Undock(dock);
-        }
-
-        this.center.AddDock(dock);
-
-        dock.AsDock().Docker = this;
-
-        this.InitiateLayoutRefresh(LayoutChangeReason.Docking);
+        // We must always find an edge node if there is an edge segment.
+        var edgeNode = this.edges.TryGetValue(position, out var edge) ? this.FindNode(edge)! : this.InitEdgeNode(position);
+        this.AddToEdge(edgeNode, dock);
     }
 
     private DockingTreeNode InitEdgeNode(AnchorPosition position)
@@ -523,14 +492,21 @@ public partial class Docker
         return centerNode;
     }
 
-    /// <summary>Creates a new DockGroup and adds the specified dock to it.</summary>
-    /// <param name="dock">The dock to be added to the new DockGroup.</param>
-    /// <returns>A new DockGroup containing the specified dock.</returns>
-    private LayoutDockGroup NewLayoutDockGroup(IDock dock)
+    // Makes a node with a group that has only this dock.
+    private DockingTreeNode NewDockNode(IDock dock)
     {
-        var newGroup = new LayoutDockGroup(this);
-        newGroup.AddDock(dock);
-        return newGroup;
+        var group = new LayoutDockGroup(this);
+        try
+        {
+            group.AddDock(dock);
+            var node = new DockingTreeNode(this, group);
+            group = null; // Dispose ownership transferred to the node
+            return node;
+        }
+        finally
+        {
+            group?.Dispose();
+        }
     }
 
     private DockingTreeNode? FindNode(LayoutSegment segment)
@@ -570,118 +546,114 @@ public partial class Docker
     }
 }
 
-/// <summary>Workspace layout management.</summary>
+/// <content>
+/// Workspace layout management.
+/// </content>
 public partial class Docker
 {
     /// <inheritdoc/>
     public void Layout(LayoutEngine layoutEngine)
     {
+        MeasureSegments(this.root);
+
+        layoutEngine.Reset();
         var flow = layoutEngine.StartLayout(this.root.Value);
         layoutEngine.PushFlow(flow);
         Layout(this.root, layoutEngine);
         Debug.Assert(flow == layoutEngine.CurrentFlow, "some pushes were not matched by pops");
 
-        // $"=== Final state: {layoutEngine.CurrentFlow}"
+        foreach (var (host, dock) in this.floatingDocks)
+        {
+            layoutEngine.PlaceFloatingDock(dock, host);
+        }
+
         layoutEngine.EndLayout();
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Roslynator",
-        "RCS1134:Remove redundant statement",
-        Justification = "Use explicit return statement to separate functions defined locally")]
-    private static void Layout(DockingTreeNode node, LayoutEngine layoutEngine)
-    {
-        if (!ShouldShowNodeRecursive(node))
+    private static bool HasNames(TrayGroup tray) => tray.Docks.Any(dock => !dock.AsDock().IsAway);
+
+    private static bool IsShown(DockingTreeNode? node)
+        => node is not null && node.Value switch
         {
-            // $"Skipping {node.Value}"
+            TrayGroup tray => HasNames(tray),
+            DockGroup group => group.Docks.Any(IsDrawn),
+            _ => IsShown(node.Left) || IsShown(node.Right),
+        };
+
+    // A group that shows only one of its docks has no orientation, and needs no grid.
+    private static bool NeedsFlow(LayoutSegment segment, LayoutFlow current)
+        => segment.Orientation != DockGroupOrientation.Undetermined
+            && (segment is not DockGroup group || group.Docks.Where(IsDrawn).Take(2).Count() != 1)
+            && current.Direction != segment.Orientation.ToFlowDirection();
+
+    private static void Layout(DockingTreeNode? node, LayoutEngine layoutEngine)
+    {
+        if (!IsShown(node))
+        {
             return;
         }
 
-        // $"Layout started for item {node.Value}"
-        var reoriented = ReorientFlowIfNeeded(node.Value);
-        if (reoriented)
+        var segment = node!.Value;
+        if (segment is TrayGroup tray)
         {
-            var flow = layoutEngine.StartFlow(node.Value);
-            layoutEngine.PushFlow(flow);
+            layoutEngine.PlaceTray(tray);
+            return;
         }
 
-        if (node.Value is DockGroup group && group.Docks.Count != 0)
+        var needsFlow = NeedsFlow(segment, layoutEngine.CurrentFlow);
+        if (needsFlow)
         {
-            // A group with docks -> Layout the docks as items in the vector grid.
-            foreach (var dock in group.Docks.Where(d => d.State != DockingState.Minimized))
+            layoutEngine.PushFlow(layoutEngine.StartFlow(segment));
+        }
+
+        if (segment is DockGroup group)
+        {
+            foreach (var dock in group.Docks.Where(IsDrawn))
             {
                 layoutEngine.PlaceDock(dock);
             }
         }
         else
         {
-            HandlePart(node.Left);
-            HandlePart(node.Right);
+            Layout(node.Left, layoutEngine);
+            Layout(node.Right, layoutEngine);
         }
 
-        if (reoriented)
+        if (needsFlow)
         {
             layoutEngine.EndFlow();
             layoutEngine.PopFlow();
         }
+    }
 
-        return;
-
-        static bool ShouldShowNodeRecursive(DockingTreeNode? node)
+    // Changes are told when the outermost operation has ended, once, so that nobody sees or saves a half one.
+    private void FireLayoutChangedEvent(LayoutChangeReason reason)
+    {
+        if (this.changeDepth == 0)
         {
-            return node is not null
-&& (node.Value is DockGroup dockGroup
-                ? node.Value is TrayGroup tray
-                    ? tray.Docks.Count != 0
-                    : dockGroup.Docks.Any(d => d.State != DockingState.Minimized)
-                : node.Value is LayoutGroup
-                ? ShouldShowNodeRecursive(node.Left) || ShouldShowNodeRecursive(node.Right)
-                : throw new UnreachableException());
+            this.LayoutChanged?.Invoke(this, new LayoutChangedEventArgs(reason));
         }
-
-        bool ReorientFlowIfNeeded(ILayoutSegment segment)
+        else if (this.pendingChange is not LayoutChangeReason.Docking)
         {
-            // For the sake of layout, if a group has Docks and only one of them is
-            // pinned, we consider the group's orientation as Undetermined. That
-            // way, we don't create a new grid for that group.
-            var orientation = segment.Orientation;
-            if (segment is DockGroup dockGroup &&
-                dockGroup.Docks.Where(d => d.State == DockingState.Pinned).Take(2).Count() == 1)
-            {
-                // "Group has only one pinned dock, considering it as DockGroupOrientation.Undetermined"
-                orientation = DockGroupOrientation.Undetermined;
-            }
-
-            var flow = layoutEngine.CurrentFlow;
-            return orientation != DockGroupOrientation.Undetermined &&
-                   flow.Direction != segment.Orientation.ToFlowDirection();
-        }
-
-        void HandlePart(DockingTreeNode? child)
-        {
-            if (child is null)
-            {
-                return;
-            }
-
-            if (child.Value is TrayGroup tray && tray.Docks.Count != 0)
-            {
-                Debug.Assert(
-                    (tray.Orientation == DockGroupOrientation.Vertical && layoutEngine.CurrentFlow.IsHorizontal) ||
-                    (tray.Orientation == DockGroupOrientation.Horizontal && layoutEngine.CurrentFlow.IsVertical),
-                    $"expecting tray orientation {child.Value.Orientation} to be orthogonal to flow direction {layoutEngine.CurrentFlow.Direction}");
-
-                // Place the tray if it's not empty.
-                layoutEngine.PlaceTray(tray);
-                return;
-            }
-
-            Layout(child, layoutEngine);
+            this.pendingChange = reason;
         }
     }
 
-    private void FireLayoutChangedEvent(LayoutChangeReason reason)
-        => this.LayoutChanged?.Invoke(this, new LayoutChangedEventArgs(reason));
+    private ChangeScope BeginChange()
+    {
+        this.changeDepth++;
+        return new ChangeScope(this);
+    }
+
+    private void EndChange()
+    {
+        this.changeDepth--;
+        if (this.changeDepth == 0 && this.pendingChange is { } reason)
+        {
+            this.pendingChange = null;
+            this.FireLayoutChangedEvent(reason);
+        }
+    }
 
     private void InitiateLayoutRefresh(LayoutChangeReason reason)
     {
@@ -701,5 +673,10 @@ public partial class Docker
             node.Value.StretchToFill = true;
             node = node.Parent;
         }
+    }
+
+    private readonly ref struct ChangeScope(Docker docker)
+    {
+        public void Dispose() => docker.EndChange();
     }
 }

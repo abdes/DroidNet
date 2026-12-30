@@ -7,16 +7,12 @@ using DroidNet.Docking.Detail;
 namespace DroidNet.Docking;
 
 /// <summary>
-/// Represents a dock that holds only one dockable item. Any attempt to add a new <see cref="IDockable"/> will replace the existing one.
+/// Represents a dock that holds only one dockable item, and refuses a second one.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The <see cref="SingleItemDock"/> is designed to manage a single dockable entity at a time. This is useful in scenarios where
 /// only one main content area or tool window should be displayed within the dock.
-/// </para>
-/// <para>
-/// When a new dockable is adopted, it replaces the current dockable if one already exists. This ensures that the dock always contains
-/// exactly one dockable item.
 /// </para>
 /// </remarks>
 /// <example>
@@ -36,31 +32,18 @@ public partial class SingleItemDock : Dock
     {
     }
 
+    /// <inheritdoc/>
+    internal override bool AcceptsAnother => this.Dockables.Count == 0;
+
     /// <summary>
-    /// Adopts a dockable entity into the dock, replacing any existing dockable.
+    /// Adopts a dockable entity into the dock, which must be empty.
     /// </summary>
     /// <param name="dockable">The dockable entity to adopt.</param>
     /// <param name="position">The position at which to place the dockable entity. The default is <see cref="DockablePlacement.Last"/>.</param>
     /// <exception cref="InvalidOperationException">Thrown when attempting to add a dockable to a <see cref="SingleItemDock"/> that already contains one.</exception>
-    /// <remarks>
-    /// <para>
-    /// If the dock already contains a dockable, this method will throw an <see cref="InvalidOperationException"/>. This ensures that the dock
-    /// always contains exactly one dockable item.
-    /// </para>
-    /// </remarks>
-    /// <example>
-    /// <para>
-    /// To adopt a dockable entity into a <see cref="SingleItemDock"/>, use the following code:
-    /// </para>
-    /// <code><![CDATA[
-    /// var singleItemDock = docker.CreateDock<SingleItemDock>();
-    /// var dockable = new CustomDockable();
-    /// singleItemDock.AdoptDockable(dockable);
-    /// ]]></code>
-    /// </example>
     public override void AdoptDockable(IDockable dockable, DockablePlacement position = DockablePlacement.Last)
     {
-        if (this.Dockables.Count != 0)
+        if (!this.AcceptsAnother)
         {
             throw new InvalidOperationException(
                 $"Attempt to add a dockable to a single item dock which already has one ({this.Dockables[0].ViewModel})");

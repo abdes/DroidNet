@@ -5,7 +5,6 @@
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
 
 namespace DroidNet.Docking.Controls;
 
@@ -16,84 +15,53 @@ namespace DroidNet.Docking.Controls;
 [ViewModel(typeof(DockTrayViewModel))]
 public sealed partial class DockTray
 {
+    private const double NameMargin = 4;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DockTray"/> class.
     /// </summary>
     public DockTray()
     {
         this.InitializeComponent();
+        this.Loading += (_, _) => this.ArrangeNames();
     }
 
-    private void ItemsView_OnItemInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
+    // The names stand along the edge, with room between them and the docks.
+    private void ArrangeNames()
     {
-        _ = sender;
-        this.ViewModel?.ShowDockableCommand.Execute(args.InvokedItem);
-    }
-}
-
-/// <summary>
-/// Selects a <see cref="DataTemplate" /> based on the orientation of the dock tray.
-/// </summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleCop.CSharp.MaintainabilityRules",
-    "SA1402:File may only contain a single type",
-    Justification = "this class is only used for the DockTray. It is 'internal' because of the XAML generated code ")]
-internal sealed partial class OrientationTemplateSelector : DataTemplateSelector
-{
-    /// <summary>
-    /// Gets or sets the template to use when the orientation is vertical.
-    /// </summary>
-    public DataTemplate? VerticalTemplate { get; set; }
-
-    /// <summary>
-    /// Gets or sets the template to use when the orientation is horizontal.
-    /// </summary>
-    public DataTemplate? HorizontalTemplate { get; set; }
-
-    /// <summary>
-    /// Gets or sets the orientation of the dock tray.
-    /// </summary>
-    public Orientation DockTrayOrientation { get; set; }
-
-    /// <summary>
-    /// Selects a template based on the orientation of the dock tray.
-    /// </summary>
-    /// <param name="item">
-    /// The data object for which to select the template.
-    /// </param>
-    /// <param name="container">
-    /// The parent container for the templated item.
-    /// </param>
-    /// <returns>
-    /// A <see cref="DataTemplate" /> that matches the current orientation.
-    /// </returns>
-    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container)
-        => this.DockTrayOrientation == Orientation.Vertical
-            ? this.VerticalTemplate
-            : this.HorizontalTemplate;
-}
-
-/// <summary>
-/// A converter that converts an <see cref="Orientation" /> to the corresponding <see cref="StackLayout" />.
-/// </summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "StyleCop.CSharp.MaintainabilityRules",
-    "SA1402:File may only contain a single type",
-    Justification = "this class is only used for the DockTray. It is 'internal' because of the XAML generated code ")]
-internal sealed partial class OrientationToLayoutConverter : IValueConverter
-{
-    /// <inheritdoc/>
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        var orientation = (Orientation)value;
-        return new StackLayout()
+        if (this.ViewModel is not { } viewModel)
         {
-            Orientation = orientation,
-            Spacing = 8,
+            return;
+        }
+
+        this.Names.Layout = new StackLayout { Orientation = viewModel.Orientation, Spacing = DockPanel.Gap };
+        this.Names.Margin = viewModel.Edge switch
+        {
+            AnchorPosition.Left => new Thickness(0, 0, NameMargin, 0),
+            AnchorPosition.Top => new Thickness(0, 0, 0, NameMargin),
+            AnchorPosition.Right => new Thickness(NameMargin, 0, 0, 0),
+            _ => new Thickness(0, NameMargin, 0, 0),
         };
     }
 
-    /// <inheritdoc/>
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new InvalidOperationException();
+    private void OnElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is TrayButton button && this.ViewModel is { } viewModel)
+        {
+            button.Edge = viewModel.Edge;
+            button.Tag = viewModel.Dockables[args.Index];
+            button.Click += this.OnNameClicked;
+        }
+    }
+
+    private void OnElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (args.Element is TrayButton button)
+        {
+            button.Click -= this.OnNameClicked;
+        }
+    }
+
+    private void OnNameClicked(object sender, RoutedEventArgs args)
+        => this.ViewModel?.ShowDockableCommand.Execute(((TrayButton)sender).Tag);
 }

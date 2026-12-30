@@ -22,10 +22,23 @@ public partial class DummyDocker : IDocker
     /// <inheritdoc/>
     public event EventHandler<DockingModeChangedEventArgs>? DockingModeChanged;
 
+    /// <inheritdoc/>
+    public event EventHandler? DockInUseChanged;
+
 #pragma warning restore CS0067 // Event is never used
 
     /// <inheritdoc/>
     public IReadOnlyCollection<Dockable> Dockables => [];
+
+    public IDockingHost Host => throw new NotSupportedException();
+
+    public DockingManeuver? Maneuver => null;
+
+    /// <inheritdoc/>
+    public IDock? DockInUse => null;
+
+    /// <inheritdoc/>
+    public void Use(IDock? dock) => throw new NotSupportedException();
 
     /// <inheritdoc/>
     public void Dispose()
@@ -41,7 +54,23 @@ public partial class DummyDocker : IDocker
     public void DumpWorkspace() => throw new NotSupportedException();
 
     /// <inheritdoc/>
-    public void FloatDock(IDock dock) => throw new NotSupportedException();
+    public IDockingHost HostOf(IDock dock) => throw new NotSupportedException();
+
+    public void Move(IReadOnlyList<IDockable> panels, Anchor anchor) => throw new NotSupportedException();
+
+    public bool Attach(DragEnd dragEnd) => throw new NotSupportedException();
+
+    public Task<bool> FloatAsync(IReadOnlyList<IDockable> panels) => throw new NotSupportedException();
+
+    public void PinFloatingDocks() => throw new NotSupportedException();
+
+    public void Close(IDockable panel) => throw new NotSupportedException();
+
+    public void Show(IDockable panel, Anchor? otherwise = null) => throw new NotSupportedException();
+
+    public DockingLayout DescribeLayout() => throw new NotSupportedException();
+
+    public Task RestoreLayoutAsync(DockingLayout layout, Func<string, IDockable?> create) => throw new NotSupportedException();
 
     /// <inheritdoc/>
     public void Layout(LayoutEngine layoutEngine) => throw new NotSupportedException();

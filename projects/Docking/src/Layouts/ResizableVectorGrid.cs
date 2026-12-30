@@ -25,15 +25,6 @@ public partial class ResizableVectorGrid : Grid
     /// Initializes a new instance of the <see cref="ResizableVectorGrid"/> class with the specified orientation.
     /// </summary>
     /// <param name="orientation">The orientation of the grid, either horizontal or vertical.</param>
-    /// <remarks>
-    /// This constructor sets the orientation of the grid and initializes its alignment properties.
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// var grid = new ResizableVectorGrid(Orientation.Horizontal);
-    /// ]]></code>
-    /// </para>
-    /// </remarks>
     public ResizableVectorGrid(Orientation orientation)
     {
         this.VectorOrientation = orientation;
@@ -45,12 +36,6 @@ public partial class ResizableVectorGrid : Grid
     /// <summary>
     /// Gets the orientation of the vector grid.
     /// </summary>
-    /// <value>
-    /// The orientation of the grid, either horizontal or vertical.
-    /// </value>
-    /// <remarks>
-    /// This property indicates whether the grid is oriented horizontally or vertically.
-    /// </remarks>
     public Orientation VectorOrientation { get; }
 
     /// <summary>
@@ -59,16 +44,6 @@ public partial class ResizableVectorGrid : Grid
     /// <param name="content">The content to add to the grid.</param>
     /// <param name="length">The length of the item.</param>
     /// <param name="minLength">The minimum length of the item.</param>
-    /// <remarks>
-    /// This method adds a fixed-size item to the grid with the specified length and minimum length.
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// var grid = new ResizableVectorGrid(Orientation.Horizontal);
-    /// grid.AddFixedSizeItem(new Button { Content = "Fixed" }, new GridLength(100), 50);
-    /// ]]></code>
-    /// </para>
-    /// </remarks>
     public void AddFixedSizeItem(UIElement content, GridLength length, double minLength)
     {
         this.DefineItem(length, minLength);
@@ -83,14 +58,7 @@ public partial class ResizableVectorGrid : Grid
     /// <param name="length">The length of the item.</param>
     /// <param name="minLength">The minimum length of the item.</param>
     /// <remarks>
-    /// This method adds a resizable item to the grid with the specified length and minimum length. If the length is a star value, the item will stretch to fill the available space.
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// var grid = new ResizableVectorGrid(Orientation.Horizontal);
-    /// grid.AddResizableItem(new Button { Content = "Resizable" }, new GridLength(1, GridUnitType.Star), 50);
-    /// ]]></code>
-    /// </para>
+    /// If the length is a star value, the item will stretch to fill the available space.
     /// </remarks>
     public void AddResizableItem(UIElement content, GridLength length, double minLength)
     {
@@ -99,7 +67,7 @@ public partial class ResizableVectorGrid : Grid
             this.containsStretchToFillItem = true;
         }
 
-        if (this.Children.Count > 0 && this.resizableItems[this.Children.Count - 1])
+        if (this.resizableItems is [.., true])
         {
             this.AddSplitter();
         }
@@ -116,7 +84,7 @@ public partial class ResizableVectorGrid : Grid
     /// Adjusts the sizes of the resizable items in the grid.
     /// </summary>
     /// <remarks>
-    /// This method adjusts the sizes of the resizable items in the grid. If the grid contains a stretch-to-fill item, no adjustments are made.
+    /// If the grid contains a stretch-to-fill item, no adjustments are made.
     /// </remarks>
     public void AdjustSizes()
     {
@@ -169,7 +137,6 @@ public partial class ResizableVectorGrid : Grid
     {
         if (this.VectorOrientation == Orientation.Horizontal)
         {
-            // $"Adding column definition Width={length}"
             this.ColumnDefinitions.Add(
                 new ColumnDefinition()
                 {
@@ -179,7 +146,6 @@ public partial class ResizableVectorGrid : Grid
         }
         else
         {
-            // $"Adding row definition Height={length}"
             this.RowDefinitions.Add(
                 new RowDefinition()
                 {
@@ -193,14 +159,13 @@ public partial class ResizableVectorGrid : Grid
     {
         var splitter = new DockingSplitter
         {
-            Padding = new Thickness(0),
             ResizeBehavior = GridSplitter.GridResizeBehavior.PreviousAndNext,
             ResizeDirection = GridSplitter.GridResizeDirection.Auto,
             Orientation = this.VectorOrientation == Orientation.Horizontal
                 ? Orientation.Vertical
                 : Orientation.Horizontal,
         };
-        this.DefineItem(GridLength.Auto, 6);
+        this.DefineItem(GridLength.Auto, DockPanel.Gap);
         this.AddItem(splitter);
         this.resizableItems.Add(false);
     }
@@ -211,7 +176,6 @@ public partial class ResizableVectorGrid : Grid
             ? (0, this.Children.Count)
             : (this.Children.Count, 0);
 
-        // $"Adding item {content} at row={row.ToString(CultureInfo.InvariantCulture)}, col={column.ToString(CultureInfo.InvariantCulture)}"
         content.SetValue(RowProperty, row);
         content.SetValue(ColumnProperty, column);
         this.Children.Add(content);

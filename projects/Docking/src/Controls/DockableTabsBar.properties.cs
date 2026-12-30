@@ -8,9 +8,9 @@ using Microsoft.UI.Xaml.Data;
 
 namespace DroidNet.Docking.Controls;
 
-/// <summary>
-/// A container control to hold the tabs for dockables in a dock panel.
-/// </summary>
+/// <content>
+/// The dependency properties of the tabs bar.
+/// </content>
 public partial class DockableTabsBar
 {
     /// <summary>
@@ -41,7 +41,7 @@ public partial class DockableTabsBar
             nameof(IconConverter),
             typeof(IValueConverter),
             typeof(DockableTabsBar),
-            new PropertyMetadata(defaultValue: null));
+            new PropertyMetadata(defaultValue: null, OnIconConverterChanged));
 
     /// <summary>
     /// Identifies the <see cref="IsCompact"/> dependency property.
@@ -76,9 +76,9 @@ public partial class DockableTabsBar
     /// Gets or sets the converter used to get an icon for the dockable entity. This value is
     /// propagated to all tabs inside this tabs bar.
     /// </summary>
-    /// <remark>
+    /// <remarks>
     /// If this property is not set, a default icon is automatically set for each tab.
-    /// </remark>
+    /// </remarks>
     public IValueConverter IconConverter
     {
         get => (IValueConverter)this.GetValue(IconConverterProperty);
@@ -101,10 +101,7 @@ public partial class DockableTabsBar
     /// <param name="d">The dependency object on which the property changed.</param>
     /// <param name="args">The event data for the property change.</param>
     private static void OnActiveDockableChanged(DependencyObject d, DependencyPropertyChangedEventArgs args)
-    {
-        var control = (DockableTabsBar)d;
-        control.UpdateSelectionStates();
-    }
+        => ((DockableTabsBar)d).UpdateSelectionStates();
 
     /// <summary>
     /// Called when the <see cref="IconConverter"/> property changes.
@@ -114,6 +111,6 @@ public partial class DockableTabsBar
     private static void OnIconConverterChanged(DependencyObject d, DependencyPropertyChangedEventArgs args)
     {
         var control = (DockableTabsBar)d;
-        control.OnIconConverterChanged((IValueConverter)args.NewValue);
+        control.UpdateTabs(tab => tab.IconConverter = control.IconConverter);
     }
 }

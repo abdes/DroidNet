@@ -5,6 +5,7 @@
 using System.Globalization;
 
 namespace DroidNet.Docking;
+
 /// <summary>
 /// Represents a dock identifier, with value semantics and immutability. The underlying value type is a <see langword="uint" />.
 /// </summary>

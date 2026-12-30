@@ -5,27 +5,105 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:docking="using:DroidNet.Docking"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:s="using:DroidNet.Docking.Controls"
     Name="{x:Bind ViewModel.Title, FallbackValue='--NULL--VIEWMODEL--'}"
     mc:Ignorable="d">
 
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <Storyboard x:Name="AnimatedBorderStoryBoard" RepeatBehavior="Forever">
-                <DoubleAnimationUsingKeyFrames
-                    Storyboard.TargetName="AnimatedBorder"
-                    Storyboard.TargetProperty="Opacity"
-                    Duration="0:0:1">
-                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                    <LinearDoubleKeyFrame KeyTime="0:0:0.5" Value="1" />
-                    <LinearDoubleKeyFrame KeyTime="0:0:1" Value="0" />
-                </DoubleAnimationUsingKeyFrames>
-            </Storyboard>
+    <Grid x:Name="PanelRoot" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="TabRow" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <DataTemplate x:Key="RootDockingOverlayTemplate" x:DataType="s:DockPanelViewModel">
-                <Grid>
+        <!--  The code behind draws the outline: around the content, and around the tab of the panel that shows.  -->
+        <Border
+            x:Name="Ground"
+            Grid.RowSpan="2"
+            Background="{ThemeResource DockTabRowBrush}" />
+        <!--  The colors that the outline can have. They are never seen, and follow the theme.  -->
+        <Rectangle
+            x:Name="IdleColor"
+            Fill="{ThemeResource DockOutlineBrush}"
+            Visibility="Collapsed" />
+        <Rectangle
+            x:Name="InUseColor"
+            Fill="{ThemeResource DockOutlineInUseBrush}"
+            Visibility="Collapsed" />
+        <Rectangle
+            x:Name="AimedColor"
+            Fill="{ThemeResource DockOutlineAimedBrush}"
+            Visibility="Collapsed" />
+        <Canvas
+            x:Name="OutlineLayer"
+            Grid.RowSpan="2"
+            IsHitTestVisible="False">
+            <Path
+                x:Name="Outline"
+                Fill="{ThemeResource DockContentBrush}"
+                Stroke="{ThemeResource DockOutlineBrush}" />
+        </Canvas>
+
+        <Grid x:Name="TitleBar">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!--  Marks all the tabs while all of them are moved. When one is moved, it is the selected one.  -->
+            <Border
+                Grid.Column="0"
+                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                CornerRadius="{StaticResource DockCornerRadius}"
+                Opacity="0.2"
+                Visibility="{x:Bind ViewModel.IsMovingAll, Mode=OneWay, FallbackValue=Collapsed}" />
+
+            <!--  The tabs are those of the host.  -->
+            <ContentPresenter x:Name="Tabs" Grid.Column="0" />
+
+            <!--  The code behind shows them while the dock is in use. Their room stays, so that nothing moves.  -->
+            <s:PanelButtonRow
+                x:Name="Buttons"
+                Grid.Column="1"
+                Padding="0,0,3,0"
+                VerticalAlignment="Center"
+                Opacity="0">
+                <s:PanelDockButton x:Name="MoveButton" AutomationProperties.Name="Move" />
+                <s:PanelPutBackButton
+                    AutomationProperties.Name="Put back"
+                    Command="{x:Bind ViewModel.PutBackCommand}"
+                    ToolTipService.ToolTip="Put it back where it was (Alt+Enter)"
+                    Visibility="{x:Bind ViewModel.IsFloating, FallbackValue=Collapsed}" />
+                <s:PanelMinimizeButton
+                    AutomationProperties.Name="Minimize"
+                    Command="{x:Bind ViewModel.MinimizeCommand}"
+                    ToolTipService.ToolTip="Minimize"
+                    Visibility="{x:Bind ViewModel.IsInPlace, FallbackValue=Collapsed}" />
+                <s:PanelCloseButton x:Name="CloseButton" AutomationProperties.Name="Close" />
+            </s:PanelButtonRow>
+        </Grid>
+
+        <!--  Content is the active dockable's view, kept per dockable by the code behind (see ShowActiveDockable).  -->
+        <ContentPresenter x:Name="ActiveDockableContent" Grid.Row="1" />
+
+        <!--  What lies over the content while panels are moved. Its styles are here, so that the panel does not get them.  -->
+        <Grid Grid.Row="1" Canvas.ZIndex="10">
+            <Grid.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="ms-appx:///DroidNet.Docking/Controls/DockPanel/MoveChoices.xaml" />
+                    </ResourceDictionary.MergedDictionaries>
+                    <Style x:Key="Veil" TargetType="Border">
+                        <Setter Property="Margin" Value="1,0,1,1" />
+                        <Setter Property="Background" Value="{ThemeResource DockVeilBrush}" />
+                        <Setter Property="CornerRadius" Value="4" />
+                    </Style>
+                </ResourceDictionary>
+            </Grid.Resources>
+
+            <!--  The choices on the dock that is moved: the edges of the window.  -->
+            <Border Style="{StaticResource Veil}" Visibility="{x:Bind ViewModel.OffersEdges, Mode=OneWay, FallbackValue=Collapsed}">
+                <Grid Padding="4">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -38,185 +116,139 @@
                     </Grid.ColumnDefinitions>
                     <Button
                         Grid.Row="0"
-                        Grid.Column="0"
-                        Grid.ColumnSpan="3"
+                        Grid.Column="1"
                         HorizontalAlignment="Center"
-                        Command="{x:Bind DockToRootCommand}"
-                        CommandParameter="Top">
-                        <FontIcon Glyph="&#xF0AD;" />
+                        AutomationProperties.Name="To the top edge of the window"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Top"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="To the top edge of the window">
+                        <FontIcon FontSize="12" Glyph="&#xF0AD;" />
                     </Button>
                     <Button
                         Grid.Row="1"
                         Grid.Column="0"
                         VerticalAlignment="Center"
-                        Command="{x:Bind DockToRootCommand}"
-                        CommandParameter="Left">
-                        <FontIcon Glyph="&#xF0B0;" />
+                        AutomationProperties.Name="To the left edge of the window"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Left"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="To the left edge of the window">
+                        <FontIcon FontSize="12" Glyph="&#xF0B0;" />
                     </Button>
+                    <CheckBox
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Content="{x:Bind ViewModel.AllTabsText, Mode=OneWay}"
+                        IsChecked="{x:Bind ViewModel.MovesAll, Mode=TwoWay}"
+                        Visibility="{x:Bind ViewModel.HasSeveral, Mode=OneWay, FallbackValue=Collapsed}" />
                     <Button
                         Grid.Row="1"
                         Grid.Column="2"
                         VerticalAlignment="Center"
-                        Command="{x:Bind DockToRootCommand}"
-                        CommandParameter="Right">
-                        <FontIcon Glyph="&#xF0AF;" />
-                    </Button>
-                    <Button
-                        Grid.Row="2"
-                        Grid.Column="0"
-                        Grid.ColumnSpan="3"
-                        HorizontalAlignment="Center"
-                        Command="{x:Bind DockToRootCommand}"
-                        CommandParameter="Bottom">
-                        <FontIcon Glyph="&#xF0AE;" />
-                    </Button>
-                    <Grid.KeyboardAccelerators>
-                        <KeyboardAccelerator
-                            Key="Escape"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="h"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="j"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="k"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="l"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                    </Grid.KeyboardAccelerators>
-                </Grid>
-            </DataTemplate>
-
-            <DataTemplate x:Key="RelativeDockingOverlayTemplate" x:DataType="s:DockPanelViewModel">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Button
-                        Grid.Row="1"
-                        Grid.Column="2"
-                        Command="{x:Bind AcceptDockBeingDockedCommand}"
-                        CommandParameter="Top">
-                        <FontIcon Glyph="&#xF0AD;" />
+                        AutomationProperties.Name="To the right edge of the window"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Right"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="To the right edge of the window">
+                        <FontIcon FontSize="12" Glyph="&#xF0AF;" />
                     </Button>
                     <Button
                         Grid.Row="2"
                         Grid.Column="1"
-                        Command="{x:Bind AcceptDockBeingDockedCommand}"
-                        CommandParameter="Left">
-                        <FontIcon Glyph="&#xF0B0;" />
+                        HorizontalAlignment="Center"
+                        AutomationProperties.Name="To the bottom edge of the window"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Bottom"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="To the bottom edge of the window">
+                        <FontIcon FontSize="12" Glyph="&#xF0AE;" />
                     </Button>
-                    <Button
-                        Grid.Row="2"
-                        Grid.Column="3"
-                        Command="{x:Bind AcceptDockBeingDockedCommand}"
-                        CommandParameter="Right">
-                        <FontIcon Glyph="&#xF0AF;" />
-                    </Button>
-                    <Button
-                        Grid.Row="3"
-                        Grid.Column="2"
-                        Command="{x:Bind AcceptDockBeingDockedCommand}"
-                        CommandParameter="Bottom">
-                        <FontIcon Glyph="&#xF0AE;" />
-                    </Button>
-                    <Button
-                        Grid.Row="2"
-                        Grid.Column="2"
-                        Command="{x:Bind AcceptDockBeingDockedCommand}"
-                        CommandParameter="With">
-                        <FontIcon Glyph="&#xEA3A;" />
-                    </Button>
-                    <Grid.KeyboardAccelerators>
-                        <KeyboardAccelerator
-                            Key="Escape"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="h"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="j"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="k"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="l"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                        <KeyboardAccelerator
-                            Key="o"
-                            Invoked="OnAcceleratorInvoked"
-                            Modifiers="None" />
-                    </Grid.KeyboardAccelerators>
                 </Grid>
-            </DataTemplate>
-        </ResourceDictionary>
+            </Border>
 
-    </UserControl.Resources>
+            <!--  The choices on another dock: its sides, and among its tabs.  -->
+            <Border Style="{StaticResource Veil}" Visibility="{x:Bind ViewModel.OffersSides, Mode=OneWay, FallbackValue=Collapsed}">
+                <Grid
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    ColumnSpacing="3"
+                    RowSpacing="3">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Grid.Row="0"
+                        Grid.Column="1"
+                        AutomationProperties.Name="Above"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Top"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="Above">
+                        <FontIcon FontSize="12" Glyph="&#xF0AD;" />
+                    </Button>
+                    <Button
+                        Grid.Row="1"
+                        Grid.Column="0"
+                        AutomationProperties.Name="Left of it"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Left"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="Left of it">
+                        <FontIcon FontSize="12" Glyph="&#xF0B0;" />
+                    </Button>
+                    <Button
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        AutomationProperties.Name="In the same place, as a tab"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="With"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="In the same place, as a tab">
+                        <FontIcon FontSize="12" Glyph="&#xEA3A;" />
+                    </Button>
+                    <Button
+                        Grid.Row="1"
+                        Grid.Column="2"
+                        AutomationProperties.Name="Right of it"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Right"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="Right of it">
+                        <FontIcon FontSize="12" Glyph="&#xF0AF;" />
+                    </Button>
+                    <Button
+                        Grid.Row="2"
+                        Grid.Column="1"
+                        AutomationProperties.Name="Below"
+                        Command="{x:Bind ViewModel.ChooseCommand}"
+                        CommandParameter="Bottom"
+                        Style="{StaticResource MoveChoice}"
+                        ToolTipService.ToolTip="Below">
+                        <FontIcon FontSize="12" Glyph="&#xF0AE;" />
+                    </Button>
+                </Grid>
+            </Border>
 
-    <Grid Background="{ThemeResource LayerFillColorDefaultBrush}">
-        <Border
-            x:Name="AnimatedBorder"
-            BorderBrush="Red"
-            BorderThickness="3"
-            Canvas.ZIndex="100"
-            Opacity="0" />
-        <Grid Name="PanelRoot">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Grid Name="TitleBar" Height="24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <s:DockableTabsBar
-                    Grid.Column="0"
-                    ActiveDockable="{x:Bind ViewModel.ActiveDockable, Mode=TwoWay}"
-                    Dockables="{x:Bind ViewModel.Dockables, Mode=OneWay}"
-                    IconConverter="{x:Bind IconConverter, Mode=OneWay}" />
-                <s:PanelButtonRow Grid.Column="1">
-                    <s:PanelDockButton Command="{x:Bind ViewModel.ToggleDockingModeCommand}" />
-                    <s:PanelMinimizeButton Command="{x:Bind ViewModel.MinimizeCommand}" />
-                    <s:PanelCloseButton Command="{x:Bind ViewModel.CloseCommand}" />
-                </s:PanelButtonRow>
-            </Grid>
-
-            <!--  Content is the active dockable's view, kept per dockable by the code behind (see ShowActiveDockable).  -->
-            <ContentPresenter x:Name="ActiveDockableContent" Grid.Row="1" />
-
-            <Border
-                Grid.Row="1"
-                Background="SkyBlue"
-                Canvas.ZIndex="10"
-                Opacity="0.8"
-                Visibility="{x:Bind OverlayVisibility, Mode=OneWay}">
-                <ContentPresenter x:Name="Overlay" Content="{x:Bind ViewModel}" />
+            <!--  A floating dock has no edges and no sides.  -->
+            <Border Style="{StaticResource Veil}" Visibility="{x:Bind ViewModel.IsMovedFromFloating, Mode=OneWay, FallbackValue=Collapsed}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="Choose a place in the main window" TextWrapping="Wrap" />
+                    <CheckBox
+                        HorizontalAlignment="Center"
+                        Content="{x:Bind ViewModel.AllTabsText, Mode=OneWay}"
+                        IsChecked="{x:Bind ViewModel.MovesAll, Mode=TwoWay}"
+                        Visibility="{x:Bind ViewModel.HasSeveral, Mode=OneWay, FallbackValue=Collapsed}" />
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

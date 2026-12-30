@@ -53,9 +53,6 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
     /// </summary>
     /// <param name="node">The child node to add.</param>
     /// <param name="orientation">The desired orientation of the segment after the node is added. Will be applied only if the segment has more than one child.</param>
-    /// <remarks>
-    /// This method ensures that the node can take a child or restructures it to make it so. It then adds the child to the left side, applying the desired orientation if necessary.
-    /// </remarks>
     public void AddChildLeft(DockingTreeNode node, DockGroupOrientation orientation)
     {
         // Ensure that this node can take a children or restructure it to make it so.
@@ -99,9 +96,6 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
     /// </summary>
     /// <param name="node">The child node to add.</param>
     /// <param name="orientation">The desired orientation of the segment after the node is added. Will be applied only if the segment has more than one child.</param>
-    /// <remarks>
-    /// This method ensures that the node can take a child or restructures it to make it so. It then adds the child to the right side, applying the desired orientation if necessary.
-    /// </remarks>
     public void AddChildRight(DockingTreeNode node, DockGroupOrientation orientation)
     {
         // Ensure that this node can take a children or restructure it to make it so.
@@ -147,9 +141,6 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
     /// <param name="sibling">The sibling after which the node should be added.</param>
     /// <param name="orientation">The desired orientation of the containing flow of the added node when the docking tree is laid out.</param>
     /// <exception cref="InvalidOperationException">If the specified <paramref name="sibling"/> is not a child of this node.</exception>
-    /// <remarks>
-    /// This method may result in a restructuring of the node and its children. Although there are multiple structures that could achieve the same result, the post-condition that must be guaranteed is that if the subtree under the current node is flattened using a depth-first in-order traversal into a list, the newly added child will come immediately <b>after</b> the specified <paramref name="sibling"/>.
-    /// </remarks>
     public void AddChildAfter(DockingTreeNode node, DockingTreeNode sibling, DockGroupOrientation orientation)
     {
         if (this.Left != sibling && this.Right != sibling)
@@ -161,13 +152,13 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
         {
             if (this.Left == sibling)
             {
-                this.Left = this.Left.ExpandToAddRight(node);
-                this.Left.Value.Orientation = orientation;
+                this.Left = null;
+                this.Left = this.Pair(sibling, node, orientation);
             }
             else if (this.Right == sibling)
             {
-                this.Right = this.Right.ExpandToAddRight(node);
-                this.Right.Value.Orientation = orientation;
+                this.Right = null;
+                this.Right = this.Pair(sibling, node, orientation);
             }
 
             return;
@@ -192,9 +183,6 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
     /// <param name="sibling">The sibling after which the node should be added.</param>
     /// <param name="orientation">The desired orientation of the containing flow of the added node when the docking tree is laid out.</param>
     /// <exception cref="InvalidOperationException">If the specified <paramref name="sibling"/> is not a child of this node.</exception>
-    /// <remarks>
-    /// This method may result in a restructuring of the node and its children. Although there are multiple structures that could achieve the same result, the post-condition that must be guaranteed is that if the subtree under the current node is flattened using a depth-first in-order traversal into a list, the newly added child will come immediately <b>before</b> the specified <paramref name="sibling"/>.
-    /// </remarks>
     public void AddChildBefore(DockingTreeNode node, DockingTreeNode sibling, DockGroupOrientation orientation)
     {
         if (this.Left != sibling && this.Right != sibling)
@@ -206,13 +194,13 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
         {
             if (this.Left == sibling)
             {
-                this.Left = this.Left.ExpandToAddLeft(node);
-                this.Left.Value.Orientation = orientation;
+                this.Left = null;
+                this.Left = this.Pair(node, sibling, orientation);
             }
             else if (this.Right == sibling)
             {
-                this.Right = this.Right.ExpandToAddLeft(node);
-                this.Right.Value.Orientation = orientation;
+                this.Right = null;
+                this.Right = this.Pair(node, sibling, orientation);
             }
 
             return;
@@ -297,9 +285,6 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
     /// <param name="orientation">The desired orientation of the resulting subtree root.</param>
     /// <returns>The segment containing the <paramref name="relativeTo"/>.</returns>
     /// <exception cref="InvalidOperationException">If this node does not hold a <see cref="LayoutDockGroup"/> segment or if the <paramref name="relativeTo"/> does not belong to this node's segment.</exception>
-    /// <remarks>
-    /// This method partitions the docks in the node's segment into three groups based on their position relative to the specified dock. It then restructures the node to reflect this partitioning.
-    /// </remarks>
     internal LayoutDockGroup Repartition(IDock? relativeTo, DockGroupOrientation orientation)
     {
         if (this.Value is not LayoutDockGroup group)
@@ -310,39 +295,21 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
 
         var (beforeGroup, hostGroup, afterGroup) = group.Split(relativeTo, orientation);
 
-        var beforeNode = beforeGroup is null ? null : new DockingTreeNode(docker, beforeGroup);
-        var hostNode = new DockingTreeNode(docker, hostGroup);
-        var afterNode = afterGroup is null ? null : new DockingTreeNode(docker, afterGroup);
-
-        try
-        {
-            this.Left = beforeNode ?? hostNode;
-            if (beforeNode is null)
-            {
-                this.Right = afterNode;
-                afterNode = null; // Dispose ownership transferred
-            }
-            else if (afterNode is null)
-            {
-                this.Right = hostNode;
-            }
-            else
-            {
-                this.Right = new DockingTreeNode(docker, new LayoutGroup(docker, this.Value.Orientation))
-                {
-                    Left = hostNode,
-                    Right = afterNode,
-                };
-                afterNode = null; // Dispose ownership transferred
-            }
-        }
-        finally
-        {
-            afterNode?.Dispose();
-        }
-
         // We no longer have docks, so we switch the existing item in the node with a new LayoutGroup
         this.Value = new LayoutGroup(docker, this.Value.Orientation);
+
+        var hostNode = new DockingTreeNode(docker, hostGroup);
+        var afterNode = afterGroup is null ? null : new DockingTreeNode(docker, afterGroup);
+        if (beforeGroup is null)
+        {
+            this.Left = hostNode;
+            this.Right = afterNode;
+        }
+        else
+        {
+            this.Left = new DockingTreeNode(docker, beforeGroup);
+            this.Right = afterNode is null ? hostNode : this.Pair(hostNode, afterNode, this.Value.Orientation);
+        }
 
         return hostGroup;
     }
@@ -428,35 +395,13 @@ internal partial class DockingTreeNode(IDocker docker, LayoutSegment segment) : 
     }
 
     /// <summary>
-    /// Create a new subtree having as a right child a node holding this node's segment, and as a left child the specified <paramref name="node"/>.
+    /// Makes a node that holds two others, whole with what is below them.
     /// </summary>
-    /// <param name="node">The node to be added after expansion.</param>
-    /// <returns>The resulting subtree.</returns>
-    /// <remarks>
-    /// This method does not modify the docking tree or this node. The resulting subtree needs to be plugged into the tree after the expansion.
-    /// </remarks>
-    private DockingTreeNode ExpandToAddLeft(DockingTreeNode node)
-        => new(docker, new LayoutGroup(docker))
+    private DockingTreeNode Pair(DockingTreeNode left, DockingTreeNode right, DockGroupOrientation orientation)
+        => new(docker, new LayoutGroup(docker, orientation))
         {
-            Left = node,
-            Right = new DockingTreeNode(docker, this.Value),
-        };
-
-    /// <summary>
-    /// Create a new subtree having as a left child a node holding this node's segment, and as a right child the specified
-    /// <paramref name="node" />.
-    /// </summary>
-    /// <param name="node">The node to be added after expansion.</param>
-    /// <returns>The resulting subtree.</returns>
-    /// <remarks>
-    /// This method does not modify the docking tree or this node. The resulting subtree needs to be plugged into the tree after
-    /// the expansion.
-    /// </remarks>
-    private DockingTreeNode ExpandToAddRight(DockingTreeNode node)
-        => new(docker, new LayoutGroup(docker))
-        {
-            Left = new DockingTreeNode(docker, this.Value),
-            Right = node,
+            Left = left,
+            Right = right,
         };
 
     /// <summary>

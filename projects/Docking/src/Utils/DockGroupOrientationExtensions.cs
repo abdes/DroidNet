@@ -24,13 +24,6 @@ public static class DockGroupOrientationExtensions
     /// <exception cref="InvalidEnumArgumentException">
     /// Thrown when the <paramref name="orientation"/> is not a valid <see cref="DockGroupOrientation"/> value.
     /// </exception>
-    /// <example>
-    /// <code><![CDATA[
-    /// DockGroupOrientation orientation = DockGroupOrientation.Horizontal;
-    /// string symbol = orientation.ToSymbol();
-    /// // symbol is "↔"
-    /// ]]></code>
-    /// </example>
     /// <remarks>
     /// <para>
     /// The method returns the following symbols for each <see cref="DockGroupOrientation"/>:
@@ -66,13 +59,6 @@ public static class DockGroupOrientationExtensions
     /// <exception cref="InvalidEnumArgumentException">
     /// Thrown when the <paramref name="orientation"/> is not a valid <see cref="DockGroupOrientation"/> value.
     /// </exception>
-    /// <example>
-    /// <code><![CDATA[
-    /// DockGroupOrientation orientation = DockGroupOrientation.Horizontal;
-    /// FlowDirection flowDirection = orientation.ToFlowDirection();
-    /// // flowDirection is FlowDirection.LeftToRight
-    /// ]]></code>
-    /// </example>
     /// <remarks>
     /// <para>
     /// The method returns the following <see cref="FlowDirection"/> for each <see cref="DockGroupOrientation"/>:

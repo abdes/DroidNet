@@ -33,8 +33,7 @@ internal static class CompositionTargetHelper
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "we propagate all exceptions through `taskCompletionSource.SetException`")]
     public static Task<bool> ExecuteAfterCompositionRenderingAsync(Action action, TaskCreationOptions? options = null)
     {
-        var taskCompletionSource = options.HasValue ? new TaskCompletionSource<bool>(options.Value)
-            : new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var taskCompletionSource = new TaskCompletionSource<bool>(options ?? TaskCreationOptions.RunContinuationsAsynchronously);
 
         try
         {

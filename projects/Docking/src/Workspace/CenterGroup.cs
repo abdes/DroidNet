@@ -20,9 +20,7 @@ internal sealed partial class CenterGroup(IDocker docker)
     public override bool StretchToFill
     {
         get => true;
-        internal set
-            => throw new InvalidOperationException(
-                $"a {nameof(CenterGroup)} should always have the layout property {nameof(this.StretchToFill)} `true`");
+        internal set => throw new InvalidOperationException($"a {nameof(CenterGroup)} always stretches to fill");
     }
 
     /// <inheritdoc/>
@@ -56,15 +54,9 @@ internal sealed partial class CenterGroup(IDocker docker)
     /// <summary>Removes, and <b>disposes of</b>, all docks in this <see cref="CenterGroup" />.</summary>
     protected override void ClearDocks()
     {
-        // LayoutDockGroup owns the docks and should dispose of them.
         foreach (var dock in this.Docks)
         {
-            dock.AsDock().Group = null;
-
-            if (dock is IDisposable resource)
-            {
-                resource.Dispose();
-            }
+            dock.Dispose();
         }
 
         base.ClearDocks();

@@ -13,15 +13,6 @@ namespace DroidNet.Docking.Workspace;
 /// </remarks>
 /// <param name="docker">The docker that manages this edge group.</param>
 /// <param name="orientation">The orientation of the edge group.</param>
-/// <example>
-/// <para>
-/// <strong>Example Usage:</strong>
-/// <code><![CDATA[
-/// IDocker docker = ...;
-/// var edgeGroup = new EdgeGroup(docker, DockGroupOrientation.Vertical);
-/// ]]></code>
-/// </para>
-/// </example>
 internal sealed class EdgeGroup(IDocker docker, DockGroupOrientation orientation) : LayoutGroup(docker, orientation)
 {
     /// <inheritdoc/>
@@ -32,7 +23,6 @@ internal sealed class EdgeGroup(IDocker docker, DockGroupOrientation orientation
     public override DockGroupOrientation Orientation
     {
         get => base.Orientation;
-        internal set => throw new InvalidOperationException(
-            $"orientation of an {nameof(EdgeGroup)} can only be set at creation");
+        internal set => throw new InvalidOperationException($"the orientation of an {nameof(EdgeGroup)} is only set at creation");
     }
 }

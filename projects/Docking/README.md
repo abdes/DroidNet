@@ -1,88 +1,106 @@
-# Docking Framework for .NET/WinUI Applications
+# Docking
 
-This project is a docking framework for .NET/WinUI applications that provides a flexible and feature-rich system for managing dockable panels.
+Docking arranges the panels of a WinUI 3 application around its document, as
+development tools and image editors do. Panels stand at the edges, beside and
+above each other, or share a place as tabs. Whoever uses the application drags
+tabs, moves docks by pointing at a place and choosing a side, lets panels float,
+minimizes them to an edge and closes them. It is for applications with one
+document area and several tools around it.
 
-This framework provides a comprehensive solution for applications requiring sophisticated window management and docking capabilities, similar to what you might find in IDEs or professional applications.
+## Use it
 
-## Features
+A `Docker` holds the arrangement, and a `DockingHost` is the place where it is
+shown. This one shows it in a control of the application. It has a document in
+the middle, a panel on the left, and one below it that starts minimized:
 
-### Docking Management
+```csharp
+var docker = new Docker(new FixedDockingHost(content => this.WorkspaceContent = content));
+docker.Dock(docker.CreateDock<CenterDock>(), new Anchor(AnchorPosition.Center));
 
-- Managed through the `Docker` class
-- Supports multiple docking positions and orientations
-- Tree-based layout management system
-- Flexible docking operations (dock, undock, float, minimize)
+docker.Dock(MakeDock("Files"), new AnchorLeft());
+docker.Dock(MakeDock("Output"), new AnchorBottom(), minimized: true);
 
-### Dockable Panels
+ToolDock MakeDock(string id)
+{
+    var panel = docker.CreateDockable<Dockable>(id);
+    panel.ViewModel = viewModels[id];
+    panel.PreferredWidth = new Width(300);
 
-- Two main types:
-  - `CenterDock` - For main application content
-  - `ToolDock` - For tool windows/panels
-- Support for multiple dockable items within a single dock
-- Tab-based interface for multiple items
+    var dock = docker.CreateDock<ToolDock>();
+    dock.AdoptDockable(panel);
+    return dock;
+}
+```
 
-### Layout Features
+A layout engine turns the arrangement into controls. Build it again whenever the
+arrangement changes. A new size alone needs no new layout:
 
-- Resizable panels using `ResizableVectorGrid`
-- Grid-based flow layout system
-- Support for both horizontal and vertical orientations
-- Stretch-to-fill capability
+```csharp
+var layout = new GridFlowLayout(new DockViewFactory(resolver));
+Show();
+docker.LayoutChanged += (_, args) =>
+{
+    if (args.Reason is LayoutChangeReason.Docking)
+    {
+        Show();
+    }
+};
 
-### UI Components
+void Show()
+{
+    docker.Layout(layout);
+}
+```
 
-- `DockPanel` - Main docking panel control
-- `DockTray` - For minimized panels
-- Custom styled buttons and controls
+`DockViewFactory` is yours: it implements `IDockViewFactory` and gives a view
+for each dock, your own for the `CenterDock` and a `DockPanel` for the others.
 
-## Architecture
+The controls need their styles. Merge them into the resources of the
+application:
 
-### MVVM Pattern
+```xml
+<ResourceDictionary Source="ms-appx:///DroidNet.Docking/Themes/Generic.xaml" />
+```
 
-- View models for panels (`DockPanelViewModel`)
-- Observable collections for dockable items
-- Command-based interactions
+They have the colors of the docks too. When your view of the document uses
+`DockContentBrush`, `DockOutlineBrush` and `DockCornerRadius`, it looks as if it
+belonged to them.
 
-### Core Interfaces
+The [demo application](samples/DemoApp) is this example in full. Open
+`Docking.sln` and run it.
 
-- `IDock` - Dockable panel interface
-- `IDockable` - Dockable item interface
-- `IDocker` - Main docking manager interface
+## How it works
 
-All docking state belongs to one `IDocker`: each docker creates and finds its
-own docks and dockables (`FindDockable`, `Dockables`), numbers its own docks
-and runs its own docking maneuver, so only its own dock panels offer targets.
-Nothing is process-wide, so two dockers, for example the workspaces of two
-windows, can use the same dockable ids.
+| Type             | Is                                                                           |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `Dockable`       | A panel: an id, a title, a view model and the size it prefers                |
+| `ToolDock`       | A place for one panel, or for several as tabs                                |
+| `CenterDock`     | The place of the document. It cannot be closed, minimized or moved           |
+| `Anchor`         | Where to dock: an edge, a side of another panel, or `With` it, as a tab      |
+| `Docker`         | The arrangement, and every operation on it                                   |
+| `GridFlowLayout` | The controls: grids inside grids, with splitters between the docks           |
+| `IDockingHost`   | The place where docks are shown: a window, or a panel of another application |
 
-### Layout Management
+- **All state belongs to one `Docker`.** It makes and finds its docks and
+  panels, and only its own panels offer choices while one is moved. Two windows
+  can have a `Docker` each, with panels of the same ids.
+- **The arrangement is a tree.** The document is in the center, the edges are
+  around it, and docks stand in rows and columns on the edges. `Docker` removes
+  what is empty and merges what became simple.
+- **A panel keeps its place** while it is minimized, floating or closed.
+  `docker.Show(panel)` brings it back there, also when it was closed and made
+  again with the same id.
+- **A panel keeps its view** in every dock and every host. Closing the panel
+  releases it.
+- **The arrangement can be saved.** `DescribeLayout` gives plain data, and
+  `RestoreLayoutAsync` brings it back.
+- **Sizes** are those of WinUI's grids: pixels, `auto`, or a share such as `2*`.
+  The document takes what is left.
 
-- Tree-based layout structure
-- Binary tree nodes for layout management
-- Support for complex docking arrangements
+## Where to go next
 
-## Operations
-
-### Panel Operations
-
-- Docking/Undocking
-- Floating windows
-- Minimizing/Restoring
-- Resizing
-- Tab management
-
-### Layout Control
-
-- Dynamic layout updates
-- Automatic layout optimization
-- Layout persistence support
-
-### View Management
-
-- Active view tracking
-- View state management
-- Multiple view support within docks
-- One view per dockable: a `DockPanel` converts each dockable's view model
-  once and keeps that view while the dockable stays in its dock, so switching
-  tabs moves the same view out of and back into the visual tree. Closing a
-  dockable, or moving it to another dock, releases its view
-  (`DroidNet.Mvvm.HostedViews`)
+- [The design](docs/design.md) says what people can do with panels, why sides
+  are chosen and tabs are dragged, and what a host has to do.
+- [The mockup](docs/mockups/docking.html) lets you try all of it in a browser.
+- [Aura.Docking](../Aura/Docking/README.md) has the host for windows: with it,
+  tabs are dragged and panels float. `FixedDockingHost` does neither.

@@ -27,9 +27,6 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
     /// <summary>
     /// Gets or sets the value stored in this node.
     /// </summary>
-    /// <value>
-    /// The value of type <typeparamref name="T"/> stored in this node.
-    /// </value>
     public T Value { get; protected set; } = storedValue;
 
     /// <summary>
@@ -40,7 +37,8 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
     /// </value>
     public virtual BinaryTreeNode<T>? Left
     {
-        get => this.left;
+        get
+            => this.left;
 
         // Property setter should be used for automatic management of parent relationship.
         protected set
@@ -64,7 +62,8 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
     /// </value>
     public virtual BinaryTreeNode<T>? Right
     {
-        get => this.right;
+        get
+            => this.right;
 
         // Property setter should be used for automatic management of parent relationship.
         protected set
@@ -99,9 +98,6 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
     /// <summary>
     /// Gets a value indicating whether the node is a leaf node (has no children).
     /// </summary>
-    /// <value>
-    /// <see langword="true"/> if the node is a leaf node; otherwise, <see langword="false"/>.
-    /// </value>
     public bool IsLeaf => this.Left is null && this.Right is null;
 
     /// <summary>
@@ -144,18 +140,6 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
     /// <param name="indentChar">The character used to indent children relative to their parent. Default is <c>' '</c>.</param>
     /// <param name="indentSize">The number of indent characters to use per indentation level. Default is <c>3</c>.</param>
     /// <param name="initialIndentLevel">Can be used to specify an initial indentation for the dumped info.</param>
-    /// <remarks>
-    /// This method recursively dumps the contents of the tree to the Debug output, starting from this node.
-    /// <para>
-    /// <strong>Example Usage:</strong>
-    /// <code><![CDATA[
-    /// var rootNode = new BinaryTreeNode<int>(1);
-    /// rootNode.Left = new BinaryTreeNode<int>(2);
-    /// rootNode.Right = new BinaryTreeNode<int>(3);
-    /// rootNode.Dump();
-    /// ]]></code>
-    /// </para>
-    /// </remarks>
     public void Dump(
         char indentChar = ' ',
         int indentSize = 3,
@@ -164,9 +148,7 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    /// Disposes of the left and right child if they are not <see langword="null" />.
-    /// Does <b>not</b> dispose of the stored value
-    /// in <see cref="Value" />.
+    /// Disposes of the <see cref="Value" />, if it can be disposed of, and of the left and right child.
     /// </remarks>
     public void Dispose()
     {
@@ -190,9 +172,6 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
     /// <summary>
     /// Swaps the left and right child nodes.
     /// </summary>
-    /// <remarks>
-    /// This method swaps the left and right child nodes without using the property setters to avoid messing up the parent association.
-    /// </remarks>
     protected void SwapLeftAndRight() =>
         /*
          * Swap the left and right child. DO NOT use property setter here
@@ -207,7 +186,7 @@ internal partial class BinaryTreeNode<T>(T storedValue) : IDisposable
             return;
         }
 
-        var indent = new string(indentChar, indentLevel * indentSize); // 2 spaces per indent level
+        var indent = new string(indentChar, indentLevel * indentSize);
         Debug.WriteLine($"{indent}{node.Value}");
         DumpRecursive(node.Left, indentLevel + 1, indentChar, indentSize);
         DumpRecursive(node.Right, indentLevel + 1, indentChar, indentSize);

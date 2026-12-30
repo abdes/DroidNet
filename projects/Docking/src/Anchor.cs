@@ -23,9 +23,6 @@ public partial class Anchor : IDisposable
     /// <summary>Keep track of when this object was disposed of.</summary>
     private bool isDisposed;
 
-    /// <summary>The dockable relative to which the anchor is positioned.</summary>
-    private IDockable? dockable;
-
     /// <summary>Initializes a new instance of the <see cref="Anchor" /> class.</summary>
     /// <param name="position">The position of the anchor.</param>
     /// <param name="relativeTo">The dockable object to which this anchor is relative.</param>
@@ -41,7 +38,7 @@ public partial class Anchor : IDisposable
     /// <summary>Gets the dockable object to which this anchor is relative.</summary>
     public IDockable? RelativeTo
     {
-        get => this.dockable;
+        get;
         private set
         {
             /*
@@ -51,12 +48,12 @@ public partial class Anchor : IDisposable
              */
 
             // Unsubscribe
-            this.dockable?.OnDisposed -= this.OnDockableDisposed;
+            field?.OnDisposed -= this.OnDockableDisposed;
 
-            this.dockable = value;
+            field = value;
 
             // Subscribe
-            this.dockable?.OnDisposed += this.OnDockableDisposed;
+            field?.OnDisposed += this.OnDockableDisposed;
         }
     }
 
@@ -69,7 +66,7 @@ public partial class Anchor : IDisposable
 
     /// <inheritdoc/>
     public override string ToString()
-        => $"{this.Position} {(this.dockable == null ? "Edge" : $"of `{this.dockable.Id}` in dock `{this.dockable.Owner}`")}";
+        => $"{this.Position} {(this.RelativeTo == null ? "Edge" : $"of `{this.RelativeTo.Id}` in dock `{this.RelativeTo.Owner}`")}";
 
     /// <summary>
     /// Releases the unmanaged resources used by the <see cref="Anchor" /> and optionally releases
@@ -112,35 +109,13 @@ public partial class Anchor : IDisposable
         var newAnchor = this.RelativeTo.Owner?.Anchor;
         if (newAnchor != null)
         {
-            // $"My anchor dockable was disposed of, anchoring myself {newAnchor.Position} relative to {newAnchor.RelativeTo?.ToString() ?? "root"}"
             this.Position = newAnchor.Position;
             this.RelativeTo = newAnchor.RelativeTo;
         }
         else
         {
-            // $"My anchor dockable was disposed of, new anchor is null! Anchoring myself {nameof(AnchorPosition.Left)} relative to root"
             this.Position = AnchorPosition.Left;
             this.RelativeTo = null;
         }
     }
 }
-
-#pragma warning disable SA1402 // File may only contain a single type
-
-/// <summary>Represents an anchor point on the left side of a dockable object or workspace.</summary>
-/// <param name="relativeTo">The dockable object to which this anchor is relative.</param>
-public partial class AnchorLeft(IDockable? relativeTo = null) : Anchor(AnchorPosition.Left, relativeTo);
-
-/// <summary>Represents an anchor point on the right side of a dockable object or workspace.</summary>
-/// <param name="relativeTo">The dockable object to which this anchor is relative.</param>
-public partial class AnchorRight(IDockable? relativeTo = null) : Anchor(AnchorPosition.Right, relativeTo);
-
-/// <summary>Represents an anchor point on the top side of a dockable object or workspace.</summary>
-/// <param name="relativeTo">The dockable object to which this anchor is relative.</param>
-public partial class AnchorTop(IDockable? relativeTo = null) : Anchor(AnchorPosition.Top, relativeTo);
-
-/// <summary>Represents an anchor point on the bottom side of a dockable object or workspace.</summary>
-/// <param name="relativeTo">The dockable object to which this anchor is relative.</param>
-public partial class AnchorBottom(IDockable? relativeTo = null) : Anchor(AnchorPosition.Bottom, relativeTo);
-
-#pragma warning restore SA1402 // File may only contain a single type

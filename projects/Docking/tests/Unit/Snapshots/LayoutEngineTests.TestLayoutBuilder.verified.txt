@@ -311,6 +311,7 @@
             ]
           },
           {
+            Position: Bottom,
             Orientation: Horizontal,
             Docks: [
               {

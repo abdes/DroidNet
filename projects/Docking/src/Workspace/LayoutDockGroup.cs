@@ -36,41 +36,21 @@ internal sealed partial class LayoutDockGroup(
         }
 
         // LayoutDockGroup owns the docks and should dispose of them.
-        this.ClearDocks(dispose: true);
+        foreach (var dock in this.Docks)
+        {
+            dock.Dispose();
+        }
+
+        this.ClearDocks();
 
         this.disposed = true;
         GC.SuppressFinalize(this);
     }
 
     /// <summary>
-    /// Clears all docks from this group, optionally disposing of them.
-    /// </summary>
-    /// <param name="dispose">
-    /// <see langword="true"/> to dispose of the docks; otherwise, <see langword="false"/>.
-    /// </param>
-    internal void ClearDocks(bool dispose)
-    {
-        if (dispose)
-        {
-            foreach (var dock in this.Docks)
-            {
-                if (dock is IDisposable resource)
-                {
-                    resource.Dispose();
-                }
-            }
-        }
-
-        this.ClearDocks();
-    }
-
-    /// <summary>
     /// Migrates all docks from this group to another <see cref="LayoutDockGroup"/>.
     /// </summary>
     /// <param name="toGroup">The target group to which the docks will be migrated.</param>
-    /// <remarks>
-    /// This method moves all docks from the current group to the specified target group, ensuring that the docks are properly managed within the new group.
-    /// </remarks>
     internal void MigrateDocks(LayoutDockGroup toGroup)
     {
         foreach (var dock in this.Docks)
@@ -78,15 +58,9 @@ internal sealed partial class LayoutDockGroup(
             toGroup.AddDock(dock);
         }
 
-        this.ClearDocks(dispose: false);
+        this.ClearDocks();
     }
-}
 
-/// <summary>
-/// Dock management mix-in for the <see cref="LayoutDockGroup" /> class.
-/// </summary>
-internal partial class LayoutDockGroup
-{
     /// <summary>Adds a dock to the group at the last position. Use the version with <see cref="Anchor" /> to position the dock
     /// relatively to an existing dock in the group.</summary>
     /// <param name="dock">The dock to be added to this group.</param>
@@ -102,13 +76,12 @@ internal partial class LayoutDockGroup
     internal override void AddDock(IDock dock, Anchor anchor)
     {
         // Check that the anchor dock belongs to this group.
-        var anchorDockId = anchor.RelativeTo?.Owner?.Id ?? throw new ArgumentException(
+        var anchorPanelId = anchor.RelativeTo?.Id ?? throw new ArgumentException(
             $"invalid anchor for relative docking: {anchor}",
             nameof(anchor));
-
-        var relativeTo = this.Docks.FirstOrDefault(d => d.Id.Equals(anchorDockId)) ??
+        var relativeTo = this.Docks.FirstOrDefault(d => d.AsDock().Places.Contains(anchorPanelId, StringComparer.Ordinal)) ??
                          throw new ArgumentException(
-                             $"dock with id={anchorDockId} does not belong to me: {this}",
+                             $"no dock of mine has the place of `{anchorPanelId}`: {this}",
                              nameof(anchor));
 
         // If the group is empty or has a single item, its orientation can still be redefined. We determine the required
@@ -131,7 +104,7 @@ internal partial class LayoutDockGroup
         {
             var relativeToPosition = this.Docks.IndexOf(relativeTo);
             insertPosition = anchor.Position is AnchorPosition.Left or AnchorPosition.Top
-                ? int.Max(0, relativeToPosition - 1)
+                ? relativeToPosition
                 : relativeToPosition + 1;
         }
 
@@ -190,7 +163,7 @@ internal partial class LayoutDockGroup
     /// This method splits the current group into multiple sub-groups based on the specified dock and
     /// orientation. It ensures that the docks are properly managed within the new sub-groups.
     /// </remarks>
-    internal (LayoutDockGroup? beforeGroup, LayoutDockGroup hostGroup, LayoutDockGroup? afterGroup) Split(
+    internal (LayoutDockGroup? Before, LayoutDockGroup Host, LayoutDockGroup? After) Split(
         IDock? relativeTo,
         DockGroupOrientation requiredOrientation)
     {
@@ -203,41 +176,25 @@ internal partial class LayoutDockGroup
                 nameof(relativeTo));
         }
 
-        var before = items[..relativeToIndex];
-        var relativeItem = items[relativeToIndex];
-        var after = items[(relativeToIndex + 1)..];
-
         var hostGroup = new LayoutDockGroup(this.Docker, requiredOrientation);
-        hostGroup.AddDock(relativeItem);
-
-        var beforeGroup = before.Count != 0
-            ? new LayoutDockGroup(this.Docker, before.Count > 1 ? this.Orientation : DockGroupOrientation.Undetermined)
-            : null;
-        if (beforeGroup != null)
-        {
-            foreach (var item in before)
-            {
-                item.AsDock().Group = beforeGroup;
-                beforeGroup.AddDock(item);
-            }
-        }
-
-        var afterGroup = after.Count != 0
-            ? new LayoutDockGroup(this.Docker, after.Count > 1 ? this.Orientation : DockGroupOrientation.Undetermined)
-            : null;
-        if (afterGroup != null)
-        {
-            foreach (var item in after)
-            {
-                item.AsDock().Group = afterGroup;
-                afterGroup.AddDock(item);
-            }
-        }
+        hostGroup.AddDock(items[relativeToIndex]);
 
         // Do not dispose of the docks in this group as they have been reused
         // and moved around to form the split result.
-        this.ClearDocks(dispose: false);
+        this.ClearDocks();
 
-        return (beforeGroup, hostGroup, afterGroup);
+        return (GroupOf(items[..relativeToIndex]), hostGroup, GroupOf(items[(relativeToIndex + 1)..]));
+
+        LayoutDockGroup? GroupOf(List<IDock> docks)
+        {
+            if (docks.Count == 0)
+            {
+                return null;
+            }
+
+            var group = new LayoutDockGroup(this.Docker, docks.Count > 1 ? this.Orientation : DockGroupOrientation.Undetermined);
+            docks.ForEach(group.AddDock);
+            return group;
+        }
     }
 }

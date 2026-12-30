@@ -4,6 +4,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
+using DroidNet.Docking.Tests.Mocks;
 using DroidNet.Docking.Workspace;
 
 namespace DroidNet.Docking.Tests;
@@ -17,7 +18,7 @@ public class ToolDockTests
     public void CanCreate()
     {
         // Arrange / Act
-        using var docker = new Docker();
+        using var docker = new Docker(new TestDockingHost());
         using var dock = docker.CreateDock<ToolDock>();
 
         // Assert

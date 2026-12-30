@@ -2,7 +2,6 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -53,7 +52,7 @@ public abstract partial class Length
     {
         if (value != null && !GridLengthRegEx().IsMatch(value))
         {
-            throw new ArgumentException("length value {value} is not compatible with GridLength format", nameof(value));
+            throw new ArgumentException($"length value `{value}` is not compatible with GridLength format", nameof(value));
         }
 
         this.value = value;
@@ -79,6 +78,33 @@ public abstract partial class Length
     public bool IsNullOrEmpty => string.IsNullOrEmpty(this.value);
 
     /// <summary>
+    /// Gets a value indicating whether the length follows the content.
+    /// </summary>
+    internal bool IsAuto => string.Equals(this.value, "auto", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Gets a value indicating whether the length is a share of the available space.
+    /// </summary>
+    internal bool IsStar => this.value is [.., '*'];
+
+    /// <summary>
+    /// Gets a value indicating whether the length is a number of pixels.
+    /// </summary>
+    internal bool IsPixels => !this.IsNullOrEmpty && !this.IsAuto && !this.IsStar;
+
+    /// <summary>
+    /// Gets the number of pixels, or the weight of a share. Other lengths have no number.
+    /// </summary>
+    internal double Number
+    {
+        get
+        {
+            var number = this.IsStar ? this.value![..^1] : this.value!;
+            return number.Length == 0 ? 1 : double.Parse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>
     /// Implicitly convert the underlying value of a <see cref="Length" /> to a string.
     /// </summary>
     /// <param name="length">the length to be converted to a string.</param>
@@ -91,18 +117,17 @@ public abstract partial class Length
     /// Returns half of the length value.
     /// </summary>
     /// <returns>
-    /// A string representing half of the length value, or <see langword="null" /> if the
-    /// original value is <see langword="null" />.
+    /// A string representing half of the length value, or the original value when it is empty or `auto`.
     /// </returns>
     public string? Half()
     {
-        if (this.value is null)
+        // There is no half of a length that follows the content.
+        if (this.IsNullOrEmpty || this.IsAuto)
         {
-            return null;
+            return this.value;
         }
 
-        var (numericValue, isStar) = NumericValue(this.value);
-        return (numericValue / 2).ToString(CultureInfo.InvariantCulture) + (isStar ? "*" : string.Empty);
+        return (this.Number / 2).ToString("0.##", CultureInfo.InvariantCulture) + (this.IsStar ? "*" : string.Empty);
     }
 
     /// <inheritdoc />
@@ -120,48 +145,6 @@ public abstract partial class Length
     /// <inheritdoc />
     public override int GetHashCode() => this.value?.GetHashCode(StringComparison.Ordinal) ?? 0;
 
-    /// <summary>
-    /// Converts the underlying value of this <see cref="Length" /> instance to a debug string.
-    /// </summary>
-    /// <returns>
-    /// A string representation of the underlying value if it is not <see langword="null" />,
-    /// otherwise a question mark ("?").
-    /// </returns>
-    public virtual string ToDebugString() => this.value ?? "?";
-
-    [GeneratedRegex(@"^(auto|(\d+(\.\d+)?)?\*?)$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^(auto|([0-9]+(\.[0-9]+)?)?\*?)\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex GridLengthRegEx();
-
-    private static (double numericValue, bool isStar) NumericValue(string length)
-    {
-        Debug.Assert(length is not null, "cannot get numeric value of a length with a null value");
-
-        double numericValue;
-        var isStar = false;
-
-        if (length[^1] == '*')
-        {
-            length = length[..^1];
-            if (string.IsNullOrEmpty(length))
-            {
-                numericValue = 1;
-            }
-            else if (!double.TryParse(length, NumberStyles.Any, CultureInfo.InvariantCulture, out numericValue))
-            {
-                throw new ArgumentException(
-                    $"the length `{length}` does not contain a valid numeric value",
-                    nameof(length));
-            }
-
-            isStar = true;
-        }
-        else if (!double.TryParse(length, NumberStyles.Any, CultureInfo.InvariantCulture, out numericValue))
-        {
-            throw new ArgumentException(
-                $"the length `{length}` is not a valid absolute length",
-                nameof(length));
-        }
-
-        return (numericValue, isStar);
-    }
 }
