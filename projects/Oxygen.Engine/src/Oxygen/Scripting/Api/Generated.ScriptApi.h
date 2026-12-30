@@ -31,6 +31,8 @@ auto DescribeCoreMath()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeCoreParam()
   -> std::span<const BindingNamespaceDescription>;
+auto DescribeCoreReplay()
+  -> std::span<const BindingNamespaceDescription>;
 auto DescribeCoreScript()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeCoreTime()
@@ -46,6 +48,8 @@ auto DescribeInputMouse()
 auto DescribeSceneAppearance()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneCameras()
+  -> std::span<const BindingNamespaceDescription>;
+auto DescribeSceneGame()
   -> std::span<const BindingNamespaceDescription>;
 auto DescribeSceneLights()
   -> std::span<const BindingNamespaceDescription>;
@@ -73,6 +77,7 @@ inline constexpr auto kCoreAreas = std::to_array<BindingNamespace>({
   { "log", bridge::RegisterArea<DescribeCoreLog>, DescribeCoreLog },
   { "math", bridge::RegisterArea<DescribeCoreMath>, DescribeCoreMath },
   { "param", bridge::RegisterArea<DescribeCoreParam>, DescribeCoreParam },
+  { "replay", bridge::RegisterArea<DescribeCoreReplay>, DescribeCoreReplay },
   { "script", bridge::RegisterArea<DescribeCoreScript>, DescribeCoreScript },
   { "time", bridge::RegisterArea<DescribeCoreTime>, DescribeCoreTime },
   { "uuid", bridge::RegisterArea<DescribeCoreUuid>, DescribeCoreUuid },
@@ -89,6 +94,7 @@ inline constexpr auto kInputAreas = std::to_array<BindingNamespace>({
 inline constexpr auto kSceneAreas = std::to_array<BindingNamespace>({
   { "appearance", bridge::RegisterArea<DescribeSceneAppearance>, DescribeSceneAppearance },
   { "cameras", bridge::RegisterArea<DescribeSceneCameras>, DescribeSceneCameras },
+  { "game", bridge::RegisterArea<DescribeSceneGame>, DescribeSceneGame },
   { "lights", bridge::RegisterArea<DescribeSceneLights>, DescribeSceneLights },
   { "messages", bridge::RegisterArea<DescribeSceneMessages>, DescribeSceneMessages },
   { "nodes", bridge::RegisterArea<DescribeSceneNodes>, DescribeSceneNodes },

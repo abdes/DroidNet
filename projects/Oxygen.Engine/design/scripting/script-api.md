@@ -97,19 +97,21 @@ What they promise, for every function of `oxygen`:
 
 ### The areas
 
-| Table                               | What it is for                                              | Design                                           |
-| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------ |
-| `oxygen.script`, `oxygen.param`     | Declaring the script: what can be set, seen, told and heard | [What a script declares](script-declarations.md) |
-| `oxygen.scene`                      | Nodes, what is on them, and the sky                         | [Scripts and the scene](scene-scripting-api.md)  |
-| `oxygen.assets`                     | Materials and geometry                                      | [Scripts and content](content-scripting-api.md)  |
-| `oxygen.physics`                    | Bodies, characters, joints, questions                       | [Scripts and physics](physics-scripting-api.md)  |
-| `oxygen.events`                     | Being told by the engine                                    | [Events](script-events.md)                       |
-| `oxygen.input`                      | Keys and what they do                                       | [Scripts and input](input-scripting-api.md)      |
-| `oxygen.time`                       | Length of the frame, slow motion, pause                     | [Time](../engine/time.md)                        |
-| `oxygen.math`, `oxygen.conventions` | Rotations, matrices, and which way is up                    | [Below](#values)                                 |
-| `oxygen.log`                        | A line in the log and in the console                        |                                                  |
-| `oxygen.app`                        | Name and version of the game, and ending it                 |                                                  |
-| `oxygen.uuid`, `oxygen.hash`        | Identifiers, and numbers made from texts                    |                                                  |
+| Table                               | What it is for                                                                                                 | Design                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `oxygen.script`, `oxygen.param`     | Declaring the script: what can be set, seen, told and heard                                                    | [What a script declares](script-declarations.md) |
+| `oxygen.scene`                      | Nodes, what is on them, and the sky                                                                            | [Scripts and the scene](scene-scripting-api.md)  |
+| `oxygen.assets`                     | Materials and geometry                                                                                         | [Scripts and content](content-scripting-api.md)  |
+| `oxygen.physics`                    | Bodies, characters, joints, questions                                                                          | [Scripts and physics](physics-scripting-api.md)  |
+| `oxygen.events`                     | Being told by the engine                                                                                       | [Events](script-events.md)                       |
+| `oxygen.input`                      | Keys and what they do                                                                                          | [Scripts and input](input-scripting-api.md)      |
+| `oxygen.time`                       | Length of the frame, slow motion, pause                                                                        | [Time](../engine/time.md)                        |
+| `oxygen.math`, `oxygen.conventions` | Rotations, matrices, and which way is up                                                                       | [Below](#values)                                 |
+| `oxygen.log`                        | A line in the log and in the console                                                                           |                                                  |
+| `oxygen.app`                        | Name and version of the game, and ending it                                                                    |                                                  |
+| `oxygen.game`                       | The game over all its [levels](../runtime/player.md#levels): a level is won, and what it gives to the next one |                                                  |
+| `oxygen.replay`                     | [Watching the game again, and clips of it](../../src/Oxygen/Replay/README.md)                                  |                                                  |
+| `oxygen.uuid`, `oxygen.hash`        | Identifiers, and numbers made from texts                                                                       |                                                  |
 
 The function names are not listed in the designs. The
 [definitions](checking-scripts.md#the-definitions) hold them all, with their

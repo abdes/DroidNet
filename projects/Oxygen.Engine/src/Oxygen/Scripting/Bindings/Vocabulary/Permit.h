@@ -100,6 +100,14 @@ using Changing
   = Permit<core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation,
     core::PhaseId::kGameplay, core::PhaseId::kSceneMutation>;
 
+//! For the rules of a game.
+using Ruling
+  = Permit<core::PhaseId::kFixedSimulation, core::PhaseId::kFixedSceneMutation>;
+
+//! For what the rules of a game must not depend on.
+using Showing = Permit<core::PhaseId::kFrameStart, core::PhaseId::kGameplay,
+  core::PhaseId::kSceneMutation, core::PhaseId::kFrameEnd>;
+
 //! To make nodes, to remove them, and to hang them elsewhere.
 using ChangingTree
   = Permit<core::PhaseId::kFixedSceneMutation, core::PhaseId::kSceneMutation>;

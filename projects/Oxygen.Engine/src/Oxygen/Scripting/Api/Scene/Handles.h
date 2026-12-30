@@ -26,6 +26,7 @@
 #include <Oxygen/Scripting/Api/Input/Handles.h> // IWYU pragma: keep
 #include <Oxygen/Scripting/Api/Scene/AssetChoices.h>
 #include <Oxygen/Scripting/Api/Scene/Cameras.h>
+#include <Oxygen/Scripting/Api/Scene/Game.h>
 #include <Oxygen/Scripting/Api/Scene/Lights.h>
 #include <Oxygen/Scripting/Api/Scene/MessageBindings.h>
 #include <Oxygen/Scripting/Api/Scene/Messages.h>
@@ -318,6 +319,11 @@ private:
     params.Add(std::move(name), *std::move(given));
     return std::nullopt;
   }
+};
+
+template <> struct Handle<api::Game> : OwnedHandle<api::Game, kTagGame> {
+  static constexpr const char* kName = "Game";
+  static constexpr const char* kMetatable = "oxygen.game";
 };
 
 template <>

@@ -138,6 +138,8 @@ inline constexpr int kTagInputContext = 44;
 inline constexpr int kTagNodeScript = 45;
 inline constexpr int kTagNodeState = 46;
 inline constexpr int kTagOwnState = 47;
+inline constexpr int kTagReplay = 48;
+inline constexpr int kTagGame = 49;
 
 OXGN_SCRP_API auto SetActiveFrameContext(lua_State* state,
   observer_ptr<engine::FrameContext> frame_context) noexcept -> void;

@@ -22,6 +22,7 @@
 #include <Oxygen/Scripting/Api/Core/App.h>
 #include <Oxygen/Scripting/Api/Core/Events.h>
 #include <Oxygen/Scripting/Api/Core/Hash.h>
+#include <Oxygen/Scripting/Api/Core/Replay.h>
 #include <Oxygen/Scripting/Api/Core/Time.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Handle.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
@@ -142,6 +143,11 @@ struct Handle<api::events::EventConnection>
 template <> struct Handle<api::Time> : OwnedHandle<api::Time, kTagTime> {
   static constexpr const char* kName = "Time";
   static constexpr const char* kMetatable = "oxygen.time";
+};
+
+template <> struct Handle<api::Replay> : OwnedHandle<api::Replay, kTagReplay> {
+  static constexpr const char* kName = "Replay";
+  static constexpr const char* kMetatable = "oxygen.replay";
 };
 
 template <> struct Handle<api::App> : OwnedHandle<api::App, kTagApp> {
