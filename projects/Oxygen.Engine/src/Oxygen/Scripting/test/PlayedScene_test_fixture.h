@@ -23,7 +23,7 @@
 #include <Oxygen/Content/ResourceKey.h>
 #include <Oxygen/Content/test/Fakes/StubAssetLoader.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Data/Asset.h>
 #include <Oxygen/Data/AssetReferences.h>

@@ -59,10 +59,6 @@ restores the previous environment, exposure, camera pose and drone settings.
 
 ## Integration
 
-`SceneObserverSyncModule` publishes light/transform changes to scene observers
-after gameplay and before rendering. Without it, disabling the sun leaves stale
-atmosphere and IBL lighting.
-
 `AsyncScene` owns procedural content and animation. `MainModule` orchestrates
 frame phases and supplies a `CompositionView` to DemoModuleBase. The shared
 runtime owns HDR scene targets, tonemapped composition, GPU-safe target

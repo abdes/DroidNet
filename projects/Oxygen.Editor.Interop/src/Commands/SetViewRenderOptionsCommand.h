@@ -7,7 +7,7 @@
 #pragma once
 #pragma managed(push, off)
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 
 #include <EditorModule/EditorCommand.h>
 #include <EditorModule/EditorView.h>

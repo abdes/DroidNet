@@ -23,7 +23,6 @@
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RunHost.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Vortex/Renderer.h>
 
 namespace examples = oxygen::examples;
@@ -77,9 +76,6 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
       = [&](oxygen::AsyncEngine& engine, host::HostContext& context) -> void {
         host::RegisterRequiredModule(
           engine, std::make_unique<light_bench::MainModule>(context, preset));
-        host::RegisterRequiredModule(engine,
-          std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-            oxygen::engine::kSceneObserverSyncModulePriority));
         examples::RegisterDemoRenderer(engine, context)
           ->SetGroundGridConfig({ .enabled = false });
       },

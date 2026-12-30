@@ -44,7 +44,6 @@
 #include <Oxygen/Player/PlayerConfig.h>
 #include <Oxygen/Player/PlayerModule.h>
 #include <Oxygen/Player/Protocol/EventPublisher.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
@@ -171,9 +170,6 @@ auto MakeHostConfig(const player::PlayerConfig& player_config,
 auto RegisterModules(AsyncEngine& engine, host::HostContext& context,
   player::LaunchFile launch_file, std::string window_title) -> void
 {
-  host::RegisterRequiredModule(engine,
-    std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-      oxygen::engine::kSceneObserverSyncModulePriority));
   host::RegisterRequiredModule(engine,
     std::make_unique<oxygen::scripting::ScriptingModule>(
       oxygen::engine::kScriptingModulePriority));

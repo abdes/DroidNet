@@ -11,13 +11,11 @@
 #include <utility>
 
 #include <Oxygen/Base/Macros.h>
-#include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/Typed.h>
 #include <Oxygen/Scene/EditError.h>
 #include <Oxygen/Scene/Types/RuntimeScriptSlotId.h>
 
 namespace oxygen::scene {
-class ISceneObserver;
 class Scene;
 template <typename Derived, typename Owner> class SubInterfaceBase;
 } // namespace oxygen::scene
@@ -53,10 +51,7 @@ struct CreatedChange { };
 struct DestroyedChange { };
 struct ParentChange { };
 struct FlagsChange { };
-struct PlaceChange {
-  //! Who did it, when it need not be told.
-  observer_ptr<const ISceneObserver> writer;
-};
+struct PlaceChange { };
 struct TeleportChange { };
 struct LookChange { };
 struct EffectChange { };

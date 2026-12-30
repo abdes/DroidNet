@@ -16,7 +16,7 @@
 #include <lua.h>
 
 #include <Oxygen/Base/Result.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Conversion.h>
 #include <Oxygen/Scripting/Bindings/Bridge/Mistakes.h>
 #include <Oxygen/Scripting/Bindings/Bridge/StackValue.h>

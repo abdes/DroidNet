@@ -32,7 +32,7 @@
 #include <glm/trigonometric.hpp>
 
 #include <Oxygen/Core/EngineModule.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scene/Types/Flags.h>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/quaternion.hpp>

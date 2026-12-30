@@ -112,6 +112,15 @@ namespace {
     };
   }
 
+  //! Tells all who watch the scene what a phase has changed, before the next
+  //! one begins.
+  auto TellOfChanges(const FrameContext& context) -> void
+  {
+    if (const auto scene = context.GetScene(); scene != nullptr) {
+      scene->SyncObservers();
+    }
+  }
+
   //! Shows a phase to the profilers, and records how long it took when it goes
   //! out of scope.
   class PhaseTimer {
@@ -1196,10 +1205,9 @@ auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
     context->SetCurrentPhase(phase, EngineTagFactory::Get());
     co_await module_manager_->ExecutePhase(phase, context);
 
-    // What the phase has changed is known to all before the next one begins.
-    if (const auto scene = context->GetScene();
-      scene != nullptr && phase != PhaseId::kPhysicsStep) {
-      scene->SyncObservers();
+    // What the step has moved is told with the places in the world, below.
+    if (phase != PhaseId::kPhysicsStep) {
+      TellOfChanges(*context);
     }
   }
 
@@ -1207,8 +1215,8 @@ auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
     stage_timings, PhaseId::kTransformPropagation, GetPhysicalClock());
   if (const auto scene = context->GetScene(); scene != nullptr) {
     scene->Update();
-    scene->SyncObservers();
   }
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhaseGameplay(observer_ptr<FrameContext> context) -> co::Co<>
@@ -1222,6 +1230,7 @@ auto AsyncEngine::PhaseGameplay(observer_ptr<FrameContext> context) -> co::Co<>
 
   // Execute module gameplay logic first
   co_await module_manager_->ExecutePhase(PhaseId::kGameplay, context);
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhaseNetworkReconciliation(observer_ptr<FrameContext> context)
@@ -1290,6 +1299,7 @@ auto AsyncEngine::PhaseSceneMutation(observer_ptr<FrameContext> context)
 
   // Execute module scene mutations first
   co_await module_manager_->ExecutePhase(PhaseId::kSceneMutation, context);
+  TellOfChanges(*context);
 }
 
 auto AsyncEngine::PhaseTransforms(observer_ptr<FrameContext> context)

@@ -11,7 +11,7 @@
 #include <string>
 
 #include <EditorModule/EditorCommand.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 
 namespace oxygen::interop::module {
 

@@ -17,7 +17,7 @@
 #include <api_export.h>
 
 #include <Oxygen/Core/Constants.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/Atmosphere.h>
 #include <Oxygen/Core/Types/PostProcess.h>
 #include <Oxygen/Scene/ExposureSettings.h>

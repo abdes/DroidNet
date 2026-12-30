@@ -21,7 +21,7 @@
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Engine/test/HeadlessEngine.h>
 #include <Oxygen/Engine/test/TicksOfFrames.h>
@@ -33,7 +33,6 @@
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 
 namespace oxygen::engine {
 namespace {
@@ -211,8 +210,6 @@ namespace {
         observer_ptr { physics.get() }, observer_ptr { &headless },
         observer_ptr { &measurement }));
       headless.AddModule(std::move(physics));
-      headless.AddModule(std::make_unique<scenesync::SceneObserverSyncModule>(
-        kSceneObserverSyncModulePriority));
 
       const auto result = headless.Run(
         test::TickSchedule { ticks }.MakeConfig(kWarmUpTicks + kMeasuredTicks));

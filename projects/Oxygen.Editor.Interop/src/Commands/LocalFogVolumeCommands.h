@@ -11,7 +11,7 @@
 
 #include <Commands/PropertyKeys.h>
 #include <EditorModule/EditorCommand.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scene/Environment/LocalFogVolume.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>

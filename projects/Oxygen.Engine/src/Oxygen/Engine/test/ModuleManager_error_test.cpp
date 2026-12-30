@@ -15,7 +15,7 @@
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Engine/ModuleManager.h>
 #include <Oxygen/Engine/test/ModuleManager_helpers.h>
 #include <Oxygen/OxCo/Co.h>

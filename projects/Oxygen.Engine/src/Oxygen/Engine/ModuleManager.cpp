@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -69,6 +70,7 @@ using oxygen::core::ExecutionModel;
 using oxygen::core::kPhaseRegistry;
 using oxygen::core::PhaseId;
 using oxygen::core::PhaseIndex;
+using oxygen::core::PhaseTurns;
 using oxygen::engine::EngineModule;
 using oxygen::engine::FrameContext;
 using oxygen::engine::ModuleManager;
@@ -92,10 +94,6 @@ constexpr std::array kReservedPriorityBindings {
   ReservedPriorityBinding {
     .priority = oxygen::engine::kRuntimeMotionProducerModulePriority,
     .module_name = "RuntimeMotionProducerModule",
-  },
-  ReservedPriorityBinding {
-    .priority = oxygen::engine::kSceneObserverSyncModulePriority,
-    .module_name = "SceneObserverSyncModule",
   },
 };
 
@@ -778,6 +776,68 @@ auto ExecuteSynchronousPhase(const std::vector<EngineModule*>& list,
   co_return;
 }
 
+//! The turn of a module in a phase in which it may wait.
+auto TurnOf(EngineModule& module, const PhaseId phase,
+  const observer_ptr<FrameContext> ctx) -> oxygen::co::Co<>
+{
+  switch (phase) { // NOLINT(clang-diagnostic-switch-enum)
+  case PhaseId::kInput:
+    return module.OnInput(ctx);
+  case PhaseId::kFixedSimulation:
+    return module.OnFixedSimulation(ctx);
+  case PhaseId::kFixedSceneMutation:
+    return module.OnFixedSceneMutation(ctx);
+  case PhaseId::kPhysicsStep:
+    return module.OnPhysicsStep(ctx);
+  case PhaseId::kGameplay:
+    return module.OnGameplay(ctx);
+  case PhaseId::kSceneMutation:
+    return module.OnSceneMutation(ctx);
+  case PhaseId::kTransformPropagation:
+    return module.OnTransformPropagation(ctx);
+  case PhaseId::kPostParallel:
+    return module.OnPostParallel(ctx);
+  case PhaseId::kGuiUpdate:
+    return module.OnGuiUpdate(ctx);
+  case PhaseId::kPreRender:
+    return module.OnPreRender(ctx);
+  case PhaseId::kRender:
+    return module.OnRender(ctx);
+  case PhaseId::kCompositing:
+    return module.OnCompositing(ctx);
+  case PhaseId::kAsyncPoll:
+    return module.OnAsyncPoll(ctx);
+  default:
+    ABORT_F("Check consistency with ExecutePhase() implementation");
+  }
+}
+
+//! Gives the modules their turns one by one, in the order of their priorities.
+/*!
+ This is for phases in which the world is changed. A module has it for its whole
+ turn, also while it waits for a file: no other module finds it half changed.
+ The tasks of the engine go on meanwhile, such as loading.
+
+ So a module must not wait for something that another one does in the same
+ phase. It would wait for ever.
+*/
+auto TakeTurns(const std::vector<EngineModule*>& list, const PhaseId phase,
+  const observer_ptr<FrameContext> ctx) -> oxygen::co::Co<>
+{
+  constexpr auto kLongTurn = std::chrono::milliseconds { 100 };
+  for (auto* const module : list) {
+    const auto begin = std::chrono::steady_clock::now();
+    co_await RunHandlerImpl(TurnOf(*module, phase, ctx), module, ctx);
+    const auto taken = std::chrono::steady_clock::now() - begin;
+    if (taken > kLongTurn) {
+      LOG_F(INFO, "Module '{}' held up the frame for {} ms in {}",
+        module->GetName(),
+        std::chrono::duration_cast<std::chrono::milliseconds>(taken).count(),
+        kPhaseRegistry[PhaseIndex { phase }].Name());
+    }
+  }
+}
+
 auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
   PhaseId phase, observer_ptr<FrameContext> ctx) -> oxygen::co::Co<>
 {
@@ -839,60 +899,19 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
       static_cast<const void*>(list[i]));
   }
 
-  std::vector<oxygen::co::Co<>> tasks;
-  tasks.reserve(list.size());
-  for (auto* m : list) {
-    if (!m) {
-      continue;
-    }
-    switch (phase) { // NOLINT(clang-diagnostic-switch-enum)
-    case PhaseId::kInput:
-      tasks.emplace_back(RunHandlerImpl(m->OnInput(ctx), m, ctx));
-      break;
-    case PhaseId::kFixedSimulation:
-      tasks.emplace_back(RunHandlerImpl(m->OnFixedSimulation(ctx), m, ctx));
-      break;
-    case PhaseId::kFixedSceneMutation:
-      tasks.emplace_back(RunHandlerImpl(m->OnFixedSceneMutation(ctx), m, ctx));
-      break;
-    case PhaseId::kPhysicsStep:
-      tasks.emplace_back(RunHandlerImpl(m->OnPhysicsStep(ctx), m, ctx));
-      break;
-    case PhaseId::kGameplay:
-      tasks.emplace_back(RunHandlerImpl(m->OnGameplay(ctx), m, ctx));
-      break;
-    case PhaseId::kSceneMutation:
-      tasks.emplace_back(RunHandlerImpl(m->OnSceneMutation(ctx), m, ctx));
-      break;
-    case PhaseId::kTransformPropagation:
-      tasks.emplace_back(
-        RunHandlerImpl(m->OnTransformPropagation(ctx), m, ctx));
-      break;
-    case PhaseId::kPostParallel:
-      tasks.emplace_back(RunHandlerImpl(m->OnPostParallel(ctx), m, ctx));
-      break;
-    case PhaseId::kGuiUpdate:
-      tasks.emplace_back(RunHandlerImpl(m->OnGuiUpdate(ctx), m, ctx));
-      break;
-    case PhaseId::kPreRender:
-      tasks.emplace_back(RunHandlerImpl(m->OnPreRender(ctx), m, ctx));
-      break;
-    case PhaseId::kRender:
-      tasks.emplace_back(RunHandlerImpl(m->OnRender(ctx), m, ctx));
-      break;
-    case PhaseId::kCompositing:
-      tasks.emplace_back(RunHandlerImpl(m->OnCompositing(ctx), m, ctx));
-      break;
-    case PhaseId::kAsyncPoll:
-      tasks.emplace_back(RunHandlerImpl(m->OnAsyncPoll(ctx), m, ctx));
-      break;
-    default:
-      ABORT_F("Check consistency with ExecutePhase() implementation");
-    }
+  if (kPhaseRegistry[phase].turns == PhaseTurns::kOneByOne) {
+    co_await TakeTurns(list, phase, ctx);
+    co_return;
   }
 
+  // Side by side: the others go on while one of them waits.
+  std::vector<oxygen::co::Co<>> tasks;
+  tasks.reserve(list.size());
+  for (auto* const module : list) {
+    tasks.emplace_back(
+      RunHandlerImpl(TurnOf(*module, phase, ctx), module, ctx));
+  }
   if (!tasks.empty()) {
-    // Wait for all tasks to complete
     co_await oxygen::co::AllOf(std::move(tasks));
   }
   co_return;

@@ -104,5 +104,4 @@ target_link_libraries(
   PRIVATE
     oxygen::physicsmodule
     oxygen::scene
-    oxygen::scenesync
 )

@@ -144,7 +144,8 @@ auto Scene::PutInWorld(const NodeHandle& node, const Vec3& position,
     return detail::RefuseEdit(impl->GetName(), *refusal, nullptr);
   }
   if (result.GetChange()) {
-    NoteChange(node, *impl, detail::PlaceChange { .writer = writer });
+    NoteWhoDidIt();
+    RememberMove(node, *impl, writer);
   }
   return true;
 }

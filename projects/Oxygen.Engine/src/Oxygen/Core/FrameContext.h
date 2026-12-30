@@ -64,9 +64,9 @@
 #include <Oxygen/Composition/Named.h>
 #include <Oxygen/Composition/TypeErased.h>
 #include <Oxygen/Composition/Typed.h>
-#include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Core/EngineTag.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
+#include <Oxygen/Core/Time/Types.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/Scissors.h>
 #include <Oxygen/Core/Types/View.h>
@@ -79,6 +79,7 @@ class Scene;
 
 namespace oxygen {
 class Graphics;
+struct EngineConfig;
 namespace graphics {
   class Surface;
   class Framebuffer;

@@ -23,10 +23,11 @@
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/TypedObject.h>
+#include <Oxygen/Config/EngineConfig.h>
 #include <Oxygen/Core/Constants.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Time/SimulationClock.h>
 #include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/OxCo/Co.h>
@@ -39,7 +40,7 @@
 #include <Oxygen/PhysicsModule/ScenePhysics.h>
 #include <Oxygen/Scene/Scene.h>
 #include <Oxygen/Scene/SceneNode.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
+#include <Oxygen/Scene/Types/NodeHandle.h>
 #include <Oxygen/Testing/GTest.h>
 
 namespace {
@@ -316,8 +317,6 @@ protected:
         return Engine().GetSimulationClock();
       }));
     AddModule(std::move(physics));
-    AddModule(std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-      oxygen::engine::kSceneObserverSyncModulePriority));
 
     Run(TickSchedule { ticks }.MakeConfig(tick_count));
     // The modules leave before their scene does.
@@ -410,6 +409,104 @@ NOLINT_TEST_F(TickTest, SameTicksGiveTheSameGameAgain)
   // Assert
   EXPECT_EQ(first.hits_told, second.hits_told);
   EXPECT_EQ(FindFirstDifference(first, second), std::nullopt);
+}
+
+//! Moves a crate in gameplay and in scene mutation. At the beginning of each
+//! phase, it notes how many moves a listener has heard of.
+class CrateMover final : public EngineModule,
+                         public oxygen::scene::ISceneObserver {
+  OXYGEN_TYPED(CrateMover)
+
+public:
+  CrateMover(
+    const observer_ptr<Scene> scene, const observer_ptr<std::vector<int>> heard)
+    : scene_(scene)
+    , crate_(scene->CreateNode("crate"))
+    , heard_(heard)
+  {
+  }
+
+  [[nodiscard]] auto GetName() const noexcept -> std::string_view override
+  {
+    return "CrateMover";
+  }
+
+  [[nodiscard]] auto GetPriority() const noexcept -> ModulePriority override
+  {
+    return kRulesPriority;
+  }
+
+  [[nodiscard]] auto GetSupportedPhases() const noexcept
+    -> ModulePhaseMask override
+  {
+    return oxygen::engine::MakeModuleMask<PhaseId::kFrameStart,
+      PhaseId::kGameplay, PhaseId::kSceneMutation, PhaseId::kPublishViews>();
+  }
+
+  auto OnFrameStart(const observer_ptr<FrameContext> context) -> void override
+  {
+    context->SetScene(scene_);
+    CHECK_F(scene_->RegisterObserver(observer_ptr { this }));
+  }
+
+  auto OnGameplay(observer_ptr<FrameContext> /*context*/)
+    -> oxygen::co::Co<> override
+  {
+    heard_->push_back(moves_);
+    MoveTo(1.0F);
+    co_return;
+  }
+
+  auto OnSceneMutation(observer_ptr<FrameContext> /*context*/)
+    -> oxygen::co::Co<> override
+  {
+    heard_->push_back(moves_);
+    MoveTo(2.0F);
+    co_return;
+  }
+
+  auto OnPublishViews(observer_ptr<FrameContext> /*context*/)
+    -> oxygen::co::Co<> override
+  {
+    heard_->push_back(moves_);
+    co_return;
+  }
+
+  auto OnShutdown() noexcept -> void override
+  {
+    static_cast<void>(scene_->UnregisterObserver(observer_ptr { this }));
+  }
+
+  auto OnTransformChanged(const oxygen::scene::NodeHandle& /*node*/) noexcept
+    -> void override
+  {
+    ++moves_;
+  }
+
+private:
+  auto MoveTo(const float height) -> void
+  {
+    CHECK_F(crate_.GetTransform().SetLocalPosition({ 0.0F, 0.0F, height }));
+  }
+
+  observer_ptr<Scene> scene_;
+  SceneNode crate_;
+  observer_ptr<std::vector<int>> heard_;
+  int moves_ { 0 };
+};
+
+//! What a phase of the frame has changed is told before the next one begins.
+NOLINT_TEST_F(TickTest, ChangesOfAPhaseAreToldBeforeTheNextOne)
+{
+  const auto scene = std::make_shared<Scene>("yard");
+  std::vector<int> heard;
+  AddModule(std::make_unique<CrateMover>(
+    observer_ptr { scene.get() }, observer_ptr { &heard }));
+
+  Run(oxygen::EngineConfig { .frame_count = 1U });
+  DestroyEngine();
+
+  EXPECT_EQ(heard, (std::vector<int> { 0, 1, 2 }));
 }
 
 } // namespace

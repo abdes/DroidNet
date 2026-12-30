@@ -33,6 +33,5 @@ target_link_libraries(
     oxygen::physicsmodule
     oxygen::platform
     oxygen::scene
-    oxygen::scenesync
 )
 add_dependencies(Oxygen.Engine.Tick.Benchmarks oxygen-graphics-headless)

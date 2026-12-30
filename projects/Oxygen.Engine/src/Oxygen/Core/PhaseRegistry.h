@@ -12,6 +12,7 @@
 
 #include <Oxygen/Base/EnumIndexedArray.h>
 #include <Oxygen/Base/Macros.h>
+#include <Oxygen/Core/Phase.h>
 
 namespace oxygen::core {
 
@@ -53,65 +54,27 @@ enum class ExecutionModel : std::uint32_t {
   kEngineInternal = 4,
 };
 
-//! Ordered list of engine frame phases
-/*!
- Canonical, ordered list of engine frame phases. The numeric values are
- intentionally stable and must match the engine frame loop ordering. These
- enumerators are used for PhaseMask bit operations and indexing into the phase
- registry tables.
-
- @see PhaseDesc, kPhaseRegistry
-*/
-enum class PhaseId : std::uint32_t {
-  kFirst = 0,
-
-  kFrameStart = kFirst,
-  kInput = 1,
-  kNetworkReconciliation = 2,
-  kRandomSeedManagement = 3,
-  kFixedSimulation = 4,
-  kFixedSceneMutation = 5,
-  kPhysicsStep = 6,
-  kGameplay = 7,
-  kSceneMutation = 8,
-  kTransformPropagation = 9,
-  kPublishViews = 10,
-  kSnapshot = 11,
-  kParallelTasks = 12,
-  kPostParallel = 13,
-  kGuiUpdate = 14,
-  kPreRender = 15,
-  kRender = 16,
-  kCompositing = 17,
-  kPresent = 18,
-  kAsyncPoll = 19,
-  kBudgetAdapt = 20,
-  kFrameEnd = 21,
-  kDetachedServices = 22,
-
-  kCount = 23, // Must be last
+//! How often a phase runs.
+enum class PhaseRhythm : std::uint8_t {
+  //! Once in each tick, so none, one or several times in a frame.
+  kTick,
+  //! Once in each frame.
+  kFrame,
 };
-using PhaseIndex = EnumAsIndex<PhaseId>;
 
-//! Bitmask type for PhaseId values
-/*!
- PhaseMask is the compact integer type used for bitmask operations that
- represent sets of phases. It is intentionally a 32-bit unsigned type to allow
- efficient bit operations across the commonly-sized PhaseId enum.
-*/
-using PhaseMask = std::uint32_t;
-
-//! MakePhaseMask helper
-/*!
- Build a PhaseMask for a single PhaseId at compile time.
-
- @param id PhaseId enumerator to construct the mask for.
- @return PhaseMask with the bit for `id` set.
-*/
-constexpr auto MakePhaseMask(PhaseId id) noexcept
-{
-  return 1U << static_cast<std::underlying_type_t<PhaseId>>(id);
-}
+//! How the modules have their turns in a phase.
+enum class PhaseTurns : std::uint8_t {
+  //! The engine alone works in it.
+  kEngineOnly,
+  //! A module begins when the one before it is done, also when that one waits.
+  //! So
+  //! nobody finds the world half changed. A turn must not wait for something
+  //! that
+  //! another module does in the same phase.
+  kOneByOne,
+  //! While one module waits, the others go on. All of it is on one thread.
+  kSideBySide,
+};
 
 //! Barrier identifiers
 /*!
@@ -185,6 +148,8 @@ namespace detail {
  - `category`: ExecutionModel classification.
  - `thread_safe`: true when module handlers may run on worker threads.
  - `allowed_mutations`: AllowMutation bitflags describing allowed mutations.
+ - `rhythm`: whether it belongs to the tick or to the frame.
+ - `turns`: whether modules have their turns one by one or side by side.
 
  See also: `kPhaseRegistry`, `meta::PhaseCanMutate*` helpers.
 */
@@ -194,6 +159,9 @@ struct PhaseDesc {
   AllowMutation allowed_mutations;
   //! If true, modules are allowed to use multithreaded tasks during this phase.
   bool thread_safe;
+  PhaseRhythm rhythm;
+  //! The module manager gives the turns by this.
+  PhaseTurns turns;
 
   //! True when this phase uses barriered concurrency (Category B) and
   //! handlers are implemented as awaitable coroutines.
@@ -542,60 +510,80 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .category = ExecutionModel::kSynchronousOrdered,
     .allowed_mutations = AllowMutation::kEngineState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kInput,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kNetworkReconciliation,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kEngineOnly,
   },
   PhaseDesc {
     .id = PhaseId::kRandomSeedManagement,
     .category = ExecutionModel::kEngineInternal,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kEngineOnly,
   },
   PhaseDesc {
     .id = PhaseId::kFixedSimulation,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kTick,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kFixedSceneMutation,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kTick,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kPhysicsStep,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kTick,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kGameplay,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kSceneMutation,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kTransformPropagation,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kPublishViews,
@@ -603,24 +591,32 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .allowed_mutations
     = AllowMutation::kFrameState | AllowMutation::kEngineState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kSnapshot,
     .category = ExecutionModel::kEngineInternal,
     .allowed_mutations = AllowMutation::kFrameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kParallelTasks,
     .category = ExecutionModel::kDeferredPipelines,
     .allowed_mutations = AllowMutation::kNone,
     .thread_safe = true,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kSideBySide,
   },
   PhaseDesc {
     .id = PhaseId::kPostParallel,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState | AllowMutation::kFrameState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kSideBySide,
   },
   PhaseDesc {
     .id = PhaseId::kGuiUpdate,
@@ -628,6 +624,8 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .allowed_mutations
     = AllowMutation::kFrameState | AllowMutation::kEngineState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kSideBySide,
   },
   PhaseDesc {
     .id = PhaseId::kPreRender,
@@ -635,6 +633,8 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .allowed_mutations
     = AllowMutation::kFrameState | AllowMutation::kEngineState,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kSideBySide,
   },
   PhaseDesc {
     .id = PhaseId::kRender,
@@ -642,42 +642,56 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .allowed_mutations
     = AllowMutation::kFrameState | AllowMutation::kEngineState,
     .thread_safe = true,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kSideBySide,
   },
   PhaseDesc {
     .id = PhaseId::kCompositing,
     .category = ExecutionModel::kSynchronousOrdered,
     .allowed_mutations = AllowMutation::kFrameState,
     .thread_safe = true,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kPresent,
     .category = ExecutionModel::kEngineInternal,
     .allowed_mutations = AllowMutation::kNone,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kEngineOnly,
   },
   PhaseDesc {
     .id = PhaseId::kAsyncPoll,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kEngineState,
     .thread_safe = true,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kSideBySide,
   },
   PhaseDesc {
     .id = PhaseId::kBudgetAdapt,
     .category = ExecutionModel::kEngineInternal,
     .allowed_mutations = AllowMutation::kNone,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kEngineOnly,
   },
   PhaseDesc {
     .id = PhaseId::kFrameEnd,
     .category = ExecutionModel::kSynchronousOrdered,
     .allowed_mutations = AllowMutation::kNone,
     .thread_safe = false,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kOneByOne,
   },
   PhaseDesc {
     .id = PhaseId::kDetachedServices,
     .category = ExecutionModel::kDetached,
     .allowed_mutations = AllowMutation::kNone,
     .thread_safe = true,
+    .rhythm = PhaseRhythm::kFrame,
+    .turns = PhaseTurns::kEngineOnly,
   },
 };
 

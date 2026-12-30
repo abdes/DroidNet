@@ -85,9 +85,8 @@ maintainer has decided how it goes on.
 | What comes from outside has the number of its tick, and actions have their player. An engine without an input system runs | New                                                  |
 
 **What it deletes:** `SceneObserverSyncModule`, the turn of physics in
-`kSceneMutation`, `ConsumeSceneEvents`, the special case for the renderer in
-`kPreRender`, the execution classes and `thread_safe`. The renderer no longer
-computes places.
+`kSceneMutation`, `ConsumeSceneEvents` and the special case for the renderer in
+`kPreRender`. The renderer no longer computes places.
 
 **Tests:** S3, S5 to S8, S10 to S13 and S16 to S18 of the proof. Tests that
 check the numbers of the phases, and when physics writes, change with it.

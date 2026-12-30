@@ -5,6 +5,8 @@
 //===----------------------------------------------------------------------===//
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <ranges>
 #include <string>
@@ -13,12 +15,15 @@
 #include <vector>
 
 #include <Oxygen/Base/ObserverPtr.h>
+#include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/EngineModule.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Engine/ModuleManager.h>
 #include <Oxygen/Engine/test/ModuleManager_helpers.h>
 #include <Oxygen/OxCo/Co.h>
+#include <Oxygen/OxCo/Event.h>
+#include <Oxygen/OxCo/Nursery.h>
 #include <Oxygen/OxCo/Run.h>
 #include <Oxygen/OxCo/test/Utils/TestEventLoop.h>
 #include <Oxygen/Profiling/CpuScopeObserver.h>
@@ -42,6 +47,8 @@ using oxygen::engine::test::AsyncModule;
 using oxygen::engine::test::DummyModule;
 using oxygen::engine::test::InitModule;
 using oxygen::engine::test::SyncModule;
+
+using namespace std::chrono_literals;
 
 // Test fixture that owns a ModuleManager and provides helpers built on the
 // public ModuleManager API. This demonstrates how tests can derive filtered
@@ -323,9 +330,111 @@ NOLINT_TEST_F(ModuleManagerBasicTest, SyncPhaseExecution_OrderedByPriority)
   EXPECT_EQ(p2->calls.front(), "OnFrameStart");
 }
 
+//! Notes when its turns begin and end, and waits in between.
+class WaitingModule final : public EngineModule {
+  OXYGEN_TYPED(WaitingModule)
+
+public:
+  WaitingModule(std::string name, const uint32_t priority,
+    const observer_ptr<std::vector<std::string>> notes)
+    : name_(std::move(name))
+    , priority_(priority)
+    , notes_(notes)
+  {
+  }
+
+  [[nodiscard]] auto GetName() const noexcept -> std::string_view override
+  {
+    return name_;
+  }
+  [[nodiscard]] auto GetPriority() const noexcept -> ModulePriority override
+  {
+    return ModulePriority { priority_ };
+  }
+  [[nodiscard]] auto GetSupportedPhases() const noexcept
+    -> ModulePhaseMask override
+  {
+    return MakeModuleMask<PhaseId::kSceneMutation, PhaseId::kGuiUpdate>();
+  }
+
+  auto OnSceneMutation(observer_ptr<FrameContext> /*context*/) -> Co<> override
+  {
+    return Work();
+  }
+  auto OnGuiUpdate(observer_ptr<FrameContext> /*context*/) -> Co<> override
+  {
+    return Work();
+  }
+
+  //! What it waits for.
+  oxygen::co::Event is_loaded;
+
+private:
+  auto Work() -> Co<>
+  {
+    notes_->push_back(name_ + " begins");
+    co_await is_loaded;
+    notes_->push_back(name_ + " ends");
+  }
+
+  std::string name_;
+  uint32_t priority_;
+  observer_ptr<std::vector<std::string>> notes_;
+};
+
+//! What two modules note in a phase, when the file of the second is there
+//! before that of the first.
+auto PlayTurns(const PhaseId phase) -> std::vector<std::string>
+{
+  std::vector<std::string> notes;
+  ModuleManager manager { nullptr };
+  auto first
+    = std::make_unique<WaitingModule>("first", 10U, observer_ptr { &notes });
+  auto second
+    = std::make_unique<WaitingModule>("second", 20U, observer_ptr { &notes });
+  auto& file_of_first = first->is_loaded;
+  auto& file_of_second = second->is_loaded;
+  EXPECT_TRUE(manager.RegisterModule(std::move(first)));
+  EXPECT_TRUE(manager.RegisterModule(std::move(second)));
+
+  FrameContext ctx;
+  TestEventLoop loop;
+  oxygen::co::Run(loop, [&]() -> Co<> {
+    OXCO_WITH_NURSERY(n)
+    {
+      n.Start([&]() -> Co<> {
+        co_await manager.ExecutePhase(phase, observer_ptr { &ctx });
+      });
+      co_await loop.Sleep(1ms);
+      file_of_second.Trigger();
+      co_await loop.Sleep(1ms);
+      file_of_first.Trigger();
+      co_return oxygen::co::kJoin;
+    };
+  });
+  return notes;
+}
+
+//! While one module changes the world, no other one does, also when the first
+//! has to wait.
+NOLINT_TEST(ModuleTurnsTest, WorldIsChangedByOneModuleAtATime)
+{
+  EXPECT_EQ(PlayTurns(PhaseId::kSceneMutation),
+    (std::vector<std::string> {
+      "first begins", "first ends", "second begins", "second ends" }));
+}
+
+//! Where the world is only read, the others go on while one waits.
+NOLINT_TEST(ModuleTurnsTest, ReadersDoNotWaitForEachOther)
+{
+  EXPECT_EQ(PlayTurns(PhaseId::kGuiUpdate),
+    (std::vector<std::string> {
+      "first begins", "second begins", "second ends", "first ends" }));
+}
+
 //! Verify multiple async modules run concurrently and all complete in barriered
 //! phase
-NOLINT_TEST_F(ModuleManagerBasicTest, MultipleAsyncModules_ConcurrentExecution)
+NOLINT_TEST_F(ModuleManagerBasicTest, AllModulesFinishTheirTurnsInAPhase)
 {
   // Arrange
   TestEventLoop loop;

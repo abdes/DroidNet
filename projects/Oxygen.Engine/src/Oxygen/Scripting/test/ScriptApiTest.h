@@ -15,7 +15,7 @@
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/ViewPort.h>
 #include <Oxygen/Input/Action.h>

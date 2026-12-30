@@ -76,6 +76,7 @@ set(
   "EngineTag.h"
   "Epoch.h"
   "FrameContext.h"
+  "Phase.h"
   "PhaseRegistry.h"
   "Resources.h"
   "SafeCall.h"

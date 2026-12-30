@@ -25,7 +25,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Content/ContentMounts.h>
 #include <Oxygen/Core/EngineModule.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/View.h>

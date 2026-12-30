@@ -10,7 +10,6 @@
 #include <utility>
 
 #include <Oxygen/EditorInterface/Api.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/RendererCapability.h>
 
@@ -34,8 +33,6 @@ namespace oxygen::interop::module {
   {
     return [registry = std::move(registry)](
              const oxygen::engine::interop::ModuleSetup& setup) -> void {
-      setup.add(std::make_unique<scenesync::SceneObserverSyncModule>(
-        engine::kSceneObserverSyncModulePriority));
       LOG_F(INFO, "The editor's renderer has the capabilities: {}",
         vortex::to_string(kRendererCapabilities));
       setup.add(std::make_unique<vortex::Renderer>(

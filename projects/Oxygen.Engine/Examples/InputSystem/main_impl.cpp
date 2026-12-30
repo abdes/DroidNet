@@ -21,7 +21,6 @@
 #include <Oxygen/Host/HostConfig.h>
 #include <Oxygen/Host/RunHost.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 
 namespace examples = oxygen::examples;
@@ -73,9 +72,6 @@ extern "C" auto MainImpl(std::span<const char*> args) -> int
         host::RegisterRequiredModule(engine,
           std::make_unique<oxygen::physics::PhysicsModule>(
             oxygen::engine::kPhysicsModulePriority));
-        host::RegisterRequiredModule(engine,
-          std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-            oxygen::engine::kSceneObserverSyncModulePriority));
         host::RegisterRequiredModule(engine,
           std::make_unique<oxygen::scripting::ScriptingModule>(
             oxygen::engine::kScriptingModulePriority));

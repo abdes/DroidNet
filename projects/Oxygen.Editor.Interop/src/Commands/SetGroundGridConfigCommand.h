@@ -8,7 +8,7 @@
 #pragma managed(push, off)
 
 #include <Oxygen/Base/Logging.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Vortex/Renderer.h>
 #include <Oxygen/Vortex/Types/GroundGridConfig.h>
 

@@ -194,12 +194,8 @@ private:
     context: logged as rendered text and passed to the diagnostic handlers.
     Slot chunks are named `@<source>`, the script asset's source path or
     name, so runtime errors map back to source lines.
-  - **Priority Contract**: Must run before
-  `SceneObserverSyncModule` so
-    gameplay registration is complete before
-  deferred scene mutations are
-    dispatched. Use
-  `engine::kScriptingModulePriority` (near highest).
+  - **Priority Contract**: Runs before the modules of the game, so that these
+  see what scripts have done. Use `engine::kScriptingModulePriority`.
 */
 class ScriptingModule final : public engine::EngineModule,
                               public scene::ISceneObserver {

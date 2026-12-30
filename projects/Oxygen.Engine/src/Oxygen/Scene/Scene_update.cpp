@@ -152,14 +152,20 @@ auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
 }
 
 auto Scene::Remember(const NodeHandle& handle, SceneNodeImpl& impl,
-  const PlaceChange change) -> void
+  const PlaceChange /*change*/) -> void
+{
+  RememberMove(handle, impl, nullptr);
+}
+
+auto Scene::RememberMove(const NodeHandle& handle, SceneNodeImpl& impl,
+  const observer_ptr<const ISceneObserver> writer) -> void
 {
   WaitForUpdate(handle, impl);
-  if (change.writer != nullptr && !DoOthersHearOfMoves(change.writer)) {
+  if (writer != nullptr && !DoOthersHearOfMoves(writer)) {
     return;
   }
   if (const auto collector = AsMutationCollector(); collector != nullptr) {
-    collector->CollectTransformChanged(handle, change.writer);
+    collector->CollectTransformChanged(handle, writer);
   }
 }
 

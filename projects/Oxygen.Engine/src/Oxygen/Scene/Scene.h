@@ -752,6 +752,9 @@ private:
     detail::ParentChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::PlaceChange change) -> void;
+  //! Remembers that a node has another place, and for whom this is news.
+  auto RememberMove(const NodeHandle& handle, SceneNodeImpl& impl,
+    observer_ptr<const ISceneObserver> writer) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,
     detail::TeleportChange change) -> void;
   auto Remember(const NodeHandle& handle, SceneNodeImpl& impl,

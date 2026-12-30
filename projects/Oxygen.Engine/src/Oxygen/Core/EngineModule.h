@@ -15,7 +15,7 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Composition/TypedObject.h>
 #include <Oxygen/Core/FrameContext.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/OxCo/Co.h>
 
 namespace oxygen {
@@ -55,15 +55,8 @@ constexpr ModulePriority kPhysicsModulePriority {
 };
 // Runtime motion producers freeze current authoritative deformation/material
 // motion state late in ordered phases, immediately ahead of the renderer.
-// The module must not rely on ordered execution in kSceneMutation because that
-// phase is barriered concurrency.
 constexpr ModulePriority kRuntimeMotionProducerModulePriority {
   (std::numeric_limits<std::uint32_t>::max)() - 3U
-};
-// Scene observer sync should run near the end, after mutators, but before
-// renderer.
-constexpr ModulePriority kSceneObserverSyncModulePriority {
-  (std::numeric_limits<std::uint32_t>::max)() - 1U
 };
 
 // Alias the canonical PhaseMask from the phase registry for semantic clarity.

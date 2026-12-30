@@ -92,9 +92,9 @@ and what a module can rely on. Out of scope, and who owns it:
   in `kSceneMutation`, once in a frame and after gameplay. Nodes can be made and
   removed there only. So a hit can be answered three frames later.
 - **Physics hears of moved nodes** from the
-  [observers of the scene](../../../src/Oxygen/SceneSync/SceneObserverSyncModule.cpp),
-  after gameplay and scene mutation. A lift that a script moves in its hook for
-  a tick waits for the next frame.
+  [observers of the scene](../../../src/Oxygen/Scene/Scene.h), after gameplay
+  and scene mutation. A lift that a script moves in its hook for a tick waits
+  for the next frame.
 - **Places in the world are computed once in a frame**, by the
   [renderer](../../../src/Oxygen/Vortex/Renderer.cpp). In the second tick of a
   frame they are old, and without a renderer there are none.
@@ -321,15 +321,19 @@ frame that has one, moving equally far in each. In the rules, it arrives in the
 same tick (S8). The physics module knows which of the two it was by the phase
 after which the scene has told it.
 
-### What the table of phases says
+### What the registry of phases says
 
-It says what the loop does, and nothing else. For each phase:
+The [registry](../../../src/Oxygen/Core/PhaseRegistry.h) keeps what is known
+about each phase: its name and description, its execution class, what may be
+changed in it, and the barrier that follows. It is there for people and for
+tools, which can check code by it, or write code and documents from it. This
+design adds how often a phase runs, and how modules have their turns. The module
+manager gives the turns by it, so it cannot say anything else than what happens:
 
-| What       | Values                                 | Meaning                                                                                               |
-| ---------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Rhythm     | Tick, frame                            | How often it runs                                                                                     |
-| Turns      | Plain, one by one, interleaved, engine | Whether a module may wait, whether others go on while it does, and whether modules have a turn at all |
-| May change | The game, the frame, the engine        | As today                                                                                              |
+| What   | Values                                | Meaning                                                                           |
+| ------ | ------------------------------------- | --------------------------------------------------------------------------------- |
+| Rhythm | Tick, frame                           | How often it runs                                                                 |
+| Turns  | One by one, side by side, engine only | Whether others go on while a module waits, and whether modules have a turn at all |
 
 **One by one** is for all phases that may change the game. The module manager
 waits for one module before it begins the next (S13). A module that waits holds
@@ -343,10 +347,11 @@ the world.
   wait is for the moments in which the picture may stand still, such as an
   exchange of content.
 
-**Interleaved** is for phases in which the world is only read.
+**Side by side** is for phases in which the world is only read. While one module
+waits, the others go on.
 
-The names of the execution classes go. "Barriered concurrency" stands for phases
-that run on one thread, and `thread_safe` is read by nobody.
+Modules say with the [list of phases](../../../src/Oxygen/Core/Phase.h) when
+they want their turn. They need nothing of the registry for it.
 
 ### Places
 
@@ -615,6 +620,5 @@ rest is built.
   the scene for drawn places, the renderer, and the graphics layer for the wait.
   Only physics and scripts take part in `kFixedSimulation` today.
 - **Deleted**: `SceneObserverSyncModule`, the turn of physics in
-  `kSceneMutation`, the special case for the renderer in `kPreRender`, the
-  execution classes and `thread_safe`.
+  `kSceneMutation` and the special case for the renderer in `kPreRender`.
 - **Content** does not change.

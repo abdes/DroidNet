@@ -112,7 +112,6 @@ target_link_libraries(
     oxygen::config
     oxygen::graphics-common
     oxygen::graphics-direct3d12
-    oxygen::scenesync
 )
 set_target_properties(
   ${META_MODULE_TARGET}

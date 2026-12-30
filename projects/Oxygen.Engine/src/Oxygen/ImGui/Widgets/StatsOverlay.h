@@ -7,7 +7,7 @@
 #pragma once
 
 #include <Oxygen/Base/EnumIndexedArray.h>
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/ImGui/api_export.h>
 
 namespace oxygen::engine {

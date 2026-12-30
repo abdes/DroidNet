@@ -9,7 +9,7 @@
 #include <optional>
 #include <string_view>
 
-#include <Oxygen/Core/PhaseRegistry.h>
+#include <Oxygen/Core/Phase.h>
 #include <Oxygen/Scripting/Bindings/ScriptPhase.h>
 
 namespace oxygen::scripting::bindings {
