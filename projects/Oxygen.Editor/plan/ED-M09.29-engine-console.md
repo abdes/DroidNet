@@ -4,8 +4,7 @@
   [the editor's engine on the host](../design/preview/engine-hosting/README.md)
   and
   [the command palette and engine variables](../design/preview/engine-console/README.md).
-- **Status:** Active on the branch `feature/engine-console`. S1 to S3 are done.
-  The full verification is next.
+- **Status:** Done.
 - **Reviewed:** Not yet
 
 At the end, an author presses Ctrl+Shift+P, runs any command of the engine that
@@ -43,12 +42,12 @@ The one fact that could have changed this is settled. The renderer and the
 graphics can be loaded, used and released on the thread of the engine, more than
 once in one process.
 
-| Slice             | Result                                                                     | Needs | Size      | State       | Proof                                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1                | The editor's engine runs on the host, and a program can send it commands   | -     | 1 session | Done        | Engine 98/98, Schema generator 33/33, Runtime 116/116, Interop 37/37 and native 151/151, LivePreview 186/186 and integration 5/5, Composition 85/85     |
-| S2                | The palette runs commands in the editor's engine and in the game           | S1    | 1 session | Done        | Unit: Runtime 132/132, LivePreview 190/190, Shell 137/137, Console 10/10, Output 20/20, Viewports 90/90, SceneEditor 28/28                              |
-| S3                | The dialog shows and changes the variables, and the viewport tells of them | S2    | 1 session | Done        | Unit: Runtime 135/135, LivePreview 193/193, Shell 143/143, Console 30/30, Viewports 92/92, SceneEditor 28/28, ModelEditor 93/93, Schema generator 33/33 |
-| Full verification | Once, for the whole feature                                                | S3    | -         | Not started | -                                                                                                                                                       |
+| Slice             | Result                                                                     | Needs | Size      | State      | Proof                                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------- | ----- | --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1                | The editor's engine runs on the host, and a program can send it commands   | -     | 1 session | Done       | Engine 98/98, Schema generator 33/33, Runtime 116/116, Interop 37/37 and native 151/151, LivePreview 186/186 and integration 5/5, Composition 85/85     |
+| S2                | The palette runs commands in the editor's engine and in the game           | S1    | 1 session | Done       | Unit: Runtime 132/132, LivePreview 190/190, Shell 137/137, Console 10/10, Output 20/20, Viewports 90/90, SceneEditor 28/28                              |
+| S3                | The dialog shows and changes the variables, and the viewport tells of them | S2    | 1 session | Done       | Unit: Runtime 135/135, LivePreview 193/193, Shell 143/143, Console 30/30, Viewports 92/92, SceneEditor 28/28, ModelEditor 93/93, Schema generator 33/33 |
+| Full verification | Once, for the whole feature                                                | S3    | -         | Partly run | The unit tests above. Not run, as the maintainer decided: the analyzers on S3, and the UI tests                                                         |
 
 ## S1: the editor's engine runs on the host and takes commands
 
