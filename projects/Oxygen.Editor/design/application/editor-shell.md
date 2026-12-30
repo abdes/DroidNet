@@ -174,13 +174,12 @@ document editors are not panels: many exist, one per document, in any window.
 ### 5.4 Layout and routing
 
 **Decision: the URL names the layout, the layout store keeps it, and the docker
-applies it.** A workspace opens a layout with `/?layout=scene`. A layout is what
-an `IDocker` describes: the place of every panel, its size, and what is
-minimized, floats or is closed.
+applies it.** A workspace opens a layout by its name, and its URL has that name
+from then on: `/?layout=scene`. A layout is what an `IDocker` describes: the
+place of every panel, its size, and what is minimized, floats or is closed.
 
-1. The Shell reads the name and gets the layout from the store. When the store
-   has none, it is the first layout of that kind, which a workspace preset
-   brings.
+1. The Shell gets the layout of that name from the store. When the store has
+   none, it is the first layout of that kind, which a workspace preset brings.
 2. The open panels of the layout become routes, such as
    `/(renderer:dx//se:se//props:props)?layout=scene`. Panel routes resolve the
    panel's retained view model instead of creating one.
@@ -201,7 +200,8 @@ kind saves the current layout and navigates from `?layout=scene` to
 
 **A panel that a layout does not know**, such as one of a feature that came
 after the layout was saved, is closed. The View menu shows it where the preset
-has it.
+has it. When the panel it would stand beside is closed too, it stands where that
+one would.
 
 What routing gives the editor:
 

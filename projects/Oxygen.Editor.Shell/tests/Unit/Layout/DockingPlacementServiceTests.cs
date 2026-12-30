@@ -8,9 +8,14 @@ using DroidNet.Docking.Layouts;
 using DroidNet.Docking.Workspace;
 using DroidNet.Routing;
 using Moq;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Settings;
+using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Shell.Layout;
+using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Shell.Unit.Tests.Layout;
 
@@ -23,6 +28,7 @@ public sealed class DockingPlacementServiceTests : IDisposable
     private readonly Mock<IRouter> router = new();
     private readonly List<RouteChangeItem> navigated = [];
     private readonly CookingModel retained = new();
+    private readonly WorkspaceLayouts layouts;
     private readonly DockingPlacementService sut;
 
     public DockingPlacementServiceTests()
@@ -41,12 +47,22 @@ public sealed class DockingPlacementServiceTests : IDisposable
             .Returns(Task.CompletedTask);
         var contributions = new ContributionRegistry([new PanelDescriptor("cook", "Cooking", typeof(CookingModel))], []);
         this.panelRoutes = new PanelRoutes(this.router.Object, context, this.docker);
-        this.sut = new DockingPlacementService(Mock.Of<IDocumentArea>(), this.docker, contributions, this.panelRoutes);
+        this.layouts = new WorkspaceLayouts(
+            new WorkspaceLayoutContext(SettingContext.Project("P"), Guid.NewGuid(), "renderer:dx", []),
+            this.router.Object,
+            this.docker,
+            this.panelRoutes,
+            contributions,
+            new KeptStates(Mock.Of<IEditorSettingsManager>()),
+            Mock.Of<ICommandService>(commands => commands.Register(It.IsAny<ICommandHandler>()) == Mock.Of<IDisposable>()),
+            Mock.Of<IOperationResultPublisher>());
+        this.sut = new DockingPlacementService(Mock.Of<IDocumentArea>(), this.docker, contributions, this.panelRoutes, this.layouts);
     }
 
     [TestCleanup]
     public void Dispose()
     {
+        this.layouts.Dispose();
         this.panelRoutes.Dispose();
         this.docker.Dispose();
     }

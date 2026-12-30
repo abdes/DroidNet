@@ -15,7 +15,8 @@ namespace Oxygen.Editor.Shell.Layout;
 /// <param name="docker">The window's docker.</param>
 /// <param name="contributions">The window's panels, which keep the titles their features set.</param>
 /// <param name="panelRoutes">The routes of the window's panels, through which a closed one is opened again.</param>
-public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, ContributionRegistry contributions, PanelRoutes panelRoutes) : IPlacementService
+/// <param name="layouts">The window's layouts, which know where a panel stands that never was open.</param>
+public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, ContributionRegistry contributions, PanelRoutes panelRoutes, WorkspaceLayouts layouts) : IPlacementService
 {
     /// <inheritdoc/>
     public Task<DocumentPlacement> OpenDocumentAsync(AssetPath asset, WindowPlacement placement = WindowPlacement.Current, CancellationToken cancellationToken = default)
@@ -40,7 +41,7 @@ public sealed class DockingPlacementService(IDocumentArea area, IDocker docker, 
             return false;
         }
 
-        await docker.ShowAsync(dockable).ConfigureAwait(true);
+        await layouts.ShowAsync(dockable).ConfigureAwait(true);
         return dockable.Owner is not null;
     }
 

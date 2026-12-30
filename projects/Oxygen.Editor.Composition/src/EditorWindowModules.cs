@@ -8,6 +8,7 @@ using Oxygen.Editor.Routing;
 using Oxygen.Editor.Shell;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Layout;
+using Oxygen.Editor.Workspace;
 
 namespace Oxygen.Editor;
 
@@ -23,7 +24,7 @@ namespace Oxygen.Editor;
 public static class EditorWindowModules
 {
     /// <summary>
-    ///     Gets the modules of a workspace window's scope: its router over its routes, its docking, the Shell's window
+    ///     Gets the modules of a workspace window's scope: its router over its routes, its docking and layouts, the Shell's window
     ///     services over the features' panels and commands, the features and the views of the documents it shows.
     /// </summary>
     /// <param name="routes">The window's routes.</param>
@@ -44,6 +45,7 @@ public static class EditorWindowModules
         [
             new RouterScopeModule(routes, context),
             new DockingWindowModule(),
+            new WorkspaceLayoutModule(),
             new ShellWindowModule(features),
             .. features,
             .. documentViews,

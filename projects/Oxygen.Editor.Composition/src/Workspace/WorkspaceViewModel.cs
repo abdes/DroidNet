@@ -87,7 +87,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
     protected override object ThisViewModel => this;
 
     /// <inheritdoc />
-    protected override string CenterOutletName => "renderer";
+    protected override string CenterOutletName => WorkspaceLayoutModule.DocumentOutlet;
 
     /// <inheritdoc />
     public override async Task OnNavigatedToAsync(IActiveRoute route, INavigationContext navigationContext)
@@ -124,9 +124,11 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
     }
 
     /// <inheritdoc />
-    protected override Task OnInitialNavigationAsync(ILocalRouterContext context)
-        => context.LocalRouter.NavigateAsync(
-            "/(renderer:dx//se:se;right;w=350//props:props;bottom=se//content:content;bottom;h=340//log:log;with=content//cook:cook;with=content//problems:problems;with=content//inspect:inspect;with=content)");
+    protected override Task OpenLayoutAsync(WorkspaceLayouts layouts)
+    {
+        ArgumentNullException.ThrowIfNull(layouts);
+        return layouts.OpenAsync(WorkspaceLayoutModule.Scene.Name);
+    }
 
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
@@ -158,7 +160,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
                 Path = string.Empty,
                 Children = new Routes(
                 [
-                    new Route { Outlet = "renderer", Path = "dx", ViewModelType = typeof(DocumentAreaViewModel) },
+                    new Route { Outlet = WorkspaceLayoutModule.DocumentOutlet, Path = WorkspaceLayoutModule.DocumentPath, ViewModelType = typeof(DocumentAreaViewModel) },
                     .. modules.SelectMany(static module => module.Panels).Select(static panel => new Route
                     {
                         Outlet = panel.Id, Path = panel.Id, MatchMethod = PathMatch.Full, ViewModelType = panel.ViewModelType,

@@ -27,22 +27,4 @@ public partial class DockingWorkspaceViewModel
 
     private void LogDockableLoaded(OutletName outlet, object viewModel)
         => LogDockableLoaded(this.logger, outlet, viewModel);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Error,
-        Message = "Dockable with ID `{DockableId}` trying to dock relative to unknown ID `{RelativeToId}`")]
-    private static partial void LogInvalidRelativeDocking(ILogger logger, string dockableId, string relativeToId);
-
-    private void LogInvalidRelativeDocking(string dockableId, string relativeToId)
-        => LogInvalidRelativeDocking(this.logger, dockableId, relativeToId);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Error,
-        Message = "An error occurred while loading content for route `{Path}`: {ErrorMessage}")]
-    private static partial void LogDockablePlacementError(ILogger logger, string? path, string errorMessage);
-
-    private void LogDockablePlacementError(string? path, string errorMessage)
-        => LogDockablePlacementError(this.logger, path, errorMessage);
 }

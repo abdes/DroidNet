@@ -8,6 +8,7 @@ using DroidNet.Aura.Windowing;
 using DroidNet.Controls.Menus;
 using Microsoft.UI;
 using Moq;
+using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Menus;
 using Oxygen.Editor.Shell.Windows;
@@ -22,6 +23,7 @@ public sealed class MainMenuPresenterTests
 
     private readonly IMenuSource menu = new MainMenuProvider().CreateMenuSource();
     private readonly Mock<IPlacementService> placement = new();
+    private readonly Mock<ICommandService> commands = new();
 
     /// <summary>View has one item for each panel of which a session has one, in the order of the features.</summary>
     [TestMethod]
@@ -31,7 +33,7 @@ public sealed class MainMenuPresenterTests
 
         var view = this.menu.Items.Should().ContainSingle().Subject;
         _ = view.Text.Should().Be("View");
-        _ = view.SubItems.Select(static item => item.Text).Should().Equal("Problems", "Output");
+        _ = view.SubItems.Select(static item => item.Text).Should().StartWith(["Problems", "Output"]).And.HaveCount(4, "a line and Reset Layout follow");
     }
 
     /// <summary>Choosing a panel shows it, whether it is closed or not.</summary>
@@ -45,6 +47,18 @@ public sealed class MainMenuPresenterTests
         await this.ChooseAsync("Output").ConfigureAwait(false);
 
         this.placement.Verify(value => value.ShowPanelAsync("log", It.IsAny<WindowPlacement>()), Times.Once);
+    }
+
+    /// <summary>The last item brings back the first layout.</summary>
+    /// <returns>A task for the test.</returns>
+    [TestMethod]
+    public async Task ResetLayoutRunsItsCommand()
+    {
+        this.Present();
+
+        await this.ChooseAsync("Reset Layout").ConfigureAwait(false);
+
+        this.commands.Verify(static value => value.ExecuteAsync(ShellCommands.ResetLayout.Id, null), Times.Once);
     }
 
     /// <summary>A panel that cannot be shown does not end the editor.</summary>
@@ -74,6 +88,6 @@ public sealed class MainMenuPresenterTests
                 new PanelDescriptor("many", "Many", typeof(object)) { Multiplicity = PanelMultiplicity.Multiple },
             ],
             []);
-        _ = new MainMenuPresenter(windows, Window, contributions, this.placement.Object);
+        _ = new MainMenuPresenter(windows, Window, contributions, this.placement.Object, this.commands.Object);
     }
 }

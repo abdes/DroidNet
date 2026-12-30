@@ -13,4 +13,9 @@ public static class WorkspaceOperationKinds
     /// Showing a panel in a window of its own.
     /// </summary>
     public const string FloatPanel = "Workspace.Panel.Float";
+
+    /// <summary>
+    /// Keeping the arrangement of the panels, and bringing it back.
+    /// </summary>
+    public const string KeepLayout = "Workspace.Layout.Keep";
 }

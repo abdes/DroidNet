@@ -72,6 +72,9 @@ public static class ShellCommands
         KeyGestures = (CommandKeyGesture[])[new(VirtualKey.P, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift) { WorksInText = true }],
     };
 
+    /// <summary>Gets the command that puts the panels of the window where they stand at first.</summary>
+    public static CommandDescriptor ResetLayout { get; } = new("View.ResetLayout", "Reset Layout") { Category = "View" };
+
     /// <summary>Gets every command the Shell contributes.</summary>
-    public static IReadOnlyList<CommandDescriptor> All { get; } = (CommandDescriptor[])[Undo, Redo, Cut, Copy, Paste, Delete, FrameSelection, FrameAll, CommandPalette];
+    public static IReadOnlyList<CommandDescriptor> All { get; } = (CommandDescriptor[])[Undo, Redo, Cut, Copy, Paste, Delete, FrameSelection, FrameAll, CommandPalette, ResetLayout];
 }

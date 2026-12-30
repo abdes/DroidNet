@@ -41,31 +41,12 @@ public sealed partial class WorkspaceDocks : ObservableObject
     public partial UIElement? Content { get; private set; }
 
     private void PublishFailure(Exception failure)
-    {
-        const string message = "No window could be made for the panel. It stays where it was.";
-        var operationId = Guid.NewGuid();
-        this.operationResults.Publish(new OperationResult
-        {
-            OperationId = operationId,
-            OperationKind = WorkspaceOperationKinds.FloatPanel,
-            Status = OperationStatus.Failed,
-            Severity = DiagnosticSeverity.Error,
-            Title = "The panel cannot float",
-            Message = message,
-            CompletedAt = DateTimeOffset.UtcNow,
-            Diagnostics =
-            [
-                new DiagnosticRecord
-                {
-                    OperationId = operationId,
-                    Domain = FailureDomain.WorkspaceActivation,
-                    Severity = DiagnosticSeverity.Error,
-                    Code = FloatFailed,
-                    Message = message,
-                    TechnicalMessage = failure.Message,
-                    ExceptionType = failure.GetType().FullName,
-                },
-            ],
-        });
-    }
+        => WorkspaceFailures.Publish(
+            this.operationResults,
+            WorkspaceOperationKinds.FloatPanel,
+            DiagnosticSeverity.Error,
+            FloatFailed,
+            "The panel cannot float",
+            "No window could be made for the panel. It stays where it was.",
+            failure);
 }

@@ -209,10 +209,12 @@ as `WindowDocumentsClose`, join while the window lives.
 `IPlacementService` opens documents and shows panels for parts that never name a
 window; its first implementation is the docking workspace's. The window's
 `IDocker` has the place of every panel, also while it floats or is closed, and
-`PanelRoutes` gives a panel a route as long as it is open. Panels are named by
-their `PanelDescriptor`, whose title the panel's tab shows; editors come from
-each module's `IDocumentEditorProvider`. `ContributionRegistry` fails when two
-panels or two commands share an identity.
+`PanelRoutes` gives a panel a route as long as it is open. `WorkspaceLayouts`
+opens a layout by its name, as it was left or as its `WorkspacePreset` has it,
+keeps it for the project, and resets it. Panels are named by their
+`PanelDescriptor`, whose title the panel's tab shows; editors come from each
+module's `IDocumentEditorProvider`. `ContributionRegistry` fails when two panels
+or two commands share an identity.
 
 ## Desktop
 

@@ -6,7 +6,7 @@
   and
   [the kinds of windows](../design/application/editor-shell.md#52-window-kinds).
 - **Status:** Active on the branch `feature/editor-remembers`, cut from
-  `feature/material-emission`, which has the docking it needs. S2 is next.
+  `feature/material-emission`, which has the docking it needs. S3 is next.
 - **Reviewed:** Not yet
 
 At the end, an author closes the editor in the evening and finds it in the
@@ -72,7 +72,7 @@ keeps the windows of panels that float in both layouts, and that is part of S3.
 | Slice             | Result                                                         | Needs  | Size      | State       | Proof                                                                  |
 | ----------------- | -------------------------------------------------------------- | ------ | --------- | ----------- | ---------------------------------------------------------------------- |
 | S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done        | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back |
-| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Not started | -                                                                      |
+| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done        | 2026-12-31: 552 tests passed; the maintainer saw the panels come back  |
 | S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Not started | -                                                                      |
 | S4                | Each project has its window where it was                       | S1     | 1 session | Not started | -                                                                      |
 | S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -                                                                      |
@@ -129,8 +129,12 @@ with the one layout `scene`, the store, the preset and the reset.
 - `PanelRoutes`: a panel without a place opens where the preset has it.
 - `ShellCommands`: `View.ResetLayout`, and its item in the View menu.
 
-**Changes in `Oxygen.Editor.Composition`:** `WorkspaceViewModel` navigates to
-`/?layout=scene`. The preset of scenes has the places that its URL has today.
+**Changes in `Oxygen.Editor.Composition`:** `WorkspaceViewModel` opens the
+layout `scene`. `WorkspaceLayoutModule` has its preset, with the places that the
+URL has today, and gives the Shell the project's settings scope.
+
+**Changes in `Aura.Docking`:** a window that floats shows only when the main one
+does, and without taking the focus from it.
 
 **Deletes:** the parameters of places in the routes of panels
 (`ParametersExtensions`, `RoutedDockable.DeferredDockingInfo` in the Shell), the

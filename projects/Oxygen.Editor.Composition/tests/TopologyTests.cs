@@ -44,6 +44,7 @@ using Oxygen.Editor.Sessions;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Layout;
 using Oxygen.Editor.Shell.Windows;
 using Oxygen.Editor.Viewports.Settings;
 using Oxygen.Managed.Assets.Diagnostics;
@@ -141,6 +142,7 @@ public sealed class TopologyTests
     [
         (nameof(IContextProvider), null),
         (nameof(DroidNet.Docking.IDockingHost), null),
+        (nameof(WorkspaceLayoutContext), null),
         (nameof(ContributionRegistry), null),
         (nameof(DocumentArea), null),
         (nameof(IDocumentArea), null),
