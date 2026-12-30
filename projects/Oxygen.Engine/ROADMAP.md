@@ -155,13 +155,16 @@ Bodies, joints, vehicles and soft bodies, and how a scene describes them.
 The loop that runs a game, its host and its player, and how an installed engine
 finds its files.
 
-| Milestone |     | State | What it brings                                                                                                                                                                 | Where to read about it                              |
-| --------- | --- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| RT-07     | ✅  | Done  | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work                                     | [Commands](design/runtime/commands.md#when-it-runs) |
-| [RT-01]   | ⬜  | Later | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK                                 | [#78], then [#18]                                   |
-| [RT-08] ¹ | ⬜  | Later | Pointing at the world: what is under the mouse, a ray from the picture into the scene, and the place of a thing in the picture. One way for scripts, the player and the editor | [In full][RT-08]                                    |
+| Milestone |     | State            | What it brings                                                                                                                                                                                                                                                                               | Where to read about it                                                             |
+| --------- | --- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| RT-07     | ✅  | Done             | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work                                                                                                                                                   | [Commands](design/runtime/commands.md#when-it-runs)                                |
+| [RT-01]   | ⬜  | Later            | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK                                                                                                                                               | [#78], then [#18]                                                                  |
+| [RT-08] ¹ | ⬜  | Later            | Pointing at the world: what is under the mouse, a ray from the picture into the scene, and the place of a thing in the picture. One way for scripts, the player and the editor                                                                                                               | [In full][RT-08]                                                                   |
+| RT-09 ²   | 🚧  | In&nbsp;progress | The game comes out the same at any number of pictures, and on a machine without one: all that decides it is in a tick. Hits are answered in the next tick, and motion is smooth between two. A trial measures it first, and why the GPU is idle. It closes [#171], [#179], [#181] and [#274] | [Proposal](design/proposals/frame/README.md), [plan](plan/RT-09-tick-and-frame.md) |
 
 1. Its part for scripts comes after the script API (SR-02).
+2. It comes before the physics of SR-02, whose scripts are told of contacts in a
+   tick.
 
 Smaller work, in its issue: the clang-tidy findings of the engine loop ([#43]).
 
@@ -430,7 +433,6 @@ Physics while it runs, and how a scene describes it.
 | [#168]                                  | 🐞  | Bug               | A deleted body does not wake its neighbours                        |
 | [#169]                                  | 🐞  | Bug               | A ray reports the wrong surface direction                          |
 | [#170]                                  | 🐞  | Bug               | Contacts and queries do not name characters                        |
-| [#171]                                  | 🐞  | Bug               | Unread contact events pile up                                      |
 | [#172]                                  | 🐞  | Bug               | One contact is reported many times                                 |
 | [#173]                                  | 🐞  | Bug               | The cook accepts two bodies on one node                            |
 | [#174]                                  | 🐞  | Bug               | Wrong place below some parents                                     |
@@ -439,9 +441,7 @@ Physics while it runs, and how a scene describes it.
 | [Two fields of a soft body do nothing]  | 🐞  | Fault             | Colliding with itself, and scale                                   |
 | [Half of a physics material is ignored] | 🐞  | Fault             | Combine modes do nothing, and density is taken for mass.           |
 | [Zones]                                 | 🧩  | Partly&nbsp;built | Volumes that notice who enters them                                |
-| [#179]                                  | 🧩  | Partly&nbsp;built | Smooth motion between two steps                                    |
 | [#180]                                  | 🧩  | Partly&nbsp;built | Refuse a wrong write, and teleport                                 |
-| [#181]                                  | 🧩  | Partly&nbsp;built | Bodies follow their parent node                                    |
 | [#182]                                  | 🧩  | Partly&nbsp;built | Every listener hears of a contact                                  |
 | [#183]                                  | 🧩  | Partly&nbsp;built | How hard two objects hit                                           |
 | [#184]                                  | 🧩  | Partly&nbsp;built | Complete answers of rays and overlaps                              |
@@ -476,7 +476,6 @@ Lua scripts: their API, their life and their errors.
 | [#270] | 🐞  | Bug  | Physics has no type definitions                                                   |
 | [#271] | 🐞  | Bug  | A script cannot hide a node, make it a root or place an instance                  |
 | [#272] | 🐞  | Bug  | Scripts can change the content of the game                                        |
-| [#274] | 🐞  | Bug  | Pushes and questions are refused in the fixed step                                |
 
 ### Open items of animation
 
