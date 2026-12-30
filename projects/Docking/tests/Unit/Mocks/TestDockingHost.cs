@@ -28,6 +28,9 @@ internal sealed class TestDockingHost(TestDockingHost? main = null) : IDockingHo
     /// <summary>Gets or sets a value indicating whether making another host fails, although this one says that it can.</summary>
     public bool FailsToCreate { get; set; }
 
+    /// <summary>Gets or sets what making another host waits for.</summary>
+    public Task Ready { get; set; } = Task.CompletedTask;
+
     /// <summary>Gets the hosts that the docker asked for.</summary>
     public List<TestDockingHost> Created { get; } = [];
 
@@ -39,16 +42,17 @@ internal sealed class TestDockingHost(TestDockingHost? main = null) : IDockingHo
 
     public UIElement CreateTabs(IDock dock) => throw new NotSupportedException();
 
-    public Task<IDockingHost?> CreateHostAsync(string? placement = null)
+    public async Task<IDockingHost?> CreateHostAsync(string? placement = null)
     {
+        await this.Ready.ConfigureAwait(true);
         if (this.FailsToCreate)
         {
-            return Task.FromResult<IDockingHost?>(null);
+            return null;
         }
 
         var created = new TestDockingHost(main ?? this) { Placement = placement };
         this.Created.Add(created);
-        return Task.FromResult<IDockingHost?>(created);
+        return created;
     }
 
     public void Close() => this.IsClosed = true;

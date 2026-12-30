@@ -73,6 +73,7 @@ that shows something.
 | S16 | Drag to the tabs of another dock | They drag a tab to the tabs of any dock, in the main window or in a floating one. A mark shows where it goes, and it becomes a tab there.                                                                                                                           |
 | S17 | Docking inside a panel           | The whole arrangement lives in one panel of another application. They drag a tab out, and it is in a box over that panel. The panels of the application around it and those inside never mix.                                                                       |
 | S18 | A place that can only dock       | The application shows docks where nothing can float. Tabs switch, and do not move under the mouse. Move offers sides, edges and the middle, and F does nothing. A saved layout with floating panels opens with each of them in its place.                           |
+| S19 | Close a floating panel           | They close Output while it floats on the second display. Later the application shows it again, and it floats there, in the same size.                                                                                                                               |
 
 Move and Close are about a panel, so they take the one that shows. With Shift
 they take all the tabs: Close closes them, and Move begins with the box for all
@@ -203,6 +204,7 @@ stateDiagram-v2
   Floating --> Closed: Close
   Minimized --> Closed: Close
   Closed --> Docked: show
+  Closed --> Floating: show, when it was closed there
 ```
 
 Every arrow keeps the place. Moving, and dragging to other tabs of the main
@@ -474,6 +476,13 @@ When the application makes a panel with this id again and shows it, `Docker`
 finds the place. A panel that never had one gets the place the application asks
 for, or the left edge.
 
+**A panel comes back as it was closed.** One that was closed while it floated
+floats again, in the same window or in a new one where that window was, among
+the same tabs. The first panel that comes back brings the window, and the others
+come back into it. When no window can be made, the panel is docked in its place.
+Making a window takes time, so showing a panel is asynchronous. A panel that was
+put back before it was closed is docked again, because that is how it was.
+
 ### Saving and restoring
 
 `Docker` describes itself as a [`DockingLayout`](#the-layout): plain data
@@ -532,6 +541,7 @@ An anchor says how to dock something now. The layout says where it is.
 | D16 | `Docker` holds the dock in use, and input and operations change it                     | One place knows it, for all windows, and it can be proven without one.                                                                                                                                                           | Following the keyboard focus in each dock. WinUI moves it when a view changes its place, so the line went out or to another dock after a drop.                                                                                                          |
 | D17 | A few shortcuts for the dock in use, and no keyboard focus in the tabs                 | Switching, floating, putting back and closing are done all day.                                                                                                                                                                  | Tabs that take the focus and arrow keys: one more stop for the Tab key in every dock.                                                                                                                                                                   |
 | D18 | One key puts all floating panels back                                                  | It always works, whatever the reason that a window cannot be seen.                                                                                                                                                               | Only looking for a display that is on. It is done too, when a window opens again, but not every display says that it is off.                                                                                                                            |
+| D19 | A panel comes back as it was closed, docked or floating                                | Whoever put a panel on another display wants it there, and closing it says nothing else.                                                                                                                                         | Always docked in its place. It has to be dragged out again each time.                                                                                                                                                                                   |
 
 ## 8. Limits
 
@@ -580,6 +590,7 @@ is not Aura's in disguise.
 | S16 | Given an application with documents and panels, when a panel is dragged over the tabs of the documents, then it does not enter them.                                                                           | By hand            |
 | S17 | Given two `Docker`s, one in a panel of the other, when the end of a drag names a host of the other one, then it is refused and both descriptions are as before.                                                | Unit test, by hand |
 | S18 | Given a layout with a floating panel, when it is restored in a host that makes no others, then the panel is docked in its place.                                                                               | Unit test          |
+| S19 | Given a panel that was closed while it floated, when it is shown, then it floats where it was, with the others of its window; and it is docked when no window can be made.                                     | Unit test          |
 
 ## 10. Impact
 
@@ -622,7 +633,7 @@ DockingLayout
     Side     left, right, top, bottom
     Content  a Dock, a Row or a Column
   Floating
-    Panels   ids, in the order of the tabs
+    Panels   ids, in the order of the tabs, and which are closed
     Shown    id
     Host     where it is, in the host's own words
 
@@ -658,7 +669,11 @@ closed:
     }
   ],
   "floating": [
-    { "panels": ["output"], "shown": "output", "host": "2:1960,80 900x600" }
+    {
+      "panels": [{ "id": "output" }],
+      "shown": "output",
+      "host": "2:1960,80 900x600"
+    }
   ]
 }
 ```
@@ -732,7 +747,7 @@ public interface IDocker
     void Close(IDockable panel);
 
     // Shows a panel in the place it had, or else at the anchor.
-    void Show(IDockable panel, Anchor? otherwise = null);
+    Task ShowAsync(IDockable panel, Anchor? otherwise = null);
 
     DockingLayout DescribeLayout();
     Task RestoreLayoutAsync(DockingLayout layout, Func<string, IDockable?> create);

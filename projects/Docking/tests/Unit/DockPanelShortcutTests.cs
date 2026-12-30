@@ -31,7 +31,7 @@ public sealed class DockPanelShortcutTests : IDisposable
     public void CtrlPage_ShowsTheTabBeside(string shown, VirtualKey key, string expected)
     {
         var dock = this.workspace.Dock(AnchorPosition.Bottom, "A", "B", "C");
-        this.workspace.Docker.Show(this.workspace[shown]);
+        _ = this.workspace.Docker.ShowAsync(this.workspace[shown]);
 
         _ = new DockPanelViewModel(dock).HandleShortcut(key, VirtualKeyModifiers.Control).Should().BeTrue();
 
@@ -50,7 +50,7 @@ public sealed class DockPanelShortcutTests : IDisposable
     public void ShiftEscape_ClosesTheTabThatShows()
     {
         var dock = this.workspace.Dock(AnchorPosition.Bottom, "A", "B");
-        this.workspace.Docker.Show(this.workspace["A"]);
+        _ = this.workspace.Docker.ShowAsync(this.workspace["A"]);
 
         _ = new DockPanelViewModel(dock).HandleShortcut(VirtualKey.Escape, VirtualKeyModifiers.Shift).Should().BeTrue();
 
@@ -61,7 +61,7 @@ public sealed class DockPanelShortcutTests : IDisposable
     public void AltEnter_FloatsTheTabThatShowsAndPutsItBack()
     {
         var dock = this.workspace.Dock(AnchorPosition.Bottom, "A", "B");
-        this.workspace.Docker.Show(this.workspace["A"]);
+        _ = this.workspace.Docker.ShowAsync(this.workspace["A"]);
 
         _ = new DockPanelViewModel(dock).HandleShortcut(VirtualKey.Enter, VirtualKeyModifiers.Menu).Should().BeTrue();
         _ = this.workspace["A"].Owner!.State.Should().Be(DockingState.Floating);

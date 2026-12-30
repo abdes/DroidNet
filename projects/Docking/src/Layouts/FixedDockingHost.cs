@@ -86,7 +86,7 @@ public sealed class FixedDockingHost(Action<UIElement> show) : IDockingHost
         {
             if (tabs.GetValue(DockableTabsBar.ActiveDockableProperty) is IDockable chosen && chosen.Owner == dock)
             {
-                dock.Docker?.Show(chosen);
+                _ = dock.Docker?.ShowAsync(chosen);
             }
         }
     }

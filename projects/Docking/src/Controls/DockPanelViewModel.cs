@@ -360,7 +360,7 @@ public partial class DockPanelViewModel : ObservableRecipient
         }
 
         var count = this.Dockables.Count;
-        this.docker.Show(this.Dockables[(this.Dockables.IndexOf(shown) + step + count) % count]);
+        _ = this.docker.ShowAsync(this.Dockables[(this.Dockables.IndexOf(shown) + step + count) % count]);
         return true;
     }
 

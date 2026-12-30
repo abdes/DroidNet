@@ -104,6 +104,20 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         this.isDisposed = true;
     }
 
+    // An older version of the demo can have saved it in another form.
+    private static async Task<DockingLayout?> ReadLayoutAsync()
+    {
+        var text = await File.ReadAllTextAsync(LayoutFile).ConfigureAwait(true);
+        try
+        {
+            return JsonSerializer.Deserialize<DockingLayout>(text, LayoutFormat);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private void InitializeDockingDemo()
     {
         this.docker.DockDocument();
@@ -145,11 +159,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ShowClosed()
+    private async Task ShowClosedAsync()
     {
         foreach (var id in this.panelIds.Where(id => this.docker.FindDockable(id) is null).ToList())
         {
-            this.docker.Show(this.CreatePanel(id));
+            await this.docker.ShowAsync(this.CreatePanel(id)).ConfigureAwait(true);
         }
     }
 
@@ -173,8 +187,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var text = await File.ReadAllTextAsync(LayoutFile).ConfigureAwait(true);
-        if (JsonSerializer.Deserialize<DockingLayout>(text, LayoutFormat) is { } layout)
+        if (await ReadLayoutAsync().ConfigureAwait(true) is not { } layout)
+        {
+            this.Message = $"The layout cannot be read: {LayoutFile}";
+        }
+        else
         {
             await this.docker.RestoreLayoutAsync(layout, id => this.panelIds.Contains(id, StringComparer.Ordinal) ? this.CreatePanel(id) : null).ConfigureAwait(true);
             this.Message = string.Empty;

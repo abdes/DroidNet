@@ -26,7 +26,7 @@ internal static class DockerExtensions
     /// <param name="position">The edge, or the side of the other panel.</param>
     /// <param name="relativeTo">The other panel, or <see langword="null"/> for an edge.</param>
     public static void ShowAt(this Docker docker, IDockable panel, AnchorPosition position, IDockable? relativeTo = null)
-        => WithAnchor(position, relativeTo, anchor => docker.Show(panel, anchor));
+        => WithAnchor(position, relativeTo, anchor => _ = docker.ShowAsync(panel, anchor));
 
     // The docker owns an anchor when all went well.
     private static void WithAnchor(AnchorPosition position, IDockable? relativeTo, Action<Anchor> use)

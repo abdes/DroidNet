@@ -4,6 +4,7 @@
 
 using System.Collections.Specialized;
 using System.ComponentModel;
+using DroidNet.Controls;
 using DroidNet.Docking.Workspace;
 using DroidNet.Mvvm;
 using DroidNet.Mvvm.Generators;
@@ -118,8 +119,7 @@ public sealed partial class DockPanel
         };
 
         this.ViewModelChanged += (_, args) => this.OnViewModelChanged(args.OldValue);
-        this.Loaded += this.OnLoaded;
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.OnEntered, this.OnLeft);
 
         this.PointerEntered += (_, _) =>
         {
@@ -130,7 +130,7 @@ public sealed partial class DockPanel
 
         this.ActualThemeChanged += (_, _) => this.UpdateLook();
         this.PanelRoot.SizeChanged += (_, _) => this.DrawOutline();
-        this.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        this.PanelRoot.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     /// <summary>
@@ -301,7 +301,7 @@ public sealed partial class DockPanel
         this.DrawOutline();
     }
 
-    private void OnLoaded(object o, RoutedEventArgs routedEventArgs)
+    private void OnEntered()
     {
         _ = this.ViewModel?.IsActive = true;
         this.ShowActiveDockable();
@@ -312,14 +312,8 @@ public sealed partial class DockPanel
         this.TellSize();
     }
 
-    private void OnUnloaded(object o, RoutedEventArgs routedEventArgs)
+    private void OnLeft()
     {
-        if (this.IsLoaded)
-        {
-            // A new layout took the panel out and put it in again before this was told.
-            return;
-        }
-
         _ = this.ViewModel?.IsActive = false;
         this.rest.Stop();
         this.ObserveScale(root: null);
@@ -366,10 +360,11 @@ public sealed partial class DockPanel
     }
 
     // The keys work wherever the focus is in the window. One panel of a window takes them: while something is moved those for
-    // choosing, and otherwise the shortcuts of the dock in use.
+    // choosing, and otherwise the shortcuts of the dock in use. They are not on the control itself, where an application can add
+    // keys of its own.
     private void UpdateKeys()
     {
-        this.KeyboardAccelerators.Clear();
+        this.PanelRoot.KeyboardAccelerators.Clear();
         if (this.ViewModel?.TakesKeys == true)
         {
             foreach (var key in ManeuverKeys)
@@ -390,7 +385,7 @@ public sealed partial class DockPanel
     {
         var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
         accelerator.Invoked += (_, args) => args.Handled = this.ViewModel is { } viewModel && handle(viewModel);
-        this.KeyboardAccelerators.Add(accelerator);
+        this.PanelRoot.KeyboardAccelerators.Add(accelerator);
     }
 
     private void SetPointerOver(bool isOver)

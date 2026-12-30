@@ -38,12 +38,14 @@ public sealed record DockingLayout(IReadOnlyList<DockingEdge> Edges, IReadOnlyLi
                 throw Contradiction("a floating dock has no panels");
             }
 
-            CheckShown(dock.Shown, dock.Panels);
-            foreach (var id in dock.Panels)
+            CheckShown(dock.Shown, dock.Panels.Where(panel => panel.Away is null).Select(panel => panel.Id));
+            foreach (var panel in dock.Panels)
             {
-                if (!places.TryGetValue(id, out var away) || away != PanelAbsence.Floating || !floating.Add(id))
+                // Its place says that it floats, or that it is closed, and then it was closed here.
+                var expected = panel.Away ?? PanelAbsence.Floating;
+                if (panel.Away is PanelAbsence.Floating || !places.TryGetValue(panel.Id, out var away) || away != expected || !floating.Add(panel.Id))
                 {
-                    throw Contradiction($"the panel `{id}` floats twice, or its place does not say that it floats");
+                    throw Contradiction($"the panel `{panel.Id}` floats twice, or its place says something else");
                 }
             }
         }

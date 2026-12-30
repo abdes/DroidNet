@@ -163,21 +163,25 @@ public interface IDocker : IDisposable
 
     /// <summary>
     /// Closes and disposes a panel. Its place stays: a panel that is created with the same identifier later comes back to it with
-    /// <see cref="Show"/>.
+    /// <see cref="ShowAsync"/>.
     /// </summary>
     /// <param name="panel">The panel.</param>
     /// <exception cref="InvalidOperationException">The panel is in a dock that cannot be closed.</exception>
     public void Close(IDockable panel);
 
     /// <summary>
-    /// Shows a panel: in the dock it is in, or in the place that it had before it was closed, or else at an anchor.
+    /// Shows a panel: in the dock it is in, or as it was before it was closed, or else at an anchor. A panel that floated when it was
+    /// closed floats again, where it was. When it cannot, it is docked in its place.
     /// </summary>
     /// <param name="panel">The panel.</param>
     /// <param name="otherwise">
     /// Where to dock a panel that never had a place. By default it is the left edge. The docker owns the anchor afterwards.
     /// </param>
+    /// <returns>
+    /// A task that completes when the panel shows. It takes time only when another host has to be made.
+    /// </returns>
     /// <exception cref="ArgumentException">The panel was not created by this docker, or is disposed.</exception>
-    public void Show(IDockable panel, Anchor? otherwise = null);
+    public Task ShowAsync(IDockable panel, Anchor? otherwise = null);
 
     /// <summary>
     /// Describes the arrangement.

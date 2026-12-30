@@ -97,7 +97,7 @@ public sealed class DockerUseTests : IDisposable
     {
         _ = await this.workspace.FloatAsync("A").ConfigureAwait(false);
         this.Drop("C", onto: "A");
-        this.Docker.Show(this.workspace["A"]);
+        _ = this.Docker.ShowAsync(this.workspace["A"]);
 
         this.Docker.PinDock(this.DockOf("A"));
 
@@ -120,7 +120,7 @@ public sealed class DockerUseTests : IDisposable
     {
         this.Docker.Use(this.DockOf("C"));
 
-        this.Docker.Show(this.workspace["B"]);
+        _ = this.Docker.ShowAsync(this.workspace["B"]);
 
         this.ShouldBeInUse("B");
     }

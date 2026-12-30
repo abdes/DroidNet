@@ -66,7 +66,7 @@ public partial class DummyDocker : IDocker
 
     public void Close(IDockable panel) => throw new NotSupportedException();
 
-    public void Show(IDockable panel, Anchor? otherwise = null) => throw new NotSupportedException();
+    public Task ShowAsync(IDockable panel, Anchor? otherwise = null) => throw new NotSupportedException();
 
     public DockingLayout DescribeLayout() => throw new NotSupportedException();
 

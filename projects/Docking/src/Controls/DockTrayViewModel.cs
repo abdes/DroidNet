@@ -37,5 +37,5 @@ public partial class DockTrayViewModel(TrayGroup tray)
     /// </summary>
     /// <param name="dockable">The dockable item to show.</param>
     [RelayCommand]
-    private void ShowDockable(IDockable dockable) => tray.Docker.Show(dockable);
+    private Task ShowDockableAsync(IDockable dockable) => tray.Docker.ShowAsync(dockable);
 }

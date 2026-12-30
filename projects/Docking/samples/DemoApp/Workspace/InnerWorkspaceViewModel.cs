@@ -31,7 +31,7 @@ public sealed partial class InnerWorkspaceViewModel : IDisposable
         var layout = new GridFlowLayout(dockViewFactory);
 
         this.docker.DockDocument();
-        this.docker.Show(this.CreatePanel(resolver, "inner left"));
+        _ = this.docker.ShowAsync(this.CreatePanel(resolver, "inner left"));
         var colors = this.CreatePanel(resolver, "inner colors");
         this.docker.ShowAt(colors, AnchorPosition.Bottom);
         this.docker.ShowAt(this.CreatePanel(resolver, "inner fonts"), AnchorPosition.With, colors);

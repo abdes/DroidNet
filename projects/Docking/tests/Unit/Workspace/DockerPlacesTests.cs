@@ -237,7 +237,7 @@ public sealed class DockerPlacesTests : IDisposable
         this.workspace["A"].IsActive = true;
         this.Sut.MinimizeDock(dock);
 
-        this.Sut.Show(this.workspace["C"]);
+        _ = this.Sut.ShowAsync(this.workspace["C"]);
 
         _ = dock.State.Should().Be(DockingState.Pinned);
         _ = dock.ActiveDockable.Should().Be(this.workspace["C"]);
@@ -250,7 +250,7 @@ public sealed class DockerPlacesTests : IDisposable
         this.Sut.Close(this.workspace["B"]);
         _ = this.workspace.Describe().Should().Be("Bottom:A|(B)|C");
 
-        this.Sut.Show(this.workspace.Create("B"));
+        _ = this.Sut.ShowAsync(this.workspace.Create("B"));
 
         _ = this.workspace.Describe().Should().Be("Bottom:A|B|C");
     }
@@ -263,7 +263,7 @@ public sealed class DockerPlacesTests : IDisposable
         this.Sut.CloseDock(dock);
         _ = this.workspace.Describe().Should().Be("Bottom:(A) Left:X");
 
-        this.Sut.Show(this.workspace.Create("A"), new AnchorRight());
+        _ = this.Sut.ShowAsync(this.workspace.Create("A"), new AnchorRight());
 
         _ = this.workspace.Describe().Should().Be("Bottom:A Left:X");
     }
@@ -271,8 +271,8 @@ public sealed class DockerPlacesTests : IDisposable
     [TestMethod]
     public void Show_APanelWithoutAPlace_GoesToTheAnchor()
     {
-        this.Sut.Show(this.workspace.Create("A"), new AnchorRight());
-        this.Sut.Show(this.workspace.Create("B"));
+        _ = this.Sut.ShowAsync(this.workspace.Create("A"), new AnchorRight());
+        _ = this.Sut.ShowAsync(this.workspace.Create("B"));
 
         _ = this.workspace.Describe().Should().Be("Right:A Left:B");
     }
@@ -384,8 +384,127 @@ public sealed class DockerPlacesTests : IDisposable
         made.CloseByPerson();
 
         _ = this.Sut.FindDockable("A").Should().BeNull();
-        _ = this.Sut.DescribeLayout().Floating.Should().BeEmpty();
+        _ = this.Sut.DescribeLayout().Floating.Should().ContainSingle().Which.Panels.Should().Equal(new PanelPlace("A", PanelAbsence.Closed));
         _ = this.workspace.Describe().Should().Be("Bottom:(A)|B");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Show_APanelThatWasClosedWhileItFloated_FloatsWhereItWasAsync(bool closesHost)
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        await this.FloatTogetherAsync("over there", "A").ConfigureAwait(true);
+        if (closesHost)
+        {
+            this.workspace.Host.Created[0].CloseByPerson();
+        }
+        else
+        {
+            this.Sut.Close(this.workspace["A"]);
+        }
+
+        await this.Sut.ShowAsync(this.workspace.Create("A"), new AnchorRight()).ConfigureAwait(true);
+
+        _ = this.workspace["A"].Owner!.State.Should().Be(DockingState.Floating);
+        _ = this.workspace.Host.Created[1].Placement.Should().Be("over there");
+        _ = this.workspace.Describe().Should().Be("Bottom:(A)|B");
+        _ = this.Sut.DockInUse.Should().Be(this.workspace["A"].Owner);
+    }
+
+    [TestMethod]
+    public async Task Show_PanelsOfOneClosedHost_FloatTogetherAgainAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B", "C");
+        await this.FloatTogetherAsync("over there", "A", "B").ConfigureAwait(true);
+        this.workspace.Host.Created[0].CloseByPerson();
+
+        await this.Sut.ShowAsync(this.workspace.Create("B")).ConfigureAwait(true);
+        await this.Sut.ShowAsync(this.workspace.Create("A")).ConfigureAwait(true);
+
+        _ = this.workspace["B"].Owner!.Dockables.Should().Equal(this.workspace["A"], this.workspace["B"]);
+        _ = this.workspace.Host.Created.Should().HaveCount(2);
+    }
+
+    [TestMethod]
+    public async Task Show_AClosedPanelOfAHostThatIsOpen_ComesBackToItsTabAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        await this.FloatTogetherAsync("over there", "A", "B").ConfigureAwait(true);
+        this.Sut.Close(this.workspace["A"]);
+
+        await this.Sut.ShowAsync(this.workspace.Create("A")).ConfigureAwait(true);
+
+        _ = this.workspace["B"].Owner!.Dockables.Should().Equal(this.workspace["A"], this.workspace["B"]);
+        _ = this.workspace.Host.Created.Should().ContainSingle();
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    public async Task Show_WhenNoHostCanBeMade_IsDockedInItsPlaceAsync(bool canCreate, bool fails)
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        await this.FloatTogetherAsync("over there", "A").ConfigureAwait(true);
+        this.Sut.Close(this.workspace["A"]);
+        this.workspace.Host.CanCreateHost = canCreate;
+        this.workspace.Host.FailsToCreate = fails;
+
+        await this.Sut.ShowAsync(this.workspace.Create("A")).ConfigureAwait(true);
+
+        _ = this.workspace.Describe().Should().Be("Bottom:A|B");
+        _ = this.Sut.DescribeLayout().Floating.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task Show_APanelThatWasPutBackAndThenClosed_IsDockedAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        await this.FloatTogetherAsync("over there", "A").ConfigureAwait(true);
+        this.Sut.PinDock(this.workspace["A"].Owner!);
+        this.Sut.Close(this.workspace["A"]);
+
+        await this.Sut.ShowAsync(this.workspace.Create("A")).ConfigureAwait(true);
+
+        _ = this.workspace.Describe().Should().Be("Bottom:A|B");
+    }
+
+    [TestMethod]
+    public async Task Show_TwiceWhileTheHostIsMade_MakesOneAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        await this.FloatTogetherAsync("over there", "A").ConfigureAwait(true);
+        this.Sut.Close(this.workspace["A"]);
+        var ready = new TaskCompletionSource();
+        this.workspace.Host.Ready = ready.Task;
+        var panel = this.workspace.Create("A");
+
+        var first = this.Sut.ShowAsync(panel);
+        var second = this.Sut.ShowAsync(panel);
+        ready.SetResult();
+        await Task.WhenAll(first, second).ConfigureAwait(true);
+
+        _ = panel.Owner!.State.Should().Be(DockingState.Floating);
+        _ = this.workspace.Host.Created.Should().HaveCount(2);
+    }
+
+    [TestMethod]
+    public async Task Show_APanelThatIsClosedWhileItsHostIsMade_LeavesNoHostAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        await this.FloatTogetherAsync("over there", "A").ConfigureAwait(true);
+        this.Sut.Close(this.workspace["A"]);
+        var before = this.Sut.DescribeLayout();
+        var ready = new TaskCompletionSource();
+        this.workspace.Host.Ready = ready.Task;
+
+        var shown = this.Sut.ShowAsync(this.workspace.Create("A"));
+        this.Sut.Close(this.workspace["A"]);
+        ready.SetResult();
+        await shown.ConfigureAwait(true);
+
+        _ = this.workspace.Host.Created[1].IsClosed.Should().BeTrue();
+        _ = this.Sut.DescribeLayout().Should().BeEquivalentTo(before);
     }
 
     [TestMethod]
@@ -399,6 +518,12 @@ public sealed class DockerPlacesTests : IDisposable
 
         _ = dock.Width.Should().NotBe(new Width(1600));
         _ = dock.Width.IsNullOrEmpty.Should().BeFalse();
+    }
+
+    private async Task FloatTogetherAsync(string placement, params string[] ids)
+    {
+        _ = await this.workspace.FloatAsync(ids).ConfigureAwait(true);
+        this.workspace.Host.Created[^1].Placement = placement;
     }
 
     private List<LayoutChangeReason> RecordChanges()

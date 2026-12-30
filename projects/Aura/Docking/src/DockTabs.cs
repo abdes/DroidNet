@@ -253,7 +253,7 @@ internal sealed partial class DockTabs
             && PanelOf(args.NewItem) is { IsActive: false } panel
             && panel.Owner == this.dock)
         {
-            this.dock.Docker?.Show(panel);
+            _ = this.dock.Docker?.ShowAsync(panel);
             this.TakePicture();
         }
     }

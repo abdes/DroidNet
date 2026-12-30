@@ -16,7 +16,8 @@ namespace DroidNet.Docking.Tests.Workspace;
 [TestCategory(nameof(DockingLayout))]
 public sealed class DockingLayoutTests : IDisposable
 {
-    private static readonly string[] OnlyA = ["A"];
+    private static readonly PanelPlace[] OnlyA = [new("A")];
+    private static readonly PanelPlace[] OnlyClosedA = [new("A", PanelAbsence.Closed)];
 
     private readonly TestWorkspace workspace = new();
 
@@ -103,6 +104,24 @@ public sealed class DockingLayoutTests : IDisposable
     }
 
     [TestMethod]
+    public async Task Restore_APanelThatWasClosedWhileItFloated_FloatsWhenItIsShownAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        _ = await this.workspace.FloatAsync("A").ConfigureAwait(true);
+        this.workspace.Host.Created.Single().Placement = "over there";
+        this.workspace.Docker.Close(this.workspace["A"]);
+        var layout = this.workspace.Docker.DescribeLayout();
+        using var other = new TestWorkspace();
+
+        await other.Docker.RestoreLayoutAsync(layout, other.Create).ConfigureAwait(true);
+        _ = other.Host.Created.Should().BeEmpty("nothing floats yet");
+        await other.Docker.ShowAsync(other.Create("A")).ConfigureAwait(true);
+
+        _ = other["A"].Owner!.State.Should().Be(DockingState.Floating);
+        _ = other.Host.Created.Should().ContainSingle().Which.Placement.Should().Be("over there");
+    }
+
+    [TestMethod]
     [DynamicData(nameof(Contradictions))]
     public async Task Restore_AContradiction_IsRefusedAsAWholeAsync(DockingLayout layout)
     {
@@ -120,13 +139,14 @@ public sealed class DockingLayoutTests : IDisposable
         var dock = DockOf(new PanelPlace("A"));
         var left = new DockingEdge(AnchorPosition.Left, dock);
 
-        // One panel in two places, one edge twice, a row that is a dock, a panel that floats nowhere, and one that floats and is
-        // in its place.
+        // One panel in two places, one edge twice, a row that is a dock, a panel that floats nowhere, one that floats and is in its
+        // place, and one that is closed in a host and is in its place.
         yield return [Docked(left, new(AnchorPosition.Right, dock))];
         yield return [Docked(left, new(AnchorPosition.Left, DockOf(new PanelPlace("B"))))];
         yield return [Docked(new DockingEdge(AnchorPosition.Left, dock with { Row = [] }))];
         yield return [Docked(new DockingEdge(AnchorPosition.Left, DockOf(new PanelPlace("A", PanelAbsence.Floating))))];
         yield return [Docked(left) with { Floating = new[] { new FloatingPanels(OnlyA, Shown: null, Host: null) } }];
+        yield return [Docked(left) with { Floating = new[] { new FloatingPanels(OnlyClosedA, Shown: null, Host: null) } }];
 
         static DockingPart DockOf(params PanelPlace[] panels) => new() { Panels = panels };
 
@@ -141,7 +161,7 @@ public sealed class DockingLayoutTests : IDisposable
         AnchorPosition[] places = [.. sides, AnchorPosition.With];
         for (var id = 0; id < 8; id++)
         {
-            docker.Show(this.workspace.Create($"P{id}"), new Anchor(Pick(sides)));
+            await docker.ShowAsync(this.workspace.Create($"P{id}"), new Anchor(Pick(sides))).ConfigureAwait(true);
         }
 
         for (var step = 0; step < steps; step++)
@@ -149,7 +169,7 @@ public sealed class DockingLayoutTests : IDisposable
             var panel = docker.FindDockable($"P{dice.Roll(8)}");
             if (panel is null)
             {
-                docker.Show(this.workspace.Create(Enumerable.Range(0, 8).Select(id => $"P{id}").First(id => docker.FindDockable(id) is null)));
+                await docker.ShowAsync(this.workspace.Create(Enumerable.Range(0, 8).Select(id => $"P{id}").First(id => docker.FindDockable(id) is null))).ConfigureAwait(true);
                 continue;
             }
 

@@ -43,11 +43,15 @@ public partial class Docker
             }
         }
 
-        var floating = this.floatingDocks.Select(entry => new FloatingPanels(
-            entry.Dock.Dockables.Select(panel => panel.Id).ToList(),
+        var open = this.floatingDocks.Select(entry => new FloatingPanels(
+            entry.Dock.Places.Select(id => new PanelPlace(id, this.IsClosed(id) ? PanelAbsence.Closed : null)).ToList(),
             entry.Dock.ActiveDockable?.Id,
             entry.Host.Placement));
-        return new DockingLayout(usedEdges, floating.ToList());
+        var closed = this.closedHosts.Select(host => new FloatingPanels(
+            host.Panels.Select(id => new PanelPlace(id, PanelAbsence.Closed)).ToList(),
+            Shown: null,
+            host.Placement));
+        return new DockingLayout(usedEdges, open.Concat(closed).ToList());
     }
 
     /// <inheritdoc/>
@@ -71,7 +75,8 @@ public partial class Docker
         {
             foreach (var floating in layout.Floating)
             {
-                hosts.Add(this.Host.CanCreateHost ? await this.Host.CreateHostAsync(floating.Host).ConfigureAwait(true) : null);
+                // A host whose panels are all closed comes back with the first that is shown.
+                hosts.Add(floating.ShowsAny && this.Host.CanCreateHost ? await this.Host.CreateHostAsync(floating.Host).ConfigureAwait(true) : null);
             }
 
             ObjectDisposedException.ThrowIf(this.isDisposed, this);
@@ -175,6 +180,8 @@ public partial class Docker
         Minimized = dock.State == DockingState.Minimized,
     };
 
+    private bool IsClosed(string id) => this.FindDockable(id) is not { } panel || !IsInDock(panel);
+
     private PanelAbsence? AbsenceFrom(Dock dock, string id)
     {
         if (dock.Dockables.Any(panel => string.Equals(panel.Id, id, StringComparison.Ordinal)))
@@ -240,6 +247,8 @@ public partial class Docker
         var floating = layout.Floating
             .Where((_, index) => hosts[index] is not null)
             .SelectMany(dock => dock.Panels)
+            .Where(place => place.Away is null)
+            .Select(place => place.Id)
             .ToHashSet(StringComparer.Ordinal);
 
         List<Dock> minimized = [];
@@ -252,10 +261,7 @@ public partial class Docker
 
         for (var index = 0; index < layout.Floating.Count; index++)
         {
-            if (hosts[index] is { } host)
-            {
-                this.RestoreFloating(host, layout.Floating[index], panels);
-            }
+            this.RestoreFloating(hosts[index], layout.Floating[index], panels);
         }
 
         this.InitiateLayoutRefresh(LayoutChangeReason.Docking);
@@ -306,6 +312,7 @@ public partial class Docker
         }
 
         this.CloseFloatingDocks();
+        this.closedHosts.Clear();
         foreach (var dock in this.PlaceDocks().Where(dock => dock.CanClose))
         {
             this.RemoveDock(dock);
@@ -376,18 +383,25 @@ public partial class Docker
         return dock;
     }
 
-    private void RestoreFloating(IDockingHost host, FloatingPanels dock, Dictionary<string, Dockable> panels)
+    // Shows the panels of a host again, and keeps the places of those that were closed in it. Without a host, only these are left.
+    private void RestoreFloating(IDockingHost? host, FloatingPanels floating, Dictionary<string, Dockable> panels)
     {
-        var present = dock.Panels.Where(panels.ContainsKey).Select(id => panels[id]).ToList();
-        if (present.Count == 0)
+        var present = floating.Panels.Where(place => place.Away is null && panels.ContainsKey(place.Id)).Select(place => panels[place.Id]).ToList();
+        if (host is null || present.Count == 0)
         {
-            host.Close();
+            host?.Close();
+            List<string> closed = [.. floating.Panels.Where(place => place.Away is PanelAbsence.Closed).Select(place => place.Id)];
+            if (closed.Count != 0)
+            {
+                this.closedHosts.Add(new ClosedHost(closed, floating.Host));
+            }
+
             return;
         }
 
-        this.FloatIn(
-            host,
-            present,
-            present.Find(panel => string.Equals(panel.Id, dock.Shown, StringComparison.Ordinal)) ?? present[0]);
+        var dock = this.AddFloatingDock(host);
+        dock.SetPlaces(floating.Panels.Where(place => place.Away is PanelAbsence.Closed || panels.ContainsKey(place.Id)).Select(place => place.Id));
+        present.ForEach(dock.Return);
+        ShowIn(dock, floating.Shown);
     }
 }

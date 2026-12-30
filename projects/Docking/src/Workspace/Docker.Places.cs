@@ -18,6 +18,12 @@ public partial class Docker
     // The floating docks with their hosts, in the order in which they were made.
     private readonly List<(IDockingHost Host, Dock Dock)> floatingDocks = [];
 
+    // The hosts that are gone because all their panels were closed. The first panel that is shown again brings its host back.
+    private readonly List<ClosedHost> closedHosts = [];
+
+    // The panels that wait for such a host.
+    private readonly Dictionary<Dockable, Task> returning = [];
+
     // Where panels floated before they were put back.
     private readonly Dictionary<string, string> lastPlacements = new(StringComparer.Ordinal);
 
@@ -158,8 +164,8 @@ public partial class Docker
 
         using var change = this.BeginChange();
 
-        // A dock that was never docked, or that floats, is no place to come back to.
-        dock.Remove(dockable, keepPlace: dock.State is DockingState.Pinned or DockingState.Minimized);
+        // A dock that was never docked is no place to come back to.
+        dock.Remove(dockable, keepPlace: dock.State is not DockingState.Undocked);
         dockable.Dispose();
         if (dock.Dockables.Count == 0)
         {
@@ -173,7 +179,7 @@ public partial class Docker
     }
 
     /// <inheritdoc/>
-    public void Show(IDockable panel, Anchor? otherwise = null)
+    public Task ShowAsync(IDockable panel, Anchor? otherwise = null)
     {
         var dockable = panel.AsDockable();
         if (!this.IsMine(dockable))
@@ -181,43 +187,41 @@ public partial class Docker
             throw new ArgumentException($"the dockable `{panel.Id}` was not created by this docker, or is disposed", nameof(panel));
         }
 
-        using var change = this.BeginChange();
-
         if (IsInDock(dockable))
         {
             otherwise?.Dispose();
-            if (dockable.Owner!.State == DockingState.Minimized)
-            {
-                this.PinDock(dockable.Owner);
-            }
-
-            dockable.IsActive = true;
-            this.Use(dockable.Owner);
-            return;
+            this.BringForward(dockable);
+            return Task.CompletedTask;
         }
 
-        if (this.FindPlaceDock(dockable.Id) is { AcceptsAnother: true })
+        if (this.returning.TryGetValue(dockable, out var underway))
         {
             otherwise?.Dispose();
-            this.ReturnToPlace(dockable);
-        }
-        else
-        {
-            var dock = this.CreateDock<ToolDock>();
-            dock.Insert(dockable, 0);
-            this.DockNew(dock, otherwise);
+            return underway;
         }
 
-        this.Use(dockable.Owner);
-        this.InitiateLayoutRefresh(LayoutChangeReason.Docking);
+        if (!this.Host.CanCreateHost || this.closedHosts.Find(host => host.Panels.Contains(dockable.Id, StringComparer.Ordinal)) is not { } closed)
+        {
+            this.Place(dockable, otherwise);
+            return Task.CompletedTask;
+        }
+
+        var returned = this.ReturnToHostAsync(dockable, closed, otherwise);
+        if (!returned.IsCompleted)
+        {
+            this.returning.Add(dockable, returned);
+        }
+
+        return returned;
     }
 
     /// <summary>
-    /// Forgets the place that a panel has in the arrangement, and removes the dock that had nothing else.
+    /// Forgets the place that a panel has in the arrangement, and where it floated, and removes the dock that had nothing else.
     /// </summary>
     /// <param name="id">The identifier of the panel.</param>
     internal void ForgetPlace(string id)
     {
+        this.ForgetHost(id);
         if (this.FindPlaceDock(id) is not { } dock)
         {
             return;
@@ -237,6 +241,97 @@ public partial class Docker
     private bool IsMine(Dockable panel) => ReferenceEquals(this.FindDockable(panel.Id), panel);
 
     private bool IsMyHost(IDockingHost host) => ReferenceEquals(host, this.Host) || ReferenceEquals(host.Main, this.Host);
+
+    private void BringForward(Dockable panel)
+    {
+        using var change = this.BeginChange();
+
+        if (panel.Owner!.State == DockingState.Minimized)
+        {
+            this.PinDock(panel.Owner);
+        }
+
+        panel.IsActive = true;
+        this.Use(panel.Owner);
+    }
+
+    // Brings back the host that a panel was closed in, where it was, with the places of all its panels.
+    private async Task ReturnToHostAsync(Dockable panel, ClosedHost closed, Anchor? otherwise)
+    {
+        try
+        {
+            var host = await this.Host.CreateHostAsync(closed.Placement).ConfigureAwait(true);
+
+            // Making a host takes time, and the panel may have been closed meanwhile.
+            if (this.isDisposed || !this.IsMine(panel) || IsInDock(panel))
+            {
+                host?.Close();
+                otherwise?.Dispose();
+                return;
+            }
+
+            using var change = this.BeginChange();
+
+            // Another panel of the same host may have brought it back meanwhile.
+            if (host is not null && this.closedHosts.Remove(closed))
+            {
+                this.AddFloatingDock(host).SetPlaces(closed.Panels);
+            }
+            else
+            {
+                host?.Close();
+            }
+
+            this.Place(panel, otherwise);
+        }
+        finally
+        {
+            _ = this.returning.Remove(panel);
+        }
+    }
+
+    // Puts a panel that is in no dock into the host where it floated, or else into its place, or else at an anchor.
+    private void Place(Dockable panel, Anchor? otherwise)
+    {
+        using var change = this.BeginChange();
+
+        if (this.floatingDocks.Find(floating => floating.Dock.Places.Contains(panel.Id, StringComparer.Ordinal)).Dock is { } floatingDock)
+        {
+            otherwise?.Dispose();
+            floatingDock.Return(panel);
+        }
+        else if (this.FindPlaceDock(panel.Id) is { AcceptsAnother: true })
+        {
+            otherwise?.Dispose();
+            this.ForgetHost(panel.Id);
+            this.ReturnToPlace(panel);
+        }
+        else
+        {
+            var dock = this.CreateDock<ToolDock>();
+            dock.Insert(panel, 0);
+            this.DockNew(dock, otherwise);
+        }
+
+        this.Use(panel.Owner);
+        this.InitiateLayoutRefresh(LayoutChangeReason.Docking);
+    }
+
+    // Forgets where a panel floated when it was closed.
+    private void ForgetHost(string id)
+    {
+        foreach (var (_, dock) in this.floatingDocks.Where(floating => !floating.Dock.Dockables.Any(panel => string.Equals(panel.Id, id, StringComparison.Ordinal))))
+        {
+            dock.ForgetPlace(id);
+        }
+
+        foreach (var host in this.closedHosts)
+        {
+            _ = host.Panels.Remove(id);
+        }
+
+        _ = this.closedHosts.RemoveAll(host => host.Panels.Count == 0);
+    }
 
     // The docks that places are in: all but the floating ones.
     private List<Dock> PlaceDocks()
@@ -474,15 +569,7 @@ public partial class Docker
 
     private void FloatIn(IDockingHost host, List<Dockable> panels, Dockable shown)
     {
-        var dock = this.CreateDock<ToolDock>();
-        dock.Docker = this;
-        dock.State = DockingState.Floating;
-
-        this.floatingDocks.Add((host, dock));
-        host.DragEnded += this.OnDragEnded;
-        host.Closed += this.OnHostClosed;
-        host.PlacementChanged += this.OnHostPlacementChanged;
-
+        var dock = this.AddFloatingDock(host);
         foreach (var panel in panels)
         {
             if (IsInDock(panel))
@@ -496,6 +583,19 @@ public partial class Docker
         }
 
         shown.IsActive = true;
+    }
+
+    private ToolDock AddFloatingDock(IDockingHost host)
+    {
+        var dock = this.CreateDock<ToolDock>();
+        dock.Docker = this;
+        dock.State = DockingState.Floating;
+
+        this.floatingDocks.Add((host, dock));
+        host.DragEnded += this.OnDragEnded;
+        host.Closed += this.OnHostClosed;
+        host.PlacementChanged += this.OnHostPlacementChanged;
+        return dock;
     }
 
     private void PutBack(Dock dock)
@@ -530,6 +630,7 @@ public partial class Docker
             if (dock.Dockables.Count == 0)
             {
                 var host = this.HostOf(dock);
+                this.RememberHost(host, dock);
                 this.RemoveFloatingDock(dock);
                 host.Close();
             }
@@ -537,6 +638,15 @@ public partial class Docker
         else if (dock.State != DockingState.Undocked && dock.CanClose && dock.Places.Count == 0)
         {
             this.RemoveDock(dock);
+        }
+    }
+
+    // The panels that were closed in a host come back to it, also when it is gone.
+    private void RememberHost(IDockingHost host, Dock dock)
+    {
+        if (dock.Places.Count != 0)
+        {
+            this.closedHosts.Add(new ClosedHost([.. dock.Places], host.Placement));
         }
     }
 
@@ -590,7 +700,8 @@ public partial class Docker
 
     private void OnHostClosed(object? sender, EventArgs args)
     {
-        if (this.floatingDocks.Find(floating => ReferenceEquals(floating.Host, sender)).Dock is not { } dock)
+        var (host, dock) = this.floatingDocks.Find(floating => ReferenceEquals(floating.Host, sender));
+        if (dock is null)
         {
             return;
         }
@@ -599,11 +710,19 @@ public partial class Docker
 
         foreach (var panel in dock.Dockables.Select(panel => panel.AsDockable()).ToList())
         {
-            dock.Remove(panel, keepPlace: false);
+            dock.Remove(panel, keepPlace: true);
             panel.Dispose();
         }
 
+        this.RememberHost(host, dock);
         this.RemoveFloatingDock(dock);
         this.InitiateLayoutRefresh(LayoutChangeReason.Docking);
     }
+
+    /// <summary>
+    /// A host that is gone because all its panels were closed.
+    /// </summary>
+    /// <param name="Panels">The identifiers of the panels, in the order of the tabs.</param>
+    /// <param name="Placement">Where the host was, in its own words.</param>
+    private sealed record ClosedHost(List<string> Panels, string? Placement);
 }

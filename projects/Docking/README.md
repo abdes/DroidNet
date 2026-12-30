@@ -88,8 +88,8 @@ The [demo application](samples/DemoApp) is this example in full. Open
   around it, and docks stand in rows and columns on the edges. `Docker` removes
   what is empty and merges what became simple.
 - **A panel keeps its place** while it is minimized, floating or closed.
-  `docker.Show(panel)` brings it back there, also when it was closed and made
-  again with the same id.
+  `docker.ShowAsync(panel)` brings it back, also when it was closed and made
+  again with the same id. One that was closed while it floated floats again.
 - **A panel keeps its view** in every dock and every host. Closing the panel
   releases it.
 - **The arrangement can be saved.** `DescribeLayout` gives plain data, and

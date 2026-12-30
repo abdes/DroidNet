@@ -332,7 +332,7 @@ internal sealed partial class PanelDockingHost : IDockingHost
             }
             else
             {
-                this.Dock.Docker?.Show(panel);
+                _ = this.Dock.Docker?.ShowAsync(panel);
             }
         }
     }
