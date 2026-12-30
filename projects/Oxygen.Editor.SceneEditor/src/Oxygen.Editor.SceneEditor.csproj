@@ -25,6 +25,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Helpers/src/Controls.Helpers.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Composition/src/Composition.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Config/src/Config.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/InPlaceEdit/src/Controls.InPlaceEdit.csproj" />

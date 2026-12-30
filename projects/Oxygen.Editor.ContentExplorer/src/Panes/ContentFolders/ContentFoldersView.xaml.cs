@@ -26,22 +26,21 @@ public sealed partial class ContentFoldersView
     {
         this.InitializeComponent();
 
-        // Inline lifecycle handlers: attach/detach subscriptions concisely.
-        this.Loaded += (_, _) =>
-        {
-            this.ViewModelChanged += this.OnViewModelChanged;
-            this.ViewModel?.RenameRequested += this.OnRenameRequested;
-            this.ProjectTree.ItemContextRequested += this.OnItemContextRequested;
-            this.ProjectTree.KeyDown += this.OnTreeKeyDown;
-        };
-
-        this.Unloaded += (_, _) =>
-        {
-            this.ViewModelChanged -= this.OnViewModelChanged;
-            this.ViewModel?.RenameRequested -= this.OnRenameRequested;
-            this.ProjectTree.ItemContextRequested -= this.OnItemContextRequested;
-            this.ProjectTree.KeyDown -= this.OnTreeKeyDown;
-        };
+        this.WhileLoaded(
+            () =>
+            {
+                this.ViewModelChanged += this.OnViewModelChanged;
+                this.ViewModel?.RenameRequested += this.OnRenameRequested;
+                this.ProjectTree.ItemContextRequested += this.OnItemContextRequested;
+                this.ProjectTree.KeyDown += this.OnTreeKeyDown;
+            },
+            () =>
+            {
+                this.ViewModelChanged -= this.OnViewModelChanged;
+                this.ViewModel?.RenameRequested -= this.OnRenameRequested;
+                this.ProjectTree.ItemContextRequested -= this.OnItemContextRequested;
+                this.ProjectTree.KeyDown -= this.OnTreeKeyDown;
+            });
     }
 
     private void OnViewModelChanged(object? sender, ViewModelChangedEventArgs<ContentFoldersViewModel> args)

@@ -30,8 +30,7 @@ public static class TextScale
         ArgumentNullException.ThrowIfNull(element);
 
         var subscription = new Subscription(element);
-        element.Loaded += (_, _) => subscription.Attach();
-        element.Unloaded += (_, _) => subscription.Detach();
+        element.WhileLoaded(subscription.Attach, subscription.Detach);
     }
 
     private static UISettings CreateSettings()
@@ -49,7 +48,6 @@ public static class TextScale
         public void Attach()
         {
             this.queue = element.DispatcherQueue;
-            Changed -= this.OnChanged;
             Changed += this.OnChanged;
         }
 

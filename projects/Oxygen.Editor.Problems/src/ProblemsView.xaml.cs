@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using DroidNet.Controls;
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml.Controls;
 
@@ -21,8 +22,7 @@ public sealed partial class ProblemsView : UserControl
     {
         this.InitializeComponent();
         this.ViewModelChanged += (_, _) => this.Observe(this.ViewModel);
-        this.Loaded += (_, _) => this.Observe(this.ViewModel);
-        this.Unloaded += (_, _) => this.Observe(model: null);
+        this.WhileLoaded(() => this.Observe(this.ViewModel), () => this.Observe(model: null));
     }
 
     private void Observe(ProblemsViewModel? model)

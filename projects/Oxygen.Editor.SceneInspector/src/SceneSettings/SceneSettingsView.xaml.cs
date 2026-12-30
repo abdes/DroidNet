@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using DroidNet.Controls;
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -35,8 +36,7 @@ public sealed partial class SceneSettingsView
         this.ExposureView.Register(this.registry);
         this.PostProcessingView.Register(this.registry);
         _ = this.ScenePropertySearchBox.RegisterPropertyChangedCallback(TextBox.TextProperty, (_, _) => this.ApplyScenePropertyFilter());
-        this.Loaded += (_, _) => this.ObserveModel();
-        this.Unloaded += (_, _) => this.StopObservingModel();
+        this.WhileLoaded(this.ObserveModel, this.StopObservingModel);
         this.ViewModelChanged += (_, _) => this.ObserveModel();
         this.SkyAtmosphereView.FieldFocused += (_, _) =>
         {

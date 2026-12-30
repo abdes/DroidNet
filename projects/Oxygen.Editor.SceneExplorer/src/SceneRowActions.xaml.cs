@@ -35,8 +35,7 @@ public sealed partial class SceneRowActions : UserControl
     public SceneRowActions()
     {
         this.InitializeComponent();
-        this.Loaded += this.OnLoaded;
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.JoinRow, this.LeaveRow);
         this.DataContextChanged += this.OnDataContextChanged;
     }
 
@@ -58,10 +57,8 @@ public sealed partial class SceneRowActions : UserControl
             && position.X >= 0 && position.X < owner.ActualWidth
             && position.Y >= 0 && position.Y < owner.ActualHeight);
 
-    private void OnLoaded(object sender, RoutedEventArgs args)
+    private void JoinRow()
     {
-        _ = sender;
-        _ = args;
         for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
             if (parent is DynamicTreeItem owner && this.row is null)
@@ -86,10 +83,8 @@ public sealed partial class SceneRowActions : UserControl
         this.ObserveItem(this.DataContext as NodeRowAdapter);
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs args)
+    private void LeaveRow()
     {
-        _ = sender;
-        _ = args;
         if (this.row is { } owner)
         {
             owner.RemoveHandler(UIElement.PointerEnteredEvent, new PointerEventHandler(this.OnRowPointerChanged));

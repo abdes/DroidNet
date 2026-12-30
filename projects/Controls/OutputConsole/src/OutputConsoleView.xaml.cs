@@ -51,8 +51,7 @@ public sealed partial class OutputConsoleView
         this.pauseTimer = this.CreateTimer(TimeSpan.FromMilliseconds(500), repeating: true, this.UpdatePauseLabel);
         this.searchTimer = this.CreateTimer(TimeSpan.FromMilliseconds(150), repeating: false, this.ApplySearch);
 
-        this.Loaded += this.OnLoaded;
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.OnEntered, this.OnLeft);
         this.ActualThemeChanged += this.OnActualThemeChanged;
         this.WireList();
         this.WireToolbar();
@@ -78,7 +77,7 @@ public sealed partial class OutputConsoleView
         this.WireRowMenu();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnEntered()
     {
         this.isLoaded = true;
         this.brushes = ConsoleBrushes.Resolve(this.Foreground ?? new SolidColorBrush(Colors.Gray));
@@ -113,7 +112,7 @@ public sealed partial class OutputConsoleView
         }
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void OnLeft()
     {
         this.isLoaded = false;
         this.pauseTimer.Stop();

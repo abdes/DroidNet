@@ -22,6 +22,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Helpers/src/Controls.Helpers.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Composition/src/Composition.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Controls/src/Oxygen.Editor.Controls.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.LivePreview/src/Oxygen.Editor.LivePreview.csproj" />

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using DroidNet.Controls;
 using DroidNet.Mvvm;
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml.Controls;
@@ -27,17 +28,18 @@ public sealed partial class TilesLayoutView
     {
         this.InitializeComponent();
         this.selection = new AssetSelectionSync(this.BasicGridView);
-        this.Loaded += (_, _) =>
-        {
-            this.ViewModelChanged += this.OnViewModelChanged;
-            this.Attach(this.ViewModel);
-        };
-        this.Unloaded += (_, _) =>
-        {
-            this.ViewModelChanged -= this.OnViewModelChanged;
-            this.Detach(this.ViewModel);
-            this.selection.Model = null;
-        };
+        this.WhileLoaded(
+            () =>
+            {
+                this.ViewModelChanged += this.OnViewModelChanged;
+                this.Attach(this.ViewModel);
+            },
+            () =>
+            {
+                this.ViewModelChanged -= this.OnViewModelChanged;
+                this.Detach(this.ViewModel);
+                this.selection.Model = null;
+            });
     }
 
     private void OnViewModelChanged(object? sender, ViewModelChangedEventArgs<TilesLayoutViewModel> args)

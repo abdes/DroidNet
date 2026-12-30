@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using DroidNet.Controls;
 using Microsoft.UI.Xaml.Controls;
 using Oxygen.Editor.LivePreview.Consoles;
 
@@ -20,12 +21,13 @@ internal sealed partial class EngineTargetSwitch : UserControl
 
         // Bindings wait for the control to load, and by then it has taken its room, game or not.
         this.Bindings.Update();
-        this.Loaded += (_, _) =>
-        {
-            this.Consoles.PropertyChanged += this.OnConsolesPropertyChanged;
-            this.ShowTarget();
-        };
-        this.Unloaded += (_, _) => this.Consoles.PropertyChanged -= this.OnConsolesPropertyChanged;
+        this.WhileLoaded(
+            () =>
+            {
+                this.Consoles.PropertyChanged += this.OnConsolesPropertyChanged;
+                this.ShowTarget();
+            },
+            () => this.Consoles.PropertyChanged -= this.OnConsolesPropertyChanged);
     }
 
     /// <summary>Gets the consoles of the session's engines.</summary>

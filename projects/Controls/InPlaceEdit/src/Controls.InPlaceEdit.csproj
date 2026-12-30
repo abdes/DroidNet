@@ -27,4 +27,8 @@
       <Folder Include="Label\" />
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)\Controls\Helpers\src\Controls.Helpers.csproj" />
+    </ItemGroup>
+
 </Project>

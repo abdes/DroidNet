@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using CommunityToolkit.WinUI;
 using DroidNet.Aura.Drag;
 using DroidNet.Collections;
+using DroidNet.Controls;
 using DroidNet.Coordinates;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI;
@@ -159,8 +160,7 @@ public partial class TabStrip : Control, ITabStrip
 
         // A strip takes part in drags only while it is loaded. It can be unloaded and loaded again many times, when the
         // application moves it to another place.
-        this.Loaded += this.TabStrip_Loaded;
-        this.Unloaded += this.TabStrip_Unloaded;
+        this.WhileLoaded(this.RegisterWithCoordinator, this.LeavePlace);
         this.LayoutUpdated += (_, _) => this.UpdateSelectedTabBounds();
     }
 
@@ -1131,16 +1131,8 @@ public partial class TabStrip : Control, ITabStrip
         }
     }
 
-    private void TabStrip_Loaded(object? sender, RoutedEventArgs e) => this.RegisterWithCoordinator();
-
-    private void TabStrip_Unloaded(object? sender, RoutedEventArgs e)
+    private void LeavePlace()
     {
-        // This is told later, and the strip can be in another place by then.
-        if (this.IsLoaded)
-        {
-            return;
-        }
-
         this.UnregisterFromCoordinator(this.DragCoordinator);
         this.LogUnloaded();
     }

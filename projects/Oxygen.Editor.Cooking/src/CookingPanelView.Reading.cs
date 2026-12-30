@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using DroidNet.Controls;
 using Microsoft.UI.Dispatching;
 
 namespace Oxygen.Editor.Cooking;
@@ -19,8 +20,7 @@ public sealed partial class CookingPanelView
 
     private void InitializeReadingTracking()
     {
-        this.Loaded += (_, _) => this.SubscribeReadingModel();
-        this.Unloaded += (_, _) => this.UnsubscribeReadingModel();
+        this.WhileLoaded(this.SubscribeReadingModel, this.UnsubscribeReadingModel);
         this.ViewModelChanged += (_, _) => this.SubscribeReadingModel();
     }
 

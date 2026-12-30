@@ -27,16 +27,17 @@ public sealed partial class MaterialEditorView : IDocumentEditorView
     public MaterialEditorView()
     {
         this.InitializeComponent();
-        this.Loaded += (_, _) =>
-        {
-            this.ObserveCookStatus();
-            this.ViewModel?.Activate();
-        };
-        this.Unloaded += (_, _) =>
-        {
-            this.StopObservingCookStatus();
-            this.ViewModel?.Deactivate();
-        };
+        this.WhileLoaded(
+            () =>
+            {
+                this.ObserveCookStatus();
+                this.ViewModel?.Activate();
+            },
+            () =>
+            {
+                this.StopObservingCookStatus();
+                this.ViewModel?.Deactivate();
+            });
         this.ViewModelChanged += (_, _) =>
         {
             if (this.IsLoaded)

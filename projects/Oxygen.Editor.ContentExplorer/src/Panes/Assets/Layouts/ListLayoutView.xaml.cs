@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using DroidNet.Controls;
 using DroidNet.Mvvm;
 using DroidNet.Mvvm.Generators;
 
@@ -22,17 +23,18 @@ public sealed partial class ListLayoutView
     {
         this.InitializeComponent();
         this.selection = new AssetSelectionSync(this.AssetList);
-        this.Loaded += (_, _) =>
-        {
-            this.ViewModelChanged += this.OnViewModelChanged;
-            this.Attach(this.ViewModel);
-        };
-        this.Unloaded += (_, _) =>
-        {
-            this.ViewModelChanged -= this.OnViewModelChanged;
-            this.ViewModel?.SelectionRevealRequested -= this.OnSelectionRevealRequested;
-            this.selection.Model = null;
-        };
+        this.WhileLoaded(
+            () =>
+            {
+                this.ViewModelChanged += this.OnViewModelChanged;
+                this.Attach(this.ViewModel);
+            },
+            () =>
+            {
+                this.ViewModelChanged -= this.OnViewModelChanged;
+                this.ViewModel?.SelectionRevealRequested -= this.OnSelectionRevealRequested;
+                this.selection.Model = null;
+            });
     }
 
     private void OnViewModelChanged(object? sender, ViewModelChangedEventArgs<ListLayoutViewModel> args)

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Windows.Input;
+using DroidNet.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -103,8 +104,7 @@ public partial class PropertyCard : ContentControl
     {
         this.DefaultStyleKey = typeof(PropertyCard);
         TextScale.InvalidateMeasureOnChange(this);
-        this.Loaded += (_, _) => this.InvalidateMeasure();
-        this.Unloaded += (_, _) => this.LeaveQualifierGroup();
+        this.WhileLoaded(this.InvalidateMeasure, this.LeaveQualifierGroup);
         _ = this.RegisterPropertyChangedCallback(VisibilityProperty, static (d, _) => ((PropertyCard)d).OnVisibilityChanged());
     }
 

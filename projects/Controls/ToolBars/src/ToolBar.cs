@@ -73,8 +73,7 @@ public partial class ToolBar : Control
         this.SecondaryItems.CollectionChanged += this.SecondaryItems_CollectionChanged;
 
         this.SizeChanged += this.OnSizeChanged;
-        this.Loaded += this.OnLoaded;
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.OnEntered, this.ClearVisibilitySubscriptions);
     }
 
     /// <summary>
@@ -396,13 +395,11 @@ public partial class ToolBar : Control
 
     private void OnItemsLoaded(object sender, RoutedEventArgs e) => this.UpdateOverflow();
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnEntered()
     {
         this.RefreshVisibilitySubscriptions();
         this.UpdateOverflow();
     }
-
-    private void OnUnloaded(object sender, RoutedEventArgs e) => this.ClearVisibilitySubscriptions();
 
     private void ClearVisibilitySubscriptions()
     {

@@ -5,6 +5,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using CommunityToolkit.WinUI;
+using DroidNet.Controls;
 using DroidNet.Mvvm;
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml;
@@ -37,8 +38,7 @@ public sealed partial class SceneInspectorView : UserControl
             this.ObserveModel();
             this.HostSections();
         };
-        this.Loaded += (_, _) => this.ObserveModel();
-        this.Unloaded += (_, _) => this.StopObservingModel();
+        this.WhileLoaded(this.ObserveModel, this.StopObservingModel);
     }
 
     // A section's fields take input only while the selection can be authored: a locked node, or one an instance brings

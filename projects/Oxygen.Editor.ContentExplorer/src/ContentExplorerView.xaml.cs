@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using DroidNet.Controls;
 using DroidNet.Mvvm;
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml;
@@ -25,17 +26,18 @@ public sealed partial class ContentExplorerView : UserControl
     public ContentExplorerView()
     {
         this.InitializeComponent();
-        this.Loaded += (_, _) =>
-        {
-            this.ViewModelChanged += this.OnViewModelChanged;
-            this.ViewModel?.Presentation.PropertyChanged += this.OnPresentationChanged;
-            this.SyncViewButtons();
-        };
-        this.Unloaded += (_, _) =>
-        {
-            this.ViewModelChanged -= this.OnViewModelChanged;
-            this.ViewModel?.Presentation.PropertyChanged -= this.OnPresentationChanged;
-        };
+        this.WhileLoaded(
+            () =>
+            {
+                this.ViewModelChanged += this.OnViewModelChanged;
+                this.ViewModel?.Presentation.PropertyChanged += this.OnPresentationChanged;
+                this.SyncViewButtons();
+            },
+            () =>
+            {
+                this.ViewModelChanged -= this.OnViewModelChanged;
+                this.ViewModel?.Presentation.PropertyChanged -= this.OnPresentationChanged;
+            });
     }
 
     /// <summary>Gives the details pane its width when shown and none when hidden.</summary>

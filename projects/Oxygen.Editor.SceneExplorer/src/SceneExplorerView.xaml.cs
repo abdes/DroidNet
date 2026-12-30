@@ -29,8 +29,7 @@ public sealed partial class SceneExplorerView
     public SceneExplorerView()
     {
         this.InitializeComponent();
-        this.Loaded += this.SceneExplorerView_Loaded;
-        this.Unloaded += this.SceneExplorerView_Unloaded;
+        this.WhileLoaded(this.StartObserving, this.StopObserving);
         this.ExplorerTree.ItemContextRequested += this.ExplorerTree_ItemContextRequested;
         this.ExplorerTree.ItemsDragStarting += ExplorerTree_ItemsDragStarting;
         this.ExplorerTree.ContextRequested += this.ExplorerTree_ContextRequested;
@@ -85,7 +84,7 @@ public sealed partial class SceneExplorerView
         _ = VisualStateManager.GoToState(this, args.NewSize.Width < 360 ? "Compact" : "Standard", useTransitions: false);
     }
 
-    private void SceneExplorerView_Loaded(object sender, RoutedEventArgs e)
+    private void StartObserving()
     {
         this.subscribedViewModel = this.ViewModel;
         if (this.subscribedViewModel is { } model)
@@ -98,7 +97,7 @@ public sealed partial class SceneExplorerView
         this.SearchBox.TextChanged += this.SearchBox_TextChanged;
     }
 
-    private void SceneExplorerView_Unloaded(object sender, RoutedEventArgs e)
+    private void StopObserving()
     {
         this.CloseContextMenu();
         this.SearchBox.TextChanged -= this.SearchBox_TextChanged;

@@ -4,6 +4,7 @@
 
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using DroidNet.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -30,8 +31,7 @@ public sealed partial class RunningLinesButton : UserControl
     public RunningLinesButton()
     {
         this.InitializeComponent();
-        this.Loaded += (_, _) => this.Observe();
-        this.Unloaded += (_, _) => this.StopObserving();
+        this.WhileLoaded(this.Observe, this.StopObserving);
     }
 
     /// <summary>Gets or sets the lines that run.</summary>

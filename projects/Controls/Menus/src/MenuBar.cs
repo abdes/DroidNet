@@ -42,8 +42,6 @@ public sealed partial class MenuBar : Control
     {
         this.DefaultStyleKey = typeof(MenuBar);
 
-        this.Loaded += this.OnLoaded;
-
         this.GettingFocus += (sender, args) =>
         {
             if (this.MenuSource is not { Services.InteractionController: { } controller })
@@ -55,7 +53,7 @@ public sealed partial class MenuBar : Control
             controller.OnGettingFocus(this.CreateRootContext(), args.OldFocusedElement);
         };
 
-        this.Unloaded += this.OnUnloaded;
+        this.WhileLoaded(this.OnEntered, this.OnLeft);
     }
 
     /// <summary>
@@ -91,16 +89,15 @@ public sealed partial class MenuBar : Control
         this.RebuildRootItems();
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void OnLeft()
     {
         this.ActualThemeChanged -= this.OnActualThemeChanged;
         this.activeHost?.Dispose();
         this.activeHost = null;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnEntered()
     {
-        this.ActualThemeChanged -= this.OnActualThemeChanged;
         this.ActualThemeChanged += this.OnActualThemeChanged;
         this.ApplyThemeToActiveHost();
     }

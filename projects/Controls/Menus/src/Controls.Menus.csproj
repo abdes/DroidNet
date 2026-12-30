@@ -32,4 +32,8 @@
 
 
 
+    <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)\Controls\Helpers\src\Controls.Helpers.csproj" />
+    </ItemGroup>
+
 </Project>

@@ -37,6 +37,12 @@ public static class ContextMenu
         typeof(ContextMenu),
         new PropertyMetadata(defaultValue: null));
 
+    private static readonly DependencyProperty IsFollowedProperty = DependencyProperty.RegisterAttached(
+        "IsFollowed",
+        typeof(bool),
+        typeof(ContextMenu),
+        new PropertyMetadata(defaultValue: false));
+
     /// <summary>
     ///     Gets or sets the factory delegate for creating cascaded menu hosts. Exposed for testing purposes.
     /// </summary>
@@ -122,28 +128,27 @@ public static class ContextMenu
             return;
         }
 
-        // Clean up any existing host and lifecycle subscriptions.
         DetachHost(element);
-        if (element is FrameworkElement frameworkElement)
+        AttachHost(element);
+        FollowPresence(element);
+    }
+
+    // The host belongs to the window that the element is in, so it is disposed when the element leaves, and made again when the
+    // element enters.
+    private static void FollowPresence(UIElement element)
+    {
+        if (element is not FrameworkElement frameworkElement || (bool)element.GetValue(IsFollowedProperty))
         {
-            frameworkElement.Unloaded -= OnElementUnloaded;
-            frameworkElement.Loaded -= OnElementLoaded;
+            return;
         }
 
-        if (e.NewValue is IMenuSource)
-        {
-            AttachHost(element);
-            if (element is FrameworkElement reloadElement)
-            {
-                reloadElement.Unloaded += OnElementUnloaded;
-                reloadElement.Loaded += OnElementLoaded;
-            }
-        }
+        element.SetValue(IsFollowedProperty, value: true);
+        frameworkElement.WhileLoaded(() => AttachHost(element), () => DetachHost(element));
     }
 
     private static void AttachHost(UIElement element)
     {
-        if (GetMenuSource(element) is null)
+        if (GetMenuSource(element) is null || GetMenuHost(element) is not null)
         {
             return;
         }
@@ -177,31 +182,6 @@ public static class ContextMenu
         host.Closed -= OnHostClosed;
         host.Dispose();
         SetMenuHost(element, value: null);
-    }
-
-    private static void OnElementUnloaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not UIElement element)
-        {
-            return;
-        }
-
-        // Dispose the host when the element leaves the visual tree, but keep the lifecycle
-        // subscriptions so OnElementLoaded can recreate the host on re-entry.
-        DetachHost(element);
-    }
-
-    private static void OnElementLoaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not UIElement element)
-        {
-            return;
-        }
-
-        if (GetMenuHost(element) is null)
-        {
-            AttachHost(element);
-        }
     }
 
     private static void OnElementContextRequested(object sender, ContextRequestedEventArgs e)

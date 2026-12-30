@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using DroidNet.Controls;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -246,8 +247,7 @@ public partial class TabStripItem : ContentControl
         // Ensure we clean up subscriptions when the control is unloaded to avoid
         // leaking references from recycled containers (ItemsRepeater) or when
         // templates are removed.
-        this.Loaded += this.TabStripItem_Loaded;
-        this.Unloaded += this.TabStripItem_Unloaded;
+        this.WhileLoaded(this.FollowItem, this.LeaveItem);
     }
 
     /// <summary>
@@ -468,7 +468,7 @@ public partial class TabStripItem : ContentControl
         return this.measuredBeginning.Width;
     }
 
-    private void TabStripItem_Loaded(object? sender, RoutedEventArgs e)
+    private void FollowItem()
     {
         if (this.Item is not { } item)
         {
@@ -482,14 +482,8 @@ public partial class TabStripItem : ContentControl
         this.UpdateVisualStates();
     }
 
-    private void TabStripItem_Unloaded(object? sender, RoutedEventArgs e)
+    private void LeaveItem()
     {
-        // This is told later, and the control can be in another place by then.
-        if (this.IsLoaded)
-        {
-            return;
-        }
-
         // If we still have an item subscribed, unsubscribe to avoid leaking
         // event handlers when the container is recycled.
         if (this.Item is TabItem item)

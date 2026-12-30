@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics;
+using DroidNet.Controls;
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,8 +24,7 @@ public sealed partial class SceneInstanceView
     public SceneInstanceView()
     {
         this.InitializeComponent();
-        this.Loaded += (_, _) => this.ObserveModel();
-        this.Unloaded += (_, _) => this.StopObservingModel();
+        this.WhileLoaded(this.ObserveModel, this.StopObservingModel);
         this.ViewModelChanged += (_, _) => this.ObserveModel();
     }
 

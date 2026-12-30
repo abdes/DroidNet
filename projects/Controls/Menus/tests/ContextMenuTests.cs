@@ -174,7 +174,7 @@ public sealed class ContextMenuTests : VisualUserInterfaceTests
     });
 
     [TestMethod]
-    public Task ElementUnloaded_DisposesHostAndClearsAttachment() => EnqueueAsync(() =>
+    public Task ElementUnloaded_DisposesHostAndClearsAttachment() => EnqueueAsync(async () =>
     {
         var trigger = new Button();
         var harness = new HostHarness();
@@ -183,14 +183,13 @@ public sealed class ContextMenuTests : VisualUserInterfaceTests
 
         ContextMenu.SetMenuSource(trigger, CreateMenuSource("Tools"));
 
-        InvokeElementUnloaded(trigger);
+        await LoadTestContentAsync(trigger).ConfigureAwait(true);
+        await UnloadTestContentAsync(trigger).ConfigureAwait(true);
 
         _ = harness.Events.Disposed.Should().BeTrue();
         _ = GetMenuHost(trigger).Should().BeNull();
         _ = harness.Events.OpenedHandlerCount.Should().Be(0);
         _ = harness.Events.ClosedHandlerCount.Should().Be(0);
-
-        return Task.CompletedTask;
     });
 
     [TestMethod]
@@ -291,11 +290,6 @@ public sealed class ContextMenuTests : VisualUserInterfaceTests
         => _ = typeof(ContextMenu)
             .GetMethod("OnElementContextRequested", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, [element, args]);
-
-    private static void InvokeElementUnloaded(UIElement element)
-        => _ = typeof(ContextMenu)
-            .GetMethod("OnElementUnloaded", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, [element, new RoutedEventArgs()]);
 
     private sealed class HostHarness
     {

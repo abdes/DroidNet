@@ -144,24 +144,25 @@ public partial class NumberBox : Control
         this.defaultCursor = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
         this.dragCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
 
-        this.Loaded += (_, _) =>
-        {
-            this.defaultCursor ??= InputSystemCursor.Create(InputSystemCursorShape.Arrow);
-            this.dragCursor ??= InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
-            this.AttachRootPointerPressedHandler();
-        };
-        this.Unloaded += (_, _) =>
-        {
-            this.DetachRootPointerPressedHandler();
-            this.CompleteActiveEditSessionOnUnload();
-            this.rootGrid?.InputCursor = null;
+        this.WhileLoaded(
+            () =>
+            {
+                this.defaultCursor ??= InputSystemCursor.Create(InputSystemCursorShape.Arrow);
+                this.dragCursor ??= InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
+                this.AttachRootPointerPressedHandler();
+            },
+            () =>
+            {
+                this.DetachRootPointerPressedHandler();
+                this.CompleteActiveEditSessionOnUnload();
+                this.rootGrid?.InputCursor = null;
 
-            this.defaultCursor?.Dispose();
-            this.dragCursor?.Dispose();
-            this.defaultCursor = null;
-            this.dragCursor = null;
-            this.originalCursor = null;
-        };
+                this.defaultCursor?.Dispose();
+                this.dragCursor?.Dispose();
+                this.defaultCursor = null;
+                this.dragCursor = null;
+                this.originalCursor = null;
+            });
     }
 
     private bool IsMouseCaptured => this.scrub.IsScrubbing;
