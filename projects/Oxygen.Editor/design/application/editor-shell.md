@@ -244,6 +244,8 @@ enabled state.
 | `IAssetReveal`, `IProblemReveal`, `ICookedInspections` | Ports the Shell declares and features implement: the Content Explorer reveals an asset, Problems a problem, the Cooked Inspector opens an inspection                                      | Window  |
 | `IDesktopIntegration`                                  | Copy text, show in File Explorer, move to the Recycle Bin                                                                                                                                 | Window  |
 | `IPaletteSource`                                       | Implemented by a feature: completes and runs the lines of the command palette                                                                                                             | Session |
+| `IToolWindows`                                         | Shows a tool beside a window: one of a kind for each window, in the front when it is open already                                                                                         | Session |
+| `IEngineVariables`                                     | Implemented by a feature: shows the dialog of the engine's variables in a window, for the editors whose viewports lead to it                                                              | Session |
 | `ICodeEditorService`                                   | Opens scripts and input files in the user's code editor, over the project folder (`IProjectFolder`)                                                                                       | Window  |
 
 A command goes from the part the user works in outwards, then to the active
@@ -261,13 +263,21 @@ text, as that of the command palette does.
 is typed, keeps the lines typed before, and goes after every line. It does not
 know what a line means: the session's `IPaletteSource` completes and runs it.
 The engine's commands and variables are
-[its source](../proposals/engine-console/README.md#the-palette) today.
+[its source](../preview/engine-console/README.md#the-palette) today.
 
 Example: the Scene Inspector is focused and the user presses Ctrl+Z. The
 window's key binding runs `Edit.Undo`; the Inspector has no Undo handler, so the
 command reaches the active document's editor, which undoes the scene document's
 history. Undo works the same from every part in every window, and the menu bar
 shows the same enabled state.
+
+**A tool window** shows a tool beside a window of the session, such as the
+[engine's variables](../preview/engine-console/README.md#the-variables-dialog).
+A feature describes it with a `ToolWindowKind` and asks `IToolWindows` for it;
+one that is open already comes to the front as it is, so a window has at most
+one of a kind. It is Aura's [tool window](../../../Aura/README.md#tool-windows):
+it belongs to the window it was opened from, stays above it, and is minimized
+and closed with it. It opens where the last of its kind was closed.
 
 ### 5.7 Close and exit
 
@@ -291,7 +301,9 @@ session's last workspace window closes (`SessionWindowClose`), and the editor's
 exit when its last window closes outside a session (`EditorExit`). Closing the
 last workspace window of a session returns to the Start window instead of
 exiting; the Start window opens before that window closes, so the editor always
-has a window. Exiting is closing the Start window or an explicit command.
+has a window. Exiting is closing the Start window or an explicit command. A
+window that belongs to another one does not count when the last window is looked
+for: it closes with its owner, and keeps no editor open.
 
 ### 5.8 Window placement
 
@@ -470,7 +482,7 @@ problems, and the Notification Center the history of attention requests. A
 | `Documents/`                    | The document service, each window's document area and tabs, histories, closing, prompts, banners           |
 | `Commands/`                     | Command descriptors, the window's command service, key bindings and context menus                          |
 | `Palette/`                      | The command palette of a window, the lines typed before, and the port of what completes and runs them      |
-| `Windows/`                      | Window kinds and their factory, placement, the context service, reveal ports, close and exit               |
+| `Windows/`                      | Window kinds and their factory, tool windows, placement, the context service, reveal ports, close and exit |
 | `Layout/`                       | The docking workspace: its routed layout, dock views, closed panels, the layout store, the Docking adapter |
 | `Panels/`                       | The panel registry and `IPanelHost`                                                                        |
 | `Activity/`                     | Long-running work and its progress                                                                         |
@@ -499,15 +511,15 @@ a document window.
 ## 9. UI Surfaces
 
 The document area (`DocumentAreaView`) with its missing-file and changed-on-disk
-banners, the close prompt, the command palette, panel windows, toasts and the
-Notification Center.
+banners, the close prompt, the command palette, tool windows, panel windows,
+toasts and the Notification Center.
 
 ## 10. Persistence And Round Trip
 
 The layout store keeps each window's layout per project and window kind, and the
 panels' remembered placements. Window placement is kept per window kind and
-instance. The code editor choice is a per-user setting, and so are the lines
-typed in the command palette.
+instance, and that of tool windows per kind. The code editor choice is a
+per-user setting, and so are the lines typed in the command palette.
 
 ## 11. Live Sync / Cook / Runtime Behavior
 

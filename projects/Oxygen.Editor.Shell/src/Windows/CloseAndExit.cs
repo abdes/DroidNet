@@ -78,7 +78,9 @@ public sealed partial class CloseAndExit : ICloseAndExit, IDisposable
         var close = new WindowClose
         {
             Window = args.WindowId,
-            IsLastWindow = open.All(window => window.Id == args.WindowId),
+
+            // A window that belongs to another one closes with it, and keeps no editor open by itself.
+            IsLastWindow = open.All(window => window.Id == args.WindowId || window.Owner is not null),
         };
         this.LogClosing(close, open.Count);
         var steps = await this.PrepareAsync(close).ConfigureAwait(false);

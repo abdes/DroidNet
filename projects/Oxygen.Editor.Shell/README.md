@@ -17,7 +17,7 @@ and
 | `Documents`     | The document service, each window's document area and tabs, closing, prompts, banners  |
 | `Commands`      | Command descriptors, the window's command service and its key bindings                 |
 | `Palette`       | The command palette of each window, and the port of what completes and runs its lines  |
-| `Windows`       | Placement of documents and panels, and the close of windows and the editor's exit      |
+| `Windows`       | Placement of documents and panels, tool windows, and the close of windows and the exit |
 | `Layout`        | The docking workspace: its routed layout, dock views and the Docking placement adapter |
 | `Desktop`       | Clipboard, File Explorer, Recycle Bin and the external code editor                     |
 
@@ -163,6 +163,22 @@ after every line, and does not know what a line means: the project session's
 `IPaletteSource` completes and runs it. Without a source, a window has no
 palette.
 
+An entry with `Open` completes nothing: taking it lets the palette go and opens
+something in the palette's window.
+
+## Tool windows
+
+`IToolWindows` shows a tool beside a window of the session. The feature gives a
+`ToolWindowKind` and creates the view, which is disposed with its window:
+
+```csharp
+var view = await toolWindows.ShowAsync(Kind, owner, () => new BrushesView(brushes));
+```
+
+A window has at most one of a kind: asking again brings it to the front and
+returns the view it has. `ToolWindowPlacements` keeps where each kind was
+closed.
+
 ## Closing windows
 
 `CloseAndExit` is the only handler of Aura's `WindowClosing`. It runs every
@@ -176,13 +192,13 @@ window, the session, then the editor.
 3. Finalize: once every step committed, each finalizes, before the window is
    destroyed.
 
-`WindowClose.IsLastWindow` tells the participants that no other window is open.
-The participants of the editor scope are registered by the composition root:
-window placement, the project session (closing its last workspace window opens
-the Start window, then closes the session) and the editor's exit (closing the
-last window otherwise closes any session, then shuts the engine down). A
-window's participants, such as `WindowDocumentsClose`, join while the window
-lives.
+`WindowClose.IsLastWindow` tells the participants that no other window is open;
+a tool window, which closes with its owner, does not count. The participants of
+the editor scope are registered by the composition root: window placement, the
+project session (closing its last workspace window opens the Start window, then
+closes the session) and the editor's exit (closing the last window otherwise
+closes any session, then shuts the engine down). A window's participants, such
+as `WindowDocumentsClose`, join while the window lives.
 
 ## Placement and contributions
 

@@ -8,6 +8,7 @@ using Oxygen.Editor.Documents;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Shell.Palette;
+using Oxygen.Editor.Shell.Windows;
 
 namespace Oxygen.Editor.Shell;
 
@@ -17,7 +18,7 @@ namespace Oxygen.Editor.Shell;
 ///     the input commits of the windows that show them; the document service, which owns the editors of the session's
 ///     documents in every window; the editor of each document kind, which the features contribute; and the session's
 ///     unsaved documents, which the cook, Play, relocations and the asset feed ask about; and the lines typed in the
-///     command palette of any of its windows. All end with the session.
+///     command palette of any of its windows, and the tool windows beside them. All end with the session.
 /// </summary>
 public sealed class ShellSessionModule : IScopeModule<ISessionLayer>
 {
@@ -35,6 +36,8 @@ public sealed class ShellSessionModule : IScopeModule<ISessionLayer>
         scope.Register<IHistoryService, HistoryService>(Reuse.Singleton);
         scope.Register<IUnsavedDocuments, UnsavedDocuments>(Reuse.Singleton);
         scope.Register<PaletteHistory>(Reuse.Singleton);
+        scope.Register<ToolWindowPlacements>(Reuse.Singleton);
+        scope.Register<IToolWindows, ToolWindows>(Reuse.Singleton);
 
         // The session's own editor providers, which the features register in their session modules.
         scope.RegisterDelegate(

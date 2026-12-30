@@ -20,6 +20,10 @@ internal static class EngineAnswerReading
             _ => node.ToJsonString(),
         };
 
+        /// <summary>Gets a number.</summary>
+        /// <returns>The number, or <see langword="null"/> when the value is none.</returns>
+        public double? Number() => node is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
+
         /// <summary>Gets the items of a list.</summary>
         /// <returns>The items; none when the value is no list.</returns>
         public IEnumerable<JsonNode?> Items() => node as JsonArray ?? [];

@@ -4,12 +4,15 @@
 
 using DroidNet.Composition;
 using DryIoc;
+using Oxygen.Editor.Console.Variables;
 using Oxygen.Editor.Shell.Palette;
+using Oxygen.Editor.Shell.Windows;
 
 namespace Oxygen.Editor.Console;
 
 /// <summary>
-/// The engine's commands and variables in the command palette of every window of a project session.
+/// The engine's commands and variables in every window of a project session: in the command palette, and in the dialog of the
+/// variables.
 /// </summary>
 public sealed class ConsoleSessionModule : IScopeModule<ISessionLayer>
 {
@@ -24,5 +27,6 @@ public sealed class ConsoleSessionModule : IScopeModule<ISessionLayer>
     {
         ArgumentNullException.ThrowIfNull(scope);
         scope.Register<IPaletteSource, EnginePaletteSource>(Reuse.Singleton);
+        scope.Register<IEngineVariables, EngineVariablesWindow>(Reuse.Singleton);
     }
 }

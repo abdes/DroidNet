@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,6 +12,7 @@ using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Runtime.Diagnostics;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.LivePreview.Settings;
@@ -24,6 +26,10 @@ namespace Oxygen.Editor.LivePreview.Settings;
 ///     service applies them then, and again whenever the engine starts running, so a start after a failed one shows
 ///     them too. A change while the engine is down is kept and saved, and reaches the engine when it starts. Once
 ///     the session's lifetime ends, a restoration still in flight no longer changes the shared engine.
+///     <para>
+///     Vsync and the frame rate are variables of the engine too. When a command has set one of them, the service takes
+///     the new value and keeps it, so there is one setting with two places to change it.
+///     </para>
 /// </remarks>
 /// <param name="engine">The shared embedded runtime.</param>
 /// <param name="settings">A dedicated settings manager, accessed serially by this service.</param>
@@ -31,19 +37,25 @@ namespace Oxygen.Editor.LivePreview.Settings;
 /// <param name="results">The visible diagnostic publisher.</param>
 /// <param name="status">The workspace diagnostic status.</param>
 /// <param name="loggerFactory">The optional logger factory.</param>
+/// <param name="variables">The engine's variables, if somebody can set them with commands.</param>
 public sealed partial class PreviewSettingsService(
     IEngineService engine,
     IEditorSettingsManager settings,
     IProjectSession session,
     IOperationResultPublisher results,
     IStatusReducer status,
-    ILoggerFactory? loggerFactory = null) : ObservableObject, IDisposable
+    ILoggerFactory? loggerFactory = null,
+    EngineCatalog? variables = null) : ObservableObject, IDisposable
 {
     /// <summary>The project-scoped preference identity in the editor database.</summary>
     public static readonly SettingKey<Preferences> Key = new("WorldEditor", "Preview");
 
     /// <summary>The user's ground grid preference identity, shared by every project.</summary>
     internal static readonly SettingKey<GroundGridSettings> GroundGridKey = new("WorldEditor", "GroundGrid");
+
+    private const string VSyncVariable = "gfx.vsync";
+    private const string FrameRateVariable = "ngin.target_fps";
+
     private readonly ILogger logger = loggerFactory?.CreateLogger<PreviewSettingsService>() ?? NullLogger<PreviewSettingsService>.Instance;
 
     // Loads and writes run one at a time, in request order.
@@ -103,6 +115,11 @@ public sealed partial class PreviewSettingsService(
 
     private bool IsEngineRunning => engine.State == EngineServiceState.Running;
 
+    /// <summary>Tells whether a variable of the engine is one of these settings, in the engine that draws the viewports.</summary>
+    /// <param name="variable">The variable's name.</param>
+    /// <returns><see langword="true"/> for vsync and the frame rate.</returns>
+    public static bool IsSetting(string variable) => variable is VSyncVariable or FrameRateVariable;
+
     /// <summary>Restores the project's preferences once; the scene editor calls it when it opens.</summary>
     /// <returns>The restoration task.</returns>
     public Task EnsureRestoredAsync()
@@ -135,6 +152,7 @@ public sealed partial class PreviewSettingsService(
         if (this.watchingEngine)
         {
             engine.StateChanged -= this.OnEngineStateChanged;
+            variables?.VariableSet -= this.OnVariableSet;
             this.watchingEngine = false;
         }
     }
@@ -307,6 +325,32 @@ public sealed partial class PreviewSettingsService(
         {
             engine.SetAlwaysRenderPanes(next.AlwaysRenderPanes);
         }
+
+        // No command has set them, so nobody else tells that they have changed.
+        _ = variables?.ReadAgainAsync(VSyncVariable, FrameRateVariable);
+    }
+
+    // The engine has the value already; this makes it the project's.
+    private void OnVariableSet(object? sender, EngineVariableEventArgs args)
+    {
+        if (!this.restored || session.Lifetime.IsCancellationRequested)
+        {
+            return;
+        }
+
+        switch (args.Variable.Name)
+        {
+            case VSyncVariable when bool.TryParse(args.Variable.Value, out var isOn):
+                this.VSyncEnabled = isOn;
+                break;
+            case FrameRateVariable when int.TryParse(args.Variable.Value, CultureInfo.InvariantCulture, out var rate):
+                this.Apply(
+                    rate == 0 ? this.accepted with { FrameRateCapEnabled = false } : this.accepted with { FrameRateCapEnabled = true, FrameRateCap = rate },
+                    nameof(this.FrameRateCap));
+                break;
+            default:
+                break;
+        }
     }
 
     private void WatchEngine()
@@ -318,6 +362,7 @@ public sealed partial class PreviewSettingsService(
 
         this.owner = SynchronizationContext.Current;
         engine.StateChanged += this.OnEngineStateChanged;
+        variables?.VariableSet += this.OnVariableSet;
         this.watchingEngine = true;
     }
 

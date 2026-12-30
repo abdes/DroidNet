@@ -13,8 +13,8 @@ public sealed record WindowClose
     public required WindowId Window { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether no other window of the editor is open. Unless a participant opens another
-    ///     window, the close ends the editor.
+    ///     Gets a value indicating whether no other window of the editor is open, save those that belong to another one
+    ///     and close with it. Unless a participant opens another window, the close ends the editor.
     /// </summary>
     public required bool IsLastWindow { get; init; }
 }

@@ -2,6 +2,8 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using Microsoft.UI;
+
 namespace Oxygen.Editor.Shell.Palette;
 
 /// <summary>One completion of the word at the cursor.</summary>
@@ -14,4 +16,10 @@ public sealed record PaletteEntry(string Name, string Insertion)
 
     /// <summary>Gets what the entry is for, which its tooltip tells.</summary>
     public string Help { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets what taking the entry does in the palette's window, instead of completing a word; <see langword="null"/> for an
+    /// entry that completes one. The palette goes first.
+    /// </summary>
+    public Action<WindowId>? Open { get; init; }
 }

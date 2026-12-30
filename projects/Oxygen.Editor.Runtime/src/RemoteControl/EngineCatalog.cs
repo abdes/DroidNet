@@ -54,6 +54,9 @@ public sealed partial class EngineCatalog : IDisposable
     /// <summary>Occurs when more is known, and when the engine is there or gone.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Occurs after a command has set a variable, whoever sent it, once its new value is known.</summary>
+    public event EventHandler<EngineVariableEventArgs>? VariableSet;
+
     /// <summary>Gets the commands, by name.</summary>
     public IReadOnlyDictionary<string, EngineCommand> Commands => this.commands;
 
@@ -74,6 +77,11 @@ public sealed partial class EngineCatalog : IDisposable
         _ = this.AskAsync(current => this.DescribeAsync(command, current));
         return this.parameters.GetValueOrDefault(command);
     }
+
+    /// <summary>Reads variables again that something else than a command has set, or that must be known at once.</summary>
+    /// <param name="names">Their names.</param>
+    /// <returns>A task that completes when their values are known, or when there is no engine to tell them.</returns>
+    public Task ReadAgainAsync(params string[] names) => this.AskAsync(current => this.ReadVariablesAsync(names, current));
 
     /// <inheritdoc />
     public void Dispose()
@@ -120,7 +128,24 @@ public sealed partial class EngineCatalog : IDisposable
                 .ToArray();
         if (names.Length > 0)
         {
-            _ = this.AskAsync(current => this.ReadVariablesAsync(names, current));
+            _ = this.AskAsync(current => this.ReadSetVariablesAsync(names, current));
+        }
+    }
+
+    private async Task ReadSetVariablesAsync(string[] names, int current)
+    {
+        await this.ReadVariablesAsync(names, current).ConfigureAwait(true);
+        if (current != this.run)
+        {
+            return;
+        }
+
+        foreach (var name in names)
+        {
+            if (this.variables.TryGetValue(name, out var variable))
+            {
+                this.VariableSet?.Invoke(this, new(variable));
+            }
         }
     }
 

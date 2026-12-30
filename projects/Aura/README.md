@@ -328,6 +328,7 @@ belongs to.
 var window = await windowFactory.CreateOwnedWindow<ToolWindow>(WindowCategory.Tool, ownerId);
 window.Title = "Brushes";
 window.View = new BrushesView { ViewModel = brushes };
+window.SetSize(new Size(280, 320), minimum: new Size(200, 160));
 window.Activate();
 ```
 

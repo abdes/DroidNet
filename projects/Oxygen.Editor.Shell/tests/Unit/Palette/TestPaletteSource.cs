@@ -26,6 +26,9 @@ internal sealed class TestPaletteSource(params string[] names) : IPaletteSource
     /// <summary>Gets the lines that were run.</summary>
     public List<string> Ran { get; } = [];
 
+    /// <summary>Gets or sets the entry that opens something, which is offered for the first letter of its name.</summary>
+    public PaletteEntry? Opening { get; set; }
+
     /// <summary>Gets a value indicating whether a palette was open when the last line was run.</summary>
     public bool WasOpenWhenRun { get; private set; }
 
@@ -43,6 +46,11 @@ internal sealed class TestPaletteSource(params string[] names) : IPaletteSource
     public PaletteCompletion Complete(string line, int cursor)
     {
         var typed = line[..cursor];
+        if (this.Opening is { } opening && opening.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+        {
+            return new PaletteCompletion(0, line.Length, typed, (PaletteEntry[])[opening], string.Empty);
+        }
+
         return typed.Contains(' ', StringComparison.Ordinal)
             ? PaletteCompletion.None
             : new PaletteCompletion(0, line.Length, typed, (PaletteEntry[])[.. names.Where(name => name.Contains(typed, StringComparison.Ordinal)).Select(static name => new PaletteEntry(name, name + ' ') { Help = "What it is for" })], string.Empty);

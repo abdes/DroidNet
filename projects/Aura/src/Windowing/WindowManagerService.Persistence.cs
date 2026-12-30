@@ -125,6 +125,11 @@ public sealed partial class WindowManagerService
                 // Clamp to work area to ensure visible
                 finalRect = ClampToWorkArea(saved, work);
             }
+            else if (window.Owner is { } ownerId && this.windows.TryGetValue(ownerId, out var owner))
+            {
+                // The place is gone, and a window that belongs to another one is looked for there.
+                finalRect = BoundsOver(owner, saved.Width, saved.Height);
+            }
             else
             {
                 // Fallback: center on the chosen monitor's work area and preserve size (clamped)

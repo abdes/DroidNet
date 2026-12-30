@@ -11,6 +11,7 @@
                 <ControlTemplate TargetType="local:ToggleField">
                     <local:PropertyCard
                         HorizontalContentAlignment="Stretch"
+                        Description="{TemplateBinding Description}"
                         FontSize="{TemplateBinding FontSize}"
                         OverrideActions="{TemplateBinding OverrideActions}"
                         OverrideState="{TemplateBinding OverrideState}"
@@ -19,6 +20,7 @@
                         ResetToolTip="{TemplateBinding ResetToolTip}">
                         <ToggleSwitch
                             x:Name="PART_Switch"
+                            AutomationProperties.HelpText="{TemplateBinding Description}"
                             AutomationProperties.Name="{TemplateBinding Label}"
                             OffContent=""
                             OnContent=""

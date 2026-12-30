@@ -23,7 +23,7 @@ namespace Oxygen.Editor.Controls;
 ///     A row whose value overrides its source, such as a surface's asset default, shows a bar in the gutter before it:
 ///     full strength when every edited object overrides it, half strength when only some do. While it is marked and has
 ///     a <see cref="ResetCommand"/>, a trailing button resets it to the source, and its context menu offers reset and
-///     the commands of <see cref="OverrideActions"/>.
+///     the commands of <see cref="OverrideActions"/>. A <see cref="Description"/> says what the property is for.
 /// </remarks>
 [TemplateVisualState(Name = NormalState, GroupName = CommonStates)]
 [TemplateVisualState(Name = PointerOverState, GroupName = CommonStates)]
@@ -82,7 +82,7 @@ public partial class PropertyCard : ContentControl
             nameof(PropertyName),
             typeof(string),
             typeof(PropertyCard),
-            new PropertyMetadata(default(string)));
+            new PropertyMetadata(default(string), OnToolTipChanged));
 
     private const double InlineLabelWidthRatio = 0.4;
 
@@ -164,6 +164,7 @@ public partial class PropertyCard : ContentControl
         base.OnApplyTemplate();
         this.layoutRoot = this.GetTemplateChild("RootGrid") as Grid;
         this.header = this.GetTemplateChild("PropertyHeader") as FrameworkElement;
+        this.label = this.GetTemplateChild("PropertyName") as TextBlock;
         this.editor = this.GetTemplateChild("PropertyEditor") as ContentPresenter;
         this.headerQualifier = this.GetTemplateChild("HeaderQualifier") as TextBlock;
         this.suffix = this.GetTemplateChild("ValueQualifier") as TextBlock;
@@ -172,6 +173,7 @@ public partial class PropertyCard : ContentControl
         this.resetButton = this.GetTemplateChild("ResetButton") as Button;
         this.appliedLayout = null;
         this.UpdateOverrideVisuals();
+        this.UpdateToolTip();
         this.IsEnabledChanged -= this.OnIsEnabledChanged;
         this.ContextRequested -= this.OnContextRequested;
         this.PointerEntered -= this.OnPointerEntered;

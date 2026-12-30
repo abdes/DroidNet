@@ -16,6 +16,7 @@ using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.Scenes.Interaction;
 using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Windows;
 using Oxygen.Editor.Viewports;
 using Oxygen.Editor.Viewports.Settings;
 using Oxygen.Managed.Core.Diagnostics;
@@ -47,6 +48,7 @@ namespace Oxygen.Editor.SceneEditor;
 /// <param name="assets">The project's assets; without them, Quick Add offers no model or scene to instance.</param>
 /// <param name="references">The saved authored references; without them, only a scene instancing itself is refused.</param>
 /// <param name="consoles">The consoles of the session's engines; without them, the toolbar shows no running lines.</param>
+/// <param name="engineVariables">Shows the engine's variables; without it, the viewports do not lead to them.</param>
 public sealed class SceneEditorServices(
     IEngineService engine,
     IScenePreview scenePreview,
@@ -68,7 +70,8 @@ public sealed class SceneEditorServices(
     PlaySession? play = null,
     IAssetFeed? assets = null,
     IAuthoredReferences? references = null,
-    EngineConsoles? consoles = null)
+    EngineConsoles? consoles = null,
+    IEngineVariables? engineVariables = null)
 {
     /// <summary>Gets the service that coordinates native engine usage for the documents.</summary>
     public IEngineService Engine { get; } = engine;
@@ -132,4 +135,7 @@ public sealed class SceneEditorServices(
 
     /// <summary>Gets the consoles of the session's engines, if the session has them.</summary>
     public EngineConsoles? Consoles { get; } = consoles;
+
+    /// <summary>Gets what shows the engine's variables, if the session has it.</summary>
+    public IEngineVariables? EngineVariables { get; } = engineVariables;
 }

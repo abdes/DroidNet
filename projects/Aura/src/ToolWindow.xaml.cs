@@ -7,6 +7,7 @@ using DroidNet.Aura.Windowing;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
 using WinRT.Interop;
@@ -56,6 +57,29 @@ public sealed partial class ToolWindow : Window
     {
         get => this.ViewPresenter.Content as UIElement;
         set => this.ViewPresenter.Content = value;
+    }
+
+    /// <summary>
+    ///     Sizes the window around its middle, so that a new one stays over its owner, and sets how small it can be made.
+    /// </summary>
+    /// <param name="size">The size, in device-independent pixels.</param>
+    /// <param name="minimum">The smallest size, in device-independent pixels.</param>
+    public void SetSize(Size size, Size minimum)
+    {
+        var scale = GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
+        if (this.AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = (int)(minimum.Width * scale);
+            presenter.PreferredMinimumHeight = (int)(minimum.Height * scale);
+        }
+
+        var width = (int)(size.Width * scale);
+        var height = (int)(size.Height * scale);
+        this.AppWindow.MoveAndResize(new RectInt32(
+            this.AppWindow.Position.X + ((this.AppWindow.Size.Width - width) / 2),
+            this.AppWindow.Position.Y + ((this.AppWindow.Size.Height - height) / 2),
+            width,
+            height));
     }
 
     [LibraryImport("user32.dll")]

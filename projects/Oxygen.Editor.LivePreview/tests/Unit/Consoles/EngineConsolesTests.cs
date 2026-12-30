@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Collections.Specialized;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -87,6 +88,25 @@ public sealed class EngineConsolesTests
         _ = fixture.Logged[^1].Target.Should().Be(EngineTarget.Game);
         _ = fixture.Logged[^1].Level.Should().Be(LogLevel.Error);
         _ = LinesOf(fixture.Editor).Should().BeEmpty();
+    }
+
+    /// <summary>What is a setting of the viewports is no change there. In a game, it is a variable like any other.</summary>
+    [TestMethod]
+    public void ChangedIn_LeavesOutTheSettingsOfTheViewports()
+    {
+        using var fixture = new Fixture();
+        foreach (var engine in new[] { fixture.Editor, fixture.Game })
+        {
+            engine.AddVariable("gfx.vsync", "Wait for the display", JsonValue.Create(value: false), JsonValue.Create(value: true));
+            engine.AddVariable("vtx.fog.enable", "Draw the fog", JsonValue.Create(value: false), JsonValue.Create(value: true));
+        }
+
+        fixture.Editor.End();
+        fixture.Editor.Start();
+        fixture.Game.Start();
+
+        _ = fixture.Consoles.ChangedIn(EngineTarget.Editor).Select(static variable => variable.Name).Should().Equal("vtx.fog.enable");
+        _ = fixture.Consoles.ChangedIn(EngineTarget.Game).Select(static variable => variable.Name).Should().Equal("gfx.vsync", "vtx.fog.enable");
     }
 
     private static IEnumerable<string> LinesOf(FakeEngineCommands engine)

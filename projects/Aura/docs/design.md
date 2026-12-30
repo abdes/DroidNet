@@ -48,6 +48,7 @@ follows:
 | The owner is minimized    | It is hidden, and comes back with the owner. It is never minimized alone         |
 | Somebody looks for it     | It has no button in the taskbar and is not in Alt+Tab. The owner stands for both |
 | It opens                  | It is centered over the owner, until the application or the user moves it        |
+| Its kept place is gone    | It is centered over the owner, in the size that was kept                         |
 | The owner is to be closed | The owner is asked first, then it. When one refuses, both stay open              |
 | The owner closes          | It closes before the owner, and everybody who listens is told                    |
 

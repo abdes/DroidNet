@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
+using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.Runtime.RemoteControl;
 
@@ -22,7 +23,6 @@ public sealed partial class EngineConsoles : ObservableObject, IEngineLineLog, I
     public const string EditorLogSource = EngineConstants.LogCategory;
 
     private readonly IEngineCommands gameCommands;
-    private readonly EngineConsole editor;
     private readonly EngineConsole game;
     private readonly ObservableCollection<RunningEngineLine> running = [];
     private int holds;
@@ -37,7 +37,7 @@ public sealed partial class EngineConsoles : ObservableObject, IEngineLineLog, I
     {
         ArgumentNullException.ThrowIfNull(gameCommands);
         this.gameCommands = gameCommands;
-        this.editor = this.Follow(new EngineConsole(editorCommands, time, loggerFactory), EngineTarget.Editor);
+        this.Editor = this.Follow(new EngineConsole(editorCommands, time, loggerFactory), EngineTarget.Editor);
         this.game = this.Follow(new EngineConsole(gameCommands, time, loggerFactory), EngineTarget.Game);
         this.Running = new(this.running);
         this.Target = this.HasGame ? EngineTarget.Game : EngineTarget.Editor;
@@ -55,14 +55,28 @@ public sealed partial class EngineConsoles : ObservableObject, IEngineLineLog, I
     [NotifyPropertyChangedFor(nameof(Current))]
     public partial EngineTarget Target { get; set; }
 
+    /// <summary>Gets the console of the engine that draws the viewports.</summary>
+    public EngineConsole Editor { get; }
+
     /// <summary>Gets the console of the target.</summary>
-    public EngineConsole Current => this.Target == EngineTarget.Game ? this.game : this.editor;
+    public EngineConsole Current => this.ConsoleOf(this.Target);
 
     /// <summary>Gets a value indicating whether a game runs, and there are two engines to choose from.</summary>
     public bool HasGame => this.gameCommands.IsAvailable;
 
     /// <summary>Gets the lines that have run for a while in either engine and have no answer yet.</summary>
     public ReadOnlyObservableCollection<RunningEngineLine> Running { get; }
+
+    /// <summary>Gets the variables of an engine that somebody has changed. Those that are settings of the viewports never count.</summary>
+    /// <param name="target">The engine.</param>
+    /// <returns>The variables, by name.</returns>
+    public IReadOnlyList<EngineVariable> ChangedIn(EngineTarget target)
+        =>
+        [
+            .. this.ConsoleOf(target).Catalog.Variables.Values
+                .Where(variable => IsChanged(variable, target))
+                .OrderBy(static variable => variable.Name, StringComparer.Ordinal),
+        ];
 
     /// <summary>Keeps the target while somebody types a line for it: a game that starts or ends does not turn it.</summary>
     /// <returns>What lets the target go again when it is disposed.</returns>
@@ -76,9 +90,13 @@ public sealed partial class EngineConsoles : ObservableObject, IEngineLineLog, I
     public void Dispose()
     {
         this.gameCommands.AvailabilityChanged -= this.OnGameChanged;
-        this.editor.Dispose();
+        this.Editor.Dispose();
         this.game.Dispose();
     }
+
+    // A game that Play has started has no viewports: there, vsync is a variable like any other.
+    private static bool IsChanged(EngineVariable variable, EngineTarget target)
+        => variable.IsChanged && !(target == EngineTarget.Editor && PreviewSettingsService.IsSetting(variable.Name));
 
     private static LogLevel LevelOf(EngineReplyKind kind) => kind switch
     {
@@ -86,6 +104,8 @@ public sealed partial class EngineConsoles : ObservableObject, IEngineLineLog, I
         EngineReplyKind.CalledOff => LogLevel.Warning,
         _ => LogLevel.Information,
     };
+
+    private EngineConsole ConsoleOf(EngineTarget target) => target == EngineTarget.Game ? this.game : this.Editor;
 
     // The consoles live as long as this, so nothing has to be let go.
     private EngineConsole Follow(EngineConsole console, EngineTarget target)

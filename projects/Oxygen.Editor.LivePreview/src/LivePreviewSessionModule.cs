@@ -98,7 +98,8 @@ public sealed class LivePreviewSessionModule : IScopeModule<ISessionLayer>
                 resolver.Resolve<IProjectSession>(),
                 resolver.Resolve<IOperationResultPublisher>(),
                 resolver.Resolve<IStatusReducer>(),
-                resolver.Resolve<ILoggerFactory>()),
+                resolver.Resolve<ILoggerFactory>(),
+                resolver.Resolve<EngineConsoles>().Editor.Catalog),
             Reuse.Singleton);
     }
 

@@ -19,6 +19,24 @@
             <StaticResource x:Key="PropertyCardBorderBrushDisabled" ResourceKey="ControlStrokeColorDefaultBrush" />
         </ResourceDictionary>
 
+        <!--  An alias keeps the brush of the theme it was first read in, so light needs its own, also when they are the same.  -->
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="PropertyCardBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+            <StaticResource x:Key="PropertyCardBackgroundPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+            <StaticResource x:Key="PropertyCardBackgroundPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+            <StaticResource x:Key="PropertyCardBackgroundDisabled" ResourceKey="ControlFillColorDisabledBrush" />
+
+            <StaticResource x:Key="PropertyCardForeground" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="PropertyCardForegroundPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="PropertyCardForegroundPressed" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="PropertyCardForegroundDisabled" ResourceKey="TextFillColorDisabledBrush" />
+
+            <StaticResource x:Key="PropertyCardBorderBrush" ResourceKey="CardStrokeColorDefaultBrush" />
+            <StaticResource x:Key="PropertyCardBorderBrushPointerOver" ResourceKey="ControlElevationBorderBrush" />
+            <StaticResource x:Key="PropertyCardBorderBrushPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+            <StaticResource x:Key="PropertyCardBorderBrushDisabled" ResourceKey="ControlStrokeColorDefaultBrush" />
+        </ResourceDictionary>
+
         <ResourceDictionary x:Key="HighContrast">
             <StaticResource x:Key="PropertyCardBackground" ResourceKey="SystemColorButtonFaceColorBrush" />
             <StaticResource x:Key="PropertyCardBackgroundPointerOver" ResourceKey="SystemColorHighlightTextColorBrush" />

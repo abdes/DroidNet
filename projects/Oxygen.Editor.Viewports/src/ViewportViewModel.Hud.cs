@@ -129,6 +129,10 @@ public partial class ViewportViewModel
     /// <summary>Gets or sets the switch to another pane arrangement, requested from the layout picker.</summary>
     public Action<SceneViewLayout>? OnLayoutRequested { get; set; }
 
+    /// <summary>Gets or sets the way to the engine's variables, whose note the focused pane shows, if the editor has one.</summary>
+    [ObservableProperty]
+    public partial EngineVariablesAccess? EngineVariables { get; set; }
+
     /// <summary>Gets or sets the source of the scene's node count shown by the statistics readout.</summary>
     public Func<int>? NodeCountProvider { get; set; }
 

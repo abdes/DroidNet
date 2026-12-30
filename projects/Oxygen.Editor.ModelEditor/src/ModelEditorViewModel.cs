@@ -39,6 +39,7 @@ public sealed partial class ModelEditorViewModel : ObservableObject, IDocumentWi
     private const string ViewportSelectionSource = "Viewport";
 
     private readonly ModelEditorServices services;
+    private readonly EngineVariablesAccess? engineVariables;
     private readonly ILogger logger;
     private readonly SynchronizationContext? owner;
     private IDisposable? assetSubscription;
@@ -62,7 +63,8 @@ public sealed partial class ModelEditorViewModel : ObservableObject, IDocumentWi
         this.owner = SynchronizationContext.Current;
         this.Tab = tab;
         this.Document = tab.Document;
-        this.PreviewSettingsPanel = services.Viewports.CreatePreviewSettings();
+        this.engineVariables = services.EngineVariables is null ? null : services.Viewports.CreateEngineVariables(this.ShowEngineVariablesAsync);
+        this.PreviewSettingsPanel = services.Viewports.CreatePreviewSettings(this.engineVariables);
         this.Settings = new ModelImportSettingsPanelViewModel();
         this.Settings.SettingEdited += this.OnSettingEdited;
         this.Model.Changed += this.OnModelChanged;
@@ -185,7 +187,14 @@ public sealed partial class ModelEditorViewModel : ObservableObject, IDocumentWi
         this.Viewport?.StateChanged -= this.OnViewportStateChanged;
         this.Viewport?.Dispose();
         this.Viewport = null;
+        this.engineVariables?.Dispose();
     }
+
+    // Only a window can show them, and the editor has one while its tab is there.
+    private Task ShowEngineVariablesAsync(bool onlyChanged)
+        => this.window is { } shownIn && this.services.EngineVariables is { } variables
+            ? variables.ShowAsync(shownIn.Window, onlyChanged)
+            : Task.CompletedTask;
 
     // The scene a model is placed in: the open scene document, there is one per workspace.
     private Document? FindOpenScene() => this.services.OpenDocuments.Documents.FirstOrDefault(static document => document.Content is SceneContent);
@@ -347,6 +356,7 @@ public sealed partial class ModelEditorViewModel : ObservableObject, IDocumentWi
         viewport.SelectionPicked = this.ApplyViewportSelection;
         viewport.SelectedNodesProvider = this.SelectedNodes;
         viewport.NodeCountProvider = this.CountModelNodes;
+        viewport.EngineVariables = this.engineVariables;
         viewport.PropertyChanged += this.OnViewportPropertyChanged;
         viewport.StateChanged += this.OnViewportStateChanged;
         return viewport;

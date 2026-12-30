@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using AwesomeAssertions;
+using Microsoft.UI;
 using Moq;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Palette;
@@ -14,6 +15,8 @@ namespace Oxygen.Editor.Shell.Unit.Tests.Palette;
 [TestClass]
 public sealed class PaletteViewModelTests
 {
+    private static readonly WindowId Window = new(7);
+
     /// <summary>Its key works while the cursor is in a text field, and only the palette's does.</summary>
     [TestMethod]
     public void CommandPalette_IsTheOneKeyThatWorksInText()
@@ -173,6 +176,33 @@ public sealed class PaletteViewModelTests
         _ = fixture.Palette.Line.Should().BeEmpty();
     }
 
+    /// <summary>An entry that opens something does so in the palette's window, once the palette is gone, and no line runs.</summary>
+    /// <param name="typed">What was typed before Enter.</param>
+    /// <param name="reached">Whether the arrow keys have reached the entry; its whole name needs no arrow key.</param>
+    /// <returns>A task that represents the test.</returns>
+    [TestMethod]
+    [DataRow("too", true)]
+    [DataRow("tool box", false)]
+    public async Task EntryThatOpens_OpensInTheWindowAndRunsNothing(string typed, bool reached)
+    {
+        using var fixture = new Fixture();
+        var opened = new List<(WindowId Window, bool WasOpen)>();
+        fixture.Source.Opening = new PaletteEntry("Tool box", string.Empty) { Open = window => opened.Add((window, fixture.Palette.IsOpen)) };
+        await fixture.ToggleAsync().ConfigureAwait(false);
+
+        fixture.Type(typed);
+        if (reached)
+        {
+            fixture.Palette.Move(1);
+        }
+
+        fixture.Palette.Enter();
+
+        _ = opened.Should().Equal((Window, false));
+        _ = fixture.Source.Ran.Should().BeEmpty();
+        _ = fixture.History.Lines.Should().BeEmpty();
+    }
+
     /// <summary>While no line can run, the palette says why and takes nothing.</summary>
     /// <returns>A task that represents the test.</returns>
     [TestMethod]
@@ -197,7 +227,7 @@ public sealed class PaletteViewModelTests
     {
         var commands = new Mock<ICommandService>();
         _ = commands.Setup(static value => value.Register(It.IsAny<ICommandHandler>())).Returns(Mock.Of<IDisposable>());
-        using var palette = new PaletteViewModel(commands.Object, new PaletteHistory());
+        using var palette = new PaletteViewModel(default, commands.Object, new PaletteHistory());
 
         _ = palette.CanExecute(ShellCommands.CommandPalette.Id).Should().BeFalse();
     }
@@ -208,7 +238,7 @@ public sealed class PaletteViewModelTests
         {
             var commands = new Mock<ICommandService>();
             _ = commands.Setup(static value => value.Register(It.IsAny<ICommandHandler>())).Returns(Mock.Of<IDisposable>());
-            this.Palette = new PaletteViewModel(commands.Object, this.History, this.Source);
+            this.Palette = new PaletteViewModel(Window, commands.Object, this.History, this.Source);
         }
 
         public TestPaletteSource Source { get; } = new("vtx.contact", "vtx.fog");

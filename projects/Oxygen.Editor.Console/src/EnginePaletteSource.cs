@@ -7,23 +7,36 @@ using Microsoft.UI.Xaml;
 using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.Shell.Palette;
+using Oxygen.Editor.Shell.Windows;
 
 namespace Oxygen.Editor.Console;
 
 /// <summary>
 /// The engine's commands and variables in the command palette: it completes their names, then the values that a variable or
-/// a parameter accepts, and gives the line to the console of the engine it is typed for.
+/// a parameter accepts, and gives the line to the console of the engine it is typed for. It also has the dialog of the
+/// variables.
 /// </summary>
 /// <remarks>It looks for the word at the cursor and nothing more: what a line means, the engine decides.</remarks>
 internal sealed class EnginePaletteSource : IPaletteSource, IDisposable
 {
+    // What the palette calls the dialog of the variables.
+    private const string DialogName = "Engine variables";
+
     private readonly EngineConsoles consoles;
+    private readonly PaletteEntry dialog;
 
     /// <summary>Initializes a new instance of the <see cref="EnginePaletteSource"/> class.</summary>
     /// <param name="consoles">The consoles of the session's engines.</param>
-    public EnginePaletteSource(EngineConsoles consoles)
+    /// <param name="variables">Shows the dialog of the variables.</param>
+    public EnginePaletteSource(EngineConsoles consoles, IEngineVariables variables)
     {
         this.consoles = consoles;
+        this.dialog = new(DialogName, string.Empty)
+        {
+            Detail = "dialog",
+            Help = "See and change every variable of the engine",
+            Open = window => _ = variables.ShowAsync(window, onlyChanged: false),
+        };
         consoles.KnowledgeChanged += this.OnKnowledgeChanged;
         consoles.PropertyChanged += this.OnConsolesPropertyChanged;
     }
@@ -62,6 +75,12 @@ internal sealed class EnginePaletteSource : IPaletteSource, IDisposable
             // The name brings its own space, and takes the place of the one that is there.
             var hasSpace = word.End < line.Length && line[word.End] == ' ';
             return this.CompleteName(hasSpace ? word with { End = word.End + 1 } : word, typed);
+        }
+
+        // The one name with a space in it, so it is the whole line.
+        if (DialogName.StartsWith(line, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(0, line.Length, line, (PaletteEntry[])[this.dialog], string.Empty);
         }
 
         var catalog = this.consoles.Current.Catalog;
@@ -116,7 +135,7 @@ internal sealed class EnginePaletteSource : IPaletteSource, IDisposable
             Help = string.Join('\n', new[] { variable.Help, $"Default {variable.Default}", variable.Limits }.Where(static text => text.Length > 0)),
         };
 
-    // The names that begin with what was typed come first. The space after a name leads to its values.
+    // The dialog comes first, then the names that begin with what was typed. The space after a name leads to its values.
     private PaletteCompletion CompleteName(Word word, string typed)
     {
         var catalog = this.consoles.Current.Catalog;
@@ -126,7 +145,8 @@ internal sealed class EnginePaletteSource : IPaletteSource, IDisposable
             .Where(entry => entry.Name.Contains(typed, StringComparison.OrdinalIgnoreCase))
             .OrderBy(entry => !entry.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase))
             .ThenBy(static entry => entry.Name, StringComparer.Ordinal);
-        return word.With(typed, (PaletteEntry[])[.. entries], string.Empty);
+        PaletteEntry[] dialogs = DialogName.Split(' ').Any(part => part.StartsWith(typed, StringComparison.OrdinalIgnoreCase)) ? [this.dialog] : [];
+        return word.With(typed, (PaletteEntry[])[.. dialogs, .. entries], string.Empty);
     }
 
     private void OnKnowledgeChanged(object? sender, EventArgs args) => this.Changed?.Invoke(this, EventArgs.Empty);

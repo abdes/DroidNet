@@ -67,6 +67,15 @@ public sealed partial class NumberField : Control
     /// <summary>Identifies current stored-value applicability text.</summary>
     public static readonly DependencyProperty ApplicabilityTextProperty = Register<string>(nameof(ApplicabilityText), string.Empty, OnFeedbackChanged);
 
+    /// <summary>Identifies the least value.</summary>
+    public static readonly DependencyProperty MinimumProperty = Register<double>(nameof(Minimum), double.NegativeInfinity);
+
+    /// <summary>Identifies the most the value can be.</summary>
+    public static readonly DependencyProperty MaximumProperty = Register<double>(nameof(Maximum), double.PositiveInfinity);
+
+    /// <summary>Identifies what the property is for.</summary>
+    public static readonly DependencyProperty DescriptionProperty = Register<string>(nameof(Description), string.Empty, OnHelpChanged);
+
     /// <summary>Identifies how many edited objects override the value.</summary>
     public static readonly DependencyProperty OverrideStateProperty = Register<OverrideState>(nameof(OverrideState), OverrideState.None);
 
@@ -149,6 +158,15 @@ public sealed partial class NumberField : Control
     /// <summary>Gets or sets applicability text, independently of errors; the line hides while it is empty.</summary>
     public string ApplicabilityText { get => (string)this.GetValue(ApplicabilityTextProperty); set => this.SetValue(ApplicabilityTextProperty, value); }
 
+    /// <summary>Gets or sets the least value; the native NumberBox takes nothing below it.</summary>
+    public double Minimum { get => (double)this.GetValue(MinimumProperty); set => this.SetValue(MinimumProperty, value); }
+
+    /// <summary>Gets or sets the most the value can be; the native NumberBox takes nothing above it.</summary>
+    public double Maximum { get => (double)this.GetValue(MaximumProperty); set => this.SetValue(MaximumProperty, value); }
+
+    /// <summary>Gets or sets what the property is for, as <see cref="PropertyCard.Description"/>.</summary>
+    public string Description { get => (string)this.GetValue(DescriptionProperty); set => this.SetValue(DescriptionProperty, value); }
+
     /// <summary>Gets or sets how many edited objects override the value.</summary>
     public OverrideState OverrideState { get => (OverrideState)this.GetValue(OverrideStateProperty); set => this.SetValue(OverrideStateProperty, value); }
 
@@ -185,6 +203,7 @@ public sealed partial class NumberField : Control
 
         this.UpdateFeedback();
         this.UpdatePropertyUnit();
+        this.UpdateHelp();
     }
 
     private static DependencyProperty Register<T>(string propertyName, object? defaultValue, PropertyChangedCallback? changed = null)
@@ -197,7 +216,14 @@ public sealed partial class NumberField : Control
         => ((NumberField)sender).UpdateFeedback();
 
     private static void OnPropertyUnitChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
-        => ((NumberField)sender).UpdatePropertyUnit();
+    {
+        var field = (NumberField)sender;
+        field.UpdatePropertyUnit();
+        field.UpdateHelp();
+    }
+
+    private static void OnHelpChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+        => ((NumberField)sender).UpdateHelp();
 
     private void UpdatePropertyUnit()
     {
@@ -207,11 +233,19 @@ public sealed partial class NumberField : Control
         }
 
         this.Unit = unit.Abbreviation.StartsWith(this.Prefix, StringComparison.Ordinal) ? unit.Abbreviation[this.Prefix.Length..] : unit.Abbreviation;
-        if (this.numberBox is { } box)
+    }
+
+    // The tooltip of the value would hide the one of a row that has a description, so the row's then tells everything.
+    private void UpdateHelp()
+    {
+        if (this.numberBox is not { } box)
         {
-            ToolTipService.SetToolTip(box, unit.Name);
-            AutomationProperties.SetHelpText(box, unit.Name);
+            return;
         }
+
+        var unit = this.PropertyUnit?.Name ?? string.Empty;
+        ToolTipService.SetToolTip(box, this.Description.Length > 0 || unit.Length == 0 ? null : unit);
+        AutomationProperties.SetHelpText(box, string.Join('\n', new[] { this.Description, unit }.Where(static text => text.Length > 0)));
     }
 
     // The validation line shows while the field has an error; the applicability line while it has text.

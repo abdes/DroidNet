@@ -2,7 +2,7 @@
 
 - **Purpose:** How the editor starts, reaches and ends the engine that draws its
   viewports.
-- **Status:** Proposed. [#31](https://github.com/abdes/DroidNet/issues/31)
+- **Status:** Built. [#31](https://github.com/abdes/DroidNet/issues/31)
 - **Reviewed:** Not yet
 
 The editor starts its engine the way every other program does: with the engine's

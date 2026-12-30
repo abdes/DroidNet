@@ -2,8 +2,7 @@
 
 - **Purpose:** How an author runs engine commands and changes engine variables
   from the editor, in the editor's own engine and in the running game.
-- **Status:** Partly built. The variables dialog and the note in the viewport
-  are missing: [#31](https://github.com/abdes/DroidNet/issues/31)
+- **Status:** Built. [#31](https://github.com/abdes/DroidNet/issues/31)
 - **Reviewed:** Not yet
 
 An author who tunes a picture or looks for a fault can reach every command and
@@ -67,7 +66,7 @@ where and how it behaves. The look is that of the editor's own controls
 | S5  | Monday: where is the fog?                                                             | The viewport says "2 engine variables changed", beside its statistics. A click opens the dialog with only these two. The reset arrow brings the fog back, now and for the next start                                                                                                                                                                                                           |
 | S6  | A mistake: `foobar`, or a value that is not accepted                                  | The palette goes, as after every line. Output comes forward with the line and the engine's own words. When a name is wrong, nothing of the line has run. A value that is not accepted ends the line there                                                                                                                                                                                      |
 | S7  | It takes time: `ngin.step 600`                                                        | The palette goes, as after every line. A ring turns in the toolbar. A click on it tells what runs and can call it off. The answer comes in Output                                                                                                                                                                                                                                              |
-| S8  | The editor's engine has stopped, also after `ngin.quit`                               | The dialog says so, and offers the same Retry as the viewport. The palette says so in its line and takes nothing                                                                                                                                                                                                                                                                               |
+| S8  | The editor's engine has stopped, also after `ngin.quit`                               | The dialog says so, and offers "Start engine", as the banner over the viewports does. The palette says so in its line and takes nothing                                                                                                                                                                                                                                                        |
 | S9  | The game ends while something runs in it                                              | The ring goes. Output says that the player has closed the connection                                                                                                                                                                                                                                                                                                                           |
 | S10 | Somebody changes a variable in the game's own console                                 | The dialog shows the new value                                                                                                                                                                                                                                                                                                                                                                 |
 | S11 | Ctrl+Shift+P while the cursor is in a text field                                      | The palette opens. The text stays as it was, and has the cursor again when the palette goes                                                                                                                                                                                                                                                                                                    |
@@ -122,7 +121,7 @@ What is there and is used as it is:
 - **A variable tells where its value comes from**, as `origin`. `AppDefault` is
   a value that nobody has set.
 
-What is missing:
+What was missing:
 
 - **The editor's engine listens to nobody.** That it does is the subject of
   [the editor's engine on the host](../engine-hosting/README.md), on which this
@@ -203,9 +202,12 @@ What follows from it:
 | Variables dialog   | `Oxygen.Editor.Console`                        | Which cards show, and in which section                             | Have controls of its own                     |
 | `EngineLineOutput` | `Oxygen.Editor.Output`                         | How a line and its answer look in the log                          | Change the engine's words                    |
 
-The ring in the toolbar and the note in the viewport belong to
-`Oxygen.Editor.SceneEditor`, which has the toolbar and gives the viewport what
-it shows. They read `EngineConsoles`.
+The ring in the toolbar belongs to `Oxygen.Editor.SceneEditor`, which has the
+toolbar. The note is in `Oxygen.Editor.Viewports`, as `EngineVariablesAccess`:
+the viewports of the scene editor and of the model editor are drawn by the same
+engine, so both have it. In a layout with several panes, the focused one says it
+for all. They read `EngineConsoles`. The editor of the viewport opens the dialog
+in its window, through the port `IEngineVariables` of the Shell.
 
 ### What the engine declares
 
@@ -286,6 +288,7 @@ for the same engines, a document window that was torn out too.
 | The palette is about to complete a command | `cmd.describe` for this one, once                                      |
 | `cvar.set` has run, whoever has sent it    | `cvar.get` for this variable                                           |
 | `ngin.cvars.load` has run                  | `cvar.get` for each variable                                           |
+| A setting of the viewports was switched    | `cvar.get` for VSync and the frame rate: no command tells of it        |
 | The palette or the dialog opens            | Nothing. All of it is there already                                    |
 | The engine ends                            | Nothing. What was known of it is forgotten                             |
 
@@ -298,25 +301,29 @@ that follows. A request is one line, so this costs what it costs once.
   tells the line and then the answer to whoever listens, which is Output: the
   `output` of each command that has run, and the error of the one that ended the
   line. It never fails itself: when there is no engine, this is the answer.
-- **`SetAsync(name, value)`** sends `cvar.set`. What is shown afterwards is the
-  value that the engine has, not the one that was asked for: an engine may bring
-  a number back into its limits.
-- **`ResetAsync(names)`** sends `cvar.set` with the default of each. The engine
-  tells the default with the variable, so it is always the one of the engine
-  that runs. When a later engine has another default, the variable counts as
-  changed there, and shows it.
+- **`SetAsync(name, value)`** sends `cvar.set`, and gives the engine's error
+  when it did not take the value. What is shown afterwards is the value that the
+  engine has, not the one that was asked for: an engine may bring a number back
+  into its limits.
+- **A reset** is `SetAsync` with the default. The engine tells the default with
+  the variable, so it is always the one of the engine that runs. When a later
+  engine has another default, the variable counts as changed there, and shows
+  it.
 - **`Running`** is what has no answer yet; `EngineConsoles` has those of both
   engines, each with the engine it runs in. An entry appears after half a
   second, so that a ring does not blink at every line.
-- **`Changed`** is computed from what is known. For the editor's engine,
-  `EngineConsoles` leaves out what is a setting of the viewports (below).
+- **`ChangedIn(target)`** of `EngineConsoles` is computed from what is known.
+  For the editor's engine, it leaves out what is a setting of the viewports
+  (below).
 
 **VSync and the frame rate** are settings of the viewports, kept per project by
 [`PreviewSettingsService`](../../../../Oxygen.Editor.LivePreview/src/Settings/PreviewSettingsService.cs).
 It stays their owner. When `cvar.set` has changed `gfx.vsync` or
 `ngin.target_fps` in the editor's engine to what it does not have, it takes the
-new value and keeps it. So there is one setting with two places to change it,
-and it never counts as changed.
+new value and keeps it. When it is changed in the viewport's settings instead,
+it reaches the engine without a command, so the service has the variables read
+again. So there is one setting with two places to change it, and it never counts
+as changed.
 
 ### A line
 
@@ -397,6 +404,9 @@ parameters of a command, in the order of `positional`, and gives the line to the
 console of the target. All names are there from the start; the parameters of a
 command come a moment after its name was typed for the first time. It also has
 one entry that is not of the engine: "Engine variables", which opens the dialog.
+Such an entry says what taking it does, in the window of the palette, and
+completes nothing: the palette goes, and no line runs. Its whole name with Enter
+does the same.
 
 **The editor's own commands** can come in as a second source, over the commands
 that the Shell has already. Then one source joins the two: each name in the list
@@ -416,37 +426,56 @@ It is a **tool window**, a new kind of window of the Shell, which shows Aura's
 the window it was opened from: it stays above it and not above other programs,
 is minimized and closed with it, and has no entry in the taskbar. It can be
 moved to another display, has a smallest size, and opens where it was last, in
-the same size, or beside its window when that place is gone. There is one of a
-kind for each project window.
+the same size, or over its window when that place is gone. There is one of a
+kind for each project window. The Shell's `IToolWindows` opens it, or brings the
+open one to the front, and keeps its place with the editor's settings. A close
+that would end the editor does not wait for a tool window: only windows without
+an owner count.
 
 It opens from the palette, from the viewport's note, and from the viewport's
 settings, which have the engine's VSync and frame rate today.
 
 It is made of the editor's controls, and has none of its own:
 
-| What                             | Control                                                                                             |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| A domain                         | `PropertiesExpander`, with its icon, its title, the domain as description, and how many are changed |
-| A heading in it                  | The heading that a light's section has for "Shadows"                                                |
-| A number                         | `NumberField`, with `PropertyUnit`, the limits and the whole numbers of the variable                |
-| On or off                        | `ToggleField`                                                                                       |
-| One of several values, or a text | `PropertyCard` with a `ComboBox` or a `TextBox`                                                     |
-| Changed, and reset               | The card's `OverrideState`, `ResetCommand` and `ResetToolTip`: "Reset to on"                        |
-| The name on a card               | The last part of the variable's name, with spaces for underscores: "global start distance m"        |
-| What it is for                   | The card's `Description`                                                                            |
-| Nothing can be used              | The message and Retry of the viewport                                                               |
+| What                             | Control                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| A domain                         | `PropertiesExpander`, with its icon, its title, when to open it, and how many are changed                    |
+| A heading in it                  | A heading on the section, and its cards on a layer under it, so that the two are never taken for one another |
+| A number                         | `NumberField`, with `PropertyUnit`, the limits and the whole numbers of the variable                         |
+| On or off                        | `ToggleField`                                                                                                |
+| One of several values, or a text | `PropertyCard` with a `ComboBox` or a `TextBox`                                                              |
+| Changed, and reset               | The card's `OverrideState`, `ResetCommand` and `ResetToolTip`: "Reset to on"                                 |
+| The name on a card               | The last part of the variable's name, with spaces for underscores: "global start distance m"                 |
+| What it is for                   | The card's `Description`                                                                                     |
+| Nothing can be used              | A message in the place of the sections, with "Start engine"                                                  |
 
-**`PropertyCard` gets a `Description`.** A card with room shows it under its
-label, as the settings of Windows do; a narrow one has it in the tooltip of the
-label. It is the help text of the card for a screen reader in both. So a large
-dialog explains every variable, a small one has more of them, and every
-inspector can use it. The tooltip here also has the name to type, the default
-and the limits, and when it applies: "not kept for the next start", or "after a
-restart".
+**`PropertyCard` gets a `Description`.** It is the tooltip of the row, and the
+help text of its editor for a screen reader. Nothing of it is in the row: a
+sentence under each name would make rows of every height, and take away what the
+rows are good for, to be read at a glance and to fit a narrow window. Every
+inspector can use it. The tooltip here says what the variable is for, then the
+name to type, the default and the limits, and when a new value applies: "not
+kept for the next start", or "used after a restart".
 
-The dialog has a title and an icon for each domain it knows. A domain that it
-does not know shows its name. This is the only thing about the engine's
-variables that the editor holds, and nothing depends on it.
+**The top is one line:** the search box, then two buttons with an icon. The
+first shows only the changed variables, and has their number on it. The second
+resets all of them, after a question. While a game runs, the switch for the
+target is under it.
+
+**A change goes to the engine at once**, also while a number is dragged. While
+one value is on its way, the card shows the last one that was asked for, and
+sends only that one after it. Then it shows what the engine has. When the engine
+did not take a value, the card goes back and has the engine's words under it. A
+value that waits for a restart is shown as the value: it is what the author has
+chosen.
+
+The dialog has a title, an icon and a sentence for each domain it knows. The
+sentence says when to open the section, by the problem that the author has: "The
+picture tears, or the frame rate is stuck". It does not list what is in it, and
+not the prefix, which means something to nobody who has not typed it; the
+tooltip of a card has the whole name. A domain that it does not know shows its
+prefix and no sentence. This is the only thing about the engine's variables that
+the editor holds, and nothing depends on it.
 
 Search looks in names and help. While somebody searches or shows only the
 changed ones, every section with a match is open; afterwards each is as it was.
@@ -536,6 +565,8 @@ a line belongs to the target it was typed for.
 | D16 | One connection, also for typed lines                                                                                                    | The answer of `cmd.run` has both: the words of the console for Output, and the values                                                                                              | A second connection that asks for text: two things that can break, and must end together. Write a text from the values: words of the editor for what the engine has said                                                                                                                        |
 | D17 | Changed is what somebody has set                                                                                                        | A program starts with values of its own, and on a normal day nothing is changed (S1)                                                                                               | Whatever is not the default: the note would say "1 engine variable changed" in a new workspace, and Reset would switch on what the editor has switched off                                                                                                                                      |
 | D18 | The console of one engine is in Runtime, the choice between the two in LivePreview, and their UI in a feature project that uses Runtime | A console needs an engine and does not care whose it is; Runtime has the connection to both. Only LivePreview knows that there are two. A UI project holds no service              | All of it in `Oxygen.Editor.Console`: Output and the scene editor would refer to another feature. All of it in LivePreview: a console would know who uses it. The UI reaching Runtime's types through LivePreview without a reference: a dependency that nobody sees                            |
+| D19 | What a variable is for is in the tooltip of its card, and not in the card                                                               | The rows stay even, read at a glance, and fit a narrow window. Who needs the sentence rests on the row                                                                             | The sentence under the name, when the dialog is wide: rows of every height, and the layout of the property rows is lost                                                                                                                                                                         |
+| D20 | A section says when to open it, by the problem that an author has                                                                       | An author comes with a problem, and does not know the parts of the engine                                                                                                          | The prefix of the names: it means something only to whoever has typed it. A list of what is in the section: longer than the section                                                                                                                                                             |
 
 ## 8. Limits
 
@@ -559,29 +590,29 @@ a line belongs to the target it was typed for.
 
 ## 9. Proof
 
-| #   | Given, when, then                                                                                                                                                                                                                   | How                              |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| S1  | Given a new workspace, then no part of this shows                                                                                                                                                                                   | UI test, Console                 |
-| S2  | Given "contact" typed, when Tab, "false" and Enter, then the source gets the full line, and the palette is gone                                                                                                                     | Unit test, Shell                 |
-| S3  | Given the dialog with "shadow", then the cards are those whose name or help has it; when one is switched, then it has bar and reset; given it was moved and closed, when it opens, then it is there                                 | UI test, Console and Aura        |
-| S4  | Given a game, when it starts, then the target is Game and there is a switch; when it ends, then it is Editor and there is none                                                                                                      | Unit test, LivePreview           |
-| S5  | Given two kept values, when the engine is ready, then the note says two; when both are reset and the engine starts again, then none                                                                                                 | Integration test with the engine |
-| S5  | Given a variable with the origin `AppDefault` and a value that is not its default, then it does not count as changed                                                                                                                | Unit test, Console               |
-| S6  | Given an engine that knows no `foobar`, when `vtx.occlusion.enable false; foobar` runs, then the line was sent once, as it was typed, and Output has the error of the engine                                                        | Unit test, Runtime and Output    |
-| S7  | Given `ngin.step 600`, when it is called off, then `rpc.cancel` was sent, the answer says so, and `Running` is empty                                                                                                                | Unit test, Runtime               |
-| S8  | Given no engine, then the dialog has Retry; when the engine is back, then its variables are                                                                                                                                         | UI test, Console                 |
-| S9  | Given a line that runs in the game, when the connection ends, then it has its end and is not sent again                                                                                                                             | Unit test, LivePreview           |
-| S10 | Given `cvar.set` from somebody else, when it has run, then this variable is read once and has the new value                                                                                                                         | Unit test, Runtime               |
-| S11 | Given the cursor in a text field, when Ctrl+Shift+P, then the palette is open; when Esc, then the field has the cursor                                                                                                              | By hand                          |
-| S11 | Given two windows with a palette each, when the key comes to one, then only its palette opens; given that another program is in front, then none does                                                                               | By hand                          |
-| S12 | Given an open palette with a line, when Esc or Ctrl+Shift+P, then no source got it                                                                                                                                                  | Unit test, Shell                 |
-| S13 | Given a line for the editor, when a game starts and Enter follows, then the editor's engine gets it                                                                                                                                 | Unit test, LivePreview           |
-| S14 | Given nine changed, when "Reset all" is confirmed, then each was reset once, and those of the other engine were not                                                                                                                 | Unit test, Console               |
-| S15 | Given VSync on, when `gfx.vsync false` has run, then the viewport setting is off, and nothing counts as changed                                                                                                                     | Unit test, LivePreview           |
-| S16 | Given a variable of an unknown domain with unit and help, then its card shows them                                                                                                                                                  | UI test, Console                 |
-| S17 | Given an open dialog, when it is asked for again, then there is one, in front                                                                                                                                                       | UI test, Shell                   |
-| S18 | Given an open dialog, when its window is minimized or closed, then so is the dialog                                                                                                                                                 | UI test, Aura; by hand           |
-| S19 | Given a line with three commands of which the second fails, when it has run, then Output has the answer of the first and the error of the second. That nothing runs after it, and what `;` and quotes mean, is tested in the engine | Unit test, Runtime and Output    |
+| #   | Given, when, then                                                                                                                                                                                                                   | How                                                           |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| S1  | Given a new workspace, then no part of this shows                                                                                                                                                                                   | By hand                                                       |
+| S2  | Given "contact" typed, when Tab, "false" and Enter, then the source gets the full line, and the palette is gone                                                                                                                     | Unit test, Shell                                              |
+| S3  | Given the dialog with "shadow", then the cards are those whose name or help has it; when one is switched, then it has bar and reset; given it was moved and closed, when it opens, then it is there                                 | Unit test, Console and Shell; its place on the screen by hand |
+| S4  | Given a game, when it starts, then the target is Game and there is a switch; when it ends, then it is Editor and there is none                                                                                                      | Unit test, LivePreview                                        |
+| S5  | Given two kept values, when the engine is ready, then the note says two; when both are reset and the engine starts again, then none                                                                                                 | Unit test, Viewports; by hand over a restart                  |
+| S5  | Given a variable with the origin `AppDefault` and a value that is not its default, then it does not count as changed                                                                                                                | Unit test, Console                                            |
+| S6  | Given an engine that knows no `foobar`, when `vtx.occlusion.enable false; foobar` runs, then the line was sent once, as it was typed, and Output has the error of the engine                                                        | Unit test, Runtime and Output                                 |
+| S7  | Given `ngin.step 600`, when it is called off, then `rpc.cancel` was sent, the answer says so, and `Running` is empty                                                                                                                | Unit test, Runtime                                            |
+| S8  | Given no engine, then the dialog has "Start engine"; when the engine is back, then its variables are                                                                                                                                | Unit test, Console                                            |
+| S9  | Given a line that runs in the game, when the connection ends, then it has its end and is not sent again                                                                                                                             | Unit test, LivePreview                                        |
+| S10 | Given `cvar.set` from somebody else, when it has run, then this variable is read once and has the new value                                                                                                                         | Unit test, Runtime                                            |
+| S11 | Given the cursor in a text field, when Ctrl+Shift+P, then the palette is open; when Esc, then the field has the cursor                                                                                                              | By hand                                                       |
+| S11 | Given two windows with a palette each, when the key comes to one, then only its palette opens; given that another program is in front, then none does                                                                               | By hand                                                       |
+| S12 | Given an open palette with a line, when Esc or Ctrl+Shift+P, then no source got it                                                                                                                                                  | Unit test, Shell                                              |
+| S13 | Given a line for the editor, when a game starts and Enter follows, then the editor's engine gets it                                                                                                                                 | Unit test, LivePreview                                        |
+| S14 | Given nine changed, when "Reset all" is confirmed, then each was reset once, and those of the other engine were not                                                                                                                 | Unit test, Console                                            |
+| S15 | Given VSync on, when `gfx.vsync false` has run, then the viewport setting is off, and nothing counts as changed                                                                                                                     | Unit test, LivePreview                                        |
+| S16 | Given a variable of an unknown domain with unit and help, then its card shows them                                                                                                                                                  | Unit test, Console                                            |
+| S17 | Given an open dialog, when it is asked for again, then there is one, in front                                                                                                                                                       | By hand                                                       |
+| S18 | Given an open dialog, when its window is minimized or closed, then so is the dialog                                                                                                                                                 | UI test, Aura; by hand                                        |
+| S19 | Given a line with three commands of which the second fails, when it has run, then Output has the answer of the first and the error of the second. That nothing runs after it, and what `;` and quotes mean, is tested in the engine | Unit test, Runtime and Output                                 |
 
 Also: given `gfx.memory.stats`, then Output has the text of the console, and not
 JSON (unit test, Output); given a command that has run in the editor's engine,

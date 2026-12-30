@@ -886,25 +886,50 @@
                 TextTrimming="CharacterEllipsis" />
         </Border>
 
-        <!--  Frame statistics  -->
-        <Border
+        <!--  What somebody has changed in the engine, and the frame statistics  -->
+        <StackPanel
             Margin="8"
-            Padding="10,5"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
-            Background="{StaticResource HudChipBrush}"
-            BorderBrush="{StaticResource HudChipBorderBrush}"
-            BorderThickness="1"
             Canvas.ZIndex="100"
-            CornerRadius="4"
-            IsHitTestVisible="False"
-            Visibility="{x:Bind ViewModel.ShowStatistics, Mode=OneWay}">
-            <TextBlock
-                FontFamily="Consolas"
-                FontSize="11"
-                Foreground="{StaticResource HudForegroundBrush}"
-                Text="{x:Bind ViewModel.StatisticsText, Mode=OneWay}" />
-        </Border>
+            Orientation="Horizontal"
+            Spacing="4">
+            <!--  One pane says it for all of them: they are drawn by the same engine.  -->
+            <Border Visibility="{x:Bind ViewModel.IsFocused, Mode=OneWay}">
+                <Button
+                    Padding="10,4"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind ViewModel.EngineVariables.Note, Mode=OneWay}"
+                    Background="{StaticResource HudChipBrush}"
+                    BorderBrush="{StaticResource HudChipBorderBrush}"
+                    Command="{x:Bind ViewModel.EngineVariables.ShowChangedCommand, Mode=OneWay}"
+                    CornerRadius="4"
+                    FontSize="11"
+                    Foreground="{StaticResource HudForegroundBrush}"
+                    ToolTipService.ToolTip="Show the changed variables"
+                    Visibility="{x:Bind ViewModel.EngineVariables.HasNote, Mode=OneWay, FallbackValue=Collapsed}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon FontSize="12" Glyph="&#xE9E9;" />
+                        <TextBlock Text="{x:Bind ViewModel.EngineVariables.Note, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+            </Border>
+            <Border
+                Padding="10,5"
+                VerticalAlignment="Center"
+                Background="{StaticResource HudChipBrush}"
+                BorderBrush="{StaticResource HudChipBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                IsHitTestVisible="False"
+                Visibility="{x:Bind ViewModel.ShowStatistics, Mode=OneWay}">
+                <TextBlock
+                    FontFamily="Consolas"
+                    FontSize="11"
+                    Foreground="{StaticResource HudForegroundBrush}"
+                    Text="{x:Bind ViewModel.StatisticsText, Mode=OneWay}" />
+            </Border>
+        </StackPanel>
 
         <!--  Focus highlight drawn as overlay so it does not affect layout/measure.  -->
         <Border

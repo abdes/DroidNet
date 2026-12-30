@@ -22,6 +22,12 @@ public sealed class PreviewSettingsViewModel(
     /// <summary>Gets the shared project preview preferences.</summary>
     public PreviewSettingsService PreviewSettings { get; } = previewSettings ?? throw new ArgumentNullException(nameof(previewSettings));
 
+    /// <summary>Gets the way to every other setting of the engine, if the editor has one.</summary>
+    public EngineVariablesAccess? EngineVariables { get; init; }
+
+    /// <summary>Gets a value indicating whether there is such a way.</summary>
+    public bool HasEngineVariables => this.EngineVariables is not null;
+
     /// <summary>Gets or sets the native engine logging verbosity, an engine startup setting the running engine takes live.</summary>
     public int EngineLoggingVerbosity
     {

@@ -2,16 +2,20 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Oxygen.Editor.Data;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
+using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
+using Oxygen.Editor.Runtime.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
 using Testably.Abstractions.Testing;
@@ -447,6 +451,59 @@ internal sealed class PreviewSettingsTests
         _ = fixture.Results.Should().BeEmpty();
     }
 
+    /// <summary>Vsync and the frame rate that a command has set are the project's settings from then on.</summary>
+    /// <returns>The verification task.</returns>
+    [TestMethod]
+    public async Task VariableSetByACommand_IsKeptAsTheSetting()
+    {
+        var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
+        await using var lifetime = fixture.ConfigureAwait(false);
+        var commands = new FakeEngineCommands();
+        commands.AddVariable("gfx.vsync", "Wait for the display", JsonValue.Create(value: true), JsonValue.Create(value: true));
+        commands.AddVariable("ngin.target_fps", "How many frames", JsonValue.Create(0), JsonValue.Create(0));
+        commands.Start();
+        using var consoles = new EngineConsoles(commands, new FakeEngineCommands(), System.TimeProvider.System);
+        using var service = fixture.CreateService(variables: consoles.Editor.Catalog);
+        await service.EnsureRestoredAsync().ConfigureAwait(false);
+
+        commands.SetFromElsewhere("gfx.vsync", JsonValue.Create(value: false));
+        commands.SetFromElsewhere("ngin.target_fps", JsonValue.Create(45));
+        _ = service.VSyncEnabled.Should().BeFalse();
+        _ = service.FrameRateCapEnabled.Should().BeTrue();
+        _ = service.FrameRateCap.Should().Be(45);
+
+        commands.SetFromElsewhere("ngin.target_fps", JsonValue.Create(0));
+        _ = service.FrameRateCapEnabled.Should().BeFalse();
+        _ = service.FrameRateCap.Should().Be(45, "the cap is there when it is switched on again");
+        _ = consoles.ChangedIn(EngineTarget.Editor).Should().BeEmpty();
+
+        await service.FlushAsync().ConfigureAwait(false);
+        using var reopened = fixture.CreateService();
+        await reopened.EnsureRestoredAsync().ConfigureAwait(false);
+        _ = reopened.VSyncEnabled.Should().BeFalse();
+    }
+
+    /// <summary>A setting that is switched in the viewport reaches the engine without a command, so its variable is read again.</summary>
+    /// <returns>The verification task.</returns>
+    [TestMethod]
+    public async Task SettingSwitched_ReadsItsVariableAgain()
+    {
+        var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
+        await using var lifetime = fixture.ConfigureAwait(false);
+        var commands = new FakeEngineCommands();
+        commands.AddVariable("gfx.vsync", "Wait for the display", JsonValue.Create(value: true), JsonValue.Create(value: true));
+        commands.Start();
+        using var consoles = new EngineConsoles(commands, new FakeEngineCommands(), System.TimeProvider.System);
+        using var service = fixture.CreateService(variables: consoles.Editor.Catalog);
+        await service.EnsureRestoredAsync().ConfigureAwait(false);
+        _ = fixture.Engine.Setup(value => value.SetVSyncEnabled(enabled: false))
+            .Callback(() => commands.StartWith("gfx.vsync", JsonValue.Create(value: false)));
+
+        service.VSyncEnabled = false;
+
+        _ = consoles.Editor.Catalog.Variables["gfx.vsync"].Value.Should().Be("false");
+    }
+
     /// <summary>The stored shape before vsync, the frame-rate cap and pane rendering were preferences.</summary>
     private sealed record EarlierPreferences(Guid ProjectId, int TargetFps, int LoggingVerbosity);
 
@@ -482,8 +539,8 @@ internal sealed class PreviewSettingsTests
         public static ProjectContext ProjectAt(string name)
             => TestProject.Create(new MockFileSystem(), Path.Combine(Path.GetTempPath(), "Oxygen.PreviewPreferences", name)).Context with { Name = name };
 
-        public PreviewSettingsService CreateService(IEditorSettingsManager? store = null, TestSession? session = null)
-            => new(this.Engine.Object, store ?? new EditorSettingsManager(this.Database), session ?? this.Session, this.publisher.Object, new OperationStatusReducer());
+        public PreviewSettingsService CreateService(IEditorSettingsManager? store = null, TestSession? session = null, EngineCatalog? variables = null)
+            => new(this.Engine.Object, store ?? new EditorSettingsManager(this.Database), session ?? this.Session, this.publisher.Object, new OperationStatusReducer(), variables: variables);
 
         /// <summary>Moves the engine to another state, as the engine service reports it.</summary>
         /// <param name="state">The new state.</param>

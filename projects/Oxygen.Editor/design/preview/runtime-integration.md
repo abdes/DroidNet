@@ -215,7 +215,7 @@ Rules:
 - `Ready` means that the libraries are verified and the startup configuration is
   prepared. Nothing of the engine exists before `Starting`, and nothing after
   the run has ended. How the engine is started and ended is in
-  [the editor's engine on the host](../proposals/engine-hosting/README.md).
+  [the editor's engine on the host](engine-hosting/README.md).
 - A start that fails has the engine's own reason as its error, and the viewport
   shows it. A start that a shutdown calls off, because the project or the editor
   is closed, goes from `Starting` to `ShuttingDown` and is no failure.

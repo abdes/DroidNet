@@ -450,6 +450,12 @@ One quiet, icon-led row, in which every control does something.
   (One Pane, Four Quadrants; Two, Three and Four Panes with Main
   Left/Right/Top/Bottom), current layout highlighted. It replaces the hamburger
   menu. Maximize/restore is presentation only, as in the layouts above.
+- **Changed variables.** While somebody has changed variables of the editor's
+  engine, the focused pane says how many beside its statistics, such as "2
+  engine variables changed": they change the picture, and nothing in the scene
+  tells why. A click opens the
+  [variables dialog](../preview/engine-console/README.md#the-variables-dialog)
+  with only these. The model editor's viewport says it too.
 - **Gesture hint.** The focused pane shows a quiet bottom-left chip with its
   mode and next gestures (for example "Alt+drag orbit · wheel zoom · RMB+WASD
   fly"); it hides while navigating and after first use per session.
@@ -706,8 +712,11 @@ frame.
   The editor imposes no rate of its own: `EngineConstants.DefaultTargetFps` is
   0, and preferences saved earlier keep their log verbosity but not their 60 FPS
   cap. `EngineRunner` exposes vsync through the engine's `gfx.vsync` setting and
-  the idle-pane choice through `EditorModule`. Renderer tuning variables (fog,
-  occlusion, atmosphere) stay console diagnostics.
+  the idle-pane choice through `EditorModule`. Vsync and the frame rate are
+  variables of the engine too: when a command changes one, the setting follows.
+  Every other variable (fog, occlusion, atmosphere) is in the
+  [variables dialog](../preview/engine-console/README.md#the-variables-dialog),
+  which "Engine variables…" in this flyout opens.
 - **Panes render on demand.** `EditorModule::OnPublishViews` published every
   visible pane every frame, so four panes rendered four full deferred pipelines
   while one was navigated. A pane now renders only when what it shows may have

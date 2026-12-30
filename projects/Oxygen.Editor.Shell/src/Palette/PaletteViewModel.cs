@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Oxygen.Editor.Shell.Commands;
 
@@ -21,6 +22,7 @@ public sealed partial class PaletteViewModel : ObservableObject, ICommandHandler
     /// <summary>How many of the lines typed before an empty line offers.</summary>
     internal const int RecentLines = 5;
 
+    private readonly WindowId window;
     private readonly PaletteHistory history;
     private readonly IPaletteSource? source;
     private readonly IDisposable registration;
@@ -30,12 +32,14 @@ public sealed partial class PaletteViewModel : ObservableObject, ICommandHandler
     private bool isTyping;
 
     /// <summary>Initializes a new instance of the <see cref="PaletteViewModel"/> class.</summary>
+    /// <param name="window">The window.</param>
     /// <param name="commands">The window's commands.</param>
     /// <param name="history">The lines typed before.</param>
     /// <param name="source">What gives the entries and runs the lines, if the session has it.</param>
-    public PaletteViewModel(ICommandService commands, PaletteHistory history, IPaletteSource? source = null)
+    public PaletteViewModel(WindowId window, ICommandService commands, PaletteHistory history, IPaletteSource? source = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
+        this.window = window;
         this.history = history;
         this.source = source;
         this.registration = commands.Register(this);
@@ -163,12 +167,19 @@ public sealed partial class PaletteViewModel : ObservableObject, ICommandHandler
         }
     }
 
-    /// <summary>Takes the row that the arrow keys have reached, as a click does; without one, runs the line.</summary>
+    /// <summary>
+    /// Takes the row that the arrow keys have reached, as a click does. Without one, it opens the entry whose whole name was
+    /// typed, or runs the line.
+    /// </summary>
     public void Enter()
     {
         if (this.SelectedIndex >= 0)
         {
             this.Choose(this.Rows[this.SelectedIndex]);
+        }
+        else if (this.Rows.FirstOrDefault(row => row.Entry.Open is not null && string.Equals(row.Entry.Name, this.Line.Trim(), StringComparison.OrdinalIgnoreCase)) is { } named)
+        {
+            this.Take(named);
         }
         else
         {
@@ -223,6 +234,13 @@ public sealed partial class PaletteViewModel : ObservableObject, ICommandHandler
 
     private void Take(PaletteRow row)
     {
+        if (row.Entry.Open is { } open)
+        {
+            this.Close();
+            open(this.window);
+            return;
+        }
+
         var line = this.Line.Remove(this.completion.Start, this.completion.Length).Insert(this.completion.Start, row.Entry.Insertion);
         this.SetLine(line, this.completion.Start + row.Entry.Insertion.Length, typing: true);
     }

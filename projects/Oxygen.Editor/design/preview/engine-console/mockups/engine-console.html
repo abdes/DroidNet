@@ -306,7 +306,29 @@
       }
       .find {
         position: relative;
-        margin: 8px 8px 0;
+        display: flex;
+        gap: 4px;
+        margin: 8px 8px 8px;
+      }
+      .find button {
+        position: relative;
+        width: 32px;
+        padding: 0;
+      }
+      .find button .ic {
+        position: static;
+        color: inherit;
+      }
+      .find button b {
+        position: absolute;
+        right: -2px;
+        top: -4px;
+        min-width: 16px;
+        border-radius: 8px;
+        background: var(--acc);
+        color: #000;
+        font-size: 11px;
+        line-height: 16px;
       }
       .find input {
         width: 100%;
@@ -334,11 +356,13 @@
       }
       .sec > button {
         display: grid;
-        grid-template-columns: 32px 1fr auto 32px;
+        grid-template-columns: 32px minmax(0, 1fr) auto 32px;
         align-items: center;
         width: 100%;
         height: auto;
         min-height: 52px;
+        white-space: normal;
+        column-gap: 8px;
         padding: 7px 4px 7px 12px;
         text-align: left;
         border: 0;
@@ -364,10 +388,18 @@
         display: grid;
         gap: 4px;
       }
+      .cards .layer {
+        display: grid;
+        gap: 4px;
+        padding: 8px 12px;
+        border: 1px solid #1c1c1c;
+        border-radius: 4px;
+        background: #ffffff0d;
+      }
       .cards h3 {
         font-size: 14px;
         line-height: 20px;
-        margin: 8px 0 0;
+        margin: 12px 0 2px;
       }
       .cards h3:first-child {
         margin-top: 0;
@@ -381,19 +413,9 @@
         min-height: 32px;
         font-size: 14px;
       }
-      .card .help {
-        display: none;
-        white-space: normal;
-      }
-      /* With room, each variable says what it is for; without, its tooltip does. */
       @container (min-width: 520px) {
         .card {
           grid-template-columns: minmax(0, 1fr) 176px;
-          column-gap: 24px;
-          padding: 4px 0;
-        }
-        .card .help {
-          display: block;
         }
       }
       .card.changed::before {
@@ -844,13 +866,41 @@
       const PREVIEW = ["gfx.vsync", "ngin.target_fps"];
       // The first part of a name is its section: icon, title.
       const DOMAINS = {
-        vtx: ["&#xE706;", "Renderer"],
-        ngin: ["&#xE950;", "Engine"],
-        gfx: ["&#xE7F4;", "Graphics"],
-        cntt: ["&#xE8B7;", "Content"],
-        scripting: ["&#xE943;", "Scripting"],
-        phys: ["&#xE9F5;", "Physics"],
-        host: ["&#xE768;", "Player"],
+        vtx: [
+          "&#xE706;",
+          "Renderer",
+          "Shadows, fog or sky look wrong, or frames take too long",
+        ],
+        ngin: [
+          "&#xE950;",
+          "Engine",
+          "The frame rate needs a limit, or script changes don't show up",
+        ],
+        gfx: [
+          "&#xE7F4;",
+          "Graphics",
+          "The picture tears, or the frame rate is stuck",
+        ],
+        cntt: [
+          "&#xE8B7;",
+          "Content",
+          "A cooked file seems damaged, or too much is loaded",
+        ],
+        scripting: [
+          "&#xE943;",
+          "Scripting",
+          "A script runs too long, starts slowly, or misses input",
+        ],
+        phys: [
+          "&#xE9F5;",
+          "Physics",
+          "Things fall too fast, or too much is simulated",
+        ],
+        host: [
+          "&#xE768;",
+          "Player",
+          "The game's window shows too much, or too little",
+        ],
       };
       // The units that the variables declare.
       const UNITS = {
@@ -1145,22 +1195,26 @@
         const button = isChanged(entry)
           ? `<button class="sub" data-reset="${entry[0]}" title="Reset to ${shown(entry[3])}" aria-label="Reset to ${shown(entry[3])}"><i class="ic">&#xE777;</i></button>`
           : "";
-        return `<div class="card ${button ? "changed" : ""}"><label data-tip="${entry[0]}">${label}<small class="help">${esc(entry[1])}</small></label><span class="value">${editorOf(entry)}${unit ? `<small>${unit}</small>` : ""}${button}</span></div>`;
+        return `<div class="card ${button ? "changed" : ""}"><label data-tip="${entry[0]}">${label}</label><span class="value">${editorOf(entry)}${unit ? `<small>${unit}</small>` : ""}${button}</span></div>`;
       }
       function sectionOf(domain, entries, open) {
-        const [icon, title] = DOMAINS[domain] ?? ["&#xE9E9;", domain];
+        const [icon, title, guide] = DOMAINS[domain] ?? [
+          "&#xE9E9;",
+          domain,
+          "",
+        ];
         const count = entries.filter((entry) => isChanged(entry)).length;
         const groups = Object.groupBy(entries, (entry) =>
           entry[0].split(".").slice(1, -1).map(words).join(" · "),
         );
         const cards = Object.keys(groups)
           .sort()
-          .map(
-            (name) =>
-              (name ? `<h3>${name}</h3>` : "") +
-              groups[name].map(cardOf).join(""),
+          .map((name) =>
+            name
+              ? `<h3>${name}</h3><div class="layer">${groups[name].map(cardOf).join("")}</div>`
+              : groups[name].map(cardOf).join(""),
           );
-        return `<section class="sec"><button data-section="${domain}" aria-expanded="${open}"><i class="ic">${icon}</i><span>${title}<small class="mono">${domain}</small></span><small>${count ? `${count} changed` : ""}</small><i class="ic chevron">${open ? "&#xE70E;" : "&#xE70D;"}</i></button>${open ? `<div class="cards">${cards.join("")}</div>` : ""}</section>`;
+        return `<section class="sec"><button data-section="${domain}" aria-expanded="${open}"><i class="ic">${icon}</i><span>${title}<small>${guide}</small></span><small>${count ? `${count} changed` : ""}</small><i class="ic chevron">${open ? "&#xE70E;" : "&#xE70D;"}</i></button>${open ? `<div class="cards">${cards.join("")}</div>` : ""}</section>`;
       }
       function sections() {
         if (!running())
@@ -1191,12 +1245,12 @@
         `<div id="box" role="dialog" aria-label="Engine Variables" style="left:${s.box.x}px;top:${s.box.y}px;width:${s.box.w}px;height:${s.box.h}px"><header><span>Engine Variables</span><button data-do="close" title="Close" aria-label="Close">&#xE8BB;</button></header>${variables()}<div id="size"></div></div>`;
       function variables() {
         const count = running() ? changed().length : 0;
-        return `<div class="find"><i class="ic">&#xE721;</i><input type="text" id="search" placeholder="Find a variable…" aria-label="Find a variable" value="${esc(s.search)}" /></div>
-          <div class="bar">${targets()}<span class="gap"></span>
-          <button data-do="changed" aria-pressed="${s.onlyChanged}">Changed${count ? " · " + count : ""}</button>
-          <button class="sub" data-do="ask" ${count ? "" : "disabled"}>Reset all</button></div>
+        return `<div class="find"><i class="ic">&#xE721;</i><input type="text" id="search" placeholder="Find a variable…" aria-label="Find a variable" value="${esc(s.search)}" />
+          <button class="sub" data-do="changed" aria-pressed="${s.onlyChanged}" title="Show only the changed variables" aria-label="Show only the changed variables"><i class="ic">&#xE71C;</i>${count ? `<b>${count}</b>` : ""}</button>
+          <button class="sub" data-do="ask" title="Reset all changed variables" aria-label="Reset all changed variables" ${count ? "" : "disabled"}><i class="ic">&#xE777;</i></button></div>
+          ${s.game ? `<div style="margin:0 8px 8px">${targets()}</div>` : ""}
           <div class="sections" id="sections">${sections()}</div>
-          ${s.menu === "reset" ? `<div class="pop" style="right:8px;top:116px;padding:12px;width:260px">Reset ${count} variable${count > 1 ? "s" : ""} of the ${s.target === "game" ? "game" : "editor"} to ${count > 1 ? "their defaults" : "its default"}?<div style="margin-top:10px"><button class="accent" data-do="reset">Reset all</button></div></div>` : ""}`;
+          ${s.menu === "reset" ? `<div class="pop" style="right:8px;top:78px;padding:12px;width:260px">Reset ${count} variable${count > 1 ? "s" : ""} of the ${s.target === "game" ? "game" : "editor"} to ${count > 1 ? "their defaults" : "its default"}?<div style="margin-top:10px"><button class="accent" data-do="reset">Reset all</button></div></div>` : ""}`;
       }
 
       const names = () => [

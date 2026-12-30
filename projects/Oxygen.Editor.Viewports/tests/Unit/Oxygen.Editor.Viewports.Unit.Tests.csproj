@@ -18,6 +18,7 @@
     <ItemGroup>
         <ProjectReference Include="../../src/Oxygen.Editor.Viewports.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Projects/testing/Oxygen.Editor.Projects.Testing.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Runtime/testing/Oxygen.Editor.Runtime.Testing.csproj" />
     </ItemGroup>
 
     <ItemGroup Condition="Exists('$(OxygenSdkDir)/bin')">

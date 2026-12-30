@@ -162,6 +162,7 @@ public partial class SceneEditorViewModel
         viewport.OnLayoutRequested = requestedLayout => this.ChangeLayoutCommand.Execute(requestedLayout);
         viewport.PilotStarting = this.StopOtherPilotsAsync;
         viewport.NodeCountProvider = () => this.scene?.AllNodes.Count() ?? 0;
+        viewport.EngineVariables = this.engineVariables;
         this.AttachCameraServices(viewport);
         this.AttachSelectionServices(viewport);
         this.AttachGizmoServices(viewport);

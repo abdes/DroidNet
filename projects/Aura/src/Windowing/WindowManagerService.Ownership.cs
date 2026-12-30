@@ -50,17 +50,20 @@ public sealed partial class WindowManagerService
     }
 
     private static void CenterOver(AppWindow window, ManagedWindow owner)
+        => window.MoveAndResize(BoundsOver(owner, window.Size.Width, window.Size.Height));
+
+    private static Windows.Graphics.RectInt32 BoundsOver(ManagedWindow owner, int width, int height)
     {
         // A minimized window is far outside of every display.
         var over = owner.IsMinimized() ? owner.RestoredBounds : owner.CurrentBounds;
         var centerX = over.X + (over.Width / 2);
         var centerY = over.Y + (over.Height / 2);
         var bounds = new Windows.Graphics.RectInt32(
-            centerX - (window.Size.Width / 2),
-            centerY - (window.Size.Height / 2),
-            window.Size.Width,
-            window.Size.Height);
-        window.MoveAndResize(ClampToWorkArea(bounds, GetMonitorInfoForPoint(centerX, centerY).rcWork));
+            centerX - (width / 2),
+            centerY - (height / 2),
+            width,
+            height);
+        return ClampToWorkArea(bounds, GetMonitorInfoForPoint(centerX, centerY).rcWork);
     }
 
     // The windows that a window owns, directly or through another one, each before its owner.

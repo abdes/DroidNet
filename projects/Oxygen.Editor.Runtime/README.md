@@ -177,7 +177,7 @@ stateDiagram-v2
 [`NativeEngineSession.CreateConfig`](src/Engine/NativeEngineSession.Settings.cs)
 says with what: the libraries' shaders and content, a workspace, and remote
 control, through which the editor sends commands. The
-[design](../Oxygen.Editor/design/proposals/engine-hosting/README.md) has the
+[design](../Oxygen.Editor/design/preview/engine-hosting/README.md) has the
 reasons.
 
 ### Commands of an engine

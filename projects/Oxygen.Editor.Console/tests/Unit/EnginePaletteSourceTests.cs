@@ -4,8 +4,11 @@
 
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
+using Microsoft.UI;
+using Moq;
 using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.Runtime.Testing;
+using Oxygen.Editor.Shell.Windows;
 
 namespace Oxygen.Editor.Console.Unit.Tests;
 
@@ -14,6 +17,7 @@ namespace Oxygen.Editor.Console.Unit.Tests;
 public sealed class EnginePaletteSourceTests
 {
     private const string Contact = "vtx.shadows.contact.enable";
+    private const string Dialog = "Engine variables";
 
     /// <summary>A part of a name lists the names that hold it, those that begin with it first, each with its value.</summary>
     [TestMethod]
@@ -35,7 +39,26 @@ public sealed class EnginePaletteSourceTests
         using var fixture = new Fixture();
 
         _ = fixture.Source.Complete(string.Empty, cursor: 0).Entries.Select(static entry => entry.Name)
-            .Should().Equal("ngin.step", "shadows.dump", "vtx.fog.distance", "vtx.quality", Contact);
+            .Should().Equal(Dialog, "ngin.step", "shadows.dump", "vtx.fog.distance", "vtx.quality", Contact);
+    }
+
+    /// <summary>The dialog of the variables is there by its name, whose space belongs to it, and opens in the palette's window.</summary>
+    /// <param name="line">What was typed.</param>
+    [TestMethod]
+    [DataRow("var")]
+    [DataRow("engine")]
+    [DataRow("Engine v")]
+    [DataRow("engine variables")]
+    public void Complete_NameOfTheDialog_OpensIt(string line)
+    {
+        using var fixture = new Fixture();
+        var window = new WindowId(7);
+
+        var entry = fixture.Source.Complete(line, line.Length).Entries.Should().ContainSingle().Subject;
+        entry.Open!(window);
+
+        _ = entry.Name.Should().Be(Dialog);
+        fixture.Variables.Verify(value => value.ShowAsync(window, false), Times.Once());
     }
 
     /// <summary>After the name of a variable come the values it accepts, with the present one and the default.</summary>
@@ -156,12 +179,14 @@ public sealed class EnginePaletteSourceTests
             this.Editor.Allow("vtx.quality", "low", "medium", "high");
             this.Editor.Start();
             this.consoles = new EngineConsoles(this.Editor, this.Game, TimeProvider.System);
-            this.Source = new EnginePaletteSource(this.consoles);
+            this.Source = new EnginePaletteSource(this.consoles, this.Variables.Object);
         }
 
         public FakeEngineCommands Editor { get; } = new();
 
         public FakeEngineCommands Game { get; } = new();
+
+        public Mock<IEngineVariables> Variables { get; } = new();
 
         public EnginePaletteSource Source { get; }
 

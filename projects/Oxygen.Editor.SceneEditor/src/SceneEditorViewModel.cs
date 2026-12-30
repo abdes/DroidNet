@@ -32,6 +32,7 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
 {
     private readonly ILogger logger;
     private readonly SceneEditorServices services;
+    private readonly EngineVariablesAccess? engineVariables;
     private DocumentWindowServices? window;
     private Oxygen.Editor.World.Scene? scene;
     private bool sceneReady;
@@ -50,7 +51,8 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
         this.logger = services.LoggerFactory.CreateLogger<SceneEditorViewModel>();
         this.services = services;
 
-        this.PreviewSettingsPanel = services.Viewports.CreatePreviewSettings();
+        this.engineVariables = services.EngineVariables is null ? null : services.Viewports.CreateEngineVariables(this.ShowEngineVariablesAsync);
+        this.PreviewSettingsPanel = services.Viewports.CreatePreviewSettings(this.engineVariables);
         this.Viewports = [];
         this.Tab = tab ?? throw new ArgumentNullException(nameof(tab));
         this.Document = tab.Document;
@@ -199,11 +201,18 @@ public partial class SceneEditorViewModel : ObservableObject, IAsyncSaveable, ID
             }
 
             this.Viewports.Clear();
+            this.engineVariables?.Dispose();
 
             // The document's viewports are owned by its id; the engine drops whatever surface is left of them.
             _ = this.services.Engine.ReleaseOwnerSurfacesAsync(new SurfaceOwnerId(this.Document.Id.Value)).AsTask();
         }
     }
+
+    // Only a window can show them, and the editor has one while its tab is there.
+    private Task ShowEngineVariablesAsync(bool onlyChanged)
+        => this.window is { } shownIn && this.services.EngineVariables is { } variables
+            ? variables.ShowAsync(shownIn.Window, onlyChanged)
+            : Task.CompletedTask;
 
     private void RegisterSubscriptions()
         => this.SelectionService.SelectionChanged += this.OnSelectionServiceChanged;

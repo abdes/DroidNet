@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Oxygen.Editor.Runtime.RemoteControl;
@@ -19,6 +20,12 @@ public sealed class FakeEngineCommands : IEngineCommands
     private readonly Dictionary<string, JsonObject> variables = [with(StringComparer.Ordinal)];
     private readonly List<RanCommand> requests = [];
 
+    /// <summary>Initializes a new instance of the <see cref="FakeEngineCommands"/> class.</summary>
+    public FakeEngineCommands()
+    {
+        this.OnSet = this.SetAsync;
+    }
+
     /// <inheritdoc />
     public event EventHandler? AvailabilityChanged;
 
@@ -33,6 +40,9 @@ public sealed class FakeEngineCommands : IEngineCommands
 
     /// <summary>Gets or sets what the engine answers to a typed line; by default, that it worked and has nothing to tell.</summary>
     public Func<string, CancellationToken, Task<EngineAnswer>> OnLine { get; set; } = static (_, _) => Task.FromResult(new EngineAnswer(new JsonObject(), Error: null));
+
+    /// <summary>Gets or sets how the engine sets a variable; by default, it reads the text and brings a number into its limits.</summary>
+    public Func<string, string, Task<EngineAnswer>> OnSet { get; set; }
 
     /// <summary>Creates the answer to a line whose commands have all worked.</summary>
     /// <param name="outputs">What each command has said.</param>
@@ -105,13 +115,35 @@ public sealed class FakeEngineCommands : IEngineCommands
             {
                 JsonValueKind.True or JsonValueKind.False => "Bool",
                 JsonValueKind.String => "String",
+                _ when value.TryGetValue<int>(out _) => "Int",
                 _ => "Float",
             },
             ["help"] = help,
             ["value"] = value,
             ["default"] = defaultValue,
+            ["origin"] = JsonNode.DeepEquals(value, defaultValue) ? "AppDefault" : "PersistedPreference",
+            ["flags"] = "Archive",
         };
     }
+
+    /// <summary>Gives a variable a value that its program starts with, and that nobody has set.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="value">The value.</param>
+    public void StartWith(string name, JsonValue value)
+    {
+        this.variables[name]["value"] = value;
+        this.variables[name]["origin"] = "AppDefault";
+    }
+
+    /// <summary>Gives a variable its unit.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="unit">The id of the unit.</param>
+    public void Measure(string name, string unit) => this.variables[name]["unit"] = unit;
+
+    /// <summary>Gives a variable its flags; without this, its value is kept.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="flags">The flags, as the engine writes them, such as <c>Archive|RequiresRestart</c>.</param>
+    public void Mark(string name, string flags) => this.variables[name]["flags"] = flags;
 
     /// <summary>Lets a variable accept a few values only.</summary>
     /// <param name="name">The name.</param>
@@ -150,6 +182,7 @@ public sealed class FakeEngineCommands : IEngineCommands
     {
         ArgumentNullException.ThrowIfNull(value);
         this.variables[name]["value"] = value;
+        this.variables[name]["origin"] = "RuntimeExplicit";
         this.CommandRan?.Invoke(this, new CommandRanEventArgs((RanCommand[])[new RanCommand("cvar.set", new JsonObject { ["name"] = name, ["value"] = value.DeepClone() })]));
     }
 
@@ -170,8 +203,45 @@ public sealed class FakeEngineCommands : IEngineCommands
             "cvar.list" => Task.FromResult(List(this.variables.Values)),
             "cmd.describe" => Task.FromResult(Describe(this.commands, name)),
             "cvar.get" => Task.FromResult(Describe(this.variables, name)),
+            "cvar.set" => this.OnSet(name, arguments!["value"]!.GetValue<string>()),
             _ => throw new NotSupportedException($"The fake engine has no answer to {command}."),
         };
+    }
+
+    /// <summary>Sets a variable as the engine does by default.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="text">The value, as one types it.</param>
+    /// <returns>The answer.</returns>
+    public Task<EngineAnswer> SetAsync(string name, string text)
+    {
+        var variable = this.variables[name];
+        var parsed = Parse(variable, text);
+        if (parsed is null)
+        {
+            return Task.FromResult(new EngineAnswer(Result: null, new EngineError(-32000, "value parse failed", Data: null)));
+        }
+
+        this.SetFromElsewhere(name, parsed);
+        return Task.FromResult(new EngineAnswer(new JsonObject(), Error: null));
+    }
+
+    private static JsonValue? Parse(JsonObject variable, string text)
+    {
+        switch (variable["type"]!.GetValue<string>())
+        {
+            case "Bool":
+                return bool.TryParse(text, out var isOn) ? JsonValue.Create(isOn) : null;
+            case "Int":
+                return int.TryParse(text, CultureInfo.InvariantCulture, out var whole)
+                    ? JsonValue.Create((int)Math.Clamp(whole, variable["minimum"]?.GetValue<double>() ?? int.MinValue, variable["maximum"]?.GetValue<double>() ?? int.MaxValue))
+                    : null;
+            case "Float":
+                return double.TryParse(text, CultureInfo.InvariantCulture, out var number)
+                    ? JsonValue.Create(Math.Clamp(number, variable["minimum"]?.GetValue<double>() ?? double.MinValue, variable["maximum"]?.GetValue<double>() ?? double.MaxValue))
+                    : null;
+            default:
+                return JsonValue.Create(text);
+        }
     }
 
     private static JsonObject LineOf(IEnumerable<string> outputs)

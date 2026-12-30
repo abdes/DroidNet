@@ -147,6 +147,54 @@ public sealed class EngineConsoleTests
         _ = fixture.Console.Catalog.Variables["gfx.vsync"].Value.Should().Be("false");
     }
 
+    /// <summary>A variable that was set has the value that the engine gave it, which may be another one.</summary>
+    /// <returns>A task that represents the test.</returns>
+    [TestMethod]
+    public async Task SetAsync_ValueBeyondTheLimits_KnowsWhatTheEngineTook()
+    {
+        using var fixture = new Fixture();
+        fixture.Engine.AddVariable("ngin.target_fps", "How many frames", JsonValue.Create(0), JsonValue.Create(0));
+        fixture.Engine.Limit("ngin.target_fps", 0, 1000);
+
+        var error = await fixture.Console.SetAsync("ngin.target_fps", "5000").ConfigureAwait(false);
+
+        _ = error.Should().BeNull();
+        _ = fixture.Console.Catalog.Variables["ngin.target_fps"].Value.Should().Be("1000");
+    }
+
+    /// <summary>A value that is not accepted has the engine's own words, and one that nobody could be asked for says so.</summary>
+    /// <returns>A task that represents the test.</returns>
+    [TestMethod]
+    public async Task SetAsync_NotTaken_TellsTheError()
+    {
+        using var fixture = new Fixture();
+
+        _ = (await fixture.Console.SetAsync("gfx.vsync", "perhaps").ConfigureAwait(false)).Should().Be("value parse failed");
+        _ = fixture.Console.Catalog.Variables["gfx.vsync"].Value.Should().Be("true");
+
+        fixture.Engine.End();
+        _ = (await fixture.Console.SetAsync("gfx.vsync", "false").ConfigureAwait(false)).Should().NotBeNullOrEmpty();
+    }
+
+    /// <summary>A variable is changed when somebody has set it to another value than its default.</summary>
+    [TestMethod]
+    public void Variable_IsChanged_WhenSomebodyHasSetIt()
+    {
+        using var fixture = new Fixture();
+        _ = fixture.Console.Catalog.Variables["gfx.vsync"].IsChanged.Should().BeFalse();
+
+        fixture.Engine.SetFromElsewhere("gfx.vsync", JsonValue.Create(value: false));
+        _ = fixture.Console.Catalog.Variables["gfx.vsync"].IsChanged.Should().BeTrue();
+
+        fixture.Engine.SetFromElsewhere("gfx.vsync", JsonValue.Create(value: true));
+        _ = fixture.Console.Catalog.Variables["gfx.vsync"].IsChanged.Should().BeFalse("it has its default again");
+
+        fixture.Engine.End();
+        fixture.Engine.StartWith("gfx.vsync", JsonValue.Create(value: false));
+        fixture.Engine.Start();
+        _ = fixture.Console.Catalog.Variables["gfx.vsync"].IsChanged.Should().BeFalse("its program starts with this value");
+    }
+
     /// <summary>Nothing stays of an engine that has ended, and the next one is asked again.</summary>
     [TestMethod]
     public void Catalog_EngineEndsAndStarts_IsReadAgain()

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Oxygen.Editor.Runtime.RemoteControl;
 
-/// <summary>The console of one engine: it runs lines there, and knows its commands and variables, and what still runs.</summary>
+/// <summary>The console of one engine: it runs lines and sets variables there, and knows its commands and variables, and what still runs.</summary>
 /// <remarks>
 /// The engine reads the line. The console sends it as it was typed, and changes no word of the answer. It is used on the
 /// UI thread, and raises its events there.
@@ -21,6 +21,7 @@ public sealed class EngineConsole : IDisposable
     public static readonly TimeSpan RunningAfter = TimeSpan.FromMilliseconds(500);
 
     private const string RunLine = "cmd.run";
+    private const string SetVariable = "cvar.set";
 
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
@@ -68,6 +69,26 @@ public sealed class EngineConsole : IDisposable
         var replies = await this.AnswerAsync(sent).ConfigureAwait(true);
         _ = this.running.Remove(sent);
         this.LineEnded?.Invoke(this, new(replies));
+    }
+
+    /// <summary>Sets a variable. The engine may bring the value back into its limits, so what counts is the one the catalog has afterwards.</summary>
+    /// <param name="name">The variable's name.</param>
+    /// <param name="value">The value, as one types it.</param>
+    /// <returns>The engine's error, or <see langword="null"/> when it took the value. The catalog has the present value.</returns>
+    public async Task<string?> SetAsync(string name, string value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(value);
+        try
+        {
+            var answer = await this.engine.RunAsync(SetVariable, new JsonObject { ["name"] = name, ["value"] = value }, CancellationToken.None).ConfigureAwait(true);
+            await this.Catalog.ReadAgainAsync(name).ConfigureAwait(true);
+            return answer.Error?.Message;
+        }
+        catch (EngineCommandException exception)
+        {
+            return exception.Message;
+        }
     }
 
     /// <inheritdoc />
