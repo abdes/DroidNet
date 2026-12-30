@@ -91,10 +91,10 @@ namespace {
       module_->OnFrameStart(observer_ptr<engine::FrameContext> { &frame_ });
 
       auto heights = std::vector<float> {};
-      frame_.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+      frame_.SetCurrentPhase(core::PhaseId::kPhysicsStep, Tag::Get());
       for (std::uint32_t step = 0U; step < steps; ++step) {
         co::Run(loop_, [&] -> co::Co<> {
-          co_await module_->OnFixedSimulation(
+          co_await module_->OnPhysicsStep(
             observer_ptr<engine::FrameContext> { &frame_ });
         });
         heights.push_back(BodyHeight());

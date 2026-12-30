@@ -58,12 +58,12 @@ namespace {
       core::PhaseId::kFrameStart, engine::internal::EngineTagFactory::Get());
     phys_module.OnFrameStart(context);
     context->SetCurrentPhase(
-      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+      core::PhaseId::kPhysicsStep, engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnSceneMutation(context);
-      co_await module.OnSceneMutation(context);
-    });
+    oxygen::co::Run(loop, phys_module.OnPhysicsStep(context));
+    context->SetCurrentPhase(
+      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+    oxygen::co::Run(loop, module.OnSceneMutation(context));
   }
 
   auto RunFixedSimulationPhase(ScriptingModule& module,
@@ -73,10 +73,10 @@ namespace {
     context->SetCurrentPhase(core::PhaseId::kFixedSimulation,
       engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnFixedSimulation(context);
-      co_await module.OnFixedSimulation(context);
-    });
+    oxygen::co::Run(loop, module.OnFixedSimulation(context));
+    context->SetCurrentPhase(
+      core::PhaseId::kPhysicsStep, engine::internal::EngineTagFactory::Get());
+    oxygen::co::Run(loop, phys_module.OnPhysicsStep(context));
   }
 } // namespace
 

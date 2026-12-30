@@ -3,7 +3,8 @@
 - **Purpose:** Build
   [the tick and the frame](../design/proposals/frame/README.md), after a trial
   has given its numbers.
-- **Status:** Active on the branch `feature/frame-loop`. S1 is next.
+- **Status:** Active on the branch `feature/frame-loop`. S1 waits for a
+  decision.
 - **Reviewed:** Not yet
 
 At the end, a tick is complete. The game comes out the same at any number of
@@ -28,12 +29,12 @@ and which of the [three choices](../design/proposals/frame/README.md#limits) are
 taken. If places after each tick are too slow, the update of the scene becomes a
 slice before S2. S3 can be left out or moved: nothing in the tick needs it.
 
-| Slice             | Result                                                                      | Needs | Size      | State       | Proof |
-| ----------------- | --------------------------------------------------------------------------- | ----- | --------- | ----------- | ----- |
-| S1                | The trial: a complete tick in the real loop, and its numbers                | -     | 1 session | Not started | -     |
-| S2                | The tick for all modules and scripts. The old ways are gone                 | S1    | 1 session | Not started | -     |
-| S3                | Smooth motion between two ticks, and a wait for the GPU that does not block | S2    | 1 session | Not started | -     |
-| Full verification | Once, for the whole feature                                                 | S3    | -         | Not started | -     |
+| Slice             | Result                                                                      | Needs | Size      | State       | Proof                       |
+| ----------------- | --------------------------------------------------------------------------- | ----- | --------- | ----------- | --------------------------- |
+| S1                | The trial: a complete tick in the real loop, and its numbers                | -     | 1 session | Done        | [Numbers](RT-09-results.md) |
+| S2                | The tick for all modules and scripts. The old ways are gone                 | S1    | 1 session | Not started | -                           |
+| S3                | Smooth motion between two ticks, and a wait for the GPU that does not block | S2    | 1 session | Not started | -                           |
+| Full verification | Once, for the whole feature                                                 | S3    | -         | Not started | -                           |
 
 ## S1
 

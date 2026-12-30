@@ -333,9 +333,8 @@ NOLINT_TEST_F(SceneStartTest, SceneIsStillWhereItWasBuiltInItsFirstFrame)
   yard_scene_->CollectMutationsEnd();
   SetActiveScene(yard_scene_);
   RunFrameStart();
-  RunFixedSimulation();
+  RunPhysicsStep();
   yard_scene_->SyncObservers();
-  RunSceneMutation();
   yard_scene_->Update();
 
   EXPECT_EQ(FakeState().bodies.size(), 6U);
@@ -389,12 +388,12 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, EventsOfASceneAreGoneWithIt)
 {
   RunFrameStart();
   FakeState().pending_events.emplace_back();
-  RunSceneMutation();
+  RunPhysicsStep();
   FakeState().pending_events.emplace_back();
 
   SetActiveScene(std::make_shared<scene::Scene>("Next"));
   RunFrameStart();
-  RunSceneMutation();
+  RunPhysicsStep();
 
   EXPECT_TRUE(module_->ConsumeSceneEvents().empty());
 }

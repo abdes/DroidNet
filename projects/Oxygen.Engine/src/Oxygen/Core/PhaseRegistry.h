@@ -70,24 +70,26 @@ enum class PhaseId : std::uint32_t {
   kNetworkReconciliation = 2,
   kRandomSeedManagement = 3,
   kFixedSimulation = 4,
-  kGameplay = 5,
-  kSceneMutation = 6,
-  kTransformPropagation = 7,
-  kPublishViews = 8,
-  kSnapshot = 9,
-  kParallelTasks = 10,
-  kPostParallel = 11,
-  kGuiUpdate = 12,
-  kPreRender = 13,
-  kRender = 14,
-  kCompositing = 15,
-  kPresent = 16,
-  kAsyncPoll = 17,
-  kBudgetAdapt = 18,
-  kFrameEnd = 19,
-  kDetachedServices = 20,
+  kFixedSceneMutation = 5,
+  kPhysicsStep = 6,
+  kGameplay = 7,
+  kSceneMutation = 8,
+  kTransformPropagation = 9,
+  kPublishViews = 10,
+  kSnapshot = 11,
+  kParallelTasks = 12,
+  kPostParallel = 13,
+  kGuiUpdate = 14,
+  kPreRender = 15,
+  kRender = 16,
+  kCompositing = 17,
+  kPresent = 18,
+  kAsyncPoll = 19,
+  kBudgetAdapt = 20,
+  kFrameEnd = 21,
+  kDetachedServices = 22,
 
-  kCount = 21, // Must be last
+  kCount = 23, // Must be last
 };
 using PhaseIndex = EnumAsIndex<PhaseId>;
 
@@ -272,9 +274,23 @@ not mutate the GameState.)",
       DocStrings {
         .name = R"(FixedSimulation)",
         .description
-        = R"(Execute fixed-timestep deterministic physics and simulation
-integrations that produce authoritative GameState updates. Results are
-authoritative and will be visible to downstream ordered phases.)",
+        = R"(The rules of the game, once in each tick: everything that decides
+the game. The rules see the world as the last tick has left it, and what they
+order is complete before the physics takes a step.)",
+      },
+      DocStrings {
+        .name = R"(FixedSceneMutation)",
+        .description
+        = R"(Nodes come and go, once in each tick, after the rules and before the
+physics. So a bullet that the rules have decided to fire flies in the same
+tick.)",
+      },
+      DocStrings {
+        .name = R"(PhysicsStep)",
+        .description
+        = R"(The physics takes one step, once in each tick, and writes the places
+of what it moves. Then the engine computes the places in the world, and the tick
+is over.)",
       },
       DocStrings {
         .name = R"(Gameplay)",
@@ -552,6 +568,18 @@ constexpr EnumIndexedArray<PhaseId, PhaseDesc> kPhaseRegistry = {
     .thread_safe = false,
   },
   PhaseDesc {
+    .id = PhaseId::kFixedSceneMutation,
+    .category = ExecutionModel::kBarrieredConcurrency,
+    .allowed_mutations = AllowMutation::kGameState,
+    .thread_safe = false,
+  },
+  PhaseDesc {
+    .id = PhaseId::kPhysicsStep,
+    .category = ExecutionModel::kBarrieredConcurrency,
+    .allowed_mutations = AllowMutation::kGameState,
+    .thread_safe = false,
+  },
+  PhaseDesc {
     .id = PhaseId::kGameplay,
     .category = ExecutionModel::kBarrieredConcurrency,
     .allowed_mutations = AllowMutation::kGameState,
@@ -693,7 +721,7 @@ constexpr EnumIndexedArray<BarrierId, BarrierDesc> kBarrierRegistry = {
   },
   BarrierDesc {
     .id = BarrierId::kSimulationComplete,
-    .after_phase = PhaseId::kFixedSimulation,
+    .after_phase = PhaseId::kPhysicsStep,
   },
   BarrierDesc {
     .id = BarrierId::kSceneStable,

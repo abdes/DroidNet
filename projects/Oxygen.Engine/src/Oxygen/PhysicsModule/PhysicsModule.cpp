@@ -104,7 +104,7 @@ auto PhysicsModule::GetSupportedPhases() const noexcept
   -> engine::ModulePhaseMask
 {
   return engine::MakeModuleMask<core::PhaseId::kFrameStart,
-    core::PhaseId::kFixedSimulation, core::PhaseId::kSceneMutation>();
+    core::PhaseId::kPhysicsStep>();
 }
 
 auto PhysicsModule::GetSyncDiagnostics() const noexcept -> SyncDiagnostics
@@ -775,12 +775,12 @@ auto PhysicsModule::PushKinematicPoses(scene::Scene& scene,
   diagnostics_.kinematic_push_success += batch_result.value();
 }
 
-auto PhysicsModule::OnFixedSimulation(
-  observer_ptr<engine::FrameContext> context) -> co::Co<>
+auto PhysicsModule::OnPhysicsStep(
+  const observer_ptr<engine::FrameContext> context) -> co::Co<>
 {
   DCHECK_NOTNULL_F(context.get());
-  DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kFixedSimulation,
-    "PhysicsModule::OnFixedSimulation must run only during kFixedSimulation.");
+  DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kPhysicsStep,
+    "PhysicsModule::OnPhysicsStep must run only during kPhysicsStep.");
   CHECK_NOTNULL_F(physics_system_.get());
   CHECK_F(
     world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
@@ -796,36 +796,21 @@ auto PhysicsModule::OnFixedSimulation(
   steps_taken_this_frame_ += 1U;
 
   FlushStructuralChanges();
-  if (const auto scene = context->GetScene(); scene != nullptr) {
+  const auto scene = context->GetScene();
+  if (scene != nullptr) {
     PlaceTeleportedBodies(*scene);
     PushKinematicPoses(*scene, fixed_delta_seconds, steps_left);
   }
 
   const auto step_result = physics_system_->Worlds().Step(
     world_id_, fixed_delta_seconds, 1, fixed_delta_seconds);
-  CHECK_F(step_result.has_value(),
-    "PhysicsModule failed to step physics world in fixed simulation phase.");
-
-  co_return;
-}
-
-auto PhysicsModule::OnSceneMutation(observer_ptr<engine::FrameContext> context)
-  -> co::Co<>
-{
-  DCHECK_NOTNULL_F(context.get());
-  DCHECK_EQ_F(context->GetCurrentPhase(), core::PhaseId::kSceneMutation,
-    "PhysicsModule::OnSceneMutation must run only during kSceneMutation.");
-  CHECK_NOTNULL_F(physics_system_.get());
   CHECK_F(
-    world_id_ != kInvalidWorldId, "PhysicsModule world id must be valid.");
+    step_result.has_value(), "PhysicsModule failed to step the physics world.");
 
-  const auto scene = context->GetScene();
-  if (scene == nullptr) {
-    expected_character_transform_updates_.clear();
-    co_return;
+  if (scene != nullptr) {
+    PullRigidBodies(*scene);
+    PullSoftBodies(*scene);
   }
-  PullRigidBodies(*scene);
-  PullSoftBodies(*scene);
   DrainPhysicsEvents();
   expected_character_transform_updates_.clear();
 
@@ -980,8 +965,16 @@ auto PhysicsModule::IsWriteToCharacter(
 auto PhysicsModule::OnTransformChanged(
   const scene::NodeHandle& node_handle) noexcept -> void
 {
-  if (!IsWriteToCharacter(node_handle)
-    && node_to_binding_.contains(node_handle)) {
+  if (IsWriteToCharacter(node_handle)) {
+    return;
+  }
+  // Only what the game moves follows its node. Most reports are of bodies that
+  // the simulation has moved, and that are where their nodes are.
+  const auto it = node_to_binding_.find(node_handle);
+  const auto* const binding = it != node_to_binding_.end()
+    ? bindings_.FindExclusive(it->second)
+    : nullptr;
+  if (binding != nullptr && binding->body_type == body::BodyType::kKinematic) {
     pending_transform_updates_.insert(node_handle);
   }
 }

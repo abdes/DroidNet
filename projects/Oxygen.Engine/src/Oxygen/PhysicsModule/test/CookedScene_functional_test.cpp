@@ -148,11 +148,8 @@ namespace {
       for (auto index = 0U; index < count; ++index) {
         frame_.SetCurrentPhase(core::PhaseId::kFrameStart, Tag::Get());
         module_->OnFrameStart(observer_ptr { &frame_ });
-        frame_.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
-        co::Run(loop_, module_->OnFixedSimulation(observer_ptr { &frame_ }));
-        yard_.scene->SyncObservers();
-        frame_.SetCurrentPhase(core::PhaseId::kSceneMutation, Tag::Get());
-        co::Run(loop_, module_->OnSceneMutation(observer_ptr { &frame_ }));
+        frame_.SetCurrentPhase(core::PhaseId::kPhysicsStep, Tag::Get());
+        co::Run(loop_, module_->OnPhysicsStep(observer_ptr { &frame_ }));
         yard_.scene->Update();
         yard_.scene->SyncObservers();
       }

@@ -46,7 +46,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, BodyAttachDetachChurnOverManyFrames)
       ASSERT_TRUE(scene_->DestroyNode(node));
     }
     scene_->SyncObservers();
-    RunSceneMutation();
+    RunPhysicsStep();
     EXPECT_TRUE(FakeState().bodies.empty());
   }
 }
@@ -114,7 +114,7 @@ NOLINT_TEST_F(PhysicsModuleStressTest, EventDrainChurnOverManyFrames)
       },
     };
 
-    RunSceneMutation();
+    RunPhysicsStep();
     const auto drained = module_->ConsumeSceneEvents();
     ASSERT_EQ(drained.size(), 1U);
     EXPECT_EQ(drained[0].type, type);

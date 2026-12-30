@@ -241,8 +241,19 @@ private:
     -> co::Co<>; // network packet application & reconciliation
   auto PhaseRandomSeedManagement(observer_ptr<engine::FrameContext> context)
     -> void; // synchronous random seed management for determinism
-  auto PhaseFixedSim(observer_ptr<engine::FrameContext> context)
-    -> co::Co<>; // cooperative parallelism within deterministic phase
+  //! Adds the time of each phase to that of the ticks before it.
+  using StageTimings
+    = decltype(engine::FrameContext::FrameTiming::stage_timings);
+  //! Runs the ticks that are due in this frame.
+  auto RunTicks(observer_ptr<engine::FrameContext> context,
+    StageTimings& stage_timings) -> co::Co<>;
+  //! Runs one tick. There is no other way to run one.
+  /*!
+   It begins and ends with a finished world: the place of each node, its place
+   in the world and its body agree, and all who watch the scene know of it.
+  */
+  auto RunTick(observer_ptr<engine::FrameContext> context,
+    StageTimings& stage_timings) -> co::Co<>;
   auto PhaseGameplay(observer_ptr<engine::FrameContext> context)
     -> co::Co<>; // async (simulated work)
   auto PhaseSceneMutation(observer_ptr<engine::FrameContext> context)

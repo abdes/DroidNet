@@ -852,6 +852,12 @@ auto ExecuteBarrieredConcurrencyPhase(const std::vector<EngineModule*>& list,
     case PhaseId::kFixedSimulation:
       tasks.emplace_back(RunHandlerImpl(m->OnFixedSimulation(ctx), m, ctx));
       break;
+    case PhaseId::kFixedSceneMutation:
+      tasks.emplace_back(RunHandlerImpl(m->OnFixedSceneMutation(ctx), m, ctx));
+      break;
+    case PhaseId::kPhysicsStep:
+      tasks.emplace_back(RunHandlerImpl(m->OnPhysicsStep(ctx), m, ctx));
+      break;
     case PhaseId::kGameplay:
       tasks.emplace_back(RunHandlerImpl(m->OnGameplay(ctx), m, ctx));
       break;
@@ -945,6 +951,8 @@ auto ModuleManager::ExecutePhase(
 
   case PhaseId::kInput:
   case PhaseId::kFixedSimulation:
+  case PhaseId::kFixedSceneMutation:
+  case PhaseId::kPhysicsStep:
   case PhaseId::kGameplay:
   case PhaseId::kSceneMutation:
   case PhaseId::kTransformPropagation:

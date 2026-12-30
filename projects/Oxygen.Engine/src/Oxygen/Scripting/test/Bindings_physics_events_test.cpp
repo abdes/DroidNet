@@ -168,9 +168,10 @@ end
     PhysicsEvent { .type = PhysicsEventType::kContactBegin },
     PhysicsEvent { .type = PhysicsEventType::kContactEnd },
   };
-  context.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
+  context.SetCurrentPhase(PhaseId::kPhysicsStep, Tag::Get());
   auto loop = TestEventLoop {};
-  co::Run(loop, physics.OnSceneMutation(observer_ptr { &context }));
+  co::Run(loop, physics.OnPhysicsStep(observer_ptr { &context }));
+  context.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
   RunSceneMutationPhase(module, observer_ptr { &context });
   EXPECT_FALSE(context.HasErrors())
     << (context.HasErrors() ? context.GetErrors().front().message : "");

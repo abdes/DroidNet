@@ -102,6 +102,7 @@ target_link_libraries(
     oxygen::scripting-analysis
   PRIVATE
     oxygen::profiling-cpu
+    oxygen::scene
 )
 
 # ------------------------------------------------------------------------------
@@ -110,6 +111,9 @@ target_link_libraries(
 
 if(OXYGEN_BUILD_TESTS)
   add_subdirectory("test")
+endif()
+if(OXYGEN_BUILD_BENCHMARKS)
+  add_subdirectory("Benchmarks")
 endif()
 
 # ==============================================================================

@@ -49,9 +49,7 @@ constexpr ModulePriority kRendererModulePriority { kModulePriorityLowest };
 constexpr ModulePriority kImGuiModulePriority { 1000U };
 // Scripting should run early so gameplay modules observe script state.
 constexpr ModulePriority kScriptingModulePriority { 1U };
-// Physics steps after scripts have pushed in the same fixed step. In scene
-// mutation, it runs before scene observer sync, so that observers hear of the
-// places that it writes.
+// Physics has its turn after all others in the phases that it shares.
 constexpr ModulePriority kPhysicsModulePriority {
   (std::numeric_limits<std::uint32_t>::max)() - 2U
 };
@@ -203,6 +201,15 @@ public:
   }
   virtual auto OnFixedSimulation(observer_ptr<FrameContext> /*context*/)
     -> co::Co<>
+  {
+    co_return;
+  }
+  virtual auto OnFixedSceneMutation(observer_ptr<FrameContext> /*context*/)
+    -> co::Co<>
+  {
+    co_return;
+  }
+  virtual auto OnPhysicsStep(observer_ptr<FrameContext> /*context*/) -> co::Co<>
   {
     co_return;
   }

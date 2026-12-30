@@ -64,7 +64,8 @@ m_gtest_program(
 
 # Run the engine through real frames on the headless graphics backend.
 # RunState checks pause, frame step and play sessions; EngineLoop checks
-# pacing, timings and the removal of a failed module.
+# pacing, timings and the removal of a failed module; Tick checks that a game
+# with physics comes out the same at any number of pictures.
 m_gtest_program(
   RunState
   SOURCES
@@ -79,7 +80,15 @@ m_gtest_program(
     "EngineLoop_test.cpp"
     "HeadlessEngine.h"
 )
-foreach(program IN ITEMS RunState EngineLoop)
+m_gtest_program(
+  Tick
+  SOURCES
+    "EngineLoop_fixture.h"
+    "HeadlessEngine.h"
+    "Tick_test.cpp"
+    "TicksOfFrames.h"
+)
+foreach(program IN ITEMS RunState EngineLoop Tick)
   target_link_libraries(
     Oxygen.Engine.${program}.Tests
     PRIVATE
@@ -90,3 +99,10 @@ foreach(program IN ITEMS RunState EngineLoop)
   add_dependencies(Oxygen.Engine.${program}.Tests oxygen-graphics-headless)
 endforeach()
 target_link_libraries(Oxygen.Engine.RunState.Tests PRIVATE oxygen::scene)
+target_link_libraries(
+  Oxygen.Engine.Tick.Tests
+  PRIVATE
+    oxygen::physicsmodule
+    oxygen::scene
+    oxygen::scenesync
+)

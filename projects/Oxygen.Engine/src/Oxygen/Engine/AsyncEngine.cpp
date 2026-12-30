@@ -54,6 +54,7 @@
 #include <Oxygen/OxCo/ThreadPool.h>
 #include <Oxygen/Platform/Platform.h>
 #include <Oxygen/Profiling/CpuProfileScope.h>
+#include <Oxygen/Scene/Scene.h>
 
 namespace oxygen::engine::internal {
 struct EngineTagFactory {
@@ -130,8 +131,9 @@ namespace {
 
     ~PhaseTimer()
     {
+      // A phase of the tick can have several turns in a frame.
       (*stage_timings_)[phase_]
-        = duration_cast<microseconds>(clock_->Since(start_).get());
+        += duration_cast<microseconds>(clock_->Since(start_).get());
     }
 
     OXYGEN_MAKE_NON_COPYABLE(PhaseTimer)
@@ -640,12 +642,8 @@ auto AsyncEngine::FrameLoop() -> co::Co<>
         core::PhaseId::kRandomSeedManagement, GetPhysicalClock());
       PhaseRandomSeedManagement(context);
     }
-    // B1: Fixed simulation deterministic state
-    {
-      PhaseTimer timer(working_stage_timings, core::PhaseId::kFixedSimulation,
-        GetPhysicalClock());
-      co_await PhaseFixedSim(context);
-    }
+    // The ticks that are due: none, one or several
+    co_await RunTicks(context, working_stage_timings);
     // Variable gameplay logic
     {
       PhaseTimer timer(
@@ -1170,46 +1168,46 @@ auto AsyncEngine::PhaseInput(observer_ptr<FrameContext> context) -> co::Co<>
   }
 }
 
-auto AsyncEngine::PhaseFixedSim(observer_ptr<FrameContext> context) -> co::Co<>
+auto AsyncEngine::RunTicks(const observer_ptr<FrameContext> context,
+  StageTimings& stage_timings) -> co::Co<>
 {
-  context->SetCurrentPhase(PhaseId::kFixedSimulation, EngineTagFactory::Get());
+  const auto& timing = time_manager_->GetFrameTimingData();
+  auto module_timing = context->GetModuleTimingData();
+  module_timing.fixed_delta_time
+    = time_manager_->GetSimulationClock().GetFixedTimestep();
+  module_timing.fixed_steps_this_frame = timing.fixed_steps_executed;
+  module_timing.interpolation_alpha
+    = static_cast<float>(timing.interpolation_alpha);
+  context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
 
-  LOG_F(2, "[F{}][A] PhaseFixedSim", frame_number_);
-  // NOTE: This phase uses coroutines for cooperative parallelism within the
-  // phase. Multiple physics modules can cooperate efficiently (rigid body,
-  // particles, fluids, cloth, etc.) but the phase runs to completion before
-  // engine continues. This maintains deterministic timing while enabling
-  // modular efficiency.
+  for (auto tick = 0U; tick < module_timing.fixed_steps_this_frame; ++tick) {
+    co_await RunTick(context, stage_timings);
+  }
+  LOG_F(2, "[F{}][A] {} ticks, alpha={:.3f}", frame_number_,
+    module_timing.fixed_steps_this_frame, module_timing.interpolation_alpha);
+}
 
-  // Fixed timestep migration: use SimulationClock from TimeManager
-  if (time_manager_ != nullptr) {
-    auto& sim = time_manager_->GetSimulationClock();
-    const auto timing = time_manager_->GetFrameTimingData();
-    const uint32_t steps = timing.fixed_steps_executed;
+auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,
+  StageTimings& stage_timings) -> co::Co<>
+{
+  for (const auto phase : { PhaseId::kFixedSimulation,
+         PhaseId::kFixedSceneMutation, PhaseId::kPhysicsStep }) {
+    const PhaseTimer timer(stage_timings, phase, GetPhysicalClock());
+    context->SetCurrentPhase(phase, EngineTagFactory::Get());
+    co_await module_manager_->ExecutePhase(phase, context);
 
-    for (uint32_t s = 0; s < steps; ++s) {
-      ModuleTimingData module_timing = context->GetModuleTimingData();
-      module_timing.fixed_delta_time = sim.GetFixedTimestep();
-      module_timing.fixed_steps_this_frame = steps;
-      context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
-
-      context->SetCurrentPhase(
-        PhaseId::kFixedSimulation, EngineTagFactory::Get());
-      co_await module_manager_->ExecutePhase(
-        PhaseId::kFixedSimulation, context);
+    // What the phase has changed is known to all before the next one begins.
+    if (const auto scene = context->GetScene();
+      scene != nullptr && phase != PhaseId::kPhysicsStep) {
+      scene->SyncObservers();
     }
+  }
 
-    ModuleTimingData module_timing = context->GetModuleTimingData();
-    module_timing.fixed_steps_this_frame = steps;
-    module_timing.interpolation_alpha
-      = static_cast<float>(timing.interpolation_alpha);
-    context->SetModuleTimingData(module_timing, EngineTagFactory::Get());
-
-    LOG_F(2, "[F{}][A] PhaseFixedSim completed {} substeps, alpha={:.3f}",
-      frame_number_, steps, module_timing.interpolation_alpha);
-  } else {
-    // Fallback: execute once to keep modules functional
-    co_await module_manager_->ExecutePhase(PhaseId::kFixedSimulation, context);
+  const PhaseTimer timer(
+    stage_timings, PhaseId::kTransformPropagation, GetPhysicalClock());
+  if (const auto scene = context->GetScene(); scene != nullptr) {
+    scene->Update();
+    scene->SyncObservers();
   }
 }
 

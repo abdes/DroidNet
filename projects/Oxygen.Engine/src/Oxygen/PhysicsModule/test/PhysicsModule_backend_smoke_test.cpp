@@ -68,16 +68,9 @@ NOLINT_TEST(PhysicsModuleBackendSmokeTest, InjectedBackendRunsBasicLifecycle)
     observer_ptr<PhysicsModule> { module.get() }, node, desc)
       .has_value());
 
-  frame.SetCurrentPhase(core::PhaseId::kFixedSimulation, Tag::Get());
+  frame.SetCurrentPhase(core::PhaseId::kPhysicsStep, Tag::Get());
   co::Run(loop, [&]() -> co::Co<> {
-    co_await module->OnFixedSimulation(
-      observer_ptr<engine::FrameContext> { &frame });
-    co_return;
-  });
-
-  frame.SetCurrentPhase(core::PhaseId::kSceneMutation, Tag::Get());
-  co::Run(loop, [&]() -> co::Co<> {
-    co_await module->OnSceneMutation(
+    co_await module->OnPhysicsStep(
       observer_ptr<engine::FrameContext> { &frame });
     co_return;
   });

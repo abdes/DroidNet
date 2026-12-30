@@ -77,10 +77,10 @@ namespace internal {
 
  Phase contract:
  - `kFrameStart`: notice another scene, before anybody works with it.
- - `kFixedSimulation`: make structural changes that wait, push scene-authored
-   transforms to tracked bodies, then step the physics world.
- - `kSceneMutation`: pull active physics transforms to tracked scene nodes and
-   reconcile deferred lifecycle events.
+ - `kPhysicsStep`: make structural changes that wait, push scene-authored
+   transforms to tracked bodies, step the physics world, pull the transforms of
+   active bodies to their scene nodes, and note the contacts. So node and body
+   agree when the tick is over.
 
  Integration contract:
  - Producers (scripts, game modules) mutate scene only in `kGameplay` or
@@ -97,10 +97,10 @@ namespace internal {
  - `body::BodyType::kStatic`: scene transform writes are ignored by the sync
    bridge after attach; no automatic pull from active-body stream.
  - `body::BodyType::kKinematic`: scene owns motion. Deferred transform mutations
-   are pushed to physics in `kFixedSimulation`, right before a step. When its
+   are pushed to physics in `kPhysicsStep`, right before a step. When its
    node was teleported, the body is put there at rest, and pushes nothing.
  - `body::BodyType::kDynamic`: physics owns motion. Active body transforms are
-   pulled from physics in `kSceneMutation`.
+   pulled from physics in `kPhysicsStep`, after each step.
  - Characters move when `ScenePhysics::MoveCharacter` is called. The result is
    converted from world to local and applied to the scene node through this
    module. After character attachment, scene-authored transform writes on that
@@ -182,21 +182,15 @@ public:
   OXGN_PHSYNC_API auto OnFrameStart(observer_ptr<engine::FrameContext> context)
     -> void override;
 
-  /*! Fixed simulation authority:
-      - Right before a step, make the structural changes that wait, put
-        kinematic bodies that were teleported at their nodes, and push the
-        places of the others that the scene has reported since the last step.
-      - Step the physics world once per fixed-simulation substep.
-      - No scene graph transform writes in this phase. */
-  OXGN_PHSYNC_API auto OnFixedSimulation(
-    observer_ptr<engine::FrameContext> context) -> co::Co<> override;
-
-  /*! Scene mutation reconciliation:
-      - Pull active body transforms from physics and write back scene local
-        transforms for physics-authored bodies (dynamic authority path).
-      - Apply lifecycle reconciliation through deferred observer events. */
-  OXGN_PHSYNC_API auto OnSceneMutation(
-    observer_ptr<engine::FrameContext> context) -> co::Co<> override;
+  /*! One step of the simulation, once in each tick:
+      - Make the structural changes that wait, put kinematic bodies that were
+        teleported at their nodes, and push the places of the others that the
+        scene has reported since the last step.
+      - Step the physics world.
+      - Put the nodes of the bodies that have moved where these are, and note
+     the contacts for the next tick. */
+  OXGN_PHSYNC_API auto OnPhysicsStep(observer_ptr<engine::FrameContext> context)
+    -> co::Co<> override;
 
   //! Starts the physics of a cooked scene, before the scene is shown.
   /*!

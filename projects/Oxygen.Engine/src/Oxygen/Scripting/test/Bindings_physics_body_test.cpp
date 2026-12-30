@@ -47,13 +47,13 @@ namespace {
     oxygen::physics::PhysicsModule& phys_module,
     observer_ptr<engine::FrameContext> context) -> void
   {
-    context->SetCurrentPhase(oxygen::core::PhaseId::kSceneMutation,
-      engine::internal::EngineTagFactory::Get());
+    context->SetCurrentPhase(
+      core::PhaseId::kPhysicsStep, engine::internal::EngineTagFactory::Get());
     TestEventLoop loop;
-    oxygen::co::Run(loop, [&module, &phys_module, context]() -> co::Co<> {
-      co_await phys_module.OnSceneMutation(context);
-      co_await module.OnSceneMutation(context);
-    });
+    oxygen::co::Run(loop, phys_module.OnPhysicsStep(context));
+    context->SetCurrentPhase(
+      core::PhaseId::kSceneMutation, engine::internal::EngineTagFactory::Get());
+    oxygen::co::Run(loop, module.OnSceneMutation(context));
   }
 } // namespace
 
