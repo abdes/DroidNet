@@ -758,8 +758,7 @@ auto IsOrderAllowed(lua_State* state) -> bool
 
 auto IsEventDrainAllowed(lua_State* state) -> bool
 {
-  const auto phase = GetActiveEventPhase(state);
-  return phase == "fixed_simulation" || phase == "scene_mutation";
+  return GetActiveEventPhase(state) == "fixed_simulation";
 }
 
 auto CheckNumberField(lua_State* state, const int table_index,

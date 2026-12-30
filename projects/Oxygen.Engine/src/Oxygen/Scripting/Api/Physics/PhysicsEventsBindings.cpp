@@ -8,7 +8,6 @@
 
 #include <lua.h>
 
-#include <Oxygen/Base/Logging.h>
 #include <Oxygen/Core/FrameContext.h>
 #include <Oxygen/Physics/Events/PhysicsEvents.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
@@ -16,30 +15,11 @@
 #include <Oxygen/Scripting/Api/Physics/PhysicsBindingsCommon.h>
 #include <Oxygen/Scripting/Api/Physics/PhysicsEventsBindings.h>
 #include <Oxygen/Scripting/Api/Scene/SceneNodeBindings.h>
-#include <Oxygen/Scripting/Bindings/EventRuntime.h>
 #include <Oxygen/Scripting/Bindings/LuaBindingCommon.h>
 
 namespace oxygen::scripting::bindings {
 
 namespace {
-
-  auto EventQueueName(const physics::events::PhysicsEventType type) -> const
-    char*
-  {
-    switch (type) {
-    case physics::events::PhysicsEventType::kContactBegin:
-      return "physics.contact_begin";
-    case physics::events::PhysicsEventType::kContactEnd:
-      return "physics.contact_end";
-    case physics::events::PhysicsEventType::kTriggerBegin:
-      return "physics.trigger_begin";
-    case physics::events::PhysicsEventType::kTriggerEnd:
-      return "physics.trigger_end";
-    }
-    CHECK_F(false, "unsupported physics event type value: {}",
-      static_cast<int>(type));
-    return "physics.contact_begin";
-  }
 
   auto PushOptionalLiveNode(lua_State* state,
     const std::optional<scene::NodeHandle>& node_handle) -> int
@@ -110,13 +90,11 @@ namespace {
       return 1;
     }
 
-    const auto events = physics_module->ConsumeSceneEvents();
+    const auto events = physics_module->GetSceneEvents();
     lua_createtable(state, static_cast<int>(events.size()), 0);
     int lua_index = 1;
     for (const auto& event : events) {
       static_cast<void>(PushPhysicsEventTable(state, event));
-      QueueEngineEventWithPayload(
-        state, EventQueueName(event.type), "scene_mutation", -1);
       lua_rawseti(state, -2, lua_index);
       ++lua_index;
     }

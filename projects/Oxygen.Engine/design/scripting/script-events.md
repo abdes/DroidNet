@@ -85,7 +85,7 @@ flowchart LR
 | ---------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------- |
 | [Events](../../src/Oxygen/Scripting/Bindings/EventRuntime.h)                       | Who is told, in which order, and when    | Know what an event means   |
 | [Input bridge](../../src/Oxygen/Scripting/Input/InputScriptEventBridge.h)          | Which event an edge becomes              | Decide who may hear it     |
-| [Physics events](../../src/Oxygen/Scripting/Api/Physics/PhysicsEventsBindings.cpp) | Which event a contact becomes            | Find contacts              |
+| [Physics events](../../src/Oxygen/Scripting/Api/Physics/PhysicsEventsBindings.cpp) | What a script is told of a contact       | Find contacts              |
 | [Scripting module](../../src/Oxygen/Scripting/Module/ScriptingModule.h)            | When the phases of scripts begin and end | Call a listener in between |
 
 ### Sending and listening
@@ -183,7 +183,8 @@ key that is pressed then is not told to them, also not later.
 How a script is told that its node touches another one is in
 [contact and queries](../physics/contact-and-queries.md#who-is-told-and-when).
 Contacts are the exception to the order above: they are told at the beginning of
-gameplay, before the hooks, because they belong to steps that are over.
+a [fixed step](../engine/time.md#fixed-steps), before the hooks, because they
+belong to the step before it.
 
 ### Walk through: the tenth crate
 
@@ -218,7 +219,7 @@ diagnostic that names the line. The gate is called as if nothing had happened.
 
 The code departs from this design in these places:
 
-- **Contacts must be fetched by hand**, and only one script gets them
+- **Contacts must be fetched by hand**, and each script gets all of them
   ([#182](https://github.com/abdes/DroidNet/issues/182)).
 
 ## Decisions

@@ -152,6 +152,7 @@ auto GetPhysicsWorldId(lua_State* state) -> std::optional<physics::WorldId>;
 //! joint. It may in all phases in which it can move a node. The next step takes
 //! it.
 auto IsOrderAllowed(lua_State* state) -> bool;
+//! Whether a script is told contacts now. Only the rules of a tick are.
 auto IsEventDrainAllowed(lua_State* state) -> bool;
 
 //! The numbers that a setting may have.

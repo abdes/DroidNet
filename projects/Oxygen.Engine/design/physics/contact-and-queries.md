@@ -14,9 +14,10 @@
 A game learns about contact in two ways. It is told when two objects start and
 stop touching, and it can ask at any moment what is at a place. Both speak of
 whole objects of the scene, never of the pieces inside the physics engine. Both
-obey the same layers. The game is told after the simulation has finished its
-steps and before gameplay runs, so what it does about a contact shows in the
-same picture. What it is told about the force of an impact is an estimate.
+obey the same layers. The game is told at the beginning of the next tick, which
+is the next [fixed step](../engine/time.md#fixed-steps), so what it does about a
+contact is the same on every machine. What it is told about the force of an
+impact is an estimate.
 
 ## Why
 
@@ -192,17 +193,16 @@ listeners go with it.
 A listener names an object, or all contacts. There can be any number of them,
 and each is told. Being told takes nothing away from the others.
 
-- They are told at the beginning of the gameplay phase: after the last step of
-  the frame, and before the rest of the game code. A push that the game gives in
-  reply works in the next step.
+- They are told at the beginning of the tick that follows the step, before its
+  rules. A push that the game gives in reply works in the step of this tick.
 - They are told in the order in which things happened. Two listeners of the same
   object are called in the order in which they started to listen.
-- A listener may do what game code may do in gameplay: push, teleport, take a
-  body off, stop listening. It is called when no step is running. An object
-  whose body an earlier listener has taken off is still named. Deleting the
-  crate changes the tree of nodes, and so waits for the
+- A listener may do what the rules of a tick may do: push, teleport, take a body
+  off, stop listening. It is called when no step is running. An object whose
+  body an earlier listener has taken off is still named. Deleting the crate
+  changes the tree of nodes, and so waits for the
   [scene changes](scene-and-simulation.md#one-frame) of the same frame.
-- What nobody listens to is not kept beyond the frame.
+- What nobody listens to is dropped with the next step.
 
 Listening costs nothing while nothing begins or ends. There is no event for "is
 still touching". Whoever needs that asks the module for the objects that touch
@@ -277,7 +277,8 @@ sequenceDiagram
 4. The physics module takes what was noted.
 5. Crate and arch were not in the list, so a contact begins. The second piece
    only raises its count to two.
-6. The script of the crate is told once, before gameplay (S1).
+6. The next tick begins. The script of the crate is told once, before its rules
+   (S1).
 7. The score listens to all contacts, and is told as well (S6).
 8. The script plays the sound as loud as the strength says. The crate that slid
    down gently had 2 N·s, and stays silent.
@@ -300,23 +301,21 @@ the list (S4).
 
 The promises above hold, except these:
 
-| Promise                                            | Today                                                                                                              | Issue                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| The direction of a ray's hit is the surface        | It is the ray itself, turned around                                                                                | [#169](https://github.com/abdes/DroidNet/issues/169) |
-| Too many contacts are logged, and the game goes on | [The game stops](../../src/Oxygen/PhysicsModule/PhysicsModule.cpp)                                                 | [#166](https://github.com/abdes/DroidNet/issues/166) |
-| One begin and one end for two objects              | One for each pair of pieces                                                                                        | [#172](https://github.com/abdes/DroidNet/issues/172) |
-| Asleep is not gone                                 | An end is told when an object falls asleep                                                                         | [#172](https://github.com/abdes/DroidNet/issues/172) |
-| Characters are named                               | An event has no node for a character, a scene ray that hits one finds nothing, and an overlap gives a wrong body   | [#170](https://github.com/abdes/DroidNet/issues/170) |
-| Every listener is told                             | [The first to read takes all](../../src/Oxygen/PhysicsModule/PhysicsModule.h), and nobody can listen to one object | [#182](https://github.com/abdes/DroidNet/issues/182) |
-| Told before gameplay of the same frame             | A script reads them one frame later                                                                                | [#182](https://github.com/abdes/DroidNet/issues/182) |
-| What nobody listens to is not kept                 | It is kept until the module ends, and grows                                                                        | [#171](https://github.com/abdes/DroidNet/issues/171) |
-| The strength of an impact                          | Always zero                                                                                                        | [#183](https://github.com/abdes/DroidNet/issues/183) |
-| Rays leave zones out                               | They hit zones                                                                                                     | [#184](https://github.com/abdes/DroidNet/issues/184) |
-| Any, closest, all                                  | A ray has only the closest, a sweep and an overlap only all                                                        | [#184](https://github.com/abdes/DroidNet/issues/184) |
-| Each object once, and whether there were more      | An overlap or sweep repeats an object for each piece, and a full answer does not say so                            | [#184](https://github.com/abdes/DroidNet/issues/184) |
-| Any length of direction, turned shapes             | C++ code must give a direction of length 1, and zero is not refused. A shape cannot be turned                      | [#184](https://github.com/abdes/DroidNet/issues/184) |
-| No question during a step                          | Only scripts are refused                                                                                           | [#184](https://github.com/abdes/DroidNet/issues/184) |
-| Which objects touch this one now                   | Cannot be asked                                                                                                    | [#182](https://github.com/abdes/DroidNet/issues/182) |
+| Promise                                            | Today                                                                                                            | Issue                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| The direction of a ray's hit is the surface        | It is the ray itself, turned around                                                                              | [#169](https://github.com/abdes/DroidNet/issues/169) |
+| Too many contacts are logged, and the game goes on | [The game stops](../../src/Oxygen/PhysicsModule/PhysicsModule.cpp)                                               | [#166](https://github.com/abdes/DroidNet/issues/166) |
+| One begin and one end for two objects              | One for each pair of pieces                                                                                      | [#172](https://github.com/abdes/DroidNet/issues/172) |
+| Asleep is not gone                                 | An end is told when an object falls asleep                                                                       | [#172](https://github.com/abdes/DroidNet/issues/172) |
+| Characters are named                               | An event has no node for a character, a scene ray that hits one finds nothing, and an overlap gives a wrong body | [#170](https://github.com/abdes/DroidNet/issues/170) |
+| A listener names an object                         | Each script gets all contacts, and looks for its own                                                             | [#182](https://github.com/abdes/DroidNet/issues/182) |
+| The strength of an impact                          | Always zero                                                                                                      | [#183](https://github.com/abdes/DroidNet/issues/183) |
+| Rays leave zones out                               | They hit zones                                                                                                   | [#184](https://github.com/abdes/DroidNet/issues/184) |
+| Any, closest, all                                  | A ray has only the closest, a sweep and an overlap only all                                                      | [#184](https://github.com/abdes/DroidNet/issues/184) |
+| Each object once, and whether there were more      | An overlap or sweep repeats an object for each piece, and a full answer does not say so                          | [#184](https://github.com/abdes/DroidNet/issues/184) |
+| Any length of direction, turned shapes             | C++ code must give a direction of length 1, and zero is not refused. A shape cannot be turned                    | [#184](https://github.com/abdes/DroidNet/issues/184) |
+| No question during a step                          | Only scripts are refused                                                                                         | [#184](https://github.com/abdes/DroidNet/issues/184) |
+| Which objects touch this one now                   | Cannot be asked                                                                                                  | [#182](https://github.com/abdes/DroidNet/issues/182) |
 
 ## Decisions
 

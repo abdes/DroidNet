@@ -115,12 +115,11 @@ NOLINT_TEST_F(PhysicsModuleStressTest, EventDrainChurnOverManyFrames)
     };
 
     RunPhysicsStep();
-    const auto drained = module_->ConsumeSceneEvents();
+    const auto drained = module_->GetSceneEvents();
     ASSERT_EQ(drained.size(), 1U);
     EXPECT_EQ(drained[0].type, type);
     EXPECT_EQ(drained[0].node_a, node_a.GetHandle());
     EXPECT_EQ(drained[0].node_b, node_b.GetHandle());
-    EXPECT_TRUE(module_->ConsumeSceneEvents().empty());
   }
 }
 

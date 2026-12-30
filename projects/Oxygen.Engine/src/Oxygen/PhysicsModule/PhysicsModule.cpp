@@ -471,11 +471,10 @@ auto PhysicsModule::ApplyWorldPoseToNode(const scene::NodeHandle& node_handle,
     node_handle, world_position, world_rotation, observer_ptr { this });
 }
 
-auto PhysicsModule::ConsumeSceneEvents() -> std::vector<ScenePhysicsEvent>
+auto PhysicsModule::GetSceneEvents() const noexcept
+  -> std::span<const ScenePhysicsEvent>
 {
-  std::vector<ScenePhysicsEvent> drained {};
-  drained.swap(scene_events_);
-  return drained;
+  return scene_events_;
 }
 
 auto PhysicsModule::OnAttached(observer_ptr<IAsyncEngine> engine) noexcept
@@ -910,7 +909,7 @@ auto PhysicsModule::OnPhysicsStep(
     PullSoftBodies(*scene);
   }
   is_in_tick_ = false;
-  DrainPhysicsEvents();
+  NoteEventsOfStep();
   characters_at_their_start_.clear();
 
   co_return;
@@ -1397,15 +1396,16 @@ auto PhysicsModule::TakePendingEvents() -> std::vector<events::PhysicsEvent>
   return taken;
 }
 
-auto PhysicsModule::DrainPhysicsEvents() -> void
+auto PhysicsModule::NoteEventsOfStep() -> void
 {
+  scene_events_.clear();
   const auto raw_events = TakePendingEvents();
   if (raw_events.empty()) {
     return;
   }
   diagnostics_.event_drain_calls += 1;
   diagnostics_.event_drain_count += raw_events.size();
-  scene_events_.reserve(scene_events_.size() + raw_events.size());
+  scene_events_.reserve(raw_events.size());
   const auto resolve_scene_node_for_event
     = [this](const BodyId body_id,
         const uint64_t user_data) -> std::optional<scene::NodeHandle> {

@@ -261,7 +261,7 @@ private:
   {
     const auto barrel = things_[kBarrel].body;
     const auto bullet = things_[kBullet].body;
-    return std::ranges::count_if(physics_->ConsumeSceneEvents(),
+    return std::ranges::count_if(physics_->GetSceneEvents(),
       [&](const PhysicsModule::ScenePhysicsEvent& event) -> bool {
         const auto& raw = event.raw_event;
         const auto is_ours = (raw.body_a == barrel && raw.body_b == bullet)

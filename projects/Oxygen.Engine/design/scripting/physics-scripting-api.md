@@ -197,11 +197,9 @@ with 64 entries at most, or as many as the script says, up to 1024.
 
 A script listens to a node, and is told what it touches. This is designed in
 [contact and queries](../physics/contact-and-queries.md#who-is-told-and-when).
-Until it exists, one script of the scene fetches all contacts with
-`events.drain()`, in `on_scene_mutation`. What it fetches is also
-[sent](script-events.md) as `physics.contact_begin`, `physics.contact_end`,
-`physics.trigger_begin` and `physics.trigger_end`, and heard at the end of this
-phase. The first call takes them all, and a second script gets nothing.
+Until it exists, a script gets all contacts of the last step from
+`events.drain()`, in `on_fixed_simulation`, and looks for its own. Each script
+that asks gets them. In any other hook, the list is empty.
 
 ### Shapes
 
@@ -314,7 +312,7 @@ The code departs from this design in these places:
   ([#263](https://github.com/abdes/DroidNet/issues/263)).
 - **There is no teleport**
   ([#180](https://github.com/abdes/DroidNet/issues/180)).
-- **Contacts are fetched, and one frame late**
+- **Contacts are fetched**, and not told
   ([#182](https://github.com/abdes/DroidNet/issues/182)). What else is missing
   in contacts and answers is listed in
   [contact and queries](../physics/contact-and-queries.md#what-is-missing).

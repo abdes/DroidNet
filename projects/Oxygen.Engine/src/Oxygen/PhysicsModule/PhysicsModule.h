@@ -310,7 +310,15 @@ public:
   OXGN_PHSYNC_NDAPI auto GetAggregateAuthorityForAggregateId(
     AggregateId aggregate_id) const
     -> std::optional<aggregate::AggregateAuthority>;
-  OXGN_PHSYNC_NDAPI auto ConsumeSceneEvents() -> std::vector<ScenePhysicsEvent>;
+
+  //! What the last step has found, in the order in which it happened.
+  /*!
+   The rules of the next tick are told it. Whoever reads it takes nothing away
+   from the others. The next step replaces it, whether somebody has read it or
+   not, and it goes with its scene.
+  */
+  OXGN_PHSYNC_NDAPI auto GetSceneEvents() const noexcept
+    -> std::span<const ScenePhysicsEvent>;
 
 private:
   struct PhysicsBinding final {
@@ -426,7 +434,8 @@ private:
   auto PullSoftBodies(scene::Scene& scene) -> void;
   auto ForgetAggregate(AggregateId aggregate_id) -> void;
   auto TakePendingEvents() -> std::vector<events::PhysicsEvent>;
-  auto DrainPhysicsEvents() -> void;
+  //! Replaces the events of the previous step with those of this one.
+  auto NoteEventsOfStep() -> void;
   auto CountStatistics() -> nlohmann::json;
 
   engine::ModulePriority priority_;
@@ -482,6 +491,7 @@ private:
   std::unordered_set<AggregateId> soft_body_sync_logged_;
   std::unordered_map<AggregateId, Vec3> soft_body_initial_center_of_mass_;
   std::unordered_set<AggregateId> soft_body_motion_confirmed_logged_;
+  //! Those of the last step only.
   std::vector<ScenePhysicsEvent> scene_events_;
   SyncDiagnostics diagnostics_ {};
 };

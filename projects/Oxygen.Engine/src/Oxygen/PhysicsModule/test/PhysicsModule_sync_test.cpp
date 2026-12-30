@@ -1704,7 +1704,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDrainsAndMapsPhysicsEvents)
   };
 
   RunPhysicsStep();
-  const auto scene_events = module_->ConsumeSceneEvents();
+  const auto scene_events = module_->GetSceneEvents();
   ASSERT_EQ(scene_events.size(), 1U);
   const auto& event = scene_events.front();
   EXPECT_EQ(event.type, events::PhysicsEventType::kContactBegin);
@@ -1718,42 +1718,35 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, SceneMutationDrainsAndMapsPhysicsEvents)
   EXPECT_EQ(stats.event_drain_count, 1U);
 }
 
-NOLINT_TEST_F(PhysicsModuleSyncTest, ConsumeSceneEventsDrainsBuffer)
+//! Being told takes nothing away from the others.
+NOLINT_TEST_F(PhysicsModuleSyncTest, EverybodyIsToldTheEventsOfTheLastStep)
 {
-  auto node_a = scene_->CreateNode("event-drain-a");
-  auto node_b = scene_->CreateNode("event-drain-b");
-  ASSERT_TRUE(node_a.IsValid());
-  ASSERT_TRUE(node_b.IsValid());
-  const auto body_a = AttachBody(node_a, body::BodyType::kDynamic);
-  const auto body_b = AttachBody(node_b, body::BodyType::kDynamic);
-  ASSERT_HAS_VALUE(body_a);
-  ASSERT_HAS_VALUE(body_b);
-
   FakeState().pending_events = {
-    events::PhysicsEvent {
-      .type = events::PhysicsEventType::kContactBegin,
-      .body_a = *body_a,
-      .body_b = *body_b,
-    },
+    events::PhysicsEvent { .type = events::PhysicsEventType::kContactBegin },
+    events::PhysicsEvent { .type = events::PhysicsEventType::kContactEnd },
   };
 
   RunPhysicsStep();
-  const auto first = module_->ConsumeSceneEvents();
-  ASSERT_EQ(first.size(), 1U);
-  const auto second = module_->ConsumeSceneEvents();
-  EXPECT_TRUE(second.empty());
 
-  FakeState().pending_events = {
-    events::PhysicsEvent {
-      .type = events::PhysicsEventType::kContactEnd,
-      .body_a = *body_a,
-      .body_b = *body_b,
-    },
-  };
+  for (const auto* const reader : { "bell", "score" }) {
+    SCOPED_TRACE(reader);
+    const auto told = module_->GetSceneEvents();
+    ASSERT_EQ(told.size(), 2U);
+    EXPECT_EQ(told[0].type, events::PhysicsEventType::kContactBegin);
+    EXPECT_EQ(told[1].type, events::PhysicsEventType::kContactEnd);
+  }
+}
+
+//! Also those that nobody has read.
+NOLINT_TEST_F(PhysicsModuleSyncTest, EventsAreGoneAfterTheNextStep)
+{
+  FakeState().pending_events.emplace_back();
   RunPhysicsStep();
-  const auto third = module_->ConsumeSceneEvents();
-  ASSERT_EQ(third.size(), 1U);
-  EXPECT_EQ(third[0].type, events::PhysicsEventType::kContactEnd);
+  ASSERT_EQ(module_->GetSceneEvents().size(), 1U);
+
+  RunPhysicsStep();
+
+  EXPECT_TRUE(module_->GetSceneEvents().empty());
 }
 
 NOLINT_TEST_F(PhysicsModuleSyncTest,
@@ -1788,7 +1781,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest,
   };
 
   RunPhysicsStep();
-  const auto scene_events = module_->ConsumeSceneEvents();
+  const auto scene_events = module_->GetSceneEvents();
   ASSERT_EQ(scene_events.size(), 1U);
   const auto& event = scene_events.front();
   ASSERT_HAS_VALUE(event.node_a);

@@ -30,6 +30,14 @@ namespace {
 
   using oxygen::co::testing::TestEventLoop;
 
+  auto RunFixedSimulationPhase(
+    ScriptingModule& module, observer_ptr<engine::FrameContext> context) -> void
+  {
+    TestEventLoop loop;
+    oxygen::co::Run(
+      loop, [&]() -> co::Co<> { co_await module.OnFixedSimulation(context); });
+  }
+
   auto RunGameplayPhase(
     ScriptingModule& module, observer_ptr<engine::FrameContext> context) -> void
   {
@@ -71,39 +79,6 @@ end
   EXPECT_EQ(result.stage, "ok");
 }
 
-NOLINT_TEST_F(PhysicsEventsBindingsTest,
-  PhysicsEventsDrainAllowedPhasesReturnTableWithoutErrors)
-{
-  auto module = MakeModule();
-  ASSERT_TRUE(AttachModule(module));
-
-  const auto hook_result = module.ExecuteScript(ScriptExecutionRequest {
-    .source_text = ScriptSourceText { R"lua(
-function on_gameplay()
-  local drained = oxygen.physics.events.drain()
-  if type(drained) ~= "table" then
-    error("events.drain must return table in gameplay")
-  end
-end
-
-function on_scene_mutation()
-  local drained = oxygen.physics.events.drain()
-  if type(drained) ~= "table" then
-    error("events.drain must return table in scene_mutation")
-  end
-end
-)lua" },
-    .chunk_name = ScriptChunkName { "physics_events_drain_allowed_phases" },
-  });
-  ASSERT_TRUE(hook_result.ok) << hook_result.message;
-
-  engine::FrameContext context;
-  RunGameplayPhase(module, observer_ptr<engine::FrameContext> { &context });
-  RunSceneMutationPhase(
-    module, observer_ptr<engine::FrameContext> { &context });
-  EXPECT_FALSE(context.HasErrors());
-}
-
 NOLINT_TEST_F(
   PhysicsEventsBindingsTest, PhysicsEventsDrainBlockedFrameStartReturnsEmpty)
 {
@@ -132,8 +107,10 @@ end
   EXPECT_FALSE(context.HasErrors());
 }
 
-//! Each entry of the list is an event, in the order in which they happened.
-NOLINT_TEST_F(PhysicsEventsBindingsTest, DrainReturnsAllEventsInOrder)
+//! The rules of a tick are told what the step before them has found, in the
+//! order in which it happened. Whoever asks first leaves it for the others, and
+//! the frame gets nothing.
+NOLINT_TEST_F(PhysicsEventsBindingsTest, RulesAreToldAllEventsInOrder)
 {
   using physics::events::PhysicsEvent;
   using physics::events::PhysicsEventType;
@@ -148,14 +125,26 @@ NOLINT_TEST_F(PhysicsEventsBindingsTest, DrainReturnsAllEventsInOrder)
   ASSERT_TRUE(AttachModule(module));
   const auto loaded = module.ExecuteScript(ScriptExecutionRequest {
     .source_text = ScriptSourceText { R"lua(
+local drain = oxygen.physics.events.drain
+
+function on_fixed_simulation()
+  for _, reader in { "bell", "score" } do
+    local told = drain()
+    assert(#told == 2, `{reader} is told {#told}`)
+    assert(told[1].type == "ContactBegin", told[1].type)
+    assert(told[2].type == "ContactEnd", told[2].type)
+  end
+end
+
+function on_gameplay()
+  assert(#drain() == 0, "gameplay is told")
+end
+
 function on_scene_mutation()
-  local drained = oxygen.physics.events.drain()
-  assert(#drained == 2, "there are " .. #drained)
-  assert(drained[1].type == "ContactBegin", drained[1].type)
-  assert(drained[2].type == "ContactEnd", drained[2].type)
+  assert(#drain() == 0, "scene mutation is told")
 end
 )lua" },
-    .chunk_name = ScriptChunkName { "drain" },
+    .chunk_name = ScriptChunkName { "told" },
   });
   ASSERT_TRUE(loaded.ok) << loaded.message;
 
@@ -171,6 +160,10 @@ end
   context.SetCurrentPhase(PhaseId::kPhysicsStep, Tag::Get());
   auto loop = TestEventLoop {};
   co::Run(loop, physics.OnPhysicsStep(observer_ptr { &context }));
+  context.SetCurrentPhase(PhaseId::kFixedSimulation, Tag::Get());
+  RunFixedSimulationPhase(module, observer_ptr { &context });
+  context.SetCurrentPhase(PhaseId::kGameplay, Tag::Get());
+  RunGameplayPhase(module, observer_ptr { &context });
   context.SetCurrentPhase(PhaseId::kSceneMutation, Tag::Get());
   RunSceneMutationPhase(module, observer_ptr { &context });
   EXPECT_FALSE(context.HasErrors())

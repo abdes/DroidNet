@@ -3,8 +3,8 @@
 - **Purpose:** Build
   [the tick and the frame](../design/proposals/frame/README.md), after a trial
   has given its numbers.
-- **Status:** Active. What is done is on `master`. The next step is
-  [contacts](#what-is-left), in S2, on a branch of its own.
+- **Status:** Active. Scripted physics comes first, and then
+  [what is left](#what-is-left).
 - **Reviewed:** Not yet
 
 At the end, a tick is complete. The game comes out the same at any number of
@@ -39,35 +39,28 @@ anything decides the game outside the tick, throws other dice or misses a click.
 S5 came from playing that game. A replay is worth little when nobody has pressed
 "record" before the great moment, and a game has more than one level.
 
-| Slice             | Result                                                                                                  | Needs | Size      | State                                    | Proof                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------- | ----- | --------- | ---------------------------------------- | ------------------------------------------------------------------------ |
-| S1                | The trial: a complete tick in the real loop, and its numbers                                            | -     | 1 session | Done                                     | [Numbers](RT-09-results.md)                                              |
-| S2                | The tick for all modules and scripts. The old ways are gone. Tower defence decides in the tick          | S1    | 1 session | In progress: [contacts](#what-is-left)   | `TickTest`; Tower defence is the same at 25, 60 and 144 pictures         |
-| S3                | Smooth motion between two ticks for all that the tick moves, and a wait for the GPU that does not block | S2    | 1 session | In progress: [the wait](#what-is-left)   | -                                                                        |
-| S4                | Actions belong to a tick and a player. _Watch again_ in Tower defence                                   | S3    | 1 session | In progress: [the player](#what-is-left) | `ReplayModuleTest`                                                       |
-| S5                | Whole sessions are recorded, over all scenes. The player plays one scene after the other                | S4    | 1 session | Done                                     | `ReplayModuleTest`, `RecorderTest`, `GameRouteTest`, `TimelineScaleTest` |
-| Full verification | Once, for the whole feature                                                                             | S5    | -         | Not started                              | -                                                                        |
+| Slice             | Result                                                                                                  | Needs | Size      | State                                      | Proof                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------- | ----- | --------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| S1                | The trial: a complete tick in the real loop, and its numbers                                            | -     | 1 session | Done                                       | [Numbers](RT-09-results.md)                                              |
+| S2                | The tick for all modules and scripts. The old ways are gone. Tower defence decides in the tick          | S1    | 1 session | In progress: [the renderer](#what-is-left) | `TickTest`; Tower defence is the same at 25, 60 and 144 pictures         |
+| S3                | Smooth motion between two ticks for all that the tick moves, and a wait for the GPU that does not block | S2    | 1 session | In progress: [the wait](#what-is-left)     | -                                                                        |
+| S4                | Actions belong to a tick and a player. _Watch again_ in Tower defence                                   | S3    | 1 session | In progress: [the player](#what-is-left)   | `ReplayModuleTest`                                                       |
+| S5                | Whole sessions are recorded, over all scenes. The player plays one scene after the other                | S4    | 1 session | Done                                       | `ReplayModuleTest`, `RecorderTest`, `GameRouteTest`, `TimelineScaleTest` |
+| Full verification | Once, for the whole feature                                                                             | S5    | -         | Not started                                | -                                                                        |
 
 ## What is left
 
-In this order. Scripted physics needs only the first one.
+In this order. Scripted physics needs none of them.
 
-1. **Contacts (S2)**, [#171](https://github.com/abdes/DroidNet/issues/171). They
-   are told at the beginning of the next tick, and then dropped. Today
-   `PhysicsModule::DrainPhysicsEvents` collects them after each step in
-   `scene_events_`. They pile up there until somebody calls
-   `ConsumeSceneEvents`, and whoever calls it takes them from all others. Only
-   `events.drain()` of the old script functions does, in
-   `PhysicsEventsBindings.cpp`.
-2. **The renderer computes no places (S2).** `PrepareSceneForDrawing` in
+1. **The renderer computes no places (S2).** `PrepareSceneForDrawing` in
    `Vortex/Renderer.cpp` still calls `Scene::Update`. The loop has done that
    already.
-3. **No special case for the renderer in `kPreRender` (S2).**
+2. **No special case for the renderer in `kPreRender` (S2).**
    `ModuleManager::ExecutePhase` lets all other modules go first, by the
    priority of the renderer.
-4. **The wait for the GPU lets the loop go on (S3).** `Graphics::BeginFrame`
+3. **The wait for the GPU lets the loop go on (S3).** `Graphics::BeginFrame`
    blocks in `QueueManager::WaitForFrameSlot`. S15 of the proof is its test.
-5. **Actions have their player (S4).** A tick has a snapshot of its own, but
+4. **Actions have their player (S4).** A tick has a snapshot of its own, but
    nothing in it says who has done something. S17 of the proof is its test.
 
 **Before all of it is finished:**

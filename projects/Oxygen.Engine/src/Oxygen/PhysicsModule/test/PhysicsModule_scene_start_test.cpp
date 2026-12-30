@@ -395,7 +395,7 @@ NOLINT_TEST_F(PhysicsModuleSyncTest, EventsOfASceneAreGoneWithIt)
   RunFrameStart();
   RunPhysicsStep();
 
-  EXPECT_TRUE(module_->ConsumeSceneEvents().empty());
+  EXPECT_TRUE(module_->GetSceneEvents().empty());
 }
 
 NOLINT_TEST_F(PhysicsModuleSyncTest, GravityIsAConsoleVariable)
