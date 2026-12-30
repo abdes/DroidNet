@@ -381,6 +381,21 @@ auto AsyncEngine::IsSessionRequested() const -> bool
   return run_state_requests_.begin_session;
 }
 
+auto AsyncEngine::SetSeedOfNextGame(const std::uint64_t seed) -> void
+{
+  ticks_->SetSeedOfNextGame(seed);
+}
+
+auto AsyncEngine::SetRunsAhead(const bool runs_ahead) -> void
+{
+  runs_ahead_ = runs_ahead;
+}
+
+auto AsyncEngine::SetTimeScale(const double scale) -> void
+{
+  time_manager_->GetSimulationClock().SetTimeScale(scale);
+}
+
 auto AsyncEngine::GetSessionState() const -> SessionState
 {
   return session_state_.load();
@@ -403,6 +418,7 @@ auto AsyncEngine::ApplyRunStateRequests() -> bool
   if (requests.end_session && session_active_) {
     module_manager_->EndSession(self);
     session_active_ = false;
+    runs_ahead_ = false;
     steps_remaining_.store(frame::Count { 0U });
     clock.Reset();
     LOG_F(INFO, "Play session ended (frame {})", frame_number_);
@@ -1208,8 +1224,30 @@ auto AsyncEngine::RunTicks(const observer_ptr<FrameContext> context,
   for (auto tick = 0U; tick < module_timing.fixed_steps_this_frame; ++tick) {
     co_await RunTick(context, stage_timings);
   }
+  if (runs_ahead_) {
+    co_await RunTicksAhead(context, stage_timings);
+  }
   LOG_F(2, "[F{}][A] {} ticks, alpha={:.3f}", frame_number_,
     module_timing.fixed_steps_this_frame, module_timing.interpolation_alpha);
+}
+
+//! Runs ticks for a part of the frame that nobody feels, whatever the time is.
+auto AsyncEngine::RunTicksAhead(const observer_ptr<FrameContext> context,
+  StageTimings& stage_timings) -> co::Co<>
+{
+  auto& clock = time_manager_->GetSimulationClock();
+  // While a scene is loaded, there is nothing to run.
+  if (clock.IsPaused() || context->GetScene() == nullptr) {
+    co_return;
+  }
+  constexpr auto kPartOfFrame = std::chrono::milliseconds { 12 };
+  const auto end = std::chrono::steady_clock::now() + kPartOfFrame;
+  do {
+    // The clock goes on with each tick, as it does when time has passed.
+    clock.StepFixed();
+    static_cast<void>(clock.ExecuteFixedSteps(1U));
+    co_await RunTick(context, stage_timings);
+  } while (runs_ahead_ && std::chrono::steady_clock::now() < end);
 }
 
 auto AsyncEngine::RunTick(const observer_ptr<FrameContext> context,

@@ -47,6 +47,9 @@ public:
   MOCK_METHOD(bool, BeginSession, (), (override));
   MOCK_METHOD(void, EndSession, (), (override));
   MOCK_METHOD(SessionState, GetSessionState, (), (const, override));
+  MOCK_METHOD(void, SetSeedOfNextGame, (std::uint64_t), (override));
+  MOCK_METHOD(void, SetRunsAhead, (bool), (override));
+  MOCK_METHOD(void, SetTimeScale, (double), (override));
   MOCK_METHOD(ModuleSubscription, SubscribeModuleAttached,
     (engine::ModuleAttachedCallback, bool), (override));
   MOCK_METHOD(void, SetScriptSourceChangedHandler, (ScriptSourceChangedHandler),

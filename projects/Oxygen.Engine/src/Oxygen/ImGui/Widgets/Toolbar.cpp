@@ -169,6 +169,50 @@ auto ToolbarButton(
   return clicked;
 }
 
+namespace {
+
+  constexpr auto kWatchBlue = ImVec4 { 0.35F, 0.70F, 1.0F, 1.0F };
+
+  //! Replay. While the game is played again, it takes over instead, and the
+  //! text beside it says how far the replay is.
+  auto ReplayButton(const ReplayControlsState& state) -> PlayAction
+  {
+    ImGui::SameLine();
+    const auto is_pressed = ToolbarButton("replay",
+      {
+        .icon = state.is_watching ? ICON_FA_GAMEPAD : ICON_FA_CLOCK_ROTATE_LEFT,
+        .tooltip = state.is_watching
+          ? "Take over: go on playing from here"
+          : "Replay: play this game again, from its beginning up to now",
+        .enabled
+        = !state.is_preparing && (state.is_watching || state.can_watch),
+        .active = state.is_watching,
+        .dropdown_arrow = false,
+      });
+    if (state.is_watching && !state.is_preparing) {
+      ImGui::SameLine();
+      ImGui::TextColored(kWatchBlue, "%s",
+        ("Replay " + FormatPlayTime(state.seconds) + " / "
+          + FormatPlayTime(state.total_seconds))
+          .c_str());
+    }
+    if (!is_pressed) {
+      return PlayAction::kNone;
+    }
+    return state.is_watching ? PlayAction::kTakeOver : PlayAction::kWatch;
+  }
+
+} // namespace
+
+auto FormatPlayTime(const float seconds) -> std::string
+{
+  constexpr auto kMinute = 60;
+  const auto whole = static_cast<int>(seconds);
+  const auto rest = whole % kMinute;
+  return std::to_string(whole / kMinute) + (rest < 10 ? ":0" : ":")
+    + std::to_string(rest);
+}
+
 auto PlayControls(const PlayControlsState& state) -> PlayAction
 {
   struct Button {
@@ -208,9 +252,19 @@ auto PlayControls(const PlayControlsState& state) -> PlayAction
       .enabled = state.session_running,
       .action = PlayAction::kStop,
     },
+    Button {
+      .id = "restart",
+      .icon = ICON_FA_ROTATE_RIGHT,
+      .tooltip = "Restart: play the scene anew",
+      .enabled = state.session_running,
+      .action = PlayAction::kRestart,
+    },
   };
-  const auto shown = std::span(buttons).first(
-    state.sessions_available ? buttons.size() : buttons.size() - 1);
+  // Without sessions there is nothing to stop, and then nothing to restart.
+  const auto shown = std::span(buttons).first(buttons.size()
+    - (!state.sessions_available ? 2U
+        : state.can_restart      ? 0U
+                                 : 1U));
 
   // Centre the group in the window, never left of where the line is now.
   const auto& style = ImGui::GetStyle();
@@ -241,6 +295,11 @@ auto PlayControls(const PlayControlsState& state) -> PlayAction
           })) {
       result = button.action;
     }
+  }
+  // It comes after the group, so that one stays where it is.
+  if (state.replay) {
+    const auto action = ReplayButton(*state.replay);
+    return action != PlayAction::kNone ? action : result;
   }
   return result;
 }

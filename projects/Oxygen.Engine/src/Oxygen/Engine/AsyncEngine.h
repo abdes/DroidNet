@@ -99,6 +99,9 @@ public:
   OXGN_NGIN_API auto EndSession() -> void override;
   OXGN_NGIN_NDAPI auto IsSessionRequested() const -> bool override;
   OXGN_NGIN_NDAPI auto GetSessionState() const -> SessionState override;
+  OXGN_NGIN_API auto SetSeedOfNextGame(std::uint64_t seed) -> void override;
+  OXGN_NGIN_API auto SetRunsAhead(bool runs_ahead) -> void override;
+  OXGN_NGIN_API auto SetTimeScale(double scale) -> void override;
 
   //! Completion event that becomes triggered after the simulator finishes
   //! running the requested number of frames. Can be awaited or polled.
@@ -256,6 +259,8 @@ private:
    It begins and ends with a finished world: the place of each node, its place
    in the world and its body agree, and all who watch the scene know of it.
   */
+  auto RunTicksAhead(observer_ptr<engine::FrameContext> context,
+    StageTimings& stage_timings) -> co::Co<>;
   auto RunTick(observer_ptr<engine::FrameContext> context,
     StageTimings& stage_timings) -> co::Co<>;
   auto PhaseGameplay(observer_ptr<engine::FrameContext> context)
@@ -353,6 +358,8 @@ private:
   frame::Slot frame_slot_ { 0 };
 
   std::unique_ptr<engine::internal::TickSequence> ticks_;
+  //! Whether ticks do not wait for the time.
+  bool runs_ahead_ { false };
 
   engine::FrameSnapshot snapshot_ {};
   // Persistent across frames for stable view IDs

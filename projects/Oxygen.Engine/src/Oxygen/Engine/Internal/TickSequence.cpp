@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <random>
+#include <utility>
 
 #include <Oxygen/Base/Logging.h>
 #include <Oxygen/Base/ObserverPtr.h>
@@ -41,10 +42,15 @@ auto TickSequence::Next(const observer_ptr<const scene::Scene> scene,
   const std::uint64_t chosen_seed) -> Tick
 {
   if (!game_ || game_->scene.lock().get() != scene.get()) {
+    auto seed = chosen_seed;
+    // While a scene is loaded, ticks run without one. That is no game.
+    if (scene != nullptr && seed_of_next_game_ != 0U) {
+      seed = std::exchange(seed_of_next_game_, 0U);
+    }
     game_ = Game {
       .scene = scene != nullptr ? scene->weak_from_this()
                                 : std::weak_ptr<const scene::Scene> {},
-      .seed = chosen_seed != 0U ? chosen_seed : DrawSeed(),
+      .seed = seed != 0U ? seed : DrawSeed(),
     };
     LOG_F(INFO, "A game begins, with the seed {}", game_->seed);
   }
@@ -52,7 +58,13 @@ auto TickSequence::Next(const observer_ptr<const scene::Scene> scene,
   return {
     .number = game_->ticks,
     .random_seed = MakeSeedOfTick(game_->seed, game_->ticks),
+    .game_seed = game_->seed,
   };
+}
+
+auto TickSequence::SetSeedOfNextGame(const std::uint64_t seed) -> void
+{
+  seed_of_next_game_ = seed;
 }
 
 } // namespace oxygen::engine::internal

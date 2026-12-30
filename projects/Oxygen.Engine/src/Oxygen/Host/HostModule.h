@@ -7,6 +7,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <Oxygen/Base/Macros.h>
@@ -21,6 +22,7 @@
 #include <Oxygen/Host/ViewPublisher.h>
 #include <Oxygen/Host/api_export.h>
 #include <Oxygen/ImGui/Console/ConsoleHost.h>
+#include <Oxygen/ImGui/Widgets/Toolbar.h>
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/Platform/Window.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -154,6 +156,14 @@ protected:
   virtual auto AppendCompositionLayers(engine::FrameContext& /*context*/,
     vortex::Renderer::RuntimeCompositionInput& /*input*/) -> void
   {
+  }
+
+  //! What the toolbar shows of a replay. Nothing in a program that does not
+  //! record, and then the toolbar has no button for it.
+  [[nodiscard]] virtual auto GetReplayControls() const
+    -> std::optional<imgui::ReplayControlsState>
+  {
+    return std::nullopt;
   }
 
   //! Keep the history of a view that is absent this frame.

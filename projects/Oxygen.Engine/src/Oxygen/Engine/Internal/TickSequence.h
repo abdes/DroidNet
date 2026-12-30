@@ -30,6 +30,9 @@ public:
   [[nodiscard]] auto Next(
     observer_ptr<const scene::Scene> scene, std::uint64_t chosen_seed) -> Tick;
 
+  //! The next game with a scene has this seed, whatever is chosen for it.
+  auto SetSeedOfNextGame(std::uint64_t seed) -> void;
+
 private:
   struct Game {
     std::weak_ptr<const scene::Scene> scene;
@@ -38,6 +41,7 @@ private:
   };
 
   std::optional<Game> game_;
+  std::uint64_t seed_of_next_game_ { 0U };
 };
 
 } // namespace oxygen::engine::internal

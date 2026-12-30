@@ -40,6 +40,17 @@ struct MouseState {
   std::optional<Ray> ray;
 };
 
+//! One action in a snapshot: how it is, and what has become of it.
+struct ActionInput {
+  data::AssetKey asset_key;
+  std::string name;
+  Action::State state {};
+  ActionValue value;
+  time::CanonicalDuration elapsed;
+  bool value_updated { false };
+  std::vector<Action::FrameTransition> transitions;
+};
+
 //! Consolidated input snapshot capturing all frame activity
 /*!
  The InputSnapshot provides a read-only view of input state for a single frame,
@@ -64,6 +75,10 @@ public:
   */
   OXGN_NPUT_API explicit InputSnapshot(
     const std::vector<std::shared_ptr<Action>>& actions, MouseState mouse = {});
+
+  //! Puts a snapshot together again from what `GetActions` and `GetMouse` say.
+  OXGN_NPUT_API InputSnapshot(
+    std::vector<ActionInput> actions, MouseState mouse);
 
   // -- For a tick -------------------------------------------------------------
 
@@ -162,6 +177,12 @@ public:
   [[nodiscard]] OXGN_NPUT_API auto HasAction(const data::AssetKey& action) const
     -> bool;
 
+  //! All that the snapshot knows of its actions, in insertion order.
+  [[nodiscard]] auto GetActions() const noexcept -> std::span<const ActionInput>
+  {
+    return actions_;
+  }
+
   //! Keys of the actions in this snapshot, in insertion order.
   [[nodiscard]] OXGN_NPUT_NDAPI auto GetActionKeys() const
     -> std::vector<data::AssetKey>;
@@ -185,24 +206,13 @@ public:
   // Timing is available via FrameContext; not exposed by this snapshot.
 
 private:
-  //! Frozen copy of one action at snapshot time.
-  struct Entry {
-    data::AssetKey asset_key;
-    std::string name;
-    Action::State state {};
-    ActionValue value;
-    time::CanonicalDuration elapsed;
-    bool value_updated { false };
-    std::vector<Action::FrameTransition> transitions;
-  };
-
   //! Find the action with this key; nullptr if there is none.
   [[nodiscard]] auto FindAction(const data::AssetKey& action) const
-    -> const Entry*;
+    -> const ActionInput*;
 
   // Value copies: the snapshot does not depend on Action lifetime or on
   // later frames mutating the actions.
-  std::vector<Entry> actions_;
+  std::vector<ActionInput> actions_;
   MouseState mouse_;
 };
 

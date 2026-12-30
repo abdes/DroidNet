@@ -21,6 +21,9 @@ struct Tick {
   std::uint64_t number { 0U };
   //! Who throws dice that decide the game begins with this in each tick.
   std::uint64_t random_seed { 0U };
+  //! That of the whole game. With it and the same input, it is the same game
+  //! again.
+  std::uint64_t game_seed { 0U };
 
   auto operator==(const Tick&) const -> bool = default;
 };

@@ -32,14 +32,18 @@ namespace {
 
   using Snapshot = std::shared_ptr<const oxygen::input::InputSnapshot>;
 
-  //! The input of the present tick or frame, or null when it has none.
-  auto FindSnapshot(const EngineAccess& now) -> Snapshot
+  //! The input of the present tick or frame, or null when it has none. Somebody
+  //! asks it for this action.
+  auto FindSnapshot(const EngineAccess& now, const InputAction& action)
+    -> Snapshot
   {
     const auto frame = now.Frame();
-    return frame != nullptr
-      ? std::static_pointer_cast<const oxygen::input::InputSnapshot>(
-          frame->GetInputSnapshot())
-      : nullptr;
+    if (frame == nullptr) {
+      return nullptr;
+    }
+    frame->NoteActionOfRules(action.Key());
+    return std::static_pointer_cast<const oxygen::input::InputSnapshot>(
+      frame->GetInputSnapshot());
   }
 
   //! What an action gives when no set of keys uses it. It has the kind of value
@@ -66,7 +70,7 @@ namespace {
   auto HasHappened(const EngineAccess& now, const InputAction& action,
     const ActionEdge edge) -> bool
   {
-    const auto snapshot = FindSnapshot(now);
+    const auto snapshot = FindSnapshot(now, action);
     return snapshot != nullptr
       && scripting::input::HasHappened(*snapshot, action.Key(), edge);
   }
@@ -101,7 +105,7 @@ namespace {
 auto GetValue(const Asking& now, const InputAction& self)
   -> oxygen::input::ActionValue
 {
-  const auto snapshot = FindSnapshot(now);
+  const auto snapshot = FindSnapshot(now, self);
   return snapshot != nullptr && snapshot->HasAction(self.Key())
     ? snapshot->GetActionValue(self.Key())
     : NothingOf(now, self);
@@ -109,13 +113,13 @@ auto GetValue(const Asking& now, const InputAction& self)
 
 auto GetIsOngoing(const Asking& now, const InputAction& self) -> bool
 {
-  const auto snapshot = FindSnapshot(now);
+  const auto snapshot = FindSnapshot(now, self);
   return snapshot != nullptr && snapshot->IsActionOngoing(self.Key());
 }
 
 auto GetElapsedSeconds(const Asking& now, const InputAction& self) -> double
 {
-  const auto snapshot = FindSnapshot(now);
+  const auto snapshot = FindSnapshot(now, self);
   return snapshot != nullptr
     ? std::chrono::duration<double> {
         snapshot->GetActionElapsedTime(self.Key()).get(),

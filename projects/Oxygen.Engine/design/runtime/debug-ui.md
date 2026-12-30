@@ -145,6 +145,27 @@ Play, pause, step and stop are
 Only the program knows [what to play](player.md#playing). A program that does
 not offer it has no buttons for play and stop.
 
+**Restart** plays the scene anew.
+
+**Replay** stands beside them in a program whose
+[sessions are recorded](../../src/Oxygen/Replay/README.md). It plays the game
+again, from its beginning up to the moment at which somebody has pressed it.
+There is no button to record, because all is recorded. While the game is played
+again, the text beside the button says how far it is, and the button takes over.
+
+At the bottom, a line of time shows what is played: the tick, how far it is, and
+a mark for each action of the player, with its name. Only what the rules of the
+game ask for is an action here, and only what is pressed: to look around is not
+to play. In a long game, the line is wide for the next five minutes and the last
+half minute. What is before and after that is squeezed at the two ends, which
+are darker. The wide part goes with the replay, and stands still while the mouse
+is over the line. A click on the line goes there, and into the level of that
+moment at once. Above the line, a flag stands where another scene begins. It has
+the name, and a click on it goes to the first tick of that scene. At the right
+end, a button shows how fast the replay goes, and a click on it offers other
+speeds, from 0.1 to 4 times. While the game runs up to it, the window says
+"Preparing replay" and how far it is. It goes with the strip when F1 hides that.
+
 ### Console and palette
 
 The console takes [lines](commands.md#lines), shows what became of them, and

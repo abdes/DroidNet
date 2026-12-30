@@ -31,6 +31,11 @@ enum class WorkspaceFolder : uint8_t {
   kScripts,
   //! Snapshots and GPU captures.
   kCaptures,
+  //! Sessions that the engine has recorded by itself. It deletes the oldest
+  //! ones when they need too much room.
+  kRecordings,
+  //! Those that somebody has kept. Only people delete them.
+  kKeptRecordings,
 };
 
 //! Returns the name of the subfolder on disk.
@@ -46,6 +51,10 @@ enum class WorkspaceFolder : uint8_t {
     return "scripts";
   case WorkspaceFolder::kCaptures:
     return "captures";
+  case WorkspaceFolder::kRecordings:
+    return "recordings";
+  case WorkspaceFolder::kKeptRecordings:
+    return "kept-recordings";
   }
   return "__NotSupported__";
 }

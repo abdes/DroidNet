@@ -118,6 +118,20 @@ public:
   //! without a session was withdrawn by `EndSession` or refused by a module.
   [[nodiscard]] virtual auto IsSessionRequested() const -> bool = 0;
   [[nodiscard]] virtual auto GetSessionState() const -> SessionState = 0;
+  //! The next scene that is played has this seed for its dice, whatever the
+  //! configuration says. With the same input, it is the same game again.
+  virtual auto SetSeedOfNextGame(std::uint64_t seed) -> void = 0;
+  //! Whether the ticks run as fast as the machine can, and not as the time goes
+  //! by. Nothing of a tick is left out. Frames go on meanwhile, so the window
+  //! can say what goes on, and the next scene can be loaded.
+  /*!
+   It counts from the next tick on, also when it is called in one. A pause holds
+   it up. The end of the session ends it.
+  */
+  virtual auto SetRunsAhead(bool runs_ahead) -> void = 0;
+  //! How fast the time of the scene goes by: 1 is as it is, 0.5 is half of it.
+  //! A frame runs `TimingConfig::max_substeps` ticks at most, whatever it says.
+  virtual auto SetTimeScale(double scale) -> void = 0;
 
   using ModuleSubscription = ::oxygen::engine::ModuleManager::Subscription;
   virtual auto SubscribeModuleAttached(

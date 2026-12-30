@@ -160,6 +160,8 @@ finds its files.
 | RT-07     | ✅  | Done             | The lines of a file that `exec` runs are commands like all others: each is an event, and those that need frames, such as `ngin.step`, work                                                                                                                                                   | [Commands](design/runtime/commands.md#when-it-runs)                                |
 | [RT-01]   | ⬜  | Later            | The engine knows whether it runs from its sources, an SDK or a game, and stops guessing its paths. Then the showcase runs from a read-only SDK                                                                                                                                               | [#78], then [#18]                                                                  |
 | [RT-08] ¹ | ⬜  | Later            | Pointing at the world: what is under the mouse, a ray from the picture into the scene, and the place of a thing in the picture. One way for scripts, the player and the editor                                                                                                               | [In full][RT-08]                                                                   |
+| [RT-10]   | ⬜  | Later            | A game in a PAK: its levels, its logic and the gates between them are described, cooked and played from one file                                                                                                                                                                             | [In full][RT-10]                                                                   |
+| [RT-11]   | ⬜  | Later            | A replay begins in the middle of a long level, from a saved state; so would a saved game                                                                                                                                                                                                     | [In full][RT-11]                                                                   |
 | RT-09 ²   | 🚧  | In&nbsp;progress | The game comes out the same at any number of pictures, and on a machine without one: all that decides it is in a tick. Hits are answered in the next tick, and motion is smooth between two. A trial measures it first, and why the GPU is idle. It closes [#171], [#179], [#181] and [#274] | [Proposal](design/proposals/frame/README.md), [plan](plan/RT-09-tick-and-frame.md) |
 
 1. Its part for scripts comes after the script API (SR-02).
@@ -1458,6 +1460,52 @@ What was found on 2026-12-27:
 Belongs to: Runtime + Scripting · [Host](design/runtime/host.md) ·
 [Script API](design/scripting/script-api.md)
 
+### RT-10
+
+**A game in a PAK.** Somebody makes Tower defence: an island, a loading screen,
+a city. They describe the game in a file: its name, its levels, where it begins,
+and a script with its logic. They cook it, and send one file to a friend. The
+friend starts the player with it, and plays.
+
+The script of the game lives as long as the game does, over all levels. So the
+gold and the hearts simply stay in it. It also opens the gates between the
+levels: a click after "Bravo", eight seconds, a door in a cave. A level that
+comes later, even from the network, is one more file, and the player does not
+see a difference.
+
+Until then:
+
+- the levels are in the launch file, as
+  [`next_levels`](design/runtime/player.md#launch-file), and only in a row;
+- a script ends with its level, so it hands over what is left, with
+  `oxygen.game:won`.
+
+What it needs:
+
+- an asset for the game, which the cooker, the PAK and all their tools know;
+- a script that outlives a scene. Today, the scripts end with the session.
+
+Belongs to: Runtime + Content + Scripting · [Player](design/runtime/player.md) ·
+[RT-06]
+
+### RT-11
+
+**A replay begins in the middle of a level.** Somebody has defended the city for
+an hour, and wants to see the last minute. The replay begins with the city, and
+plays the hour before that minute as fast as it can. This is seconds for a short
+level, and minutes for a long one.
+
+With a saved state every few minutes, it would begin close by. The beginning of
+each level is such a state already: its path, its dice, and what was given to
+it. Within a level, a state has much more: each node with its components, the
+variables of each script and what it waits for, the dice, and the physics.
+
+A saved game for players needs the same. So whoever designs one of them designs
+both.
+
+Belongs to: Runtime + Scripting + Physics ·
+[Replay](design/proposals/replay/README.md)
+
 ### VX-OFFSCREEN-01
 
 **Headless lifecycle.** Qualify a supported full-engine headless application/CI
@@ -1688,6 +1736,8 @@ original text is in Git:
 [RT-05]: #rt-05
 [RT-06]: #rt-06
 [RT-08]: #rt-08
+[RT-10]: #rt-10
+[RT-11]: #rt-11
 [PH-01]: #ph-01
 [SR-01]: #sr-01
 [SR-03]: https://github.com/abdes/DroidNet/issues/102

@@ -8,6 +8,7 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <Oxygen/Core/Time/Types.h>
@@ -19,6 +20,7 @@
 #include <Oxygen/Input/Internal/FrameEdges.h>
 
 using oxygen::input::Action;
+using oxygen::input::ActionInput;
 using oxygen::input::ActionState;
 using oxygen::input::ActionValue;
 using oxygen::input::InputSnapshot;
@@ -32,7 +34,7 @@ InputSnapshot::InputSnapshot(
   for (const auto& a : actions) {
     if (a) {
       const auto t = a->GetFrameTransitions();
-      actions_.push_back(Entry {
+      actions_.push_back(ActionInput {
           .asset_key = a->GetAssetKey(),
           .name = a->GetName(),
           .state = Action::State {
@@ -50,10 +52,18 @@ InputSnapshot::InputSnapshot(
   }
 }
 
+InputSnapshot::InputSnapshot(
+  std::vector<ActionInput> actions, const oxygen::input::MouseState mouse)
+  : actions_(std::move(actions))
+  , mouse_(mouse)
+{
+}
+
 auto InputSnapshot::HasEdges() const -> bool
 {
-  return std::ranges::any_of(actions_,
-    [](const Entry& action) -> bool { return !action.transitions.empty(); });
+  return std::ranges::any_of(actions_, [](const ActionInput& action) -> bool {
+    return !action.transitions.empty();
+  });
 }
 
 auto InputSnapshot::Join(const InputSnapshot& earlier,
@@ -237,11 +247,11 @@ auto InputSnapshot::GetActionName(const data::AssetKey& action) const
 }
 
 auto InputSnapshot::FindAction(const data::AssetKey& action) const
-  -> const Entry*
+  -> const ActionInput*
 {
-  const auto it
-    = std::ranges::find_if(actions_, [&action](const Entry& entry) -> bool {
-        return entry.asset_key == action;
-      });
+  const auto it = std::ranges::find_if(
+    actions_, [&action](const ActionInput& entry) -> bool {
+      return entry.asset_key == action;
+    });
   return it != actions_.end() ? &*it : nullptr;
 }

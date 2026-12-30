@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -91,12 +92,32 @@ struct ToolbarButtonOptions {
 OXGN_IMGUI_API auto ToolbarButton(
   std::string_view id, const ToolbarButtonOptions& options) -> bool;
 
+//! What the replay does, for the control beside Restart.
+struct ReplayControlsState {
+  //! The game is played again now.
+  bool is_watching { false };
+  //! There is a game that can be played again.
+  bool can_watch { false };
+  //! The game runs up to what somebody wants to see.
+  bool is_preparing { false };
+  //! How much was watched, in seconds of the game, and how much there is.
+  float seconds { 0.0F };
+  float total_seconds { 0.0F };
+};
+
+//! Seconds as `1:07`.
+OXGN_IMGUI_NDAPI auto FormatPlayTime(float seconds) -> std::string;
+
 //! Play controls state, provided by the caller each frame.
 struct PlayControlsState {
   //! False hides Stop, and Play then only resumes a paused engine.
   bool sessions_available { false };
   bool session_running { false };
   bool paused { false };
+  //! Whether there is a button that plays the scene anew.
+  bool can_restart { false };
+  //! Nothing in a program that cannot record.
+  std::optional<ReplayControlsState> replay {};
 };
 
 enum class PlayAction : std::uint8_t {
@@ -105,10 +126,15 @@ enum class PlayAction : std::uint8_t {
   kPause,
   kStep,
   kStop,
+  kRestart,
+  kWatch,
+  kTakeOver,
 };
 
-//! Play, Pause, Step and Stop as one group centred in the remaining width of
-//! the current line. Each button is enabled only when its action applies.
+//! Play, Pause, Step, Stop and Restart as one group centred in the remaining
+//! width of the current line, and Replay beside them. Each button is enabled
+//! only when its action applies. While the game is played again, the button
+//! takes over, and the text beside it says how far it is.
 OXGN_IMGUI_NDAPI auto PlayControls(const PlayControlsState& state)
   -> PlayAction;
 

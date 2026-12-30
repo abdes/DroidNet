@@ -100,6 +100,14 @@ auto FrameContext::SetInputSnapshot(
   atomic_input_snapshot_.store(std::move(inp), std::memory_order_release);
 }
 
+//! A game has a few of them, and asks for the same ones in each tick.
+auto FrameContext::NoteActionOfRules(const data::AssetKey& action) -> void
+{
+  if (IsInTick() && !std::ranges::contains(actions_of_rules_, action)) {
+    actions_of_rules_.push_back(action);
+  }
+}
+
 auto FrameContext::SetTickInputSnapshot(InputBlobPtr snapshot) noexcept -> void
 {
   CHECK_F(engine_state_.current_phase == PhaseId::kFixedSimulation);

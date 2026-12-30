@@ -68,6 +68,7 @@
 #include <Oxygen/Core/Phase.h>
 #include <Oxygen/Core/Tick.h>
 #include <Oxygen/Core/Time/Types.h>
+#include <Oxygen/Core/Types/AssetKey.h>
 #include <Oxygen/Core/Types/Frame.h>
 #include <Oxygen/Core/Types/MainPicture.h>
 #include <Oxygen/Core/Types/Scissors.h>
@@ -703,6 +704,18 @@ public:
   OXGN_CORE_API auto SetTickInputSnapshot(InputBlobPtr snapshot) noexcept
     -> void;
 
+  //! Says that the rules of the game have looked at an input action. Outside a
+  //! tick, it does nothing: a camera is not a rule.
+  OXGN_CORE_API auto NoteActionOfRules(const data::AssetKey& action) -> void;
+
+  //! All actions that the rules have looked at since the program began, in the
+  //! order in which they did so first.
+  [[nodiscard]] auto GetActionsOfRules() const noexcept
+    -> const std::vector<data::AssetKey>&
+  {
+    return actions_of_rules_;
+  }
+
   auto GetViews() const noexcept
   {
     return std::ranges::views::transform(
@@ -982,6 +995,7 @@ private:
   ModuleTimingData module_timing_ {};
   Tick tick_;
   InputBlobPtr tick_input_snapshot_;
+  std::vector<data::AssetKey> actions_of_rules_;
 
   // Immutable dependencies provided at construction and valid for app lifetime
   Immutable immutable_;
